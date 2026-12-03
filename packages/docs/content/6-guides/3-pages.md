@@ -79,7 +79,7 @@ Each action is `action({ method?, input, handler })`, reached at `ctx.actions.<n
 
 When the input decodes, `handler` runs. Return a response such as `redirect(...)` to send it, which is right after a form post (the browser then reloads the page with `GET`). Return anything else and the page renders again with it as `ctx.actions.<name>.data`.
 
-When the input doesn't decode, the page renders again with status `422` and `ctx.actions.<name>.error`, typed from the action's input. `fields` holds the first message for each field, `issues` every issue with its dotted `path`, and `values` what was sent, so the form can show it back:
+When the input doesn't decode, the page renders again with `ctx.actions.<name>.error`, typed from the action's input. A form post gets it with status `422`. A Datastar request gets it as a `datastar-patch-elements` event with status `200`, because Datastar ignores any other status, and the rendered page morphs into the open one, so the same markup shows the errors either way. `fields` holds the first message for each field, `issues` every issue with its dotted `path`, and `values` what was sent, so the form can show it back:
 
 ```ts
 <input name="title" value="${ctx.actions.rename.error?.values.title ?? ctx.data.title}" />
