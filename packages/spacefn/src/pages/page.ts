@@ -69,7 +69,10 @@ export interface ActionContext<A = any, B = unknown, M extends ActionMethod = Ac
 	 * ran, `false` if its input didn't decode. `undefined` otherwise.
 	 */
 	readonly ok: boolean | undefined;
-	/** Set when this render answers a submission of this action that didn't decode (status 422). */
+	/**
+	 * Set when this render answers a submission of this action that didn't decode:
+	 * a 422 page for a form post, a patch that morphs the page for a Datastar request.
+	 */
 	readonly error: ActionError<A> | undefined;
 	/** What the handler returned, when this render answers its submission. */
 	readonly data: B | undefined;
@@ -211,17 +214,35 @@ const contextFor = (
 });
 
 /** Runs the loader, then renders; a loader that returns a response answers instead. */
+const render = (page: AnyPage, submission: Submission | undefined): Eff<Html | Response> =>
+	Effect.gen(function* () {
+		const request = yield* HttpServerRequest.HttpServerRequest;
+		const data = yield* load(page);
+		if (HttpServerResponse.isHttpServerResponse(data)) return data;
+		return page.render(contextFor(page, request, data, submission));
+	}) as Eff<Html | Response>;
+
 const renderPage = (
 	page: AnyPage,
 	submission: Submission | undefined,
 	status?: number,
 ): Eff<Response> =>
-	Effect.gen(function* () {
-		const request = yield* HttpServerRequest.HttpServerRequest;
-		const data = yield* load(page);
-		if (HttpServerResponse.isHttpServerResponse(data)) return data;
-		return htmlResponse(page.render(contextFor(page, request, data, submission)), { status });
-	}) as Eff<Response>;
+	Effect.map(render(page, submission), (out) =>
+		HttpServerResponse.isHttpServerResponse(out) ? out : htmlResponse(out, { status }),
+	);
+
+/**
+ * The page rendered again, as a Datastar patch. Datastar ignores a response
+ * that isn't a 200, so a submission that didn't decode answers with a stream
+ * that morphs the page in; the render shows `ctx.actions.<name>.error` as it
+ * does for a form post.
+ */
+const patchPage = (page: AnyPage, submission: Submission): Eff<Response> =>
+	Effect.flatMap(render(page, submission), (out) =>
+		HttpServerResponse.isHttpServerResponse(out)
+			? Effect.succeed(out)
+			: Datastar.sse([Datastar.patchElements(out)]),
+	);
 
 const readInput = (method: ActionMethod, limits: UploadLimits | undefined) =>
 	Effect.gen(function* () {
@@ -250,17 +271,17 @@ const runAction = (page: AnyPage, method: ActionMethod): Eff<Response> =>
 
 		const values = yield* readInput(method, chosen.limits);
 		const decoded = yield* Effect.result(Schema.decodeUnknownEffect(chosen.input)(values));
-		if (decoded._tag === "Failure")
-			return yield* renderPage(
-				page,
-				{
-					name,
-					ok: false,
-					issues: toIssues(decoded.failure),
-					values: values as Record<string, unknown>,
-				},
-				422,
-			);
+		if (decoded._tag === "Failure") {
+			const failed: Submission = {
+				name,
+				ok: false,
+				issues: toIssues(decoded.failure),
+				values: values as Record<string, unknown>,
+			};
+			return yield* (yield* Datastar.isRequest)
+				? patchPage(page, failed)
+				: renderPage(page, failed, 422);
+		}
 		const result = yield* chosen.handler(decoded.success) as Eff<unknown>;
 		if (HttpServerResponse.isHttpServerResponse(result)) return result;
 		return yield* renderPage(page, { name, ok: true, data: result as never });

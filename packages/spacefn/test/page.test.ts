@@ -149,6 +149,45 @@ describe("page", () => {
 		await app.dispose();
 	});
 
+	it("answers a Datastar request whose input doesn't decode with a patch of the page", async () => {
+		reset();
+		const app = testApp({ routes: [at("/todos", todos)] });
+		const response = await app.fetch("/todos?__action=add", {
+			method: "POST",
+			headers: { "content-type": "application/json", "datastar-request": "true" },
+			body: JSON.stringify({ title: "" }),
+		});
+		expect(response.status).toBe(200);
+		expect(response.headers.get("content-type")).toBe("text/event-stream");
+		const events = await response.text();
+		expect(events).toMatch(/^event: datastar-patch-elements\n/);
+		const elements = events.replace(/^event: .*\n/, "").replace(/^data: elements /gm, "");
+		expect(elements.replace(/\s+/g, " ")).toMatch(/title: .+ \(\)/);
+		expect(await markup(await app.fetch("/todos"))).toContain("<ul><li>Write</li></ul>");
+		await app.dispose();
+	});
+
+	it("passes a redirect from the loader through when a Datastar submission doesn't decode", async () => {
+		const gated = page({
+			loader: Effect.succeed(redirect("/login")),
+			actions: {
+				add: action({
+					input: Schema.Struct({ title: Schema.NonEmptyString }),
+					handler: () => Effect.void,
+				}),
+			},
+			render: () => html`never`,
+		});
+		const app = testApp({ routes: [at("/private", gated)] });
+		const response = await app.fetch("/private?__action=add", {
+			method: "POST",
+			headers: { "content-type": "application/json", "datastar-request": "true" },
+			body: JSON.stringify({ title: "" }),
+		});
+		expect([response.status, response.headers.get("location")]).toEqual([303, "/login"]);
+		await app.dispose();
+	});
+
 	it("passes a response from an action or loader through", async () => {
 		reset();
 		const gated = page({

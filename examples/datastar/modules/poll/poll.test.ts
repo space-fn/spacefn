@@ -41,8 +41,12 @@ describe("the poll", () => {
 		expect(page).toContain("<small>1 vote</small>");
 	});
 
-	it("refuses an answer that isn't one", async () => {
+	it("refuses an answer that isn't one, patching the page in again", async () => {
 		await using poll = app();
-		expect((await poll.fetch("/?__action=vote", vote("emacs"))).status).toBe(422);
+		const answer = await poll.fetch("/?__action=vote", vote("emacs"));
+		expect(answer.status).toBe(200);
+		expect(await answer.text()).toMatch(/^event: datastar-patch-elements\n/);
+		const page = await (await poll.fetch("/")).text();
+		expect(page).toContain("<small>0 votes</small>");
 	});
 });
