@@ -12,6 +12,6 @@ export {
 export { uiClientEntry } from "./render-ui.ts";
 export { watchGen } from "./watch.ts";
 export { loadFolders } from "./load-app-config.ts";
-export type { AppConfig, StackConfig, UsedResource } from "../app-config.ts";
+export type { AppConfig, ObserveConfig, StackConfig, UsedResource } from "../app-config.ts";
 export type { Mode } from "./route-path.ts";
 export type { WriteResult } from "./write.ts";

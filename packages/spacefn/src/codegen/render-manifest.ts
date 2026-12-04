@@ -49,6 +49,13 @@ export const renderManifest = (plan: AppPlan): string => {
 		(d, i) =>
 			`\t\t{ name: ${str(d.name)}, driver: ${str(d.driver)}, binding: ${str(d.binding)}, ${d.open === "manual" ? 'open: "manual", ' : ""}module: ${use(`db${i}`, `./db/${d.name}.ts`)} },`,
 	);
+	// Observe's own Database, whose class is written by hand in spacefn.
+	if (plan.observe) {
+		imports.push('import { ObserveDb } from "spacefn/observe/runtime";');
+		db.unshift(
+			`\t\t{ name: "observe", driver: ${str(plan.observe.driver)}, binding: "DB_OBSERVE", module: { default: ObserveDb } },`,
+		);
+	}
 	const ui =
 		plan.ui.length === 0
 			? []
@@ -75,6 +82,8 @@ export const renderManifest = (plan: AppPlan): string => {
 	const body = [
 		"export const manifest = {",
 		`\tname: ${str(plan.name)},`,
+		`\tplatform: ${str(plan.platform)},`,
+		`\tdev: ${plan.mode === "dev"},`,
 		...list("routes", routes),
 		...ui,
 		...list("api", api),

@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 
-import type { AppConfig, StackConfig, UsedResource } from "../app-config.ts";
+import type { AppConfig, ObserveConfig, StackConfig, UsedResource } from "../app-config.ts";
 import type { PlatformName } from "../apps.ts";
 import { RESERVED_QUERY_NAMES, type DbOpen, type MigrateOn } from "../db/database.ts";
 import type { MigrationScript } from "../db/migrate.ts";
@@ -81,6 +81,10 @@ export interface AppPlan {
 	readonly dir: string;
 	/** Its folder in `.space/`: `""` for a Stack of one App, else its name. */
 	readonly out: string;
+	/** Its entry module, from the app root: `<dir>/entry.ts`, or Observe's. */
+	readonly entry: string;
+	/** Set on the Observe App. */
+	readonly observe?: ObserveConfig;
 	readonly mode: Mode;
 	/** The app's own code folders beside `app/`, from `package.json` `imports`. */
 	readonly folders: readonly string[];
@@ -452,7 +456,7 @@ export const planApp = Effect.fnUntraced(function* (
 ): Effect.fn.Return<AppPlan, SpaceError> {
 	const { dir } = app;
 	yield* checkGitignore(tree);
-	if (!tree.entry)
+	if (!tree.entry && !app.observe)
 		return yield* fail(
 			"ENTRY_MISSING",
 			`${dir}/entry.ts is missing`,
@@ -475,6 +479,8 @@ export const planApp = Effect.fnUntraced(function* (
 		stack: stack.name,
 		dir,
 		out: app.out,
+		entry: app.entry ?? `${dir}/entry.ts`,
+		...(app.observe ? { observe: app.observe } : {}),
 		mode,
 		folders: stack.folders,
 		resources: app.uses,

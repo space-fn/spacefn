@@ -20,6 +20,21 @@ export interface AppConfig {
 	readonly out: string;
 	/** Its `uses`. */
 	readonly uses: readonly UsedResource[];
+	/** The entry module, from the app root. Default `<dir>/entry.ts`. */
+	readonly entry?: string;
+	/** Set on the Observe App: what codegen writes for it. */
+	readonly observe?: ObserveConfig;
+}
+
+/** The Observe App's generated parts: its entry, unless the app writes one, and its Database. */
+export interface ObserveConfig {
+	/** Where `infra/` exports the Observe Resource, for the generated entry. */
+	readonly file: string;
+	readonly exportName: string;
+	/** Whether codegen writes the entry, `.space/observe/observe.ts`; else it is `app/observe/entry.ts`. */
+	readonly generated: boolean;
+	/** The driver of Observe's own Database, `DB_OBSERVE`. */
+	readonly driver: "d1" | "libsql";
 }
 
 /** What codegen knows about the app besides `app/`: the Stack in `infra/app.ts` and `package.json`. */

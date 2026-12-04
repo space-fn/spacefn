@@ -15,7 +15,8 @@ export const loadPlan = Effect.fnUntraced(function* (
 	stack: StackConfig,
 ): Effect.fn.Return<readonly AppPlan[], SpaceError> {
 	return yield* Effect.forEach(stack.apps, (app) =>
-		Effect.flatMap(scanApp(root, app.dir, stack.folders), (tree) =>
+		// Observe's folder is in spacefn, so its *.server.ts files are found there.
+		Effect.flatMap(scanApp(root, app.dir, app.observe ? [app.dir] : stack.folders), (tree) =>
 			planApp(tree, app, stack, mode),
 		),
 	);

@@ -5,6 +5,7 @@ import {
 	renderAssetTypes,
 	renderEntries,
 	renderInfra,
+	renderObserveEntry,
 	renderViteConfig,
 } from "./render-entries.ts";
 import { renderApiRegistry, renderManifest } from "./render-manifest.ts";
@@ -16,6 +17,7 @@ const renderOne = (plan: AppPlan): Record<string, string> => ({
 	...Object.fromEntries(plan.db.map((db) => [`db/${db.name}.ts`, renderDb(db)])),
 	...renderUi(plan),
 	...renderEntries(plan),
+	...renderObserveEntry(plan),
 	"infra.json": renderInfra(plan),
 	"assets.d.ts": renderAssetTypes(plan),
 	"vite.config.ts": renderViteConfig(plan),
