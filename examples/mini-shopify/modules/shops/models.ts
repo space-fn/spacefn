@@ -13,3 +13,10 @@ export class Shop extends Model.Class<Shop>("Shop")(
 	},
 	{ table: "shops", db: PlatformDb, primaryKey: "slug" },
 ) {}
+
+// What an API token from Auth.token may do, as Auth.can("shops:read") checks it.
+declare module "spacefn/ui" {
+	interface Register {
+		abilities: "shops:read";
+	}
+}

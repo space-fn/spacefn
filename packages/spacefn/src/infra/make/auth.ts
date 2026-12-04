@@ -67,7 +67,7 @@ const nextSteps = (db: string) => `Next, in the files that are yours:
     import { SendPasswordReset, SendVerification } from "#modules/users/jobs.ts";
     import { User } from "#modules/users/models.ts";
 
-    services: [..., resources(manifest), Auth.session({ user: User }), ...],
+    services: [..., resources(manifest), Auth.session({ user: User, tokens: true }), ...],
     jobs: [SendVerification, SendPasswordReset],
     schedule: [Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)],
 

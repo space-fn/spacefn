@@ -4,10 +4,12 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Effect, Exit } from "effect";
+import { Auth, Password } from "spacefn";
 import { testApp } from "spacefn/testing";
 
 import { Shops } from "#infra/app.ts";
 import { AddProduct, SellProduct } from "#modules/catalog/api.ts";
+import { User } from "#modules/users/models.ts";
 
 import { CreateShop } from "./api.ts";
 import { ShopOpenedMail } from "./mail.ts";
@@ -68,6 +70,31 @@ describe("shops", () => {
 			});
 			expect(Exit.isFailure(yield* app.rpc(CreateShop, { slug: "No!", name: "Bad" }))).toBe(true);
 			expect((yield* app.fetch("/s/nope")).status).toBe(404);
+		}),
+	);
+
+	it.effect("lists the shops as JSON for an API token that may shops:read", () =>
+		Effect.gen(function* () {
+			const { app } = yield* shops;
+			yield* app.rpc(CreateShop, { slug: "acme", name: "Acme" });
+			const token = yield* app.run(
+				Effect.gen(function* () {
+					const user = yield* User.create({
+						email: "ada@example.com",
+						name: "Ada",
+						password: yield* Password.hash("correct horse"),
+						email_verified_at: null,
+					});
+					return yield* Auth.token({ user, abilities: ["shops:read"] });
+				}),
+			);
+			const api = (authorization?: string) =>
+				app.fetch("/api/shops", authorization ? { headers: { authorization } } : {});
+			expect((yield* api()).status).toBe(401);
+			const response = yield* api(`Bearer ${token}`);
+			expect(yield* Effect.promise(() => response.json())).toEqual([
+				{ slug: "acme", name: "Acme" },
+			]);
 		}),
 	);
 });

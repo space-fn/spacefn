@@ -17,8 +17,9 @@ export default app(manifest, {
 		// infra/app.ts's `uses`: the TURSO_ variables and database/platform. database/shop is
 		// open: "manual": the schema of every shop's own database, which Shops opens per request.
 		resources(manifest),
-		// Who is signed in: a session cookie, and its row in database/platform's sessions table.
-		Auth.session({ user: User }),
+		// Who is signed in: a session cookie, and its row in database/platform's sessions table,
+		// or an API token from Auth.token as Authorization: Bearer, in personal_access_tokens.
+		Auth.session({ user: User, tokens: true }),
 		// Where the shops' databases live: Turso with TURSO_API_TOKEN, else local files.
 		hostLayer,
 		// Each shop's ShopDb, by slug, for app/routes/s/[shop]/_middleware.ts.
