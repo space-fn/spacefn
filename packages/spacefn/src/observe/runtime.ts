@@ -1,0 +1,206 @@
+// Observe at runtime: its App's `observe(...)`, the receiver its routes call, and
+// the gate in front of the dashboard. `spacefn/observe/runtime`.
+import { Config, Context, Effect, Layer, Option, Redacted } from "effect";
+import { HttpServerRequest, HttpServerResponse } from "effect/http";
+
+import { app, type AppOptions, type SpaceApp } from "../app.ts";
+import type { DbConnection } from "../db/connection.ts";
+import { currentUser } from "../http/access.ts";
+import { middleware } from "../http/middleware.ts";
+import { Schedule } from "../jobs/schedule.ts";
+import type { SpaceManifest } from "../manifest.ts";
+import { INFRA } from "../resource.ts";
+import { clickhouseStore } from "./clickhouse.ts";
+import { ObserveDb, observeConnection } from "./db.ts";
+import { clientOccurrence, expire, ingest, recordExceptions } from "./ingest.ts";
+import type { ClientException } from "./otlp.ts";
+import type { Observe, ObserveAccess, ObserveInfo } from "./resource.ts";
+import { sqliteStore, TelemetryStore, type Store } from "./store.ts";
+
+export { ObserveDb } from "./db.ts";
+export { TelemetryStore } from "./store.ts";
+
+/** Observe's settings and Database, for its routes and Queries. */
+export class ObserveRuntime extends Context.Service<
+	ObserveRuntime,
+	{
+		readonly info: ObserveInfo;
+		readonly access: ObserveAccess | undefined;
+		readonly connection: DbConnection;
+		readonly store: Store;
+		/** The token, when Observe has one: Apps send it, the dashboard asks for it. */
+		readonly token: Redacted.Redacted<string> | undefined;
+		/** In `space dev`: raw data unsampled, Mail previews shown. */
+		readonly dev: boolean;
+		readonly platform: string;
+	}
+>()("spacefn/observe/ObserveRuntime") {}
+
+const optional = (name: string) =>
+	Effect.orDie(Effect.map(Config.String(name).pipe(Config.option), Option.getOrUndefined));
+
+/** The variable that holds the token, for Apps and Observe. */
+export const tokenVariable = (info: ObserveInfo) => info.token?.name ?? "OBSERVE_TOKEN";
+
+/** Which store: SQLite in `space dev`, else ClickHouse when its URL is set, else Basin, else SQLite. */
+const pickStore = (manifest: SpaceManifest, info: ObserveInfo, connection: DbConnection) =>
+	Effect.gen(function* () {
+		if (manifest.dev) return sqliteStore(connection);
+		const url = yield* optional(info.store?.variable ?? "CLICKHOUSE_URL");
+		if (url) return clickhouseStore(url, Math.max(1, Math.round(info.rawMs / 86_400_000)));
+		if (manifest.platform === "cloudflare") {
+			const { basinStore } = yield* Effect.promise(() => import("./basin.ts"));
+			const store = yield* basinStore;
+			if (store) return store;
+		}
+		return sqliteStore(connection);
+	});
+
+const runtimeLayer = (manifest: SpaceManifest, observe: Observe) =>
+	Layer.effect(
+		ObserveRuntime,
+		Effect.gen(function* () {
+			const info = observe[INFRA];
+			const connection = observeConnection(yield* ObserveDb);
+			const token = yield* optional(tokenVariable(info));
+			return {
+				info,
+				access: observe.access,
+				connection,
+				store: yield* pickStore(manifest, info, connection),
+				token: token ? Redacted.make(token) : undefined,
+				dev: manifest.dev === true,
+				platform: manifest.platform ?? "node",
+			};
+		}),
+	);
+
+const storeLayer = Layer.effect(
+	TelemetryStore,
+	Effect.map(ObserveRuntime, (runtime) => runtime.store),
+);
+
+/** Raw rows and rollups past their retention go every hour. */
+export const expireOld = Effect.gen(function* () {
+	const runtime = yield* ObserveRuntime;
+	yield* expire(runtime.connection, runtime.store, runtime.info);
+});
+
+/**
+ * The Observe App, in `app/observe/entry.ts` when it has `access` (codegen
+ * writes one otherwise). `services` are your App's: the Platform's, its
+ * Resources, and the `Auth` that `access` reads.
+ *
+ * ```ts
+ * export default observe(manifest, Dashboard, {
+ *   services: [platform(manifest), resources(manifest), Auth.session({ user: User })],
+ * });
+ * ```
+ */
+export const observe = <L extends Layer.Any = never>(
+	manifest: SpaceManifest,
+	dashboard: Observe,
+	options: Omit<AppOptions, "services" | "jobs" | "schedule" | "listen"> & {
+		readonly services?: readonly L[];
+	} = {},
+): SpaceApp =>
+	app(manifest, {
+		...options,
+		services: [
+			...((options.services ?? []) as readonly Layer.Any[]),
+			runtimeLayer(manifest, dashboard),
+			storeLayer,
+		] as never,
+		schedule: [Schedule.hourly().run(expireOld, { name: "Observe retention" })],
+	});
+
+/** Whether the request carries Observe's token, as a bearer or the dashboard's cookie. */
+export const COOKIE = "space_observe";
+
+export const digest = async (text: string) =>
+	[...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))]
+		.map((b) => b.toString(16).padStart(2, "0"))
+		.join("");
+
+const cookieOf = (header: string | undefined, name: string) =>
+	header
+		?.split(";")
+		.map((part) => part.trim().split("="))
+		.find(([key]) => key === name)?.[1];
+
+/** Whether the request may send telemetry: its bearer is the token, or there is none to check. */
+export const mayReport = Effect.gen(function* () {
+	const runtime = yield* ObserveRuntime;
+	if (!runtime.token) return runtime.dev || runtime.info.access;
+	const request = yield* HttpServerRequest.HttpServerRequest;
+	return request.headers.authorization === `Bearer ${Redacted.value(runtime.token)}`;
+});
+
+/** Whether the request may open the dashboard: the token's cookie, or `access` with the signed-in user. */
+export const mayView = Effect.gen(function* () {
+	const runtime = yield* ObserveRuntime;
+	if (runtime.access) {
+		const user = yield* currentUser;
+		if (user === undefined) return "signin" as const;
+		const allowed = runtime.access(user);
+		return (typeof allowed === "boolean" ? allowed : yield* Effect.orDie(allowed))
+			? ("yes" as const)
+			: ("no" as const);
+	}
+	if (!runtime.token) return runtime.dev ? ("yes" as const) : ("no" as const);
+	const request = yield* HttpServerRequest.HttpServerRequest;
+	const cookie = cookieOf(request.headers.cookie, COOKIE);
+	return cookie && cookie === (yield* Effect.promise(() => digest(Redacted.value(runtime.token!))))
+		? ("yes" as const)
+		: ("signin" as const);
+});
+
+const OPEN = /^\/(v1\/|login$|assets\/|favicon)/;
+
+/** In front of the dashboard: OTLP and the sign-in page pass, the rest needs {@link mayView}. */
+export const gate = middleware((next) =>
+	Effect.gen(function* () {
+		const request = yield* HttpServerRequest.HttpServerRequest;
+		const path = new URL(request.url, "http://observe").pathname;
+		if (OPEN.test(path)) return yield* next;
+		const view = yield* mayView;
+		if (view === "yes") return yield* next;
+		const page = request.method === "GET" && (request.headers.accept ?? "").includes("text/html");
+		const runtime = yield* ObserveRuntime;
+		if (view === "signin" && page && !runtime.access)
+			return HttpServerResponse.redirect(`/login?to=${encodeURIComponent(path)}`, { status: 303 });
+		return HttpServerResponse.text(
+			view === "signin" ? "Sign in to the App first." : "Observe is not open to you.",
+			{ status: view === "signin" ? 401 : 403 },
+		);
+	}),
+);
+
+/** Receives one OTLP/HTTP JSON request: decode, then {@link ingest}. */
+export const receive = <A>(
+	decode: (body: any) => A,
+	into: (rows: A) => Parameters<typeof ingest>[3],
+) =>
+	Effect.gen(function* () {
+		if (!(yield* mayReport))
+			return HttpServerResponse.jsonUnsafe({ error: "Unauthorized" }, { status: 401 });
+		const request = yield* HttpServerRequest.HttpServerRequest;
+		const body = yield* Effect.orDie(request.json);
+		const runtime = yield* ObserveRuntime;
+		yield* ingest(runtime.connection, runtime.store, settingsOf(runtime), into(decode(body))).pipe(
+			Effect.catchCause((cause) => Effect.logError("Observe could not store a batch", cause)),
+		);
+		return HttpServerResponse.jsonUnsafe({ partialSuccess: {} });
+	});
+
+const settingsOf = (runtime: ObserveRuntime["Service"]) => ({
+	sample: runtime.dev ? 1 : runtime.info.sample,
+	slowMs: runtime.info.slowMs,
+});
+
+/** One browser exception, from an App's `client` Endpoint. */
+export const receiveClient = (exception: ClientException) =>
+	Effect.gen(function* () {
+		const runtime = yield* ObserveRuntime;
+		yield* recordExceptions(runtime.connection, [clientOccurrence(exception)]);
+	});

@@ -70,3 +70,10 @@ export {
 	type ConsoleFlag,
 	type ConsoleInfo,
 } from "./console.ts";
+export {
+	isObserve,
+	OBSERVE,
+	type ClickHouseInfo,
+	type Observe,
+	type ObserveInfo,
+} from "./observe/resource.ts";

@@ -1,0 +1,281 @@
+// What Observe does with a batch: samples traces, groups exceptions, rolls spans up
+// by the hour, then writes the raw rows to the Telemetry store.
+import { Effect } from "effect";
+
+import type { DbConnection } from "../db/connection.ts";
+import { query } from "./db.ts";
+import type { ClientException, LogRow, MetricRow, SpanRow } from "./otlp.ts";
+import type { Store } from "./store.ts";
+
+/** Histogram bounds of the rollups, in milliseconds; the last bucket is everything above. */
+export const BOUNDS = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000] as const;
+
+export interface Settings {
+	/** The share of traces kept, 0 to 1. */
+	readonly sample: number;
+	/** A root span this long or longer keeps its trace. */
+	readonly slowMs: number;
+}
+
+/** A stable 32-bit hash, FNV-1a, for sampling and fingerprints. */
+export const hash = (text: string) => {
+	let h = 0x811c9dc5;
+	for (let i = 0; i < text.length; i++) {
+		h ^= text.charCodeAt(i);
+		h = Math.imul(h, 0x01000193);
+	}
+	return h >>> 0;
+};
+
+/**
+ * The spans kept: every span of a sampled trace, and of any trace with an
+ * error or a slow root in this batch. The hash is of the trace id, so a trace
+ * split over batches is kept or dropped whole, errors aside.
+ */
+export const sample = (spans: readonly SpanRow[], settings: Settings): SpanRow[] => {
+	if (settings.sample >= 1) return [...spans];
+	const keep = new Set<string>();
+	for (const span of spans)
+		if (span.error || (span.parentId === null && span.duration >= settings.slowMs))
+			keep.add(span.traceId);
+	return spans.filter(
+		(span) => keep.has(span.traceId) || hash(span.traceId) / 0x100000000 < settings.sample,
+	);
+};
+
+/** The first stack frame outside node_modules and Effect: where the exception came from. */
+export const topFrame = (stack: string | null) =>
+	stack
+		?.split("\n")
+		.map((line) => line.trim())
+		.find((line) => line.startsWith("at ") && !/node_modules|effect\/|\(native\)|node:/.test(line))
+		?.replace(/:\d+:\d+\)?$/, "")
+		.replace(/^at /, "") ?? null;
+
+/** The message without what differs between occurrences: ids, numbers, quoted values. */
+export const normalize = (message: string) =>
+	message
+		.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "<id>")
+		.replace(/\b[0-9a-f]{16,}\b/gi, "<id>")
+		.replace(/\d+/g, "<n>")
+		.replace(/"[^"]*"|'[^']*'/g, "<s>");
+
+export interface Occurrence {
+	readonly fingerprint: string;
+	readonly app: string;
+	readonly type: string;
+	readonly message: string;
+	readonly frame: string | null;
+	readonly stack: string | null;
+	readonly time: number;
+	readonly traceId: string | null;
+}
+
+export const fingerprint = (app: string, type: string, message: string, frame: string | null) =>
+	hash(`${app}\n${type}\n${normalize(message)}\n${frame ?? ""}`)
+		.toString(16)
+		.padStart(8, "0");
+
+/**
+ * One occurrence per trace and group: a failure marks every span it passes
+ * through, so only the innermost span with the exception counts.
+ */
+export const occurrences = (spans: readonly SpanRow[]): Occurrence[] => {
+	const parents = new Set(spans.filter((s) => s.error).map((s) => s.parentId));
+	const seen = new Set<string>();
+	const out: Occurrence[] = [];
+	for (const span of spans) {
+		if (!span.error || !span.errorType) continue;
+		const message = span.errorMessage ?? "";
+		const frame = topFrame(span.stack);
+		const print = fingerprint(span.app, span.errorType, message, frame);
+		const key = `${span.traceId}/${print}`;
+		// An error span whose child also failed is the same exception, passing through.
+		if (seen.has(key) || (parents.has(span.spanId) && !span.stack)) continue;
+		seen.add(key);
+		out.push({
+			fingerprint: print,
+			app: span.app,
+			type: span.errorType,
+			message,
+			frame,
+			stack: span.stack,
+			time: span.start + span.duration,
+			traceId: span.traceId,
+		});
+	}
+	return out;
+};
+
+export const clientOccurrence = (exception: ClientException): Occurrence => {
+	const frame = topFrame(exception.stack);
+	return {
+		fingerprint: fingerprint(exception.app, exception.type, exception.message, frame),
+		app: exception.app,
+		type: exception.type,
+		message: exception.message,
+		frame,
+		stack: exception.stack,
+		time: exception.time,
+		traceId: null,
+	};
+};
+
+/** Adds occurrences to their Exception groups; a resolved group that recurs opens again. */
+export const recordExceptions = (connection: DbConnection, list: readonly Occurrence[]) =>
+	list.length === 0
+		? Effect.void
+		: connection.atomic(
+				list.map((o) => ({
+					sql: `INSERT INTO exception_groups (fingerprint, app, type, message, frame, stack, count, first_seen, last_seen, last_trace_id, status)
+VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 'open')
+ON CONFLICT (fingerprint) DO UPDATE SET
+	count = count + 1,
+	message = excluded.message,
+	stack = COALESCE(excluded.stack, stack),
+	first_seen = MIN(first_seen, excluded.first_seen),
+	last_seen = MAX(last_seen, excluded.last_seen),
+	last_trace_id = COALESCE(excluded.last_trace_id, last_trace_id),
+	status = CASE WHEN status = 'resolved' THEN 'open' ELSE status END`,
+					params: [
+						o.fingerprint,
+						o.app,
+						o.type,
+						o.message,
+						o.frame,
+						o.stack,
+						o.time,
+						o.time,
+						o.traceId,
+					],
+				})),
+			);
+
+/** Whether a span is rolled up: a request (a root span), or a Job, Schedule, Query, Command or Event. */
+export const rolledUp = (span: SpanRow) =>
+	span.parentId === null || /^(Job|Schedule|Query|Command|Event) /.test(span.name);
+
+export const HOUR = 3_600_000;
+
+export interface Rollup {
+	readonly hour: number;
+	readonly app: string;
+	readonly name: string;
+	count: number;
+	errors: number;
+	total: number;
+	buckets: number[];
+}
+
+export const bucketOf = (duration: number) => {
+	const i = BOUNDS.findIndex((bound) => duration <= bound);
+	return i === -1 ? BOUNDS.length : i;
+};
+
+export const rollups = (spans: readonly SpanRow[]): Rollup[] => {
+	const byKey = new Map<string, Rollup>();
+	for (const span of spans) {
+		if (!rolledUp(span)) continue;
+		const hour = Math.floor(span.start / HOUR) * HOUR;
+		const key = `${hour}\n${span.app}\n${span.name}`;
+		let rollup = byKey.get(key);
+		if (!rollup)
+			byKey.set(
+				key,
+				(rollup = {
+					hour,
+					app: span.app,
+					name: span.name,
+					count: 0,
+					errors: 0,
+					total: 0,
+					buckets: BOUNDS.map(() => 0).concat(0),
+				}),
+			);
+		rollup.count++;
+		if (span.error) rollup.errors++;
+		rollup.total += span.duration;
+		rollup.buckets[bucketOf(span.duration)]!++;
+	}
+	return [...byKey.values()];
+};
+
+/** Adds rollups to the stored ones: read, merge and write back. */
+export const recordRollups = (connection: DbConnection, list: readonly Rollup[]) =>
+	Effect.gen(function* () {
+		if (list.length === 0) return;
+		const hours = [...new Set(list.map((r) => r.hour))];
+		const stored = yield* query<{
+			hour: number;
+			app: string;
+			name: string;
+			count: number;
+			errors: number;
+			total: number;
+			buckets: string;
+		}>(
+			connection,
+			`SELECT * FROM rollups WHERE hour IN (${hours.map(() => "?").join(", ")})`,
+			hours,
+		);
+		const before = new Map(stored.map((r) => [`${r.hour}\n${r.app}\n${r.name}`, r]));
+		yield* connection.atomic(
+			list.map((r) => {
+				const old = before.get(`${r.hour}\n${r.app}\n${r.name}`);
+				const oldBuckets: number[] = old ? JSON.parse(old.buckets) : [];
+				return {
+					sql: "INSERT OR REPLACE INTO rollups (hour, app, name, count, errors, total, buckets) VALUES (?, ?, ?, ?, ?, ?, ?)",
+					params: [
+						r.hour,
+						r.app,
+						r.name,
+						r.count + Number(old?.count ?? 0),
+						r.errors + Number(old?.errors ?? 0),
+						r.total + Number(old?.total ?? 0),
+						JSON.stringify(r.buckets.map((n, i) => n + (oldBuckets[i] ?? 0))),
+					],
+				};
+			}),
+		);
+	});
+
+/** One batch from an App: exceptions and rollups from every span, the sampled rest to the store. */
+export const ingest = (
+	connection: DbConnection,
+	store: Store,
+	settings: Settings,
+	batch: {
+		readonly spans?: readonly SpanRow[];
+		readonly logs?: readonly LogRow[];
+		readonly metrics?: readonly MetricRow[];
+	},
+) =>
+	Effect.gen(function* () {
+		const spans = batch.spans ?? [];
+		yield* recordExceptions(connection, occurrences(spans));
+		yield* recordRollups(connection, rollups(spans));
+		const kept = sample(spans, settings);
+		const traces = new Set(kept.map((s) => s.traceId));
+		yield* store.write({
+			spans: kept,
+			// A sampled-out trace's logs go with it.
+			logs: (batch.logs ?? []).filter(
+				(l) => !l.traceId || traces.has(l.traceId) || settings.sample >= 1,
+			),
+			metrics: batch.metrics ?? [],
+		});
+	});
+
+/** Deletes rollups past their retention, and raw rows past theirs. */
+export const expire = (
+	connection: DbConnection,
+	store: Store,
+	retain: { readonly rawMs: number; readonly rollupsMs: number },
+	now = Date.now(),
+) =>
+	Effect.andThen(
+		store.expire(now - retain.rawMs),
+		connection.atomic([
+			{ sql: "DELETE FROM rollups WHERE hour < ?", params: [now - retain.rollupsMs] },
+		]),
+	);
