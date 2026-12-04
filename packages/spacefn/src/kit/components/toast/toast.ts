@@ -16,7 +16,7 @@ export const toastNode = (o: ToastOptions): Node =>
 			"data-variant": variant(o.variant),
 		},
 		o.variant === "success" && iconNode("circle-check"),
-		o.variant === "error" && iconNode("circle-alert"),
+		o.variant === "error" && iconNode("circle-exclamation-point"),
 		el(
 			"div",
 			{ class: "ui-toast-content" },

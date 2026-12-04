@@ -27,7 +27,7 @@ export const KIT_ICONS: ReadonlyArray<string> = [
 	"chevron-left",
 	"chevron-right",
 	"chevrons-up-down",
-	"circle-alert",
+	"circle-exclamation-point",
 	"circle-check",
 	"ellipsis",
 	"file",

@@ -14,15 +14,23 @@
 		&:has(:user-invalid, [aria-invalid="true"]) {
 			border-color: var(--destructive);
 		}
-		& > .ui-input {
+		& > .ui-input-group-control {
 			flex: 1;
+			min-inline-size: 0;
 			block-size: 100%;
+			padding-inline: calc(var(--spacing) * 3);
 			border: 0;
-			box-shadow: none;
+			outline: none;
 			background: transparent;
-			&:focus-visible {
-				box-shadow: none;
+			color: inherit;
+			font: inherit;
+			font-size: 0.875rem;
+			&::placeholder {
+				color: var(--muted-foreground);
 			}
+		}
+		& > .ui-input-group-addon + .ui-input-group-control {
+			padding-inline-start: calc(var(--spacing) * 2);
 		}
 	}
 	.ui-input-group-addon {

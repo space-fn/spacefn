@@ -33,7 +33,7 @@ const schedule = (toast: Element, duration: number) => {
 	if (duration > 0) setTimeout(() => dismiss(toast), duration);
 };
 
-const ICON: Record<string, string> = { success: "circle-check", error: "circle-alert" };
+const ICON: Record<string, string> = { success: "circle-check", error: "circle-exclamation-point" };
 
 /**
  * Shows a toast, drawn as `toast()` from `spacefn/ui/html` draws it. Plain

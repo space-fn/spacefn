@@ -5,10 +5,18 @@
  * added after the Kit's, and other attributes win over the Kit's.
  */
 import { escapeHtml, html, raw, type Html, type HtmlValue } from "../../html.ts";
-import { attrEntries, isSlot, VOID_TAGS, type Attrs, type Child, type Node } from "./node.ts";
+import {
+	attrEntries,
+	isSlot,
+	VOID_TAGS,
+	type Attrs,
+	type AttrValue,
+	type Child,
+	type Node,
+} from "./node.ts";
 
 /** A helper's props: its options plus extra attributes. */
-export type Props<O> = O & Attrs;
+export type Props<O> = O & { readonly [attribute: string]: AttrValue | O[keyof O] };
 
 /** Names an attribute may have. Datastar's use `:`, `.` and `__`. */
 const NAME = /^[a-zA-Z_:@][a-zA-Z0-9_:.@-]*$/;
@@ -62,11 +70,14 @@ export const split = <O extends object>(
 
 /** A `(props, children)` helper from a component's node and its option names. */
 export const helper =
-	<P extends object | undefined, O extends object = Exclude<P, undefined>>(
+	<P extends object | undefined>(
 		node: (options: P) => Node,
-		keys: ReadonlyArray<keyof O & string>,
+		keys: ReadonlyArray<keyof Exclude<P, undefined> & string>,
 	) =>
-	(props?: Props<Partial<O>>, children?: HtmlValue): Html => {
-		const { options, extra } = split<O>(props as Props<O>, keys);
+	(props?: Props<Partial<Exclude<P, undefined>>>, ...children: ReadonlyArray<HtmlValue>): Html => {
+		const { options, extra } = split<Exclude<P, undefined>>(
+			props as Props<Exclude<P, undefined>>,
+			keys,
+		);
 		return render(node(options as unknown as P), extra, children);
 	};
