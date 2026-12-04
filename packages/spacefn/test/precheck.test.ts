@@ -23,7 +23,10 @@ const SignUp = Command.make("SignUp", {
 let ran = 0;
 const server = Api.handle({
 	SignUp: {
-		handle: () => Effect.sync(() => void ran++),
+		handle: () =>
+			Effect.sync(() => {
+				ran++;
+			}),
 		precheck: ({ email }: { readonly email?: string }) =>
 			Effect.succeed(email === "ada@example.com" ? { email: ["Taken"] } : {}),
 	},
