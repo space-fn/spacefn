@@ -1,0 +1,53 @@
+@layer ui.components {
+	.ui-form {
+		display: grid;
+		gap: calc(var(--spacing) * 5);
+		& > .ui-button[type="submit"] {
+			justify-self: start;
+		}
+	}
+	.ui-table-block {
+		display: grid;
+		gap: calc(var(--spacing) * 3);
+		&[aria-busy="true"] .ui-table-body {
+			opacity: 0.6;
+		}
+	}
+	.ui-table-filter {
+		max-inline-size: 20rem;
+	}
+	.ui-table-sort {
+		margin-inline: calc(var(--spacing) * -2);
+		padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+		&:hover {
+			background: var(--accent);
+		}
+		&:focus-visible {
+			outline: 2px solid var(--ring);
+			outline-offset: 1px;
+		}
+		[aria-sort] > & .ui-icon {
+			color: var(--foreground);
+		}
+		:not([aria-sort]) > & .ui-icon {
+			color: var(--muted-foreground);
+		}
+	}
+	.ui-table-pager {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: calc(var(--spacing) * 2);
+		font-size: 0.875rem;
+		color: var(--muted-foreground);
+		& > span {
+			margin-inline-end: auto;
+		}
+	}
+}

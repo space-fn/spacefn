@@ -50,4 +50,5 @@
 @import "./components/toggle/toggle.css";
 @import "./components/trace/trace.css";
 @import "./components/tree/tree.css";
+@import "./blocks/blocks.css";
 @import "./styles/utilities.css";
