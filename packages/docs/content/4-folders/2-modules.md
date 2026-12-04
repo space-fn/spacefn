@@ -49,11 +49,11 @@ export const add = ({ title }: typeof NewTodo.Type) =>
 	MainDb.addTodo({ title }).pipe(Effect.andThen(Bus.publish(TOPIC, "changed")));
 ```
 
-**Queries and commands** are what its pages run on the server. `api.ts` declares them, with their arguments and results as schemas; the browser imports it too, so it holds nothing else. `api.server.ts` implements them with the logic above, and only the server loads it:
+**Queries and Commands** are what its Pages run on the server. `api.ts` declares them, with their payloads, results, errors and `access`; the browser imports it too, so it holds nothing else. `api.server.ts` implements them by name with `Api.handle`, using the logic above, and only the server loads it:
 
 ```ts [modules/todos/api.ts]
 import { Schema } from "effect";
-import { Command, Query } from "effect/ui";
+import { Command, Query } from "spacefn/ui";
 
 export const Todo = Schema.Struct({
 	id: Schema.Number,
@@ -61,18 +61,28 @@ export const Todo = Schema.Struct({
 	done: Schema.Boolean,
 });
 
-export class ListTodos extends Query.Service<ListTodos>()("todos/ListTodos", {
+export const ListTodos = Query.make("ListTodos", {
 	success: Schema.Array(Todo),
+	access: "anyone",
 	staleTime: "10 seconds",
-}) {}
+});
 
-export class AddTodo extends Command.Service<AddTodo>()("todos/AddTodo", {
-	args: { title: Schema.NonEmptyString },
+export const AddTodo = Command.make("AddTodo", {
+	payload: { title: Schema.NonEmptyString },
+	access: "authenticated",
 	invalidates: () => [ListTodos],
-}) {}
+});
 ```
 
-See [Server queries and commands](../6-guides/4-frontend.md#server-queries-and-commands).
+```ts [modules/todos/api.server.ts]
+import { Api } from "spacefn";
+
+import * as Todos from "./todos.ts";
+
+export default Api.handle({ ListTodos: () => Todos.list, AddTodo: Todos.add });
+```
+
+See [Server Queries and Commands](../6-guides/4-frontend.md#queries-and-commands).
 
 **Components** are functions of an Effect UI `h` and plain values, so more than one page can use them, and a test can render them alone:
 
