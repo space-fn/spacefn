@@ -17,6 +17,7 @@ my-app/
 │   └── workflows/           Workflow classes (Cloudflare)
 ├── database/                one folder per database: migrations, SQL queries, seed
 ├── modules/                 one folder per feature: Models, logic, views, client code, tests
+├── console/                 the app's own commands: console/a/b.ts is space a:b
 ├── lib/                     what features share: UI kit, helpers, services
 ├── public/                  files served as they are at /
 ├── docs/                    notes on this app, in the docs reader
@@ -37,6 +38,7 @@ my-app/
 | [`app/workflows/`](1-app/8-workflows.md)             | Workflows, on Cloudflare                         |
 | [`database/`](1-database.md)                         | Databases: migrations, queries and seeds         |
 | [`modules/`](2-modules.md)                           | The app's features                               |
+| [`console/`](10-console.md)                          | Commands of the app's own, run by `space`        |
 | [`lib/`](3-lib.md)                                   | Code the features share                          |
 | [`public/`](4-public.md)                             | Static files at fixed URLs                       |
 | [`docs/`](5-docs.md)                                 | The app's own docs                               |
