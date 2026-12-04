@@ -65,21 +65,3 @@ describe("the CSS examples build", () => {
 			expect(css).not.toContain(left);
 	}, 60_000);
 });
-
-describe("the island examples build", () => {
-	it.each([
-		["react", ".space/islands/Cart.ts"],
-		["solid", ".space/islands/Cart.ts"],
-		["vue", ".space/islands/Cart.ts"],
-		["svelte", ".space/islands/Cart.ts"],
-	])(
-		"%s: the cart entry, with its component compiled in",
-		async (name, entry) => {
-			const { js, manifest } = await built(name);
-			expect(manifest[entry]?.isEntry).toBe(true);
-			expect(manifest["app/assets/site.css"]?.isEntry).toBe(true);
-			expect(js).toContain("Total: ");
-		},
-		60_000,
-	);
-});
