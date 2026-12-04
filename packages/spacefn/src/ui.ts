@@ -1,31 +1,34 @@
 /**
- * `spacefn/ui`: what the generated Effect UI app (`.space/ui/`) uses in the
- * browser and on the server. A page is a file in `app/routes/` that imports
- * `effect/ui`; its default export is a component:
+ * `spacefn/ui`: Pages, Queries and Commands, and what the generated Effect UI
+ * app (`.space/ui/`) uses in the browser and on the server. A page is a file
+ * in `app/routes/` whose default export is a `Page`:
  *
  * ```ts
  * // app/routes/users/[id].ts
- * import { Schema } from "effect";
- * import { Html } from "effect/ui/html";
- * import { AppRoute } from "#space/ui/routes.ts";
+ * import { Page } from "spacefn/ui";
+ * import { FindUser } from "../../api.ts";
  *
- * export default Html.component({
- *   name: "UserPage",
- *   props: Schema.Struct({ route: AppRoute.cases.UsersId }),
- *   model: Schema.Struct({}),
- *   message: Schema.Never,
- * }).make({
- *   init: () => ({}),
- *   update: ($) => $.model,
- *   view: (h) => h.h1(`User ${h.props.route.params.id}`),
- * });
+ * export default Page.params({ id: FindUser })
+ *   .access("authenticated")
+ *   .make({
+ *     init: () => ({}),
+ *     update: ($) => $.model,
+ *     view: (h) => h.h1(h.props.params.id.name),
+ *   });
  * ```
  *
- * A page that declares a `route` prop gets its route; one that doesn't gets no props.
+ * Queries and Commands are declared in an `api.ts` with `Query.make` and
+ * `Command.make`, and implemented in the `api.server.ts` beside it with
+ * `Api.handle` from `spacefn`.
  */
 import type { Component, View } from "effect/ui";
 
 export { apiClient, RPC_PATH, type ApiModule } from "./ui/api.ts";
+export type { Access, Register, User } from "./ui/access.ts";
+export { Command, FieldErrors, Query } from "./ui/define.ts";
+export { Page, type PageBuilder } from "./ui/page.ts";
+/** The errors a Query or Command can declare: browser-safe, so `api.ts` imports them from here. */
+export { BadRequest, Conflict, Forbidden, NotFound, Unauthorized } from "./errors.ts";
 
 /** A page: any component; its requirements surface in the app's. */
 export type UiPage<R = any> = Component.Mountable<any, any, R>;
