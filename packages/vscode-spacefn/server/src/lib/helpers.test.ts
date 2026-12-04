@@ -15,7 +15,7 @@ describe("offsetToPosition", () => {
 	});
 });
 
-import { findHtmlTemplateRange, findSqlTemplateRange, extractSignals } from "./helpers";
+import { findHtmlTemplateRange, findSqlTemplateRange } from "./helpers";
 
 describe("findHtmlTemplateRange", () => {
 	test("finds template", () => {
@@ -34,25 +34,6 @@ describe("findSqlTemplateRange", () => {
 		const text = "const q = sql`SELECT 1`;";
 		const r = findSqlTemplateRange(text, text.indexOf("SELECT"));
 		expect(r).not.toBeNull();
-	});
-});
-
-describe("extractSignals", () => {
-	test("extracts signals from data-signals object", () => {
-		const sigs = extractSignals(`<div data-signals="{count: 0, name: 'x'}"></div>`);
-		expect(sigs).toContain("count");
-		expect(sigs).toContain("name");
-	});
-	test("extracts kebab-case signal names as camelCase", () => {
-		const sigs = extractSignals('<input data-signals:my-count="1">');
-		expect(sigs).toContain("myCount");
-	});
-	test("extracts data-bind signals", () => {
-		const sigs = extractSignals('<input data-bind:value="count">');
-		expect(sigs).toContain("value");
-	});
-	test("returns empty for no signals", () => {
-		expect(extractSignals("<div></div>")).toEqual([]);
 	});
 });
 

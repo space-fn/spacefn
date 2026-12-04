@@ -1,53 +1,10 @@
 import * as htmlService from "vscode-html-languageservice";
 import type { CompletionItem } from "vscode-languageserver/node";
 
-import { extractSignals } from "../lib/helpers";
+import { datastarModifiers } from "../diagnostics/datastar";
+import { declaredSignals, maskHoles } from "../lib/datastar";
+import { taggedTemplates } from "../lib/templates";
 import { editAt, inRange, mapItemEdit, type CompletionDeps, type TemplateRange } from "./types";
-
-const MODIFIERS = [
-	"once",
-	"passive",
-	"capture",
-	"case",
-	"delay",
-	"debounce",
-	"throttle",
-	"viewtransition",
-	"window",
-	"document",
-	"outside",
-	"prevent",
-	"stop",
-	"duration",
-	"exit",
-	"half",
-	"full",
-	"threshold",
-	"leading",
-	"notrailing",
-	"noleading",
-	"trailing",
-	"self",
-	"terse",
-	"session",
-	"filter",
-	"history",
-	"smooth",
-	"instant",
-	"auto",
-	"hstart",
-	"hcenter",
-	"hend",
-	"hnearest",
-	"vstart",
-	"vcenter",
-	"vend",
-	"vnearest",
-	"focus",
-	"ifmissing",
-	"prop",
-	"event",
-];
 
 const MODIFIER_ARGS = [
 	"camel",
@@ -125,7 +82,14 @@ export function datastarCompletions(
 	const dollarMatch = beforeCursor.match(/\$([a-zA-Z_][a-zA-Z0-9_]*)?$/);
 	if (dollarMatch) {
 		const prefix = dollarMatch[1] || "";
-		const signals = extractSignals(htmlText);
+		// Signals are page-wide, so offer every one this file's templates declare.
+		const signals = [
+			...new Set(
+				taggedTemplates(ctx.text, ["html"]).flatMap((t) =>
+					declaredSignals(ctx.text.slice(t.contentStart, t.end)),
+				),
+			),
+		];
 		return signals
 			.filter((s) => s.toLowerCase().startsWith(prefix.toLowerCase()))
 			.map((s) => ({
@@ -148,16 +112,16 @@ export function datastarCompletions(
 	if (modMatch) {
 		const typed = modMatch[1]!;
 		const modPrefix = typed.replace(/^__/, "");
-		const items = MODIFIERS.filter((m) => m.toLowerCase().startsWith(modPrefix.toLowerCase())).map(
-			(m) => ({
+		const items = datastarModifiers
+			.filter((m) => m.toLowerCase().startsWith(modPrefix.toLowerCase()))
+			.map((m) => ({
 				label: `__${m}`,
 				kind: htmlService.CompletionItemKind.Keyword,
 				textEdit: editAt(ctx.doc, ctx.offset - typed.length, ctx.offset, `__${m}`),
 				detail: `DataStar modifier: ${m}`,
 				filterText: `__${m}`,
 				sortText: `__${m}`,
-			}),
-		);
+			}));
 		if (items.length) return items;
 	}
 
@@ -196,24 +160,7 @@ export function datastarCompletions(
 	}
 
 	// general HTML completion via the language service, with ${...} masked to spaces
-	let masked = "";
-	let i = 0;
-	while (i < htmlText.length) {
-		if (htmlText[i] === "$" && htmlText[i + 1] === "{") {
-			let d = 1;
-			let j = i + 2;
-			while (j < htmlText.length && d > 0) {
-				if (htmlText[j] === "{") d++;
-				else if (htmlText[j] === "}") d--;
-				j++;
-			}
-			masked += " ".repeat(j - i);
-			i = j;
-		} else {
-			masked += htmlText[i];
-			i++;
-		}
-	}
+	const { masked } = maskHoles(htmlText);
 	const htmlDoc = htmlService.TextDocument.create("file:///embedded.html", "html", 1, masked);
 	const pos = htmlDoc.positionAt(ctx.offset - tpl.contentStart);
 	const htmlDocParsed = deps.htmlLS.parseHTMLDocument(htmlDoc);
