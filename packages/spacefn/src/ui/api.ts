@@ -23,7 +23,7 @@ export interface ApiService {
 	readonly args: Schema.Top;
 	readonly success: Schema.Top;
 	readonly error: Schema.Top;
-	/** A `stream: true` Command: its body is a Stream. */
+	/** A `Query.StreamService` or a `stream: true` Command: its body is a Stream. */
 	readonly stream: boolean;
 	/** A Command without `success`: what its body returns isn't sent. */
 	readonly silent: boolean;
@@ -39,6 +39,8 @@ const asService = (value: unknown): ApiService | undefined => {
 	if (!isServiceClass(value)) return undefined;
 	const query = Query.TypeId in value && !(Query.InfiniteTypeId in value);
 	if (!query && !Command.isDefinition(value)) return undefined;
+	// A `Query.StreamService`: its definition runs a stream, not one fetch.
+	const live = query && (value[Query.TypeId] as { live?: unknown }).live !== undefined;
 	const success = value.success as Schema.Top;
 	const silent = !query && success === (Component.Noop as unknown);
 	return {
@@ -47,7 +49,7 @@ const asService = (value: unknown): ApiService | undefined => {
 		args: value.args,
 		success: silent ? Schema.Void : success,
 		error: value.error,
-		stream: !query && (value as { stream?: unknown }).stream === true,
+		stream: live || (!query && (value as { stream?: unknown }).stream === true),
 		silent,
 		toLayer: (build) => value.toLayer(build),
 	};

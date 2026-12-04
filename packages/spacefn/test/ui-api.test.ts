@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Context, Effect, Layer, Ref, Schema } from "effect";
+import { Context, Effect, Layer, Ref, Schema, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { AsyncResult } from "effect/reactivity";
 import { RpcClient, RpcSerialization } from "effect/rpc";
@@ -15,6 +15,11 @@ class GetCount extends Query.Service<GetCount>()("counter/GetCount", {
 	staleTime: "1 second",
 }) {}
 
+// Sends the count, then stays open for later counts.
+class LiveCount extends Query.StreamService<LiveCount>()("counter/LiveCount", {
+	success: Schema.Number,
+}) {}
+
 class AddToCount extends Command.Service<AddToCount>()("counter/AddToCount", {
 	args: { by: Schema.Number },
 	success: Schema.Number,
@@ -22,7 +27,7 @@ class AddToCount extends Command.Service<AddToCount>()("counter/AddToCount", {
 
 class Reset extends Command.Service<Reset>()("counter/Reset") {}
 
-const shared = { GetCount, AddToCount, Reset, notAService: 1 };
+const shared = { GetCount, LiveCount, AddToCount, Reset, notAService: 1 };
 
 // The app's own service, which only the server has.
 class Store extends Context.Service<Store, Ref.Ref<number>>()("test/Store") {}
@@ -39,6 +44,16 @@ const serverLayer = Layer.mergeAll(
 		),
 	),
 	Reset.toLayer(Effect.map(Store, (store) => () => Ref.set(store, 0))),
+	LiveCount.toLayer(
+		Effect.map(
+			Store,
+			(store) => () =>
+				Stream.fromEffect(Ref.get(store)).pipe(
+					Stream.concat(Stream.make(-1)),
+					Stream.concat(Stream.never),
+				),
+		),
+	),
 );
 
 const AppRoute = Route.union({ Index: Route.make("/") });
@@ -48,7 +63,10 @@ const App = Html.component({
 	props: Schema.Struct({ route: AppRoute }),
 	model: Schema.Struct({}),
 	message: Schema.Never,
-	queries: { count: { query: GetCount, args: () => ({}) } },
+	queries: {
+		count: { query: GetCount, args: () => ({}) },
+		live: { query: LiveCount, args: () => ({}) },
+	},
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
@@ -56,7 +74,11 @@ const App = Html.component({
 		AsyncResult.match(h.queries.count, {
 			onInitial: () => h.p("Loading"),
 			onFailure: () => h.p("Failed"),
-			onSuccess: ({ value }) => h.p(`Count ${value}`),
+			onSuccess: ({ value }) =>
+				h.div([
+					h.p(`Count ${value}`),
+					h.p(`Live ${AsyncResult.getOrElse(h.queries.live, () => "none")}`),
+				]),
 		}),
 });
 
@@ -74,13 +96,17 @@ describe("server queries and commands", () => {
 		expect(apiServices([shared, { GetCount }]).map((service) => service.key)).toEqual([
 			"counter/AddToCount",
 			"counter/GetCount",
+			"counter/LiveCount",
 			"counter/Reset",
 		]);
 	});
 
 	it("runs a page's queries on the server, with the app's services", async () => {
 		await using app = testApp(manifest(), store);
-		expect(await (await app.fetch("/")).text()).toContain("<p>Count 3</p>");
+		const html = await (await app.fetch("/")).text();
+		expect(html).toContain("<p>Count 3</p>");
+		// A stream query renders its first element.
+		expect(html).toContain("<p>Live 3</p>");
 	});
 
 	it("serves the queries and commands to the browser over RPC", async () => {
@@ -89,10 +115,15 @@ describe("server queries and commands", () => {
 			const client = (yield* RpcClient.make(apiGroup(apiServices([shared])), {
 				flatten: true,
 			})) as unknown as (tag: string, payload: unknown) => Effect.Effect<unknown>;
+			const live = (client as unknown as (tag: string, payload: unknown) => Stream.Stream<unknown>)(
+				"counter/LiveCount",
+				{},
+			);
+			const streamed = yield* Stream.runCollect(Stream.take(live, 2));
 			const added = yield* client("counter/AddToCount", { by: 2 });
 			const count = yield* client("counter/GetCount", {});
 			yield* client("counter/Reset", {});
-			return [added, count, yield* client("counter/GetCount", {})];
+			return [streamed, added, count, yield* client("counter/GetCount", {})];
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(
@@ -105,13 +136,13 @@ describe("server queries and commands", () => {
 				),
 			),
 		);
-		expect(await Effect.runPromise(call)).toEqual([5, 5, 0]);
+		expect(await Effect.runPromise(call)).toEqual([[3, -1], 5, 5, 0]);
 	});
 
 	it("fails to start when a declared service has no implementation", async () => {
 		await using app = testApp(manifest(Layer.empty), store);
 		await expect(app.fetch("/")).rejects.toThrow(
-			"No *.server.ts implements counter/AddToCount, counter/GetCount, counter/Reset",
+			"No *.server.ts implements counter/AddToCount, counter/GetCount, counter/LiveCount, counter/Reset",
 		);
 	});
 });
