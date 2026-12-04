@@ -6,4 +6,4 @@ Every binding a Cloudflare deploy creates, in use: D1 (`app/db/main/`), KV, R2, 
 pnpm dev     # alchemy dev: every binding, locally
 ```
 
-`app/` only wires: the routes, the queue and the cron call `modules/status/` and `modules/files/`, and `lib/ui/layout.ts` is the HTML around the page.
+`infra/` declares what exists (the env variables, the database, the queue and the schedule) and `infra/app.ts` lists what the App uses. `app/` only wires: the routes and `app/entry.ts`'s queue consumer and cron call `modules/status/` and `modules/files/`, and `lib/ui/layout.ts` is the HTML around the page.
