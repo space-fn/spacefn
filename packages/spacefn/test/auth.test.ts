@@ -100,6 +100,12 @@ const makeApp = (policy: SessionPolicy = {}) =>
 					Endpoint.post({ access: "anyone" }).handle(() => Effect.succeed({ ok: true })),
 				]),
 				at(
+					"/sign-out-everywhere",
+					Endpoint.post({ access: "authenticated" }).handle(({ user }) =>
+						Effect.as(Auth.logoutAll(user), { ok: true }),
+					),
+				),
+				at(
 					"/sweep",
 					Endpoint.post({ access: "anyone" }).handle(() =>
 						Effect.as(Auth.deleteExpiredSessions, { ok: true }),
@@ -149,6 +155,16 @@ describe("Auth.session", () => {
 		const signOut = await app.fetch("/sign-out", { method: "POST", headers: { cookie } });
 		expect(signOut.headers.get("set-cookie")).toMatch(/^session=;.*Max-Age=0/);
 		expect((await app.fetch("/me", { headers: { cookie } })).status).toBe(401);
+	});
+
+	it("signs a user out of every session", async () => {
+		await using app = makeApp();
+		const first = cookieOf(await app.fetch("/sign-in", { method: "POST" }));
+		const second = cookieOf(await rpc(app, "SignIn", { email: "ada@example.com" }));
+		expect(first).not.toBe(second);
+		await app.fetch("/sign-out-everywhere", { method: "POST", headers: { cookie: second } });
+		expect((await app.fetch("/me", { headers: { cookie: first } })).status).toBe(401);
+		expect((await app.fetch("/me", { headers: { cookie: second } })).status).toBe(401);
 	});
 
 	it("guards a folder with the authenticated middleware", async () => {

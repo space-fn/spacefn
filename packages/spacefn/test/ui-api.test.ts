@@ -84,6 +84,7 @@ const users = Layer.succeed(
 		),
 		login: () => Effect.void,
 		logout: Effect.void,
+		logoutAll: () => Effect.void,
 		deleteExpiredSessions: Effect.void,
 	}),
 );

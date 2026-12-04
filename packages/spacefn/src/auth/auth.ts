@@ -53,6 +53,8 @@ export interface AuthService {
 	readonly login: (user: unknown) => Effect.Effect<void>;
 	/** Ends the request's session and expires its cookie. */
 	readonly logout: Effect.Effect<void>;
+	/** Ends every session of `user`, on every device, e.g. after a password reset. */
+	readonly logoutAll: (user: unknown) => Effect.Effect<void>;
 	/** Deletes the sessions past either timeout, e.g. daily from `schedule`. */
 	readonly deleteExpiredSessions: Effect.Effect<void>;
 }
@@ -192,6 +194,19 @@ const makeSession = <M extends UserModel>(
 			);
 		});
 
+		const logoutAll = (user: unknown) =>
+			Effect.gen(function* () {
+				const userId = encodeKey((user as Record<string, unknown>)[Users.primaryKey]);
+				yield* run(
+					Effect.flatMap(
+						sqlFor(Users),
+						(sql) => sql`DELETE FROM ${sql(table)} WHERE user_id = ${userId as never}`,
+					),
+				);
+				const found = yield* request;
+				if (Option.isSome(found)) resolved.set(found.value, Option.none());
+			});
+
 		const deleteExpiredSessions = Effect.gen(function* () {
 			const now = yield* Clock.currentTimeMillis;
 			yield* run(
@@ -203,7 +218,7 @@ const makeSession = <M extends UserModel>(
 			);
 		});
 
-		return { current, login, logout, deleteExpiredSessions };
+		return { current, login, logout, logoutAll, deleteExpiredSessions };
 	});
 
 /**
@@ -248,6 +263,10 @@ export class Auth extends Context.Service<Auth, AuthService>()("spacefn/Auth") {
 
 	/** Signs the request's user out. */
 	static logout: Effect.Effect<void, never, Auth> = Auth.use((auth) => auth.logout);
+
+	/** Signs `user` out everywhere: every session of theirs ends. */
+	static logoutAll = (user: User): Effect.Effect<void, never, Auth> =>
+		Auth.use((auth) => auth.logoutAll(user));
 
 	/** Deletes expired sessions: `Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)`. */
 	static deleteExpiredSessions: Effect.Effect<void, never, Auth> = Auth.use(
