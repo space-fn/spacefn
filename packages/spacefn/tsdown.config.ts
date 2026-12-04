@@ -27,6 +27,7 @@ export default defineConfig([
 		assets: "src/assets.ts",
 		platform: "src/platform.ts",
 		libsql: "src/libsql.ts",
+		postgres: "src/postgres.ts",
 		"codegen/index": "src/codegen/index.ts",
 		runtime: "src/runtime.ts",
 		"sql/index": "src/sql/index.ts",

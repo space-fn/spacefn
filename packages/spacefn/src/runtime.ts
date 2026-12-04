@@ -27,7 +27,14 @@ export type { DatabaseInfo } from "./db/resource.ts";
 export type { EnvInfo } from "./env.ts";
 export type { QueueInfo } from "./services/queue.ts";
 export type { Unchecked } from "./manifest.ts";
-export { transactional, type DbConnection, type SqlStatement } from "./db/connection.ts";
+export {
+	placeholders,
+	transactional,
+	unsafe,
+	type DbConnection,
+	type DbDialect,
+	type SqlStatement,
+} from "./db/connection.ts";
 export {
 	database,
 	makeDatabase,
@@ -50,6 +57,8 @@ export {
 	type MigrationStatus,
 } from "./db/migrate.ts";
 export { libsql, libsqlConnection, libsqlFromConfig, type LibsqlOptions } from "./db/libsql.ts";
+export { postgres, postgresFromConfig, type PostgresOptions } from "./db/postgres.ts";
+export { dialectOf } from "./db/resource.ts";
 export { telemetry } from "./telemetry.ts";
 export {
 	describeConsoleCommand,

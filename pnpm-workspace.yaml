@@ -27,10 +27,15 @@ minimumReleaseAgeExclude:
   - "@alchemy.run/node-utils@2.0.0-beta.88"
   - "@alchemy.run/sql@2.0.0-beta.88"
   - alchemy@2.0.0-beta.88
+  - "@alchemy.run/aws@2.0.0-beta.88"
+  - "@alchemy.run/neon@2.0.0-beta.88"
+  - "@alchemy.run/kubernetes@2.0.0-beta.88"
 catalog:
   alchemy: 2.0.0-beta.88
   "@alchemy.run/cloudflare": 2.0.0-beta.88
   "@alchemy.run/docker": 2.0.0-beta.88
+  "@alchemy.run/aws": 2.0.0-beta.88
+  "@alchemy.run/neon": 2.0.0-beta.88
   vite: 8.3.8
   vitest: 5.1.1
   "@vitest/coverage-v8": 5.1.1
@@ -40,6 +45,8 @@ catalog:
   "@effect/sql-libsql": 4.2.0
   "@effect/sql-sqlite-do": 4.2.0
   "@effect/sql-sqlite-node": 4.2.0
+  "@effect/sql-pg": 4.2.0
+  "@effect/sql-pglite": 4.2.0
   "@libsql/client": 0.18.0
   effect: 4.2.0
   esbuild: 0.28.2

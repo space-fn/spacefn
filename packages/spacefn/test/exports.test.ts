@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as datastar from "../src/datastar.ts";
 import * as spacefn from "../src/index.ts";
 import * as libsqlEntry from "../src/libsql.ts";
+import * as postgresEntry from "../src/postgres.ts";
 import * as runtime from "../src/runtime.ts";
 import * as testing from "../src/testing/index.ts";
 import * as ui from "../src/ui.ts";
@@ -67,6 +68,11 @@ describe("public exports", () => {
 
 	it("gives app code libSQL over HTTP, for databases it opens itself", () => {
 		expect(libsqlEntry.libsql).toBeTypeOf("function");
+	});
+
+	it("gives app code Postgres and pglite, for databases it opens itself", () => {
+		expect(postgresEntry.postgres).toBeTypeOf("function");
+		expect(postgresEntry.pglite).toBeTypeOf("function");
 	});
 
 	it("gives tests an App in memory", () => {
