@@ -1,8 +1,9 @@
-import { Config, ConfigProvider, Effect, Layer, Option } from "effect";
+import { Config, ConfigProvider, Context, Effect, Layer, Metric, Option, Tracer } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import { Otlp, type OtlpExporter, OtlpSerialization } from "effect/observability";
 
 import type { SpaceManifest } from "./manifest.ts";
+import { BOUNDS } from "./observe/ingest.ts";
 import { INFRA } from "./resource.ts";
 
 const EXPORTER_DEFAULTS = {
@@ -42,6 +43,51 @@ const mirrored = (mirror: { readonly base: string; readonly headers: Record<stri
 		),
 	);
 
+/** Spans named after a framework concept, which each get a metric of their own. */
+const CONCEPT = /^(Page|Endpoint|Query|Command|Job|Event|Schedule|SQL) /;
+
+const histograms = new Map<string, Metric.Histogram<number>>();
+
+/** The histogram of `name`'s durations, in milliseconds: `Query FindShop`, `Job SendReceipt`. */
+const histogramOf = (name: string) => {
+	let metric = histograms.get(name);
+	if (!metric)
+		histograms.set(
+			name,
+			(metric = Metric.histogram(name, { description: "Duration (ms)", boundaries: BOUNDS })),
+		);
+	return metric;
+};
+
+/**
+ * A Tracer that also records each concept span's duration in a histogram
+ * named after it, so the metrics carry the same names as the traces.
+ */
+const conceptMetrics = (tracer: Tracer.Tracer): Tracer.Tracer =>
+	Object.assign(Object.create(tracer) as Tracer.Tracer, {
+		span(options: Parameters<Tracer.Tracer["span"]>[0]) {
+			const span = tracer.span(options);
+			if (!CONCEPT.test(options.name)) return span;
+			const end = span.end.bind(span);
+			span.end = (endTime, exit) => {
+				end(endTime, exit);
+				histogramOf(span.name).updateUnsafe(
+					Number(endTime - options.startTime) / 1e6,
+					Context.empty(),
+				);
+			};
+			return span;
+		},
+	});
+
+/** `layer` with its Tracer recording {@link conceptMetrics}. */
+const withConceptMetrics = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
+	Layer.effectContext(
+		Effect.map(Layer.build(layer), (context) =>
+			Context.add(context, Tracer.Tracer, conceptMetrics(Context.get(context, Tracer.Tracer))),
+		),
+	);
+
 /**
  * Traces, logs and metrics over OTLP. When the App's `uses` lists Observe,
  * they go to it (`SPACE_OBSERVE_URL`, set by the Platform), and also to
@@ -55,7 +101,8 @@ const mirrored = (mirror: { readonly base: string; readonly headers: Record<stri
  * request ends.
  *
  * Requests, Pages, Queries, Commands, Jobs, Events, Schedules and SQL are
- * traced already; add your own spans with `Effect.withSpan`.
+ * traced already, each with a duration histogram of the same name; add your
+ * own spans with `Effect.withSpan` and metrics with `Metric`.
  */
 export const telemetry = (
 	manifest: SpaceManifest,
@@ -99,7 +146,7 @@ export const telemetry = (
 						}),
 					)
 				: layer;
-		}).pipe(Effect.orDie),
+		}).pipe(Effect.orDie, Effect.map(withConceptMetrics)),
 	).pipe(
 		Layer.provide(OtlpSerialization.layerJson),
 		// A fallback, so an explicit `OTEL_TRACES_EXPORTER=none` still wins.
