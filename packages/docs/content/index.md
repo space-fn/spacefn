@@ -22,17 +22,17 @@ Start with [Getting started](1-getting-started.md) and [Conventions](2-conventio
 
 **Guides**
 
-| Page                                          | What it covers                                                        |
-| --------------------------------------------- | --------------------------------------------------------------------- |
-| [The entry](6-guides/1-entry.md)              | `app/entry.ts`: services, middleware, extra routes, `onError`         |
-| [Routes and middleware](6-guides/2-routes.md) | HTTP endpoints, reading input, errors, middleware, CSRF               |
-| [Pages](6-guides/3-pages.md)                  | Server-rendered pages, form actions, live updates with Datastar       |
-| [Frontend](6-guides/4-frontend.md)            | Asset entries, `public/`, CSS, framework islands, Datastar components |
-| [Database](6-guides/5-database.md)            | Migrations, typed SQL queries, drivers, a database per tenant         |
-| [Services](6-guides/6-services.md)            | Kv, Blob, Queue, Bus and RateLimiter, and what backs them per target  |
-| [Queues and crons](6-guides/7-jobs.md)        | Background jobs and scheduled jobs                                    |
-| [Auth](6-guides/8-auth.md)                    | Passwords, sessions, rate limiting, TOTP, signed tokens, OAuth        |
-| [Testing](6-guides/9-testing.md)              | Testing modules, pages and routes in memory                           |
+| Page                                          | What it covers                                                       |
+| --------------------------------------------- | -------------------------------------------------------------------- |
+| [The entry](6-guides/1-entry.md)              | `app/entry.ts`: services, middleware, extra routes, `onError`        |
+| [Routes and middleware](6-guides/2-routes.md) | HTTP endpoints, reading input, errors, middleware, CSRF              |
+| [Pages](6-guides/3-pages.md)                  | Server-rendered pages, form actions, live updates with Datastar      |
+| [Frontend](6-guides/4-frontend.md)            | Asset entries, `public/`, CSS, Datastar components                   |
+| [Database](6-guides/5-database.md)            | Migrations, typed SQL queries, drivers, a database per tenant        |
+| [Services](6-guides/6-services.md)            | Kv, Blob, Queue, Bus and RateLimiter, and what backs them per target |
+| [Queues and crons](6-guides/7-jobs.md)        | Background jobs and scheduled jobs                                   |
+| [Auth](6-guides/8-auth.md)                    | Passwords, sessions, rate limiting, TOTP, signed tokens, OAuth       |
+| [Testing](6-guides/9-testing.md)              | Testing modules, pages and routes in memory                          |
 
 **Reference**
 
@@ -42,7 +42,7 @@ Start with [Getting started](1-getting-started.md) and [Conventions](2-conventio
 | [CLI](7-reference/2-cli.md)                   | Every `space` command                                                 |
 | [Writing docs](7-reference/3-writing-docs.md) | Your app's own `docs/`, in the same reader                            |
 
-**Examples.** Every convention here is shown in full by an app in the repo's `examples/`, tested and shipped with these docs in `node_modules/spacefn-docs/examples/`: the starters, Datastar with Rocket, Tailwind, Lightning CSS, React, Vue, Solid and Svelte islands, and a database per shop.
+**Examples.** Every convention here is shown in full by an app in the repo's `examples/`, tested and shipped with these docs in `node_modules/spacefn-docs/examples/`: the starters, Datastar with Rocket, Tailwind, Lightning CSS, and a database per shop.
 
 You need to know a little Effect: handlers are `Effect`s, and you get a service with `yield*` inside `Effect.gen`. Effect's own docs cover the rest.
 

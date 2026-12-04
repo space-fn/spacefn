@@ -14,7 +14,7 @@ app/assets/
 └── charts.ts      only on the pages with a chart
 ```
 
-`.ts`, `.tsx`, `.js` and `.css` files are entries; subfolders, `_` files and tests aren't. A framework component doesn't need one: an [island](../../6-guides/4-frontend.md#client-components) is an entry of its own. Two entries can't share a name (`main.ts` and `main.css`): import the stylesheet from the script instead.
+`.ts`, `.tsx`, `.js` and `.css` files are entries; subfolders, `_` files and tests aren't. Two entries can't share a name (`main.ts` and `main.css`): import the stylesheet from the script instead.
 
 Keep each entry to a few lines that import from `modules/` and `lib/`, so the code lives with its feature:
 
