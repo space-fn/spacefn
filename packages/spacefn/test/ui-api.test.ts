@@ -139,6 +139,12 @@ describe("server queries and commands", () => {
 		expect(await Effect.runPromise(call)).toEqual([[3, -1], 5, 5, 0]);
 	});
 
+	it("lets a test call a query or command as the browser does", async () => {
+		await using app = testApp(manifest(), store);
+		expect(await (await app.rpc(AddToCount, { by: 2 })).text()).toContain('"Success"');
+		expect(await (await app.rpc(GetCount)).text()).toContain('"value":5');
+	});
+
 	it("fails to start when a declared service has no implementation", async () => {
 		await using app = testApp(manifest(Layer.empty), store);
 		await expect(app.fetch("/")).rejects.toThrow(

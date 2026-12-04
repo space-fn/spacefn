@@ -13,6 +13,7 @@ import { Bus } from "./services/bus.ts";
 import { Kv } from "./services/kv.ts";
 import { Queue, QueueInbox } from "./services/queue.ts";
 import { RateLimiter } from "./services/rate-limiter.ts";
+import { RPC_PATH } from "./ui/api.ts";
 
 export { QueueInbox, type QueueInboxShape, type SentMessage } from "./services/queue.ts";
 
@@ -24,9 +25,17 @@ export const memoryServices: Layer.Layer<Blob | Bus | Kv | Queue | QueueInbox | 
 export const testEnv = (values: Record<string, unknown>): Layer.Layer<never> =>
 	ConfigProvider.layer(ConfigProvider.fromUnknown(values));
 
+const ORIGIN = "http://app.test";
+
 export interface TestApp extends AsyncDisposable {
 	/** Sends a request to the app. A path is resolved against `http://app.test`. */
 	readonly fetch: (input: string | Request, init?: RequestInit) => Promise<Response>;
+	/**
+	 * Calls a page's query or command the way the browser does, over RPC:
+	 * `app.rpc(AddTodo, { title: "Ship" })`. The answer is newline-delimited JSON:
+	 * the result as an `Exit`, or a stream query's chunks while it stays open.
+	 */
+	readonly rpc: (service: { readonly key: string }, payload?: unknown) => Promise<Response>;
 	/** Releases the services; `await using` does it at the end of the block. */
 	readonly dispose: () => Promise<void>;
 }
@@ -38,7 +47,8 @@ export interface TestApp extends AsyncDisposable {
  *
  * ```ts
  * await using app = testApp(manifest, Layer.mergeAll(testDb(MainDb), memoryServices));
- * const response = await app.fetch("/?__action=add", form({ title: "Ship" }));
+ * expect(await (await app.rpc(AddTodo, { title: "Ship" })).text()).toContain('"Success"');
+ * expect(await (await app.fetch("/")).text()).toContain("Ship");
  * ```
  */
 export const testApp = <A, E>(
@@ -56,11 +66,16 @@ export const testApp = <A, E>(
 		).pipe(Layer.provide(HttpServer.layerServices)),
 		{ disableLogger: true },
 	);
+	const fetch: TestApp["fetch"] = (input, init) =>
+		app.handler(typeof input === "string" ? new Request(new URL(input, ORIGIN), init) : input);
 	return {
-		fetch: (input, init) =>
-			app.handler(
-				typeof input === "string" ? new Request(new URL(input, "http://app.test"), init) : input,
-			),
+		fetch,
+		rpc: (service, payload = {}) =>
+			fetch(RPC_PATH, {
+				method: "POST",
+				headers: { origin: ORIGIN, "content-type": "application/ndjson" },
+				body: `${JSON.stringify({ _tag: "Request", id: "1", tag: service.key, payload, headers: [] })}\n`,
+			}),
 		dispose: app.dispose,
 		[Symbol.asyncDispose]: app.dispose,
 	};
