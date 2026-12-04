@@ -128,6 +128,25 @@ export default Api.handle({
 
 `$.run(Command.make(payload))` runs a Command. Every Command can fail, with `FieldErrors` if nothing else, so pipe it through `Command.match` to say what the page does either way. `Component.noop` does nothing.
 
+### Live Queries
+
+A Query with `refreshOn` stays current: it runs again in every browser that shows it whenever one of those Events is dispatched, anywhere in the app.
+
+```ts [modules/products/api.ts]
+export const Stock = Query.make("Stock", {
+	payload: { product: Schema.Number },
+	success: Schema.Number,
+	access: "anyone",
+	refreshOn: ["ProductSold"],
+});
+```
+
+```ts
+yield * ProductSold.dispatch({ product, quantity });
+```
+
+`refreshOn` lists Event classes or their tags; a tag keeps the Event's code out of the browser bundle, since `api.ts` is imported there. The server streams the Query's result over the [Bus](6-services.md#bus), and checks `access` again on each run, so a user who loses access stops getting updates. A live Query takes no `staleTime`: it's fresh while the page is open. On AWS it answers once and doesn't update; see [AWS](../5-deployment/3-aws.md#things-to-know).
+
 ## Head
 
 `head` returns the tags of the page's `<head>`, after the ones in `app/head.ts` (see [Frontend](4-frontend.md#the-head)). It gets `props`, so a Page with params can title itself from them.

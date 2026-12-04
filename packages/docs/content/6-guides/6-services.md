@@ -6,13 +6,15 @@ icon: server
 
 spacefn gives every app five services. Call them through their class, `yield* Kv.get(key)`, the same way on every Platform; what backs them depends on where the app runs. `yield* Kv` gives the whole service, to pass around.
 
-| Service       | What it's for                           | Cloudflare                 | Node                            |
-| ------------- | --------------------------------------- | -------------------------- | ------------------------------- |
-| `Kv`          | strings by key, with an optional expiry | Workers KV                 | the state database              |
-| `Blob`        | files and uploads                       | R2                         | a folder, `.space/data/blob`    |
-| `Queue`       | background jobs                         | Cloudflare Queues          | the state database              |
-| `Bus`         | change notices to live pages            | a Durable Object per topic | the state database, plus memory |
-| `RateLimiter` | counting hits per key                   | a Durable Object per key   | the state database              |
+| Service       | What it's for                           | Cloudflare                 | Node                            | AWS                   |
+| ------------- | --------------------------------------- | -------------------------- | ------------------------------- | --------------------- |
+| `Kv`          | strings by key, with an optional expiry | Workers KV                 | the state database              | DynamoDB              |
+| `Blob`        | files and uploads                       | R2                         | a folder, `.space/data/blob`    | S3                    |
+| `Queue`       | background jobs                         | Cloudflare Queues          | the state database              | SQS                   |
+| `Bus`         | change notices to live pages            | a Durable Object per topic | the state database, plus memory | none: nothing is sent |
+| `RateLimiter` | counting hits per key                   | a Durable Object per key   | the state database              | DynamoDB              |
+
+Two more are built on them: a [`Bucket`](#buckets) of your own, and typed [`Cache`](#cache) entries on `Kv`.
 
 On Cloudflare, the Platform creates the KV namespace and the R2 bucket behind `Kv` and `Blob` for every App (R2 must be enabled on the account).
 
@@ -39,6 +41,45 @@ const keys = yield * Blob.list({ prefix: "avatars/", limit: 100 });
 yield * Blob.delete(`avatars/${userId}.png`);
 ```
 
+## Buckets
+
+`Blob` is one store every App shares. A bucket is a store of its own, a Resource declared in `infra/storage.ts`, that only the Apps listing it in `uses` can reach:
+
+```ts [infra/storage.ts]
+import { Bucket } from "spacefn";
+
+export const Uploads = Bucket.make("uploads");
+```
+
+```ts
+yield * Uploads.put(`avatars/${user.id}.png`, bytes, { contentType: "image/png" });
+const avatar = yield * Uploads.get(`avatars/${user.id}.png`); // Option<{ body, size, contentType, uploadedAt }>
+```
+
+It has `Blob`'s methods. A deploy makes it an R2 bucket on Cloudflare and an S3 bucket on AWS; on Node it's a folder, `.space/data/buckets/uploads`. In tests it's in memory.
+
+## Cache
+
+`Cache.key` names a typed entry on `Kv`: its name, the Schema of its value and how long it's kept.
+
+```ts [modules/shops/shops.ts]
+import { Schema } from "effect";
+import { Cache } from "spacefn";
+
+const ShopList = Cache.key("shops", Schema.Array(ShopJson), { ttl: "10 minutes" });
+
+export const list = ShopList.remember(Shop.query().get());
+
+export const create = (input: NewShop) =>
+	Effect.gen(function* () {
+		const shop = yield* Shop.create(input);
+		yield* ShopList.forget;
+		return shop;
+	});
+```
+
+`remember(effect)` returns the cached value, else runs `effect` and caches its result. `get`, `put(value)` and `forget` do one step each. The value is stored as JSON through its Schema, so dates and Options come back as they went in. A Kv failure, or an entry that no longer decodes because its Schema changed, reads as a miss: the cache never fails a read. The Kv key is `cache:<name>`; for one entry per argument, put it in the name: ``Cache.key(`shop:${slug}`, ShopJson)``.
+
 ## Queue
 
 ```ts
@@ -53,7 +94,7 @@ A queue is a Resource, `export const Emails = Queue.make("emails")` in `infra/qu
 yield * Bus.publish("todos", "changed");
 ```
 
-Every subscriber to the topic gets the message; nothing is stored, so only those subscribed right now see it. `Bus.watch(topics, effect)` is a Stream of `effect`'s result, then again after each message on `topics`; it subscribes before the first run, so no change in between is missed. Datastar pages use it through `Datastar.watch` (see [Pages](3-pages.md#live-updates)). On Node, subscribers in the same process get it at once and those in other processes within about a quarter of a second.
+Every subscriber to the topic gets the message; nothing is stored, so only those subscribed right now see it. `Bus.watch(topics, effect)` is a Stream of `effect`'s result, then again after each message on `topics`; it subscribes before the first run, so no change in between is missed. Datastar pages use it through `Datastar.watch` (see [Pages](3-pages.md#live-updates)), and Queries through `refreshOn` (see [Pages](3-pages.md#live-queries)); a dispatched Event is published on the topic `event:<Tag>`. On Node, subscribers in the same process get it at once and those in other processes within about a quarter of a second.
 
 ## RateLimiter
 
