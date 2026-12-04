@@ -355,14 +355,20 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			if (id === RESOLVED_DEV_HEAD_ID) return server ? (await headOf(server)).code : "";
 			if (id !== RESOLVED_ASSETS_ID) return undefined;
 			const { manifest, tags } = await built();
+			// Vite's dev server reaches a file outside its root, as Observe's own are, at /@fs/.
+			const assets = manifest
+				? app.assets
+				: app.assets.map((file) =>
+						file.startsWith("../") ? `@fs${resolve(config.root, file)}` : file,
+					);
 			return assetsModule(
 				Object.fromEntries(
-					app.assets.map((file) => [
+					assets.map((file) => [
 						assetEntryName(file),
 						entryTags(file, config.base, manifest, tags),
 					]),
 				),
-				app.ui ? uiEntryTags(uiClientEntry(app.out), app.assets, config.base, manifest, tags) : [],
+				app.ui ? uiEntryTags(uiClientEntry(app.out), assets, config.base, manifest, tags) : [],
 			);
 		},
 		buildApp: {
