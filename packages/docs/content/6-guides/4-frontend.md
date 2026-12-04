@@ -204,6 +204,8 @@ Files in `public/`, at the app root, are served as they are at `/`: `public/favi
 
 Plain CSS works as it is: Vite bundles each stylesheet entry and its `@import`s.
 
+For components and a Theme, load the [Kit](11-kit.md) first: `@import "spacefn/ui/kit.css";`, then your `theme.css`.
+
 **Lightning CSS.** Set it as Vite's CSS transformer in `configs/vite.ts` to write nesting, custom media and `light-dark()`, lowered for the browsers you target. See `examples/lightningcss`.
 
 ```ts [configs/vite.ts]
