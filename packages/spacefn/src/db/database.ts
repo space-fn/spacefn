@@ -194,6 +194,13 @@ const makeQuery = (connection: DbConnection, db: string, name: string, query: Qu
 /** The connection each built database runs on, for `migrate()`, without widening its type. */
 const connections = new WeakMap<object, DbConnection>();
 
+/** The connection under a built database service, for the Models that live in it. */
+export const connectionOf = (db: object): DbConnection => {
+	const connection = connections.get(db);
+	if (!connection) throw new Error("Not a database built by its layer");
+	return connection;
+};
+
 /** Typed functions for every query of `definition`, running on `connection`. */
 export const makeDatabase = <Q extends Record<keyof Q, QueryTypes>>(
 	connection: DbConnection,
