@@ -1,0 +1,65 @@
+@layer ui.components {
+	.ui-table-container {
+		position: relative;
+		inline-size: 100%;
+		overflow-x: auto;
+	}
+	.ui-table {
+		inline-size: 100%;
+		caption-side: bottom;
+		font-size: 0.875rem;
+	}
+	.ui-table-caption {
+		margin-block-start: calc(var(--spacing) * 4);
+		color: var(--muted-foreground);
+	}
+	.ui-table-row {
+		border-block-end: 1px solid var(--border);
+		transition: background-color 0.15s;
+		.ui-table-body > &:last-child {
+			border-block-end: 0;
+		}
+		.ui-table-body > &:hover {
+			background: color-mix(in oklch, var(--muted) 50%, transparent);
+		}
+		&[aria-selected="true"] {
+			background: var(--muted);
+		}
+	}
+	.ui-table-footer {
+		border-block-start: 1px solid var(--border);
+		background: color-mix(in oklch, var(--muted) 50%, transparent);
+		font-weight: 500;
+	}
+	.ui-table-head {
+		block-size: calc(var(--spacing) * 10);
+		padding-inline: calc(var(--spacing) * 2);
+		color: var(--foreground);
+		font-weight: 500;
+		text-align: start;
+		white-space: nowrap;
+		& > a,
+		& > button {
+			display: inline-flex;
+			align-items: center;
+			gap: calc(var(--spacing) * 1);
+			text-decoration: none;
+		}
+		& .ui-icon {
+			inline-size: 0.875rem;
+			block-size: 0.875rem;
+		}
+	}
+	.ui-table-cell {
+		padding: calc(var(--spacing) * 2);
+		white-space: nowrap;
+		&:has(> [type="checkbox"]) {
+			inline-size: 1px;
+		}
+	}
+	.ui-table-head[data-align="end"],
+	.ui-table-cell[data-align="end"] {
+		text-align: end;
+		font-variant-numeric: tabular-nums;
+	}
+}

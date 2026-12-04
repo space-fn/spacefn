@@ -1,0 +1,13 @@
+@layer ui.components {
+	.ui-separator {
+		flex-shrink: 0;
+		block-size: 1px;
+		inline-size: 100%;
+		background: var(--border);
+		&[aria-orientation="vertical"] {
+			block-size: auto;
+			align-self: stretch;
+			inline-size: 1px;
+		}
+	}
+}

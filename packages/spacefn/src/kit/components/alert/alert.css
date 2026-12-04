@@ -1,0 +1,39 @@
+@layer ui.components {
+	.ui-alert {
+		display: grid;
+		grid-template-columns: 0 1fr;
+		align-items: start;
+		gap: calc(var(--spacing) * 0.5) 0;
+		inline-size: 100%;
+		padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		background: var(--card);
+		color: var(--card-foreground);
+		&:has(> .ui-icon) {
+			grid-template-columns: 1rem 1fr;
+			column-gap: calc(var(--spacing) * 3);
+		}
+		& > .ui-icon {
+			inline-size: 1rem;
+			block-size: 1rem;
+			translate: 0 0.125rem;
+		}
+		& > :not(.ui-icon) {
+			grid-column: 2;
+		}
+		&[data-variant="destructive"] {
+			color: var(--destructive);
+			& .ui-alert-description {
+				color: color-mix(in oklch, var(--destructive) 90%, transparent);
+			}
+		}
+	}
+	.ui-alert-title {
+		font-weight: 500;
+		line-height: 1.25;
+	}
+	.ui-alert-description {
+		color: var(--muted-foreground);
+	}
+}

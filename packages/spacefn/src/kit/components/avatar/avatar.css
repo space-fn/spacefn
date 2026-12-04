@@ -1,0 +1,37 @@
+@layer ui.components {
+	.ui-avatar {
+		position: relative;
+		display: inline-grid;
+		flex-shrink: 0;
+		inline-size: calc(var(--spacing) * 8);
+		block-size: calc(var(--spacing) * 8);
+		overflow: hidden;
+		border-radius: 999px;
+		& > * {
+			grid-area: 1 / 1;
+		}
+		&[data-size="sm"] {
+			inline-size: calc(var(--spacing) * 6);
+			block-size: calc(var(--spacing) * 6);
+			font-size: 0.625rem;
+		}
+		&[data-size="lg"] {
+			inline-size: calc(var(--spacing) * 10);
+			block-size: calc(var(--spacing) * 10);
+		}
+	}
+	.ui-avatar-image {
+		inline-size: 100%;
+		block-size: 100%;
+		object-fit: cover;
+	}
+	.ui-avatar-fallback {
+		display: grid;
+		place-items: center;
+		background: var(--muted);
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		font-weight: 500;
+		text-transform: uppercase;
+	}
+}
