@@ -4,7 +4,7 @@ import { HttpServerRequest } from "effect/http";
 import { BadRequest, PayloadTooLarge, UnsupportedMediaType } from "../errors.ts";
 
 export interface BodyLimits {
-	/** Largest accepted body, in bytes. Default 1 MiB, or 10 MiB for multipart. */
+	/** Largest accepted body, in bytes. Default 1 MiB, or the largest file plus 1 MiB for multipart. */
 	readonly maxBytes?: number;
 }
 
@@ -62,9 +62,12 @@ export const readWith = <A>(
 		}),
 	);
 
-/** Collects form or search entries, keeping repeated keys as arrays (like search params). */
+/**
+ * Collects form or search entries, keeping repeated keys as arrays (like search params).
+ * Prototype-free, so keys such as `constructor` or `__proto__` are plain fields.
+ */
 export const entriesToRecord = <V>(entries: Iterable<[string, V]>): Record<string, V | V[]> => {
-	const record: Record<string, V | V[]> = {};
+	const record: Record<string, V | V[]> = Object.create(null);
 	for (const [key, value] of entries) {
 		const existing = record[key];
 		if (existing === undefined) record[key] = value;

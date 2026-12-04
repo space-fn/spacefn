@@ -3,6 +3,7 @@ import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
 import { NotFound } from "../src/errors.ts";
+import { entriesToRecord } from "../src/http/body.ts";
 import { Input } from "../src/http/input.ts";
 import { Endpoint, routesLayer } from "../src/http/route.ts";
 import type { ManifestRoute, Unchecked } from "../src/manifest.ts";
@@ -158,6 +159,16 @@ describe("Input.body", () => {
 			post("title=b&tags=x&tags=y", "application/x-www-form-urlencoded"),
 		);
 		expect(form.body).toBe('{"created":{"title":"b","tags":["x","y"]}}');
+	});
+
+	it("reads keys named like Object's own as plain fields", () => {
+		const record = entriesToRecord(
+			new URLSearchParams("constructor=a&constructor=b&toString=c&__proto__=d"),
+		);
+		expect(record["constructor"]).toEqual(["a", "b"]);
+		expect(record["toString"]).toBe("c");
+		expect(record["__proto__"]).toBe("d");
+		expect(({} as Record<string, unknown>)["d"]).toBeUndefined();
 	});
 
 	it("answers bad input with 400, too large with 413 and other types with 415", async () => {
