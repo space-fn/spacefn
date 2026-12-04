@@ -29,7 +29,7 @@
 		"alchemy": "catalog:",
 		"spacefn-docs": "workspace:*",
 		"tailwindcss": "4.3.5",
-		"typescript": "^7.0.2",
+		"tsrs": "catalog:",
 		"vite": "catalog:",
 		"vitest": "catalog:"
 	}

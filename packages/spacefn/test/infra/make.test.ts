@@ -115,10 +115,14 @@ describe("space make:*", () => {
 				expect(models).toContain("OrderFactory = Model.factory(Order");
 
 				yield* gen(root, "dev", yield* loadInfra(root));
-				const tsc = spawnSync(join(root, "node_modules", ".bin", "tsc"), ["--noEmit", "-p", root], {
-					encoding: "utf8",
-				});
-				expect(tsc.stdout + tsc.stderr).toBe("");
+				const tsrs = spawnSync(
+					join(root, "node_modules", ".bin", "tsrs"),
+					["--noEmit", "-p", root],
+					{
+						encoding: "utf8",
+					},
+				);
+				expect(tsrs.stdout + tsrs.stderr).toBe("");
 			}).pipe(Effect.scoped),
 		120_000,
 	);

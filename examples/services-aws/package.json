@@ -28,7 +28,7 @@
 		"@effect/vitest": "catalog:",
 		"alchemy": "catalog:",
 		"spacefn-docs": "workspace:*",
-		"typescript": "^7.0.2",
+		"tsrs": "catalog:",
 		"vite": "catalog:",
 		"vitest": "catalog:"
 	}

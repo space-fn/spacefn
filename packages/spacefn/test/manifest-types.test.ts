@@ -1,4 +1,4 @@
-// Type-level checks, enforced by `tsc`: the generated manifest rejects wrong exports.
+// Type-level checks, enforced by `tsrs`: the generated manifest rejects wrong exports.
 import { expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 
