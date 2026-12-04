@@ -39,6 +39,7 @@ export {
 	type DatabaseResource,
 	type DbDriver,
 } from "./db/resource.ts";
+export * as Model from "./db/model/index.ts";
 export {
 	Migration,
 	type Blueprint,
