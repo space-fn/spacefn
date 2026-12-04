@@ -1,6 +1,7 @@
-import { Context, Effect, Layer, Tracer } from "effect";
-import { HttpMiddleware, HttpRouter, type HttpServerRequest } from "effect/http";
+import { Context, Effect, Layer, type ManagedRuntime, Option, Tracer } from "effect";
+import { HttpMiddleware, HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
 
+import type { SpaceApp } from "../app.ts";
 import type { SpaceError } from "../errors.ts";
 import type {
 	ManifestApi,
@@ -130,3 +131,42 @@ export const httpLayer = <E = never>(
 			) as Layer.Layer<never, SpaceError, HttpRouter.HttpRouter>;
 		}),
 	);
+
+/** The client's address, when the server knows it, for `clientAddress`. */
+class ClientIp extends Context.Service<ClientIp, string | undefined>()("spacefn/ClientIp") {}
+
+/**
+ * The App's HTTP as a web handler on the services of `runtime`, for a
+ * Platform. `handler` takes the client's address when the server knows it.
+ */
+export const webHandler = (
+	space: SpaceApp,
+	runtime: ManagedRuntime.ManagedRuntime<any, unknown>,
+): {
+	readonly handler: (request: Request, clientIp?: string) => Promise<Response>;
+	readonly dispose: () => Promise<void>;
+} => {
+	const http = HttpRouter.toWebHandler(
+		httpLayer(space.manifest, Layer.effectContext(runtime.contextEffect), {
+			before: space.options.before ?? [],
+			routes: space.options.routes ?? [],
+		}).pipe(Layer.provide(HttpServer.layerServices)),
+		{
+			memoMap: runtime.memoMap,
+			routerConfig,
+			middleware: (handle) =>
+				Effect.gen(function* () {
+					const ip = yield* ClientIp;
+					return yield* ip === undefined
+						? handle
+						: Effect.updateService(handle, HttpServerRequest.HttpServerRequest, (request) =>
+								request.modify({ remoteAddress: Option.some(ip) }),
+							);
+				}),
+		},
+	);
+	return {
+		handler: (request, clientIp) => http.handler(request, Context.make(ClientIp, clientIp)),
+		dispose: http.dispose,
+	};
+};

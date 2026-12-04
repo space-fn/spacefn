@@ -3,18 +3,7 @@ import { extname, resolve, sep } from "node:path";
 import { deserialize } from "node:v8";
 
 import * as SQS from "@distilled.cloud/aws/sqs";
-import {
-	Config,
-	Context,
-	Duration,
-	Effect,
-	Layer,
-	ManagedRuntime,
-	Option,
-	type Scope,
-	Stream,
-} from "effect";
-import { HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
+import { Config, Duration, Effect, Layer, ManagedRuntime, type Scope, Stream } from "effect";
 import { OtlpExporter } from "effect/observability";
 import {
 	Bus,
@@ -30,14 +19,13 @@ import {
 	consumeBatch,
 	DbConnector,
 	jobsByQueue,
-	httpLayer,
 	libsqlFromConfig,
 	noConsumer,
 	postgresFromConfig,
 	queueBinding,
-	routerConfig,
 	runSchedule,
 	StaticFiles,
+	webHandler,
 	type DbConnection,
 	type Delivery,
 	type Unchecked,
@@ -228,9 +216,6 @@ export const toResult = async (response: Response): Promise<FunctionUrlResult> =
 	};
 };
 
-/** The caller's address from the Function URL, for `clientAddress`. */
-class ClientIp extends Context.Service<ClientIp, string | undefined>()("spacefn/aws/ClientIp") {}
-
 const logError = (error: unknown) =>
 	console.error(error instanceof SpaceError ? formatSpaceError(error) : error);
 
@@ -254,7 +239,6 @@ const queueOf = (arn: string, prefix: string | undefined) => {
 export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 	let app: ReturnType<typeof makeApp> | undefined;
 	const makeApp = () => {
-		const { manifest } = space;
 		const client = options.client;
 		const runtime = ManagedRuntime.make(
 			Layer.merge(
@@ -266,25 +250,7 @@ export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 					: Layer.empty,
 			) as Layer.Layer<any, unknown>,
 		);
-		const http = HttpRouter.toWebHandler(
-			httpLayer(manifest, Layer.effectContext(runtime.contextEffect), {
-				before: space.options.before ?? [],
-				routes: space.options.routes ?? [],
-			}).pipe(Layer.provide(HttpServer.layerServices)),
-			{
-				memoMap: runtime.memoMap,
-				routerConfig,
-				middleware: (handle) =>
-					Effect.gen(function* () {
-						const ip = yield* ClientIp;
-						return yield* ip === undefined
-							? handle
-							: Effect.updateService(handle, HttpServerRequest.HttpServerRequest, (request) =>
-									request.modify({ remoteAddress: Option.some(ip) }),
-								);
-					}),
-			},
-		);
+		const http = webHandler(space, runtime);
 		return { runtime, http, jobs: jobsByQueue(space.options.jobs ?? []) };
 	};
 	const flush = (runtime: ManagedRuntime.ManagedRuntime<any, unknown>) =>
@@ -353,7 +319,7 @@ export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 			if (isSqs(event)) return await runtime.runPromise(records(event.Records));
 			const ip = event.requestContext.http.sourceIp;
 			try {
-				return await toResult(await http.handler(toRequest(event), Context.make(ClientIp, ip)));
+				return await toResult(await http.handler(toRequest(event), ip));
 			} catch (error) {
 				logError(error);
 				return toResult(Response.json({ error: "InternalServerError" }, { status: 500 }));

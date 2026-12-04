@@ -1,7 +1,7 @@
-import { Cause, Context, Effect, Fiber, Layer, ManagedRuntime, Option } from "effect";
-import { FetchHttpClient, HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
+import { Cause, Effect, Fiber, Layer, ManagedRuntime } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { formatSpaceError, Mail, SpaceError, type SpaceApp, type SpaceManifest } from "spacefn";
-import { appServices, DbConnector, httpLayer, routerConfig } from "spacefn/internal/runtime";
+import { appServices, DbConnector, webHandler } from "spacefn/internal/runtime";
 
 import { blobLayer, bucketLayer } from "./blob.ts";
 import { busLayer } from "./bus.ts";
@@ -27,9 +27,6 @@ export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
 		Layer.merge(FetchHttpClient.layer),
 		Layer.merge(Layer.succeed(DbConnector, connect)),
 	);
-
-/** The client's address from the server, for `clientAddress`. */
-class ClientIp extends Context.Service<ClientIp, string | undefined>()("spacefn/node/ClientIp") {}
 
 export interface NodeApp {
 	readonly manifest: SpaceManifest;
@@ -62,32 +59,14 @@ export const nodeApp = (space: SpaceApp, extra: Layer.Any = Layer.empty): NodeAp
 	const runtime = ManagedRuntime.make(
 		Layer.merge(appServices(space), extra as Layer.Layer<any>) as Layer.Layer<any, unknown>,
 	);
-	const http = HttpRouter.toWebHandler(
-		httpLayer(manifest, Layer.effectContext(runtime.contextEffect), {
-			before: space.options.before ?? [],
-			routes: space.options.routes ?? [],
-		}).pipe(Layer.provide(HttpServer.layerServices)),
-		{
-			memoMap: runtime.memoMap,
-			routerConfig,
-			middleware: (handle) =>
-				Effect.gen(function* () {
-					const ip = yield* ClientIp;
-					return yield* ip === undefined
-						? handle
-						: Effect.updateService(handle, HttpServerRequest.HttpServerRequest, (request) =>
-								request.modify({ remoteAddress: Option.some(ip) }),
-							);
-				}),
-		},
-	);
+	const http = webHandler(space, runtime);
 	return {
 		manifest,
 		options: space.options.node ?? {},
 		runtime,
 		fetch: async (request, clientIp) => {
 			try {
-				return await http.handler(request, Context.make(ClientIp, clientIp));
+				return await http.handler(request, clientIp);
 			} catch (error) {
 				logError(error);
 				return Response.json({ error: "InternalServerError" }, { status: 500 });

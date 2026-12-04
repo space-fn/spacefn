@@ -2,7 +2,7 @@
 export { queueBinding } from "./services/queue.ts";
 export { BasinPipelines, pipelinesOf } from "./observe/basin.ts";
 export { bucketBinding } from "./services/bucket.ts";
-export { httpLayer, routerConfig } from "./http/app.ts";
+export { httpLayer, routerConfig, webHandler } from "./http/app.ts";
 export { DbConnector } from "./app-layer.ts";
 export { appServices } from "./app.ts";
 export { OnError } from "./http/respond.ts";

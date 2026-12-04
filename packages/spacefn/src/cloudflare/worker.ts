@@ -1,5 +1,5 @@
 import { ConfigProvider, Duration, Effect, Layer, ManagedRuntime } from "effect";
-import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
+import { FetchHttpClient } from "effect/http";
 import { OtlpExporter } from "effect/observability";
 import { formatSpaceError, Mail, SpaceError, type SpaceApp, type SpaceManifest } from "spacefn";
 import {
@@ -7,12 +7,11 @@ import {
 	BasinPipelines,
 	consumeBatch,
 	DbConnector,
-	httpLayer,
 	jobsByQueue,
 	noConsumer,
 	pipelinesOf,
-	routerConfig,
 	runSchedule,
+	webHandler,
 	type Delivery,
 } from "spacefn/internal/runtime";
 
@@ -58,7 +57,6 @@ export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
 	);
 
 const makeApp = (space: SpaceApp, env: WorkerEnv) => {
-	const { manifest } = space;
 	// The Worker's bindings, for the platform and for the app's own code.
 	const runtime = ManagedRuntime.make(
 		appServices(space).pipe(Layer.provideMerge(Layer.succeed(CloudflareEnv, env))) as Layer.Layer<
@@ -66,13 +64,7 @@ const makeApp = (space: SpaceApp, env: WorkerEnv) => {
 			unknown
 		>,
 	);
-	const http = HttpRouter.toWebHandler(
-		httpLayer(manifest, Layer.effectContext(runtime.contextEffect), {
-			before: space.options.before ?? [],
-			routes: space.options.routes ?? [],
-		}).pipe(Layer.provide(HttpServer.layerServices)),
-		{ memoMap: runtime.memoMap, routerConfig },
-	);
+	const http = webHandler(space, runtime);
 	const prefix = env[QUEUE_PREFIX_VAR];
 	const queueName = (deployed: string) =>
 		typeof prefix === "string" && deployed.startsWith(prefix)
