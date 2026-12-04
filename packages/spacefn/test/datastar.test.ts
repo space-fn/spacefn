@@ -2,18 +2,27 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema, Stream } from "effect";
 
 import { html, raw } from "../src/html.ts";
-import { route, type RouteMethods } from "../src/http/route.ts";
+import { Endpoint, type Method } from "../src/http/route.ts";
 import { Datastar, encodeEvent } from "../src/pages/datastar.ts";
 import { testApp } from "../src/testing.ts";
 
-const serve = (methods: RouteMethods) =>
+const verbs = { GET: Endpoint.get, POST: Endpoint.post } as const;
+
+/** A route file answering each method with its Effect. */
+const serve = (
+	methods: Partial<Record<Method & keyof typeof verbs, Effect.Effect<unknown, unknown, any>>>,
+) =>
 	testApp({
 		routes: [
 			{
 				path: "/ds",
 				params: [],
 				file: "app/routes/ds.ts",
-				module: { default: route(methods) },
+				module: {
+					default: Object.entries(methods).map(([method, effect]) =>
+						verbs[method as keyof typeof verbs]({ access: "anyone" }).handle(() => effect!),
+					),
+				},
 			},
 		],
 	});

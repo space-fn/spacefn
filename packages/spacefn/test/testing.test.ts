@@ -4,7 +4,7 @@ import { HttpServerResponse } from "effect/http";
 
 import { database } from "../src/db/database.ts";
 import { middleware } from "../src/http/middleware.ts";
-import { route } from "../src/http/route.ts";
+import { Endpoint } from "../src/http/route.ts";
 import { Env, Input, Kv, Queue } from "../src/index.ts";
 import { form, memoryServices, QueueInbox, testApp, testDb, testEnv } from "../src/testing.ts";
 
@@ -47,14 +47,14 @@ describe("spacefn/testing", () => {
 
 describe("testApp", () => {
 	it("serves routes and middleware with one shared set of services", async () => {
-		const counter = route({
-			POST: Effect.gen(function* () {
+		const counter = Endpoint.post({ access: "anyone" }).handle(() =>
+			Effect.gen(function* () {
 				const kv = yield* Kv;
 				const n = Number(Option.getOrElse(yield* kv.get("n"), () => "0")) + 1;
 				yield* kv.set("n", String(n));
 				return { n };
 			}),
-		});
+		);
 		const stamp = middleware((next) =>
 			Effect.gen(function* () {
 				const kv = yield* Kv;
@@ -88,11 +88,11 @@ describe("testApp", () => {
 
 	it("posts forms, and disposes with await using", async () => {
 		let disposed = false;
-		const echo = route({
-			POST: Effect.map(Input.body(Schema.Struct({ title: Schema.String })), ({ title }) => ({
+		const echo = Endpoint.post({ access: "anyone" }).handle(() =>
+			Effect.map(Input.body(Schema.Struct({ title: Schema.String })), ({ title }) => ({
 				title,
 			})),
-		});
+		);
 		{
 			await using app = testApp(
 				{
@@ -154,13 +154,13 @@ describe("testDb", () => {
 	);
 
 	it("serves routes that use the database", async () => {
-		const notes = route({
-			POST: Effect.gen(function* () {
+		const notes = Endpoint.post({ access: "anyone" }).handle(() =>
+			Effect.gen(function* () {
 				const db = yield* NotesDb;
 				yield* db.addNote({ body: "from a route" });
 				return yield* countNotes;
 			}).pipe(Effect.map(Option.getOrElse(() => 0))),
-		});
+		);
 		const app = testApp(
 			{
 				routes: [

@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import { escapeHtml, html, js, once, raw } from "../src/html.ts";
-import { route } from "../src/http/route.ts";
+import { Endpoint } from "../src/http/route.ts";
 import { testApp } from "../src/testing.ts";
 
 describe("html", () => {
@@ -103,7 +103,11 @@ describe("html", () => {
 					path: "/hi",
 					params: [],
 					file: "app/routes/hi.ts",
-					module: { default: route({ GET: Effect.succeed(html`<p>${"hi"}</p>`) }) },
+					module: {
+						default: Endpoint.get({ access: "anyone" }).handle(() =>
+							Effect.succeed(html`<p>${"hi"}</p>`),
+						),
+					},
 				},
 			],
 		});

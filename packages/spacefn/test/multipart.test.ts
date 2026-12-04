@@ -4,7 +4,7 @@ import { HttpRouter, HttpServer } from "effect/http";
 
 import { Input } from "../src/http/input.ts";
 import { sniffType, Upload } from "../src/http/multipart.ts";
-import { route, routesLayer } from "../src/http/route.ts";
+import { Endpoint, routesLayer } from "../src/http/route.ts";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
@@ -13,14 +13,14 @@ afterEach(() => dispose?.());
 
 const serve = (limits: Parameters<typeof Input.body>[1]) => {
 	const Avatar = Schema.Struct({ name: Schema.String, avatar: Upload });
-	const upload = route({
-		POST: Effect.map(Input.body(Avatar, limits), ({ name, avatar }) => ({
+	const upload = Endpoint.post({ access: "anyone" }).handle(() =>
+		Effect.map(Input.body(Avatar, limits), ({ name, avatar }) => ({
 			name,
 			file: avatar.name,
 			type: avatar.type,
 			size: avatar.size,
 		})),
-	});
+	);
 	const app = HttpRouter.toWebHandler(
 		routesLayer([
 			{

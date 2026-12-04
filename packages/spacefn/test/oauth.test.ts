@@ -4,7 +4,7 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 
 import { toBase64Url } from "../src/auth/encoding.ts";
 import { OAuth, type OAuthProvider } from "../src/auth/oauth.ts";
-import { route } from "../src/http/route.ts";
+import { Endpoint } from "../src/http/route.ts";
 import { testApp } from "../src/testing.ts";
 
 const client = {
@@ -49,14 +49,14 @@ const serve = (provider: OAuthProvider, services: Layer.Layer<any>) =>
 					params: [],
 					file: "app/routes/auth/cb.ts",
 					module: {
-						default: route({
-							GET: Effect.gen(function* () {
+						default: Endpoint.get({ access: "anyone" }).handle(() =>
+							Effect.gen(function* () {
 								if (!(yield* provider.isCallback)) return yield* provider.start;
 								return yield* provider.finish.pipe(
 									Effect.catchTag("OAuthError", (error) => Effect.succeed({ error: error.reason })),
 								);
 							}),
-						}),
+						),
 					},
 				},
 			],

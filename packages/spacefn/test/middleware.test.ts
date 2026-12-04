@@ -5,7 +5,7 @@ import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "e
 import { Unauthorized } from "../src/errors.ts";
 import { httpLayer } from "../src/http/app.ts";
 import { middleware } from "../src/http/middleware.ts";
-import { route } from "../src/http/route.ts";
+import { Endpoint } from "../src/http/route.ts";
 import type { ManifestMiddleware, ManifestRoute } from "../src/manifest.ts";
 
 let dispose: (() => Promise<void>) | undefined;
@@ -15,7 +15,9 @@ const at = (path: `/${string}`, file: string): ManifestRoute => ({
 	path,
 	params: [],
 	file,
-	module: { default: route({ GET: Effect.succeed(path.slice(1)) }) },
+	module: {
+		default: Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed(path.slice(1))),
+	},
 });
 
 const hello = at("/hello", "app/routes/hello.ts");
@@ -99,29 +101,28 @@ describe("middleware", () => {
 		expect((await fetch("/hello", { "x-key": "ok" })).body).toBe("hello");
 	});
 
-	it("wraps every method of a route in its handle, inside the folders' middleware", async () => {
+	it("wraps every method of a route in the folders' middleware", async () => {
 		const both: ManifestRoute = {
 			path: "/admin/both",
 			params: [],
 			file: "app/routes/admin/both.ts",
 			module: {
-				default: route({
-					handle: trace("route"),
-					GET: Effect.succeed("got"),
-					POST: Effect.succeed("posted"),
-				}),
+				default: [
+					Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed("got")),
+					Endpoint.post({ access: "anyone" }).handle(() => Effect.succeed("posted")),
+				],
 			},
 		};
 		const fetch = serve([use("app/routes/admin", trace("admin"))], [both]);
 		expect(await fetch("/admin/both")).toMatchObject({ body: "got" });
-		expect((await fetch("/admin/both")).headers.get("x-trace")).toBe("admin,route");
+		expect((await fetch("/admin/both")).headers.get("x-trace")).toBe("admin");
 		const app = HttpRouter.toWebHandler(
 			httpLayer({ routes: [both], middleware: [] }).pipe(Layer.provide(HttpServer.layerServices)),
 			{ disableLogger: true },
 		);
 		const posted = await app.handler(new Request("http://app.test/admin/both", { method: "POST" }));
 		expect(await posted.text()).toBe("posted");
-		expect(posted.headers.get("x-trace")).toBe("route");
+		expect(posted.headers.get("x-trace")).toBeNull();
 		const put = await app.handler(new Request("http://app.test/admin/both", { method: "PUT" }));
 		expect(put.status).toBe(405);
 		expect(put.headers.get("x-trace")).toBeNull();

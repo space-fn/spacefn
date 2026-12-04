@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 
-import { route } from "../src/http/route.ts";
+import { Endpoint } from "../src/http/route.ts";
 import { clientAddress, rateLimit, RateLimiter } from "../src/services/rate-limiter.ts";
 import { testApp } from "../src/testing.ts";
 
@@ -31,15 +31,15 @@ describe("rateLimit", () => {
 						params: [],
 						file: "app/routes/sign-in.ts",
 						module: {
-							default: route({
-								POST: Effect.gen(function* () {
+							default: Endpoint.post({ access: "anyone" }).handle(() =>
+								Effect.gen(function* () {
 									yield* rateLimit(`sign-in:${yield* clientAddress}`, {
 										limit: 1,
 										window: "1 hour",
 									});
 									return "ok";
 								}),
-							}),
+							),
 						},
 					},
 				],

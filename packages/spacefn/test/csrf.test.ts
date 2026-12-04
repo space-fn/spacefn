@@ -4,7 +4,7 @@ import { HttpRouter, HttpServer } from "effect/http";
 
 import { httpLayer } from "../src/http/app.ts";
 import { csrf, isSameSite, type CsrfOptions } from "../src/http/csrf.ts";
-import { route } from "../src/http/route.ts";
+import { Endpoint } from "../src/http/route.ts";
 
 let dispose: (() => Promise<void>) | undefined;
 afterEach(() => dispose?.());
@@ -18,7 +18,10 @@ const serve = (options?: CsrfOptions) => {
 					params: [],
 					file: "app/routes/todos.ts",
 					module: {
-						default: route({ GET: Effect.succeed("list"), POST: Effect.succeed("created") }),
+						default: [
+							Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed("list")),
+							Endpoint.post({ access: "anyone" }).handle(() => Effect.succeed("created")),
+						],
 					},
 				},
 			],
