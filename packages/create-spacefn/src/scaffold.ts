@@ -15,13 +15,13 @@ export const SPACEFN_VERSION = `^${(JSON.parse(readFileSync(resolve(own, "packag
 
 /** Everything else, at the versions this release was tested with. */
 const VERSIONS: Readonly<Record<string, string>> = {
-	effect: "^4.1.4",
+	effect: "^4.2.0",
 	vite: "^8.3.8",
 	typescript: "^7.0.2",
 	vitest: "^5.1.1",
-	alchemy: "2.0.0-beta.87",
-	"@alchemy.run/cloudflare": "2.0.0-beta.87",
-	"@alchemy.run/docker": "2.0.0-beta.87",
+	alchemy: "2.0.0-beta.88",
+	"@alchemy.run/cloudflare": "2.0.0-beta.88",
+	"@alchemy.run/docker": "2.0.0-beta.88",
 	oxlint: "^1.94.0",
 	oxfmt: "^0.79.0",
 };
