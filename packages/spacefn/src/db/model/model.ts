@@ -176,8 +176,12 @@ export const Class =
 				const row = yield* Schema.encodeEffect(
 					ctor.insert as Schema.Codec<unknown, Record<string, unknown>>,
 				)(made).pipe(Effect.catch(fail("create")));
-				const rows =
-					yield* sql`INSERT INTO ${sql(table)} ${sql.insert(toColumns(row))} RETURNING *`;
+				const values = toColumns(row);
+				// A row of only generated columns has nothing to list.
+				const insert = Object.keys(values).length
+					? sql.insert(values)
+					: sql.literal("DEFAULT VALUES");
+				const rows = yield* sql`INSERT INTO ${sql(table)} ${insert} RETURNING *`;
 				return one(yield* decodeRows(ctor, rows));
 			});
 		for (const field of Object.keys(columns))
