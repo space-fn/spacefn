@@ -8,7 +8,7 @@ import { sqlFor } from "../src/db/model/query.ts";
 import { authenticated } from "../src/http/access.ts";
 import { Api, type HandlerContext } from "../src/http/api.ts";
 import { Endpoint } from "../src/http/route.ts";
-import { testDb } from "../src/testing.ts";
+import { memoryDatabase } from "../src/testing/index.ts";
 import type { User as AnyUser } from "../src/ui/access.ts";
 import { RPC_PATH } from "../src/ui/api.ts";
 import { Command } from "../src/ui/define.ts";
@@ -122,7 +122,9 @@ const makeApp = (policy: SessionPolicy = {}) =>
 				},
 			],
 		},
-		Auth.session({ user: User, secure: false, policy }).pipe(Layer.provideMerge(testDb(UserDb))),
+		Auth.session({ user: User, secure: false, policy }).pipe(
+			Layer.provideMerge(UserDb.layer(memoryDatabase(UserDb.definition.migrations))),
+		),
 	);
 
 const cookieOf = (response: Response) => {

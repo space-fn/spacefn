@@ -4,7 +4,7 @@ import * as datastar from "../src/datastar.ts";
 import * as spacefn from "../src/index.ts";
 import * as libsqlEntry from "../src/libsql.ts";
 import * as runtime from "../src/runtime.ts";
-import * as testing from "../src/testing.ts";
+import * as testing from "../src/testing/index.ts";
 import * as ui from "../src/ui.ts";
 
 describe("public exports", () => {
@@ -69,7 +69,8 @@ describe("public exports", () => {
 		expect(libsqlEntry.libsql).toBeTypeOf("function");
 	});
 
-	it("gives tests an in-memory database", () => {
-		expect(testing.testDb).toBeTypeOf("function");
+	it("gives tests an App in memory", () => {
+		expect(testing.testApp).toBeTypeOf("function");
+		expect(testing.memoryPlatform).toBeTypeOf("function");
 	});
 });

@@ -3,7 +3,7 @@
 import { Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
-import { httpLayer } from "../src/http/app.ts";
+import { httpLayer, routerConfig } from "../src/http/app.ts";
 import type {
 	ManifestApi,
 	ManifestMiddleware,
@@ -42,7 +42,7 @@ export const serve = <A, E>(
 			},
 			services,
 		).pipe(Layer.provide(HttpServer.layerServices)),
-		{ disableLogger: true },
+		{ disableLogger: true, routerConfig },
 	);
 	const fetch: Served["fetch"] = (input, init) =>
 		app.handler(typeof input === "string" ? new Request(new URL(input, ORIGIN), init) : input);
