@@ -32,6 +32,7 @@ const run = (env: Record<string, string>, manifest = manifestOf()) => {
 	const { sent, layer } = collector();
 	const program = Effect.gen(function* () {
 		yield* Effect.void.pipe(Effect.withSpan("todos.add"));
+		yield* Effect.void.pipe(Effect.withSpan("Query FindTodo"));
 		yield* (yield* OtlpExporter.Flusher).flush;
 	}).pipe(
 		Effect.provide(
@@ -92,6 +93,15 @@ describe("telemetry", () => {
 			const body = sent.find((r) => r.url === "http://observe.test/v1/traces")?.body ?? "";
 			expect(body).toContain('"key":"app"');
 			expect(body).toContain('"key":"platform"');
+		}),
+	);
+
+	it.effect("records a duration histogram named after each concept span", () =>
+		Effect.gen(function* () {
+			const sent = yield* run({ OTEL_EXPORTER_OTLP_ENDPOINT: "https://otel.test" });
+			const metrics = sent.find((r) => r.url.endsWith("/v1/metrics"))?.body ?? "";
+			expect(metrics).toContain('"name":"Query FindTodo"');
+			expect(metrics).not.toContain('"name":"todos.add"');
 		}),
 	);
 
