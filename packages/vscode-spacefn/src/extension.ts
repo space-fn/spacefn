@@ -19,6 +19,8 @@ export function activate(context: vscode.ExtensionContext): void {
 			{ scheme: "file", language: "typescriptreact" },
 			{ scheme: "file", language: "javascriptreact" },
 		],
+		// Sends the `spacefn.*` settings to the server on start and on every change.
+		synchronize: { configurationSection: "spacefn" },
 	};
 	client = new LanguageClient("spacefn", "spacefn SQL", serverOptions, clientOptions);
 	const disposable = client.start();

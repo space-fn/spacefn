@@ -13,12 +13,18 @@ import {
 	Diagnostic,
 	Hover,
 	DidChangeWatchedFilesNotification,
+	CodeActionKind,
 } from "vscode-languageserver/node";
 
 import { complete } from "./completion";
 import { datastarDocs, datastarActionDocs } from "./completion/data";
 import { validateCss } from "./diagnostics/css";
-import { validateHtmlDatastar } from "./diagnostics/datastar";
+import {
+	datastarCodeActions,
+	datastarValidations,
+	validateHtmlDatastar,
+	type DatastarValidation,
+} from "./diagnostics/datastar";
 import { resolveDbDir, validateEmbedded } from "./diagnostics/embedded";
 import { loadMigrations, validateSqlDiagnostics } from "./diagnostics/sql";
 import { definition } from "./language/definition";
@@ -50,6 +56,8 @@ interface SchemaInfo {
 }
 
 let workspaceRoot = process.cwd();
+/** `spacefn.datastar.validate`, sent by the client on start and on every change. */
+let datastarValidation: DatastarValidation = "datastar-only";
 const schemaCache = new Map<string, SchemaInfo>();
 
 async function getSchema(dbDir: string, targetDb: string): Promise<SchemaInfo> {
@@ -79,7 +87,7 @@ async function getSchema(dbDir: string, targetDb: string): Promise<SchemaInfo> {
 /** Validates JS/TS files with embedded templates and sends diagnostics. */
 async function validateJsTs(doc: TextDocument): Promise<void> {
 	const all: Diagnostic[] = [];
-	all.push(...(await validateHtmlDatastar(doc)));
+	all.push(...(await validateHtmlDatastar(doc, datastarValidation)));
 	all.push(...(await validateCss(doc)));
 	all.push(...(await validateEmbedded(doc)));
 	void connection.sendDiagnostics({ uri: doc.uri, diagnostics: all });
@@ -570,6 +578,20 @@ connection.onDidChangeWatchedFiles((params) => {
 	}
 });
 
+connection.onDidChangeConfiguration((params) => {
+	const value = params.settings?.spacefn?.datastar?.validate;
+	const next = datastarValidations.includes(value)
+		? (value as DatastarValidation)
+		: "datastar-only";
+	if (next === datastarValidation) return;
+	datastarValidation = next;
+	for (const doc of documents.all()) validate(doc);
+});
+
+connection.onCodeAction((params) =>
+	datastarCodeActions(params.textDocument.uri, params.context.diagnostics),
+);
+
 connection.onInitialize((params) => {
 	if (params.workspaceFolders && params.workspaceFolders.length) {
 		workspaceRoot = decodeURIComponent(params.workspaceFolders[0]!.uri.replace("file://", ""));
@@ -582,6 +604,7 @@ connection.onInitialize((params) => {
 			},
 			hoverProvider: true,
 			definitionProvider: true,
+			codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
 		},
 	};
 });
