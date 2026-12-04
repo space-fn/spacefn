@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Tracer } from "effect";
 import { HttpMiddleware, HttpRouter, type HttpServerRequest } from "effect/http";
 
 import type { SpaceError } from "../errors.ts";
@@ -10,7 +10,7 @@ import type {
 	ManifestUi,
 	Unchecked,
 } from "../manifest.ts";
-import { clientErrors } from "../observe/client.ts";
+import { CLIENT_ERRORS_PATH, clientErrors } from "../observe/client.ts";
 import type { Resource } from "../resource.ts";
 import { RPC_PATH } from "../ui/api.ts";
 import { buildApi, serveRpc } from "./api.ts";
@@ -58,6 +58,7 @@ export const requestSpanName = (manifest: {
 	return (request: HttpServerRequest.HttpServerRequest) => {
 		const path = new URL(request.url, "http://app").pathname;
 		if (path === RPC_PATH) return "RPC";
+		if (path === CLIENT_ERRORS_PATH) return `Endpoint ${request.method} ${CLIENT_ERRORS_PATH}`;
 		const page = request.method === "GET" ? pages.find((p) => p.pattern.test(path)) : undefined;
 		if (page) return page.name;
 		const endpoint = endpoints.find((e) => e.pattern.test(path));
@@ -124,6 +125,8 @@ export const httpLayer = <E = never>(
 					(routes as Layer.Layer<never, never, HttpRouter.HttpRouter>).pipe(provided),
 				),
 				Layer.succeed(HttpMiddleware.SpanNameGenerator, requestSpanName(manifest)),
+				// The server's request span starts outside `provided`: it needs the services' Tracer too.
+				Layer.succeedContext(Context.pick(Tracer.Tracer)(built)),
 			) as Layer.Layer<never, SpaceError, HttpRouter.HttpRouter>;
 		}),
 	);
