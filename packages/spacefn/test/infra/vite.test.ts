@@ -6,13 +6,7 @@ import { join } from "node:path";
 import { createBuilder, createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import {
-	assetsModule,
-	DEV_HEAD_URL,
-	devHead,
-	entryTags,
-	islandsModule,
-} from "../../src/infra/vite.ts";
+import { assetsModule, DEV_HEAD_URL, devHead, entryTags } from "../../src/infra/vite.ts";
 import { captureLogs, REQUEST_LOG } from "../logs.ts";
 import { fixtureApp } from "./fixture.ts";
 
@@ -59,28 +53,6 @@ describe("entryTags", () => {
 			'<link rel="modulepreload" href="/assets/shared-3.js">',
 			'<script type="module" src="/assets/main-1.js"></script>',
 		]);
-	});
-});
-
-describe("islandsModule", () => {
-	it("looks an island's tags up by name in a build", async () => {
-		const code = islandsModule(
-			{ Cart: ['<script src="/assets/Cart-1.js"></script>'] },
-			{ head: "", base: "/" },
-		);
-		expect(code).toContain('import { islandsOf } from "spacefn/internal/island/server"');
-		expect(code).toContain('{"Cart":["<script src=\\"/assets/Cart-1.js\\"></script>"]}');
-	});
-
-	it("gives every name the dev head and its entry's source in dev", () => {
-		const code = islandsModule(undefined, {
-			head: '<script src="/@vite/client"></script>',
-			base: "/",
-		});
-		expect(code).toContain("const tags = {};");
-		expect(code).toContain(
-			'islandsOf((name) => ["<script src=\\"/@vite/client\\"></script>", `<script type="module" src="/.space/islands/${name}.ts"></script>`]);',
-		);
 	});
 });
 

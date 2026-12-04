@@ -15,7 +15,6 @@ const empty: AppTree = {
 	durableObjects: [],
 	workflows: [],
 	assets: [],
-	islands: [],
 	public: [],
 	db: [],
 	gitignore: ".space/\n",
@@ -24,11 +23,7 @@ const empty: AppTree = {
 const render = (tree: Partial<AppTree>) =>
 	renderManifest(
 		Effect.runSync(
-			planApp(
-				{ ...empty, ...tree },
-				{ target: "cloudflare", name: "todo", folders: [], packages: [] },
-				"dev",
-			),
+			planApp({ ...empty, ...tree }, { target: "cloudflare", name: "todo", folders: [] }, "dev"),
 		),
 	);
 

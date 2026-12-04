@@ -15,7 +15,7 @@ const WATCHED_AT_ROOT = new Set(["app", "configs", ".gitignore", "package.json"]
 
 /**
  * Emits once when the watchers are armed, then for each change under `app/`,
- * `configs/` and the code folders (which hold islands) and to root files that
+ * `configs/` and the code folders and to root files that
  * affect codegen. The folders are watched recursively; creating one later
  * re-arms its watcher.
  */

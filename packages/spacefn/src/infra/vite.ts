@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 
 import { Cause, Effect, Exit } from "effect";
 import { formatSpaceError, SpaceError, type Target } from "spacefn";
-import { assetEntryName, genPlan, islandEntry } from "spacefn/internal/codegen";
+import { assetEntryName, genPlan } from "spacefn/internal/codegen";
 import {
 	isRunnableDevEnvironment,
 	type Manifest,
@@ -34,8 +34,6 @@ interface App {
 	root: string;
 	/** The browser's entries, e.g. `app/assets/main.ts`, relative to the root. */
 	assets: readonly string[];
-	/** The islands' names; each has a browser entry in `.space/islands/`. */
-	islands: readonly string[];
 }
 
 const nearestPackage = (from: string) => {
@@ -56,29 +54,6 @@ const generate = async (app: App, mode: "dev" | "prod", target: Target) => {
 /** What server code imports for the client's `<script>` and `<link>` tags. */
 export const ASSETS_ID = "spacefn/assets";
 const RESOLVED_ASSETS_ID = "\0space:assets";
-
-/** What `.space/islands.ts` imports for `island(name, props)`. */
-export const ISLANDS_ID = "spacefn/islands";
-const RESOLVED_ISLANDS_ID = "\0space:islands";
-
-/**
- * `spacefn/islands` for the app: each island's tags, by name. In a build
- * they're the manifest's; in dev they're the same for every name, so an
- * island added while the server runs works at once.
- */
-export const islandsModule = (
-	tags: Readonly<Record<string, readonly string[]>> | undefined,
-	dev: { readonly head: string; readonly base: string },
-): string => {
-	const lookup = tags
-		? "(name) => (Object.hasOwn(tags, name) ? tags[name] : undefined)"
-		: `(name) => [${JSON.stringify(dev.head)}, \`<script type="module" src="${dev.base}.space/islands/\${name}.ts"></script>\`]`;
-	return `import { islandsOf } from "spacefn/internal/island/server";
-const tags = ${JSON.stringify(tags ?? {})};
-const island = islandsOf(${lookup});
-export const islands = () => island;
-`;
-};
 
 /** What `app/entry.ts` imports for the target's services. */
 export const PLATFORM_ID = "spacefn/platform";
@@ -173,7 +148,7 @@ export const assets = (...names) => {
 		if (!entry) throw new Error(\`spacefn/assets: there's no entry "\${name}"; the entries are app/assets/'s files: \${Object.keys(tags).join(", ") || "none"}\`);
 		for (const tag of entry) seen.add(tag);
 	}
-	// Each through once, so islands' tags and other assets(...) calls don't repeat them.
+	// Each through once, so other assets(...) calls don't repeat them.
 	return html\`\${[...seen].map((tag) => once(raw(tag)))}\`;
 };
 `;
@@ -219,7 +194,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 	/** The client build's manifest after a build; in dev, the plugins' head tags instead. */
 	const built = async () => {
 		const manifest =
-			config.command === "build" && app.assets.length + app.islands.length > 0
+			config.command === "build" && app.assets.length > 0
 				? (JSON.parse(
 						await readFile(join(clientOut(), ".vite", "manifest.json"), "utf8"),
 					) as Manifest)
@@ -237,8 +212,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			const { root } = app;
 			const plan = await generate(app, env.command === "build" ? "prod" : "dev", options.target);
 			app.assets = plan.assets;
-			app.islands = plan.islands.map((island) => island.name);
-			const inputs = [...app.assets, ...app.islands.map(islandEntry)];
+			const inputs = app.assets;
 			return {
 				root,
 				// Served as they are at /, before the app, and copied into the client build.
@@ -281,7 +255,6 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 		resolveId: (id) => {
 			if (id === ASSETS_ID) return RESOLVED_ASSETS_ID;
 			if (id === PLATFORM_ID) return RESOLVED_PLATFORM_ID;
-			if (id === ISLANDS_ID) return RESOLVED_ISLANDS_ID;
 			if (id === `/${DEV_HEAD_URL}`) return RESOLVED_DEV_HEAD_ID;
 			return undefined;
 		},
@@ -290,22 +263,6 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			if (id === RESOLVED_PLATFORM_ID)
 				return `export { platform } from ${JSON.stringify(`spacefn/${options.target}`)};\n`;
 			if (id === RESOLVED_DEV_HEAD_ID) return server ? (await headOf(server)).code : "";
-			if (id === RESOLVED_ISLANDS_ID) {
-				const { manifest, tags } = await built();
-				return islandsModule(
-					manifest &&
-						Object.fromEntries(
-							app.islands.map((name) => [
-								name,
-								entryTags(islandEntry(name), config.base, manifest),
-							]),
-						),
-					{
-						head: tags ?? `<script type="module" src="${config.base}@vite/client"></script>`,
-						base: config.base,
-					},
-				);
-			}
 			if (id !== RESOLVED_ASSETS_ID) return undefined;
 			const { manifest, tags } = await built();
 			return assetsModule(
@@ -322,8 +279,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			order: "pre",
 			handler: async (builder) => {
 				const client = builder.environments.client;
-				if (client && app.assets.length + app.islands.length > 0 && !client.isBuilt)
-					await builder.build(client);
+				if (client && app.assets.length > 0 && !client.isBuilt) await builder.build(client);
 			},
 		},
 		hotUpdate(update) {
@@ -497,6 +453,6 @@ const bun = (app: App): Plugin => {
  * ```
  */
 export const space = (options: SpaceViteOptions): Plugin[] => {
-	const app: App = { root: options.root ?? process.cwd(), assets: [], islands: [] };
+	const app: App = { root: options.root ?? process.cwd(), assets: [] };
 	return options.target === "bun" ? [core(options, app), bun(app)] : [core(options, app)];
 };
