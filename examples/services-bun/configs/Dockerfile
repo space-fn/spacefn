@@ -6,5 +6,8 @@ COPY dist .
 RUN cd server && bun install --production --no-save \
 	&& mkdir -p /data && chown bun:bun /data
 ENV NODE_ENV=production PORT=3000 SPACE_DATA_DIR=/data
+# Docker marks the container unhealthy while GET /up doesn't answer 200.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+	CMD ["bun", "-e", "fetch(`http://localhost:${process.env.PORT}/up`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 USER bun
 CMD ["bun", "server/index.js"]
