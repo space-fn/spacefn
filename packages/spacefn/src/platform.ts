@@ -1,6 +1,7 @@
 /**
  * The Platform's Capabilities, for an App's `entry.ts`: Kv, Blob, Queue, Bus,
- * RateLimiter, an `HttpClient` and how databases connect.
+ * RateLimiter, Mail (logged until a real driver follows it), an `HttpClient`
+ * and how databases connect.
  *
  * ```ts
  * import { platform } from "spacefn/platform";
@@ -20,6 +21,7 @@ import type { SpaceManifest } from "./manifest.ts";
 import type { Blob } from "./services/blob.ts";
 import type { Bus } from "./services/bus.ts";
 import type { Kv } from "./services/kv.ts";
+import type { Mail } from "./services/mail.ts";
 import type { Queue } from "./services/queue.ts";
 import type { RateLimiter } from "./services/rate-limiter.ts";
 
@@ -30,6 +32,7 @@ export type PlatformServices =
 	| Queue
 	| Bus
 	| RateLimiter
+	| Mail
 	| HttpClient.HttpClient
 	| DbConnector;
 

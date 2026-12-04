@@ -1,0 +1,132 @@
+import { describe, expect, it } from "@effect/vitest";
+import { Effect, Layer, Redacted, Schema } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
+
+import { Mail, Mailable, MailError, MailOutbox, renderMail } from "../src/services/mail.ts";
+
+class WelcomeMail extends Mailable.Class<WelcomeMail>("WelcomeMail")(
+	{ to: Schema.String, name: Schema.String },
+	{
+		subject: (mail) => `Welcome, ${mail.name}`,
+		view: (h, mail) => h.div([h.h1(`Hi ${mail.name}`), h.p("Your <shop> is ready.")]),
+		text: (mail) => `Hi ${mail.name}`,
+	},
+) {}
+
+class Digest extends Mailable.Class<Digest>("Digest")(
+	{ team: Schema.Array(Schema.String) },
+	{
+		to: (mail) => mail.team,
+		from: () => "digest@example.com",
+		subject: () => "Digest",
+		view: (h) => h.p("Done"),
+	},
+) {}
+
+class Nobody extends Mailable.Class<Nobody>("Nobody")(
+	{},
+	{ subject: () => "?", view: (h) => h.p("?") },
+) {}
+
+describe("Mail", () => {
+	it.effect("renders a Mailable's view into an HTML document", () =>
+		Effect.gen(function* () {
+			const message = yield* renderMail(new WelcomeMail({ to: "ada@example.com", name: "Ada" }));
+			expect(message).toMatchObject({
+				to: ["ada@example.com"],
+				subject: "Welcome, Ada",
+				text: "Hi Ada",
+				mailable: "WelcomeMail",
+			});
+			expect(message.html).toMatch(/^<!doctype html>/);
+			expect(message.html).toContain("<title>Welcome, Ada</title>");
+			expect(message.html).toContain("<h1>Hi Ada</h1>");
+			expect(message.html).toContain("Your &lt;shop&gt; is ready.");
+		}),
+	);
+
+	it.effect("takes recipients and sender from the options", () =>
+		Effect.gen(function* () {
+			const message = yield* renderMail(new Digest({ team: ["a@example.com", "b@example.com"] }));
+			expect(message).toMatchObject({
+				to: ["a@example.com", "b@example.com"],
+				from: "digest@example.com",
+			});
+		}),
+	);
+
+	it.effect("fails without a recipient", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(renderMail(new Nobody({})));
+			expect(error).toBeInstanceOf(MailError);
+			expect(error.message).toContain("no recipient");
+		}),
+	);
+
+	it.effect("records sent mail in memory", () =>
+		Effect.gen(function* () {
+			yield* Mail.send(new WelcomeMail({ to: "ada@example.com", name: "Ada" }));
+			const sent = yield* (yield* MailOutbox).sent;
+			expect(sent.map((m) => [m.to, m.subject])).toEqual([[["ada@example.com"], "Welcome, Ada"]]);
+		}).pipe(Effect.provide(Mail.memory)),
+	);
+
+	it.effect("logs mail with the log driver", () =>
+		Mail.send(new WelcomeMail({ to: "ada@example.com", name: "Ada" })).pipe(
+			Effect.provide(Mail.log),
+		),
+	);
+
+	describe("resend", () => {
+		const requests: { url: string; auth: string | undefined; body: unknown }[] = [];
+		const client = (status: number) =>
+			Layer.succeed(
+				HttpClient.HttpClient,
+				HttpClient.make((request) =>
+					Effect.sync(() => {
+						const body = request.body;
+						requests.push({
+							url: request.url,
+							auth: request.headers.authorization,
+							body:
+								body._tag === "Uint8Array"
+									? JSON.parse(new TextDecoder().decode(body.body))
+									: undefined,
+						});
+						return HttpClientResponse.fromWeb(request, new Response("{}", { status }));
+					}),
+				),
+			);
+		const resend = (status: number) =>
+			Mail.resend({ apiKey: Redacted.make("re_test"), from: "Shop <hello@example.com>" }).pipe(
+				Layer.provide(client(status)),
+			);
+
+		it.effect("posts the message to Resend's API", () =>
+			Effect.gen(function* () {
+				requests.length = 0;
+				yield* Mail.send(new WelcomeMail({ to: "ada@example.com", name: "Ada" }));
+				expect(requests).toHaveLength(1);
+				expect(requests[0]).toMatchObject({
+					url: "https://api.resend.com/emails",
+					auth: "Bearer re_test",
+					body: {
+						from: "Shop <hello@example.com>",
+						to: ["ada@example.com"],
+						subject: "Welcome, Ada",
+						text: "Hi Ada",
+					},
+				});
+			}).pipe(Effect.provide(resend(200))),
+		);
+
+		it.effect("fails with a MailError when Resend refuses", () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					Mail.send(new WelcomeMail({ to: "ada@example.com", name: "Ada" })),
+				);
+				expect(error).toBeInstanceOf(MailError);
+			}).pipe(Effect.provide(resend(422))),
+		);
+	});
+});

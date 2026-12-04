@@ -1,0 +1,217 @@
+import { Context, Effect, Layer, Predicate, Redacted, Schema } from "effect";
+import { HttpClient, HttpClientRequest } from "effect/http";
+import type { View } from "effect/ui";
+import { Html, HtmlServer } from "effect/ui/html";
+
+import { escapeHtml } from "../html.ts";
+
+export class MailError extends Schema.TaggedError<MailError>()("MailError", {
+	message: Schema.String,
+	cause: Schema.optional(Schema.Defect()),
+}) {}
+
+/** One rendered email, as a Mail driver sends it. */
+export interface MailMessage {
+	readonly to: readonly string[];
+	/** Default: the driver's `from`. */
+	readonly from?: string;
+	readonly subject: string;
+	readonly html: string;
+	readonly text?: string;
+	/** The Mailable it was rendered from, e.g. `WelcomeMail`. */
+	readonly mailable?: string;
+}
+
+export interface MailShape {
+	readonly send: (message: MailMessage) => Effect.Effect<void, MailError>;
+}
+
+const MailableTypeId = "~spacefn/Mailable";
+
+type HtmlHelper = View.HelperBase<never, unknown> & Record<string, any>;
+
+export interface MailableOptions<Self> {
+	/** Who gets it. Default: the Mailable's `to` field. */
+	readonly to?: (mail: Self) => string | readonly string[];
+	/** Default: the Mail driver's `from`. */
+	readonly from?: (mail: Self) => string;
+	readonly subject: (mail: Self) => string;
+	/** The body, as an Effect UI view: `(h, mail) => h.p("Welcome, " + mail.name)`. */
+	readonly view: (h: HtmlHelper, mail: Self) => View.Child<never, never>;
+	/** A plain-text body beside the HTML one. */
+	readonly text?: (mail: Self) => string;
+}
+
+/** What spacefn reads of a Mailable class. */
+interface MailableInfo {
+	readonly tag: string;
+	readonly options: MailableOptions<any>;
+}
+
+/** A Mailable class, from `Mailable.Class`: a Schema class with a subject and a view. */
+export type MailableClass<Self, S extends Schema.Top> = S & {
+	readonly [MailableTypeId]: MailableInfo;
+	readonly "~spacefn/self"?: Self;
+};
+
+export const isMailable = (value: unknown): boolean =>
+	Predicate.isObject(value) && Predicate.hasProperty(value.constructor, MailableTypeId);
+
+const infoOf = (mail: object): MailableInfo =>
+	(mail.constructor as unknown as { readonly [MailableTypeId]: MailableInfo })[MailableTypeId];
+
+const document = (subject: string, body: string) =>
+	`<!doctype html>\n<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head><body>${body}</body></html>`;
+
+/** Renders a Mailable to the message a driver sends. */
+export const renderMail = (mail: object): Effect.Effect<MailMessage, MailError> =>
+	Effect.gen(function* () {
+		const { tag, options } = infoOf(mail);
+		const to = options.to ? options.to(mail) : (mail as { readonly to?: unknown }).to;
+		const recipients = typeof to === "string" ? [to] : Array.isArray(to) ? (to as string[]) : [];
+		if (recipients.length === 0 || recipients.some((r) => typeof r !== "string"))
+			return yield* new MailError({
+				message: `${tag} has no recipient: give it a to field or a to option`,
+			});
+		const subject = options.subject(mail);
+		const component = Html.component({
+			name: tag,
+			props: Schema.Struct({}),
+			model: Schema.Struct({}),
+			message: Schema.Never,
+		}).make({
+			init: () => ({}),
+			update: ($: { readonly model: {} }) => $.model,
+			view: (h: unknown) => options.view(h as HtmlHelper, mail),
+		} as never);
+		const rendered = yield* HtmlServer.renderToHtml(component as never, {} as never, {
+			static: true,
+		}) as Effect.Effect<HtmlServer.Rendered<unknown>>;
+		if (rendered.failures.length > 0)
+			return yield* new MailError({ message: `${tag}'s view failed`, cause: rendered.failures });
+		return {
+			to: recipients,
+			...(options.from ? { from: options.from(mail) } : {}),
+			subject,
+			html: document(subject, rendered.html),
+			...(options.text ? { text: options.text(mail) } : {}),
+			mailable: tag,
+		};
+	}).pipe(
+		Effect.catchDefect((cause) =>
+			Effect.fail(new MailError({ message: "The mail could not be rendered", cause })),
+		),
+	);
+
+/**
+ * An email, as a Schema class: its fields, a subject and an Effect UI view.
+ * Send it with `Mail.send`; to send it later, send it from a Job.
+ *
+ * ```ts
+ * export class WelcomeMail extends Mailable.Class<WelcomeMail>("WelcomeMail")(
+ *   { to: Schema.String, name: Schema.String },
+ *   {
+ *     subject: (mail) => `Welcome, ${mail.name}`,
+ *     view: (h, mail) => h.div([h.h1(`Hi ${mail.name}`), h.p("Your shop is ready.")]),
+ *   },
+ * ) {}
+ * ```
+ */
+export const Mailable = {
+	Class:
+		<Self = never>(tag: string) =>
+		<const Fields extends Schema.Struct.Fields>(
+			fields: Fields,
+			options: MailableOptions<Schema.Struct.Type<Fields>>,
+		) => {
+			const Base = Schema.Class<Self>(tag)(fields);
+			Object.defineProperty(Base, MailableTypeId, { value: { tag, options } });
+			return Base as typeof Base & { readonly [MailableTypeId]: MailableInfo };
+		},
+} as const;
+
+export interface SentMail extends MailMessage {}
+
+export interface MailOutboxShape {
+	/** Every message sent so far, oldest first. */
+	readonly sent: Effect.Effect<ReadonlyArray<SentMail>>;
+}
+
+/** What `Mail.memory` recorded, for assertions in tests. */
+export class MailOutbox extends Context.Service<MailOutbox, MailOutboxShape>()(
+	"spacefn/MailOutbox",
+) {}
+
+export interface ResendOptions<E, R> {
+	/** The API key, e.g. an `Env.secret("RESEND_API_KEY")`. */
+	readonly apiKey:
+		| string
+		| Redacted.Redacted<string>
+		| Effect.Effect<string | Redacted.Redacted<string>, E, R>;
+	/** The sender when a Mailable doesn't name one: `"Shop <hello@example.com>"`. */
+	readonly from: string;
+}
+
+/**
+ * The Mail Capability: renders Mailables and hands them to a driver. The
+ * Platforms provide `Mail.log`; put a real driver such as `Mail.resend(...)`
+ * after `platform(manifest)` in the entry's `services` to send for real.
+ */
+export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
+	/** Renders `mail` and sends it now. To send it later, send it from a Job. */
+	static readonly send = (mail: object): Effect.Effect<void, MailError, Mail> =>
+		Effect.gen(function* () {
+			const message = yield* renderMail(mail);
+			const driver = yield* Mail;
+			yield* driver.send(message);
+		}).pipe(Effect.withSpan("mail.send", { attributes: { "mail.mailable": infoOf(mail).tag } }));
+
+	/** Logs each message instead of sending it: the Platforms' default, for development. */
+	static readonly log: Layer.Layer<Mail> = Layer.succeed(Mail, {
+		send: (message) =>
+			Effect.logInfo(`Mail to ${message.to.join(", ")}: ${message.subject}`).pipe(
+				Effect.annotateLogs({ mailable: message.mailable ?? "" }),
+			),
+	});
+
+	/** Records each message in {@link MailOutbox} instead of sending it. */
+	static readonly memory: Layer.Layer<Mail | MailOutbox> = Layer.effectContext(
+		Effect.sync(() => {
+			const sent: SentMail[] = [];
+			return Context.make(Mail, {
+				send: (message) => Effect.sync(() => void sent.push(message)),
+			}).pipe(Context.add(MailOutbox, { sent: Effect.sync(() => [...sent]) }));
+		}),
+	);
+
+	/** Sends through Resend's HTTP API. */
+	static readonly resend = <E = never, R = never>(
+		options: ResendOptions<E, R>,
+	): Layer.Layer<Mail, E, R | HttpClient.HttpClient> =>
+		Layer.effect(
+			Mail,
+			Effect.gen(function* () {
+				const key = Effect.isEffect(options.apiKey) ? yield* options.apiKey : options.apiKey;
+				const token = Redacted.isRedacted(key) ? Redacted.value(key) : key;
+				const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
+				return {
+					send: (message) =>
+						HttpClientRequest.post("https://api.resend.com/emails").pipe(
+							HttpClientRequest.bearerToken(token),
+							HttpClientRequest.bodyJsonUnsafe({
+								from: message.from ?? options.from,
+								to: message.to,
+								subject: message.subject,
+								html: message.html,
+								...(message.text === undefined ? {} : { text: message.text }),
+							}),
+							client.execute,
+							Effect.asVoid,
+							Effect.mapError(
+								(cause) => new MailError({ message: "Resend refused the mail", cause }),
+							),
+						),
+				};
+			}),
+		);
+}

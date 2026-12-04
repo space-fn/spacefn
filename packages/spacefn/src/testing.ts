@@ -17,15 +17,25 @@ import type {
 import { Blob } from "./services/blob.ts";
 import { Bus } from "./services/bus.ts";
 import { Kv } from "./services/kv.ts";
+import { Mail, MailOutbox } from "./services/mail.ts";
 import { Queue, QueueInbox } from "./services/queue.ts";
 import { RateLimiter } from "./services/rate-limiter.ts";
 import { RPC_PATH } from "./ui/api.ts";
 
 export { QueueInbox, type QueueInboxShape, type SentMessage } from "./services/queue.ts";
+export { MailOutbox, type MailOutboxShape, type SentMail } from "./services/mail.ts";
 
 /** Every runtime service backed by memory. Each build starts empty, so tests don't share state. */
-export const memoryServices: Layer.Layer<Blob | Bus | Kv | Queue | QueueInbox | RateLimiter> =
-	Layer.mergeAll(Blob.memory, Bus.memory, Kv.memory, Queue.memory, RateLimiter.memory);
+export const memoryServices: Layer.Layer<
+	Blob | Bus | Kv | Queue | QueueInbox | RateLimiter | Mail | MailOutbox
+> = Layer.mergeAll(
+	Blob.memory,
+	Bus.memory,
+	Kv.memory,
+	Queue.memory,
+	RateLimiter.memory,
+	Mail.memory,
+);
 
 /** Env values in tests: `Effect.provide(ApiKey.layer.pipe(Layer.provide(testEnv({ API_KEY: "x" }))))`. */
 export const testEnv = (values: Record<string, unknown>): Layer.Layer<never> =>
