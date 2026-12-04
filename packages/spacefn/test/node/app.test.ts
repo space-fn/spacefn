@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { app, clientAddress, resources, route, type SpaceManifest } from "spacefn";
+import { app, clientAddress, Endpoint, resources, type SpaceManifest } from "spacefn";
 import { database } from "spacefn/internal/runtime";
 
 import { nodeApp, platform } from "../../src/node/app.ts";
@@ -27,7 +27,11 @@ describe("app", () => {
 					path: "/ip",
 					params: [],
 					file: "app/routes/ip.ts",
-					module: { default: route({ GET: Effect.map(clientAddress, (ip) => ({ ip })) }) },
+					module: {
+						default: Endpoint.get({ access: "anyone" }).handle(() =>
+							Effect.map(clientAddress, (ip) => ({ ip })),
+						),
+					},
 				},
 			],
 		} satisfies SpaceManifest);

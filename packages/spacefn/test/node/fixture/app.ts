@@ -10,7 +10,7 @@ import {
 	Kv,
 	Queue,
 	queue,
-	route,
+	Endpoint,
 	resources,
 	staticFiles,
 	type SpaceManifest,
@@ -54,52 +54,60 @@ const manifest = {
 		{
 			...at("/notes"),
 			module: {
-				default: route({
-					GET: Effect.gen(function* () {
-						return (yield* NotesDb.listNotes()).map((note) => note.text);
-					}),
-					POST: Effect.gen(function* () {
-						const { text } = yield* Input.body(Schema.Struct({ text: Schema.String }));
-						yield* NotesDb.addNote({ text });
-						return { added: text };
-					}),
-				}),
+				default: [
+					Endpoint.get({ access: "anyone" }).handle(() =>
+						Effect.gen(function* () {
+							return (yield* NotesDb.listNotes()).map((note) => note.text);
+						}),
+					),
+					Endpoint.post({ access: "anyone" }).handle(() =>
+						Effect.gen(function* () {
+							const { text } = yield* Input.body(Schema.Struct({ text: Schema.String }));
+							yield* NotesDb.addNote({ text });
+							return { added: text };
+						}),
+					),
+				],
 			},
 		},
 		{
 			...at("/whoami"),
 			module: {
-				default: route({
-					GET: Effect.gen(function* () {
+				default: Endpoint.get({ access: "anyone" }).handle(() =>
+					Effect.gen(function* () {
 						return { pid: process.pid, ip: yield* clientAddress };
 					}),
-				}),
+				),
 			},
 		},
 		{
 			...at("/mail"),
 			module: {
-				default: route({
-					POST: Effect.gen(function* () {
-						const { to } = yield* Input.body(Schema.Struct({ to: Schema.String }));
-						yield* Emails.send({ to });
-						return { queued: to };
-					}),
-					// Who handled the mail to `to`, waiting for the notice when it isn't done yet.
-					GET: Effect.scoped(
+				default: [
+					Endpoint.post({ access: "anyone" }).handle(() =>
 						Effect.gen(function* () {
-							const { to } = yield* Input.query(Schema.Struct({ to: Schema.String }));
-							const notices = yield* Bus.subscribe(`mailed:${to}`);
-							const done = yield* Kv.get(`mailed:${to}`);
-							if (Option.isSome(done)) return { pid: Number(done.value) };
-							const notice = yield* Stream.runHead(notices).pipe(
-								Effect.timeoutOption(Duration.seconds(10)),
-								Effect.map(Option.flatten),
-							);
-							return { pid: Option.match(notice, { onNone: () => null, onSome: Number }) };
+							const { to } = yield* Input.body(Schema.Struct({ to: Schema.String }));
+							yield* Emails.send({ to });
+							return { queued: to };
 						}),
 					),
-				}),
+					// Who handled the mail to `to`, waiting for the notice when it isn't done yet.
+					Endpoint.get({ access: "anyone" }).handle(() =>
+						Effect.scoped(
+							Effect.gen(function* () {
+								const { to } = yield* Input.query(Schema.Struct({ to: Schema.String }));
+								const notices = yield* Bus.subscribe(`mailed:${to}`);
+								const done = yield* Kv.get(`mailed:${to}`);
+								if (Option.isSome(done)) return { pid: Number(done.value) };
+								const notice = yield* Stream.runHead(notices).pipe(
+									Effect.timeoutOption(Duration.seconds(10)),
+									Effect.map(Option.flatten),
+								);
+								return { pid: Option.match(notice, { onNone: () => null, onSome: Number }) };
+							}),
+						),
+					),
+				],
 			},
 		},
 	],

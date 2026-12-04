@@ -9,7 +9,7 @@ import {
 	Queue,
 	queue,
 	resources,
-	route,
+	Endpoint,
 	type SpaceManifest,
 } from "spacefn";
 
@@ -35,17 +35,21 @@ const manifest = {
 		{
 			...at("/hello"),
 			module: {
-				default: route({
-					GET: Effect.gen(function* () {
-						const greeting = yield* Greeting;
-						const last = yield* (yield* Kv).get("last");
-						return { greeting, last: Option.getOrNull(last) };
-					}),
-					POST: Effect.gen(function* () {
-						yield* Emails.send({ to: "ada" }, { delay: "90 seconds" });
-						return { queued: true };
-					}),
-				}),
+				default: [
+					Endpoint.get({ access: "anyone" }).handle(() =>
+						Effect.gen(function* () {
+							const greeting = yield* Greeting;
+							const last = yield* (yield* Kv).get("last");
+							return { greeting, last: Option.getOrNull(last) };
+						}),
+					),
+					Endpoint.post({ access: "anyone" }).handle(() =>
+						Effect.gen(function* () {
+							yield* Emails.send({ to: "ada" }, { delay: "90 seconds" });
+							return { queued: true };
+						}),
+					),
+				],
 			},
 		},
 	],

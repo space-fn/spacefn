@@ -12,7 +12,7 @@ import {
 	queue,
 	rateLimit,
 	resources,
-	route,
+	Endpoint,
 	type SpaceManifest,
 } from "spacefn";
 import { database } from "spacefn/internal/runtime";
@@ -102,23 +102,27 @@ const manifest = {
 		{
 			...at("/notes"),
 			module: {
-				default: route({
-					GET: Effect.gen(function* () {
-						return (yield* NotesDb.listNotes()).map((note) => note.text);
-					}),
-					POST: Effect.gen(function* () {
-						const { text } = yield* Input.body(Schema.Struct({ text: Schema.String }));
-						yield* NotesDb.addNote({ text });
-						return { added: text };
-					}),
-				}),
+				default: [
+					Endpoint.get({ access: "anyone" }).handle(() =>
+						Effect.gen(function* () {
+							return (yield* NotesDb.listNotes()).map((note) => note.text);
+						}),
+					),
+					Endpoint.post({ access: "anyone" }).handle(() =>
+						Effect.gen(function* () {
+							const { text } = yield* Input.body(Schema.Struct({ text: Schema.String }));
+							yield* NotesDb.addNote({ text });
+							return { added: text };
+						}),
+					),
+				],
 			},
 		},
 		{
 			...at("/storage"),
 			module: {
-				default: route({
-					GET: Effect.gen(function* () {
+				default: Endpoint.get({ access: "anyone" }).handle(() =>
+					Effect.gen(function* () {
 						const kv = yield* Kv;
 						yield* kv.set("greeting", "hi", { ttl: "5 seconds" });
 						const blob = yield* Blob;
@@ -131,22 +135,22 @@ const manifest = {
 							keys: yield* blob.list({ prefix: "files/" }),
 						};
 					}),
-				}),
+				),
 			},
 		},
 		{
 			...at("/limited"),
 			module: {
-				default: route({
-					GET: Effect.as(rateLimit("test", { limit: 2, window: "1 minute" }), "ok"),
-				}),
+				default: Endpoint.get({ access: "anyone" }).handle(() =>
+					Effect.as(rateLimit("test", { limit: 2, window: "1 minute" }), "ok"),
+				),
 			},
 		},
 		{
 			...at("/bus"),
 			module: {
-				default: route({
-					GET: Effect.scoped(
+				default: Endpoint.get({ access: "anyone" }).handle(() =>
+					Effect.scoped(
 						Effect.gen(function* () {
 							const bus = yield* Bus;
 							const messages = yield* bus.subscribe("news");
@@ -155,33 +159,37 @@ const manifest = {
 							return yield* Stream.runCollect(Stream.take(messages, 2));
 						}),
 					),
-				}),
+				),
 			},
 		},
 		{
 			...at("/counter"),
 			module: {
-				default: route({
-					GET: Effect.gen(function* () {
+				default: Endpoint.get({ access: "anyone" }).handle(() =>
+					Effect.gen(function* () {
 						const { COUNTER } = (yield* CloudflareEnv) as { COUNTER: DurableObjectNamespace };
 						const stub = COUNTER.get(COUNTER.idFromName("one"));
 						return yield* Effect.promise(async () => (await stub.fetch("https://counter/")).json());
 					}),
-				}),
+				),
 			},
 		},
 		{
 			...at("/email"),
 			module: {
-				default: route({
-					POST: Effect.gen(function* () {
-						yield* Emails.send({ to: "ada" });
-						return { queued: true };
-					}),
-					GET: Effect.gen(function* () {
-						return Option.getOrNull(yield* Kv.get("mailed"));
-					}),
-				}),
+				default: [
+					Endpoint.post({ access: "anyone" }).handle(() =>
+						Effect.gen(function* () {
+							yield* Emails.send({ to: "ada" });
+							return { queued: true };
+						}),
+					),
+					Endpoint.get({ access: "anyone" }).handle(() =>
+						Effect.gen(function* () {
+							return Option.getOrNull(yield* Kv.get("mailed"));
+						}),
+					),
+				],
 			},
 		},
 	],
