@@ -34,7 +34,7 @@ describe("validateHtmlDatastar", () => {
 
 		test("accepts valid Datastar attributes", async () => {
 			const markup =
-				'<input data-bind:name data-on:click__debounce.300ms__prevent="@post(\'/x\')" data-show="$a" data-signals:user.name="1" data-on-intersect__once="x">';
+				'<input data-bind:name data-on:click__debounce.300ms__prevent="@post(\'/x\')" data-show="$name" data-signals:user.name="1" data-on-intersect__once="x">';
 			expect(await check(markup)).toEqual([]);
 		});
 
@@ -131,5 +131,41 @@ describe("datastarCodeActions", () => {
 	test("ignores other diagnostics", async () => {
 		const doc = docOf('<div data-foo:x="1"></div>');
 		expect(datastarCodeActions(doc.uri, await validateHtmlDatastar(doc))).toEqual([]);
+	});
+});
+
+describe("undeclared signals", () => {
+	test("flags a $signal nothing declares", async () => {
+		const doc = docOf('<input data-bind:name><p data-text="$name + $nmae"></p>');
+		const diagnostics = await validateHtmlDatastar(doc);
+		expect(diagnostics.map((d) => d.message)).toEqual([
+			'Undeclared signal: "$nmae". Declare it with data-signals, data-bind or data-computed.',
+		]);
+		expect(doc.getText(diagnostics[0]!.range)).toBe("$nmae");
+	});
+
+	test("counts declarations in every template of the file", async () => {
+		const doc = TextDocument.create(
+			"file:///view.ts",
+			"typescript",
+			1,
+			'const a = html`<div data-signals="{open: false}"></div>`;\nconst b = html`<p data-show="$open"></p>`;',
+		);
+		expect(await validateHtmlDatastar(doc)).toEqual([]);
+	});
+
+	test("stays quiet when a hole could declare it", async () => {
+		expect(await check('<div ${attrs}><p data-show="$open"></p></div>')).toEqual([]);
+		expect(await check('<div data-signals="${json}"><p data-show="$open"></p></div>')).toEqual([]);
+		expect(await check('<div>${rows}<p data-show="$open"></p></div>')).toEqual([]);
+	});
+
+	test("still flags with a hole in a plain value", async () => {
+		const diagnostics = await check('<a href="${url}" data-show="$open"></a>');
+		expect(diagnostics).toHaveLength(1);
+	});
+
+	test("off checks nothing", async () => {
+		expect(await check('<p data-show="$open"></p>', "off")).toEqual([]);
 	});
 });

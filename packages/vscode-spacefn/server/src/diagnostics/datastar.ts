@@ -7,74 +7,15 @@ import {
 	type Range,
 } from "vscode-languageserver/node";
 
+import {
+	declaredSignals,
+	holeCouldDeclare,
+	htmlAttributes,
+	maskHoles,
+	parseDatastarName,
+	signalUses,
+} from "../lib/datastar";
 import { taggedTemplates } from "../lib/templates";
-
-function findHtmlAttributes(htmlText: string): { name: string; start: number; end: number }[] {
-	const attributes: { name: string; start: number; end: number }[] = [];
-	let index = 0;
-
-	while (index < htmlText.length) {
-		if (htmlText[index] !== "<") {
-			index++;
-			continue;
-		}
-		if (htmlText.startsWith("<!--", index)) {
-			const commentEnd = htmlText.indexOf("-->", index + 4);
-			index = commentEnd === -1 ? htmlText.length : commentEnd + 3;
-			continue;
-		}
-
-		let cursor = index + 1;
-		if (htmlText[cursor] === "/" || htmlText[cursor] === "!" || htmlText[cursor] === "?") {
-			index++;
-			continue;
-		}
-		if (!/[a-z]/i.test(htmlText[cursor] ?? "")) {
-			index++;
-			continue;
-		}
-
-		while (cursor < htmlText.length && !/[\s/>]/.test(htmlText[cursor]!)) cursor++;
-
-		while (cursor < htmlText.length) {
-			while (/\s/.test(htmlText[cursor] ?? "")) cursor++;
-			if (htmlText[cursor] === ">") {
-				index = cursor + 1;
-				break;
-			}
-			if (htmlText[cursor] === "/" && htmlText[cursor + 1] === ">") {
-				index = cursor + 2;
-				break;
-			}
-
-			const start = cursor;
-			while (cursor < htmlText.length && !/[\s=/>]/.test(htmlText[cursor]!)) cursor++;
-			if (cursor === start) {
-				cursor++;
-				continue;
-			}
-			const name = htmlText.slice(start, cursor);
-			while (/\s/.test(htmlText[cursor] ?? "")) cursor++;
-			if (htmlText[cursor] === "=") {
-				cursor++;
-				while (/\s/.test(htmlText[cursor] ?? "")) cursor++;
-				const quote =
-					htmlText[cursor] === "'" || htmlText[cursor] === '"' ? htmlText[cursor] : null;
-				if (quote) {
-					cursor++;
-					while (cursor < htmlText.length && htmlText[cursor] !== quote) cursor++;
-					if (cursor < htmlText.length) cursor++;
-				} else {
-					while (cursor < htmlText.length && !/[\s>]/.test(htmlText[cursor]!)) cursor++;
-				}
-			}
-			attributes.push({ name, start, end: cursor });
-		}
-		if (cursor >= htmlText.length) index = htmlText.length;
-	}
-
-	return attributes;
-}
 
 /** How `html` templates are checked: see the `spacefn.datastar.validate` setting. */
 export type DatastarValidation = "datastar-only" | "strict" | "off";
@@ -88,6 +29,8 @@ export const datastarValidations: readonly DatastarValidation[] = [
 const SOURCE = "spacefn-datastar";
 /** Diagnostic code for a plugin typo; its `data` holds the fix. */
 export const TYPO_CODE = "datastar-typo";
+/** Diagnostic code for a `$signal` nothing in the file declares. */
+export const UNDECLARED_CODE = "datastar-undeclared-signal";
 
 /** Datastar 1.0 attribute plugins, free and Pro. */
 export const datastarPlugins = [
@@ -233,19 +176,6 @@ export function nearestPlugin(name: string): string | undefined {
 	return best;
 }
 
-/** Splits `data-<plugin>[:key][__mod[.arg]...]`. */
-function parseAttribute(name: string) {
-	const rest = name.slice("data-".length);
-	const modAt = rest.indexOf("__");
-	const head = modAt === -1 ? rest : rest.slice(0, modAt);
-	const keyAt = head.indexOf(":");
-	return {
-		plugin: keyAt === -1 ? head : head.slice(0, keyAt),
-		hasKey: keyAt !== -1,
-		modifiers: modAt === -1 ? "" : rest.slice(modAt),
-	};
-}
-
 export async function validateDatastarAttributes(
 	doc: TextDocument,
 	htmlText: string,
@@ -259,10 +189,10 @@ export async function validateDatastarAttributes(
 		end: doc.positionAt(contentStart + end),
 	});
 
-	for (const attribute of findHtmlAttributes(htmlText)) {
+	for (const attribute of htmlAttributes(maskHoles(htmlText).masked)) {
 		if (!attribute.name.startsWith("data-")) continue;
-		const { plugin, hasKey, modifiers } = parseAttribute(attribute.name);
-		const datastarSyntax = hasKey || modifiers !== "";
+		const { plugin, key, modifierText: modifiers } = parseDatastarName(attribute.name);
+		const datastarSyntax = key !== undefined || modifiers !== "";
 		const known = datastarPlugins.includes(plugin);
 		const suggestion = known ? undefined : nearestPlugin(plugin);
 		const fix = suggestion && {
@@ -314,11 +244,37 @@ export async function validateHtmlDatastar(
 	const text = doc.getText();
 	const diagnostics: Diagnostic[] = [];
 	if (mode === "off") return diagnostics;
-	for (const tpl of taggedTemplates(text, ["html"])) {
-		const htmlText = text.slice(tpl.contentStart, tpl.end);
-		diagnostics.push(...(await validateDatastarAttributes(doc, htmlText, tpl.contentStart, mode)));
-	}
+	const bodies = taggedTemplates(text, ["html"]).map((tpl) => ({
+		start: tpl.contentStart,
+		html: text.slice(tpl.contentStart, tpl.end),
+	}));
+	for (const body of bodies)
+		diagnostics.push(...(await validateDatastarAttributes(doc, body.html, body.start, mode)));
+	diagnostics.push(...undeclaredSignals(doc, bodies));
 	return diagnostics;
+}
+
+/**
+ * Flags a `$signal` no template in the file declares. Signals are page-wide, so any hole that
+ * could render a declaration (more HTML, attributes, or a `data-signals` value) turns it off.
+ */
+function undeclaredSignals(doc: TextDocument, bodies: { start: number; html: string }[]) {
+	if (bodies.some((body) => holeCouldDeclare(body.html))) return [];
+	const declared = new Set(bodies.flatMap((body) => declaredSignals(body.html)));
+	return bodies.flatMap((body) =>
+		signalUses(body.html)
+			.filter((use) => !declared.has(use.name))
+			.map((use): Diagnostic => ({
+				severity: DiagnosticSeverity.Warning,
+				range: {
+					start: doc.positionAt(body.start + use.start),
+					end: doc.positionAt(body.start + use.end),
+				},
+				message: `Undeclared signal: "$${use.name}". Declare it with data-signals, data-bind or data-computed.`,
+				source: SOURCE,
+				code: UNDECLARED_CODE,
+			})),
+	);
 }
 
 /** Quick fixes ("Change to `data-show`") for the plugin typos among `diagnostics`. */
