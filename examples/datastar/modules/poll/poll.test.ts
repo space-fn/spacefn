@@ -25,29 +25,28 @@ describe("the poll", () => {
 		const page = await (await poll.fetch("/")).text();
 		expect(page).toContain("<h1>Tabs or spaces?</h1>");
 		expect(page).toContain(
-			`data-on:click="$poll.choice = &quot;tabs&quot;; @post(&quot;?__action=vote&quot;)"`,
+			`data-on:click="$poll.choice = &quot;tabs&quot;; @post(&quot;/poll/vote&quot;)"`,
 		);
 		expect(page).toContain('<poll-meter label="Tabs" value="0"></poll-meter>');
 	});
 
 	it("counts a vote, answers with the signal to patch, and shows it in the results", async () => {
 		await using poll = app();
-		const answer = await poll.fetch("/?__action=vote", vote("tabs"));
+		const answer = await poll.fetch("/poll/vote", vote("tabs"));
 		expect(answer.headers.get("content-type")).toBe("text/event-stream");
 		expect(await answer.text()).toBe(
 			'event: datastar-patch-signals\ndata: signals {"poll":{"voted":"tabs"}}\n\n',
 		);
-		await poll.fetch("/?__action=vote", vote("spaces"));
+		await poll.fetch("/poll/vote", vote("spaces"));
 		const page = await (await poll.fetch("/")).text();
 		expect(page).toContain('<poll-meter label="Tabs" value="50"></poll-meter>');
 		expect(page).toContain("<small>1 vote</small>");
 	});
 
-	it("refuses an answer that isn't one, patching the page in again", async () => {
+	it("refuses an answer that isn't one", async () => {
 		await using poll = app();
-		const answer = await poll.fetch("/?__action=vote", vote("emacs"));
-		expect(answer.status).toBe(200);
-		expect(await answer.text()).toMatch(/^event: datastar-patch-elements\n/);
+		const answer = await poll.fetch("/poll/vote", vote("emacs"));
+		expect(answer.status).toBe(400);
 		const page = await (await poll.fetch("/")).text();
 		expect(page).toContain("<small>0 votes</small>");
 	});
