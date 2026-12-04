@@ -8,11 +8,11 @@ import { Auth } from "../src/auth/auth.ts";
 import { Conflict, NotFound } from "../src/errors.ts";
 import { Api } from "../src/http/api.ts";
 import { Endpoint } from "../src/http/route.ts";
-import { testApp } from "../src/testing.ts";
 import { pageView } from "../src/ui.ts";
 import { apiServices, RPC_PATH } from "../src/ui/api.ts";
 import { Command, FieldErrors, Query } from "../src/ui/define.ts";
 import { Page } from "../src/ui/page.ts";
+import { serve } from "./serve.ts";
 
 // The shared api.ts: what the browser and the server both see.
 const Todo = Schema.Struct({ id: Schema.Number, title: Schema.String });
@@ -93,7 +93,7 @@ const api = [{ file: "app/api.server.ts", shared, server: { default: server } }]
 
 /** One RPC call, as the browser sends it, with the request's headers. */
 const call = async (
-	app: ReturnType<typeof testApp>,
+	app: ReturnType<typeof serve>,
 	key: string,
 	payload: unknown,
 	headers: Record<string, string> = {},
@@ -125,7 +125,7 @@ describe("Query and Command", () => {
 	});
 
 	it("answers Queries and runs Commands over RPC, as the signed-in user", async () => {
-		await using app = testApp({ api }, Layer.mergeAll(store, users));
+		await using app = serve({ api }, Layer.mergeAll(store, users));
 		expect((await call(app, "ListTodos", {})).exit).toMatchObject({
 			_tag: "Success",
 			value: [{ id: 1, title: "Write" }],
@@ -143,7 +143,7 @@ describe("Query and Command", () => {
 	});
 
 	it("gives the page declared errors and field errors, and makes the rest defects", async () => {
-		await using app = testApp({ api }, Layer.mergeAll(store, users));
+		await using app = serve({ api }, Layer.mergeAll(store, users));
 		const failure = async (key: string, payload: unknown, headers?: Record<string, string>) => {
 			const answer = await call(app, key, payload, headers);
 			return answer.exit?.cause?.[0] ?? answer;
@@ -174,7 +174,7 @@ describe("Query and Command", () => {
 	});
 
 	it("fails to start when a declared Query or Command has no handler", async () => {
-		await using app = testApp(
+		await using app = serve(
 			{ api: [{ file: "app/api.server.ts", shared, server: { default: Api.handle({}) } }] },
 			store,
 		);
@@ -188,7 +188,7 @@ describe("Query and Command", () => {
 			[Api.handle({ Nope: () => Effect.void } as never), "Nope is not a Query or Command"],
 			[{}, "not Api.handle"],
 		] as const) {
-			await using app = testApp({
+			await using app = serve({
 				api: [{ file: "app/x.server.ts", shared: {}, server: { default: server as never } }],
 			});
 			await expect(app.fetch("/")).rejects.toThrow(message);
@@ -201,7 +201,7 @@ describe("Endpoint params", () => {
 		const show = Endpoint.get({ params: { id: FindTodo }, access: "anyone" }).handle(({ params }) =>
 			Effect.succeed(params.id.title),
 		);
-		await using app = testApp(
+		await using app = serve(
 			{
 				api,
 				routes: [
@@ -283,7 +283,7 @@ describe("Page", () => {
 	};
 
 	it("renders a Page with its Query param loaded, and 404s when it names nothing", async () => {
-		await using app = testApp({ ui, api }, Layer.mergeAll(store, users));
+		await using app = serve({ ui, api }, Layer.mergeAll(store, users));
 		const response = await app.fetch("/todos/1");
 		expect(response.status).toBe(200);
 		expect(await response.text()).toContain("<h1>Todo Write</h1>");
@@ -291,14 +291,14 @@ describe("Page", () => {
 	});
 
 	it("decodes a Schema param, and 404s when it doesn't", async () => {
-		await using app = testApp({ ui, api }, Layer.mergeAll(store, users));
+		await using app = serve({ ui, api }, Layer.mergeAll(store, users));
 		const response = await app.fetch("/private/7", { headers: { "x-user": "ada" } });
 		expect(await response.text()).toContain("<p>Number 7</p>");
 		expect((await app.fetch("/private/x", { headers: { "x-user": "ada" } })).status).toBe(404);
 	});
 
 	it("sends a visitor to /login, and answers a refused one with 403", async () => {
-		await using app = testApp({ ui, api }, Layer.mergeAll(store, users));
+		await using app = serve({ ui, api }, Layer.mergeAll(store, users));
 		const visitor = await app.fetch("/private/7", { redirect: "manual" });
 		expect(visitor.status).toBe(303);
 		expect(visitor.headers.get("location")).toBe("/login");

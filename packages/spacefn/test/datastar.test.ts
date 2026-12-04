@@ -4,7 +4,7 @@ import { Effect, Schema, Stream } from "effect";
 import { html, raw } from "../src/html.ts";
 import { Endpoint, type Method } from "../src/http/route.ts";
 import { Datastar, encodeEvent } from "../src/pages/datastar.ts";
-import { testApp } from "../src/testing.ts";
+import { serve as serveApp } from "./serve.ts";
 
 const verbs = { GET: Endpoint.get, POST: Endpoint.post } as const;
 
@@ -12,7 +12,7 @@ const verbs = { GET: Endpoint.get, POST: Endpoint.post } as const;
 const serve = (
 	methods: Partial<Record<Method & keyof typeof verbs, Effect.Effect<unknown, unknown, any>>>,
 ) =>
-	testApp({
+	serveApp({
 		routes: [
 			{
 				path: "/ds",

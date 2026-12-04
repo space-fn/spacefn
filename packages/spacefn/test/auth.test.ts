@@ -8,10 +8,11 @@ import { sqlFor } from "../src/db/model/query.ts";
 import { authenticated } from "../src/http/access.ts";
 import { Api, type HandlerContext } from "../src/http/api.ts";
 import { Endpoint } from "../src/http/route.ts";
-import { testApp, testDb } from "../src/testing.ts";
+import { testDb } from "../src/testing.ts";
 import type { User as AnyUser } from "../src/ui/access.ts";
 import { RPC_PATH } from "../src/ui/api.ts";
 import { Command } from "../src/ui/define.ts";
+import { serve } from "./serve.ts";
 
 const migrations = [
 	{
@@ -61,7 +62,7 @@ const server = Api.handle({
 });
 
 const makeApp = (policy: SessionPolicy = {}) =>
-	testApp(
+	serve(
 		{
 			routes: [
 				at(

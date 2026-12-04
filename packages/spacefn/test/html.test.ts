@@ -3,7 +3,7 @@ import { Effect } from "effect";
 
 import { escapeHtml, html, js, once, raw } from "../src/html.ts";
 import { Endpoint } from "../src/http/route.ts";
-import { testApp } from "../src/testing.ts";
+import { serve } from "./serve.ts";
 
 describe("html", () => {
 	it("escapes interpolated text and attribute values", () => {
@@ -97,7 +97,7 @@ describe("html", () => {
 	});
 
 	it("is served as text/html from a route", async () => {
-		const app = testApp({
+		const app = serve({
 			routes: [
 				{
 					path: "/hi",

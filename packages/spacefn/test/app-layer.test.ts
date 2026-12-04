@@ -1,6 +1,6 @@
 import { SqliteClient } from "@effect/sql-sqlite-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Context, Effect, Layer } from "effect";
+import { ConfigProvider, Context, Effect, Layer } from "effect";
 import { Reactivity } from "effect/reactivity";
 
 import { databases, DbConnector, resources } from "../src/app-layer.ts";
@@ -9,7 +9,6 @@ import { transactional } from "../src/db/connection.ts";
 import { database } from "../src/db/database.ts";
 import { Env } from "../src/env.ts";
 import { Kv } from "../src/services/kv.ts";
-import { testEnv } from "../src/testing.ts";
 
 class MainDb extends database<MainDb, {}>()({
 	name: "main",
@@ -69,7 +68,10 @@ describe("the entry's services", () => {
 			const services = servicesOf(
 				() => sqlite,
 				(platform) => [
-					Layer.merge(platform, testEnv({ GREETING: "hi" })),
+					Layer.merge(
+						platform,
+						ConfigProvider.layer(ConfigProvider.fromUnknown({ GREETING: "hi" })),
+					),
 					resources({ resources: [Greeting], db: [db] }),
 					Layers,
 				],
@@ -109,7 +111,10 @@ describe("the entry's services", () => {
 
 			const missingEnv = servicesOf(
 				() => undefined,
-				(platform) => [Layer.merge(platform, testEnv({})), Greeting.layer],
+				(platform) => [
+					Layer.merge(platform, ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
+					Greeting.layer,
+				],
 			);
 			expect((yield* Effect.flip(Layer.build(missingEnv))).code).toBe("ENV_INVALID");
 		}).pipe(Effect.scoped),
