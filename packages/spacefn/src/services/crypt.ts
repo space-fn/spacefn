@@ -4,8 +4,9 @@
  * decrypted; `Crypt.encrypt` and `Crypt.decrypt` cover other values.
  *
  * ```ts
- * // infra/app.ts: the key is a secret the App uses
- * uses: [..., Crypt.Key, Crypt.PreviousKeys],
+ * // infra/env.ts: the keys are secrets, exported from infra/ and in the App's uses
+ * export const AppKey = Crypt.Key;
+ * export const AppPreviousKeys = Crypt.PreviousKeys;
  * // a Model
  * api_token: Crypt.encrypted(Schema.String),
  * ```
@@ -53,7 +54,7 @@ const keyError = (message: string) =>
 		code: "CRYPT_KEY",
 		message,
 		file: "infra/app.ts",
-		hint: "Run space key:generate, and list Crypt.Key (and Crypt.PreviousKeys) in the App's uses.",
+		hint: "Run space key:generate. Export Crypt.Key (and Crypt.PreviousKeys) from an infra/ file, and list them in the App's uses.",
 	});
 
 let aead: Aead.Aead["Service"] | undefined;

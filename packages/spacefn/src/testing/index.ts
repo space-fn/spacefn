@@ -33,6 +33,7 @@ import {
 	type JobEnvelope,
 	type RunOutcome,
 } from "../jobs/job.ts";
+import { generateKey } from "../services/crypt.ts";
 import { TestHttp, type HttpFake, type SentRequest } from "../services/http.ts";
 import { Mail, MailOutbox, type SentMail } from "../services/mail.ts";
 import { apiGroup, apiServices, RPC_PATH, type ApiService } from "../ui/api.ts";
@@ -82,7 +83,10 @@ export interface DispatchedJob {
 
 /** What `testApp` takes beside the App. */
 export interface TestAppOptions<R = never> {
-	/** The env variables the App's Resources read. Default: none, so a test doesn't read the machine's. */
+	/**
+	 * The env variables the App's Resources read. Default: none, so a test
+	 * doesn't read the machine's, but for a fresh `APP_KEY` for Crypt.
+	 */
 	readonly env?: Readonly<Record<string, unknown>>;
 	/**
 	 * Services over the entry's, built with them: a stand-in for one of the
@@ -285,7 +289,9 @@ export const testApp = <R = never>(
 			Layer.provideMerge(
 				Layer.provideMerge(fakes, entry),
 				Layer.merge(
-					ConfigProvider.layer(ConfigProvider.fromUnknown(options.env ?? {})),
+					ConfigProvider.layer(
+						ConfigProvider.fromUnknown({ APP_KEY: generateKey(), ...options.env }),
+					),
 					options.http ? Layer.succeed(TestHttp, options.http) : Layer.empty,
 				),
 			),
