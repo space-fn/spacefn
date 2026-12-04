@@ -1,0 +1,12 @@
+@layer ui.components {
+	.ui-theme-toggle {
+		& > .ui-icon {
+			display: none;
+		}
+		&[data-scheme="light"] > .ui-theme-toggle-light,
+		&[data-scheme="dark"] > .ui-theme-toggle-dark,
+		&[data-scheme="system"] > .ui-theme-toggle-system {
+			display: block;
+		}
+	}
+}
