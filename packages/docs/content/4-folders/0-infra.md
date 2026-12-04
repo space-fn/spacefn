@@ -41,7 +41,7 @@ Each takes `{ default }` or `{ optional: true }` (the value is then `undefined` 
 
 ## `db.ts`
 
-One Resource per database. Its folder in `app/db/<name>/` holds the migrations and queries:
+One Resource per database. Its folder in [`database/<name>/`](1-database.md) holds the migrations, queries and seed:
 
 ```ts [infra/db.ts]
 import { Database } from "spacefn";

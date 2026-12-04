@@ -12,16 +12,16 @@ my-app/
 ├── app/                     what spacefn reads: wiring only
 │   ├── entry.ts             the services, what wraps every request, onError
 │   ├── routes/              pages and HTTP endpoints, by URL
-│   ├── db/                  one folder per database: SQL migrations and queries
 │   ├── assets/              browser entries, bundled by Vite
 │   ├── durable-objects/     Durable Object classes (Cloudflare)
 │   └── workflows/           Workflow classes (Cloudflare)
-├── modules/                 one folder per feature: logic, views, client code, tests
+├── database/                one folder per database: migrations, SQL queries, seed
+├── modules/                 one folder per feature: Models, logic, views, client code, tests
 ├── lib/                     what features share: UI kit, helpers, services
 ├── public/                  files served as they are at /
 ├── docs/                    notes on this app, in the docs reader
 ├── configs/                 Vite, Vitest, TypeScript and Docker settings
-├── .space/                  generated from app/; never edited
+├── .space/                  generated from app/ and database/; never edited
 ├── .env                     local variables; .env.<stage> for deploys
 └── package.json             scripts, dependencies and #imports
 ```
@@ -32,10 +32,10 @@ my-app/
 | [`app/`](1-app/index.md)                             | What spacefn reads, and nothing else             |
 | [`app/entry.ts`](1-app/1-entry.md)                   | The app: services, `before`, `routes`, `onError` |
 | [`app/routes/`](1-app/2-routes.md)                   | A file per URL: pages, routes, `_middleware.ts`  |
-| [`app/db/`](1-app/3-db.md)                           | Databases: migrations and typed queries          |
 | [`app/assets/`](1-app/6-assets.md)                   | Scripts and stylesheets for the browser          |
 | [`app/durable-objects/`](1-app/7-durable-objects.md) | Durable Objects, on Cloudflare                   |
 | [`app/workflows/`](1-app/8-workflows.md)             | Workflows, on Cloudflare                         |
+| [`database/`](1-database.md)                         | Databases: migrations, queries and seeds         |
 | [`modules/`](2-modules.md)                           | The app's features                               |
 | [`lib/`](3-lib.md)                                   | Code the features share                          |
 | [`public/`](4-public.md)                             | Static files at fixed URLs                       |

@@ -27,7 +27,7 @@ export default class Counter extends DurableObject {
 
 	constructor(ctx: DurableObjectState, env: unknown) {
 		super(ctx, env);
-		// app/db/counter/ has "driver": "durable-object": each object has its own SQLite.
+		// database/counter/ has "driver": "durable-object": each object has its own SQLite.
 		this.#runtime = ManagedRuntime.make(CounterDb.layer(durableObjectSql(ctx.storage)));
 	}
 

@@ -4,14 +4,13 @@ icon: folder-code
 
 # app/
 
-`app/` is the folder spacefn reads. It finds the Pages, Endpoints and databases by where their files are, and writes the wiring for them into [`.space/`](../7-space.md). It reads the files without running them, so `space gen` is fast and safe.
+`app/` is the folder spacefn reads. It finds the Pages and Endpoints by where their files are, and writes the wiring for them into [`.space/`](../7-space.md). It reads the files without running them, so `space gen` is fast and safe.
 
 ```txt
 app/
 ├── entry.ts
 ├── head.ts
 ├── routes/
-├── db/
 ├── assets/
 ├── durable-objects/
 └── workflows/
@@ -21,7 +20,7 @@ Every folder is optional; `entry.ts` is required. `head.ts` is the head every Ef
 
 ## Wiring only
 
-A file in `app/` connects code to something spacefn serves: a URL, a database. The code itself lives in [`modules/`](../2-modules.md) and [`lib/`](../3-lib.md). An Endpoint reads its input and calls a module; a Page passes a module's data to a view. That keeps each file in `app/` short enough to read as a list of what's connected:
+A file in `app/` connects code to something spacefn serves: a URL. The code itself lives in [`modules/`](../2-modules.md) and [`lib/`](../3-lib.md). An Endpoint reads its input and calls a module; a Page passes a module's data to a view. That keeps each file in `app/` short enough to read as a list of what's connected:
 
 ```ts [app/routes/todos.ts]
 import { Endpoint } from "spacefn";

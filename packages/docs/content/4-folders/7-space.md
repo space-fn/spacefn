@@ -11,7 +11,7 @@ What spacefn generates from `app/`: plain TypeScript you can read, but never edi
 .space/
 ├── manifest.ts         the routes, middleware, queues, crons and databases, as data
 ├── db/
-│   └── main.ts         MainDb: the typed queries of app/db/main/
+│   └── main.ts         MainDb: the typed queries and schema of database/main/
 ├── ui/                 when app/routes/ has Effect UI pages
 │   ├── routes.ts       AppRoute: the pages' routes, by name
 │   ├── app.ts          App: the root that shows the current route's page
