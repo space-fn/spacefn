@@ -107,6 +107,8 @@ It takes the same function as `middleware(...)`, so a middleware from `lib/` wor
 
 `` html`...` `` escapes every value, so user input is safe to interpolate. Arrays render each item, and `null`, `undefined` and `false` render nothing. `raw(string)` inserts markup you trust as it is. Routes can return `html` too.
 
+Escaping markup isn't enough inside a Datastar expression (`data-on:click`, `data-init` and the like), which runs as JavaScript. Interpolate values there with `js(value)`, which writes a JavaScript literal: `` html`<button data-on:click="$choice = ${js(id)}">` ``. A `'${id}'` lets a quote in `id` run as code.
+
 `once(markup)` outputs its markup only where it first appears in the response, like Laravel's `@once`: a component that needs a script can include it, and a page with three of them sends one. Its key is the markup itself; `once("key", markup)` names it instead.
 
 ```ts
@@ -132,7 +134,7 @@ live: action({
 ```
 
 ```ts
-html`<main data-init="@get('${ctx.actions.live.url}')">${ctx.data.list}</main>`;
+html`<main data-init="@get(${js(ctx.actions.live.url)})">${ctx.data.list}</main>`;
 ```
 
 When the page loads, Datastar opens the action. `watch` subscribes to the `todos` topic on the [Bus](6-services.md), sends `todoList`'s HTML, and sends it again after each message, until the tab closes. Datastar swaps elements in by `id`, so give the rendered elements one. Anything that changes the todos publishes the topic, from a page, a route, a queue consumer or a cron:

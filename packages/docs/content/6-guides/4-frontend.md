@@ -208,8 +208,10 @@ vote: action({
 ```
 
 ```ts
-html`<button data-on:click="$poll.choice = 'tabs'; @post('${props.vote}')">Tabs</button>`;
+html`<button data-on:click="$poll.choice = 'tabs'; @post(${js(props.vote)})">Tabs</button>`;
 ```
+
+Put values into an expression with `js(value)`, not `'${value}'`. The browser unescapes attributes before Datastar runs them, so a quote in the value would end the string and run the rest as code. `js()` writes the value as a JavaScript literal that can't break out.
 
 Outside `render`, where there's no `ctx`, `actionUrl("vote")` gives the same URL as `ctx.actions.vote.url`.
 
