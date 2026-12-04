@@ -1,8 +1,9 @@
-import { Context, Effect, Layer, Predicate, Schema } from "effect";
+import { Context, Effect, Layer, Option, Predicate, Schema, Stream } from "effect";
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { SpaceError } from "../errors.ts";
+import { Bus } from "../services/bus.ts";
 import type { UserFor } from "../ui/access.ts";
 import { apiGroup, apiServices, RPC_PATH, type ApiModule, type ApiService } from "../ui/api.ts";
 import { fieldErrorsOf } from "../ui/define.ts";
@@ -38,17 +39,22 @@ type Implementation<S> = S extends { toLayer(build: infer B): unknown }
 	? Extract<B, (...args: any) => any>
 	: never;
 
+type Handler<S, P, A> = (
+	payload: P,
+	context: HandlerContext<S extends { readonly access: infer Ac } ? Ac : unknown>,
+) => Effect.Effect<A, unknown, any>;
+
 /**
  * A handler for a Query or Command: its payload in, its success out. It may
  * fail with anything: its declared errors reach the page, the rest are defects.
+ * A live Query's handler is an Effect too, run again on each of its Events.
  */
 export type HandlerOf<S> =
 	Implementation<S> extends (payload: infer P) => Effect.Effect<infer A, any, any>
-		? (
-				payload: P,
-				context: HandlerContext<S extends { readonly access: infer Ac } ? Ac : unknown>,
-			) => Effect.Effect<A, unknown, any>
-		: never;
+		? Handler<S, P, A>
+		: Implementation<S> extends (payload: infer P) => Stream.Stream<infer A, any, any>
+			? Handler<S, P, A>
+			: never;
 
 export type Handlers = { readonly [K in keyof ApiRegistry]?: HandlerOf<ApiRegistry[K]> };
 
@@ -102,13 +108,19 @@ export interface BuiltApi {
 const refused = (error: unknown) =>
 	Predicate.isTagged(error, "Unauthorized") || Predicate.isTagged(error, "Forbidden");
 
+/** A Query, Command or live Query's implementation: a live Query's is a Stream. */
+type ApiImplementation = (
+	payload: unknown,
+) => Effect.Effect<unknown, unknown> | Stream.Stream<unknown, unknown>;
+
 const run = (
 	service: ApiService,
 	handler: AnyHandler,
 	services: Context.Context<never>,
-): ((payload: unknown) => Effect.Effect<unknown, unknown>) => {
+): ApiImplementation => {
 	const declared = Schema.is(service.error);
-	return (payload) =>
+	const withServices = (context: Context.Context<never>) => Context.merge(services, context);
+	const once = (payload: unknown) =>
 		Effect.gen(function* () {
 			const user = yield* checkAccess(service.info.access, payload);
 			return yield* handler(payload, { user });
@@ -117,9 +129,37 @@ const run = (
 			Effect.catch((error) =>
 				declared(error) || refused(error) ? Effect.fail(error) : Effect.die(error),
 			),
-			Effect.updateContext((context: Context.Context<never>) => Context.merge(services, context)),
 		);
+	const topics = service.info.refreshOn;
+	if (!topics) return (payload) => once(payload).pipe(Effect.updateContext(withServices));
+	// Each run checks `access` again: a user signed out or refused since stops seeing it.
+	return (payload) =>
+		Stream.unwrap(
+			Effect.map(Effect.serviceOption(Bus), (bus) =>
+				Option.isNone(bus)
+					? Stream.fromEffect(once(payload))
+					: Bus.watch(topics, once(payload)).pipe(
+							Stream.catchIf(
+								(error) => Predicate.isTagged(error, "BusError"),
+								(error) => Stream.die(error),
+							),
+							Stream.provideService(Bus, bus.value),
+						),
+			),
+		).pipe(Stream.updateContext(withServices));
 };
+
+/** One result of an implementation: a live Query's first. */
+export const firstOf = (
+	result: Effect.Effect<unknown, unknown> | Stream.Stream<unknown, unknown>,
+): Effect.Effect<unknown, unknown> =>
+	Stream.isStream(result)
+		? Effect.flatMap(Stream.runHead(result), (first) =>
+				Option.isSome(first)
+					? Effect.succeed(first.value)
+					: Effect.die("A live Query ended without a result"),
+			)
+		: result;
 
 /**
  * Pairs every declared Query and Command with its handler. A handler for
@@ -181,8 +221,19 @@ const requestFrom = (headers: Readonly<Record<string, string>>) =>
 
 /** The RPC handler of one service: decodes a Command's payload, then runs it as the request's user. */
 const rpcHandler =
-	(service: ApiService, implementation: (payload: unknown) => Effect.Effect<unknown, unknown>) =>
+	(service: ApiService, implementation: ApiImplementation) =>
 	(payload: unknown, options: { readonly headers: Readonly<Record<string, string>> }) => {
+		const request = requestFrom(options.headers);
+		if (service.live) {
+			const declared = Schema.is(service.error);
+			return (implementation(payload) as Stream.Stream<unknown, unknown>).pipe(
+				Stream.catchIf(
+					(error) => !declared(error),
+					(error) => Stream.die(error),
+				),
+				Stream.provideService(HttpServerRequest.HttpServerRequest, request),
+			);
+		}
 		const decoded =
 			service.info.kind === "command"
 				? Schema.decodeUnknownEffect(service.info.payload as Schema.Codec<unknown, unknown>)(
@@ -191,10 +242,10 @@ const rpcHandler =
 				: Effect.succeed(payload);
 		const declared = Schema.is(service.error);
 		return decoded.pipe(
-			Effect.flatMap(implementation),
+			Effect.flatMap((decoded) => implementation(decoded) as Effect.Effect<unknown, unknown>),
 			Effect.catch((error) => (declared(error) ? Effect.fail(error) : Effect.die(error))),
 			service.silent ? Effect.asVoid : (effect) => effect,
-			Effect.provideService(HttpServerRequest.HttpServerRequest, requestFrom(options.headers)),
+			Effect.provideService(HttpServerRequest.HttpServerRequest, request),
 		);
 	};
 

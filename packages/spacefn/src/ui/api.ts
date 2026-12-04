@@ -4,7 +4,7 @@
  * implements them with `Api.handle`. The browser gets Layers that call them
  * over effect/rpc at {@link RPC_PATH}.
  */
-import { Context, Effect, Layer, Predicate, Schema } from "effect";
+import { Context, Effect, Layer, Predicate, Schema, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Rpc, RpcClient, RpcGroup, RpcSerialization } from "effect/rpc";
 import { Component } from "effect/ui";
@@ -28,6 +28,8 @@ export interface ApiService {
 	readonly error: Schema.Top;
 	/** A Command without `success`: what its handler returns isn't sent. */
 	readonly silent: boolean;
+	/** A live Query: its RPC streams a result per run. */
+	readonly live: boolean;
 	readonly toLayer: (run: (payload: unknown) => unknown) => Layer.Layer<any>;
 }
 
@@ -48,6 +50,7 @@ const asService = (value: unknown): ApiService | undefined => {
 		success: silent ? Schema.Void : service.success,
 		error: service.error,
 		silent,
+		live: info.refreshOn !== undefined,
 		toLayer: (run) => service.toLayer(run),
 	};
 };
@@ -79,18 +82,25 @@ export const apiGroup = (services: readonly ApiService[]): RpcGroup.RpcGroup<Rpc
 				payload: service.info.kind === "command" ? Schema.Unknown : service.info.payload,
 				success: service.success,
 				error: service.error,
+				...(service.live ? { stream: true } : {}),
 			}),
 		),
 	) as unknown as RpcGroup.RpcGroup<Rpc.Any>;
 
 const isClientError = (error: unknown) => Predicate.isTagged(error, "RpcClientError");
 
-type FlatClient = (tag: string, payload: unknown) => Effect.Effect<unknown, unknown>;
+type FlatClient = (tag: string, payload: unknown) => any;
 
 /** A service's browser implementation: the RPC, with a broken connection as a defect. */
 const remote = (client: FlatClient, service: ApiService) => (payload: unknown) => {
 	const send = (sent: unknown) =>
 		Effect.catchIf(client(service.key, sent), isClientError, (e) => Effect.die(e));
+	if (service.live)
+		return Stream.catchIf(
+			client(service.key, payload) as Stream.Stream<unknown, unknown>,
+			isClientError,
+			(e) => Stream.die(e),
+		);
 	if (service.info.kind === "query") return send(payload);
 	// Checked here first, so a bad form fails without a round trip.
 	return Schema.encodeUnknownEffect(service.info.payload as Schema.Codec<unknown, unknown>)(

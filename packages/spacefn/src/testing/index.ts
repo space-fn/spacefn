@@ -22,6 +22,7 @@ import { appServices, type SpaceApp } from "../app.ts";
 import { APP, type App } from "../apps.ts";
 import { Auth } from "../auth/auth.ts";
 import { SpaceError } from "../errors.ts";
+import { firstOf } from "../http/api.ts";
 import { httpLayer, routerConfig } from "../http/app.ts";
 import { EventListeners } from "../jobs/event.ts";
 import {
@@ -318,9 +319,12 @@ export const testApp = <R = never>(
 								)(payload).pipe(Effect.mapError(fieldErrorsOf))
 							: payload;
 					const client = yield* RpcClient.make(apiGroup([service]), { flatten: true });
-					return yield* (
-						client as unknown as (tag: string, payload: unknown) => Effect.Effect<unknown, unknown>
-					)(service.key, sent).pipe(
+					const answer = (client as unknown as (tag: string, payload: unknown) => unknown)(
+						service.key,
+						sent,
+					);
+					// A live Query streams: its first result.
+					return yield* firstOf(answer as Effect.Effect<unknown, unknown>).pipe(
 						Effect.catchIf(
 							(error) => Predicate.isTagged(error, "RpcClientError"),
 							(error) => Effect.die(error),

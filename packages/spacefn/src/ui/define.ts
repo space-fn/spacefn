@@ -6,6 +6,7 @@
 import { Predicate, Schema, SchemaIssue, type Duration } from "effect";
 import { Command as UiCommand, Query as UiQuery, type Component } from "effect/ui";
 
+import { eventTopic } from "../services/bus.ts";
 import type { Access } from "./access.ts";
 
 /**
@@ -48,6 +49,8 @@ export interface ApiInfo {
 	readonly access: Access<any>;
 	/** The declared errors; anything else the handler fails with is a defect. */
 	readonly errors: Schema.Top;
+	/** A live Query's Bus topics: it runs again on each, for as long as a page watches it. */
+	readonly refreshOn?: readonly string[];
 }
 
 export const apiInfo = (value: unknown): ApiInfo | undefined =>
@@ -80,10 +83,31 @@ export interface QueryOptions<
 	readonly access: A;
 	/** How long a result stays fresh; see effect/ui `Query.Service`. */
 	readonly staleTime: Duration.Input;
+	readonly refreshOn?: never;
 	readonly idleTimeToLive?: Duration.Input;
 	readonly tags?: ReadonlyArray<UiQuery.Tag>;
 	readonly persist?: boolean;
 }
+
+/** An Event class, or its tag: `ProductSold` or `"ProductSold"`. */
+export type RefreshOn = { readonly tag: string } | string;
+
+/** A live Query's options: `refreshOn` in place of `staleTime`. */
+export interface LiveQueryOptions<
+	In extends Schema.Struct.Fields,
+	Success extends Schema.Top,
+	Es extends Errors,
+	A extends Access<Payload<In>> = Access<Payload<In>>,
+> extends Omit<QueryOptions<In, Success, Es, A>, "staleTime" | "refreshOn"> {
+	/**
+	 * The Events that run it again, in every browser that has it open, over
+	 * the Bus Capability. Each run checks `access` again. Fresh while open.
+	 */
+	readonly refreshOn: ReadonlyArray<RefreshOn>;
+	readonly staleTime?: never;
+}
+
+type QueryExtras<A> = { readonly [ApiTypeId]: ApiInfo; readonly access: A };
 
 /**
  * A Query the server answers. Its `access` is checked on every call, and only
@@ -99,7 +123,7 @@ export interface QueryOptions<
  * });
  * ```
  */
-export const makeQuery = <
+export function makeQuery<
 	const Name extends string,
 	Success extends Schema.Top,
 	const In extends Schema.Struct.Fields = {},
@@ -108,28 +132,62 @@ export const makeQuery = <
 >(
 	name: Name,
 	options: QueryOptions<In, Success, Es, A>,
-) => {
-	const payload = options.payload ?? ({} as In);
+): UiQuery.Service<QueryId<Name>, Name, Schema.Struct<In>, Success, ErrorUnion<Es>> &
+	QueryExtras<A>;
+/**
+ * A live Query: the server streams its result, and runs it again when one
+ * of its `refreshOn` Events is dispatched, as long as a page watches it.
+ *
+ * ```ts
+ * export const Stock = Query.make("Stock", {
+ *   payload: { product: ProductId },
+ *   success: Schema.Number,
+ *   access: "anyone",
+ *   refreshOn: [ProductSold],
+ * });
+ * ```
+ */
+export function makeQuery<
+	const Name extends string,
+	Success extends Schema.Top,
+	const In extends Schema.Struct.Fields = {},
+	const Es extends Errors = [],
+	const A extends Access<Payload<In>> = Access<Payload<In>>,
+>(
+	name: Name,
+	options: LiveQueryOptions<In, Success, Es, A>,
+): UiQuery.StreamService<QueryId<Name>, Name, Schema.Struct<In>, Success, ErrorUnion<Es>> &
+	QueryExtras<A>;
+export function makeQuery(
+	name: string,
+	options: QueryOptions<any, Schema.Top, Errors> | LiveQueryOptions<any, Schema.Top, Errors>,
+): unknown {
+	const payload = options.payload ?? {};
 	const errors = unionOf(options.errors ?? []);
-	const { access, success, staleTime, idleTimeToLive, tags, persist } = options;
-	const service = UiQuery.Service<QueryId<Name>>()(name, {
+	const { access, success, idleTimeToLive, tags, persist } = options;
+	const shared = {
 		args: payload,
 		success,
 		error: errors,
-		staleTime,
 		...(idleTimeToLive === undefined ? {} : { idleTimeToLive }),
 		...(tags === undefined ? {} : { tags }),
 		...(persist === undefined ? {} : { persist }),
-	} as never) as unknown as UiQuery.Service<
-		QueryId<Name>,
-		Name,
-		Schema.Struct<In>,
-		Success,
-		ErrorUnion<Es>
-	>;
-	const info: ApiInfo = { kind: "query", payload: Schema.Struct(payload), access, errors };
-	return Object.assign(service, { [ApiTypeId]: info, access: access as A });
-};
+	};
+	const refreshOn = options.refreshOn?.map((event) =>
+		eventTopic(typeof event === "string" ? event : event.tag),
+	);
+	const service = refreshOn
+		? UiQuery.StreamService()(name, shared as never)
+		: UiQuery.Service()(name, { ...shared, staleTime: options.staleTime } as never);
+	const info: ApiInfo = {
+		kind: "query",
+		payload: Schema.Struct(payload),
+		access,
+		errors,
+		...(refreshOn ? { refreshOn } : {}),
+	};
+	return Object.assign(service, { [ApiTypeId]: info, access });
+}
 
 export interface CommandOptions<
 	In extends Schema.Struct.Fields,

@@ -3,8 +3,9 @@ import { Context, Effect, Predicate } from "effect";
 import { Forbidden, NotFound, Unauthorized } from "../errors.ts";
 import type { RawParams } from "../ui/page.ts";
 import { bindParams, type Bindings } from "../ui/params.ts";
+import { firstOf } from "./api.ts";
 
-type Implementation = (payload: unknown) => Effect.Effect<unknown, unknown>;
+type Implementation = (payload: unknown) => Parameters<typeof firstOf>[0];
 
 const refused = (error: unknown): error is Unauthorized | Forbidden =>
 	Predicate.isTagged(error, "Unauthorized") || Predicate.isTagged(error, "Forbidden");
@@ -21,10 +22,12 @@ export const bindRoute = (
 	Effect.gen(function* () {
 		const context = yield* Effect.context<never>();
 		return yield* bindParams(bindings, raw, (binding, payload) =>
-			Context.get(
-				context as Context.Context<any>,
-				binding.query as unknown as Context.Key<any, Implementation>,
-			)(payload),
+			firstOf(
+				Context.get(
+					context as Context.Context<any>,
+					binding.query as unknown as Context.Key<any, Implementation>,
+				)(payload),
+			),
 		);
 	}).pipe(
 		Effect.mapError((error) =>
