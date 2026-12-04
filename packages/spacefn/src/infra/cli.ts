@@ -36,6 +36,7 @@ import { devNode } from "./dev.ts";
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
 import { INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
 import { makeAuth } from "./make-auth.ts";
+import { generators, makeCommand } from "./make/index.ts";
 import { migrate } from "./upgrade-code.ts";
 import { upgrade } from "./upgrade.ts";
 
@@ -306,6 +307,7 @@ Command.make("space").pipe(
 		docsCommand,
 		cleanCommand,
 		makeAuthCommand,
+		...generators.map(makeCommand),
 	]),
 	Command.run({ version: spacefnVersion() }),
 	Effect.provide(NodeServices.layer),
