@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
+import type { DbConnection } from "../../src/db/connection.ts";
 import { Env } from "../../src/env.ts";
 import { requestSpanName } from "../../src/http/app.ts";
 import { basin } from "../../src/observe/basin.ts";
@@ -10,6 +11,7 @@ import {
 	BOUNDS,
 	bucketOf,
 	clientOccurrence,
+	expire,
 	fingerprint,
 	HOUR,
 	normalize,
@@ -20,6 +22,7 @@ import {
 } from "../../src/observe/ingest.ts";
 import { decodeLogs, decodeMetrics, decodeTraces, type SpanRow } from "../../src/observe/otlp.ts";
 import { Observe } from "../../src/observe/resource.ts";
+import type { Store } from "../../src/observe/store.ts";
 
 const resource = {
 	attributes: [
@@ -250,6 +253,35 @@ describe("rollups", () => {
 		expect(isRequest("GET *")).toBe(true);
 		expect(isRequest("Job NotifyAdmin")).toBe(false);
 	});
+});
+
+describe("retention", () => {
+	it.effect("deletes raw rows and rollups each past their own retention", () =>
+		Effect.gen(function* () {
+			const calls: string[] = [];
+			const store = {
+				expire: (before: number) => Effect.sync(() => void calls.push(`raw < ${before}`)),
+			} as unknown as Store;
+			const connection = {
+				atomic: (statements: Parameters<DbConnection["atomic"]>[0]) =>
+					Effect.sync(() => {
+						for (const s of statements) calls.push(`${s.sql} [${s.params?.join(", ")}]`);
+					}),
+			} as unknown as DbConnection;
+
+			yield* expire(
+				connection,
+				store,
+				{ rawMs: 2 * HOUR, rollupsMs: 30 * 24 * HOUR },
+				100 * 24 * HOUR,
+			);
+
+			expect(calls).toEqual([
+				`raw < ${100 * 24 * HOUR - 2 * HOUR}`,
+				`DELETE FROM rollups WHERE hour < ? [${70 * 24 * HOUR}]`,
+			]);
+		}),
+	);
 });
 
 describe("request span names", () => {
