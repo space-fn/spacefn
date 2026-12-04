@@ -81,7 +81,7 @@ describe("space make:auth", () => {
 		expect(readFileSync(join(root, "modules/users/users.test.ts"), "utf8")).toContain(
 			'import { Store } from "#infra/app.ts";',
 		);
-		expect(result.nextSteps).toContain("Auth.session({ user: User })");
+		expect(result.nextSteps).toContain("Auth.session({ user: User, tokens: true })");
 
 		const again = await makeAuth(root, { now: new Date() });
 		expect(again.written).toEqual([]);
