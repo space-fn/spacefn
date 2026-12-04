@@ -38,6 +38,16 @@ Each stage reads its variables from `.env.<stage>` and from the environment, nev
 
 What the Stack creates from each App's Resources is in [Infrastructure](4-infrastructure.md). Deploying from GitHub, GitLab or Cloudflare's own builds is in [CI/CD](5-ci-cd.md).
 
+## Health
+
+Every App answers `GET /up` with 200 while it serves requests, for a load balancer or an uptime check. `GET /up?deep` also pings each database (`select 1`) and bucket the App started with, and answers 503 with each one's status when one is down:
+
+```json
+{ "status": "down", "checks": { "database:main": "up", "bucket:uploads": "down" } }
+```
+
+No middleware runs around `/up`, so it needs no session. On Node, the Dockerfile's `HEALTHCHECK` asks `/up`, and Docker marks the container unhealthy while it doesn't answer. Cloudflare and Lambda have no health checks of their own; point an uptime check at `/up?deep`.
+
 ## Telemetry
 
 Traces, logs and metrics go over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (with `OTEL_EXPORTER_OTLP_HEADERS` for the key), to any OpenTelemetry backend. Requests and queries are traced already; add spans with `Effect.withSpan`. The service name is the app's name unless `OTEL_SERVICE_NAME` says otherwise. `telemetry(manifest.name)` in `app/entry.ts` turns it on.

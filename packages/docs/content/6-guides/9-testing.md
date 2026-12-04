@@ -93,6 +93,24 @@ expect(app.events.dispatched(ShopCreated)).toHaveLength(1);
 expect(app.mail.sent(ShopOpenedMail)).toMatchObject([{ subject: "New shop: Acme" }]);
 ```
 
+## The network
+
+`testApp(App, { http: Http.fake({...}) })` answers the App's outgoing requests: the first pattern that matches answers, and a request none matches fails the test. A pattern is `"host/path"`, with `*` for any run of characters and an optional method.
+
+```ts
+const app =
+	yield *
+	testApp(Shops, {
+		http: Http.fake({
+			"POST api.stripe.com/v1/charges": Http.json({ id: "ch_1" }),
+			"api.example.com/*": Http.status(503),
+		}),
+	});
+app.http.assertSent((request) => request.url.pathname === "/v1/charges");
+```
+
+`Http.json`, `Http.text` and `Http.status` make answers; a function of the request makes one per request. Without `http`, requests go to the network.
+
 ## Env and services
 
 A test reads no env variable from the machine: `infra/env.ts`'s Resources get their defaults, and `env` sets the rest.

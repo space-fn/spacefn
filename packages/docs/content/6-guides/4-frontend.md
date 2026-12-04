@@ -105,6 +105,39 @@ A Page lists its queries, which run on the server for the first render, and runs
 
 `invalidates` loads the Queries again in the tab that ran the Command. Other open tabs see the change when they next load the Query; a Query that streams updates isn't supported yet.
 
+### Live validation
+
+`Form.of(Command)` checks a form bound to a Command with the Schema the server decodes, in the browser, when a field is left. A field is required unless optional; each shows its Schema's message.
+
+```ts [app/routes/register.ts]
+const SignUpForm = Form.of(SignUp, {
+	required: { email: "Enter an email address" },
+	precheck: ["email"],
+});
+```
+
+It is an effect/ui `Validation`: keep `SignUpForm.init(...)` in the Model, call `change` and `blur` from the inputs, and `SignUpForm.check(model.form, answer)` gives each field's result and the value to send.
+
+What only the server knows, such as a taken email, it answers through the Command's precheck. `Command.make(name, { ..., precheck: true })` adds `SignUp.precheck`, a Query that validates the fields it's sent and never runs the handler. The server side checks them with the Command's Schema, then with the module's own check:
+
+```ts [modules/users/api.server.ts]
+SignUp: { handle: Users.signUp, precheck: Users.checkSignUp },
+```
+
+`checkSignUp` gets the fields that passed and answers `{ email: ["That email has an account already"] }`, or `{}`. The page asks it, debounced, once the `precheck` fields pass their own rules:
+
+```ts
+queries: {
+	precheck: {
+		query: SignUp.precheck,
+		debounce: "300 millis",
+		args: ({ model }) => SignUpForm.precheckArgs(model.form),
+	},
+},
+```
+
+A form's values are the payload's encoded types: a `Redacted` password is a string in the Model.
+
 ## Where browser code goes
 
 The same split as the rest of the app (see [Conventions](../2-conventions.md#where-code-goes)):

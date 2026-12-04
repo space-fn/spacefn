@@ -86,6 +86,24 @@ export default authenticated;
 
 `make:auth`'s sign-up dispatches `SendVerification`, and its forgot-password Command dispatches `SendPasswordReset`. They are Jobs on the `auth-mail` queue that send Mailables, so a slow mail provider doesn't hold the request. The links are [signed tokens](#signed-tokens) under `APP_URL`. A reset link works once: its subject holds a digest of the current password hash, so it stops matching once the password changes. A reset also signs the user out of every other session.
 
+### API tokens
+
+`Auth.session({ user: User, tokens: true })` lets a request carry an API token as `Authorization: Bearer <token>` instead of the cookie. `space make:auth` writes the migration of their table, `personal_access_tokens`.
+
+```ts
+const token = yield * Auth.token({ user, abilities: ["shops:read"], name: "CI" });
+```
+
+Give the token to the user then: only its hash is kept. An Endpoint, Query or Command with `access: Auth.can("shops:read")` takes a signed-in user whose request may do it: a token that lists the ability (or `"*"`), or a session, which may do everything. Nobody signed in is a 401; a token without the ability is a 403. Name the abilities once, and `Auth.token` and `Auth.can` check them:
+
+```ts
+declare module "spacefn/ui" {
+	interface Register {
+		abilities: "shops:read" | "shops:write";
+	}
+}
+```
+
 ## Rate limiting
 
 ```ts

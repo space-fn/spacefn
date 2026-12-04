@@ -80,6 +80,68 @@ export const create = (input: NewShop) =>
 
 `remember(effect)` returns the cached value, else runs `effect` and caches its result. `get`, `put(value)` and `forget` do one step each. The value is stored as JSON through its Schema, so dates and Options come back as they went in. A Kv failure, or an entry that no longer decodes because its Schema changed, reads as a miss: the cache never fails a read. The Kv key is `cache:<name>`; for one entry per argument, put it in the name: ``Cache.key(`shop:${slug}`, ShopJson)``.
 
+Every Platform keeps Kv across restarts, so a cache entry does too: Workers KV on Cloudflare, DynamoDB on AWS, the state database on Node.
+
+For effect's `PersistedCache`, with an in-memory cache in front and concurrent lookups of a key run once, add `Cache.persistence` to the entry's `services`: it backs `effect/persistence` with the same Kv.
+
+```ts [app/entry.ts]
+services: [platform(manifest), resources(manifest), Cache.persistence, ...],
+```
+
+```ts
+const rates =
+	yield *
+	PersistedCache.make((rate: Rate) => fetchRate(rate.currency), {
+		storeId: "rates",
+		timeToLive: () => "1 hour",
+	});
+```
+
+Kv lists no keys, so the store can't be cleared at once; `invalidate` each key instead.
+
+## Http
+
+`Http.client` is the Platform's `HttpClient`, with a circuit breaker per host when asked: after `failures` failed calls in a row, the host's calls fail at once, without a request, until `reset` has passed and one call probes it.
+
+```ts
+const client = yield * Http.client({ breaker: { failures: 5, reset: "30 seconds" } });
+const response = yield * client.get("https://api.stripe.com/v1/charges");
+```
+
+Each breaker's state is the `http.breaker.state` gauge, with a `host` attribute: 0 closed, 1 half-open, 2 open. Tests fake the network with `Http.fake`; see [Testing](9-testing.md#the-network).
+
+## Features
+
+A Feature is a named switch, decided once per scope (a user, a team) and stored on Kv. Server code checks it where the new path starts.
+
+```ts [modules/checkout/features.ts]
+export const NewCheckout = Feature.make("new-checkout", {
+	for: User,
+	resolve: (user) => user.email.endsWith("@acme.test"),
+});
+```
+
+```ts
+if (yield * Feature.active(NewCheckout, user)) return yield * newCheckout(cart);
+```
+
+`resolve` decides a scope the first time it is checked, and the answer is stored, so it stays decided; without `resolve` a Feature is off. A scope's key is its `id`, or `key: (scope) => ...`. `Feature.activate(F, user)` and `Feature.deactivate(F, user)` set it for one scope, and without a scope for everyone, which overrides every scope's value; `Feature.forget` drops a stored value so `resolve` decides again. From a terminal: `space feature:activate new-checkout`, `--for <key>` for one scope.
+
+## Encryption
+
+`Crypt` encrypts with the App's key, `APP_KEY` (AES-256-GCM). A Model field of `Crypt.encrypted(schema)` is stored encrypted and read back decrypted, so handlers and the browser see the value:
+
+```ts [modules/shops/models.ts]
+class Shop extends Model.Class<Shop>("Shop")({ ..., url: Crypt.encrypted(Schema.String) }, ...) {}
+```
+
+```ts [infra/env.ts]
+export const AppKey = Crypt.Key;
+export const AppPreviousKeys = Crypt.PreviousKeys;
+```
+
+List both in the App's `uses`. `space key:generate` writes a new `APP_KEY` to `.env`; `--rotate` moves the old one to `APP_PREVIOUS_KEYS`, which still decrypts what it encrypted. An encrypted field can't be searched, since equal values encrypt differently. `Crypt.encrypt` and `Crypt.decrypt` cover other values. `testApp` gives each test App a fresh key unless `env` sets one.
+
 ## Queue
 
 ```ts
