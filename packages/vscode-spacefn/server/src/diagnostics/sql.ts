@@ -6,6 +6,7 @@ import type { TextDocument } from "vscode-languageserver-textdocument";
 import { Diagnostic, DiagnosticSeverity, Range } from "vscode-languageserver/node";
 
 import { maskSql } from "../lib/sqlScope";
+import { pathOf } from "../lib/uri";
 
 /** Every spacefn driver (D1, Durable Object SQLite, libSQL) speaks SQLite, so only the migrations matter. */
 export function loadMigrations(dbDir: string) {
@@ -56,7 +57,7 @@ export function rangeForIdentifier(
 /** Validates a query file and returns diagnostics. */
 export async function validateSqlDiagnostics(doc: TextDocument): Promise<Diagnostic[]> {
 	const uri = doc.uri;
-	const filePath = uri.startsWith("file://") ? decodeURIComponent(uri.replace("file://", "")) : uri;
+	const filePath = pathOf(uri);
 	const m = filePath.match(/[/\\]app[/\\]db[/\\]([^/\\]+)[/\\]queries[/\\]/);
 	if (!m) return [];
 	const dbDir = filePath.replace(/[/\\]queries[/\\].*/, "");

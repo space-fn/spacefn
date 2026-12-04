@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { scratchDatabase } from "spacefn/internal/sql/node";
 import * as cssService from "vscode-css-languageservice";
@@ -14,6 +15,7 @@ import {
 	Hover,
 	DidChangeWatchedFilesNotification,
 	CodeActionKind,
+	type Position,
 } from "vscode-languageserver/node";
 
 import { complete } from "./completion";
@@ -33,9 +35,9 @@ import { definition } from "./language/definition";
 import { hover } from "./language/hover";
 import { navigate, lenses } from "./language/navigate";
 import { readAppIndex } from "./lib/appIndex";
-import {} from "./lib/helpers";
 import { offsetToPosition } from "./lib/helpers";
 import { findAppRoot } from "./lib/project";
+import { pathOf } from "./lib/uri";
 
 /** Validates a .sql file and sends diagnostics. */
 async function validateSqlFile(doc: TextDocument): Promise<void> {
@@ -490,20 +492,22 @@ function scanCustomProps(root: string) {
 	walk(root);
 }
 
+/** What completion, hover and definition read about the document at `position`. */
+const contextOf = (doc: TextDocument, position: Position) => {
+	const filePath = pathOf(doc.uri);
+	return {
+		doc,
+		text: doc.getText(),
+		offset: doc.offsetAt(position),
+		filePath,
+		isJsTs: /\.(js|ts|jsx|tsx)$/.test(filePath),
+	};
+};
+
 connection.onCompletion(async (params) => {
 	const doc = documents.get(params.textDocument.uri);
 	if (!doc) return null;
-	const filePath = params.textDocument.uri.startsWith("file://")
-		? decodeURIComponent(params.textDocument.uri.replace("file://", ""))
-		: params.textDocument.uri;
-	const isJsTs = /\.(js|ts|jsx|tsx)$/.test(filePath);
-	const ctx = {
-		doc,
-		text: doc.getText(),
-		offset: doc.offsetAt(params.position),
-		filePath,
-		isJsTs,
-	};
+	const ctx = contextOf(doc, params.position);
 	return complete(ctx, { htmlLS, cssLS, customProps, getSchema, htmlService, kit }, resolveDbDir);
 });
 
@@ -511,65 +515,35 @@ connection.onCompletion(async (params) => {
 
 // DataStar action documentation
 
+/** What hover and definition look things up with. */
+const languageServices = {
+	htmlLS,
+	cssLS,
+	htmlService,
+	getSchema,
+	datastarDocs,
+	datastarActionDocs,
+	kit,
+	customProps,
+	readDir,
+	readFile,
+	joinPath,
+};
+
 connection.onHover(async (params): Promise<Hover | null> => {
 	const doc = documents.get(params.textDocument.uri);
 	if (!doc) return null;
-	const filePath = params.textDocument.uri.startsWith("file://")
-		? decodeURIComponent(params.textDocument.uri.replace("file://", ""))
-		: params.textDocument.uri;
-	const isJsTs = /\.(js|ts|jsx|tsx)$/.test(filePath);
-	const ctx = {
-		doc,
-		text: doc.getText(),
-		offset: doc.offsetAt(params.position),
-		filePath,
-		isJsTs,
-		position: params.position,
-	};
-	return hover(ctx, {
-		htmlLS,
-		cssLS,
-		htmlService,
-		getSchema,
-		datastarDocs,
-		datastarActionDocs,
-		kit,
-		customProps,
-		readDir,
-		readFile,
-		joinPath,
-	});
+	const ctx = { ...contextOf(doc, params.position), position: params.position };
+	return hover(ctx, languageServices);
 });
 
 connection.onDefinition(async (params) => {
 	const doc = documents.get(params.textDocument.uri);
 	if (!doc) return null;
-	const filePath = params.textDocument.uri.startsWith("file://")
-		? decodeURIComponent(params.textDocument.uri.replace("file://", ""))
-		: params.textDocument.uri;
-	const isJsTs = /\.(js|ts|jsx|tsx)$/.test(filePath);
-	const ctx = {
-		doc,
-		text: doc.getText(),
-		offset: doc.offsetAt(params.position),
-		filePath,
-		isJsTs,
-		position: params.position,
-	};
-	const sql = await definition(ctx, {
-		htmlLS,
-		cssLS,
-		htmlService,
-		getSchema,
-		datastarDocs,
-		datastarActionDocs,
-		kit,
-		customProps,
-		readDir,
-		readFile,
-		joinPath,
-	});
-	if (sql || !isJsTs) return sql;
+	const ctx = { ...contextOf(doc, params.position), position: params.position };
+	const { filePath } = ctx;
+	const sql = await definition(ctx, languageServices);
+	if (sql || !ctx.isJsTs) return sql;
 	const root = findAppRoot(filePath);
 	const place = root ? navigate(readAppIndex(root), filePath, ctx.text, ctx.offset) : null;
 	if (!place) return null;
@@ -581,13 +555,13 @@ connection.onDefinition(async (params) => {
 			return null;
 		}
 	const pos = offsetToPosition(content, place.offset);
-	return [{ uri: `file://${place.file}`, range: { start: pos, end: pos } }];
+	return [{ uri: pathToFileURL(place.file).href, range: { start: pos, end: pos } }];
 });
 
 connection.onCodeLens((params) => {
 	const doc = documents.get(params.textDocument.uri);
 	if (!doc || !/\.(js|ts|jsx|tsx)$/.test(doc.uri)) return [];
-	const filePath = decodeURIComponent(doc.uri.replace("file://", ""));
+	const filePath = pathOf(doc.uri);
 	const root = findAppRoot(filePath);
 	return lenses(root ? readAppIndex(root) : null, filePath, doc.getText()).map((lens) => {
 		const pos = doc.positionAt(lens.offset);
@@ -648,7 +622,7 @@ connection.onCodeAction((params) =>
 
 connection.onInitialize((params) => {
 	if (params.workspaceFolders && params.workspaceFolders.length) {
-		workspaceRoot = decodeURIComponent(params.workspaceFolders[0]!.uri.replace("file://", ""));
+		workspaceRoot = pathOf(params.workspaceFolders[0]!.uri);
 	}
 	return {
 		capabilities: {
