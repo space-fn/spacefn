@@ -137,14 +137,8 @@ describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("a new Bun app, bu
 					headers: { origin: base, "content-type": "application/ndjson" },
 					body: `${JSON.stringify({ _tag: "Request", id, tag, payload, headers: [] })}\n`,
 				});
-			expect(await (await rpc("1", "todos/AddTodo", { title: "Ship" })).text()).toContain(
-				'"Success"',
-			);
-			// A live query stays open: read its first chunk, then hang up.
-			const live = (await rpc("2", "todos/ListTodos", {})).body!.getReader();
-			const first = new TextDecoder().decode((await live.read()).value);
-			await live.cancel();
-			expect(first).toContain('"title":"Ship"');
+			expect(await (await rpc("1", "AddTodo", { title: "Ship" })).text()).toContain('"Success"');
+			expect(await (await rpc("2", "ListTodos", {})).text()).toContain('"title":"Ship"');
 			expect(await (await fetch(base)).text()).toContain("Ship");
 		} finally {
 			server.kill("SIGTERM");
