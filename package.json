@@ -18,7 +18,8 @@
 	"devDependencies": {
 		"oxfmt": "0.79.0",
 		"oxlint": "1.94.0",
-		"oxlint-tsgolint": "7.0.2007"
+		"oxlint-tsgolint": "7.0.2007",
+		"tsrs": "7.1.0-beta.tsrs9"
 	},
 	"packageManager": "pnpm@12.15.0"
 }

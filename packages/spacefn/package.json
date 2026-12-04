@@ -174,7 +174,7 @@
 	},
 	"scripts": {
 		"build": "rm -rf dist && tsdown",
-		"typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.cloudflare.json && tsc --noEmit -p tsconfig.node.json",
+		"typecheck": "tsrs --noEmit && tsrs --noEmit -p tsconfig.cloudflare.json && tsrs --noEmit -p tsconfig.node.json",
 		"test": "vitest run",
 		"icons": "node src/infra/icons/generate.ts"
 	},

@@ -14,7 +14,7 @@
 		"dev": "space dev",
 		"build": "space build",
 		"deploy": "space deploy",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsrs --noEmit"
 	},
 	"dependencies": {
 		"effect": "catalog:",

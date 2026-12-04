@@ -14,7 +14,7 @@
 		"build": "space build",
 		"deploy": "space deploy",
 		"test": "vitest run --config configs/vitest.ts",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsrs --noEmit"
 	},
 	"dependencies": {
 		"effect": "catalog:",
