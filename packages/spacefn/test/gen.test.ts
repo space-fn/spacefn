@@ -7,6 +7,7 @@ import { Effect } from "effect";
 
 import { gen } from "../src/codegen/gen.ts";
 import { appConfig, stackConfig, usedDb } from "./codegen-fixtures.ts";
+import { migration } from "./migration-fixture.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -28,7 +29,9 @@ const app = {
 	"app/entry.ts": "",
 	"app/routes/index.ts": "",
 	"app/durable-objects/room.ts": "",
-	"app/db/main/migrations/0001_todos.sql": "-- up\nCREATE TABLE todos (id INTEGER PRIMARY KEY);",
+	"database/main/migrations/2026_01_01_000000_todos.ts": migration(
+		'schema.create("todos", (t) => { t.id(); });',
+	),
 };
 
 const withDb = stackConfig([
@@ -58,7 +61,7 @@ describe("gen", () => {
 		Effect.gen(function* () {
 			yield* write(app);
 			yield* gen(root, "dev", withDb);
-			yield* Effect.promise(() => rm(join(root, "app/db"), { recursive: true }));
+			yield* Effect.promise(() => rm(join(root, "database"), { recursive: true }));
 			const result = yield* gen(root, "dev", withoutDb);
 			expect(result.removed).toEqual(["db/main.ts"]);
 			expect(result.written).toEqual(["manifest.ts"]);

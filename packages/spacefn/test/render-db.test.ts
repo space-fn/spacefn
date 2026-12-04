@@ -8,7 +8,6 @@ const migrations = [
 	{
 		id: "0001_todos",
 		sql: "CREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, done INTEGER NOT NULL DEFAULT 0);",
-		down: "DROP TABLE todos;",
 	},
 ];
 
@@ -31,6 +30,7 @@ describe("renderDb", () => {
 			open: "startup",
 			binding: "DB_MAIN",
 			migrations,
+			snapshot: { dialect: "sqlite", tables: {} },
 			// As scanQueries names queries/todos/mark-done.sql.
 			queries: [{ ...query!, name: "todos.markDone" }],
 		});
@@ -49,6 +49,7 @@ describe("renderDb", () => {
 			open: "startup",
 			binding: "DB_MAIN",
 			migrations,
+			snapshot: { dialect: "sqlite", tables: {} },
 			queries: await queries({
 				"list-todos.sql": [
 					"-- @param done number",
@@ -86,7 +87,7 @@ describe("renderDb", () => {
 			export const migrateOn = "startup";
 
 			export const migrations = [
-				{ id: "0001_todos", sql: "CREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, done INTEGER NOT NULL DEFAULT 0);", down: "DROP TABLE todos;" },
+				{ id: "0001_todos", sql: "CREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, done INTEGER NOT NULL DEFAULT 0);" },
 			] as const;
 
 			export const queries = {

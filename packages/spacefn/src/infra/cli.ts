@@ -24,7 +24,6 @@ import { clean, KEPT } from "./clean.ts";
 import {
 	connectFor,
 	dbMigrate,
-	dbRollback,
 	dbStatus,
 	formatReport,
 	isUnhealthy,
@@ -105,7 +104,7 @@ const appFlag = Flag.String("app").pipe(
 );
 
 const dbFlag = Flag.String("db").pipe(
-	Flag.withDescription("Only this database (a folder name in app/db/)"),
+	Flag.withDescription("Only this database (a folder name in database/)"),
 	Flag.optional,
 );
 
@@ -164,20 +163,6 @@ const dbCommand = Command.make("db").pipe(
 		Command.make("migrate", { db: dbFlag }, ({ db }) =>
 			dbAction(db, (dbs, connect) => dbMigrate(dbs, connect)),
 		).pipe(Command.withDescription("Apply pending migrations")),
-		Command.make(
-			"rollback",
-			{
-				db: dbFlag,
-				steps: Flag.Int("steps").pipe(
-					Flag.withDescription("How many migrations to undo, newest first"),
-					Flag.withDefault(1),
-				),
-			},
-			({ db, steps }) =>
-				dbAction(db, (dbs, connect) => dbRollback(dbs[0] as PlannedDb, steps, connect), {
-					single: true,
-				}),
-		).pipe(Command.withDescription("Undo the newest migrations with their down sections")),
 	]),
 );
 

@@ -1,11 +1,13 @@
 import type { Dirent } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { SqlError } from "../error.ts";
 import { analyzeQuery, type AnalyzedQuery } from "../infer.ts";
-import { orderMigrationFiles, parseMigrationFile, type Migration } from "../migration-file.ts";
 import { namespaceName } from "../query-file.ts";
+import { compileScript, isMigration, replay, type SchemaOp } from "../schema/index.ts";
+import type { SchemaSnapshot } from "../schema/snapshot.ts";
 import { scratchDatabase } from "./scratch.ts";
 
 const listOrEmpty = (dir: string) =>
@@ -14,12 +16,84 @@ const listOrEmpty = (dir: string) =>
 		throw error;
 	});
 
-/** Reads `<db>/migrations/NNNN_name.sql`, ordered by number. A missing folder means no migrations. */
-export async function scanMigrations(dir: string): Promise<Migration[]> {
-	const names = orderMigrationFiles(await listOrEmpty(dir));
-	return Promise.all(
-		names.map(async (name) => parseMigrationFile(name, await readFile(join(dir, name), "utf8"))),
-	);
+/** One migration file, loaded: its steps and their SQLite SQL. */
+export interface LoadedMigration {
+	/** File name without `.ts`, e.g. `2026_12_04_120000_create_shops`. */
+	readonly id: string;
+	readonly ops: readonly SchemaOp[];
+	/** The steps compiled for SQLite, the dialect `.sql` queries are checked on. */
+	readonly sql: string;
+}
+
+/** Loads a TypeScript module, e.g. with Vite's `runnerImport`. */
+export type ImportModule = (file: string) => Promise<Record<string, unknown>>;
+
+/**
+ * Node's own `import()`, which strips the types of a migration file. The
+ * query string loads the file afresh each time, so `space dev` sees edits.
+ */
+export const nativeImport: ImportModule = (file) =>
+	import(`${pathToFileURL(file).href}?t=${Date.now()}`) as Promise<Record<string, unknown>>;
+
+const FILE = /^\d{4}_\d{2}_\d{2}_\d{6}_[a-z0-9_]+\.ts$/;
+
+/**
+ * Loads `<db>/migrations/<timestamp>_<name>.ts`, ordered by name (so by
+ * timestamp), skipping `_` drafts and tests. A missing folder means none.
+ */
+export async function scanMigrations(
+	dir: string,
+	importModule: ImportModule,
+): Promise<LoadedMigration[]> {
+	const names = (await listOrEmpty(dir))
+		.filter((name) => /\.[cm]?ts$/.test(name) && !name.startsWith("_") && !name.includes(".test."))
+		.sort();
+	const migrations: LoadedMigration[] = [];
+	for (const name of names) {
+		if (!FILE.test(name))
+			throw new SqlError(
+				"MIGRATION_NAME",
+				`Migration ${name} must be named YYYY_MM_DD_HHMMSS_name.ts (e.g. 2026_12_04_120000_create_shops.ts)`,
+				{ file: name, hint: "Rename the file to a timestamp and a snake_case name." },
+			);
+		const module = await importModule(join(dir, name)).catch((cause: unknown) => {
+			throw new SqlError(
+				"MIGRATION_LOAD",
+				`Could not load migration ${name}: ${cause instanceof Error ? cause.message : String(cause)}`,
+				{ file: name, hint: "Fix the error above." },
+			);
+		});
+		if (!isMigration(module.default))
+			throw new SqlError("MIGRATION_EXPORT", `Migration ${name} has no Migration default export`, {
+				file: name,
+				hint: "End it with `export default Migration.make((schema) => ...)`.",
+			});
+		const ops = module.default.ops;
+		let sql: string;
+		try {
+			sql = compileScript(ops, "sqlite");
+		} catch (cause) {
+			throw new SqlError("MIGRATION_UNSUPPORTED", `${name}: ${(cause as Error).message}`, {
+				file: name,
+			});
+		}
+		migrations.push({ id: name.replace(/\.[cm]?ts$/, ""), ops, sql });
+	}
+	return migrations;
+}
+
+/** Replays the migrations into their schema, with the file that doesn't fit when one doesn't. */
+export function snapshotOf(migrations: readonly LoadedMigration[]): SchemaSnapshot {
+	try {
+		return replay(migrations, "sqlite");
+	} catch (cause) {
+		const message = (cause as Error).message;
+		const id = message.split(":")[0];
+		throw new SqlError("MIGRATION_SCHEMA", message, {
+			...(id ? { file: `${id}.ts` } : {}),
+			hint: "A migration can only change tables and columns the migrations before it made.",
+		});
+	}
 }
 
 /** `*.sql` files under `dir`, relative and `/`-separated, skipping `_` files and folders (drafts). */
@@ -47,12 +121,13 @@ const queryFiles = async (dir: string, prefix = ""): Promise<string[]> => {
  */
 export async function scanQueries(
 	dir: string,
-	migrations: readonly Migration[],
+	migrations: readonly { readonly sql: string }[],
+	snapshot?: SchemaSnapshot,
 ): Promise<AnalyzedQuery[]> {
 	const files = await queryFiles(dir);
 	if (files.length === 0) return [];
 
-	const scratch = await scratchDatabase(migrations);
+	const scratch = await scratchDatabase(migrations, snapshot);
 	// Each name is a query or a folder; `db.todos` can't be both a function and an object.
 	const owners = new Map<string, { kind: "query" | "folder"; file: string }>();
 	const claim = (name: string, kind: "query" | "folder", file: string) => {

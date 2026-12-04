@@ -1,21 +1,30 @@
 import { Effect, Schema } from "effect";
 import type { SqlError } from "effect/sql";
 
-import { splitStatements, type Migration } from "../sql/index.ts";
+import { splitStatements } from "../sql/index.ts";
 import type { DbConnection, SqlStatement } from "./connection.ts";
 
-export type { Migration };
+/**
+ * A migration as it runs: its file name and the SQL its schema-builder steps
+ * compile to on the database's dialect. `space gen` writes them into
+ * `.space/db/<name>.ts`.
+ */
+export interface MigrationScript {
+	/** File name without extension, e.g. `2026_12_04_120000_create_shops`. */
+	readonly id: string;
+	readonly sql: string;
+}
 
 /** The table that records applied migrations. */
 export const LEDGER = "space_migrations";
 
 export class MigrationError extends Schema.TaggedError<MigrationError>()("MigrationError", {
-	reason: Schema.Literals(["changed", "no-down", "invalid-id", "invalid-steps"]),
+	reason: Schema.Literals(["changed", "invalid-id"]),
 	id: Schema.optional(Schema.String),
 	message: Schema.String,
 }) {}
 
-/** Hex SHA-256 of a migration's up SQL. */
+/** Hex SHA-256 of a migration's SQL. */
 export const checksum = (sql: string): Effect.Effect<string> =>
 	Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(sql))).pipe(
 		Effect.map((digest) =>
@@ -61,7 +70,7 @@ export interface MigrationStatus {
 /** Compares the migration files with the ledger. Creates the ledger when it is missing. */
 export const migrationStatus = Effect.fnUntraced(function* (
 	db: DbConnection,
-	migrations: readonly Migration[],
+	migrations: readonly MigrationScript[],
 ): Effect.fn.Return<MigrationStatus, SqlError.SqlError> {
 	yield* ensureLedger(db);
 	const applied = yield* readLedger(db);
@@ -79,7 +88,7 @@ export const migrationStatus = Effect.fnUntraced(function* (
 
 const applyOnce = Effect.fnUntraced(function* (
 	db: DbConnection,
-	migrations: readonly Migration[],
+	migrations: readonly MigrationScript[],
 ): Effect.fn.Return<string[], SqlError.SqlError | MigrationError> {
 	yield* ensureLedger(db);
 	const applied = yield* readLedger(db);
@@ -117,57 +126,9 @@ const applyOnce = Effect.fnUntraced(function* (
  */
 export const applyMigrations = (
 	db: DbConnection,
-	migrations: readonly Migration[],
+	migrations: readonly MigrationScript[],
 ): Effect.Effect<string[], SqlError.SqlError | MigrationError> =>
 	applyOnce(db, migrations).pipe(
 		Effect.catchTag("SqlError", () => applyOnce(db, migrations)),
 		Effect.withSpan("db.migrate", { attributes: { "db.migrations.total": migrations.length } }),
 	);
-
-/**
- * Rolls back the newest `steps` applied migrations, newest first, and returns
- * their ids. Everything is checked first: a migration without a down section,
- * or one edited since it was applied, refuses the whole rollback.
- */
-export const rollbackMigrations = Effect.fnUntraced(function* (
-	db: DbConnection,
-	migrations: readonly Migration[],
-	steps = 1,
-): Effect.fn.Return<string[], SqlError.SqlError | MigrationError> {
-	if (!Number.isInteger(steps) || steps < 1)
-		return yield* new MigrationError({
-			reason: "invalid-steps",
-			message: "Rollback steps must be a positive integer",
-		});
-	yield* ensureLedger(db);
-	const applied = yield* readLedger(db);
-	const chosen = migrations
-		.filter((m) => applied.has(m.id))
-		.slice(-steps)
-		.reverse();
-
-	const verified: { id: string; down: string }[] = [];
-	for (const migration of chosen) {
-		yield* checkId(migration.id);
-		if (migration.down === undefined)
-			return yield* new MigrationError({
-				reason: "no-down",
-				id: migration.id,
-				message: `Migration ${migration.id} has no down section, so it can't be rolled back.`,
-			});
-		if (applied.get(migration.id) !== (yield* checksum(migration.sql)))
-			return yield* new MigrationError({
-				reason: "changed",
-				id: migration.id,
-				message: `Migration ${migration.id} changed after it was applied, so its down section may not undo it.`,
-			});
-		verified.push({ id: migration.id, down: migration.down });
-	}
-
-	for (const step of verified)
-		yield* db.atomic([
-			...statements(step.down),
-			{ sql: `DELETE FROM ${LEDGER} WHERE id = ?`, params: [step.id] },
-		]);
-	return verified.map((step) => step.id);
-});

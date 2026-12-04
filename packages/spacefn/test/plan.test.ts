@@ -201,10 +201,10 @@ describe("planApp Platform and database checks", () => {
 		expect(result.db).toEqual([]);
 	});
 
-	it("rejects an app/db/ folder infra/ doesn't declare, and a driver the Platform lacks", () => {
+	it("rejects a database/ folder infra/ doesn't declare, and a driver the Platform lacks", () => {
 		expect(planError(tree({ db: [dbFolder("main")] }))).toMatchObject({
 			code: "DB_UNDECLARED",
-			file: "app/db/main",
+			file: "database/main",
 		});
 		expect(
 			planError(tree(), appConfig({ platform: "node", uses: [usedDb("main", { driver: "d1" })] })),
@@ -226,7 +226,7 @@ describe("planApp Platform and database checks", () => {
 			tree({ db: [dbFolder("main", { queries: [query] })] }),
 			appConfig({ uses: [usedDb("main")] }),
 		);
-		expect(error).toMatchObject({ code: "DB_PARAM_TYPE", file: "app/db/main/queries" });
+		expect(error).toMatchObject({ code: "DB_PARAM_TYPE", file: "database/main/queries" });
 	});
 
 	it("rejects a query or folder named like a static of the database class", () => {
@@ -245,7 +245,7 @@ describe("planApp Platform and database checks", () => {
 				tree({ db: [dbFolder("main", { queries: [query] })] }),
 				appConfig({ uses: [usedDb("main")] }),
 			);
-			expect(error).toMatchObject({ code: "DB_QUERY_RESERVED", file: "app/db/main/queries" });
+			expect(error).toMatchObject({ code: "DB_QUERY_RESERVED", file: "database/main/queries" });
 		}
 	});
 

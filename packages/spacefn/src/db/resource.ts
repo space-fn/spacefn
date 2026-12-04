@@ -34,7 +34,7 @@ export interface DatabaseInfo<Name extends string = string> extends ResourceInfo
 
 /**
  * A database, the **Resource** `Database.make` declares in `infra/db.ts`. Its
- * migrations and `.sql` queries are in `app/db/<name>/`; `space gen` writes its
+ * migrations and `.sql` queries are in `database/<name>/`; `space gen` writes its
  * service class, `<Name>Db`, to `.space/db/<name>.ts`.
  */
 export type DatabaseResource<Name extends string> = Resource<DatabaseInfo<Name>>;

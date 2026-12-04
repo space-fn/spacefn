@@ -22,6 +22,7 @@ export const tree = (parts: Partial<AppTree> = {}): AppTree => ({
 export const dbFolder = (name: string, parts: Partial<DbFolder> = {}): DbFolder => ({
 	name,
 	migrations: [],
+	snapshot: { dialect: "sqlite", tables: {} },
 	queries: [],
 	...parts,
 });

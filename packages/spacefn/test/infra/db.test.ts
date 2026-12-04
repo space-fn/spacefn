@@ -9,7 +9,6 @@ import type { PlannedDb } from "spacefn/internal/codegen";
 import {
 	connectFromEnv,
 	dbMigrate,
-	dbRollback,
 	dbStatus,
 	formatReport,
 	isUnhealthy,
@@ -28,17 +27,10 @@ const main: PlannedDb = {
 	open: "startup",
 	binding: "DB_MAIN",
 	migrations: [
-		{
-			id: "0001_todos",
-			sql: "CREATE TABLE todos (id INTEGER PRIMARY KEY);",
-			down: "DROP TABLE todos;",
-		},
-		{
-			id: "0002_tags",
-			sql: "CREATE TABLE tags (id INTEGER PRIMARY KEY);",
-			down: "DROP TABLE tags;",
-		},
+		{ id: "0001_todos", sql: "CREATE TABLE todos (id INTEGER PRIMARY KEY);" },
+		{ id: "0002_tags", sql: "CREATE TABLE tags (id INTEGER PRIMARY KEY);" },
 	],
+	snapshot: { dialect: "sqlite", tables: {} },
 	queries: [],
 };
 const edge: PlannedDb = { ...main, name: "edge", driver: "d1", binding: "DB_EDGE" };
@@ -47,7 +39,7 @@ const env = () =>
 	ConfigProvider.layer(ConfigProvider.fromUnknown({ DB_MAIN_URL: `file:${join(dir, "main.db")}` }));
 
 describe("space db", () => {
-	it.effect("migrates, reports status and rolls back a libSQL database", () =>
+	it.effect("migrates a libSQL database and reports its status", () =>
 		Effect.gen(function* () {
 			const migrated = yield* dbMigrate([main, edge], connectFromEnv);
 			expect(migrated.map(formatReport)).toEqual([
@@ -58,11 +50,8 @@ describe("space db", () => {
 				"main: up to date",
 			]);
 
-			const rolled = yield* dbRollback(main, 1, connectFromEnv);
-			expect(rolled.map(formatReport)).toEqual(["main:\n  rolled back 0002_tags"]);
-
 			const [status] = yield* dbStatus([main], connectFromEnv);
-			expect(formatReport(status!)).toBe("main:\n  applied  0001_todos\n  pending  0002_tags");
+			expect(formatReport(status!)).toBe("main:\n  applied  0001_todos\n  applied  0002_tags");
 			expect(isUnhealthy(status!)).toBe(false);
 		}).pipe(Effect.provide(env())),
 	);

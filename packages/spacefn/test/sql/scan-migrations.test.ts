@@ -4,61 +4,63 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { scanMigrations } from "../../src/sql/node/scan.ts";
+import { scanMigrations, snapshotOf } from "../../src/sql/node/scan.ts";
+import { migration } from "../migration-fixture.ts";
 
 let root: string;
 let dir: string;
+const load = (file: string) => import(file) as Promise<Record<string, unknown>>;
 
 beforeEach(async () => {
 	root = await mkdtemp(join(tmpdir(), "space-db-"));
-	dir = join(root, "app", "db", "main_db", "migrations");
+	dir = join(root, "database", "main", "migrations");
 	await mkdir(dir, { recursive: true });
-	await mkdir(join(root, "app"), { recursive: true });
 });
 
 afterEach(() => rm(root, { recursive: true, force: true }));
 
-test("reads migrations in numeric order and ignores other files", async () => {
-	await writeFile(join(dir, "0002_done.sql"), "-- up\nALTER TABLE t ADD c;");
-	await writeFile(join(dir, "0001_create.sql"), "-- up\nCREATE TABLE t (id);");
-	await writeFile(join(dir, "notes.md"), "");
-	await writeFile(join(dir, "_draft.sql"), "");
-	expect(await scanMigrations(dir)).toEqual([
-		{ id: "0001_create", sql: "CREATE TABLE t (id);" },
-		{ id: "0002_done", sql: "ALTER TABLE t ADD c;" },
-	]);
-});
-
-test("rejects names without a number", async () => {
-	await writeFile(join(dir, "create.sql"), "");
-	await expect(scanMigrations(dir)).rejects.toThrow("must be named NNNN_name.sql");
-});
-
-test("rejects two migrations with the same number", async () => {
-	await writeFile(join(dir, "0001_a.sql"), "");
-	await writeFile(join(dir, "0001_b.sql"), "");
-	const error = await scanMigrations(dir).then(
-		() => undefined,
-		(e: Error) => e,
+test("loads migrations in timestamp order and skips drafts and other files", async () => {
+	await writeFile(
+		join(dir, "2026_01_02_000000_add_note.ts"),
+		migration('schema.table("todos", (t) => { t.text("note").nullable(); });'),
 	);
-	expect(error?.message).toMatch(/share the number 1/);
-	expect(error?.message).toContain("0001_a");
-	expect(error?.message).toContain("0001_b");
+	await writeFile(
+		join(dir, "2026_01_01_000000_create_todos.ts"),
+		migration('schema.create("todos", (t) => { t.id(); });'),
+	);
+	await writeFile(join(dir, "notes.md"), "");
+	await writeFile(join(dir, "_draft.ts"), "nope");
+	const migrations = await scanMigrations(dir, load);
+	expect(migrations.map((m) => [m.id, m.sql])).toEqual([
+		[
+			"2026_01_01_000000_create_todos",
+			'CREATE TABLE "todos" (\n\t"id" INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL\n);',
+		],
+		["2026_01_02_000000_add_note", 'ALTER TABLE "todos" ADD COLUMN "note" TEXT NULL;'],
+	]);
+	expect(snapshotOf(migrations).tables.todos?.columns.map((c) => c.name)).toEqual(["id", "note"]);
+});
+
+test("rejects names without a timestamp", async () => {
+	await writeFile(join(dir, "create.ts"), "");
+	await expect(scanMigrations(dir, load)).rejects.toThrow(
+		"must be named YYYY_MM_DD_HHMMSS_name.ts",
+	);
+});
+
+test("rejects a file without a Migration default export", async () => {
+	await writeFile(join(dir, "2026_01_01_000000_a.ts"), "export default 1;");
+	await expect(scanMigrations(dir, load)).rejects.toThrow("has no Migration default export");
+});
+
+test("rejects what SQLite can't run", async () => {
+	await writeFile(
+		join(dir, "2026_01_01_000000_a.ts"),
+		migration('schema.table("todos", (t) => { t.string("url"); });'),
+	);
+	await expect(scanMigrations(dir, load)).rejects.toThrow(/NOT NULL column todos.url/);
 });
 
 test("returns nothing without a migrations folder", async () => {
-	expect(await scanMigrations(join(root, "nope"))).toEqual([]);
-});
-
-test("refuses a migration with no -- up section", async () => {
-	await writeFile(join(dir, "0001_a.sql"), "CREATE TABLE a (id);");
-	await expect(scanMigrations(dir)).rejects.toThrow(/-- up/);
-});
-
-test("separates the up and down sections in either order", async () => {
-	await writeFile(join(dir, "0001_a.sql"), "-- down\nDROP TABLE a;\n-- up\nCREATE TABLE a;\n");
-	await writeFile(join(dir, "0002_b.sql"), "-- up\nCREATE TABLE b;\n-- down\nDROP TABLE b;\n");
-	const [first, second] = await scanMigrations(dir);
-	expect(first).toEqual({ id: "0001_a", sql: "CREATE TABLE a;", down: "DROP TABLE a;" });
-	expect(second).toEqual({ id: "0002_b", sql: "CREATE TABLE b;", down: "DROP TABLE b;" });
+	expect(await scanMigrations(join(root, "nope"), load)).toEqual([]);
 });

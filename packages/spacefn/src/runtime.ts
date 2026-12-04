@@ -32,8 +32,7 @@ export {
 	LEDGER,
 	MigrationError,
 	migrationStatus,
-	rollbackMigrations,
-	type Migration,
+	type MigrationScript,
 	type MigrationState,
 	type MigrationStatus,
 } from "./db/migrate.ts";

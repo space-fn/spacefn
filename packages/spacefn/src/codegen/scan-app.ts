@@ -4,14 +4,24 @@ import { join, relative, sep } from "node:path";
 import { Effect } from "effect";
 
 import { SpaceError } from "../errors.ts";
-import type { AnalyzedQuery, Migration } from "../sql/index.ts";
-import { scanMigrations, scanQueries } from "../sql/node/index.ts";
+import type { AnalyzedQuery } from "../sql/index.ts";
+import {
+	nativeImport,
+	scanMigrations,
+	scanQueries,
+	snapshotOf,
+	type ImportModule,
+	type LoadedMigration,
+} from "../sql/node/index.ts";
+import type { SchemaSnapshot } from "../sql/schema/index.ts";
 import { CODE_FILE } from "./route-path.ts";
 
 export interface DbFolder {
-	/** Folder name under `app/db/`. */
+	/** Folder name under `database/`. */
 	readonly name: string;
-	readonly migrations: readonly Migration[];
+	readonly migrations: readonly LoadedMigration[];
+	/** The schema the migrations leave. */
+	readonly snapshot: SchemaSnapshot;
 	/** Queries already checked against the migrated schema. */
 	readonly queries: readonly AnalyzedQuery[];
 }
@@ -34,7 +44,7 @@ export interface AppTree {
 	readonly assets: readonly string[];
 	/** Every file under `public/` at the app root, recursively. */
 	readonly public: readonly string[];
-	/** The folders of `app/db/`, which every App shares. */
+	/** The folders of `database/`, which every App shares. */
 	readonly db: readonly DbFolder[];
 	/** Source of each code file in `<dir>/routes/`, to tell Effect UI pages from routes. */
 	readonly routeSources: Readonly<Record<string, string>>;
@@ -76,27 +86,30 @@ const exists = (file: string) =>
 		catch: io(file),
 	});
 
-/** SQL problems keep their stable code and point at the file under `app/db/`. */
+/** SQL problems keep their stable code and point at the file under `database/`. */
 const fromSql = (dbName: string, folder: "migrations" | "queries") => (cause: unknown) => {
 	const error = cause as { code?: string; message?: string; hint?: string; file?: string };
 	return new SpaceError({
 		code: error.code ?? "DB_SCAN",
 		message: error.message ?? String(cause),
-		file: `app/db/${dbName}/${error.file ? `${folder}/${error.file}` : folder}`,
+		file: `database/${dbName}/${error.file ? `${folder}/${error.file}` : folder}`,
 		...(error.hint ? { hint: error.hint } : {}),
 	});
 };
 
-const scanDb = Effect.fnUntraced(function* (dir: string, name: string) {
-	const migrations = yield* Effect.tryPromise({
-		try: () => scanMigrations(join(dir, "migrations")),
+const scanDb = Effect.fnUntraced(function* (dir: string, name: string, importModule: ImportModule) {
+	const { migrations, snapshot } = yield* Effect.tryPromise({
+		try: async () => {
+			const migrations = await scanMigrations(join(dir, "migrations"), importModule);
+			return { migrations, snapshot: snapshotOf(migrations) };
+		},
 		catch: fromSql(name, "migrations"),
 	});
 	const queries = yield* Effect.tryPromise({
-		try: () => scanQueries(join(dir, "queries"), migrations),
+		try: () => scanQueries(join(dir, "queries"), migrations, snapshot),
 		catch: fromSql(name, "queries"),
 	});
-	return { name, migrations, queries } satisfies DbFolder;
+	return { name, migrations, snapshot, queries } satisfies DbFolder;
 });
 
 const readText = (file: string) =>
@@ -105,22 +118,23 @@ const readText = (file: string) =>
 /**
  * Reads an App's folder, `<root>/<dir>`, into an {@link AppTree}. A missing
  * folder is an empty listing. `folders` are the app's code folders, searched
- * for `*.server.ts` files.
+ * for `*.server.ts` files. Migrations are loaded with `importModule`.
  */
 export const scanApp = Effect.fnUntraced(function* (
 	root: string,
 	dir = "app",
 	folders: readonly string[] = [],
+	importModule: ImportModule = nativeImport,
 ): Effect.fn.Return<AppTree, SpaceError> {
 	const app = join(root, dir);
 	const flat = (folder: string) => listFiles(join(app, folder), false);
 	const dbNames = yield* Effect.tryPromise({
 		try: async () =>
-			(await readdir(join(root, "app", "db"), { withFileTypes: true }).catch(missingIsEmpty([])))
+			(await readdir(join(root, "database"), { withFileTypes: true }).catch(missingIsEmpty([])))
 				.filter((entry) => entry.isDirectory() && !entry.name.startsWith("_"))
 				.map((entry) => entry.name)
 				.sort(byName),
-		catch: io("app/db"),
+		catch: io("database"),
 	});
 
 	const routes = yield* listFiles(join(app, "routes"), true);
@@ -136,7 +150,9 @@ export const scanApp = Effect.fnUntraced(function* (
 		workflows: yield* flat("workflows"),
 		assets: yield* flat("assets"),
 		public: yield* listFiles(join(root, "public"), true),
-		db: yield* Effect.forEach(dbNames, (name) => scanDb(join(root, "app", "db", name), name)),
+		db: yield* Effect.forEach(dbNames, (name) =>
+			scanDb(join(root, "database", name), name, importModule),
+		),
 		routeSources,
 		codeFiles: yield* Effect.map(
 			Effect.forEach(folders, (folder) =>

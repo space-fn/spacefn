@@ -1,9 +1,9 @@
 import { Context, Effect, Layer, Option, Schema, SchemaTransformation, type Scope } from "effect";
 import type { SqlError } from "effect/sql";
 
-import type { Migration, QueryMode } from "../sql/index.ts";
+import type { QueryMode } from "../sql/index.ts";
 import type { DbConnection } from "./connection.ts";
-import { applyMigrations, type MigrationError } from "./migrate.ts";
+import { applyMigrations, type MigrationError, type MigrationScript } from "./migrate.ts";
 
 /** One query as `space gen` writes it into `.space/db/<name>.ts`. */
 export interface QueryDefinition {
@@ -30,7 +30,7 @@ export type DbOpen = "startup" | "manual";
 
 export interface DbDefinition {
 	readonly name: string;
-	readonly migrations: readonly Migration[];
+	readonly migrations: readonly MigrationScript[];
 	readonly queries: Readonly<Record<string, QueryDefinition>>;
 	/** `startup`: as its layer builds. `call`: only through `migrate()`. Default `startup`. */
 	readonly migrateOn?: MigrateOn;

@@ -6,7 +6,7 @@ import { scratchDatabase } from "../../src/sql/node/scratch.ts";
 let scratch: ScratchDb;
 beforeAll(async () => {
 	scratch = await scratchDatabase([
-		{ id: "0001", sql: "CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL);" },
+		{ sql: "CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL);" },
 	]);
 });
 

@@ -1,16 +1,24 @@
 import { DatabaseSync } from "node:sqlite";
 
 import type { ScratchDb, TableColumn } from "../infer.ts";
-import type { Migration } from "../migration-file.ts";
+import type { SchemaSnapshot } from "../schema/snapshot.ts";
 import { splitStatements } from "../split.ts";
 
-/** An in-memory SQLite database with `migrations` applied, for checking queries. */
-export async function scratchDatabase(migrations: readonly Migration[]): Promise<ScratchDb> {
+/**
+ * An in-memory SQLite database with `migrations` applied, for checking
+ * queries. With the schema `snapshot`, columns get their declared types, such
+ * as `boolean`, which SQLite doesn't keep.
+ */
+export async function scratchDatabase(
+	migrations: readonly { readonly sql: string }[],
+	snapshot?: SchemaSnapshot,
+): Promise<ScratchDb> {
 	const db = new DatabaseSync(":memory:");
 	for (const migration of migrations) {
 		for (const statement of splitStatements(migration.sql)) db.exec(statement);
 	}
 	return {
+		column: (table, column) => snapshot?.tables[table]?.columns.find((c) => c.name === column),
 		async prepare(sql) {
 			const statement = db.prepare(sql);
 			return {

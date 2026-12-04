@@ -87,10 +87,7 @@ export const dbClassName = (name: string): string => `${pascalName(name)}Db`;
  * is also the default export the runtime reads.
  */
 export const renderDb = (db: PlannedDb): string => {
-	const migrations = db.migrations.map(
-		(m) =>
-			`\t{ id: ${str(m.id)}, sql: ${str(m.sql)}${m.down === undefined ? "" : `, down: ${str(m.down)}`} },`,
-	);
+	const migrations = db.migrations.map((m) => `\t{ id: ${str(m.id)}, sql: ${str(m.sql)} },`);
 	const map = db.queries.map(
 		(q) =>
 			`\t${key(q.name)}: { params: ${pascal(q.name)}Params; row: ${q.mode === "exec" ? "never" : `${pascal(q.name)}Row`}; mode: ${str(q.mode)} };`,

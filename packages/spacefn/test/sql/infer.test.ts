@@ -1,11 +1,10 @@
 import { beforeAll, expect, test } from "vitest";
 
 import { inferQuery } from "../../src/sql/infer.ts";
-import type { Migration } from "../../src/sql/migration-file.ts";
 import { scratchDatabase } from "../../src/sql/node/scratch.ts";
 import { parseQueryFile } from "../../src/sql/query-file.ts";
 
-const migrations: Migration[] = [
+const migrations: { id: string; sql: string }[] = [
 	{
 		id: "0001_init",
 		sql: `CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL, bio TEXT, avatar BLOB);

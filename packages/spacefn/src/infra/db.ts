@@ -9,7 +9,6 @@ import {
 	applyMigrations,
 	libsqlConnection,
 	migrationStatus,
-	rollbackMigrations,
 	type DbConnection,
 	type MigrationStatus,
 } from "spacefn/internal/runtime";
@@ -82,7 +81,7 @@ export type DbReport =
 	| { readonly db: string; readonly kind: "status"; readonly status: MigrationStatus }
 	| {
 			readonly db: string;
-			readonly kind: "applied" | "rolled-back";
+			readonly kind: "applied";
 			readonly ids: readonly string[];
 	  };
 
@@ -125,14 +124,6 @@ export const dbMigrate = (dbs: readonly PlannedDb[], connect: Connect) =>
 		(db, ids): DbReport => ({ db: db.name, kind: "applied", ids }),
 	);
 
-export const dbRollback = (db: PlannedDb, steps: number, connect: Connect) =>
-	each(
-		[db],
-		connect,
-		(connection) => rollbackMigrations(connection, db.migrations, steps),
-		(db, ids): DbReport => ({ db: db.name, kind: "rolled-back", ids }),
-	);
-
 /** Whether a status needs attention: an edited migration, or a ledger row with no file. */
 export const isUnhealthy = (report: DbReport): boolean =>
 	report.kind === "status" &&
@@ -147,11 +138,8 @@ export const formatReport = (report: DbReport): string => {
 					: `when the app calls ${dbClassName(report.db)}.migrate()`
 			}`;
 		case "applied":
-		case "rolled-back": {
-			const verb = report.kind === "applied" ? "applied" : "rolled back";
 			if (report.ids.length === 0) return `${report.db}: up to date`;
-			return [`${report.db}:`, ...report.ids.map((id) => `  ${verb} ${id}`)].join("\n");
-		}
+			return [`${report.db}:`, ...report.ids.map((id) => `  applied ${id}`)].join("\n");
 		case "status": {
 			const lines = report.status.migrations.map(
 				(m) =>

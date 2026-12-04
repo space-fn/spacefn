@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import { scanApp } from "../src/codegen/scan-app.ts";
+import { migration } from "./migration-fixture.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -72,30 +73,46 @@ describe("scanApp", () => {
 	it.effect("reads each database's migrations and checked queries", () =>
 		Effect.gen(function* () {
 			yield* write({
-				"app/db/main/migrations/0001_todos.sql":
-					"-- up\nCREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT NOT NULL);",
-				"app/db/main/queries/list-todos.sql": "SELECT id, title FROM todos;",
-				"app/db/_draft/migrations/0001_x.sql": "-- up\nCREATE TABLE x (a);",
+				"database/main/migrations/2026_01_01_000000_todos.ts": migration(
+					'schema.create("todos", (t) => { t.id(); t.string("title"); t.boolean("done"); });',
+				),
+				"database/main/queries/list-todos.sql": "SELECT id, title, done FROM todos;",
+				"database/_draft/migrations/2026_01_01_000000_x.ts": "nope",
 			});
 			const [main, ...rest] = (yield* scanApp(root)).db;
 			expect(rest).toEqual([]);
 			expect(main?.name).toBe("main");
-			expect(main?.migrations.map((m) => m.id)).toEqual(["0001_todos"]);
+			expect(main?.migrations.map((m) => m.id)).toEqual(["2026_01_01_000000_todos"]);
+			expect(Object.keys(main?.snapshot.tables ?? {})).toEqual(["todos"]);
 			expect(main?.queries.map((q) => [q.name, q.columns.map((c) => c.type)])).toEqual([
-				["listTodos", ["number", "string"]],
+				["listTodos", ["number", "string", "boolean"]],
 			]);
 		}),
 	);
 
-	it.effect("reports a bad query with its code and path under app/db", () =>
+	it.effect("reports a bad query with its code and path under database/", () =>
 		Effect.gen(function* () {
 			yield* write({
-				"app/db/main/migrations/0001_todos.sql": "-- up\nCREATE TABLE todos (id INTEGER);",
-				"app/db/main/queries/bad.sql": "-- :one\nSELECT nope FROM todos;",
+				"database/main/migrations/2026_01_01_000000_todos.ts": migration(
+					'schema.create("todos", (t) => { t.id(); });',
+				),
+				"database/main/queries/bad.sql": "-- :one\nSELECT nope FROM todos;",
 			});
 			const error = yield* Effect.flip(scanApp(root));
-			expect(error.file).toBe("app/db/main/queries/bad.sql");
+			expect(error.file).toBe("database/main/queries/bad.sql");
 			expect(error.code).toMatch(/^QUERY_/);
+		}),
+	);
+	it.effect("names the migration that alters a missing table", () =>
+		Effect.gen(function* () {
+			yield* write({
+				"database/main/migrations/2026_01_01_000000_todos.ts": migration(
+					'schema.table("todos", (t) => { t.text("note").nullable(); });',
+				),
+			});
+			const error = yield* Effect.flip(scanApp(root));
+			expect(error.code).toBe("MIGRATION_SCHEMA");
+			expect(error.file).toBe("database/main/migrations/2026_01_01_000000_todos.ts");
 		}),
 	);
 });

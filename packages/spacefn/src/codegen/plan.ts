@@ -3,9 +3,11 @@ import { Effect } from "effect";
 import type { AppConfig, StackConfig, UsedResource } from "../app-config.ts";
 import type { PlatformName } from "../apps.ts";
 import { RESERVED_QUERY_NAMES, type DbOpen, type MigrateOn } from "../db/database.ts";
+import type { MigrationScript } from "../db/migrate.ts";
 import type { DatabaseInfo, DbDriver } from "../db/resource.ts";
 import { SpaceError } from "../errors.ts";
-import type { AnalyzedQuery, Migration } from "../sql/index.ts";
+import type { AnalyzedQuery } from "../sql/index.ts";
+import { compileScript, type SchemaSnapshot } from "../sql/schema/index.ts";
 import { bindingName, pascalName, unitName } from "./names.ts";
 import {
 	CODE_FILE,
@@ -61,7 +63,10 @@ export interface PlannedDb {
 	/** `startup`: `resources(manifest)` opens it. `manual`: the app opens it, with `<Name>Db.layer(...)`. */
 	readonly open: DbOpen;
 	readonly binding: string;
-	readonly migrations: readonly Migration[];
+	/** Each migration compiled for the database's dialect. */
+	readonly migrations: readonly MigrationScript[];
+	/** The schema the migrations leave, which Models are checked against. */
+	readonly snapshot: SchemaSnapshot;
 	readonly queries: readonly AnalyzedQuery[];
 }
 
@@ -323,7 +328,7 @@ const checkParamTypes = (db: AppTree["db"][number]) =>
 					"DB_PARAM_TYPE",
 					`${query.name}: @param ${bad[0]} has unknown type "${bad[1]}"`,
 					"Use string, number, boolean, bytes or unknown, with ? for nullable.",
-					`app/db/${db.name}/queries`,
+					`database/${db.name}/queries`,
 				)
 			: Effect.void;
 	});
@@ -337,7 +342,7 @@ const checkQueryNames = (db: AppTree["db"][number]) =>
 					"DB_QUERY_RESERVED",
 					`${query.name}: "${top}" is taken by the database class (${pascalName(db.name)}Db.${top})`,
 					"Rename the query file or its folder.",
-					`app/db/${db.name}/queries`,
+					`database/${db.name}/queries`,
 				)
 			: Effect.void;
 	});
@@ -348,7 +353,7 @@ const CLOUDFLARE_ONLY_DRIVERS: ReadonlySet<DbDriver> = new Set(["d1", "durable-o
 export const defaultDriver = (platform: PlatformName): DbDriver =>
 	platform === "cloudflare" ? "d1" : "libsql";
 
-/** Every folder of `app/db/` is a database `infra/` declares. */
+/** Every folder of `database/` is a database `infra/` declares. */
 const checkDbFolders = (tree: AppTree, declared: readonly DatabaseInfo[]) =>
 	Effect.forEach(tree.db, (db) =>
 		Effect.gen(function* () {
@@ -356,16 +361,16 @@ const checkDbFolders = (tree: AppTree, declared: readonly DatabaseInfo[]) =>
 			if (!declared.some((info) => info.name === name))
 				return yield* fail(
 					"DB_UNDECLARED",
-					`app/db/${db.name}/ is not a database infra/ declares`,
+					`database/${db.name}/ is not a database infra/ declares`,
 					`Declare it: export const ${pascalName(name)} = Database.make("${name}") in infra/db.ts, and list it in the App's uses.`,
-					`app/db/${db.name}`,
+					`database/${db.name}`,
 				);
 			yield* checkParamTypes(db);
 			yield* checkQueryNames(db);
 		}),
 	);
 
-/** The databases the App lists, each with its folder of `app/db/`. */
+/** The databases the App lists, each with its folder of `database/`. */
 const planDb = Effect.fnUntraced(function* (tree: AppTree, app: AppConfig) {
 	const used = app.uses
 		.map((resource) => resource.info)
@@ -387,7 +392,18 @@ const planDb = Effect.fnUntraced(function* (tree: AppTree, app: AppConfig) {
 				migrateOn: info.migrateOn,
 				open: info.open,
 				binding: info.binding,
-				migrations: folder?.migrations ?? [],
+				migrations: yield* Effect.forEach(folder?.migrations ?? [], (migration) =>
+					Effect.try({
+						try: () => ({ id: migration.id, sql: compileScript(migration.ops, info.dialect) }),
+						catch: (cause) =>
+							new SpaceError({
+								code: "MIGRATION_UNSUPPORTED",
+								message: `${migration.id}: ${(cause as Error).message}`,
+								file: `database/${info.name}/migrations/${migration.id}.ts`,
+							}),
+					}),
+				),
+				snapshot: folder?.snapshot ?? { dialect: info.dialect, tables: {} },
 				queries: folder?.queries ?? [],
 			};
 		}),

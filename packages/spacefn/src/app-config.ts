@@ -28,7 +28,7 @@ export interface AppConfig {
 export interface StackConfig {
 	readonly name: string;
 	readonly apps: readonly AppConfig[];
-	/** Every database `infra/` declares, used or not, to tell an undeclared `app/db/<name>/`. */
+	/** Every database `infra/` declares, used or not, to tell an undeclared `database/<name>/`. */
 	readonly databases: readonly DatabaseInfo[];
 	/**
 	 * Folders `package.json` `imports` maps, e.g. `lib` for `"#lib/*": "./lib/*"`

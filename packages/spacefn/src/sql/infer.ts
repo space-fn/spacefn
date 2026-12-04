@@ -1,6 +1,7 @@
 import { SqlError } from "./error.ts";
 import { namedParams } from "./params.ts";
 import { parseQueryFile, type QueryFile } from "./query-file.ts";
+import type { SnapshotColumn } from "./schema/snapshot.ts";
 
 export type ColumnType = "string" | "number" | "boolean" | "bytes" | "unknown";
 
@@ -40,7 +41,25 @@ export interface ScratchDb {
 	prepare(sql: string): Promise<{ columns(): Promise<ColumnMeta[]> }>;
 	tableInfo(table: string): Promise<TableColumn[]>;
 	tables(): Promise<string[]>;
+	/** The column as the schema snapshot has it, when there is one. */
+	column?(table: string, column: string): SnapshotColumn | undefined;
 }
+
+const fromSnapshot = (column: SnapshotColumn): ColumnType => {
+	switch (column.type) {
+		case "boolean":
+			return "boolean";
+		case "binary":
+			return "bytes";
+		case "integer":
+		case "bigInteger":
+		case "float":
+		case "decimal":
+			return "number";
+		default:
+			return "string";
+	}
+};
 
 function fromSqliteType(declared: string): ColumnType | undefined {
 	const type = declared.toUpperCase();
@@ -100,6 +119,17 @@ export async function inferQuery(scratch: ScratchDb, query: QueryFile): Promise<
 			continue;
 		}
 
+		const declared =
+			meta.table && meta.column ? scratch.column?.(meta.table, meta.column) : undefined;
+		if (declared) {
+			columns.push({
+				name: meta.name,
+				type: fromSnapshot(declared),
+				nullable: declared.nullable || isNullable(meta.table),
+				source: "schema",
+			});
+			continue;
+		}
 		const type = meta.type === null ? undefined : fromSqliteType(meta.type);
 		if (type === undefined) {
 			throw new SqlError("INFER_EXPR", `${query.name}: column "${meta.name}" is an expression`, {
