@@ -3,7 +3,14 @@ import { ConfigProvider, Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { OtlpExporter } from "effect/observability";
 
+import { Env } from "../src/env.ts";
+import type { SpaceManifest } from "../src/manifest.ts";
+import { Observe } from "../src/observe/resource.ts";
 import { telemetry } from "../src/telemetry.ts";
+
+const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
+const manifestOf = (resources: readonly unknown[] = []) =>
+	({ name: "todo-app", platform: "node", resources }) as unknown as SpaceManifest;
 
 const collector = () => {
 	const sent: { url: string; body: string }[] = [];
@@ -21,14 +28,14 @@ const collector = () => {
 	return { sent, layer };
 };
 
-const run = (env: Record<string, string>) => {
+const run = (env: Record<string, string>, manifest = manifestOf()) => {
 	const { sent, layer } = collector();
 	const program = Effect.gen(function* () {
 		yield* Effect.void.pipe(Effect.withSpan("todos.add"));
 		yield* (yield* OtlpExporter.Flusher).flush;
 	}).pipe(
 		Effect.provide(
-			telemetry("todo-app").pipe(
+			telemetry(manifest).pipe(
 				Layer.provide(layer),
 				Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))),
 			),
@@ -66,6 +73,31 @@ describe("telemetry", () => {
 				OTEL_TRACES_EXPORTER: "none",
 			});
 			expect(sent.some((r) => r.url.endsWith("/v1/traces"))).toBe(false);
+		}),
+	);
+
+	it.effect("reports to Observe with its token when the App uses it, mirroring OTEL_*", () =>
+		Effect.gen(function* () {
+			const sent = yield* run(
+				{
+					SPACE_OBSERVE_URL: "http://observe.test",
+					OBSERVE_TOKEN: "secret",
+					OTEL_EXPORTER_OTLP_ENDPOINT: "https://otel.test",
+				},
+				manifestOf([Dashboard]),
+			);
+			const urls = sent.map((r) => r.url);
+			expect(urls).toContain("http://observe.test/v1/traces");
+			expect(urls).toContain("https://otel.test/v1/traces");
+			const body = sent.find((r) => r.url === "http://observe.test/v1/traces")?.body ?? "";
+			expect(body).toContain('"key":"app"');
+			expect(body).toContain('"key":"platform"');
+		}),
+	);
+
+	it.effect("ignores SPACE_OBSERVE_URL when the App does not use Observe", () =>
+		Effect.gen(function* () {
+			expect(yield* run({ SPACE_OBSERVE_URL: "http://observe.test" })).toEqual([]);
 		}),
 	);
 

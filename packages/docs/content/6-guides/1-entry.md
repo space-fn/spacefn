@@ -13,7 +13,7 @@ import { platform } from "spacefn/platform";
 import { manifest } from "#space/manifest.ts";
 
 export default app(manifest, {
-	services: [platform(manifest), resources(manifest), telemetry(manifest.name)],
+	services: [platform(manifest), resources(manifest), telemetry(manifest)],
 	before: [staticFiles()],
 	routes: [],
 	onError: errorPage,
@@ -26,11 +26,11 @@ export default app(manifest, {
 
 The app's services, in order: each layer can use the ones listed before it, and routes, pages, Jobs and scheduled tasks can use them all.
 
-| Piece                      | What it gives                                                                                                                                                                            |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `platform(manifest)`       | The Platform's `Kv`, `Blob`, `Queue`, `Bus`, `RateLimiter`, an `HttpClient`, and how databases connect. On Cloudflare also the Worker's vars and secrets as config, and `CloudflareEnv`. |
-| `resources(manifest)`      | Every Resource the App uses: env variables from `infra/env.ts`, read and checked when the app starts; databases from `infra/db.ts`, migrated as `Database.make` says; queues.            |
-| `telemetry(manifest.name)` | Traces, logs and metrics over OTLP, once `OTEL_EXPORTER_OTLP_ENDPOINT` is set. See [Deploying](../5-deployment/index.md#telemetry).                                                      |
+| Piece                 | What it gives                                                                                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `platform(manifest)`  | The Platform's `Kv`, `Blob`, `Queue`, `Bus`, `RateLimiter`, an `HttpClient`, and how databases connect. On Cloudflare also the Worker's vars and secrets as config, and `CloudflareEnv`. |
+| `resources(manifest)` | Every Resource the App uses: env variables from `infra/env.ts`, read and checked when the app starts; databases from `infra/db.ts`, migrated as `Database.make` says; queues.            |
+| `telemetry(manifest)` | Traces, logs and metrics over OTLP, once `OTEL_EXPORTER_OTLP_ENDPOINT` is set. See [Deploying](../5-deployment/index.md#telemetry).                                                      |
 
 Your own services go after them, so they can use everything above:
 
@@ -38,7 +38,7 @@ Your own services go after them, so they can use everything above:
 import { Mailer } from "#lib/mailer.ts";
 
 export default app(manifest, {
-	services: [platform(manifest), resources(manifest), telemetry(manifest.name), Mailer.layer],
+	services: [platform(manifest), resources(manifest), telemetry(manifest), Mailer.layer],
 });
 ```
 

@@ -213,7 +213,7 @@ List the layer in the entry's `services`, after spacefn's. It can use the App's 
 import { Mailer } from "#lib/mailer.ts";
 
 export default app(manifest, {
-	services: [platform(manifest), resources(manifest), telemetry(manifest.name), Mailer.layer],
+	services: [platform(manifest), resources(manifest), telemetry(manifest), Mailer.layer],
 });
 ```
 

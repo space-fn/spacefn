@@ -76,7 +76,7 @@ export interface SpaceApp<R = any> {
  *
  * ```ts
  * export default app(manifest, {
- *   services: [platform(manifest), resources(manifest), telemetry(manifest.name)],
+ *   services: [platform(manifest), resources(manifest), telemetry(manifest)],
  *   jobs: [SendWelcome],
  *   schedule: [Schedule.dailyAt("03:00").run(Sessions.deleteExpired)],
  *   listen: [Listen.to(ShopCreated, [SendWelcome])],

@@ -24,7 +24,7 @@ export default app(manifest, {
 		hostLayer,
 		// Each shop's ShopDb, by slug, for app/routes/s/[shop]/_middleware.ts.
 		ShopDatabases.layer,
-		telemetry(manifest.name),
+		telemetry(manifest),
 	],
 	// Run beside the server in a child process (SPACE_ROLE=jobs runs only them); in dev, in-process.
 	jobs: [NotifyAdmin, SendVerification, SendPasswordReset],

@@ -13,7 +13,7 @@ export default app(manifest, {
 		// What infra/app.ts lists in this App's `uses`: none yet; env variables and databases go there.
 		resources(manifest),
 		// Traces, logs and metrics over OTLP, once OTEL_EXPORTER_OTLP_ENDPOINT is set.
-		telemetry(manifest.name),
+		telemetry(manifest),
 	],
 	// Around every request, before app/routes/_middleware.ts. staticFiles() serves the client
 	// build on Node; Cloudflare serves it as assets before the Worker runs.

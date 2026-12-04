@@ -15,7 +15,7 @@ import { Mailer } from "#lib/mailer.ts";
 import { manifest } from "#space/manifest.ts";
 
 export default app(manifest, {
-	services: [platform(manifest), resources(manifest), telemetry(manifest.name), Mailer.layer],
+	services: [platform(manifest), resources(manifest), telemetry(manifest), Mailer.layer],
 	before: [staticFiles()],
 	routes: [],
 	onError: errorPage,
