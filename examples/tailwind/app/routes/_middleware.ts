@@ -1,4 +1,4 @@
 import { csrf } from "spacefn";
 
-// Refuses cross-site form posts and Datastar requests.
+// Refuses cross-site posts.
 export default csrf();
