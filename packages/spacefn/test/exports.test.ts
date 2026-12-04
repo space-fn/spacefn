@@ -37,6 +37,7 @@ describe("public exports", () => {
 	it("gives pages Page, Query, Command and their errors from spacefn/ui", () => {
 		for (const name of [
 			"Page",
+			"Form",
 			"Query",
 			"Command",
 			"FieldErrors",

@@ -26,6 +26,7 @@ import type { Component, View } from "effect/ui";
 export { apiClient, RPC_PATH, type ApiModule } from "./ui/api.ts";
 export type { Ability, Access, Policy, Register, User } from "./ui/access.ts";
 export { Command, FieldErrors, Query } from "./ui/define.ts";
+export { Form, type FormOptions } from "./ui/form.ts";
 export { Page, type PageBuilder } from "./ui/page.ts";
 /** The errors a Query or Command can declare: browser-safe, so `api.ts` imports them from here. */
 export { BadRequest, Conflict, Forbidden, NotFound, Unauthorized } from "./errors.ts";
