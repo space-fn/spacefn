@@ -6,7 +6,7 @@ import * as Users from "./users.ts";
 export default Api.handle({
 	CurrentUser: () => Users.current,
 	SignIn: Users.signIn,
-	SignUp: Users.signUp,
+	SignUp: { handle: Users.signUp, precheck: Users.checkSignUp },
 	SignOut: () => Users.signOut,
 	ForgotPassword: Users.forgotPassword,
 	ResetPassword: Users.resetPassword,

@@ -3,7 +3,9 @@
 import { Schema } from "effect";
 import { BadRequest, Command, Conflict, Query, Unauthorized } from "spacefn/ui";
 
-const Email = Schema.String.pipe(Schema.check(Schema.isPattern(/^[^\s@]+@[^\s@]+$/)));
+const Email = Schema.String.pipe(
+	Schema.check(Schema.isPattern(/^[^\s@]+@[^\s@]+$/, { message: "Enter an email address" })),
+);
 
 /** Who is signed in, or `null`. */
 export const CurrentUser = Query.make("CurrentUser", {
@@ -20,12 +22,22 @@ export const SignIn = Command.make("SignIn", {
 	invalidates: () => [CurrentUser],
 });
 
-/** Creates an account, mails a verification link and signs in. A taken email is a Conflict. */
+/**
+ * Creates an account, mails a verification link and signs in. A taken email
+ * is a Conflict; the register form asks its precheck first, as the user types.
+ */
 export const SignUp = Command.make("SignUp", {
-	payload: { name: Schema.NonEmptyString, email: Email, password: Schema.String },
+	payload: {
+		name: Schema.NonEmptyString,
+		email: Email,
+		password: Schema.String.pipe(
+			Schema.check(Schema.isMinLength(12, { message: "Use 12 characters or more" })),
+		),
+	},
 	errors: [Conflict, BadRequest],
 	access: "anyone",
 	invalidates: () => [CurrentUser],
+	precheck: true,
 });
 
 export const SignOut = Command.make("SignOut", {

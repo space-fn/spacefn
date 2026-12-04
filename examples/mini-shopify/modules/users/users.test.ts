@@ -43,10 +43,26 @@ describe("users", () => {
 		}),
 	);
 
+	it.effect("tells the register form, without signing up, that an email is taken", () =>
+		Effect.gen(function* () {
+			const app = yield* users;
+			expect(yield* app.rpc(SignUp.precheck, { email: "ada@example.com" })).toEqual(
+				Exit.succeed({ email: [] }),
+			);
+			yield* app.rpc(SignUp, signUp);
+			expect(yield* app.rpc(SignUp.precheck, { email: "ADA@example.com" })).toEqual(
+				Exit.succeed({ email: ["That email has an account already: sign in instead"] }),
+			);
+			expect(yield* app.rpc(SignUp.precheck, { password: "short" })).toEqual(
+				Exit.succeed({ password: ["Use 12 characters or more"] }),
+			);
+		}),
+	);
+
 	it.effect("refuses a short password", () =>
 		Effect.gen(function* () {
 			const app = yield* users;
-			expect(failure(yield* app.rpc(SignUp, { ...signUp, password: "short" }))).toBe("BadRequest");
+			expect(failure(yield* app.rpc(SignUp, { ...signUp, password: "short" }))).toBe("FieldErrors");
 		}),
 	);
 

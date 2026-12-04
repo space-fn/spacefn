@@ -1,91 +1,121 @@
-// Creating an account at /register. SignUp mails a link to verify the email, and signs in.
-import { Redacted, Schema } from "effect";
+// Creating an account at /register. Each field is checked as the user leaves it, with
+// SignUp's own schema, and the email by SignUp's precheck on the server: is it taken?
+// SignUp mails a link to verify the email, and signs in.
+import { Option, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
-import { Page } from "spacefn/ui";
+import { Form, Page } from "spacefn/ui";
 
 import { SignUp } from "#modules/users/api.ts";
 import { Visit } from "#modules/users/visit.ts";
 
-const Field = Schema.Literals(["name", "email"]);
+const SignUpForm = Form.of(SignUp, {
+	required: { name: "Enter your name", email: "Enter your email", password: "Pick a password" },
+	precheck: ["email"],
+});
 
-// The password is Redacted, which keeps the page's state out of history.
+const Field = Schema.Literals(["name", "email", "password"]);
+
 const Message = UiSchema.TaggedEnum({
-	UpdatedField: { field: Field, value: Schema.String },
-	UpdatedPassword: { value: Schema.Redacted(Schema.String) },
+	Changed: { field: Field, value: Schema.String },
+	Left: { field: Field },
 	Submitted: {},
 	SignedUp: {},
 	Refused: { message: Schema.String },
 });
 
 export default Page.model(
-	Schema.Struct({
-		name: Schema.String,
-		email: Schema.String,
-		password: Schema.Redacted(Schema.String),
-		sending: Schema.Boolean,
-		alert: Schema.String,
-	}),
+	Schema.Struct({ form: SignUpForm.State, sending: Schema.Boolean, alert: Schema.String }),
 )
 	.message(Message)
+	.queries({
+		precheck: {
+			query: SignUp.precheck,
+			debounce: "300 millis",
+			args: ({ model }) => SignUpForm.precheckArgs(model.form),
+		},
+	})
 	.make({
-		init: () => ({ name: "", email: "", password: Redacted.make(""), sending: false, alert: "" }),
+		init: () => ({
+			form: SignUpForm.init({ name: "", email: "", password: "" }),
+			sending: false,
+			alert: "",
+		}),
 		update: {
-			UpdatedField: ($, { field, value }) => $.set({ ...$.model, [field]: value }),
-			UpdatedPassword: ($, { value }) => $.set({ ...$.model, password: value }),
+			Changed: ($, { field, value }) => $.evolve({ form: SignUpForm.change(field, value) }),
+			Left: ($, { field }) => $.evolve({ form: SignUpForm.blur(field) }),
 			Submitted: ($) => {
-				const { name, email, password, sending } = $.model;
-				if (sending) return $.model;
-				return $.set({ ...$.model, sending: true, alert: "" }).run(
-					SignUp.make({ name, email, password: Redacted.value(password) }).pipe(
-						Command.match({
-							onSuccess: () => Message.SignedUp(),
-							onFailure: (error) =>
-								Message.Refused({
-									message:
-										error._tag === "FieldErrors"
-											? "Give your name and an email address."
-											: error.message,
-								}),
-						}),
-					),
-				);
+				const form = SignUpForm.submit($.model.form);
+				return Option.match(SignUpForm.check(form, $.queries.precheck).value, {
+					onNone: () => $.set({ ...$.model, form }),
+					onSome: (payload) =>
+						$.model.sending
+							? $.model
+							: $.set({ form, sending: true, alert: "" }).run(
+									SignUp.make(payload).pipe(
+										Command.match({
+											onSuccess: () => Message.SignedUp(),
+											onFailure: (error) =>
+												Message.Refused({
+													message:
+														error._tag === "FieldErrors"
+															? "Check the fields above."
+															: error.message,
+												}),
+										}),
+									),
+								),
+				});
 			},
 			SignedUp: ($) => $.run(Visit.make({ to: "/" })),
 			Refused: ($, { message }) => $.set({ ...$.model, sending: false, alert: message }),
 		},
-		view: (h, { name, email, password, sending, alert }) =>
-			h.main.children(
+		view: (h, { form, sending, alert }) => {
+			const { fields } = SignUpForm.check(form, h.queries.precheck);
+			const field = (
+				name: typeof Field.Type,
+				label: string,
+				type: string,
+				autocomplete: string,
+			) => {
+				const state = fields[name];
+				return h.div.children(
+					h.label.children(
+						label,
+						h.input
+							.attrs({
+								type,
+								autocomplete,
+								"aria-invalid": state._tag === "Invalid" ? "true" : undefined,
+								"aria-describedby": h.id(`${name}-error`),
+							})
+							.value(state.value)
+							.on("input", ({ value }) => Message.Changed({ field: name, value }))
+							.on("blur", Message.Left({ field: name })),
+					),
+					h.p
+						.attr("id", h.id(`${name}-error`))
+						.children(
+							state._tag === "Invalid"
+								? state.errors[0]
+								: state._tag === "Validating"
+									? "Checking…"
+									: null,
+						),
+				);
+			};
+			return h.main.children(
 				h.h1.children("Create an account"),
 				h.form
 					.attr("novalidate", "")
 					.on("submit", Message.Submitted())
 					.children(
-						h.label.children(
-							"Name",
-							h.input
-								.attrs({ autocomplete: "name" })
-								.value(name)
-								.on("input", ({ value }) => Message.UpdatedField({ field: "name", value })),
-						),
-						h.label.children(
-							"Email",
-							h.input
-								.attrs({ type: "email", autocomplete: "email" })
-								.value(email)
-								.on("input", ({ value }) => Message.UpdatedField({ field: "email", value })),
-						),
-						h.label.children(
-							"Password, 12 characters or more",
-							h.input
-								.attrs({ type: "password", autocomplete: "new-password" })
-								.value(Redacted.value(password))
-								.on("input", ({ value }) =>
-									Message.UpdatedPassword({ value: Redacted.make(value) }),
-								),
-						),
+						field("name", "Name", "text", "name"),
+						field("email", "Email", "email", "email"),
+						field("password", "Password, 12 characters or more", "password", "new-password"),
 						h.button.attr("type", "submit").disabled(sending).children("Create account"),
 					),
 				alert ? h.p.attr("role", "alert").children(alert) : null,
 				h.p.children("Have an account? ", h.a.attr("href", "/login").children("Sign in")),
-			),
+			);
+		},
 	});

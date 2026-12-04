@@ -72,6 +72,13 @@ export const signUp = (input: {
 		yield* Auth.login(user);
 	});
 
+/** SignUp's precheck: whether the email has an account already. */
+export const checkSignUp = ({ email }: { readonly email?: string }) =>
+	Effect.gen(function* () {
+		if (email === undefined || Option.isNone(yield* byEmail(normalize(email)))) return {};
+		return { email: ["That email has an account already: sign in instead"] };
+	});
+
 export const signOut = Auth.logout;
 
 export const forgotPassword = ({ email }: { readonly email: string }) =>
