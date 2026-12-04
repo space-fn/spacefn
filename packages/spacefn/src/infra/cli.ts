@@ -31,6 +31,7 @@ import {
 import { devBun } from "./dev.ts";
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
 import { doctor, formatChecks } from "./doctor.ts";
+import { migrate } from "./migrate.ts";
 import { upgrade } from "./upgrade.ts";
 import { loadTarget } from "./vite-config.ts";
 
@@ -301,6 +302,17 @@ const upgradeCommand = Command.make("upgrade", {}, () =>
 	),
 );
 
+const migrateCommand = Command.make("migrate", {}, () =>
+	Effect.gen(function* () {
+		const changed = yield* Effect.promise(() => migrate(process.cwd()));
+		yield* Console.log(
+			changed.length === 0
+				? "space migrate: nothing to change"
+				: changed.map((file) => `  rewrote ${file}`).join("\n"),
+		);
+	}),
+).pipe(Command.withDescription("Rewrite imports for what spacefn moved, like spacefn/datastar"));
+
 const docsCommand = Command.make(
 	"docs",
 	{
@@ -362,6 +374,7 @@ Command.make("space").pipe(
 		dbCommand,
 		doctorCommand,
 		upgradeCommand,
+		migrateCommand,
 		docsCommand,
 		cleanCommand,
 	]),
