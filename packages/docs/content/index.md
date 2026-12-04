@@ -16,9 +16,10 @@ Start with [Getting started](1-getting-started.md) and [Conventions](2-conventio
 | -------------------------------------------------- | -------------------------------------------------------------------------- |
 | [Deployment](5-deployment/index.md)                | `space deploy`, stages, telemetry                                          |
 | [Cloudflare](5-deployment/1-cloudflare.md)         | What a deploy creates, domains, local dev                                  |
-| [Node](5-deployment/2-node.md)                     | The processes, the image, servers, more than one machine                   |
-| [Infrastructure](5-deployment/3-infrastructure.md) | `infra/app.ts`, `Stack`, Platforms, `variables`, state                     |
-| [CI/CD](5-deployment/4-ci-cd.md)                   | Cloudflare tokens and dashboard, GitHub Actions, GitLab CI, preview stages |
+| [Node](5-deployment/2-node.md)                     | The processes, the image, Fly, Railway, Hetzner, Kubernetes                |
+| [AWS](5-deployment/3-aws.md)                       | Lambda, DynamoDB, S3, SQS, EventBridge, databases                          |
+| [Infrastructure](5-deployment/4-infrastructure.md) | `infra/app.ts`, `Stack`, Platforms, `variables`, state                     |
+| [CI/CD](5-deployment/5-ci-cd.md)                   | Cloudflare tokens and dashboard, GitHub Actions, GitLab CI, preview stages |
 
 **Guides**
 

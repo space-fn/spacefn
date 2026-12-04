@@ -8,7 +8,7 @@ What the app is made of is declared in `infra/`: its variables, databases, queue
 
 ## `infra/app.ts`
 
-The Stack: its Apps, the Resources each uses, and the Platform they run on. `space dev` and `space deploy` run it. See [`infra/`](../4-folders/0-infra.md) and [Infrastructure](../5-deployment/3-infrastructure.md).
+The Stack: its Apps, the Resources each uses, and the Platform they run on. `space dev` and `space deploy` run it. See [`infra/`](../4-folders/0-infra.md) and [Infrastructure](../5-deployment/4-infrastructure.md).
 
 ```ts [infra/app.ts]
 import { App } from "spacefn";
@@ -23,7 +23,7 @@ export const Web = App.make("web", { uses: [Greeting, Main] });
 export default Stack.make("todo", { platform: Node, apps: [Web] });
 ```
 
-The Stack's name names the Worker, the container and the deploy.
+The Stack's name names the Worker, the container or the Function, and the deploy.
 
 ## `infra/env.ts`
 
@@ -63,4 +63,4 @@ Imports such as `#lib/...` are declared in `package.json`; see [Conventions](../
 | `.env`         | `space dev`, `space migrate` and `console/`          |
 | `.env.<stage>` | `space deploy --stage <stage>` (default `.env.prod`) |
 
-A deploy never reads `.env`, so local values can't reach production. Variables already in the environment, as CI sets them, are passed on too. Each App gets the variables it lists in `uses` (secrets as Worker secrets on Cloudflare), the `DB_<NAME>_URL` and `_AUTH_TOKEN` of its libSQL databases, and `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`. Commit `.env.example`, never `.env`.
+A deploy never reads `.env`, so local values can't reach production. Variables already in the environment, as CI sets them, are passed on too. Each App gets the variables it lists in `uses` (secrets as Worker secrets on Cloudflare), the `DB_<NAME>_URL` and `_AUTH_TOKEN` of its libSQL databases, the `DB_<NAME>_URL` of its Postgres ones, and `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`. Commit `.env.example`, never `.env`.

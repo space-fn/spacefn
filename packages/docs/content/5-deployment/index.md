@@ -19,12 +19,12 @@ flowchart LR
   app["app/"] -->|space gen --prod| space[".space/"]
   space --> infra["infra/app.ts"]
   env[".env.stage"] --> infra
-  infra -->|alchemy deploy| target["Worker, or container"]
+  infra -->|alchemy deploy| target["Worker, container or Function"]
 ```
 
 ## Stages
 
-A stage is a separate copy of the app: its own Worker or container, databases, queues and state. `prod` is the default. Use one per environment (`staging`, `prod`) or per pull request (`pr-42`), and `space destroy` the ones you're done with.
+A stage is a separate copy of the app: its own Worker, container or Function, databases, queues and state. `prod` is the default. Use one per environment (`staging`, `prod`) or per pull request (`pr-42`), and `space destroy` the ones you're done with.
 
 Each stage reads its variables from `.env.<stage>` and from the environment, never from `.env`. See [`.env`](../4-folders/8-env.md).
 
@@ -34,8 +34,9 @@ Each stage reads its variables from `.env.<stage>` and from the environment, nev
 | ----------------------------- | ----------------------------------------------------------------------------- |
 | [Cloudflare](1-cloudflare.md) | A Worker per App, with D1, KV, R2, Queues, Durable Objects and Cron Triggers  |
 | [Node](2-node.md)             | A Docker image per App, and a container running it with a volume for its data |
+| [AWS](3-aws.md)               | A Lambda Function per App, with DynamoDB, S3, SQS and EventBridge             |
 
-What the Stack creates from each App's Resources is in [Infrastructure](3-infrastructure.md). Deploying from GitHub, GitLab or Cloudflare's own builds is in [CI/CD](4-ci-cd.md).
+What the Stack creates from each App's Resources is in [Infrastructure](4-infrastructure.md). Deploying from GitHub, GitLab or Cloudflare's own builds is in [CI/CD](5-ci-cd.md).
 
 ## Telemetry
 

@@ -12,7 +12,8 @@ infra/
 ├── app.ts       the Stack: its Apps, what each uses, and the Platform
 ├── env.ts       the variables the Apps read
 ├── db.ts        the databases
-└── queue.ts     the queues Jobs run on
+├── queue.ts     the queues Jobs run on
+└── storage.ts   the buckets
 ```
 
 Only `app.ts` is required, as `space dev` and `space deploy` run it. The other names are a habit, not a rule: a Resource can be declared in any file `app.ts` imports.
@@ -92,7 +93,7 @@ export default Stack.make("todo", { platform: Cloudflare, apps: [Web] });
 
 `uses` is checked by TypeScript: when the App's routes, `*.server.ts` files or entry yield a Resource it doesn't list, or its entry's `jobs` run on a queue it doesn't list, `App.make` is a type error naming what's missing. `space gen` writes `.space/apps.d.ts`, which tells TypeScript what each App's code needs.
 
-The Platform is `Cloudflare` from `spacefn/cloudflare` or `Node` from `spacefn/node` (`Node.make({ port })` for another port). The Stack is an Alchemy stack, so `space deploy` runs `alchemy deploy infra/app.ts`; see [Infrastructure](../5-deployment/3-infrastructure.md).
+The Platform is `Cloudflare` from `spacefn/cloudflare`, `Node` from `spacefn/node` (`Node.make({ port })` for another port) or `Aws` from `spacefn/aws`. The Stack is an Alchemy stack, so `space deploy` runs `alchemy deploy infra/app.ts`; see [Infrastructure](../5-deployment/4-infrastructure.md).
 
 ## More than one App
 
