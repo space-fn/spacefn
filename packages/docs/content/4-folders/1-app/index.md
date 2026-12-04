@@ -9,6 +9,7 @@ icon: folder-code
 ```txt
 app/
 ├── entry.ts
+├── head.ts
 ├── routes/
 ├── db/
 ├── queues/
@@ -18,7 +19,7 @@ app/
 └── workflows/
 ```
 
-Every folder is optional; `entry.ts` is required. A folder the target can't run, such as `durable-objects/` on Bun, stops `space gen` with an error that says so.
+Every folder is optional; `entry.ts` is required. `head.ts` is the head every Effect UI page starts from (see [Frontend](../../6-guides/4-frontend.md#the-head)). A folder the target can't run, such as `durable-objects/` on Bun, stops `space gen` with an error that says so.
 
 ## Wiring only
 

@@ -36,6 +36,33 @@ export default Html.component({
 
 Effect UI needs `"exactOptionalPropertyTypes": true` in `configs/tsconfig.json`. Every Effect UI page loads `app/assets/site.*`, when there is one, before the app's own bundle. A page can also import its CSS like any browser module, and it goes into the app's bundle.
 
+### The head
+
+`app/head.ts` is the head every page starts from: its title, `lang`, favicon and meta tags. A page adds its own with `head`, and its title goes through the `titleTemplate`. The browser keeps `<title>` and the tags current as it moves between pages:
+
+```ts [app/head.ts]
+import { Head } from "effect/ui";
+import { HtmlHead } from "effect/ui/html";
+
+export default [
+	HtmlHead.lang("en"),
+	Head.title("My app"),
+	Head.titleTemplate((title) => (title === "My app" ? title : `${title} · My app`)),
+	HtmlHead.link({ rel: "icon", href: "/favicon.svg", type: "image/svg+xml" }),
+];
+```
+
+```ts [app/routes/counter.ts]
+export default Html.component({ name: "CounterPage", model, message }).make({
+	init,
+	update,
+	head: () => [Head.title("Counter")], // "Counter · My app"
+	view,
+});
+```
+
+`head` gets the page's model, props and queries, so a title can show what the page shows. Run `space gen` after adding or removing `app/head.ts`.
+
 ### Server queries and commands
 
 A page reads data with a `Query.Service` and changes it with a `Command.Service`, from `effect/ui`. Declare them in a file the browser can import, which imports only `effect`, and implement them in the `*.server.ts` file beside it. `space gen` finds the `*.server.ts` files in the code folders (`modules/`, `lib/`):
