@@ -1,9 +1,8 @@
 // The Basin Telemetry store, on Cloudflare: rows go to a Pipeline per table, which
 // writes them to Iceberg tables on R2; reads go to R2 SQL over its HTTP API.
 // Checked by types only: nothing here has run against Cloudflare yet.
-import { Config, Effect, Option } from "effect";
+import { Config, Context, Effect, Option } from "effect";
 
-import { CloudflareEnv } from "../cloudflare/bindings.ts";
 import { SpaceError } from "../errors.ts";
 import {
 	LOG_COLUMNS,
@@ -38,6 +37,28 @@ export const BASIN_VARIABLES = {
 	token: "OBSERVE_R2_SQL_TOKEN",
 	namespace: "OBSERVE_NAMESPACE",
 } as const;
+
+/**
+ * The Worker's Pipeline bindings, which the Cloudflare Platform provides; a
+ * missing one is `undefined`.
+ */
+export class BasinPipelines extends Context.Service<
+	BasinPipelines,
+	{ readonly [K in keyof typeof BASIN_BINDINGS]?: PipelineBinding | undefined }
+>()("spacefn/observe/BasinPipelines") {}
+
+/** The Pipeline bindings in a Worker's `env`. */
+export const pipelinesOf = (env: Readonly<Record<string, unknown>>) => {
+	const pipeline = (name: string) => {
+		const value = env[name] as PipelineBinding | undefined;
+		return typeof value?.send === "function" ? value : undefined;
+	};
+	return {
+		spans: pipeline(BASIN_BINDINGS.spans),
+		logs: pipeline(BASIN_BINDINGS.logs),
+		metrics: pipeline(BASIN_BINDINGS.metrics),
+	};
+};
 
 export interface BasinOptions {
 	readonly pipelines: { readonly [K in keyof typeof BASIN_BINDINGS]: PipelineBinding };
@@ -151,19 +172,13 @@ const optional = (name: string) =>
 	Effect.orDie(Effect.map(Config.String(name).pipe(Config.option), Option.getOrUndefined));
 
 /**
- * The Basin store from the Worker's `env`, or `undefined` when it lacks the
+ * The Basin store from the Worker's Pipelines and variables, or `undefined` when it lacks the
  * Pipeline bindings or R2 SQL's variables, so Observe falls back to its Database.
  */
 export const basinStore: Effect.Effect<Store | undefined> = Effect.gen(function* () {
-	const env = yield* Effect.serviceOption(CloudflareEnv);
-	if (Option.isNone(env)) return undefined;
-	const pipeline = (name: string) => {
-		const value = env.value[name] as PipelineBinding | undefined;
-		return typeof value?.send === "function" ? value : undefined;
-	};
-	const spans = pipeline(BASIN_BINDINGS.spans);
-	const logs = pipeline(BASIN_BINDINGS.logs);
-	const metrics = pipeline(BASIN_BINDINGS.metrics);
+	const pipelines = yield* Effect.serviceOption(BasinPipelines);
+	if (Option.isNone(pipelines)) return undefined;
+	const { spans, logs, metrics } = pipelines.value;
 	const account = yield* optional(BASIN_VARIABLES.account);
 	const bucket = yield* optional(BASIN_VARIABLES.bucket);
 	const token = yield* optional(BASIN_VARIABLES.token);

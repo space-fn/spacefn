@@ -4,11 +4,13 @@ import { OtlpExporter } from "effect/observability";
 import { formatSpaceError, Mail, SpaceError, type SpaceApp, type SpaceManifest } from "spacefn";
 import {
 	appServices,
+	BasinPipelines,
 	consumeBatch,
 	DbConnector,
 	httpLayer,
 	jobsByQueue,
 	noConsumer,
+	pipelinesOf,
 	routerConfig,
 	runSchedule,
 	type Delivery,
@@ -49,6 +51,8 @@ export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
 				Mail.log,
 				FetchHttpClient.layer,
 				Layer.succeed(DbConnector, connectFor(env)),
+				// Observe's Basin store writes through these.
+				Layer.succeed(BasinPipelines, pipelinesOf(env)),
 			).pipe(Layer.provideMerge(ConfigProvider.layer(configProvider(env))));
 		}),
 	);
