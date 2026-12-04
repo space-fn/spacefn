@@ -47,17 +47,13 @@ describe("scaffold", () => {
 		expect(bun).not.toHaveProperty("allowScripts");
 	});
 
-	it("writes the app: .gitignore, configs/vite.ts and package.json", () => {
+	it("writes the app: .gitignore, infra/ and package.json", () => {
 		const dir = create("bun");
 		expect(readFileSync(join(dir, ".gitignore"), "utf8")).toContain(".space/");
 		expect(existsSync(join(dir, "gitignore"))).toBe(false);
-		expect(readFileSync(join(dir, "configs/vite.ts"), "utf8")).toContain(
-			'space({ target: "bun" })',
-		);
-		expect(JSON.parse(readFileSync(join(dir, "app/db/main/config.json"), "utf8"))).toMatchObject({
-			driver: "libsql",
-			migrateOn: "startup",
-		});
+		const stack = readFileSync(join(dir, "infra/app.ts"), "utf8");
+		expect(stack).toContain('Stack.make("my-bun-app", { platform: Node,');
+		expect(readFileSync(join(dir, "infra/db.ts"), "utf8")).toContain('driver: "libsql"');
 		expect(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).name).toBe("my-bun-app");
 		expect(() => scaffold(dir, { name: "x", target: "bun" })).toThrow("already exists");
 	});

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const own = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const template = resolve(own, "template");
-/** What differs by target: `configs/infra.ts`, and on Bun `configs/Dockerfile`. */
+/** What differs by target: `infra/app.ts` and `infra/db.ts`, and on Bun `configs/Dockerfile`. */
 const targets = resolve(own, "targets");
 
 export type Target = "cloudflare" | "bun";
@@ -51,7 +51,7 @@ export interface ScaffoldOptions {
 const sorted = (record: Record<string, string>) =>
 	Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
 
-/** The app's package.json: Alchemy and its target's provider, for `configs/infra.ts`. */
+/** The app's package.json: Alchemy and its target's provider, for `infra/app.ts`. */
 export const packageJson = ({ name, target, workspace, lint }: ScaffoldOptions) => {
 	const other = (pkg: string) =>
 		[pkg, workspace && CATALOG.has(pkg) ? "catalog:" : VERSIONS[pkg]!] as const;
@@ -59,9 +59,9 @@ export const packageJson = ({ name, target, workspace, lint }: ScaffoldOptions) 
 		name,
 		private: true,
 		type: "module",
-		// Imports from the app root: configs/env.ts, features in modules/, shared code in lib/, and .space/.
+		// Imports from the app root: infra/'s Resources, features in modules/, shared code in lib/, and .space/.
 		imports: {
-			"#configs/*": "./configs/*",
+			"#infra/*": "./infra/*",
 			"#lib/*": "./lib/*",
 			"#modules/*": "./modules/*",
 			"#space/*": "./.space/*",
@@ -148,34 +148,12 @@ const withLint = (dir: string) => {
 	);
 	replace(
 		"README.md",
-		"| `npm test`         | Runs the tests                                                            |\n",
-		"| `npm test`         | Runs the tests                                                            |\n" +
-			"| `npm run check`    | Checks formatting (oxfmt), lint (oxlint) and types                        |\n" +
-			"| `npm run fmt`      | Formats the code with oxfmt                                               |\n",
+		"| `npm test`         | Runs the tests                                                 |\n",
+		"| `npm test`         | Runs the tests                                                 |\n" +
+			"| `npm run check`    | Checks formatting (oxfmt), lint (oxlint) and types             |\n" +
+			"| `npm run fmt`      | Formats the code with oxfmt                                    |\n",
 	);
 };
-
-/** The app's Vite config: spacefn's plugin, for the target. Add your own plugins beside it. */
-const viteConfig = (target: Target) =>
-	[
-		'import { space } from "spacefn/vite";',
-		'import { defineConfig } from "vite";',
-		"",
-		`export default defineConfig({ plugins: [space({ target: ${JSON.stringify(target)} })] });`,
-		"",
-	].join("\n");
-
-/** The database's settings: D1 on Cloudflare, a libSQL file or server on Bun. */
-const dbConfig = (target: Target) =>
-	`${JSON.stringify(
-		{
-			$schema: "../../../node_modules/spacefn/schemas/db.json",
-			driver: target === "cloudflare" ? "d1" : "libsql",
-			migrateOn: "startup",
-		},
-		null,
-		"\t",
-	)}\n`;
 
 /** Copies the template into `dir` and sets it up for `options.target`. */
 export function scaffold(dir: string, options: ScaffoldOptions): void {
@@ -189,7 +167,14 @@ export function scaffold(dir: string, options: ScaffoldOptions): void {
 		resolve(dir, "package.json"),
 		`${JSON.stringify(packageJson(options), null, "\t")}\n`,
 	);
-	writeFileSync(resolve(dir, "configs", "vite.ts"), viteConfig(options.target));
-	writeFileSync(resolve(dir, "app", "db", "main", "config.json"), dbConfig(options.target));
+	// The Stack is named after the app.
+	const stack = resolve(dir, "infra", "app.ts");
+	writeFileSync(
+		stack,
+		readFileSync(stack, "utf8").replace(
+			'Stack.make("spacefn-app"',
+			`Stack.make(${JSON.stringify(options.name)}`,
+		),
+	);
 	if (options.lint) withLint(dir);
 }

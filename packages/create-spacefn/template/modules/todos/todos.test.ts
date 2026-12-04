@@ -2,7 +2,7 @@ import { Effect, Layer, Stream } from "effect";
 import { memoryServices, testApp, testDb, testEnv } from "spacefn/testing";
 import { describe, expect, it } from "vitest";
 
-import Env from "#configs/env.ts";
+import { Greeting } from "#infra/env.ts";
 import MainDb from "#space/db/main.ts";
 import { manifest } from "#space/manifest.ts";
 
@@ -12,7 +12,7 @@ import * as Todos from "./todos.ts";
 const services = Layer.mergeAll(
 	testDb(MainDb),
 	memoryServices,
-	Env.layer.pipe(Layer.provide(testEnv({}))),
+	Greeting.layer.pipe(Layer.provide(testEnv({}))),
 );
 
 const run = <A, E>(effect: Effect.Effect<A, E, Layer.Success<typeof services>>) =>
