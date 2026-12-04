@@ -26,7 +26,8 @@ my-app/
 ├── infra/
 │   ├── app.ts              the Stack: its Apps, their Platform and the Resources each uses
 │   ├── env.ts              the variables the app reads
-│   └── db.ts               the databases: driver and when to migrate
+│   ├── db.ts               the databases: driver and when to migrate
+│   └── observe.ts          Observe: the dashboard of requests, errors, SQL and logs
 ├── app/
 │   ├── entry.ts            the app: its services, queue and cron handlers, onError
 │   ├── routes/             pages and endpoints: index.ts is /, todos/[id].ts is /todos/:id
