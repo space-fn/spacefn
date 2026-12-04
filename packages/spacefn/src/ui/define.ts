@@ -1,0 +1,203 @@
+/**
+ * `Query.make` and `Command.make`: the server's Queries and Commands, declared
+ * in a module's `api.ts`. Browser-safe: pages import them, and the server
+ * implements them with `Api.handle` in the `api.server.ts` beside it.
+ */
+import { Predicate, Schema, SchemaIssue, type Duration } from "effect";
+import { Command as UiCommand, Query as UiQuery, type Component } from "effect/ui";
+
+import type { Access } from "./access.ts";
+
+/**
+ * A payload that failed its schema: the first messages per field, the 422 of a
+ * Command. `Validation.reject(form, error.fields)` shows them in a form.
+ */
+export class FieldErrors extends Schema.TaggedError<FieldErrors>()("FieldErrors", {
+	fields: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+}) {}
+
+const issuesOf = SchemaIssue.makeFormatterStandardSchemaV1();
+
+/** The messages per top-level field of a schema error; an issue about the whole payload is under `""`. */
+export const fieldErrorsOf = (error: Schema.SchemaError): FieldErrors => {
+	const fields: Record<string, string[]> = {};
+	for (const issue of issuesOf(error.issue).issues) {
+		const head = issue.path?.[0];
+		const field = head === undefined ? "" : String(typeof head === "object" ? head.key : head);
+		(fields[field] ??= []).push(issue.message);
+	}
+	return new FieldErrors({ fields });
+};
+
+/** The Context key of a Query made with {@link makeQuery}: one per name. */
+export interface QueryId<Name extends string> {
+	readonly "~spacefn/Query": Name;
+}
+
+/** The Context key of a Command made with {@link makeCommand}: one per name. */
+export interface CommandId<Name extends string> {
+	readonly "~spacefn/Command": Name;
+}
+
+export const ApiTypeId = "~spacefn/Api";
+
+/** What the server needs to check and run a Query or Command. */
+export interface ApiInfo {
+	readonly kind: "query" | "command";
+	readonly payload: Schema.Top;
+	readonly access: Access<any>;
+	/** The declared errors; anything else the handler fails with is a defect. */
+	readonly errors: Schema.Top;
+}
+
+export const apiInfo = (value: unknown): ApiInfo | undefined =>
+	Predicate.hasProperty(value, ApiTypeId) ? (value[ApiTypeId] as ApiInfo) : undefined;
+
+type Errors = ReadonlyArray<Schema.Top>;
+
+/** The declared errors as one schema; `Never` when there are none. */
+const unionOf = (errors: Errors): Schema.Top =>
+	errors.length === 0
+		? Schema.Never
+		: errors.length === 1
+			? errors[0]!
+			: Schema.Union(errors as [Schema.Top, ...Schema.Top[]]);
+
+type ErrorUnion<Es extends Errors> = Es extends readonly [] ? Schema.Never : Schema.Union<Es>;
+
+type Payload<In extends Schema.Struct.Fields> = Schema.Struct<In>["Type"];
+
+export interface QueryOptions<
+	In extends Schema.Struct.Fields,
+	Success extends Schema.Top,
+	Es extends Errors,
+> {
+	readonly payload?: In;
+	readonly success: Success;
+	readonly errors?: Es;
+	readonly access: Access<Payload<In>>;
+	/** How long a result stays fresh; see effect/ui `Query.Service`. */
+	readonly staleTime: Duration.Input;
+	readonly idleTimeToLive?: Duration.Input;
+	readonly tags?: ReadonlyArray<UiQuery.Tag>;
+	readonly persist?: boolean;
+}
+
+/**
+ * A Query the server answers. Its `access` is checked on every call, and only
+ * its declared `errors` reach the page; any other failure is a defect.
+ *
+ * ```ts
+ * export const FindShop = Query.make("FindShop", {
+ *   payload: { shop: Slug },
+ *   success: Shop,
+ *   errors: [NotFound],
+ *   access: "anyone",
+ *   staleTime: "1 minute",
+ * });
+ * ```
+ */
+export const makeQuery = <
+	const Name extends string,
+	Success extends Schema.Top,
+	const In extends Schema.Struct.Fields = {},
+	const Es extends Errors = [],
+>(
+	name: Name,
+	options: QueryOptions<In, Success, Es>,
+) => {
+	const payload = options.payload ?? ({} as In);
+	const errors = unionOf(options.errors ?? []);
+	const { access, success, staleTime, idleTimeToLive, tags, persist } = options;
+	const service = UiQuery.Service<QueryId<Name>>()(name, {
+		args: payload,
+		success,
+		error: errors,
+		staleTime,
+		...(idleTimeToLive === undefined ? {} : { idleTimeToLive }),
+		...(tags === undefined ? {} : { tags }),
+		...(persist === undefined ? {} : { persist }),
+	} as never) as unknown as UiQuery.Service<
+		QueryId<Name>,
+		Name,
+		Schema.Struct<In>,
+		Success,
+		ErrorUnion<Es>
+	>;
+	const info: ApiInfo = { kind: "query", payload: Schema.Struct(payload), access, errors };
+	return Object.assign(service, { [ApiTypeId]: info, access });
+};
+
+export interface CommandOptions<
+	In extends Schema.Struct.Fields,
+	Success extends Schema.Top,
+	Es extends Errors,
+> {
+	readonly payload?: In;
+	/** Defaults to `Component.Noop`: the Command answers nothing. */
+	readonly success?: Success;
+	readonly errors?: Es;
+	readonly access: Access<Payload<In>>;
+	/** The queries to refetch after it succeeds; see effect/ui `Command.Service`. */
+	readonly invalidates?: (payload: Payload<In>) => ReadonlyArray<UiQuery.Target>;
+}
+
+/**
+ * A Command the server runs. Its `access` is checked on every call. A payload
+ * that fails its schema fails with {@link FieldErrors}, in the browser before
+ * it is sent and on the server after; only those and the declared `errors`
+ * reach the page, and any other failure is a defect.
+ *
+ * ```ts
+ * export const CreateShop = Command.make("CreateShop", {
+ *   payload: { slug: Slug, name: Schema.NonEmptyString },
+ *   access: "authenticated",
+ *   errors: [Conflict],
+ * });
+ * ```
+ */
+export const makeCommand = <
+	const Name extends string,
+	const In extends Schema.Struct.Fields = {},
+	Success extends Schema.Top = Component.NoopSchema,
+	const Es extends Errors = [],
+>(
+	name: Name,
+	options: CommandOptions<In, Success, Es>,
+) => {
+	const payload = options.payload ?? ({} as In);
+	const declared = unionOf(options.errors ?? []);
+	const errors = Schema.Union([...(options.errors ?? []), FieldErrors]);
+	const service = UiCommand.Service<CommandId<Name>>()(name, {
+		args: payload,
+		error: errors,
+		...(options.success === undefined ? {} : { success: options.success }),
+		...(options.invalidates === undefined ? {} : { invalidates: options.invalidates }),
+	} as never) as unknown as UiCommand.Service<
+		CommandId<Name>,
+		Name,
+		Payload<In>,
+		Success,
+		false,
+		Schema.Union<[...Es, typeof FieldErrors]>
+	>;
+	const info: ApiInfo = {
+		kind: "command",
+		payload: Schema.Struct(payload),
+		access: options.access,
+		errors: declared,
+	};
+	return Object.assign(service, { [ApiTypeId]: info, access: options.access });
+};
+
+/** effect/ui's `Query`, with `make` for a Query the server answers. */
+export const Query: Omit<typeof UiQuery, "make"> & { readonly make: typeof makeQuery } = {
+	...UiQuery,
+	make: makeQuery,
+};
+
+/** effect/ui's `Command`, with `make` for a Command the server runs. */
+export const Command: Omit<typeof UiCommand, "make"> & { readonly make: typeof makeCommand } = {
+	...UiCommand,
+	make: makeCommand,
+};

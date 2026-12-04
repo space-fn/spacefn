@@ -1,61 +1,58 @@
 /**
- * Server queries and commands: a shared file declares `Query.Service` and
- * `Command.Service` classes, and the `*.server.ts` file beside it implements
- * them. The server provides the implementations; the browser gets Layers that
- * call them over effect/rpc at {@link RPC_PATH}.
+ * Server Queries and Commands over RPC: a module's `api.ts` declares them
+ * with `Query.make` and `Command.make`, and the `api.server.ts` beside it
+ * implements them with `Api.handle`. The browser gets Layers that call them
+ * over effect/rpc at {@link RPC_PATH}.
  */
-import { Context, Effect, Layer, Predicate, Schema, Stream } from "effect";
+import { Context, Effect, Layer, Predicate, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Rpc, RpcClient, RpcGroup, RpcSerialization } from "effect/rpc";
-import { Command, Component, Query } from "effect/ui";
+import { Component } from "effect/ui";
 
-/** Where the browser calls the server's queries and commands. */
+import { apiInfo, fieldErrorsOf, type ApiInfo } from "./define.ts";
+
+/** Where the browser calls the server's Queries and Commands. */
 export const RPC_PATH = "/__space/rpc";
 
-/** A shared module: its exports, some of them Query and Command services. */
+/** A shared module: its exports, some of them Queries and Commands. */
 export type ApiModule = Readonly<Record<string, unknown>>;
 
-/** A Query or Command service the server implements. */
+/** A Query or Command the server implements. */
 export interface ApiService {
-	/** Its service key, and the RPC's tag. */
+	/** Its name, and the RPC's tag. */
 	readonly key: string;
-	readonly tag: Context.Key<any, (args: unknown) => unknown>;
-	readonly args: Schema.Top;
+	readonly tag: Context.Key<any, (payload: unknown) => Effect.Effect<unknown, unknown>>;
+	readonly info: ApiInfo;
 	readonly success: Schema.Top;
+	/** Every error the page may see: the declared ones, and `FieldErrors` for a Command. */
 	readonly error: Schema.Top;
-	/** A `Query.StreamService` or a `stream: true` Command: its body is a Stream. */
-	readonly stream: boolean;
-	/** A Command without `success`: what its body returns isn't sent. */
+	/** A Command without `success`: what its handler returns isn't sent. */
 	readonly silent: boolean;
-	readonly toLayer: (build: unknown) => Layer.Layer<any, any, any>;
+	readonly toLayer: (run: (payload: unknown) => unknown) => Layer.Layer<any>;
 }
 
-const isServiceClass = (value: unknown): value is ApiService & Record<PropertyKey, unknown> =>
-	typeof value === "function" &&
-	typeof (value as { key?: unknown }).key === "string" &&
-	typeof (value as { toLayer?: unknown }).toLayer === "function";
-
 const asService = (value: unknown): ApiService | undefined => {
-	if (!isServiceClass(value)) return undefined;
-	const query = Query.TypeId in value && !(Query.InfiniteTypeId in value);
-	if (!query && !Command.isDefinition(value)) return undefined;
-	// A `Query.StreamService`: its definition runs a stream, not one fetch.
-	const live = query && (value[Query.TypeId] as { live?: unknown }).live !== undefined;
-	const success = value.success as Schema.Top;
-	const silent = !query && success === (Component.Noop as unknown);
+	const info = apiInfo(value);
+	if (!info || typeof value !== "function") return undefined;
+	const service = value as unknown as {
+		readonly key: string;
+		readonly success: Schema.Top;
+		readonly error: Schema.Top;
+		readonly toLayer: (run: unknown) => Layer.Layer<any>;
+	};
+	const silent = info.kind === "command" && service.success === (Component.Noop as unknown);
 	return {
-		key: value.key,
+		key: service.key,
 		tag: value as unknown as ApiService["tag"],
-		args: value.args,
-		success: silent ? Schema.Void : success,
-		error: value.error,
-		stream: live || (!query && (value as { stream?: unknown }).stream === true),
+		info,
+		success: silent ? Schema.Void : service.success,
+		error: service.error,
 		silent,
-		toLayer: (build) => value.toLayer(build),
+		toLayer: (run) => service.toLayer(run),
 	};
 };
 
-/** The Query and Command services the shared modules export, each once. */
+/** The Queries and Commands the shared modules export, each once, by name. */
 export const apiServices = (modules: readonly ApiModule[]): readonly ApiService[] => {
 	const byKey = new Map<string, ApiService>();
 	for (const module of modules)
@@ -64,42 +61,42 @@ export const apiServices = (modules: readonly ApiModule[]): readonly ApiService[
 			if (!service) continue;
 			const known = byKey.get(service.key);
 			if (known && known.tag !== service.tag)
-				throw new Error(`Two services are named ${JSON.stringify(service.key)}`);
+				throw new Error(`Two Queries or Commands are named ${JSON.stringify(service.key)}`);
 			byKey.set(service.key, service);
 		}
 	return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key));
 };
 
-/** One RPC per service, named by its key. */
+/**
+ * One RPC per service, named by its key. A Command's payload travels as the
+ * encoded JSON its schema made, so the server decodes it itself and answers a
+ * bad one with `FieldErrors`.
+ */
 export const apiGroup = (services: readonly ApiService[]): RpcGroup.RpcGroup<Rpc.Any> =>
 	RpcGroup.make(
 		...services.map((service) =>
 			Rpc.make(service.key, {
-				payload: service.args,
+				payload: service.info.kind === "command" ? Schema.Unknown : service.info.payload,
 				success: service.success,
 				error: service.error,
-				stream: service.stream,
 			}),
 		),
 	) as unknown as RpcGroup.RpcGroup<Rpc.Any>;
 
 const isClientError = (error: unknown) => Predicate.isTagged(error, "RpcClientError");
 
-type FlatClient = (tag: string, payload: unknown) => any;
+type FlatClient = (tag: string, payload: unknown) => Effect.Effect<unknown, unknown>;
 
 /** A service's browser implementation: the RPC, with a broken connection as a defect. */
-const remote = (client: FlatClient, service: ApiService) => (args: unknown) =>
-	service.stream
-		? Stream.catchIf(
-				client(service.key, args) as Stream.Stream<unknown, unknown>,
-				isClientError,
-				(e) => Stream.die(e),
-			)
-		: Effect.catchIf(
-				client(service.key, args) as Effect.Effect<unknown, unknown>,
-				isClientError,
-				(e) => Effect.die(e),
-			);
+const remote = (client: FlatClient, service: ApiService) => (payload: unknown) => {
+	const send = (sent: unknown) =>
+		Effect.catchIf(client(service.key, sent), isClientError, (e) => Effect.die(e));
+	if (service.info.kind === "query") return send(payload);
+	// Checked here first, so a bad form fails without a round trip.
+	return Schema.encodeUnknownEffect(service.info.payload as Schema.Codec<unknown, unknown>)(
+		payload,
+	).pipe(Effect.mapError(fieldErrorsOf), Effect.flatMap(send));
+};
 
 /** The browser's Layer for the shared modules' services: each calls the server at {@link RPC_PATH}. */
 export const apiClient = (modules: readonly ApiModule[]): Layer.Layer<any> => {
@@ -118,31 +115,3 @@ export const apiClient = (modules: readonly ApiModule[]): Layer.Layer<any> => {
 		Layer.provide([RpcSerialization.layerNdjson, FetchHttpClient.layer]),
 	) as Layer.Layer<any>;
 };
-
-/** The services `context` doesn't hold: declared, but no `*.server.ts` implements them. */
-export const unimplemented = (
-	services: readonly ApiService[],
-	context: Context.Context<never>,
-): readonly ApiService[] =>
-	services.filter((service) => Context.getOption(context, service.tag)._tag === "None");
-
-/** The RPC handlers: each runs the implementation `context` holds. */
-export const apiHandlers = (
-	services: readonly ApiService[],
-	context: Context.Context<never>,
-): Record<string, (payload: unknown) => unknown> =>
-	Object.fromEntries(
-		services.map((service) => {
-			const run = Context.get(context as Context.Context<any>, service.tag) as (
-				args: unknown,
-			) => any;
-			const handler = (payload: unknown) => {
-				const out = run(payload);
-				if (!service.silent) return out;
-				return service.stream
-					? Stream.map(out as Stream.Stream<unknown>, () => undefined)
-					: Effect.asVoid(out as Effect.Effect<unknown>);
-			};
-			return [service.key, handler];
-		}),
-	);
