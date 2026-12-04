@@ -33,6 +33,7 @@ import {
 	migrateStatusCommand,
 } from "./commands/migrate.ts";
 import { routeListCommand } from "./commands/route-list.ts";
+import { consoleCommands, consoleFiles, formatList } from "./console.ts";
 import { devNode } from "./dev.ts";
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
 import { INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
@@ -290,28 +291,48 @@ const makeAuthCommand = Command.make("make:auth", { db: dbFlag }, ({ db }) =>
 	),
 );
 
-Command.make("space").pipe(
-	Command.withDescription("spacefn: folder-convention apps on Effect"),
-	Command.withSubcommands([
-		devCommand,
-		buildCommand,
-		deployCommand,
-		destroyCommand,
-		genCommand,
-		migrateCommand,
-		migrateStatusCommand,
-		migrateFreshCommand,
-		dbSeedCommand,
-		checkCommand,
-		routeListCommand,
-		upgradeCommand,
-		upgradeCodeCommand,
-		docsCommand,
-		cleanCommand,
-		makeAuthCommand,
-		...generators.map(makeCommand),
-	]),
-	Command.run({ version: spacefnVersion() }),
-	Effect.provide(NodeServices.layer),
-	NodeRuntime.runMain,
-);
+const builtins = [
+	devCommand,
+	buildCommand,
+	deployCommand,
+	destroyCommand,
+	genCommand,
+	migrateCommand,
+	migrateStatusCommand,
+	migrateFreshCommand,
+	dbSeedCommand,
+	checkCommand,
+	routeListCommand,
+	upgradeCommand,
+	upgradeCodeCommand,
+	docsCommand,
+	cleanCommand,
+	makeAuthCommand,
+	...generators.map(makeCommand),
+];
+
+/** Built-in verbs win over the app's commands of the same name; `space check` warns about those. */
+export const BUILTIN_VERBS: ReadonlySet<string> = new Set([
+	...builtins.map((command) => command.name),
+	"list",
+]);
+
+Effect.gen(function* () {
+	const root = process.cwd();
+	const files = (yield* Effect.promise(() => consoleFiles(root))).filter(
+		(file) => !BUILTIN_VERBS.has(file.name),
+	);
+	const listCommand = Command.make("list", {}, () => Console.log(formatList(builtins, files))).pipe(
+		Command.withDescription("List space's verbs, then the app's commands in console/"),
+	);
+	// A console command that fails to load is reported; the CLI's own errors print their help.
+	const own = yield* consoleCommands(root, files, process.argv[2]).pipe(
+		Effect.catch((error) => Effect.as(report(error), undefined)),
+	);
+	if (own === undefined) return;
+	yield* Command.make("space").pipe(
+		Command.withDescription("spacefn: folder-convention apps on Effect"),
+		Command.withSubcommands([...builtins, listCommand, ...own]),
+		Command.run({ version: spacefnVersion() }),
+	);
+}).pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain);

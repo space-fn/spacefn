@@ -1,0 +1,76 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
+
+import { consoleFiles } from "../../src/infra/console.ts";
+import { fixtureApp, space } from "./fixture.ts";
+
+let app: Awaited<ReturnType<typeof fixtureApp>>;
+const run = async (args: readonly string[]) => {
+	const cli = space(app.root, args);
+	const code = await cli.exited;
+	return { code, log: cli.log() };
+};
+
+beforeAll(async () => {
+	app = await fixtureApp("services-bun");
+	const files = {
+		"console/kv/put.ts": [
+			'import { Effect, Schema } from "effect";',
+			'import { Console, Kv } from "spacefn";',
+			'import { Services } from "../../infra/app.ts";',
+			"export default Console.command({",
+			'\tdescription: "Puts a value in KV",',
+			"\tapp: Services,",
+			"\targs: Schema.Struct({ key: Schema.String, times: Schema.optional(Schema.Number), loud: Schema.Boolean }),",
+			"\trun: ({ key, times = 1, loud }) =>",
+			"\t\tEffect.gen(function* () {",
+			"\t\t\tyield* Kv.set(key, (loud ? 'HI' : 'hi').repeat(times));",
+			"\t\t\tyield* Effect.log(`got ${(yield* Kv.get(key)).pipe((o) => o._tag === 'Some' ? o.value : 'none')}`);",
+			"\t\t}),",
+			"});",
+		],
+		"console/broken.ts": ["export default 1;"],
+		"console/_skip/helper.ts": ["export default 1;"],
+	};
+	for (const [file, lines] of Object.entries(files)) {
+		await mkdir(join(app.root, file, ".."), { recursive: true });
+		await writeFile(join(app.root, file), lines.join("\n"));
+	}
+}, 60_000);
+afterAll(() => app.cleanup());
+
+describe("console/ commands", () => {
+	it("finds them by folder", async () => {
+		expect((await consoleFiles(app.root)).map(({ name, file }) => [name, file])).toEqual([
+			["broken", "console/broken.ts"],
+			["kv:put", "console/kv/put.ts"],
+		]);
+	});
+
+	it("runs one with its flags and the App's services", async () => {
+		const { code, log } = await run(["kv:put", "--key", "greeting", "--times", "2", "--loud"]);
+		expect(log).toContain("got HIHI");
+		expect(code).toBe(0);
+	}, 60_000);
+
+	it("rejects a flag of the wrong type", async () => {
+		const { code, log } = await run(["kv:put", "--key", "k", "--times", "x"]);
+		expect(log).toContain('Invalid value for flag --times: "x"');
+		expect(code).toBe(1);
+	}, 60_000);
+
+	it("reports a file that doesn't export a Console.command", async () => {
+		const { code, log } = await run(["broken"]);
+		expect(log).toContain("[CONSOLE_DEFAULT] console/broken.ts");
+		expect(code).toBe(1);
+	}, 60_000);
+
+	it("lists them after the built-in verbs", async () => {
+		const { log } = await run(["list"]);
+		expect(log).toContain(
+			"The app's, in console/\n  broken  console/broken.ts\n  kv:put  console/kv/put.ts",
+		);
+	}, 60_000);
+});

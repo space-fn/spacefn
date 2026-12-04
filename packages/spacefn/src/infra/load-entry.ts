@@ -34,7 +34,7 @@ const CLOUDFLARE = "\0space:cloudflare-stub:";
  * (the Vite plugin's) and `cloudflare:*` (workerd's). Reading the entry only
  * needs its `jobs` and `schedule`, not services that work.
  */
-const stubs: Plugin = {
+export const stubs: Plugin = {
 	name: "spacefn:entry-stubs",
 	enforce: "pre",
 	resolveId: (id) =>
