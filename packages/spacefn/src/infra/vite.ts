@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
@@ -17,6 +17,7 @@ import {
 } from "vite";
 
 import { DOCS_BASE, docsMismatch, loadDocs } from "./docs.ts";
+import { lambdaDir } from "./lambda-dir.ts";
 import { loadInfra, pickApp } from "./load-infra.ts";
 
 export interface SpaceViteOptions {
@@ -344,8 +345,9 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			// The App's Platform, so entry.ts is the same file on every Platform; in Vitest, the memory Platform.
 			if (id === RESOLVED_PLATFORM_ID && config.mode === "test")
 				return 'export { memoryPlatform as platform } from "spacefn/testing";\n';
+			// AWS serves dev on Node, as the Node Platform does: no Lambda runs locally.
 			if (id === RESOLVED_PLATFORM_ID)
-				return `export { platform } from ${JSON.stringify(`spacefn/${app.platform}/runtime`)};\n`;
+				return `export { platform } from ${JSON.stringify(`spacefn/${app.platform === "aws" && config.command !== "build" ? "node" : app.platform}/runtime`)};\n`;
 			if (id === RESOLVED_ENTRIES_ID) return entriesModule(app.entries);
 			if (id === RESOLVED_DEV_HEAD_ID) return server ? (await headOf(server)).code : "";
 			if (id !== RESOLVED_ASSETS_ID) return undefined;
@@ -434,9 +436,13 @@ declare module "node:http" {
  * build bundles `.space/[<app>/]server.ts` into `dist/server/index.js`.
  */
 const node = (app: App): Plugin => {
-	const serverOut = () => join(app.root, "dist", "server");
+	const isAws = () => app.platform === "aws";
+	const isNode = () => app.platform === "node" || isAws();
+	// AWS: one self-contained Function per App, its client files beside it.
+	const serverOut = () =>
+		isAws() ? join(app.root, lambdaDir(app.out)) : join(app.root, "dist", "server");
+	const external = () => (isAws() ? [] : NATIVE);
 	const require = createRequire(import.meta.url);
-	const isNode = () => app.platform === "node";
 	return {
 		name: "spacefn:node",
 		// After core's config hook, which finds the root and the App's Platform.
@@ -447,15 +453,17 @@ const node = (app: App): Plugin => {
 						appType: "custom",
 						environments: {
 							ssr: {
-								resolve: { noExternal: true, external: NATIVE },
+								resolve: { noExternal: true, external: external() },
 								build: {
 									outDir: serverOut(),
 									emptyOutDir: true,
 									minify: true,
 									target: "esnext",
 									rolldownOptions: {
-										input: { index: join(app.root, ".space", app.out, "server.ts") },
-										external: NATIVE,
+										input: {
+											index: join(app.root, ".space", app.out, isAws() ? "lambda.ts" : "server.ts"),
+										},
+										external: external(),
 									},
 								},
 							},
@@ -470,10 +478,16 @@ const node = (app: App): Plugin => {
 				if (!isNode()) return;
 				for (const environment of Object.values(builder.environments))
 					if (!environment.isBuilt) await builder.build(environment);
+				// The Function serves its own static files: Lambda has no other place for them.
+				if (isAws())
+					await cp(join(app.root, "dist", "client"), join(serverOut(), "client"), {
+						recursive: true,
+					});
 			},
 		},
 		async writeBundle() {
 			if (!isNode() || this.environment.name !== "ssr") return;
+			if (isAws()) return writeFile(join(serverOut(), "package.json"), '{ "type": "module" }\n');
 			// The native packages the bundle leaves out, for `bun install` in the image.
 			const dependencies: Record<string, string> = {};
 			for (const name of NATIVE) dependencies[name] = await installedVersion(require.resolve, name);

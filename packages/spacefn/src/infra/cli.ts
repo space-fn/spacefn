@@ -91,14 +91,17 @@ const generate = (root: string, mode: "dev" | "prod") =>
 		return { stack, plans };
 	});
 
+/** Node and AWS Apps run in Vite on Node in dev; Cloudflare's in workerd through Alchemy. */
+const onNode = (app: AppConfig) => app.platform !== "cloudflare";
+
 /**
- * The App `space dev` serves on its own, with Vite: one on Node. Undefined
- * when Alchemy runs the Stack, as it does when every App is on Cloudflare.
+ * The App `space dev` serves on its own, with Vite: one on Node or AWS.
+ * Undefined when Alchemy runs the Stack, as it does when every App is on Cloudflare.
  */
 const devApp = (stack: StackConfig, name: Option.Option<string>) =>
-	Option.isSome(name) || stack.apps.some((app) => app.platform === "node")
+	Option.isSome(name) || stack.apps.some(onNode)
 		? Effect.map(pickApp(stack, Option.getOrUndefined(name)), (app): AppConfig | undefined =>
-				app.platform === "node" ? app : undefined,
+				onNode(app) ? app : undefined,
 			)
 		: Effect.succeed(undefined);
 
@@ -155,7 +158,11 @@ const buildCommand = Command.make("build", { app: appFlag }, ({ app: name }) =>
 		if (app.platform === "cloudflare")
 			return yield* Console.log("space build: the Worker is built and uploaded by space deploy");
 		yield* build(root, app);
-		yield* Console.log("space build: wrote dist/ (run it with bun dist/server/index.js)");
+		yield* Console.log(
+			app.platform === "aws"
+				? "space build: wrote dist/ (space deploy uploads the Function)"
+				: "space build: wrote dist/ (run it with bun dist/server/index.js)",
+		);
 	}).pipe(Effect.catch(report)),
 ).pipe(Command.withDescription("vite build with configs/vite.ts, into dist/ (one App on Node)"));
 
@@ -163,7 +170,9 @@ const deployCommand = Command.make("deploy", { stage: stageFlag, yes: yesFlag },
 	Effect.gen(function* () {
 		const root = process.cwd();
 		// The Stack reads .space/[<app>/]infra.json; the build happens in it (Vite, or the Dockerfile).
-		yield* generate(root, "prod");
+		const { stack } = yield* generate(root, "prod");
+		// Except on AWS: the Function's code is uploaded as built, so build it first.
+		for (const app of stack.apps) if (app.platform === "aws") yield* build(root, app);
 		yield* exitCode(
 			yield* runAlchemy(root, "deploy", { stage: Option.getOrUndefined(stage), yes }),
 		);
