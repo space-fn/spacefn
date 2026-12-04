@@ -1,0 +1,346 @@
+// What the dashboard's Queries and Commands read and change: rollups and Exception
+// groups in Observe's Database, raw rows in the Telemetry store.
+import { Effect } from "effect";
+
+import { query } from "./db.ts";
+import { BOUNDS, HOUR } from "./ingest.ts";
+import type { SpanRow } from "./otlp.ts";
+import { ObserveRuntime } from "./service.ts";
+
+export type ExceptionStatus = "open" | "resolved" | "ignored";
+
+const sinceHours = (hours: number) => Date.now() - Math.max(1, hours) * HOUR;
+
+/** A request: a root span the HTTP server named, not a Job, Schedule or queue run. */
+export const isRequest = (name: string) => /^(Page |Endpoint |RPC$|[A-Z]+ \*$)/.test(name);
+
+interface RollupRow {
+	readonly hour: number;
+	readonly app: string;
+	readonly name: string;
+	readonly count: number;
+	readonly errors: number;
+	readonly total: number;
+	readonly buckets: string;
+}
+
+/** The `q` quantile of a histogram over {@link BOUNDS}, linear within the bucket it falls in. */
+export const quantile = (buckets: readonly number[], q: number) => {
+	const count = buckets.reduce((a, b) => a + b, 0);
+	if (count === 0) return 0;
+	const target = q * count;
+	let seen = 0;
+	for (let i = 0; i < buckets.length; i++) {
+		const n = buckets[i]!;
+		if (n > 0 && seen + n >= target) {
+			const low = i === 0 ? 0 : BOUNDS[i - 1]!;
+			const high = BOUNDS[i] ?? BOUNDS[BOUNDS.length - 1]!;
+			return low + ((high - low) * (target - seen)) / n;
+		}
+		seen += n;
+	}
+	return BOUNDS[BOUNDS.length - 1]!;
+};
+
+/** Rollup rows summed by app and name, with their percentiles. */
+export const summarize = (rows: readonly RollupRow[], key: (row: RollupRow) => string) => {
+	const groups = new Map<
+		string,
+		{ app: string; name: string; count: number; errors: number; total: number; buckets: number[] }
+	>();
+	for (const row of rows) {
+		const k = key(row);
+		let group = groups.get(k);
+		if (!group)
+			groups.set(
+				k,
+				(group = {
+					app: row.app,
+					name: row.name,
+					count: 0,
+					errors: 0,
+					total: 0,
+					buckets: BOUNDS.map(() => 0).concat(0),
+				}),
+			);
+		group.count += Number(row.count);
+		group.errors += Number(row.errors);
+		group.total += Number(row.total);
+		(JSON.parse(row.buckets) as number[]).forEach((n, i) => (group.buckets[i]! += n));
+	}
+	return [...groups.values()]
+		.map((g) => ({
+			app: g.app,
+			name: g.name,
+			count: g.count,
+			errors: g.errors,
+			avg: g.count ? g.total / g.count : 0,
+			p50: quantile(g.buckets, 0.5),
+			p95: quantile(g.buckets, 0.95),
+			p99: quantile(g.buckets, 0.99),
+		}))
+		.toSorted((a, b) => b.count - a.count);
+};
+
+const rollupsSince = (hours: number) =>
+	Effect.gen(function* () {
+		const { connection } = yield* ObserveRuntime;
+		return yield* query<RollupRow>(connection, "SELECT * FROM rollups WHERE hour >= ?", [
+			Math.floor(sinceHours(hours) / HOUR) * HOUR,
+		]);
+	});
+
+export const about = Effect.map(ObserveRuntime, (runtime) => ({
+	dev: runtime.dev,
+	store: runtime.store.name,
+	sample: runtime.dev ? 1 : runtime.info.sample,
+	platform: runtime.platform,
+}));
+
+export const overview = ({ hours }: { readonly hours: number }) =>
+	Effect.gen(function* () {
+		const { connection } = yield* ObserveRuntime;
+		const rows = yield* rollupsSince(hours);
+		const requests = rows.filter((r) => isRequest(r.name));
+		const byHour = new Map<number, { hour: number; count: number; errors: number }>();
+		for (const r of requests) {
+			const h = byHour.get(r.hour) ?? { hour: r.hour, count: 0, errors: 0 };
+			h.count += Number(r.count);
+			h.errors += Number(r.errors);
+			byHour.set(r.hour, h);
+		}
+		const [open] = yield* query<{ n: number }>(
+			connection,
+			"SELECT COUNT(*) AS n FROM exception_groups WHERE status = 'open'",
+		);
+		return {
+			apps: summarize(requests, (r) => r.app).map((s) => ({ ...s, name: "" })),
+			names: summarize(rows, (r) => `${r.app}\n${r.name}`).slice(0, 50),
+			hours: [...byHour.values()].toSorted((a, b) => a.hour - b.hour),
+			openExceptions: Number(open?.n ?? 0),
+		};
+	});
+
+export const requests = (input: {
+	readonly hours: number;
+	readonly search: string;
+	readonly errorsOnly: boolean;
+}) =>
+	Effect.gen(function* () {
+		const { store } = yield* ObserveRuntime;
+		const spans = yield* store.spans({
+			since: sinceHours(input.hours),
+			rootOnly: true,
+			errorOnly: input.errorsOnly,
+			search: input.search,
+			limit: 300,
+		});
+		return spans.filter((s) => isRequest(s.name)).slice(0, 200);
+	});
+
+export const trace = ({ traceId }: { readonly traceId: string }) =>
+	Effect.gen(function* () {
+		const { store } = yield* ObserveRuntime;
+		const [spans, logs] = yield* Effect.all([
+			store.spans({ since: 0, traceId, limit: 2000 }),
+			store.logs({ since: 0, traceId, limit: 500 }),
+		]);
+		return {
+			spans: spans.toSorted((a, b) => a.start - b.start),
+			logs: logs.toSorted((a, b) => a.time - b.time),
+		};
+	});
+
+export const exceptions = ({ status }: { readonly status: ExceptionStatus }) =>
+	Effect.gen(function* () {
+		const { connection } = yield* ObserveRuntime;
+		const rows = yield* query<{
+			fingerprint: string;
+			app: string;
+			type: string;
+			message: string;
+			frame: string | null;
+			stack: string | null;
+			count: number;
+			first_seen: number;
+			last_seen: number;
+			last_trace_id: string | null;
+			status: ExceptionStatus;
+		}>(
+			connection,
+			"SELECT * FROM exception_groups WHERE status = ? ORDER BY last_seen DESC LIMIT 200",
+			[status],
+		);
+		return rows.map((r) => ({
+			fingerprint: r.fingerprint,
+			app: r.app,
+			type: r.type,
+			message: r.message,
+			frame: r.frame,
+			stack: r.stack,
+			count: Number(r.count),
+			firstSeen: Number(r.first_seen),
+			lastSeen: Number(r.last_seen),
+			lastTraceId: r.last_trace_id,
+			status: r.status,
+		}));
+	});
+
+export const setExceptionStatus = ({
+	fingerprint,
+	status,
+}: {
+	readonly fingerprint: string;
+	readonly status: ExceptionStatus;
+}) =>
+	Effect.gen(function* () {
+		const { connection } = yield* ObserveRuntime;
+		yield* connection.atomic([
+			{
+				sql: "UPDATE exception_groups SET status = ? WHERE fingerprint = ?",
+				params: [status, fingerprint],
+			},
+		]);
+	});
+
+/** A run of the same statement this many times in one trace is an N+1. */
+export const REPEATED = 5;
+
+const statementOf = (span: SpanRow) => {
+	const text = span.attributes["db.query.text"];
+	return typeof text === "string" ? text : span.name;
+};
+
+export const sqlQueries = ({ hours }: { readonly hours: number }) =>
+	Effect.gen(function* () {
+		const { store } = yield* ObserveRuntime;
+		const spans = yield* store.spans({
+			since: sinceHours(hours),
+			namePrefix: "SQL ",
+			limit: 5000,
+		});
+		const byStatement = new Map<
+			string,
+			{ statement: string; count: number; errors: number; total: number; max: number }
+		>();
+		const perTrace = new Map<string, { traceId: string; statement: string; times: number }>();
+		for (const span of spans) {
+			const statement = statementOf(span);
+			const s = byStatement.get(statement) ?? { statement, count: 0, errors: 0, total: 0, max: 0 };
+			s.count++;
+			if (span.error) s.errors++;
+			s.total += span.duration;
+			s.max = Math.max(s.max, span.duration);
+			byStatement.set(statement, s);
+			const key = `${span.traceId}\n${statement}`;
+			const t = perTrace.get(key) ?? { traceId: span.traceId, statement, times: 0 };
+			t.times++;
+			perTrace.set(key, t);
+		}
+		const repeated = [...perTrace.values()]
+			.filter((t) => t.times >= REPEATED)
+			.toSorted((a, b) => b.times - a.times)
+			.slice(0, 50);
+		const roots = repeated.length
+			? yield* Effect.forEach(
+					[...new Set(repeated.map((r) => r.traceId))],
+					(traceId) =>
+						Effect.map(
+							store.spans({ since: 0, traceId, rootOnly: true, limit: 1 }),
+							(found) => [traceId, found[0]?.name ?? ""] as const,
+						),
+					{ concurrency: 4 },
+				)
+			: [];
+		const names = new Map(roots);
+		return {
+			slowest: [...byStatement.values()]
+				.map((s) => ({ ...s, avg: s.total / s.count }))
+				.toSorted((a, b) => b.total - a.total)
+				.slice(0, 100),
+			repeated: repeated.map((r) => ({ ...r, request: names.get(r.traceId) ?? "" })),
+		};
+	});
+
+export const runs = ({
+	hours,
+	kind,
+}: {
+	readonly hours: number;
+	readonly kind: "Job" | "Schedule" | "Event";
+}) =>
+	Effect.gen(function* () {
+		const { store } = yield* ObserveRuntime;
+		const rows = yield* rollupsSince(hours);
+		const recent = yield* store.spans({
+			since: sinceHours(hours),
+			namePrefix: `${kind} `,
+			limit: 200,
+		});
+		return {
+			summary: summarize(
+				rows.filter((r) => r.name.startsWith(`${kind} `)),
+				(r) => `${r.app}\n${r.name}`,
+			),
+			recent,
+		};
+	});
+
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+
+/** The Mail spans `Mail.log` left its message on: `space dev`'s Mail previews. */
+export const mails = Effect.gen(function* () {
+	const { store, dev } = yield* ObserveRuntime;
+	if (!dev) return [];
+	const spans = yield* store.spans({ since: sinceHours(24 * 7), namePrefix: "Mail ", limit: 100 });
+	return spans
+		.filter((s) => typeof s.attributes["mail.html"] === "string")
+		.map((s) => ({
+			time: s.start,
+			app: s.app,
+			to: text(s.attributes["mail.to"]),
+			subject: text(s.attributes["mail.subject"]),
+			html: text(s.attributes["mail.html"]),
+			traceId: s.traceId,
+		}));
+});
+
+export const logs = (input: {
+	readonly hours: number;
+	readonly search: string;
+	readonly level: string;
+}) =>
+	Effect.gen(function* () {
+		const { store } = yield* ObserveRuntime;
+		return yield* store.logs({
+			since: sinceHours(input.hours),
+			search: input.search,
+			level: input.level,
+			limit: 300,
+		});
+	});
+
+export const metrics = ({ hours }: { readonly hours: number }) =>
+	Effect.gen(function* () {
+		const { store } = yield* ObserveRuntime;
+		const rows = yield* store.metrics({ since: sinceHours(hours), limit: 5000 });
+		const series = new Map<
+			string,
+			{ name: string; app: string; kind: string; points: { time: number; value: number }[] }
+		>();
+		for (const row of rows) {
+			const key = `${row.app}\n${row.name}`;
+			const s = series.get(key) ?? { name: row.name, app: row.app, kind: row.kind, points: [] };
+			s.points.push({
+				time: row.time,
+				value: row.kind === "histogram" && row.count ? row.value / row.count : row.value,
+			});
+			series.set(key, s);
+		}
+		return [...series.values()]
+			.map((s) => {
+				const points = s.points.toSorted((a, b) => a.time - b.time);
+				return { ...s, points, last: points.at(-1)?.value ?? 0 };
+			})
+			.toSorted((a, b) => a.name.localeCompare(b.name));
+	});

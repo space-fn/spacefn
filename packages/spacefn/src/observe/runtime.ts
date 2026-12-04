@@ -1,6 +1,6 @@
 // Observe at runtime: its App's `observe(...)`, the receiver its routes call, and
 // the gate in front of the dashboard. `spacefn/observe/runtime`.
-import { Config, Context, Effect, Layer, Option, Redacted } from "effect";
+import { Config, Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { app, type AppOptions, type SpaceApp } from "../app.ts";
@@ -14,27 +14,15 @@ import { clickhouseStore } from "./clickhouse.ts";
 import { ObserveDb, observeConnection } from "./db.ts";
 import { clientOccurrence, expire, ingest, recordExceptions } from "./ingest.ts";
 import type { ClientException } from "./otlp.ts";
-import type { Observe, ObserveAccess, ObserveInfo } from "./resource.ts";
-import { sqliteStore, TelemetryStore, type Store } from "./store.ts";
+import type { Observe, ObserveInfo } from "./resource.ts";
+import { ObserveRuntime } from "./service.ts";
+import { sqliteStore, TelemetryStore } from "./store.ts";
 
 export { ObserveDb } from "./db.ts";
 export { TelemetryStore } from "./store.ts";
-
-/** Observe's settings and Database, for its routes and Queries. */
-export class ObserveRuntime extends Context.Service<
-	ObserveRuntime,
-	{
-		readonly info: ObserveInfo;
-		readonly access: ObserveAccess | undefined;
-		readonly connection: DbConnection;
-		readonly store: Store;
-		/** The token, when Observe has one: Apps send it, the dashboard asks for it. */
-		readonly token: Redacted.Redacted<string> | undefined;
-		/** In `space dev`: raw data unsampled, Mail previews shown. */
-		readonly dev: boolean;
-		readonly platform: string;
-	}
->()("spacefn/observe/ObserveRuntime") {}
+export { ObserveRuntime } from "./service.ts";
+export * as Dashboard from "./dashboard.ts";
+export { decodeLogs, decodeMetrics, decodeTraces, type ClientException } from "./otlp.ts";
 
 const optional = (name: string) =>
 	Effect.orDie(Effect.map(Config.String(name).pipe(Config.option), Option.getOrUndefined));
@@ -198,9 +186,24 @@ const settingsOf = (runtime: ObserveRuntime["Service"]) => ({
 	slowMs: runtime.info.slowMs,
 });
 
-/** One browser exception, from an App's `client` Endpoint. */
-export const receiveClient = (exception: ClientException) =>
-	Effect.gen(function* () {
-		const runtime = yield* ObserveRuntime;
-		yield* recordExceptions(runtime.connection, [clientOccurrence(exception)]);
-	});
+/** One browser exception, which an App forwards from its Pages: the `client` Endpoint. */
+export const receiveClient = Effect.gen(function* () {
+	if (!(yield* mayReport))
+		return HttpServerResponse.jsonUnsafe({ error: "Unauthorized" }, { status: 401 });
+	const request = yield* HttpServerRequest.HttpServerRequest;
+	const body = (yield* Effect.orDie(request.json)) as Partial<ClientException>;
+	if (typeof body.app !== "string" || typeof body.message !== "string")
+		return HttpServerResponse.jsonUnsafe({ error: "BadRequest" }, { status: 400 });
+	const runtime = yield* ObserveRuntime;
+	yield* recordExceptions(runtime.connection, [
+		clientOccurrence({
+			app: body.app,
+			type: typeof body.type === "string" ? body.type : "Error",
+			message: body.message,
+			stack: typeof body.stack === "string" ? body.stack : null,
+			url: typeof body.url === "string" ? body.url : "",
+			time: typeof body.time === "number" ? body.time : Date.now(),
+		}),
+	]);
+	return HttpServerResponse.empty({ status: 204 });
+});
