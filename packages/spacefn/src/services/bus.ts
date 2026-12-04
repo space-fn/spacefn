@@ -6,6 +6,9 @@ export class BusError extends Schema.TaggedError<BusError>()("BusError", {
 	cause: Schema.optional(Schema.Defect()),
 }) {}
 
+/** The Bus topic an Event's dispatch publishes to, which a live Query's `refreshOn` watches. */
+export const eventTopic = (tag: string) => `event:${tag}`;
+
 export interface BusShape {
 	/** Sends `message` to everyone subscribed to `topic` right now. Nothing is stored. */
 	readonly publish: (topic: string, message: string) => Effect.Effect<void, BusError>;

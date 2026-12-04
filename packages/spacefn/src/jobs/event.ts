@@ -1,5 +1,6 @@
-import { Cause, Context, Effect, Exit, Predicate, Schema } from "effect";
+import { Cause, Context, Effect, Exit, Option, Predicate, Schema } from "effect";
 
+import { Bus, eventTopic } from "../services/bus.ts";
 import type { QueueError } from "../services/queue.ts";
 import {
 	isJob,
@@ -118,6 +119,16 @@ export const Class =
 						const exit = yield* Effect.exit(runListener(listener, event));
 						if (Exit.isFailure(exit)) failures.push(exit.cause);
 					}
+					// Live Queries with this Event in their `refreshOn` run again; a lost notice only delays them.
+					const bus = yield* Effect.serviceOption(Bus);
+					if (Option.isSome(bus))
+						yield* bus.value
+							.publish(eventTopic(tag), "")
+							.pipe(
+								Effect.catchCause((cause) =>
+									Effect.logWarning(`${tag}: live Queries not told`, cause),
+								),
+							);
 					if (failures.length > 0)
 						return yield* new ListenerError({
 							event: tag,
