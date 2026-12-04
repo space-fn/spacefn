@@ -273,6 +273,54 @@ Small conveniences Laravel has, each on what Effect already ships.
 - **Health.** Every App answers `GET /up` with 200. `GET /up?deep` pings each Resource it uses and answers 503 when one fails. Each Platform's health checks point at it.
 - **Resilience.** `Cache.key(name, schema, { persisted: true })` keeps a cache across restarts, and `Http.client({ breaker: { failures: 5, reset: "30 seconds" } })` adds a circuit breaker whose state is a metric in Observe.
 
+## Kit
+
+The **Kit** is a styled set of components for SaaS dashboards. It's one markup and CSS contract drawn by two renderers ([ADR 0014](../adr/0014-ui-kit-one-markup-contract.md)).
+
+```ts
+// app/routes/shops/index.ts
+view: (h, model) =>
+	Ui.shell(h, { nav, user: model.user }).children(
+		Ui.table(h, ListShops, {
+			columns: { name: "Name", plan: (shop) => Ui.badge(h, {}).children(shop.plan) },
+		}),
+		Ui.button(h, { variant: "outline" }).attrs(Ui.openDialog("new-shop")).children("New shop"),
+		Ui.dialog(h, { id: "new-shop", title: "New shop" }).children(Ui.form(h, CreateShop)),
+	),
+```
+
+- **Contract.**
+  - Classes are `ui-<name>` and `ui-<name>-<part>`.
+  - Variants and sizes go in `data-variant` and `data-size`, left off for the default.
+  - CSS uses the layers `ui.fonts, ui.theme, ui.base, ui.components, ui.utilities`. App CSS stays unlayered, so it always wins.
+- **Renderers.**
+  - `spacefn/ui/kit` is the primary API. It has Effect UI builders for Pages, and each returns the `h` builder, so `.on`, `.attrs` and `.children` keep chaining.
+  - `spacefn/ui/html` has `html` helpers plus `defineUi()` for Datastar pages such as landing pages.
+  - A test holds both renderers to the same markup.
+- **Behaviour.** The platform comes first: `<dialog>`, `popover`, invoker commands, `interestfor`, `<select>` and `:user-invalid`. So a dialog, popover or tooltip needs no Model state.
+  - Where the platform has nothing (combobox, calendar, date picker, menus, carousel, sortable), Pages use `effect/ui/kit`.
+  - Only the Datastar renderer uses delegated client scripts.
+  - A component takes `open` and a message when a Page needs control.
+- **Theme.**
+  - `app/theme.css` is user-owned and holds only tokens: `light-dark()` pairs with shadcn names, radius, fonts and `--spacing`.
+  - The scheme follows the system, and `themeToggle` pins it with `<meta name="color-scheme">`.
+  - `space make:theme --from <tweakcn url>` rewrites the file. The template ships a brand-free Sandstone.
+- **Components.**
+  - Forms: field, input group, OTP, select, combobox, checkbox, radio group, switch, slider, toggle, calendar and date picker.
+  - Overlays: dialog, popover, hover card, tooltip, menu, dropdown, menubar and command.
+  - Navigation: sidebar, rail, breadcrumb, tabs, page tabs, navigation menu and pagination.
+  - Display: card, item, table, badge, alert, avatar, empty, skeleton, spinner, progress, kbd, separator, accordion, collapsible, carousel, tree, resizable, scroll area, code block and toast.
+  - Data: `chart` (bar, line and area as SVG on `--chart-1..5`, with a data table for screen readers) and `trace` (a span waterfall).
+- **Schema blocks.**
+  - `Ui.form(h, Command)` draws fields from the payload Schema, shows typed field errors and runs `precheck` on blur. Any field can be overridden.
+  - `Ui.table(h, Query, { columns })`:
+    - types its columns from the result;
+    - sorts, filters and paginates on the server through the payload;
+    - re-renders on `refreshOn`.
+  - `Ui.shell(h, { nav, user })` draws the sidebar, top bar, breadcrumbs, the account menu, a ⌘K palette of the App's Pages, and toasts, which a Command result can flash.
+- **Icons.** Lucide names are typed (`Ui.icon("loader")`) and tree-shaken.
+- **Showcase.** `space dev` serves every component at `/ui`, in both schemes.
+
 ## Phases
 
 Each phase ports the examples (the starters and mini-shopify), updates the docs and the template, and passes `pnpm check` and `pnpm test` before the next one starts.
@@ -314,7 +362,13 @@ Each phase ports the examples (the starters and mini-shopify), updates the docs 
    - Add the `TelemetryStore` Capability on Basin, ClickHouse (`ClickHouse.make`) and SQLite for `space dev`.
    - Add the dashboard screens, Exception groups, retention, sampling, access and browser exceptions.
 10. **Toolbox.** Add `Http.fake`, `Feature`, `Auth.token`, `Crypt`, live validation with `precheck`, `/up`, persisted caches and circuit breakers.
+11. **Kit.**
+    - Add the stylesheet, `app/theme.css` and `space make:theme`.
+    - Add the `spacefn/ui/kit` builders on the platform and `effect/ui/kit`.
+    - Add the `spacefn/ui/html` helpers with `defineUi()`, and the parity test.
+    - Add `Ui.form`, `Ui.table` and `Ui.shell`, icons and the `/ui` showcase.
+    - Move Observe's screens onto the Kit.
 
-**Later:** MySQL, notifications and Observe alerts, workflows on `effect/workflow`, search, presence channels, AI and MCP tools from Commands, a live tail and browser traces in Observe, toggling Features from Observe, more Platforms.
+**Later:** MySQL, notifications and Observe alerts, workflows on `effect/workflow`, search, presence channels, AI and MCP tools from Commands, a live tail and browser traces in Observe, toggling Features from Observe, a chat Kit (messages, attachments), more Platforms.
 
-Phases 1 to 3 come first because everything after them depends on them. Phases 4 to 7 depend only on those three, so they can run in any order. Phase 8 can start any time after phase 3. Phases 9 and 10 follow phase 8 and can run side by side; only the circuit breaker metric links them.
+Phases 1 to 3 come first because everything after them depends on them. Phases 4 to 7 depend only on those three, so they can run in any order. Phase 8 can start any time after phase 3. Phases 9, 10 and 11 follow phase 8 and can run side by side. The circuit breaker metric links 9 and 10. Phase 11 picks up `precheck` from 10 and Observe's screens from 9 once they land.
