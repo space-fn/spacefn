@@ -1,10 +1,11 @@
 /**
- * Pages rendered with `html` and driven by Datastar: `page(...)`, its
- * `action(...)`s, the `Datastar` helpers and `js()`. The `html` helpers and
- * `redirect` are here too, so a page file imports from one place.
+ * Endpoints that answer with `html` and are driven by Datastar: the
+ * `Datastar` helpers and `js()`. The `html` helpers and `redirect` are here
+ * too, so a route file imports from one place.
  *
  * ```ts
- * import { action, Datastar, html, page } from "spacefn/datastar";
+ * import { Datastar, html } from "spacefn/datastar";
+ * export default Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed(html`<h1>Hi</h1>`));
  * ```
  */
 export { escapeHtml, html, Html, js, once, raw, type HtmlValue } from "./html.ts";
@@ -16,16 +17,3 @@ export {
 	type WatchOutput,
 } from "./pages/datastar.ts";
 export { redirect } from "./http/respond.ts";
-export {
-	action,
-	actionUrl,
-	page,
-	type Action,
-	type ActionMethod,
-	type ActionContext,
-	type ActionError,
-	type Issue,
-	type Page,
-	type PageContext,
-	type PageDefinition,
-} from "./pages/page.ts";
