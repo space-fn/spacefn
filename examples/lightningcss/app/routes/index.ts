@@ -1,18 +1,12 @@
 // The release notes at /. The server renders it with its query's data; its styles are
 // app/assets/site.css, which every Effect UI page loads.
-import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Head } from "effect/ui";
-import { Html } from "effect/ui/html";
+import { Page } from "spacefn/ui";
 
 import { ListReleases } from "#modules/releases/api.ts";
 
-export default Html.component({
-	name: "ReleasesPage",
-	model: Schema.Struct({}),
-	message: Schema.Never,
-	queries: { releases: { query: ListReleases, args: () => ({}) } },
-}).make({
+export default Page.queries({ releases: { query: ListReleases, args: () => ({}) } }).make({
 	init: () => ({}),
 	update: ($) => $.model,
 	head: () => [Head.title("Release notes")],

@@ -1,7 +1,6 @@
-// What the page's queries run on the server. The browser calls them over RPC.
-import { Layer } from "effect";
+// What the page's Queries run on the server. The browser calls them over RPC.
+import { Api } from "spacefn";
 
-import { ListReleases } from "./api.ts";
 import * as Releases from "./releases.ts";
 
-export default Layer.mergeAll(ListReleases.toLayer(() => Releases.list));
+export default Api.handle({ ListReleases: () => Releases.list });

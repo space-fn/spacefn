@@ -1,7 +1,5 @@
 import { Effect } from "effect";
-import { route } from "spacefn";
+import { Endpoint } from "spacefn";
 
 // GET /health answers JSON, for uptime checks.
-export default route({
-	GET: Effect.succeed({ ok: true }),
-});
+export default Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed({ ok: true }));
