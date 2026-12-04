@@ -4,13 +4,12 @@ import {
 	app,
 	Bus,
 	clientAddress,
-	Cron,
-	cron,
 	Input,
+	Job,
 	Kv,
 	Queue,
-	queue,
 	Endpoint,
+	Schedule,
 	resources,
 	staticFiles,
 	type SpaceManifest,
@@ -44,7 +43,17 @@ class NotesDb extends database<NotesDb, NotesQueries>()({
 }) {}
 
 const Emails = Queue.make("emails");
-const Minutely = Cron.make("minutely", "* * * * *");
+
+class SendEmail extends Job.Class<SendEmail>("SendEmail")(
+	{ to: Schema.String },
+	{ queue: Emails },
+	({ to }) =>
+		Effect.gen(function* () {
+			if (to === "crash") return process.exit(1);
+			yield* Kv.set(`mailed:${to}`, String(process.pid));
+			yield* Bus.publish(`mailed:${to}`, String(process.pid));
+		}),
+) {}
 
 const at = (path: `/${string}`) => ({ path, params: [], file: `app/routes${path}.ts` }) as const;
 
@@ -87,7 +96,7 @@ const manifest = {
 					Endpoint.post({ access: "anyone" }).handle(() =>
 						Effect.gen(function* () {
 							const { to } = yield* Input.body(Schema.Struct({ to: Schema.String }));
-							yield* Emails.send({ to });
+							yield* SendEmail.dispatch({ to });
 							return { queued: to };
 						}),
 					),
@@ -112,27 +121,16 @@ const manifest = {
 		},
 	],
 	middleware: [],
-	resources: [Emails, Minutely],
+	resources: [Emails],
 	db: [{ name: "notes", driver: "libsql", binding: "DB_NOTES", module: { default: NotesDb } }],
 } as const satisfies SpaceManifest;
-
-const SendEmails = queue(Emails, {
-	body: Schema.Struct({ to: Schema.String }),
-	handler: ({ to }) =>
-		Effect.gen(function* () {
-			if (to === "crash") return process.exit(1);
-			yield* Kv.set(`mailed:${to}`, String(process.pid));
-			yield* Bus.publish(`mailed:${to}`, String(process.pid));
-		}),
-});
 
 // As the scaffolded entry.ts has it, without telemetry.
 export default app(manifest, {
 	services: [platform(manifest), resources(manifest)],
-	queues: [SendEmails],
-	crons: [
-		cron(
-			Minutely,
+	jobs: [SendEmail],
+	schedule: [
+		Schedule.everyMinute().run(
 			Effect.gen(function* () {
 				yield* Kv.set("cron", String(process.pid));
 			}),

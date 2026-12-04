@@ -66,7 +66,7 @@ describe.skipIf(!hasBun)("serve, under Bun", () => {
 		expect((await json("/whoami")).ip).toBe("127.0.0.1");
 	});
 
-	it("consumes queues in another process, which can reach live requests over the Bus", async () => {
+	it("runs Jobs in another process, which can reach live requests over the Bus", async () => {
 		const web = (await json("/whoami")).pid;
 		const waiting = json("/mail?to=ada");
 		await new Promise((resolve) => setTimeout(resolve, 300));
@@ -76,12 +76,12 @@ describe.skipIf(!hasBun)("serve, under Bun", () => {
 		expect(pid).not.toBe(web);
 	});
 
-	it("keeps serving when the queue process crashes, and restarts it", async () => {
+	it("keeps serving when the jobs process crashes, and restarts it", async () => {
 		const before = (await json("/mail?to=ada")).pid;
 		await json("/mail", { to: "crash" });
-		for (let i = 0; i < 50 && !log.includes("queues process exited"); i++)
+		for (let i = 0; i < 50 && !log.includes("jobs process exited"); i++)
 			await new Promise((resolve) => setTimeout(resolve, 100));
-		expect(log).toContain("The queues process exited (1)");
+		expect(log).toContain("The jobs process exited (1)");
 		expect((await call("/whoami")).status).toBe(200);
 		await new Promise((resolve) => setTimeout(resolve, 1_500));
 		await json("/mail", { to: "bo" });

@@ -7,10 +7,10 @@ import type { SpaceApp } from "spacefn";
 import { StaticFiles } from "spacefn/internal/runtime";
 
 import { nodeApp, logError, type NodeApp } from "./app.ts";
-import { runCrons } from "./cron.ts";
 import { consumeQueues } from "./queue.ts";
+import { runScheduler } from "./scheduler.ts";
 
-/** Which part of the app a process runs: `web`, `queues` or `crons`. Unset: web, plus the others as child processes. */
+/** Which part of the app a process runs: `web`, `jobs` or `schedule`. Unset: web, plus the others as child processes. */
 export const ROLE_VAR = "SPACE_ROLE";
 
 export interface ServeOptions {
@@ -49,7 +49,7 @@ const onStop = (stop: () => Promise<void>) => {
  * Runs `role` in a child process of this one, restarting it with backoff when
  * it exits, so a crashing consumer or job never takes the web server down.
  */
-const supervise = (role: "queues" | "crons") => {
+const supervise = (role: "jobs" | "schedule") => {
 	let child: ChildProcess | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let stopping = false;
@@ -112,7 +112,7 @@ const staticFile = async (
 	});
 };
 
-const serveWeb = async (app: NodeApp, children: ("queues" | "crons")[]) => {
+const serveWeb = async (app: NodeApp, children: ("jobs" | "schedule")[]) => {
 	await start(app);
 	const { options } = app;
 	const server = Bun.serve({
@@ -148,10 +148,10 @@ const runJobs = async (app: NodeApp, program: Effect.Effect<unknown, unknown, an
 
 /**
  * Runs `app/entry.ts` in production: what `.space/server.ts` calls. By default this
- * process serves HTTP (with the client build for `staticFiles()`) and starts the queue
- * consumers and the crons in child processes, so a slow or crashing job never
- * blocks a request. Set `SPACE_ROLE` to `web`, `queues` or `crons` to run one
- * part per process or container instead; run crons in one only. SIGTERM stops
+ * process serves HTTP (with the client build for `staticFiles()`) and runs the Jobs and
+ * the schedule in child processes, so a slow or crashing Job never blocks a
+ * request. Set `SPACE_ROLE` to `web`, `jobs` or `schedule` to run one part per
+ * process or container instead; run the schedule in one only. SIGTERM stops
  * everything gracefully.
  */
 export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void> => {
@@ -165,17 +165,17 @@ export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void
 		case undefined:
 		case "":
 			return serveWeb(app, [
-				...((space.options.queues ?? []).length > 0 ? (["queues"] as const) : []),
-				...((space.options.crons ?? []).length > 0 ? (["crons"] as const) : []),
+				...((space.options.jobs ?? []).length > 0 ? (["jobs"] as const) : []),
+				...((space.options.schedule ?? []).length > 0 ? (["schedule"] as const) : []),
 			]);
 		case "web":
 			return serveWeb(app, []);
-		case "queues":
-			return runJobs(app, consumeQueues(space.options.queues ?? []));
-		case "crons":
-			return runJobs(app, runCrons(space.options.crons ?? []));
+		case "jobs":
+			return runJobs(app, consumeQueues(space.options.jobs ?? []));
+		case "schedule":
+			return runJobs(app, runScheduler(space.options.schedule ?? []));
 		default:
-			console.error(`Unknown ${ROLE_VAR} "${role}". Use web, queues or crons.`);
+			console.error(`Unknown ${ROLE_VAR} "${role}". Use web, jobs or schedule.`);
 			process.exit(1);
 	}
 };

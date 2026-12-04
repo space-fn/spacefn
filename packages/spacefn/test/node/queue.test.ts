@@ -1,46 +1,42 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Fiber, Layer, Schema } from "effect";
-import { Queue, queue } from "spacefn";
+import { Job, Queue } from "spacefn";
 
-const Emails = Queue.make("emails");
-
-import { consumeQueue, MAX_RETRIES, queueLayer } from "../../src/node/queue.ts";
+import { consumeQueue, queueLayer } from "../../src/node/queue.ts";
 import { captureLogs } from "../logs.ts";
 import { build, stateAt } from "./helpers.ts";
 
-const logged = captureLogs(
-	/ERROR .*Queue emails: message \S+ (failed, retrying[^]*smtp down|dropped after)/,
-);
+const Emails = Queue.make("emails");
+
+const logged = captureLogs(/Job Send (failed, retrying|failed after)/);
+
+const seen: string[] = [];
+class Send extends Job.Class<Send>("Send")(
+	{ to: Schema.String },
+	{ queue: Emails, tries: 3, backoff: "100 millis" },
+	({ to }, run) =>
+		Effect.sync(() => void seen.push(`${to}#${run.attempts}`)).pipe(
+			Effect.andThen(to === "bad" ? Effect.fail("smtp down") : Effect.void),
+		),
+) {}
 
 describe("queue", () => {
-	it.live("Queue delivers, retries, then drops a message", () =>
+	it.live("runs Jobs, retries a failing one with its backoff, then drops it", () =>
 		Effect.gen(function* () {
-			const seen: string[] = [];
-			const consumer = queue(Emails, {
-				body: Schema.Struct({ to: Schema.String }),
-				handler: ({ to }, message) =>
-					Effect.sync(() => void seen.push(`${to}#${message.attempts}`)).pipe(
-						Effect.andThen(to === "bad" ? Effect.fail("smtp down") : Effect.void),
-					),
-			});
 			const state = stateAt("queue.db");
 			const q = yield* build(Queue, queueLayer.pipe(Layer.provide(state)));
-			yield* q.send("emails", { to: "ada" });
-			yield* q.send("emails", { to: "bad" });
+			const emails = Emails.layer.pipe(Layer.provide(Layer.succeed(Queue, q)));
+			yield* Send.dispatch({ to: "ada" }).pipe(Effect.provide(emails));
+			yield* Send.dispatch({ to: "bad" }).pipe(Effect.provide(emails));
 			expect((yield* Effect.flip(q.send("emails", { f: () => {} }))).message).toContain(
 				"serialized",
 			);
-			const fiber = yield* Effect.forkChild(Effect.provide(consumeQueue(consumer), state));
-			yield* Effect.sleep("4500 millis");
+			const fiber = yield* Effect.forkChild(Effect.provide(consumeQueue("emails", [Send]), state));
+			yield* Effect.sleep("3500 millis");
 			yield* Fiber.interrupt(fiber);
-			expect(seen).toEqual([
-				"ada#1",
-				...Array.from({ length: MAX_RETRIES + 1 }, (_, i) => `bad#${i + 1}`),
-			]);
-			expect(logged.filter((line) => line.includes("failed, retrying"))).toHaveLength(
-				MAX_RETRIES + 1,
-			);
-			expect(logged.at(-1)).toContain(`dropped after ${MAX_RETRIES + 1} attempts`);
+			expect(seen).toEqual(["ada#1", "bad#1", "bad#2", "bad#3"]);
+			expect(logged.filter((line) => line.includes("failed, retrying"))).toHaveLength(2);
+			expect(logged.at(-1)).toContain("failed after 3 tries, dropped");
 		}).pipe(Effect.scoped),
 	);
 });

@@ -1,25 +1,25 @@
 import { Cause, Context, Effect, Fiber, Layer, ManagedRuntime, Option } from "effect";
 import { FetchHttpClient, HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
-import { formatSpaceError, SpaceError, type SpaceApp, type SpaceManifest } from "spacefn";
+import { formatSpaceError, Mail, SpaceError, type SpaceApp, type SpaceManifest } from "spacefn";
 import { appServices, DbConnector, httpLayer } from "spacefn/internal/runtime";
 
 import { blobLayer } from "./blob.ts";
 import { busLayer } from "./bus.ts";
-import { runCrons } from "./cron.ts";
 import { connect } from "./db.ts";
 import { kvLayer } from "./kv.ts";
 import { consumeQueues, queueLayer } from "./queue.ts";
 import { rateLimiterLayer } from "./rate-limiter.ts";
+import { runScheduler } from "./scheduler.ts";
 import { SpaceState } from "./state.ts";
 
 /**
  * The Node Platform's Capabilities, for the entry's `services` (through
  * `spacefn/platform`): Kv, Blob, Queue, Bus and RateLimiter on the App's state
- * database and files, an `HttpClient`, and how databases connect (libSQL).
+ * database and files, Mail that logs (put a real driver after it), an `HttpClient`, and how databases connect (libSQL).
  * Config comes from the environment (Bun loads `.env`).
  */
 export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
-	Layer.mergeAll(kvLayer, rateLimiterLayer, queueLayer, busLayer).pipe(
+	Layer.mergeAll(kvLayer, rateLimiterLayer, queueLayer, busLayer, Mail.log).pipe(
 		// Kept in the app's context too: the queue consumers claim from it.
 		Layer.provideMerge(SpaceState.layer),
 		Layer.merge(blobLayer()),
@@ -34,12 +34,12 @@ export interface NodeApp {
 	readonly manifest: SpaceManifest;
 	/** The entry's `node` options. */
 	readonly options: NonNullable<SpaceApp["options"]["node"]>;
-	/** The app's services, built once, on first use; queue and cron processes run on it too. */
+	/** The app's services, built once, on first use; the Jobs and the scheduler run on it too. */
 	readonly runtime: ManagedRuntime.ManagedRuntime<any, unknown>;
 	/** Answers a request. A failure to start is logged and answered with a 500. */
 	readonly fetch: (request: Request, clientIp?: string) => Promise<Response>;
 	/**
-	 * Runs the queue consumers and crons in this process, for the dev server;
+	 * Runs the Jobs and the schedule in this process, for the dev server;
 	 * `serve` runs them in their own processes instead. Returns how to stop them.
 	 */
 	readonly startJobs: () => () => Promise<void>;
@@ -94,7 +94,7 @@ export const nodeApp = (space: SpaceApp, extra: Layer.Any = Layer.empty): NodeAp
 		startJobs: () => {
 			const jobs = runtime.runFork(
 				Effect.all(
-					[consumeQueues(space.options.queues ?? []), runCrons(space.options.crons ?? [])],
+					[consumeQueues(space.options.jobs ?? []), runScheduler(space.options.schedule ?? [])],
 					{
 						concurrency: "unbounded",
 						discard: true,
@@ -103,7 +103,7 @@ export const nodeApp = (space: SpaceApp, extra: Layer.Any = Layer.empty): NodeAp
 					Effect.tapCause((cause) =>
 						Cause.hasInterruptsOnly(cause)
 							? Effect.void
-							: Effect.logError("Queues and crons stopped", cause),
+							: Effect.logError("Jobs and schedule stopped", cause),
 					),
 				),
 			);
