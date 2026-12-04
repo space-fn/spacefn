@@ -19,7 +19,7 @@ npm install        # also runs `space gen`
 npm run dev
 ```
 
-The new app is a small todo list: one page with a form, a SQLite table, and a list that updates live in every open tab. Open the URL `npm run dev` prints.
+The new app is a small todo list: an [Effect UI](6-guides/4-frontend.md#effect-ui) page with a form, a SQLite table, and a list that updates live in every open tab, plus a counter page. Open the URL `npm run dev` prints.
 
 You need Node 22 or later. A Bun app also needs [Bun](https://bun.sh), and Docker to deploy. If something doesn't start, run `npx space doctor`: it checks all of this and says what to install.
 
@@ -31,25 +31,27 @@ You need Node 22 or later. A Bun app also needs [Bun](https://bun.sh), and Docke
 my-app/
 ├── app/
 │   ├── entry.ts                what runs with the rest: services, middleware, onError
+│   ├── head.ts                 the head every page starts from: lang, title, favicon
 │   ├── routes/
-│   │   ├── index.ts            the page at /: the todos module's actions and views, wired up
+│   │   ├── index.ts            the page at /: an Effect UI component on the todos' queries
+│   │   ├── counter.ts          the page at /counter: state in the browser only
 │   │   ├── health.ts           GET /health
-│   │   └── _middleware.ts      refuses cross-site form posts, on every request
+│   │   └── _middleware.ts      refuses cross-site posts, on every request
 │   ├── db/
 │   │   └── main/
 │   │       ├── migrations/     the schema, in SQL
 │   │       └── queries/        one SQL query per file, typed for you
 │   └── assets/
-│       └── site.css            the stylesheet entry, loaded by assets("site")
+│       └── site.css            the stylesheet entry, loaded on every page
 ├── modules/
 │   └── todos/
 │       ├── todos.ts            what the app does with todos: list, add, toggle
-│       ├── views.ts            the todos' HTML, from plain props
+│       ├── api.ts              the page's queries and commands, declared
+│       ├── api.server.ts       what they run on the server
 │       ├── todos.css           their styles, imported by app/assets/site.css
-│       └── todos.test.ts       the feature tested through the page, in memory
+│       └── todos.test.ts       the feature tested in memory
 ├── lib/
 │   └── ui/
-│       ├── layout.ts           the HTML around every page
 │       └── base.css            the design tokens and base styles
 ├── public/
 │   └── favicon.svg             served as it is, at /favicon.svg
@@ -80,22 +82,25 @@ Then what it means for the feature, in `modules/todos/todos.ts`:
 export const clearDone = MainDb.clearDone().pipe(Effect.andThen(Bus.publish(TOPIC, "changed")));
 ```
 
-Wire it to the page as an action, in `app/routes/index.ts`:
+Declare it as a command the page can run, in `modules/todos/api.ts`:
 
 ```ts
-clearDone: action({
-	input: Schema.Struct({}),
-	handler: () => Effect.as(Todos.clearDone, redirect("/")),
-}),
+export class ClearDone extends Command.Service<ClearDone>()("todos/ClearDone", {}) {}
 ```
 
-and give the view a button that posts to it: pass `clearDone: ctx.actions.clearDone.url` to `todosPage`, and in `modules/todos/views.ts`:
+implement it in `modules/todos/api.server.ts`, beside the others:
 
 ```ts
-html`<form method="post" action="${props.clearDone}"><button>Clear done</button></form>`;
+ClearDone.toLayer(serve(() => Todos.clearDone)),
 ```
 
-The editor knows `clearDone` exists because `space gen` typed it from the SQL.
+and give the page a button that runs it, in `app/routes/index.ts`: a message, `ClickedClearDone: {}`, its update, `ClickedClearDone: ($) => $.run(ClearDone.make({}))`, and in the view:
+
+```ts
+h.button.on("click", Message.ClickedClearDone()).children("Clear done"),
+```
+
+The list updates in every open tab, because `clearDone` publishes on the todos' topic. The editor knows `clearDone` exists because `space gen` typed it from the SQL.
 
 ## Test and deploy
 
