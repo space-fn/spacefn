@@ -167,7 +167,14 @@ export class Blueprint {
 	/** @internal */
 	readonly columns: Column[] = [];
 	/** @internal */
-	readonly changes: Mutable<Omit<TableChanges, "add">> = {
+	readonly changes: {
+		drop: string[];
+		rename: { from: string; to: string }[];
+		indexes: IndexDef[];
+		dropIndexes: string[];
+		primary?: readonly string[];
+		foreign: ForeignKey[];
+	} = {
 		drop: [],
 		rename: [],
 		indexes: [],

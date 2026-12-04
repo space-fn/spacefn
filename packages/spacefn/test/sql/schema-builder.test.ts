@@ -9,7 +9,7 @@ import {
 	replay,
 	SchemaCompileError,
 	SnapshotError,
-} from "../src/db/schema/index.ts";
+} from "../../src/sql/schema/index.ts";
 
 const createShops = Migration.make((schema) =>
 	schema.create("shops", (t) => {
