@@ -192,6 +192,18 @@ describe("planApp Platform and database checks", () => {
 		).toBe("libsql");
 	});
 
+	it("plans a Postgres database on its own driver, with a Postgres snapshot", () => {
+		const shop = usedDb("shop", { dialect: "postgres" });
+		const neon = usedDb("main", { dialect: "postgres", driver: "neon" });
+		for (const platform of ["cloudflare", "node"] as const) {
+			const result = plan(tree(), appConfig({ platform, uses: [shop, neon] }));
+			expect(result.db.map((d) => [d.driver, d.snapshot.dialect])).toEqual([
+				["postgres", "postgres"],
+				["neon", "postgres"],
+			]);
+		}
+	});
+
 	it("leaves out the databases the App doesn't use", () => {
 		const other = appConfig({ name: "admin", uses: [usedDb("main")] });
 		const web = appConfig();

@@ -4,10 +4,10 @@ import type { AppConfig, StackConfig, UsedResource } from "../app-config.ts";
 import type { PlatformName } from "../apps.ts";
 import { RESERVED_QUERY_NAMES, type DbOpen, type MigrateOn } from "../db/database.ts";
 import type { MigrationScript } from "../db/migrate.ts";
-import type { DatabaseInfo, DbDriver } from "../db/resource.ts";
+import type { DatabaseInfo, DbDialect, DbDriver } from "../db/resource.ts";
 import { SpaceError } from "../errors.ts";
 import type { AnalyzedQuery } from "../sql/index.ts";
-import { compileScript, type SchemaSnapshot } from "../sql/schema/index.ts";
+import { compileScript, replay, type SchemaSnapshot } from "../sql/schema/index.ts";
 import { bindingName, pascalName, unitName } from "./names.ts";
 import {
 	CODE_FILE,
@@ -350,8 +350,8 @@ const checkQueryNames = (db: AppTree["db"][number]) =>
 const CLOUDFLARE_ONLY_DRIVERS: ReadonlySet<DbDriver> = new Set(["d1", "durable-object"]);
 
 /** The driver a database gets on a Platform when `Database.make` doesn't name one. */
-export const defaultDriver = (platform: PlatformName): DbDriver =>
-	platform === "cloudflare" ? "d1" : "libsql";
+export const defaultDriver = (platform: PlatformName, dialect: DbDialect = "sqlite"): DbDriver =>
+	dialect === "postgres" ? "postgres" : platform === "cloudflare" ? "d1" : "libsql";
 
 /** Every folder of `database/` is a database `infra/` declares. */
 const checkDbFolders = (tree: AppTree, declared: readonly DatabaseInfo[]) =>
@@ -378,7 +378,7 @@ const planDb = Effect.fnUntraced(function* (tree: AppTree, app: AppConfig) {
 	return yield* Effect.forEach(used, (info) =>
 		Effect.gen(function* () {
 			const folder = tree.db.find((db) => db.name === info.name);
-			const driver = info.driver ?? defaultDriver(app.platform);
+			const driver = info.driver ?? defaultDriver(app.platform, info.dialect);
 			if (app.platform !== "cloudflare" && CLOUDFLARE_ONLY_DRIVERS.has(driver))
 				return yield* fail(
 					"PLATFORM_UNSUPPORTED",
@@ -403,7 +403,15 @@ const planDb = Effect.fnUntraced(function* (tree: AppTree, app: AppConfig) {
 							}),
 					}),
 				),
-				snapshot: folder?.snapshot ?? { dialect: info.dialect, tables: {} },
+				snapshot: yield* Effect.try({
+					try: () => replay(folder?.migrations ?? [], info.dialect),
+					catch: (cause) =>
+						new SpaceError({
+							code: "MIGRATION_SCHEMA",
+							message: (cause as Error).message,
+							file: `database/${info.name}/migrations`,
+						}),
+				}),
 				queries: folder?.queries ?? [],
 			};
 		}),
