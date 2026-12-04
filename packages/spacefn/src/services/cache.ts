@@ -1,6 +1,6 @@
 import { type Duration, Effect, Option, Schema } from "effect";
 
-import { Kv, type KvError } from "./kv.ts";
+import { Kv, kvPersistence, type KvError } from "./kv.ts";
 
 export interface CacheOptions {
 	/** How long an entry is kept. Without it, until `forget`. */
@@ -79,5 +79,10 @@ const key = <S extends Schema.Top>(
  * ```
  *
  * A name per argument is a template string: `Cache.key(\`shop:${slug}\`, Shop)`.
+ * Kv keeps each entry across restarts, on every Platform.
+ *
+ * `Cache.persistence` backs effect/persistence with the same Kv, for a
+ * `PersistedCache`: an in-memory cache in front, and concurrent lookups of a
+ * key run once.
  */
-export const Cache = { key } as const;
+export const Cache = { key, persistence: kvPersistence } as const;

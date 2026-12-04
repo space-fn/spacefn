@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Option, Ref, Schema } from "effect";
+import { DateTime, Effect, Layer, Option, Ref, Schema } from "effect";
+import { Persistable, PersistedCache } from "effect/persistence";
 import { TestClock } from "effect/testing";
 
 import { Cache } from "../src/services/cache.ts";
@@ -47,5 +48,38 @@ describe("Cache", () => {
 			expect(yield* Shops.get).toEqual(Option.none());
 			expect(yield* Shops.remember(Effect.succeed([acme]))).toEqual([acme]);
 		}).pipe(Effect.provide(Kv.memory)),
+	);
+
+	it.effect("backs a PersistedCache with Kv, so a restart reads what the last run stored", () =>
+		Effect.gen(function* () {
+			class Rate extends Persistable.Class<{ payload: { currency: string } }>()("Rate", {
+				primaryKey: ({ currency }) => currency,
+				success: Schema.Number,
+			}) {}
+			const lookups = yield* Ref.make(0);
+			// A fresh PersistedCache, with an empty in-memory cache, as after a restart.
+			const run = Effect.scoped(
+				Effect.gen(function* () {
+					const rates = yield* PersistedCache.make(
+						(rate: Rate) =>
+							Ref.update(lookups, (n) => n + 1).pipe(Effect.as(rate.currency === "EUR" ? 1.1 : 1)),
+						{ storeId: "rates", timeToLive: () => "1 hour" },
+					);
+					return [
+						yield* rates.get(new Rate({ currency: "EUR" })),
+						yield* rates.get(new Rate({ currency: "EUR" })),
+					];
+				}),
+			);
+			const kv = Layer.fresh(Kv.memory);
+			const both = Effect.gen(function* () {
+				return [yield* run, yield* run];
+			}).pipe(Effect.provide(Cache.persistence.pipe(Layer.provideMerge(kv))));
+			expect(yield* both).toEqual([
+				[1.1, 1.1],
+				[1.1, 1.1],
+			]);
+			expect(yield* Ref.get(lookups)).toBe(1);
+		}),
 	);
 });

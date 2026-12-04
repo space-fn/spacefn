@@ -1,4 +1,5 @@
 import { Clock, Context, Duration, Effect, Layer, Option, Schema } from "effect";
+import { Persistence } from "effect/persistence";
 
 export class KvError extends Schema.TaggedError<KvError>()("KvError", {
 	operation: Schema.Literals(["get", "set", "delete"]),
@@ -63,3 +64,61 @@ export class Kv extends Context.Service<Kv, KvShape>()("spacefn/Kv") {
 		};
 	});
 }
+
+const persistenceError = (message: string) => (cause: unknown) =>
+	new Persistence.PersistenceError({ message, cause });
+
+/** effect/persistence's backing store on Kv, each store's keys under `persist:<storeId>:`. */
+const backing = Layer.effect(
+	Persistence.BackingPersistence,
+	Effect.gen(function* () {
+		const kv = yield* Kv;
+		return Persistence.BackingPersistence.of({
+			make: (storeId) =>
+				Effect.sync(() => {
+					const at = (key: string) => `persist:${storeId}:${key}`;
+					const get = (key: string) =>
+						kv.get(at(key)).pipe(
+							Effect.map((text) =>
+								Option.isSome(text) ? (JSON.parse(text.value) as object) : undefined,
+							),
+							Effect.mapError(persistenceError(`Kv get ${key}`)),
+						);
+					const set = (key: string, value: object, ttl: Duration.Duration | undefined) =>
+						kv
+							.set(at(key), JSON.stringify(value), ttl === undefined ? undefined : { ttl })
+							.pipe(Effect.mapError(persistenceError(`Kv set ${key}`)));
+					return {
+						get,
+						getMany: (keys) => Effect.forEach(keys, get) as never,
+						set,
+						setMany: (entries) =>
+							Effect.forEach(entries, ([key, value, ttl]) => set(key, value, ttl), {
+								discard: true,
+							}),
+						remove: (key) =>
+							kv.delete(at(key)).pipe(Effect.mapError(persistenceError(`Kv delete ${key}`))),
+						// Kv lists no keys, so a store can't be cleared; remove each entry instead.
+						clear: Effect.fail(
+							new Persistence.PersistenceError({
+								message: `Kv can't clear the store ${storeId}: remove its entries one by one`,
+							}),
+						),
+					};
+				}),
+		});
+	}),
+);
+
+/**
+ * effect/persistence on the Platform's Kv, for `PersistedCache` and the
+ * like: what they store survives restarts and is shared by every instance.
+ *
+ * ```ts
+ * services: [platform(manifest), resources(manifest), Cache.persistence],
+ * // then, in a Layer of the App's:
+ * const rates = yield* PersistedCache.make(fetchRate, { storeId: "rates", timeToLive: () => "1 hour" });
+ * ```
+ */
+export const kvPersistence: Layer.Layer<Persistence.Persistence, never, Kv> =
+	Persistence.layer.pipe(Layer.provide(backing));
