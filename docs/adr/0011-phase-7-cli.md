@@ -17,7 +17,7 @@ Phase 7 of the v0.12.0 spec gave `space` its final verbs: `migrate` and its vari
 - `migrate:fresh` drops what `sqlite_master` lists, so it is SQLite's for now. Phase 8's Postgres dialect adds its own.
 - `space doctor` is not kept as an alias. The VS Code extension runs `space check` and `space migrate:status`.
 - A 0.11 `space upgrade` runs the new binary's `migrate`, which now migrates databases. Upgrading from 0.11 then fails on a missing `DB_<NAME>_URL` or migrates the local database. The upgrade guide says to run `space upgrade:code` by hand.
-- `space new [dir]` runs `create-spacefn` through the package manager that runs `space`, read from `npm_config_user_agent` (`pnpm create spacefn`, `bun create spacefn`, and so on; npm when it is none of pnpm, bun or yarn). `--target` passes through; without it, create-spacefn asks. The template stays in `create-spacefn`, so there is one copy.
+- `space new [dir]` runs `create-spacefn` through the package manager that runs `space`, read from `npm_config_user_agent` (`pnpm create spacefn`, `bun create spacefn`, and so on; npm when it is none of pnpm, bun or yarn). `--platform` passes through; without it, create-spacefn asks. The template stays in `create-spacefn`, so there is one copy.
 - `space route:list` prints each App's Pages and Endpoints from the codegen plan: method, path, kind and file. It reads `app/` without importing it: an Endpoint's method is read from its `Endpoint.get(` (or `.post(`, ...) call, and a file without one is listed as `ANY`.
 - `space list` groups the built-in verbs, then the app's own from `console/`.
 

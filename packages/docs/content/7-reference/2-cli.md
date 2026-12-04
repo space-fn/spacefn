@@ -8,20 +8,20 @@ icon: terminal-2
 
 ## Run
 
-| Command                                      | What it does                                                                                                                                                                |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `space new [dir] [--target cloudflare\|bun]` | Creates an app with `create-spacefn`, through the package manager that ran `space`.                                                                                         |
-| `space dev [--port N]`                       | Runs the app locally and regenerates `.space/` on every change. Cloudflare: workerd through Alchemy. Node: Vite inside Bun, with Jobs and the schedule in the same process. |
-| `space build`                                | `vite build` with `configs/vite.ts`, into `dist/` (Node). Cloudflare builds during `deploy`.                                                                                |
-| `space deploy [--stage S] [--yes]`           | `alchemy deploy infra/app.ts` for stage `S` (default `prod`). `--yes` skips the approval.                                                                                   |
-| `space destroy [--stage S] [--yes]`          | `alchemy destroy infra/app.ts`: deletes everything stage `S` deployed, its data included.                                                                                   |
-| `space check`                                | Checks Node, the config, `.space/`, the Platform's tools, `infra/app.ts` and scheduled tasks that shift with daylight saving, and says what to fix.                         |
-| `space route:list [--app name]`              | Lists each App's Pages and Endpoints: method, path, kind and file.                                                                                                          |
-| `space gen [--watch] [--prod]`               | Writes `.space/` from `app/`, `database/` and `configs/`. `--prod` takes `.prod.ts` files instead of `.dev.ts`.                                                             |
-| `space docs [--port N]`                      | Serves your `docs/` and spacefn's docs at `http://localhost:4321/`. `space dev` serves them too, at `/__space/docs/`. See [Writing docs](3-writing-docs.md).                |
-| `space clean`                                | Deletes generated files and builds. Keeps local data.                                                                                                                       |
-| `space upgrade`                              | Updates spacefn and what moves with it, then regenerates. See [Upgrading](#upgrading).                                                                                      |
-| `space upgrade:code`                         | Rewrites the app's imports for what a release moved, such as pages to `spacefn/datastar`. `space upgrade` runs it.                                                          |
+| Command                                         | What it does                                                                                                                                                                |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `space new [dir] [--platform cloudflare\|node]` | Creates an app with `create-spacefn`, through the package manager that ran `space`.                                                                                         |
+| `space dev [--port N]`                          | Runs the app locally and regenerates `.space/` on every change. Cloudflare: workerd through Alchemy. Node: Vite inside Bun, with Jobs and the schedule in the same process. |
+| `space build`                                   | `vite build` with `configs/vite.ts`, into `dist/` (Node). Cloudflare builds during `deploy`.                                                                                |
+| `space deploy [--stage S] [--yes]`              | `alchemy deploy infra/app.ts` for stage `S` (default `prod`). `--yes` skips the approval.                                                                                   |
+| `space destroy [--stage S] [--yes]`             | `alchemy destroy infra/app.ts`: deletes everything stage `S` deployed, its data included.                                                                                   |
+| `space check`                                   | Checks Node, the config, `.space/`, the Platform's tools, `infra/app.ts` and scheduled tasks that shift with daylight saving, and says what to fix.                         |
+| `space route:list [--app name]`                 | Lists each App's Pages and Endpoints: method, path, kind and file.                                                                                                          |
+| `space gen [--watch] [--prod]`                  | Writes `.space/` from `app/`, `database/` and `configs/`. `--prod` takes `.prod.ts` files instead of `.dev.ts`.                                                             |
+| `space docs [--port N]`                         | Serves your `docs/` and spacefn's docs at `http://localhost:4321/`. `space dev` serves them too, at `/__space/docs/`. See [Writing docs](3-writing-docs.md).                |
+| `space clean`                                   | Deletes generated files and builds. Keeps local data.                                                                                                                       |
+| `space upgrade`                                 | Updates spacefn and what moves with it, then regenerates. See [Upgrading](#upgrading).                                                                                      |
+| `space upgrade:code`                            | Rewrites the app's imports for what a release moved, such as pages to `spacefn/datastar`. `space upgrade` runs it.                                                          |
 
 Tests run with the app's `test` script: Vitest, with `configs/vitest.ts`.
 

@@ -10,7 +10,7 @@ icon: flag
 npm create spacefn@latest my-app
 ```
 
-It asks where the app runs: **Cloudflare** (Workers, D1, KV, R2, Queues, Durable Objects) or **Node** (one Docker container, with local SQLite files or a remote libSQL database). Pass `--target cloudflare` or `--target bun` (Node) to skip the question. You can change it later: it's the `platform` in `infra/app.ts`.
+It asks where the app runs: **Cloudflare** (Workers, D1, KV, R2, Queues, Durable Objects) or **Node** (one Docker container, with local SQLite files or a remote libSQL database). Pass `--platform cloudflare` or `--platform node` to skip the question. You can change it later: it's the `platform` in `infra/app.ts`.
 
 ```sh
 cd my-app

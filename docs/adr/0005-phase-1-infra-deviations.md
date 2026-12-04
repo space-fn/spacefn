@@ -23,7 +23,7 @@ Phase 1 of the v0.12.0 spec moved env, databases, queues, crons and Apps into `i
 ## Platforms
 
 - `spacefn/cloudflare` and `spacefn/node` are the infra halves; `spacefn/cloudflare/runtime` and `spacefn/node/runtime` are what the Worker and the server run. `spacefn/bun` became `spacefn/node/runtime`.
-- The Node Platform's server still runs on Bun, in Docker. The example and starter names `services-bun` and `starter-bun`, and the CLI's `--target bun`, are kept for now.
+- The Node Platform's server still runs on Bun, in Docker. The example and starter names `services-bun` and `starter-bun`, are kept for now. The CLI's `--target bun` became `--platform node`; create-spacefn still takes the old spelling.
 - `Node.make({ port })` sets the first App's port; each later App gets the next one. It has no Docker context or SSH option, so a deploy runs on the server.
 - The Cloudflare Platform has no domain or custom-binding option yet (such as Workers AI).
 - On Node, sending to a queue nothing consumes is no longer rejected at send time.
