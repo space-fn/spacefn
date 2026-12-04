@@ -85,6 +85,8 @@ export interface QueryOptions<
 	readonly access: A;
 	/** How long a result stays fresh; see effect/ui `Query.Service`. */
 	readonly staleTime: Duration.Input;
+	/** Fetches it again this often while a page shows it: a dashboard's poll. */
+	readonly refetchInterval?: Duration.Input;
 	readonly refreshOn?: never;
 	readonly idleTimeToLive?: Duration.Input;
 	readonly tags?: ReadonlyArray<UiQuery.Tag>;
@@ -107,6 +109,7 @@ export interface LiveQueryOptions<
 	 */
 	readonly refreshOn: ReadonlyArray<RefreshOn>;
 	readonly staleTime?: never;
+	readonly refetchInterval?: never;
 }
 
 type QueryExtras<A> = { readonly [ApiTypeId]: ApiInfo; readonly access: A };
@@ -180,7 +183,13 @@ export function makeQuery(
 	);
 	const service = refreshOn
 		? UiQuery.StreamService()(name, shared as never)
-		: UiQuery.Service()(name, { ...shared, staleTime: options.staleTime } as never);
+		: UiQuery.Service()(name, {
+				...shared,
+				staleTime: options.staleTime,
+				...(options.refetchInterval === undefined
+					? {}
+					: { refetchInterval: options.refetchInterval }),
+			} as never);
 	const info: ApiInfo = {
 		kind: "query",
 		payload: Schema.Struct(payload),
