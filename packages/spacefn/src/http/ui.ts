@@ -1,10 +1,12 @@
-import { Effect, Layer, Option, Predicate } from "effect";
+import { Context, Effect, Layer, Option, Predicate } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { RpcSerialization, RpcServer } from "effect/rpc";
 import { Router } from "effect/ui";
 import { HtmlServer } from "effect/ui/html";
 
 import { SpaceError } from "../errors.ts";
 import type { ManifestUi, Unchecked } from "../manifest.ts";
+import { apiGroup, apiHandlers, apiServices, RPC_PATH, unimplemented } from "../ui/api.ts";
 import { noMiddleware, type AroundRoute } from "./middleware.ts";
 import { handleErrors } from "./respond.ts";
 import { CurrentRoute } from "./route.ts";
@@ -40,8 +42,67 @@ const uiError = (message: string) =>
 	new SpaceError({
 		code: "UI_EXPORT",
 		message,
-		hint: "Run space gen: .space/ui/server.ts exports App, AppRoute and tags.",
+		hint: "Run space gen: .space/ui/server.ts exports App, AppRoute, tags, api and apiLayer.",
 		file: ".space/ui/server.ts",
+	});
+
+const isLayer = (value: unknown): value is Layer.Layer<never, unknown> => Layer.isLayer(value);
+
+/**
+ * The server's queries and commands: their implementations, built once with the
+ * app's services, and the RPC route the browser calls them through.
+ */
+const serveApi = (
+	module: Pick<ManifestUi["module"], "api" | "apiLayer">,
+	services: Context.Context<never>,
+) =>
+	Effect.gen(function* () {
+		const declared = apiServices(module.api);
+		if (!isLayer(module.apiLayer)) return yield* uiError("The generated apiLayer is not a Layer");
+		const implemented = yield* Layer.build(module.apiLayer).pipe(
+			Effect.provideContext(services),
+			Effect.mapError(
+				(cause) =>
+					new SpaceError({
+						code: "UI_API",
+						message: `Could not build the *.server.ts implementations: ${String(cause)}`,
+					}),
+			),
+		) as Effect.Effect<Context.Context<never>, SpaceError, import("effect").Scope.Scope>;
+		const missing = unimplemented(declared, implemented);
+		if (missing.length > 0)
+			return yield* new SpaceError({
+				code: "UI_API",
+				message: `No *.server.ts implements ${missing.map((service) => service.key).join(", ")}`,
+				hint: "Each Query and Command service a shared file exports needs its implementation in the *.server.ts file beside it, in the Layer it exports by default.",
+			});
+		if (declared.length > 0) {
+			const group = apiGroup(declared);
+			const handlers = yield* Layer.build(
+				group.toLayer(apiHandlers(declared, implemented) as never),
+			);
+			const http = yield* RpcServer.toHttpEffect(group).pipe(
+				Effect.provideContext(
+					Context.merge(
+						handlers,
+						Context.make(RpcSerialization.RpcSerialization, RpcSerialization.ndjson),
+					),
+				),
+			);
+			const router = yield* HttpRouter.HttpRouter;
+			yield* router.add(
+				"POST",
+				RPC_PATH,
+				handleErrors(
+					http as Effect.Effect<
+						HttpServerResponse.HttpServerResponse,
+						never,
+						HttpServerRequest.HttpServerRequest
+					>,
+				),
+			);
+		}
+		return implemented;
 	});
 
 /**
@@ -52,14 +113,16 @@ const uiError = (message: string) =>
 export const uiLayer = (
 	ui: Unchecked<ManifestUi> | undefined,
 	around: AroundRoute = noMiddleware,
+	services: Context.Context<never> = Context.empty(),
 ): Layer.Layer<never, SpaceError, HttpRouter.HttpRouter> =>
 	Layer.effectDiscard(
 		Effect.gen(function* () {
 			if (!ui || ui.pages.length === 0) return;
 			const module = ui.module as Partial<ManifestUi["module"]>;
-			const { App, AppRoute, tags } = module;
-			if (!App || !isRoutes(AppRoute) || typeof tags !== "function")
+			const { App, AppRoute, tags, api, apiLayer } = module;
+			if (!App || !isRoutes(AppRoute) || typeof tags !== "function" || !Array.isArray(api))
 				return yield* uiError("The generated Effect UI app is incomplete");
+			const implemented = yield* serveApi({ api, apiLayer }, services);
 			const router = yield* HttpRouter.HttpRouter;
 			const render = HtmlServer.renderToHtml(App as never, Router.props(AppRoute), {
 				budget: BUDGET,
@@ -75,6 +138,9 @@ export const uiLayer = (
 					});
 				const rendered = yield* render.pipe(
 					Effect.provide(Router.static({ routes: AppRoute, url: request.url })),
+					Effect.updateContext((context: Context.Context<never>) =>
+						Context.merge(context, implemented),
+					),
 				);
 				return HttpServerResponse.text(uiDocument(rendered, tags()), {
 					contentType: "text/html; charset=utf-8",

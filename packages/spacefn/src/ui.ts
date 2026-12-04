@@ -25,6 +25,8 @@
  */
 import type { Component, View } from "effect/ui";
 
+export { apiClient, RPC_PATH, type ApiModule } from "./ui/api.ts";
+
 /** A page: any component; its requirements surface in the app's. */
 export type UiPage<R = any> = Component.Mountable<any, any, R>;
 

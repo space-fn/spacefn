@@ -42,6 +42,10 @@ export interface ManifestUi {
 		readonly AppRoute: unknown;
 		/** The browser entry's `<script>` and `<link>` tags. */
 		readonly tags: () => string;
+		/** The shared modules beside the `*.server.ts` files: their Query and Command services. */
+		readonly api: readonly Readonly<Record<string, unknown>>[];
+		/** The `*.server.ts` files' default exports, merged: the services' implementations. */
+		readonly apiLayer: unknown;
 	};
 }
 

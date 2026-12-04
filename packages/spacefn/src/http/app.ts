@@ -48,7 +48,7 @@ export const httpLayer = <E = never>(
 					around,
 				).pipe(provided),
 				pagesLayer(manifest.routes.filter(isPageFile), around).pipe(provided),
-				uiLayer(manifest.ui, around).pipe(provided),
+				uiLayer(manifest.ui, around, context).pipe(provided),
 				middlewareLayer(root, context, extra.before),
 				...(extra.routes ?? []).map((routes) =>
 					(routes as Layer.Layer<never, never, HttpRouter.HttpRouter>).pipe(provided),
