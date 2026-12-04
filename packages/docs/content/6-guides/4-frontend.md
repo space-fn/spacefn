@@ -4,7 +4,37 @@ icon: palette
 
 # Frontend
 
-Pages are server-rendered `html` (see [Pages](3-pages.md)). What runs in the browser is bundled by Vite from `app/assets/`, and each page loads only what it uses. Every section below has a tested app in `examples/`, which also ships in `node_modules/spacefn-docs/examples/`.
+An [Effect UI page](#effect-ui) is rendered on the server and then runs in the browser; a Datastar page is server-rendered `html` (see [Pages](3-pages.md)). What else runs in the browser is bundled by Vite from `app/assets/`, and each page loads only what it uses. Every section below has a tested app in `examples/`, which also ships in `node_modules/spacefn-docs/examples/`.
+
+## Effect UI
+
+The files in `app/routes/` that import `effect/ui` are one Effect UI app, which `space gen` writes to `.space/ui/`. A request for a page's URL renders the app on the server, in the folder's middleware, with the state the browser picks up: the browser hydrates it, and a link to another page changes the page in place. A link to a route or a Datastar page loads it as usual.
+
+Each page has a name from its path, in `AppRoute` from `#space/ui/routes.ts`: `users/[id].ts` is `UsersId`, `index.ts` is `Index`. A page that declares a `route` prop gets its route, with the path's params as strings:
+
+```ts [app/routes/users/[id].ts]
+import { Schema } from "effect";
+import { Html } from "effect/ui/html";
+
+import { AppRoute } from "#space/ui/routes.ts";
+
+export default Html.component({
+	name: "UserPage",
+	props: Schema.Struct({ route: AppRoute.cases.UsersId }),
+	model: Schema.Struct({}),
+	message: Schema.Never,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		h.main.children(
+			h.h1.children(`User ${h.props.route.params.id}`),
+			h.a.attr("href", AppRoute.Index.href()).children("Home"),
+		),
+});
+```
+
+Effect UI needs `"exactOptionalPropertyTypes": true` in `configs/tsconfig.json`. A page imports its CSS like any browser module, and it goes into the app's bundle.
 
 ## Where browser code goes
 

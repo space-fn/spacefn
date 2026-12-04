@@ -5,7 +5,7 @@ icon: route
 
 # app/routes/
 
-A file per URL. The path of a file is the URL it answers, and its default export says how: a `page(...)` is a server-rendered page with forms, a `route(...)` answers per HTTP method.
+A file per URL. The path of a file is the URL it answers, and its default export says how: an [Effect UI](https://effect.website) component is a page the server renders and the browser takes over, a `page(...)` from `spacefn/datastar` is a server-rendered page with forms, and a `route(...)` answers per HTTP method.
 
 ```txt
 app/routes/
@@ -57,7 +57,32 @@ export default route({
 
 A value is answered as JSON, a string as text, `` html`...` `` as HTML, nothing as `204`. A method the file doesn't handle is `405`.
 
-## A page
+## An Effect UI page
+
+A file that imports `effect/ui` is an Effect UI page; its default export is a component.
+
+```ts [app/routes/counter.ts]
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+
+const Message = UiSchema.TaggedEnum({ ClickedIncrement: {} });
+
+export default Html.component({
+	name: "CounterPage",
+	model: Schema.Struct({ count: Schema.Number }),
+	message: Message,
+}).make({
+	init: () => ({ count: 0 }),
+	update: { ClickedIncrement: ($) => $.evolve({ count: (count) => count + 1 }) },
+	view: (h, { count }) =>
+		h.button.on("click", Message.ClickedIncrement()).children(`Clicked ${count} times`),
+});
+```
+
+All of them make one app: the server renders the page for the URL, inside the folder's middleware, and the browser hydrates it and goes from page to page without a reload. A page with params reads them from its `route` prop (see [Frontend](../../6-guides/4-frontend.md#effect-ui)).
+
+## A Datastar page
 
 ```ts [app/routes/index.ts]
 import { Effect } from "effect";

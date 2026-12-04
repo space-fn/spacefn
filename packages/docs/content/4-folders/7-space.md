@@ -12,6 +12,11 @@ What spacefn generates from `app/`: plain TypeScript you can read, but never edi
 ├── manifest.ts         the routes, middleware, queues, crons and databases, as data
 ├── db/
 │   └── main.ts         MainDb: the typed queries of app/db/main/
+├── ui/                 when app/routes/ has Effect UI pages
+│   ├── routes.ts       AppRoute: the pages' routes, by name
+│   ├── app.ts          App: the root that shows the current route's page
+│   ├── client.ts       the browser entry, hydrating App
+│   └── server.ts       what the server renders with
 ├── assets.d.ts         the names assets(...) accepts, from app/assets/
 ├── entry.ts            the target's entry, running app/entry.ts
 ├── infra.ts            what configs/infra.ts creates, as plain data
@@ -19,12 +24,13 @@ What spacefn generates from `app/`: plain TypeScript you can read, but never edi
 └── data/               local databases and blobs under space dev (Bun)
 ```
 
-You import four of them:
+You import these:
 
 | Import                | What it gives                                 |
 | --------------------- | --------------------------------------------- |
 | `#space/manifest.ts`  | `manifest`, for `app(...)` and `testApp(...)` |
 | `#space/db/<name>.ts` | the database class, such as `MainDb`          |
 | `#space/infra.ts`     | `app`, for `configs/infra.ts`                 |
+| `#space/ui/routes.ts` | `AppRoute`, for an Effect UI page's links     |
 
 If something in it looks wrong, the cause is in `app/` or `configs/`: fix it there and run `space gen`, which reports errors with the file and a hint. `space clean` deletes it, keeping the local data.
