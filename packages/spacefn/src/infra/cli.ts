@@ -37,7 +37,7 @@ import {
 import { newCommand } from "./commands/new.ts";
 import { routeListCommand } from "./commands/route-list.ts";
 import { consoleCommands, consoleFiles, formatList } from "./console.ts";
-import { devNode } from "./dev.ts";
+import { devNode, devNodeWithObserve, observePort } from "./dev.ts";
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
 import { INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
 import { generators, makeCommand } from "./make/index.ts";
@@ -140,8 +140,13 @@ const devCommand = Command.make(
 					),
 				),
 			);
+			const observe = stack.apps.find((other) => other.observe);
+			const reports = app?.uses.some((used) => used.info.kind === "observe");
+			if (app && observe && reports) yield* checkDevPort(observePort(asked));
 			const code = yield* app
-				? devNode(root, app, asked)
+				? observe && reports
+					? devNodeWithObserve(root, app, observe, asked)
+					: devNode(root, app, asked)
 				: runAlchemy(root, "dev", { stage: Option.getOrUndefined(stage), port: asked });
 			yield* Fiber.interrupt(watcher);
 			yield* exitCode(code);

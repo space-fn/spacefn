@@ -1,6 +1,6 @@
 // Reads `infra/`: the Stack in `infra/app.ts` and where each Resource is exported, as plain data for codegen.
 import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 
 import { Effect, Predicate } from "effect";
 import { SpaceError } from "spacefn";
@@ -13,14 +13,25 @@ import {
 import {
 	APP,
 	INFRA,
+	isObserve,
 	isResource,
+	OBSERVE,
 	STACK,
 	type App,
 	type DatabaseInfo,
 	type StackInfo,
 } from "spacefn/internal/runtime";
 
+import { spacefnDir } from "./process.ts";
+
 export const INFRA_FILE = "infra/app.ts";
+
+/** The Observe App's own entry, when it needs the app's `Auth` for `access`. */
+export const OBSERVE_ENTRY = "app/observe/entry.ts";
+
+/** Observe's folder in spacefn, from the app root: codegen reads it as the Observe App's folder. */
+const observeDir = (root: string) =>
+	relative(root, join(spacefnDir(), OBSERVE)).split(sep).join("/");
 
 const infraError = (code: string, message: string, hint: string, file = INFRA_FILE) =>
 	new SpaceError({ code, message, hint, file });
@@ -87,7 +98,9 @@ export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> 
 				'export default Stack.make("my-app", { platform: Cloudflare, apps: [Web] }), with Stack from "spacefn/infra"',
 			);
 		const { name, platform, apps } = stack;
-		const single = apps.length === 1;
+		// Observe's App lives in .space/observe/, so a Stack of one App and Observe keeps app/ and .space/.
+		const single = apps.filter((app) => !isObserve(app)).length === 1;
+		const observe = apps.find(isObserve);
 		const names = new Set<string>();
 		const configs: AppConfig[] = [];
 		for (const app of apps as readonly App[]) {
@@ -111,6 +124,44 @@ export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> 
 					);
 				if (!uses.some((used) => used.info.key === info.key))
 					uses.push({ info: info as UsedResource["info"], ...at });
+				if (info.kind === OBSERVE && !observe)
+					return yield* infraError(
+						"OBSERVE_UNLISTED",
+						`App ${meta.name} reports to Observe, which the Stack's apps don't list`,
+						"Add it to the Stack: Stack.make(name, { platform, apps: [Web, Dashboard] }).",
+					);
+			}
+			if (isObserve(app)) {
+				const at = exported.get(app[INFRA].key);
+				if (!at || at.file === INFRA_FILE)
+					return yield* infraError(
+						"OBSERVE_FILE",
+						"Observe is not exported from a file of its own in infra/",
+						"Declare it in infra/observe.ts (export const Dashboard = Observe.make(...)): its App imports that file, which must not import the Stack.",
+					);
+				const own = app[INFRA].access;
+				if (own && !existsSync(join(root, OBSERVE_ENTRY)))
+					return yield* infraError(
+						"OBSERVE_ENTRY",
+						`Observe has access, so it needs ${OBSERVE_ENTRY}`,
+						'Write it: export default observe(manifest, Dashboard, { services: [platform(manifest), resources(manifest), Auth.session({ user: User })] }), with observe from "spacefn/observe/runtime" and manifest from "#space/observe/manifest.ts".',
+						OBSERVE_ENTRY,
+					);
+				const appPlatform = (meta.platform ?? platform).name;
+				configs.push({
+					name: OBSERVE,
+					platform: appPlatform,
+					dir: observeDir(root),
+					out: OBSERVE,
+					uses,
+					entry: own ? OBSERVE_ENTRY : `.space/${OBSERVE}/observe.ts`,
+					observe: {
+						...at,
+						generated: !own,
+						driver: appPlatform === "cloudflare" ? "d1" : "libsql",
+					},
+				});
+				continue;
 			}
 			configs.push({
 				name: meta.name,
@@ -128,15 +179,16 @@ export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> 
 		};
 	});
 
-/** One App of the Stack: the one named, else the only one. */
+/** One App of the Stack: the one named, else the only one besides Observe. */
 export const pickApp = (
 	stack: StackConfig,
 	name: string | undefined,
 ): Effect.Effect<AppConfig, SpaceError> => {
+	const own = stack.apps.filter((app) => !app.observe);
 	const found = name
 		? stack.apps.find((app) => app.name === name)
-		: stack.apps.length === 1
-			? stack.apps[0]
+		: own.length === 1
+			? own[0]
 			: undefined;
 	return found
 		? Effect.succeed(found)

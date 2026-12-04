@@ -132,7 +132,7 @@ const checkEnv = async (root: string, plans: readonly AppPlan[]): Promise<Check>
 const checkSchedule = async (root: string, plans: readonly AppPlan[]): Promise<Check> => {
 	const shifting: string[] = [];
 	for (const plan of plans) {
-		const exit = await Effect.runPromiseExit(loadBackground(root, `${plan.dir}/entry.ts`));
+		const exit = await Effect.runPromiseExit(loadBackground(root, plan.entry));
 		if (exit._tag === "Failure") continue;
 		for (const task of exit.value.schedule)
 			if (task.timezone && observesDst(task.timezone))

@@ -7,11 +7,14 @@ import { SpaceError, type DbDriver, type PlatformName, type PlatformRef } from "
 import {
 	APP,
 	INFRA,
+	isObserve,
+	OBSERVE,
 	STACK,
 	type App,
 	type BucketInfo,
 	type DatabaseInfo,
 	type EnvInfo,
+	type ObserveInfo,
 	type QueueInfo,
 	type StackInfo,
 } from "spacefn/internal/runtime";
@@ -60,6 +63,8 @@ export interface DeployApp {
 	readonly crons: readonly string[];
 	readonly durableObjects: readonly DeployClass[];
 	readonly workflows: readonly DeployClass[];
+	/** Observe's settings, when this App is Observe. */
+	readonly observe: ObserveInfo | undefined;
 	/** `space dev`'s port for this App, when set. */
 	readonly devPort: number | undefined;
 	/** A logical id unique in the Stack: `id("Worker")` is `Worker` alone, `web-Worker` among several. */
@@ -130,6 +135,10 @@ const platformsOf = (options: StackOptions): Platform[] => {
 	return [...found.values()];
 };
 
+/** The token Observe checks and the Apps that report to it send, when it has one. */
+const observeToken = (info: ObserveInfo | undefined): EnvInfo[] =>
+	info?.token ? [info.token] : [];
+
 const deployOf = (
 	stack: string,
 	app: App,
@@ -137,21 +146,39 @@ const deployOf = (
 	single: boolean,
 	platform: Platform,
 	shared: DeployApp["shared"],
+	observeUrl: unknown,
 ) =>
 	Effect.gen(function* () {
 		const { name } = app[APP];
-		const out = single ? "" : name;
+		const own = isObserve(app) ? app[INFRA] : undefined;
+		const out = single && !own ? "" : name;
 		const generated = yield* readGenerated(out);
 		const used = infos(app);
-		const env = used.filter((info): info is EnvInfo => info.kind === "env");
-		const databases: DeployDatabase[] = used
-			.filter((info): info is DatabaseInfo => info.kind === "database")
-			.filter((db) => db.open !== "manual")
-			.map((db) => ({
-				name: db.name,
-				binding: db.binding,
-				driver: db.driver ?? defaultDriver(platform.name, db),
-			}));
+		const reportsTo = used.find((info): info is ObserveInfo => info.kind === OBSERVE);
+		const env = [
+			...used.filter((info): info is EnvInfo => info.kind === "env"),
+			...observeToken(own ?? reportsTo),
+		];
+		const observeDb: DeployDatabase[] = own
+			? [
+					{
+						name: OBSERVE,
+						binding: "DB_OBSERVE",
+						driver: platform.name === "cloudflare" ? "d1" : "libsql",
+					},
+				]
+			: [];
+		const databases: DeployDatabase[] = [
+			...observeDb,
+			...used
+				.filter((info): info is DatabaseInfo => info.kind === "database")
+				.filter((db) => db.open !== "manual")
+				.map((db) => ({
+					name: db.name,
+					binding: db.binding,
+					driver: db.driver ?? defaultDriver(platform.name, db),
+				})),
+		];
 		// A Postgres URL carries its password, so it is a secret; a libSQL URL is not.
 		const libsql = databases.flatMap((db) =>
 			db.driver === "libsql"
@@ -184,7 +211,13 @@ const deployOf = (
 			out,
 			index,
 			folders: generated.folders,
-			variables: variables([...env, ...libsql, ...OTEL]),
+			variables: {
+				...variables([...env, ...libsql, ...OTEL]),
+				// Observe's URL is an output of its deploy, which the Platform resolves.
+				...(reportsTo && observeUrl !== undefined
+					? { SPACE_OBSERVE_URL: observeUrl as string }
+					: {}),
+			},
 			databases,
 			queues,
 			buckets,
@@ -192,8 +225,9 @@ const deployOf = (
 			crons,
 			durableObjects: generated.durableObjects,
 			workflows: generated.workflows,
+			observe: own,
 			devPort: devPort ? Number(devPort) + index : undefined,
-			id: (id: string) => (single ? id : `${name}-${id}`),
+			id: (id: string) => (single && !own ? id : `${name}-${id}`),
 			shared,
 		} satisfies DeployApp;
 	});
@@ -226,17 +260,23 @@ export const Stack = {
 			made.has(id)
 				? Effect.succeed(made.get(id) as A)
 				: Effect.tap(make, (value) => Effect.sync(() => made.set(id, value)));
-		const single = options.apps.length === 1;
+		// Observe deploys first, so the Apps that report to it get its URL; it does not count as an App of its own.
+		const single = options.apps.filter((app) => !isObserve(app)).length === 1;
+		const ordered = [...options.apps.entries()].sort(
+			([, a], [, b]) => Number(isObserve(b)) - Number(isObserve(a)),
+		);
 		const stack = Alchemy.Stack(
 			name,
 			{ providers, state: options.state ?? options.platform.state() } as any,
 			Effect.gen(function* () {
 				const urls: Record<string, unknown> = {};
-				for (const [index, app] of options.apps.entries()) {
+				let observeUrl: unknown;
+				for (const [index, app] of ordered) {
 					const platform = (app[APP].platform as Platform | undefined) ?? options.platform;
-					const deploy = yield* deployOf(name, app, index, single, platform, shared);
+					const deploy = yield* deployOf(name, app, index, single, platform, shared, observeUrl);
 					const { url } = yield* platform.deploy(deploy);
-					urls[single ? "url" : app[APP].name] = url;
+					if (isObserve(app)) observeUrl = url;
+					urls[single && !isObserve(app) ? "url" : app[APP].name] = url;
 				}
 				return urls;
 			}) as Effect.Effect<Record<string, unknown>, any, any>,

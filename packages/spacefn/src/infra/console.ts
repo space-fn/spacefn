@@ -179,7 +179,7 @@ export const consoleCommand = (root: string, { name, file }: ConsoleFile, info: 
 				const stack = yield* loadInfra(root);
 				const app = yield* pickApp(stack, info.app);
 				yield* gen(root, "dev", stack);
-				const exit = yield* runConsole(root, file, `${app.dir}/entry.ts`, input);
+				const exit = yield* runConsole(root, file, app.entry ?? `${app.dir}/entry.ts`, input);
 				if (!exit.ok) yield* exitWith(exit.error);
 			}).pipe(Effect.catch(report)),
 	).pipe(Command.withDescription(info.description ?? `${file}`));

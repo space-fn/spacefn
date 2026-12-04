@@ -70,11 +70,14 @@ const generate = async (root: string, mode: "dev" | "prod", name: string | undef
 	const exit = await Effect.runPromiseExit(
 		Effect.gen(function* () {
 			const stack = yield* loadInfra(root);
-			const app = yield* pickApp(stack, stack.apps.length === 1 ? undefined : name);
-			const { plans } = yield* genPlan(root, mode, stack);
-			const entries = Object.fromEntries(
-				plans.map((plan) => [plan.name, join(root, plan.dir, "entry.ts")]),
+			const app = yield* pickApp(
+				stack,
+				stack.apps.filter((app) => !app.observe).length === 1 && name !== "observe"
+					? undefined
+					: name,
 			);
+			const { plans } = yield* genPlan(root, mode, stack);
+			const entries = Object.fromEntries(plans.map((plan) => [plan.name, join(root, plan.entry)]));
 			return { ...plans.find((plan) => plan.name === app.name)!, entries };
 		}),
 	);
