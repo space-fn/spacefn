@@ -1,0 +1,403 @@
+/**
+ * The Kit's components that need keyboard work the platform lacks, drawn on
+ * `effect/ui/kit`: a menu, a combobox, tabs, a calendar and a date picker.
+ * Each is controlled: the Page keeps `open`, `value` or `month` in its Model
+ * and gets a message back when the user asks to change it.
+ */
+import { DateTime } from "effect";
+import type { View } from "effect/ui";
+import { Calendar, Combobox, DatePicker, Menu, Tabs } from "effect/ui/kit";
+
+import { buttonNode } from "./components/button/button.ts";
+import { apply, type H } from "./core/effect.ts";
+import { iconNode } from "./core/node.ts";
+import type { IconName } from "./icons/names.ts";
+
+const icon = <M>(h: H<M>, name: IconName) => apply(h, h.svg, iconNode(name));
+
+/** One item of `Ui.menu`. */
+export interface MenuEntry {
+	readonly value: string;
+	readonly label: string;
+	readonly icon?: IconName | undefined;
+	readonly shortcut?: string | undefined;
+	readonly disabled?: boolean | undefined;
+	readonly destructive?: boolean | undefined;
+	/** Draws a separator above the item. */
+	readonly separated?: boolean | undefined;
+}
+
+export interface MenuOptions<M> {
+	/** Tells two menus under one parent apart. */
+	readonly key?: string | undefined;
+	readonly open: boolean;
+	readonly items: ReadonlyArray<MenuEntry>;
+	/** The trigger's text, or an icon for an icon-only trigger. */
+	readonly trigger: string | { readonly icon: IconName; readonly label: string };
+	readonly variant?: "default" | "outline" | "secondary" | "ghost" | undefined;
+	readonly onOpenChange: (open: boolean) => M;
+	readonly onPick: (value: string) => M;
+}
+
+/** A button that opens a menu of actions, with arrow keys, typeahead and Escape. */
+export const menu = <M>(h: H<M>, o: MenuOptions<M>) =>
+	Menu(h, {
+		key: o.key,
+		props: {
+			open: o.open,
+			items: o.items.map(({ value, label, disabled }) => ({ value, label, disabled })),
+		},
+		onEmit: {
+			RequestedOpen: () => o.onOpenChange(true),
+			RequestedClose: () => o.onOpenChange(false),
+			Picked: ({ value }) => o.onPick(value),
+			Highlighted: () => undefined,
+			RequestedQuery: () => undefined,
+			Settled: () => undefined,
+		},
+		view: (parts) => {
+			const iconOnly = typeof o.trigger !== "string";
+			const trigger = apply(
+				h,
+				h.button,
+				buttonNode({
+					variant: o.variant ?? "outline",
+					...(iconOnly ? { size: "icon" as const } : {}),
+				}),
+			);
+			return h.div.class("ui-menu-anchor").children(
+				parts
+					.trigger({
+						element: iconOnly
+							? trigger.attr("aria-label", (o.trigger as { label: string }).label)
+							: trigger,
+					})
+					.children(
+						typeof o.trigger === "string" ? o.trigger : icon(h, o.trigger.icon),
+						...(iconOnly ? [] : [icon(h, "chevron-down")]),
+					),
+				parts.positioner(h.div.class("ui-positioner")).children(
+					parts.popup(h.div.class("ui-menu")).children(
+						o.items.flatMap((item) => [
+							...(item.separated ? [parts.separator(h.div.class("ui-menu-separator"))] : []),
+							parts
+								.item({
+									element: h.div
+										.class("ui-menu-item")
+										.attrs({ "data-variant": item.destructive ? "destructive" : undefined })
+										.key(item.value),
+									value: item.value,
+								})
+								.children(
+									...(item.icon ? [icon(h, item.icon)] : []),
+									item.label,
+									...(item.shortcut
+										? [h.span.class("ui-menu-shortcut").children(item.shortcut)]
+										: []),
+								),
+						]),
+					),
+				),
+			);
+		},
+	});
+
+/** One option of `Ui.combobox`. */
+export interface ComboboxEntry {
+	readonly value: string;
+	readonly label: string;
+	readonly disabled?: boolean | undefined;
+	readonly group?: string | undefined;
+}
+
+export interface ComboboxOptions<M> {
+	readonly key?: string | undefined;
+	readonly open: boolean;
+	readonly value: string | null;
+	/** The text in the input. */
+	readonly inputValue: string;
+	readonly items: ReadonlyArray<ComboboxEntry>;
+	/** The form field the value posts as. */
+	readonly name?: string | undefined;
+	readonly placeholder?: string | undefined;
+	/** The input's accessible name, when no `<label>` points at it. */
+	readonly label?: string | undefined;
+	readonly empty?: string | undefined;
+	readonly onOpenChange: (open: boolean) => M;
+	readonly onPick: (value: string | null) => M;
+	readonly onInput: (text: string) => M;
+}
+
+/** A text input that filters a list of options, picked with the arrow keys and Enter. */
+export const combobox = <M>(h: H<M>, o: ComboboxOptions<M>) =>
+	Combobox(h, {
+		key: o.key,
+		props: {
+			open: o.open,
+			value: o.value,
+			inputValue: o.inputValue,
+			items: o.items.map(({ value, label, disabled, group }) => ({
+				value,
+				label,
+				disabled,
+				group,
+			})),
+			name: o.name,
+		},
+		onEmit: {
+			RequestedOpen: () => o.onOpenChange(true),
+			RequestedClose: () => o.onOpenChange(false),
+			Picked: ({ value }) => o.onPick(typeof value === "string" ? value : null),
+			RequestedInputValue: ({ inputValue }) => o.onInput(inputValue),
+			Highlighted: () => undefined,
+			Settled: () => undefined,
+		},
+		view: (parts) =>
+			h.div.class("ui-combobox").children(
+				parts.inputGroup(h.div.class("ui-input-group")).children(
+					parts.input(
+						h.input.class("ui-input-group-control").attrs({
+							placeholder: o.placeholder,
+							"aria-label": o.label,
+						}),
+					),
+					parts
+						.trigger(h.button.class("ui-input-group-button").attr("aria-label", "Show options"))
+						.children(icon(h, "chevrons-up-down")),
+				),
+				parts
+					.positioner(h.div.class("ui-positioner"))
+					.children(
+						parts
+							.popup(h.div.class("ui-menu ui-combobox-popup"))
+							.children(
+								parts.empty(h.div.class("ui-combobox-empty")).children(o.empty ?? "No results."),
+								parts
+									.list(h.div.class("ui-combobox-list"))
+									.children(
+										parts.items.map(({ label, value }) =>
+											parts
+												.item({ element: h.div.class("ui-menu-item").key(value), value })
+												.children(
+													label,
+													parts
+														.itemIndicator({ element: h.span.class("ui-menu-check"), value })
+														?.children(icon(h, "check")),
+												),
+										),
+									),
+							),
+					),
+			),
+	});
+
+/** One tab of `Ui.tabs`. */
+export interface TabEntry<M> {
+	readonly value: string;
+	readonly label: string;
+	readonly panel: View.Input<M>;
+	readonly disabled?: boolean | undefined;
+}
+
+export interface TabsOptions<M> {
+	readonly key?: string | undefined;
+	readonly value: string | null;
+	readonly tabs: ReadonlyArray<TabEntry<M>>;
+	readonly label?: string | undefined;
+	readonly onSelect: (value: string) => M;
+}
+
+/** Tabs that switch panels in place, moved through with the arrow keys. */
+export const tabs = <M>(h: H<M>, o: TabsOptions<M>) =>
+	Tabs(h, {
+		key: o.key,
+		props: { value: o.value, tabs: o.tabs.map(({ value, disabled }) => ({ value, disabled })) },
+		onEmit: { Selected: ({ value }) => o.onSelect(value) },
+		view: (parts) =>
+			parts.root(h.div.class("ui-tabs")).children(
+				parts.list(h.div.class("ui-tabs-list").attrs({ "aria-label": o.label })).children(
+					o.tabs.map((tab) =>
+						parts
+							.tab({
+								element: h.button.class("ui-tabs-trigger").key(tab.value),
+								value: tab.value,
+							})
+							.children(tab.label),
+					),
+				),
+				o.tabs.map((tab) =>
+					parts
+						.panel({ element: h.div.class("ui-tabs-panel").key(tab.value), value: tab.value })
+						?.children(tab.panel),
+				),
+			),
+	});
+
+const dayOf = (date: DateTime.Utc) => String(DateTime.getPartUtc(date, "day"));
+
+interface MonthParts {
+	readonly title: string;
+	readonly weeks: ReadonlyArray<ReadonlyArray<DateTime.Utc>>;
+	readonly heading: (element: unknown) => unknown;
+	readonly grid: (element: unknown) => unknown;
+	readonly cell: (options: { readonly element: unknown; readonly date: DateTime.Utc }) => unknown;
+	readonly day: (options: { readonly element: unknown; readonly date: DateTime.Utc }) => unknown;
+}
+
+type Chain = { readonly children: (...inputs: ReadonlyArray<unknown>) => unknown };
+
+/** One month's heading and grid, shared by the calendar and the date picker. */
+const monthGrid = <M>(
+	h: H<M>,
+	month: MonthParts,
+	weekdays: ReadonlyArray<{ readonly short: string; readonly long: string }>,
+): View.Content<M> =>
+	h.div
+		.class("ui-calendar-month")
+		.children(
+			(month.heading(h.h2.class("ui-calendar-title")) as Chain).children(
+				month.title,
+			) as View.Input<M>,
+			(month.grid(h.table.class("ui-calendar-grid")) as Chain).children(
+				h.thead(
+					h.tr(
+						weekdays.map((day) =>
+							h.th
+								.class("ui-calendar-weekday")
+								.attrs({ scope: "col", abbr: day.long })
+								.children(day.short),
+						),
+					),
+				),
+				h.tbody(
+					month.weeks.map((week) =>
+						h.tr(
+							week.map(
+								(date) =>
+									(month.cell({ element: h.td.class("ui-calendar-cell"), date }) as Chain).children(
+										(
+											month.day({ element: h.button.class("ui-calendar-day"), date }) as Chain
+										).children(dayOf(date)),
+									) as View.Content<M>,
+							),
+						),
+					),
+				),
+			) as View.Input<M>,
+		);
+
+export interface CalendarOptions<M> {
+	readonly key?: string | undefined;
+	readonly value: DateTime.Utc | null;
+	/** The first day of the month on show. */
+	readonly month: DateTime.Utc;
+	readonly months?: number | undefined;
+	/** The current day, from the Page's clock, so `init` stays pure. */
+	readonly today: DateTime.Utc;
+	readonly locale?: string | undefined;
+	readonly min?: DateTime.Utc | undefined;
+	readonly max?: DateTime.Utc | undefined;
+	readonly onPick: (date: DateTime.Utc) => M;
+	readonly onMonth: (month: DateTime.Utc) => M;
+}
+
+/** A month grid to pick a day from, moved through with the arrow keys and Page Up and Down. */
+export const calendar = <M>(h: H<M>, o: CalendarOptions<M>) =>
+	Calendar(h, {
+		key: o.key,
+		props: {
+			value: o.value,
+			month: o.month,
+			months: o.months,
+			today: o.today,
+			locale: o.locale,
+			min: o.min,
+			max: o.max,
+		},
+		onEmit: {
+			Picked: ({ date }) => o.onPick(date),
+			RequestedMonth: ({ month }) => o.onMonth(month),
+		},
+		view: (parts) =>
+			parts.root(h.div.class("ui-calendar")).children(
+				h.div
+					.class("ui-calendar-nav")
+					.children(
+						parts
+							.previous(h.button.class("ui-calendar-step").attr("aria-label", "Previous month"))
+							.children(icon(h, "chevron-left")),
+						parts
+							.next(h.button.class("ui-calendar-step").attr("aria-label", "Next month"))
+							.children(icon(h, "chevron-right")),
+					),
+				parts.months.map((month) => monthGrid(h, month as unknown as MonthParts, parts.weekdays)),
+			),
+	});
+
+export interface DatePickerOptions<M> {
+	readonly key?: string | undefined;
+	readonly value: DateTime.Utc | null;
+	readonly open: boolean;
+	readonly month: DateTime.Utc;
+	readonly label: string;
+	readonly name?: string | undefined;
+	readonly today: DateTime.Utc;
+	readonly locale?: string | undefined;
+	readonly onPick: (date: DateTime.Utc | null) => M;
+	readonly onOpenChange: (open: boolean) => M;
+	readonly onMonth: (month: DateTime.Utc) => M;
+}
+
+/** A date input with a calendar in a popover. */
+export const datePicker = <M>(h: H<M>, o: DatePickerOptions<M>) =>
+	DatePicker(h, {
+		key: o.key,
+		props: {
+			value: o.value,
+			open: o.open,
+			month: o.month,
+			today: o.today,
+			locale: o.locale,
+			name: o.name,
+		},
+		onEmit: {
+			Picked: ({ date }) => o.onPick(date),
+			RequestedOpen: () => o.onOpenChange(true),
+			RequestedClose: () => o.onOpenChange(false),
+			RequestedMonth: ({ month }) => o.onMonth(month),
+		},
+		view: (parts) =>
+			h.div.class("ui-date-picker").children(
+				h.div
+					.class("ui-input-group")
+					.children(
+						parts.input(h.input.class("ui-input-group-control").attr("aria-label", o.label)),
+						parts
+							.trigger(h.button.class("ui-input-group-button").attr("aria-label", "Choose date"))
+							.children(icon(h, "calendar")),
+					),
+				parts.positioner(h.div.class("ui-positioner")).children(
+					parts
+						.popup(h.div.class("ui-popover ui-date-picker-popup").attr("aria-label", o.label))
+						.children(
+							parts.root(h.div.class("ui-calendar")).children(
+								h.div
+									.class("ui-calendar-nav")
+									.children(
+										parts
+											.previous(
+												h.button.class("ui-calendar-step").attr("aria-label", "Previous month"),
+											)
+											.children(icon(h, "chevron-left")),
+										parts
+											.next(h.button.class("ui-calendar-step").attr("aria-label", "Next month"))
+											.children(icon(h, "chevron-right")),
+									),
+								parts.months.map((month) =>
+									monthGrid(h, month as unknown as MonthParts, parts.weekdays),
+								),
+							),
+						),
+				),
+			),
+	});

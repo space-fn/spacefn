@@ -1,0 +1,98 @@
+@layer ui.components {
+	.ui-calendar {
+		position: relative;
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: calc(var(--spacing) * 4);
+		padding: calc(var(--spacing) * 3);
+		inline-size: max-content;
+		max-inline-size: 100%;
+	}
+	.ui-calendar-nav {
+		position: absolute;
+		inset-block-start: calc(var(--spacing) * 3);
+		inset-inline: calc(var(--spacing) * 3);
+		display: flex;
+		justify-content: space-between;
+		pointer-events: none;
+	}
+	.ui-calendar-step {
+		display: inline-grid;
+		place-items: center;
+		inline-size: calc(var(--spacing) * 8);
+		block-size: calc(var(--spacing) * 8);
+		border-radius: var(--radius-md);
+		pointer-events: auto;
+		&:hover {
+			background: var(--accent);
+			color: var(--accent-foreground);
+		}
+		&:disabled {
+			opacity: 0.5;
+		}
+		& > .ui-icon {
+			inline-size: 1rem;
+			block-size: 1rem;
+		}
+	}
+	.ui-calendar-month {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--spacing) * 2);
+	}
+	.ui-calendar-title {
+		display: grid;
+		place-items: center;
+		block-size: calc(var(--spacing) * 8);
+		font-size: 0.875rem;
+		font-weight: 500;
+	}
+	.ui-calendar-weekday {
+		inline-size: calc(var(--spacing) * 8);
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		font-weight: 400;
+	}
+	.ui-calendar-cell {
+		padding: 0;
+		text-align: center;
+	}
+	.ui-calendar-day {
+		inline-size: calc(var(--spacing) * 8);
+		block-size: calc(var(--spacing) * 8);
+		border-radius: var(--radius-md);
+		font-variant-numeric: tabular-nums;
+		&:hover {
+			background: var(--accent);
+			color: var(--accent-foreground);
+		}
+		&[data-today] {
+			background: var(--accent);
+			color: var(--accent-foreground);
+		}
+		&[data-selected] {
+			background: var(--primary);
+			color: var(--primary-foreground);
+		}
+		&[data-outside-month] {
+			color: var(--muted-foreground);
+			opacity: 0.6;
+		}
+		&:is([data-disabled], [data-unavailable], :disabled) {
+			opacity: 0.4;
+			pointer-events: none;
+		}
+		&[data-unavailable] {
+			text-decoration: line-through;
+		}
+	}
+	.ui-date-picker {
+		position: relative;
+		inline-size: 100%;
+	}
+	.ui-date-picker-popup {
+		padding: 0;
+		inline-size: max-content;
+		max-inline-size: none;
+	}
+}
