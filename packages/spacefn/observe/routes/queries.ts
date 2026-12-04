@@ -61,17 +61,20 @@ export default Page.access("anyone")
 									h,
 									["Statement", "Times", "In"],
 									value.repeated.map((r) =>
-										h.tr.attr("class", r.traceId === selected ? "picked" : "").children(
-											h.td.children(
-												h.button
-													.attr("type", "button")
-													.attr("class", "row-link")
-													.on("click", Message.Picked({ traceId: r.traceId }))
-													.children(h.code.children(r.statement)),
+										h.tr
+											.attr("class", "ui-table-row")
+											.attr("aria-selected", r.traceId === selected ? "true" : undefined)
+											.children(
+												h.td.attr("class", "ui-table-cell").children(
+													h.button
+														.attr("type", "button")
+														.attr("class", "row-link")
+														.on("click", Message.Picked({ traceId: r.traceId }))
+														.children(h.code.children(r.statement)),
+												),
+												h.td.attr("class", "ui-table-cell num bad").children(count(r.times)),
+												h.td.attr("class", "ui-table-cell").children(r.request),
 											),
-											h.td.attr("class", "num bad").children(count(r.times)),
-											h.td.children(r.request),
-										),
 									),
 									"No statement ran 5 or more times in one request.",
 								),
@@ -80,14 +83,18 @@ export default Page.access("anyone")
 									h,
 									["Statement", "Count", "Errors", "Avg", "Max", "Total"],
 									value.slowest.map((s) =>
-										h.tr.children(
-											h.td.children(h.code.children(s.statement)),
-											h.td.attr("class", "num").children(count(s.count)),
-											h.td.attr("class", s.errors ? "num bad" : "num").children(count(s.errors)),
-											h.td.attr("class", "num").children(ms(s.avg)),
-											h.td.attr("class", "num").children(ms(s.max)),
-											h.td.attr("class", "num").children(ms(s.total)),
-										),
+										h.tr
+											.attr("class", "ui-table-row")
+											.children(
+												h.td.attr("class", "ui-table-cell").children(h.code.children(s.statement)),
+												h.td.attr("class", "ui-table-cell num").children(count(s.count)),
+												h.td
+													.attr("class", `ui-table-cell ${s.errors ? "num bad" : "num"}`)
+													.children(count(s.errors)),
+												h.td.attr("class", "ui-table-cell num").children(ms(s.avg)),
+												h.td.attr("class", "ui-table-cell num").children(ms(s.max)),
+												h.td.attr("class", "ui-table-cell num").children(ms(s.total)),
+											),
 									),
 								),
 							),

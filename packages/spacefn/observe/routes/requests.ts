@@ -87,6 +87,7 @@ export default Page.access("anyone")
 				h.div.attr("class", "filters").children(
 					h.input
 						.attr("type", "search")
+						.attr("class", "ui-input")
 						.attr("placeholder", "Filter by name")
 						.attr("aria-label", "Filter by name")
 						.value(search)
@@ -94,6 +95,7 @@ export default Page.access("anyone")
 					h.label.children(
 						h.input
 							.attr("type", "checkbox")
+							.attr("class", "ui-checkbox")
 							.checked(errorsOnly)
 							.on("input", ({ checked }) => Message.ToggledErrors({ checked })),
 						"Errors only",
@@ -108,19 +110,24 @@ export default Page.access("anyone")
 								h,
 								["When", "Request", "App", "Status", "Duration"],
 								value.map((span) =>
-									h.tr.attr("class", span.traceId === selected ? "picked" : "").children(
-										h.td.attr("class", "num").children(ago(span.start)),
-										h.td.children(
-											h.button
-												.attr("type", "button")
-												.attr("class", "row-link")
-												.on("click", Message.Picked({ traceId: span.traceId }))
-												.children(span.name),
+									h.tr
+										.attr("class", "ui-table-row")
+										.attr("aria-selected", span.traceId === selected ? "true" : undefined)
+										.children(
+											h.td.attr("class", "ui-table-cell num").children(ago(span.start)),
+											h.td.attr("class", "ui-table-cell").children(
+												h.button
+													.attr("type", "button")
+													.attr("class", "row-link")
+													.on("click", Message.Picked({ traceId: span.traceId }))
+													.children(span.name),
+											),
+											h.td.attr("class", "ui-table-cell").children(span.app),
+											h.td
+												.attr("class", `ui-table-cell ${span.error ? "bad" : ""}`)
+												.children(statusOf(span)),
+											h.td.attr("class", "ui-table-cell num").children(ms(span.duration)),
 										),
-										h.td.children(span.app),
-										h.td.attr("class", span.error ? "bad" : "").children(statusOf(span)),
-										h.td.attr("class", "num").children(ms(span.duration)),
-									),
 								),
 							),
 					}),

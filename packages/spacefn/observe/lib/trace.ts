@@ -29,6 +29,9 @@ export const tracePanel = <Msg>(
 							h.h2.children("Trace"),
 							h.button
 								.attr("type", "button")
+								.attr("class", "ui-button")
+								.attr("data-variant", "ghost")
+								.attr("data-size", "sm")
 								.attr("title", "Close (Esc)")
 								.on("click", close)
 								.children("Close"),

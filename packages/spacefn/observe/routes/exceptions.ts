@@ -81,13 +81,14 @@ export default Page.access("anyone")
 				},
 				heading(h, "Exceptions", "Grouped by type, message and the frame they were thrown from."),
 				h.div
-					.attr("class", "windows")
+					.attr("class", "ui-tabs-list")
 					.attr("role", "tablist")
 					.children(
 						...tabs.map((tab) =>
 							h.button
 								.attr("type", "button")
 								.attr("role", "tab")
+								.attr("class", "ui-tabs-trigger")
 								.attr("aria-selected", tab.status === status ? "true" : "false")
 								.on("click", Message.PickedStatus({ status: tab.status }))
 								.children(tab.label),
@@ -105,25 +106,31 @@ export default Page.access("anyone")
 									h,
 									["Exception", "App", "Count", "Last seen", "First seen"],
 									value.map((g) =>
-										h.tr.attr("class", g.fingerprint === selected ? "picked" : "").children(
-											h.td.children(
-												h.button
-													.attr("type", "button")
-													.attr("class", "row-link")
-													.on(
-														"click",
-														Message.Picked({ fingerprint: g.fingerprint, traceId: g.lastTraceId }),
-													)
-													.children(h.strong.children(g.type), " ", g.message),
-												g.frame
-													? h.div.attr("class", "note").children(h.code.children(g.frame))
-													: null,
+										h.tr
+											.attr("class", "ui-table-row")
+											.attr("aria-selected", g.fingerprint === selected ? "true" : undefined)
+											.children(
+												h.td.attr("class", "ui-table-cell").children(
+													h.button
+														.attr("type", "button")
+														.attr("class", "row-link")
+														.on(
+															"click",
+															Message.Picked({
+																fingerprint: g.fingerprint,
+																traceId: g.lastTraceId,
+															}),
+														)
+														.children(h.strong.children(g.type), " ", g.message),
+													g.frame
+														? h.div.attr("class", "note").children(h.code.children(g.frame))
+														: null,
+												),
+												h.td.attr("class", "ui-table-cell").children(g.app),
+												h.td.attr("class", "ui-table-cell num").children(count(g.count)),
+												h.td.attr("class", "ui-table-cell num").children(ago(g.lastSeen)),
+												h.td.attr("class", "ui-table-cell num").children(ago(g.firstSeen)),
 											),
-											h.td.children(g.app),
-											h.td.attr("class", "num").children(count(g.count)),
-											h.td.attr("class", "num").children(ago(g.lastSeen)),
-											h.td.attr("class", "num").children(ago(g.firstSeen)),
-										),
 									),
 									status === "open" ? "No open exceptions." : `No ${status} exceptions.`,
 								),
@@ -133,6 +140,9 @@ export default Page.access("anyone")
 												...actions[group.status].map((action) =>
 													h.button
 														.attr("type", "button")
+														.attr("class", "ui-button")
+														.attr("data-variant", "outline")
+														.attr("data-size", "sm")
 														.on(
 															"click",
 															Message.Marked({

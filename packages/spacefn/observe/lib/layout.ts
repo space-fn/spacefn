@@ -45,6 +45,8 @@ export const frame = <Msg>(
 							...windows.map(({ hours, label }) =>
 								h.button
 									.attr("type", "button")
+									.attr("class", "ui-toggle")
+									.attr("data-size", "sm")
 									.attr("aria-pressed", hours === options.hours ? "true" : "false")
 									.on("click", options.onHours!(hours))
 									.children(label),
@@ -64,10 +66,24 @@ export const table = <Msg>(
 ) =>
 	rows.length === 0
 		? h.p.attr("class", "empty").children(empty)
-		: h.table.children(
-				h.thead.children(h.tr.children(...headers.map((header) => h.th.children(header)))),
-				h.tbody.children(...rows),
-			);
+		: h.div
+				.attr("class", "ui-table-container")
+				.children(
+					h.table
+						.attr("class", "ui-table")
+						.children(
+							h.thead.children(
+								h.tr
+									.attr("class", "ui-table-row")
+									.children(
+										...headers.map((header) =>
+											h.th.attr("class", "ui-table-head").children(header),
+										),
+									),
+							),
+							h.tbody.attr("class", "ui-table-body").children(...rows),
+						),
+				);
 
 /** A screen's heading and a short line under it. */
 export const heading = <Msg>(h: Html.Tags<Msg>, title: string, note?: string) =>

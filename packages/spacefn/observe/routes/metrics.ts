@@ -53,23 +53,29 @@ export default Page.access("anyone")
 							value.map((metric) => {
 								const points = metric.points.slice(-BARS);
 								const peak = Math.max(...points.map((p) => Math.abs(p.value)), 1e-9);
-								return h.tr.children(
-									h.td.children(h.code.children(metric.name)),
-									h.td.children(metric.app),
-									h.td.children(metric.kind),
-									h.td.attr("class", "num").children(number(metric.last)),
-									h.td.children(
-										h.span
-											.attr("class", "spark")
+								return h.tr
+									.attr("class", "ui-table-row")
+									.children(
+										h.td.attr("class", "ui-table-cell").children(h.code.children(metric.name)),
+										h.td.attr("class", "ui-table-cell").children(metric.app),
+										h.td.attr("class", "ui-table-cell").children(metric.kind),
+										h.td.attr("class", "ui-table-cell num").children(number(metric.last)),
+										h.td
+											.attr("class", "ui-table-cell")
 											.children(
-												...points.map((p) =>
-													h.span
-														.attr("title", `${clock(p.time)}: ${number(p.value)}`)
-														.style({ height: `${Math.max(4, (100 * Math.abs(p.value)) / peak)}%` }),
-												),
+												h.span
+													.attr("class", "spark")
+													.children(
+														...points.map((p) =>
+															h.span
+																.attr("title", `${clock(p.time)}: ${number(p.value)}`)
+																.style({
+																	height: `${Math.max(4, (100 * Math.abs(p.value)) / peak)}%`,
+																}),
+														),
+													),
 											),
-									),
-								);
+									);
 							}),
 						),
 				}),

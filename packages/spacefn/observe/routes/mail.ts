@@ -45,18 +45,21 @@ export default Page.access("anyone")
 								h,
 								["When", "To", "Subject", "App"],
 								value.map((m, index) =>
-									h.tr.attr("class", index === selected ? "picked" : "").children(
-										h.td.attr("class", "num").children(ago(m.time)),
-										h.td.children(m.to),
-										h.td.children(
-											h.button
-												.attr("type", "button")
-												.attr("class", "row-link")
-												.on("click", Message.Picked({ index }))
-												.children(m.subject || "(no subject)"),
+									h.tr
+										.attr("class", "ui-table-row")
+										.attr("aria-selected", index === selected ? "true" : undefined)
+										.children(
+											h.td.attr("class", "ui-table-cell num").children(ago(m.time)),
+											h.td.attr("class", "ui-table-cell").children(m.to),
+											h.td.attr("class", "ui-table-cell").children(
+												h.button
+													.attr("type", "button")
+													.attr("class", "row-link")
+													.on("click", Message.Picked({ index }))
+													.children(m.subject || "(no subject)"),
+											),
+											h.td.attr("class", "ui-table-cell").children(m.app),
 										),
-										h.td.children(m.app),
-									),
 								),
 								dev ? "No mail yet." : "Mail previews are only kept in `space dev`.",
 							),
@@ -71,6 +74,9 @@ export default Page.access("anyone")
 													h.h2.children(mail.subject || "(no subject)"),
 													h.button
 														.attr("type", "button")
+														.attr("class", "ui-button")
+														.attr("data-variant", "ghost")
+														.attr("data-size", "sm")
 														.attr("title", "Close (Esc)")
 														.on("click", Message.Closed())
 														.children("Close"),

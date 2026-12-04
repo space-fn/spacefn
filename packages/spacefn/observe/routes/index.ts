@@ -90,17 +90,19 @@ export default Page.access("anyone")
 								h,
 								["App", "Requests", "/min", "Errors", "p50", "p95", "p99"],
 								value.apps.map((app) =>
-									h.tr.children(
-										h.td.children(app.app),
-										h.td.attr("class", "num").children(count(app.count)),
-										h.td.attr("class", "num").children(perMinute(app.count, hours)),
-										h.td
-											.attr("class", app.errors ? "num bad" : "num")
-											.children(percent(app.errors, app.count)),
-										h.td.attr("class", "num").children(ms(app.p50)),
-										h.td.attr("class", "num").children(ms(app.p95)),
-										h.td.attr("class", "num").children(ms(app.p99)),
-									),
+									h.tr
+										.attr("class", "ui-table-row")
+										.children(
+											h.td.attr("class", "ui-table-cell").children(app.app),
+											h.td.attr("class", "ui-table-cell num").children(count(app.count)),
+											h.td.attr("class", "ui-table-cell num").children(perMinute(app.count, hours)),
+											h.td
+												.attr("class", `ui-table-cell ${app.errors ? "num bad" : "num"}`)
+												.children(percent(app.errors, app.count)),
+											h.td.attr("class", "ui-table-cell num").children(ms(app.p50)),
+											h.td.attr("class", "ui-table-cell num").children(ms(app.p95)),
+											h.td.attr("class", "ui-table-cell num").children(ms(app.p99)),
+										),
 								),
 								"No requests yet. Apps report here once their `uses` lists Observe.",
 							),
@@ -109,15 +111,19 @@ export default Page.access("anyone")
 								h,
 								["Name", "App", "Count", "Errors", "p50", "p95", "p99"],
 								value.names.map((row) =>
-									h.tr.children(
-										h.td.children(h.code.children(row.name)),
-										h.td.children(row.app),
-										h.td.attr("class", "num").children(count(row.count)),
-										h.td.attr("class", row.errors ? "num bad" : "num").children(count(row.errors)),
-										h.td.attr("class", "num").children(ms(row.p50)),
-										h.td.attr("class", "num").children(ms(row.p95)),
-										h.td.attr("class", "num").children(ms(row.p99)),
-									),
+									h.tr
+										.attr("class", "ui-table-row")
+										.children(
+											h.td.attr("class", "ui-table-cell").children(h.code.children(row.name)),
+											h.td.attr("class", "ui-table-cell").children(row.app),
+											h.td.attr("class", "ui-table-cell num").children(count(row.count)),
+											h.td
+												.attr("class", `ui-table-cell ${row.errors ? "num bad" : "num"}`)
+												.children(count(row.errors)),
+											h.td.attr("class", "ui-table-cell num").children(ms(row.p50)),
+											h.td.attr("class", "ui-table-cell num").children(ms(row.p95)),
+											h.td.attr("class", "ui-table-cell num").children(ms(row.p99)),
+										),
 								),
 							),
 						);

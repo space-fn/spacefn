@@ -65,11 +65,13 @@ export default Page.access("anyone")
 				h.div.attr("class", "filters").children(
 					h.input
 						.attr("type", "search")
+						.attr("class", "ui-input")
 						.attr("placeholder", "Filter by text")
 						.attr("aria-label", "Filter by text")
 						.value(search)
 						.on("input", ({ value }) => Message.Searched({ value })),
 					h.select
+						.attr("class", "ui-select")
 						.attr("aria-label", "Level")
 						.value(level)
 						.on("input", ({ value }) => Message.PickedLevel({ level: value }))
@@ -89,12 +91,18 @@ export default Page.access("anyone")
 								["Time", "Level", "App", "Message"],
 								value.map((log) =>
 									h.tr
-										.attr("class", log.traceId && log.traceId === selected ? "picked" : "")
+										.attr("class", "ui-table-row")
+										.attr(
+											"aria-selected",
+											log.traceId && log.traceId === selected ? "true" : undefined,
+										)
 										.children(
-											h.td.attr("class", "num").children(clock(log.time)),
-											h.td.attr("class", `level ${log.level.toLowerCase()}`).children(log.level),
-											h.td.children(log.app),
-											h.td.children(
+											h.td.attr("class", "ui-table-cell num").children(clock(log.time)),
+											h.td
+												.attr("class", `ui-table-cell level ${log.level.toLowerCase()}`)
+												.children(log.level),
+											h.td.attr("class", "ui-table-cell").children(log.app),
+											h.td.attr("class", "ui-table-cell").children(
 												log.traceId
 													? h.button
 															.attr("type", "button")

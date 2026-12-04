@@ -72,13 +72,14 @@ export const runsPage = (
 					heading(h, options.title, options.note),
 					options.kinds.length > 1
 						? h.div
-								.attr("class", "windows")
+								.attr("class", "ui-tabs-list")
 								.attr("role", "tablist")
 								.children(
 									...options.kinds.map((k) =>
 										h.button
 											.attr("type", "button")
 											.attr("role", "tab")
+											.attr("class", "ui-tabs-trigger")
 											.attr("aria-selected", k === kind ? "true" : "false")
 											.on("click", Message.PickedKind({ kind: k }))
 											.children(`${k}s`),
@@ -95,15 +96,19 @@ export const runsPage = (
 										h,
 										["Name", "App", "Runs", "Failed", "p50", "p95", "p99"],
 										value.summary.map((s) =>
-											h.tr.children(
-												h.td.children(h.code.children(s.name)),
-												h.td.children(s.app),
-												h.td.attr("class", "num").children(count(s.count)),
-												h.td.attr("class", s.errors ? "num bad" : "num").children(count(s.errors)),
-												h.td.attr("class", "num").children(ms(s.p50)),
-												h.td.attr("class", "num").children(ms(s.p95)),
-												h.td.attr("class", "num").children(ms(s.p99)),
-											),
+											h.tr
+												.attr("class", "ui-table-row")
+												.children(
+													h.td.attr("class", "ui-table-cell").children(h.code.children(s.name)),
+													h.td.attr("class", "ui-table-cell").children(s.app),
+													h.td.attr("class", "ui-table-cell num").children(count(s.count)),
+													h.td
+														.attr("class", `ui-table-cell ${s.errors ? "num bad" : "num"}`)
+														.children(count(s.errors)),
+													h.td.attr("class", "ui-table-cell num").children(ms(s.p50)),
+													h.td.attr("class", "ui-table-cell num").children(ms(s.p95)),
+													h.td.attr("class", "ui-table-cell num").children(ms(s.p99)),
+												),
 										),
 										`No ${kind} runs in this window.`,
 									),
@@ -112,21 +117,24 @@ export const runsPage = (
 										h,
 										["When", "Run", "App", "Result", "Duration"],
 										value.recent.map((span) =>
-											h.tr.attr("class", span.traceId === selected ? "picked" : "").children(
-												h.td.attr("class", "num").children(ago(span.start)),
-												h.td.children(
-													h.button
-														.attr("type", "button")
-														.attr("class", "row-link")
-														.on("click", Message.Picked({ traceId: span.traceId }))
-														.children(span.name),
+											h.tr
+												.attr("class", "ui-table-row")
+												.attr("aria-selected", span.traceId === selected ? "true" : undefined)
+												.children(
+													h.td.attr("class", "ui-table-cell num").children(ago(span.start)),
+													h.td.attr("class", "ui-table-cell").children(
+														h.button
+															.attr("type", "button")
+															.attr("class", "row-link")
+															.on("click", Message.Picked({ traceId: span.traceId }))
+															.children(span.name),
+													),
+													h.td.attr("class", "ui-table-cell").children(span.app),
+													h.td
+														.attr("class", `ui-table-cell ${span.error ? "bad" : ""}`)
+														.children(span.error ? (span.errorMessage ?? "failed") : "ok"),
+													h.td.attr("class", "ui-table-cell num").children(ms(span.duration)),
 												),
-												h.td.children(span.app),
-												h.td
-													.attr("class", span.error ? "bad" : "")
-													.children(span.error ? (span.errorMessage ?? "failed") : "ok"),
-												h.td.attr("class", "num").children(ms(span.duration)),
-											),
 										),
 									),
 								),
