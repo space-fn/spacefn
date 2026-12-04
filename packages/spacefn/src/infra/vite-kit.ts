@@ -7,11 +7,10 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
+import { ICON_SPRITE, showcase } from "spacefn/internal/kit";
 import type { Plugin, ViteDevServer } from "vite";
 
-import { ICON_SPRITE } from "../kit/core/node.ts";
-import { iconNamesUsed, iconSprite } from "../kit/icons/sprite.ts";
-import { showcase } from "../kit/showcase.ts";
+import { iconNamesUsed, iconSprite } from "./icons/sprite.ts";
 
 /** Where `space dev` shows every Kit component. */
 export const SHOWCASE_PATH = "/ui";

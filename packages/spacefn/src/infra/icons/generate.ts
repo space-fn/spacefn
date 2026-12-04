@@ -3,4 +3,4 @@ import { writeFile } from "node:fs/promises";
 
 import { iconNamesModule } from "./sprite.ts";
 
-await writeFile(new URL("names.ts", import.meta.url), await iconNamesModule());
+await writeFile(new URL("../../kit/icons/names.ts", import.meta.url), await iconNamesModule());

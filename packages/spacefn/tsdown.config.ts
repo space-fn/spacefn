@@ -28,6 +28,7 @@ export default defineConfig([
 			"kit/index": "src/kit/index.ts",
 			"kit/html": "src/kit/html.ts",
 			"kit/client": "src/kit/client.ts",
+			"kit/internal": "src/kit/internal.ts",
 			testing: "src/testing/index.ts",
 			entries: "src/entries.ts",
 			assets: "src/assets.ts",
