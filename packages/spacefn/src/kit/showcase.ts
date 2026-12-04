@@ -1,0 +1,431 @@
+/**
+ * The `/ui` showcase that `space dev` serves: every Kit component, drawn with
+ * `spacefn/ui/html`, once in the light scheme and once in the dark, side by
+ * side. The App's `theme.css` comes after the Kit's, as on its Pages.
+ */
+import { html, raw, type Html, type HtmlValue } from "../html.ts";
+import * as Ui from "./html.ts";
+
+/** One titled block of the gallery. */
+const section = (title: string, ...body: ReadonlyArray<HtmlValue>) =>
+	html`<section class="ui-showcase-section">
+		<h2>${title}</h2>
+		<div class="ui-showcase-body">${body}</div>
+	</section>`;
+
+const forms = (id: (name: string) => string) =>
+	section(
+		"Forms",
+		Ui.field(
+			{},
+			html`${Ui.fieldLabel({ for: id("email") }, "Email")}
+			${Ui.input({ id: id("email"), type: "email", placeholder: "you@example.com", required: true })}
+			${Ui.fieldDescription({}, "We'll never share it.")}`,
+		),
+		Ui.field(
+			{ invalid: true },
+			html`${Ui.fieldLabel({ for: id("name") }, "Name")}
+			${Ui.input({ id: id("name"), value: "x", invalid: true })}
+			${Ui.fieldError({}, "Use at least 2 characters.")}`,
+		),
+		Ui.inputGroup(
+			{},
+			html`${Ui.inputGroupAddon({}, Ui.icon("search"))}
+				<input
+					class="ui-input-group-control"
+					placeholder="Search orders"
+					aria-label="Search orders"
+				/>`,
+		),
+		Ui.field(
+			{},
+			html`${Ui.fieldLabel({ for: id("status") }, "Status")}
+			${Ui.select({
+				id: id("status"),
+				options: [
+					{ value: "open", label: "Open" },
+					{ value: "paid", label: "Paid" },
+					{ value: "shipped", label: "Shipped" },
+				],
+				value: "paid",
+			})}`,
+		),
+		Ui.field(
+			{},
+			html`${Ui.fieldLabel({ for: id("note") }, "Note")}
+			${Ui.textarea({ id: id("note"), placeholder: "Anything else?" })}`,
+		),
+		Ui.field(
+			{},
+			html`${Ui.fieldLabel({ for: id("due") }, "Due")} ${Ui.input({ id: id("due"), type: "date" })}`,
+		),
+		Ui.otp({ name: "code", length: 6 }),
+		html`<div class="ui-row">
+			<label class="ui-row">${Ui.checkbox({ name: "a", checked: true })} Remember me</label>
+			<label class="ui-row">${Ui.switchInput({ name: "b", checked: true })} Notifications</label>
+		</div>`,
+		Ui.radioGroup({
+			name: id("plan"),
+			label: "Plan",
+			value: "pro",
+			options: [
+				{ value: "free", label: "Free" },
+				{ value: "pro", label: "Pro" },
+			],
+		}),
+		Ui.slider({ label: "Volume", value: 40 }),
+		html`<div class="ui-row">
+			${Ui.toggle({ pressed: true, "aria-label": "Underline" }, Ui.icon("underline"))}
+			${Ui.toggle({ variant: "outline", "aria-label": "Italic" }, Ui.icon("italic"))}
+		</div>`,
+	);
+
+const buttons = () =>
+	section(
+		"Buttons",
+		html`<div class="ui-row">
+			${Ui.button({}, "Default")} ${Ui.button({ variant: "secondary" }, "Secondary")}
+			${Ui.button({ variant: "outline" }, "Outline")} ${Ui.button({ variant: "ghost" }, "Ghost")}
+			${Ui.button({ variant: "destructive" }, "Delete")} ${Ui.button({ variant: "link" }, "Link")}
+			${Ui.button({ size: "sm" }, "Small")} ${Ui.button({ size: "lg" }, "Large")}
+			${Ui.button({ size: "icon", "aria-label": "Add" }, Ui.icon("plus"))}
+			${Ui.button({ disabled: true }, Ui.spinner({}), "Saving")}
+		</div>`,
+		Ui.buttonGroup(
+			{},
+			html`${Ui.button({ variant: "outline" }, "Day")}${Ui.button({ variant: "outline" }, "Week")}${Ui.button(
+				{ variant: "outline" },
+				"Month",
+			)}`,
+		),
+	);
+
+const overlays = (id: (name: string) => string) =>
+	section(
+		"Overlays",
+		html`<div class="ui-row">
+			${Ui.button({ variant: "outline", ...Ui.openDialog(id("dialog")) }, "Open dialog")}
+			${Ui.dialog(
+				{
+					id: id("dialog"),
+					title: "Rename product",
+					description: "Pick a name customers will see.",
+				},
+				html`${Ui.field(
+					{},
+					html`${Ui.fieldLabel({ for: id("product") }, "Name")}${Ui.input({
+						id: id("product"),
+						value: "Linen shirt",
+					})}`,
+				)}
+				${Ui.dialogFooter(
+					{},
+					html`${Ui.button({ variant: "outline", ...Ui.closeDialog(id("dialog")) }, "Cancel")}
+					${Ui.button({ ...Ui.closeDialog(id("dialog")) }, "Save")}`,
+				)}`,
+			)}
+			${Ui.button({ variant: "outline", ...Ui.openMenu(id("menu")) }, "Actions", Ui.icon("chevron-down"))}
+			${Ui.dropdown(
+				{ id: id("menu"), label: "Actions" },
+				html`${Ui.menuItem({}, Ui.icon("pencil"), "Edit", Ui.menuShortcut({}, "⌘E"))}
+				${Ui.menuItem({}, Ui.icon("copy"), "Duplicate")} ${Ui.menuSeparator({})}
+				${Ui.menuItem({ variant: "destructive" }, Ui.icon("trash"), "Delete")}`,
+			)}
+			${Ui.button({ variant: "outline", ...Ui.openPopover(id("popover")) }, "Popover")}
+			${Ui.popover({ id: id("popover") }, html`<p>Popovers hold short, non-modal content.</p>`)}
+			${Ui.button({ variant: "outline", ...Ui.tooltipFor(id("tip")) }, "Hover me")}
+			${Ui.tooltip({ id: id("tip") }, "A tooltip")}
+			${Ui.button({ variant: "outline", ...Ui.openDialog(id("palette")) }, "Command", Ui.kbd({}, "⌘K"))}
+			${Ui.command({
+				id: id("palette"),
+				placeholder: "Go to…",
+				groups: [
+					{
+						label: "Pages",
+						items: [
+							{ label: "Orders", href: "#orders", icon: "package" },
+							{ label: "Products", href: "#products", icon: "shirt" },
+							{ label: "Customers", href: "#customers", icon: "users" },
+						],
+					},
+				],
+			})}
+		</div>`,
+		Ui.menubar(
+			{ label: "Editor" },
+			html`<button>File</button><button>Edit</button><button>View</button>`,
+		),
+		html`<div class="ui-row">
+			${Ui.button(
+				{
+					variant: "outline",
+					"data-showcase-toast": "",
+				},
+				"Show toast",
+			)}
+		</div>`,
+		Ui.toast({ title: "Order shipped", description: "Tracking number sent.", variant: "success" }),
+	);
+
+const navigation = (id: (name: string) => string) =>
+	section(
+		"Navigation",
+		Ui.breadcrumb({
+			items: [{ label: "Home", href: "#" }, { label: "Orders", href: "#" }, { label: "#1042" }],
+		}),
+		Ui.tabs({
+			id: id("tabs"),
+			value: "overview",
+			label: "Order",
+			items: [
+				{ value: "overview", label: "Overview", content: "Two items, paid by card." },
+				{ value: "history", label: "History", content: "Placed, paid, shipped." },
+				{ value: "notes", label: "Notes", content: "No notes yet." },
+			],
+		}),
+		Ui.pageTabs({
+			items: [
+				{ href: "#", label: "All", current: true },
+				{ href: "#", label: "Open" },
+				{ href: "#", label: "Archived" },
+			],
+		}),
+		Ui.pagination({ page: 2, pages: 9, href: (page: number) => `#page-${page}` }),
+		Ui.navigationMenu({
+			id: id("nav"),
+			items: [
+				{ label: "Docs", href: "#" },
+				{ label: "Guides", href: "#" },
+			],
+		}),
+	);
+
+const display = (id: (name: string) => string) =>
+	section(
+		"Display",
+		Ui.card(
+			{},
+			html`${Ui.cardHeader(
+				{},
+				html`${Ui.cardTitle({}, "Revenue")}${Ui.cardDescription({}, "Last 7 days")}${Ui.cardAction(
+					{},
+					Ui.badge({ variant: "secondary" }, "+12%"),
+				)}`,
+			)}
+			${Ui.cardContent(
+				{},
+				Ui.chart({
+					type: "bar",
+					label: "Revenue by day",
+					categories: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+					series: [{ name: "Revenue", values: [120, 180, 150, 240, 210, 300, 260] }],
+				}),
+			)}`,
+		),
+		Ui.chart({
+			type: "line",
+			label: "Orders",
+			categories: ["Jan", "Feb", "Mar", "Apr", "May"],
+			series: [
+				{ name: "Online", values: [30, 42, 38, 51, 60] },
+				{ name: "In store", values: [20, 18, 26, 24, 30] },
+			],
+		}),
+		Ui.chart({
+			type: "area",
+			label: "Visitors",
+			categories: ["Jan", "Feb", "Mar", "Apr", "May"],
+			series: [{ name: "Visitors", values: [400, 520, 480, 610, 700] }],
+		}),
+		Ui.alert(
+			{},
+			html`${Ui.icon("info")}${Ui.alertTitle({}, "Heads up")}${Ui.alertDescription({}, "Prices change on Monday.")}`,
+		),
+		Ui.alert(
+			{ variant: "destructive" },
+			html`${Ui.icon("circle-exclamation-point")}${Ui.alertTitle({}, "Payment failed")}${Ui.alertDescription({}, "The card was declined.")}`,
+		),
+		html`<div class="ui-row">
+			${Ui.badge({}, "Paid")} ${Ui.badge({ variant: "secondary" }, "Draft")}
+			${Ui.badge({ variant: "outline" }, "Archived")}
+			${Ui.badge({ variant: "destructive" }, "Refunded")}
+			${Ui.avatar({ fallback: "AL", alt: "Ada Lovelace" })} ${Ui.kbd({}, "⌘K")} ${Ui.spinner({})}
+		</div>`,
+		Ui.progress({ value: 60, label: "Upload" }),
+		Ui.itemGroup(
+			{},
+			html`${Ui.item(
+				{ variant: "outline" },
+				html`${Ui.itemMedia({}, Ui.icon("package"))}${Ui.itemContent(
+					{},
+					html`${Ui.itemTitle({}, "Linen shirt")}${Ui.itemDescription({}, "12 in stock")}`,
+				)}${Ui.itemActions({}, Ui.button({ variant: "outline", size: "sm" }, "Edit"))}`,
+			)}`,
+		),
+		Ui.tableContainer(
+			{},
+			Ui.table(
+				{},
+				html`${Ui.tableHeader(
+					{},
+					Ui.tableRow(
+						{},
+						html`${Ui.tableHead({}, "Order")}${Ui.tableHead({}, "Status")}${Ui.tableHead({}, "Total")}`,
+					),
+				)}
+				${Ui.tableBody(
+					{},
+					html`${Ui.tableRow(
+						{},
+						html`${Ui.tableCell({}, "#1042")}${Ui.tableCell({}, Ui.badge({}, "Paid"))}${Ui.tableCell({}, "$84.00")}`,
+					)}
+					${Ui.tableRow(
+						{},
+						html`${Ui.tableCell({}, "#1041")}${Ui.tableCell({}, Ui.badge({ variant: "secondary" }, "Open"))}${Ui.tableCell(
+							{},
+							"$12.50",
+						)}`,
+					)}`,
+				)}`,
+			),
+		),
+		Ui.empty(
+			{},
+			html`${Ui.emptyMedia({}, Ui.icon("inbox"))}${Ui.emptyTitle({}, "No orders yet")}${Ui.emptyDescription(
+				{},
+				"Orders show here once customers buy.",
+			)}`,
+		),
+		html`<div class="ui-stack">
+			${Ui.skeleton({ style: "block-size: 1rem; inline-size: 60%" })}${Ui.skeleton({
+				style: "block-size: 1rem; inline-size: 40%",
+			})}
+		</div>`,
+		Ui.accordion({
+			name: id("faq"),
+			items: [
+				{ title: "Shipping", content: "Ships in two days.", open: true },
+				{ title: "Returns", content: "Free within 30 days." },
+			],
+		}),
+		Ui.collapsible({ title: "More details" }, html`<p>Collapsible content.</p>`),
+		Ui.separator({}),
+		Ui.carousel({ label: "Products", items: ["Linen shirt", "Wool coat", "Canvas tote"] }),
+		Ui.tree({
+			label: "Files",
+			items: [
+				{
+					label: "app",
+					open: true,
+					children: [
+						{ label: "entry.ts", href: "#" },
+						{ label: "theme.css", href: "#", current: true },
+					],
+				},
+				{ label: "infra", children: [{ label: "app.ts", href: "#" }] },
+			],
+		}),
+		Ui.resizable(
+			{ direction: "horizontal", style: "block-size: 6rem" },
+			html`${Ui.resizablePanel({}, "One")}${Ui.resizablePanel({}, "Two")}`,
+		),
+		Ui.scrollArea(
+			{ label: "Tags", style: "max-block-size: 6rem" },
+			html`${Array.from({ length: 12 }, (_, i) => html`<p>Tag ${i + 1}</p>`)}`,
+		),
+		Ui.codeBlock({
+			code: 'export const app = App.make({ name: "shop" });',
+			language: "ts",
+			title: "infra/app.ts",
+		}),
+		Ui.trace({
+			label: "GET /orders",
+			spans: [
+				{ id: "a", name: "GET /orders", start: 0, duration: 42, status: "ok" },
+				{ id: "b", parentId: "a", name: "Query orders", start: 4, duration: 30, status: "ok" },
+				{ id: "c", parentId: "b", name: "db.select", start: 6, duration: 22, status: "error" },
+			],
+		}),
+	);
+
+const shell = (id: (name: string) => string) =>
+	section(
+		"Shell",
+		html`<div class="ui-showcase-shell">
+			${Ui.sidebar(
+				{ id: id("sidebar"), label: "Shop" },
+				html`${Ui.sidebarHeader({}, html`<strong>Shop</strong>`)}
+				${Ui.sidebarContent(
+					{},
+					Ui.sidebarGroup(
+						{ label: "Store" },
+						Ui.sidebarMenu(
+							{},
+							html`${Ui.sidebarLink({ href: "#", label: "Orders", icon: "package", current: true, badge: "3" })}
+							${Ui.sidebarLink({ href: "#", label: "Products", icon: "shirt" })}
+							${Ui.sidebarLink({ href: "#", label: "Customers", icon: "users" })}`,
+						),
+					),
+				)}`,
+			)}
+			<div class="ui-stack">
+				<div class="ui-row">
+					${Ui.sidebarTrigger({ sidebar: id("sidebar") })} ${Ui.themeToggle({})}
+				</div>
+				${Ui.rail({
+					items: [
+						{ href: "#", label: "Home", icon: "house", current: true },
+						{ href: "#", label: "Orders", icon: "package" },
+					],
+				})}
+			</div>
+		</div>`,
+	);
+
+const column = (scheme: "light" | "dark") => {
+	const id = (name: string) => `${name}-${scheme}`;
+	return html`<div class="ui-showcase-column" style="color-scheme: ${scheme}">
+		<h1>${scheme === "light" ? "Light" : "Dark"}</h1>
+		${buttons()} ${forms(id)} ${overlays(id)} ${navigation(id)} ${display(id)} ${shell(id)}
+	</div>`;
+};
+
+const STYLE = `
+.ui-showcase { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(36rem, 100%), 1fr)); }
+.ui-showcase-column { display: flex; flex-direction: column; gap: 2rem; padding: 1.5rem; min-inline-size: 0;
+	background: var(--background); color: var(--foreground); }
+.ui-showcase-section { display: flex; flex-direction: column; gap: 1rem; }
+.ui-showcase-section > h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted-foreground); }
+.ui-showcase-body { display: flex; flex-direction: column; gap: 1rem; }
+.ui-showcase-shell { display: flex; gap: 1rem; block-size: 18rem; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+`;
+
+/** The showcase page. `css` and `client` are the URLs Vite serves the Kit's stylesheet and client script at. */
+export const showcase = (urls: {
+	readonly css: ReadonlyArray<string>;
+	readonly client: string;
+}): Html =>
+	html`<!doctype html>
+		<html lang="en">
+			<head>
+				<meta charset="utf-8" />
+				<meta name="viewport" content="width=device-width, initial-scale=1" />
+				<title>The Kit</title>
+				${urls.css.map((href) => html`<link rel="stylesheet" href="${href}" />`)}
+				<style>
+					${raw(STYLE)}
+				</style>
+				<script type="module">
+					import { defineUi, toast } from ${raw(JSON.stringify(urls.client))};
+					defineUi();
+					document.addEventListener("click", (event) => {
+						if (event.target.closest("[data-showcase-toast]"))
+							toast({ title: "Saved", description: "The product is live.", variant: "success" });
+					});
+				</script>
+			</head>
+			<body>
+				<main class="ui-showcase">${column("light")} ${column("dark")}</main>
+				${Ui.toaster({})}
+			</body>
+		</html>`;
