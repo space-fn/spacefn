@@ -51,3 +51,10 @@ export {
 } from "./db/migrate.ts";
 export { libsql, libsqlConnection, libsqlFromConfig, type LibsqlOptions } from "./db/libsql.ts";
 export { telemetry } from "./telemetry.ts";
+export {
+	describeConsoleCommand,
+	runConsoleCommand,
+	type ConsoleExit,
+	type ConsoleFlag,
+	type ConsoleInfo,
+} from "./console.ts";

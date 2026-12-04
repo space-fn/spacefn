@@ -15,6 +15,7 @@ export {
 	type HttpError,
 } from "./errors.ts";
 export { Env, type EnvInfo, type EnvVar } from "./env.ts";
+export { Console, type ConsoleCommand, type ConsoleDefinition } from "./console.ts";
 export type { ResourceId, Resource, ResourceInfo, ResourceKind } from "./resource.ts";
 export {
 	App,
@@ -24,6 +25,7 @@ export {
 	type PlatformName,
 	type PlatformRef,
 	type RequirementsOf,
+	type UnlistedResources,
 } from "./apps.ts";
 export type { ManifestDb, ManifestModule, ManifestRoute, SpaceManifest } from "./manifest.ts";
 export * as Job from "./jobs/job-ns.ts";

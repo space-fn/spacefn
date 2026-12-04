@@ -55,6 +55,9 @@ export type MissingResources<Name extends string, U> = Name extends keyof AppReq
 	? Exclude<KeysOf<AppRequirements[Name]>, ListedKeys<U>>
 	: never;
 
+/** The Resources that services `R` need but `uses` `U` doesn't list. */
+export type UnlistedResources<R, U> = Exclude<KeysOf<ResourcesIn<R>>, ListedKeys<U>>;
+
 /** A type error naming the missing Resources, when there are any. */
 type Check<Missing> = [Missing] extends [never] ? unknown : { readonly "uses is missing": Missing };
 
