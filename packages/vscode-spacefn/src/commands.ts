@@ -100,12 +100,6 @@ async function openObserve(target: { search?: string } = {}): Promise<void> {
 	const url = new URL("/requests", base);
 	if (target.search) url.searchParams.set("search", target.search);
 	await vscode.env.openExternal(vscode.Uri.parse(url.toString()));
-	if (target.search) {
-		await vscode.env.clipboard.writeText(target.search);
-		void vscode.window.showInformationMessage(
-			`Observe opened; "${target.search}" is on the clipboard for its search box.`,
-		);
-	}
 }
 
 export function registerCommands(context: vscode.ExtensionContext): void {

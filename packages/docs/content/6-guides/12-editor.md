@@ -61,7 +61,7 @@ Hover shows a token's value, the file that sets it, and a swatch of its colour. 
 ## CodeLenses
 
 - **Pretend · Run** sits on each migration. Pretend prints the SQL, and Run applies it.
-- **Open in Observe** sits on each Page and Query. It opens the requests in [Observe](10-observe.md) and copies the route or Query name to the clipboard, ready to paste into the search box. Set `spacefn.observe.url` if `space dev` serves Observe somewhere other than `http://localhost:4318`.
+- **Open in Observe** sits on each Page and Query. It opens the requests in [Observe](10-observe.md), filtered by the route or the Query's name. Set `spacefn.observe.url` if `space dev` serves Observe somewhere other than `http://localhost:4318`.
 
 ## Commands
 

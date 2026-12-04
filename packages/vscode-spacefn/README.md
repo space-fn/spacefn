@@ -45,7 +45,7 @@ Go to Definition works on:
 ### CodeLenses
 
 - **Pretend · Run** on each migration.
-- **Open in Observe** on each Page and Query.
+- **Open in Observe** on each Page and Query, which opens Observe's requests filtered by its route or name.
 
 ## Commands
 
