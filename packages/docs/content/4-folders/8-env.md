@@ -31,5 +31,6 @@ Besides your own, spacefn reads a few:
 | `DB_<NAME>_URL`, `DB_<NAME>_AUTH_TOKEN`        | a libSQL database: Turso, `sqld`, or a `file:`                                      |
 | `SPACE_STATE_URL`, `SPACE_STATE_AUTH_TOKEN`    | the state database on Node                                                          |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `_HEADERS`      | where traces, logs and metrics go                                                   |
+| `SPACE_OBSERVE_URL`                            | where an App that uses Observe reports, set by the Stack                            |
 | `PORT`, `HOST`, `SPACE_DATA_DIR`, `SPACE_ROLE` | the Node server; see [Node](../5-deployment/2-node.md)                              |
 | `SPACE_DEV_PORT`                               | `space dev --port` on Cloudflare; see [Cloudflare](../5-deployment/1-cloudflare.md) |
