@@ -3,7 +3,7 @@ import { FetchHttpClient, HttpRouter, HttpServer, HttpServerRequest } from "effe
 import { formatSpaceError, Mail, SpaceError, type SpaceApp, type SpaceManifest } from "spacefn";
 import { appServices, DbConnector, httpLayer, routerConfig } from "spacefn/internal/runtime";
 
-import { blobLayer } from "./blob.ts";
+import { blobLayer, bucketLayer } from "./blob.ts";
 import { busLayer } from "./bus.ts";
 import { connect } from "./db.ts";
 import { kvLayer } from "./kv.ts";
@@ -14,7 +14,7 @@ import { SpaceState } from "./state.ts";
 
 /**
  * The Node Platform's Capabilities, for the entry's `services` (through
- * `spacefn/platform`): Kv, Blob, Queue, Bus and RateLimiter on the App's state
+ * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus and RateLimiter on the App's state
  * database and files, Mail that logs (put a real driver after it), an `HttpClient`, and how databases connect (libSQL).
  * Config comes from the environment (Bun loads `.env`).
  */
@@ -23,6 +23,7 @@ export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
 		// Kept in the app's context too: the queue consumers claim from it.
 		Layer.provideMerge(SpaceState.layer),
 		Layer.merge(blobLayer()),
+		Layer.merge(bucketLayer()),
 		Layer.merge(FetchHttpClient.layer),
 		Layer.merge(Layer.succeed(DbConnector, connect)),
 	);

@@ -18,7 +18,7 @@ import { CloudflareEnv, configProvider, type WorkerEnv } from "./bindings.ts";
 import { busLayer } from "./bus.ts";
 import { connectFor } from "./db.ts";
 import { rateLimiterLayer } from "./rate-limiter.ts";
-import { blobLayer, kvLayer, queueLayer } from "./storage.ts";
+import { blobLayer, bucketLayer, kvLayer, queueLayer } from "./storage.ts";
 
 /**
  * What the Stack puts before each queue's name (`todo-prod-` for
@@ -30,7 +30,7 @@ export const QUEUE_PREFIX_VAR = "SPACE_QUEUE_PREFIX";
 
 /**
  * The Cloudflare Platform's Capabilities, for the entry's `services` (through
- * `spacefn/platform`): Kv, Blob, Queue, Bus and RateLimiter on the Worker's
+ * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus and RateLimiter on the Worker's
  * bindings, Mail that logs (put a real driver after it), an `HttpClient`, how databases connect (D1 or libSQL), and the
  * Worker's vars and secrets as config. It reads the bindings from
  * `CloudflareEnv`, which the Worker provides.
@@ -42,6 +42,7 @@ export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
 			return Layer.mergeAll(
 				kvLayer(env),
 				blobLayer(env),
+				bucketLayer(env),
 				queueLayer(env),
 				busLayer(env),
 				rateLimiterLayer(env),

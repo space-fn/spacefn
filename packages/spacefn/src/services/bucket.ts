@@ -1,0 +1,101 @@
+import { Context, Effect, Layer, type Option } from "effect";
+
+import {
+	INFRA,
+	resourceInfo,
+	type Resource,
+	type ResourceId,
+	type ResourceInfo,
+} from "../resource.ts";
+import {
+	memoryBlob,
+	type BlobError,
+	type BlobListOptions,
+	type BlobObject,
+	type BlobPutOptions,
+	type BlobShape,
+} from "./blob.ts";
+
+export interface BucketShape {
+	/** The objects of the bucket named `name`. */
+	readonly open: (name: string) => BlobShape;
+}
+
+export interface BucketInfo<Name extends string = string> extends ResourceInfo<"bucket", Name> {
+	/** Its binding, e.g. `BUCKET_UPLOADS`. */
+	readonly binding: string;
+}
+
+type Id<Name extends string> = ResourceId<`bucket:${Name}`>;
+
+/**
+ * A bucket, the **Resource** `Bucket.make` declares in `infra/storage.ts`:
+ * `yield* Uploads.put(key, file)`. Its layer is built on the Platform's Bucket Capability.
+ */
+export type BucketResource<Name extends string> = Context.Service<Id<Name>, BlobShape> &
+	Resource<BucketInfo<Name>> & {
+		readonly put: (
+			key: string,
+			body: Uint8Array | string,
+			options?: BlobPutOptions,
+		) => Effect.Effect<void, BlobError, Id<Name>>;
+		readonly get: (key: string) => Effect.Effect<Option.Option<BlobObject>, BlobError, Id<Name>>;
+		readonly delete: (key: string) => Effect.Effect<void, BlobError, Id<Name>>;
+		readonly list: (
+			options?: BlobListOptions,
+		) => Effect.Effect<ReadonlyArray<string>, BlobError, Id<Name>>;
+		readonly layer: Layer.Layer<Id<Name>, never, Bucket>;
+	};
+
+/** `uploads` gives `BUCKET_UPLOADS`. */
+export const bucketBinding = (name: string) =>
+	`BUCKET_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
+
+/**
+ * The Bucket Capability: R2 on Cloudflare, S3 on AWS, a directory per bucket
+ * on Node. Apps reach a bucket through its Resource, `Bucket.make`.
+ */
+export class Bucket extends Context.Service<Bucket, BucketShape>()("spacefn/Bucket") {
+	/**
+	 * Declares a bucket, in `infra/storage.ts`. The name is lowercase letters,
+	 * digits and `-`. Only the Apps that list it in `uses` may reach it.
+	 *
+	 * ```ts
+	 * export const Uploads = Bucket.make("uploads");
+	 * yield* Uploads.put(`avatars/${user.id}`, bytes, { contentType: "image/png" });
+	 * ```
+	 */
+	static readonly make = <const Name extends string>(name: Name): BucketResource<Name> => {
+		if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
+			throw new Error(`Bucket name ${JSON.stringify(name)}: use lowercase letters, digits and -`);
+		const service = Context.Service<Id<Name>, BlobShape>(`spacefn/bucket/${name}`);
+		return Object.assign(service, {
+			[INFRA]: resourceInfo("bucket", name, { binding: bucketBinding(name) }),
+			put: (key: string, body: Uint8Array | string, options?: BlobPutOptions) =>
+				service.use((bucket) => bucket.put(key, body, options)),
+			get: (key: string) => service.use((bucket) => bucket.get(key)),
+			delete: (key: string) => service.use((bucket) => bucket.delete(key)),
+			list: (options?: BlobListOptions) => service.use((bucket) => bucket.list(options)),
+			layer: Layer.effect(
+				service,
+				Effect.gen(function* () {
+					return (yield* Bucket).open(name);
+				}),
+			),
+		});
+	};
+
+	/** A Map per bucket. */
+	static readonly memory: Layer.Layer<Bucket> = Layer.sync(Bucket, () => {
+		const buckets = new Map<string, BlobShape>();
+		return {
+			open: (name) => {
+				const existing = buckets.get(name);
+				if (existing) return existing;
+				const created = memoryBlob();
+				buckets.set(name, created);
+				return created;
+			},
+		};
+	});
+}

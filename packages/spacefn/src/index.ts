@@ -71,6 +71,13 @@ export {
 	type BlobPutOptions,
 	type BlobShape,
 } from "./services/blob.ts";
+export {
+	Bucket,
+	bucketBinding,
+	type BucketInfo,
+	type BucketResource,
+	type BucketShape,
+} from "./services/bucket.ts";
 export { Bus, BusError, type BusShape } from "./services/bus.ts";
 export { Kv, KvError, type KvSetOptions, type KvShape } from "./services/kv.ts";
 export {

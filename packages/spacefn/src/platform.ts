@@ -19,6 +19,7 @@ import type { HttpClient } from "effect/http";
 import type { DbConnector } from "./app-layer.ts";
 import type { SpaceManifest } from "./manifest.ts";
 import type { Blob } from "./services/blob.ts";
+import type { Bucket } from "./services/bucket.ts";
 import type { Bus } from "./services/bus.ts";
 import type { Kv } from "./services/kv.ts";
 import type { Mail } from "./services/mail.ts";
@@ -29,6 +30,7 @@ import type { RateLimiter } from "./services/rate-limiter.ts";
 export type PlatformServices =
 	| Kv
 	| Blob
+	| Bucket
 	| Queue
 	| Bus
 	| RateLimiter

@@ -1,5 +1,5 @@
 export { nodeApp, platform, type NodeApp } from "./app.ts";
-export { blobLayer } from "./blob.ts";
+export { blobLayer, bucketLayer } from "./blob.ts";
 export { busLayer } from "./bus.ts";
 export { connect, dataDir, libsqlDatabase, libsqlFromConfig } from "./db.ts";
 export { runScheduler } from "./scheduler.ts";
