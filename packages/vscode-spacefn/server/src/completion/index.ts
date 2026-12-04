@@ -1,3 +1,4 @@
+import { kitCompletions } from "../kit/assist";
 import { cssRegionAt } from "../lib/cssRegions";
 import { findHtmlTemplateRange, findSqlTemplateRange } from "../lib/helpers";
 import { cssCompletions } from "./css";
@@ -23,7 +24,11 @@ export async function complete(
 	const { text, offset, filePath, isJsTs, doc } = ctx;
 	const css = isJsTs ? cssRegionAt(text, offset) : null;
 	// Nothing else applies inside CSS, so an empty list is the answer there.
-	if (css) return cssCompletions(deps, { doc, offset }, css);
+	if (css) return cssCompletions(deps, { doc, offset, filePath }, css);
+
+	const kit = isJsTs ? deps.kit?.(filePath) : null;
+	const kitItems = kit ? kitCompletions(kit, doc, text, offset) : null;
+	if (kitItems) return kitItems;
 
 	const sqlRange: TemplateRange | null = isJsTs ? findSqlTemplateRange(text, offset) : null;
 	const directives = sqlDirectiveCompletions(

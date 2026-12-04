@@ -13,6 +13,12 @@ const deps: CompletionDeps = {
 	customProps: new Map([["--brand-color", "#f60"]]),
 	getSchema: async () => ({ tables: [], columns: new Map() }),
 	htmlService,
+	kit: () => ({
+		classes: new Map([["ui-button", { name: "ui-button", variants: ["ghost"], sizes: [] }]]),
+		tokens: new Map([
+			["--primary", { name: "--primary", value: "light-dark(#000, #fff)", source: "Kit" }],
+		]),
+	}),
 };
 
 /** Completes at `|` in a .ts file and applies the chosen item the way VS Code would. */
@@ -55,5 +61,17 @@ describe("completion edits keep what the user typed", () => {
 		const out = await accept(src, "background-color");
 		expect(out).toContain("{ background-color");
 		expect(out).not.toContain("background-background");
+	});
+	test("a Kit class replaces the word being typed", async () => {
+		expect(await accept('html`<a class="x ui-bu|">`', "ui-button")).toContain(
+			'class="x ui-button"',
+		);
+	});
+	test("a Kit variant completes in a builder", async () => {
+		const src = 'h.a.class("ui-button").attr("data-variant", "gh|")';
+		expect(await accept(src, "ghost")).toContain('"data-variant", "ghost")');
+	});
+	test("a theme token completes in CSS", async () => {
+		expect(await accept("css`a { color: var(--pr|); }`", "--primary")).toContain("var(--primary)");
 	});
 });

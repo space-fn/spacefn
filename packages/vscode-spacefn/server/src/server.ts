@@ -27,9 +27,12 @@ import {
 } from "./diagnostics/datastar";
 import { resolveDbDir, validateEmbedded } from "./diagnostics/embedded";
 import { loadMigrations, validateSqlDiagnostics } from "./diagnostics/sql";
+import { kitCache } from "./kit/catalog";
+import { colorPresentations, documentColors } from "./kit/colors";
 import { definition } from "./language/definition";
 import { hover } from "./language/hover";
 import {} from "./lib/helpers";
+import { findAppRoot } from "./lib/project";
 
 /** Validates a .sql file and sends diagnostics. */
 async function validateSqlFile(doc: TextDocument): Promise<void> {
@@ -452,6 +455,8 @@ htmlLS.setDataProviders(true, [datastarProvider, htmlService.getDefaultHTMLDataP
 
 const customProps = new Map<string, string>();
 const cssLS = cssService.getCSSLanguageService();
+const kits = kitCache(findAppRoot);
+const kit = (filePath: string) => kits.get(filePath);
 
 function scanCustomProps(root: string) {
 	customProps.clear();
@@ -496,7 +501,7 @@ connection.onCompletion(async (params) => {
 		filePath,
 		isJsTs,
 	};
-	return complete(ctx, { htmlLS, cssLS, customProps, getSchema, htmlService }, resolveDbDir);
+	return complete(ctx, { htmlLS, cssLS, customProps, getSchema, htmlService, kit }, resolveDbDir);
 });
 
 // DataStar attribute documentation lookup
@@ -525,6 +530,8 @@ connection.onHover(async (params): Promise<Hover | null> => {
 		getSchema,
 		datastarDocs,
 		datastarActionDocs,
+		kit,
+		customProps,
 		readDir,
 		readFile,
 		joinPath,
@@ -553,6 +560,8 @@ connection.onDefinition(async (params) => {
 		getSchema,
 		datastarDocs,
 		datastarActionDocs,
+		kit,
+		customProps,
 		readDir,
 		readFile,
 		joinPath,
@@ -562,7 +571,11 @@ connection.onDefinition(async (params) => {
 connection.onInitialized(async () => {
 	try {
 		await connection.client.register(DidChangeWatchedFilesNotification.type, {
-			watchers: [{ globPattern: "**/migrations/*" }, { globPattern: "**/variables.css" }],
+			watchers: [
+				{ globPattern: "**/migrations/*" },
+				{ globPattern: "**/variables.css" },
+				{ globPattern: "**/*.css" },
+			],
 		});
 	} catch {
 		// ignore
@@ -573,6 +586,7 @@ connection.onInitialized(async () => {
 connection.onDidChangeWatchedFiles((params) => {
 	schemaCache.clear();
 	for (const doc of documents.all()) validate(doc);
+	if (params.changes.some((c) => c.uri.endsWith(".css"))) kits.forget();
 	if (params.changes.some((c) => c.uri.endsWith("variables.css"))) {
 		scanCustomProps(workspaceRoot);
 	}
@@ -586,6 +600,16 @@ connection.onDidChangeConfiguration((params) => {
 	if (next === datastarValidation) return;
 	datastarValidation = next;
 	for (const doc of documents.all()) validate(doc);
+});
+
+connection.onDocumentColor((params) => {
+	const doc = documents.get(params.textDocument.uri);
+	return doc && /\.(js|ts|jsx|tsx)$/.test(doc.uri) ? documentColors(cssLS, doc) : [];
+});
+
+connection.onColorPresentation((params) => {
+	const doc = documents.get(params.textDocument.uri);
+	return doc ? colorPresentations(cssLS, doc, params.color, params.range) : [];
 });
 
 connection.onCodeAction((params) =>
@@ -604,6 +628,7 @@ connection.onInitialize((params) => {
 			},
 			hoverProvider: true,
 			definitionProvider: true,
+			colorProvider: true,
 			codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
 		},
 	};

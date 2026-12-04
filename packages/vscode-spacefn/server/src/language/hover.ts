@@ -1,6 +1,8 @@
 import type { Hover, Position } from "vscode-languageserver/node";
 
 import { resolveDbDir } from "../diagnostics/embedded";
+import { kitHover } from "../kit/assist";
+import { allTokens, tokenDoc } from "../kit/tokens";
 import { cssRegionAt } from "../lib/cssRegions";
 import { maskHoles } from "../lib/datastar";
 import { findHtmlTemplateRange, wordRangeAt } from "../lib/helpers";
@@ -17,7 +19,12 @@ export async function hover(ctx: LanguageCtx, deps: LanguageDeps): Promise<Hover
 	const isJsTs = ctx.isJsTs;
 	const tpl = isJsTs ? findHtmlTemplateRange(text, offset) : null;
 	const css = isJsTs ? cssRegionAt(text, offset) : null;
+	const kit = isJsTs ? (deps.kit?.(filePath) ?? null) : null;
+	const kitInfo = kit ? kitHover(kit, ctx.doc, text, offset) : null;
+	if (kitInfo) return kitInfo;
 	if (css) {
+		const token = tokenHover(ctx, deps, css.start, css.end);
+		if (token) return token;
 		const position = css.doc.positionAt(offset - css.start);
 		const found = cssLS.doHover(css.doc, position, cssLS.parseStylesheet(css.doc));
 		if (!found) return null;
@@ -100,4 +107,27 @@ export async function hover(ctx: LanguageCtx, deps: LanguageDeps): Promise<Hover
 		? `\n\n⚠️ Ambiguous: \`${word}\` is in more than one table here. Write ${fixes.join(" or ")}.`
 		: "";
 	return { contents: { kind: "markdown", value: value + ambiguous }, range: wordRange };
+}
+
+/** Hover for a `--token` in CSS between `start` and `end`: its value, source and swatches. */
+function tokenHover(
+	ctx: LanguageCtx,
+	deps: LanguageDeps,
+	start: number,
+	end: number,
+): Hover | null {
+	const { text, offset } = ctx;
+	let from = offset;
+	while (from > start && /[\w-]/.test(text[from - 1]!)) from--;
+	let to = offset;
+	while (to < end && /[\w-]/.test(text[to]!)) to++;
+	const name = text.slice(from, to);
+	if (!name.startsWith("--")) return null;
+	const tokens = allTokens(deps.kit?.(ctx.filePath) ?? null, deps.customProps ?? new Map());
+	const token = tokens.get(name);
+	if (!token) return null;
+	return {
+		contents: { kind: "markdown", value: tokenDoc(deps.cssLS, token) },
+		range: { start: ctx.doc.positionAt(from), end: ctx.doc.positionAt(to) },
+	};
 }
