@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import { escapeHtml, html, once, raw } from "../src/html.ts";
+import { escapeHtml, html, js, once, raw } from "../src/html.ts";
 import { route } from "../src/http/route.ts";
 import { testApp } from "../src/testing.ts";
 
@@ -65,6 +65,35 @@ describe("html", () => {
 
 	it("escapes the five characters that matter", () => {
 		expect(escapeHtml(`&<>"'`)).toBe("&amp;&lt;&gt;&quot;&#39;");
+	});
+
+	it("writes js(...) values as literals a Datastar expression can't break out of", () => {
+		const unescape = (text: string) =>
+			text
+				.replaceAll("&quot;", '"')
+				.replaceAll("&#39;", "'")
+				.replaceAll("&lt;", "<")
+				.replaceAll("&gt;", ">")
+				.replaceAll("&amp;", "&");
+		const hostile = [
+			`'); alert(1); ('`,
+			`"; $admin = true; "`,
+			"@post('/delete')",
+			"</script><b>",
+			"\u{1F595}JS_DS\u{1F680}evil()\u{1F595}JS_DS\u{1F680}",
+			"line\u2028break",
+		];
+		for (const value of hostile) {
+			const attribute = String(html`<b data-on:click="$x = ${js(value)}"></b>`);
+			const expression = unescape(/data-on:click="([^"]*)"/.exec(attribute)?.[1] ?? "");
+			expect(expression).toMatch(/^\$x = "[\x20-\x7e]*"$/);
+			expect(expression.slice(5)).not.toMatch(/[$@']/);
+			expect(JSON.parse(expression.slice(5))).toBe(value);
+		}
+		expect(String(js({ id: 1, tags: ["a"] }))).toBe(
+			"{&quot;id&quot;:1,&quot;tags&quot;:[&quot;a&quot;]}",
+		);
+		expect(String(js(undefined))).toBe("undefined");
 	});
 
 	it("is served as text/html from a route", async () => {

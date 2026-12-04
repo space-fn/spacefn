@@ -12,7 +12,7 @@ describe("public exports", () => {
 	});
 
 	it("gives app code pages, HTML and Datastar", () => {
-		for (const name of ["page", "action", "html", "raw", "Datastar"] as const)
+		for (const name of ["page", "action", "html", "raw", "js", "Datastar"] as const)
 			expect(spacefn[name], name).toBeDefined();
 	});
 
