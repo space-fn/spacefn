@@ -60,7 +60,7 @@ Imports such as `#lib/...` are declared in `package.json`; see [Conventions](../
 
 | File           | Read by                                              |
 | -------------- | ---------------------------------------------------- |
-| `.env`         | `space dev` and `space db`                           |
+| `.env`         | `space dev`, `space migrate` and `console/`          |
 | `.env.<stage>` | `space deploy --stage <stage>` (default `.env.prod`) |
 
 A deploy never reads `.env`, so local values can't reach production. Variables already in the environment, as CI sets them, are passed on too. Each App gets the variables it lists in `uses` (secrets as Worker secrets on Cloudflare), the `DB_<NAME>_URL` and `_AUTH_TOKEN` of its libSQL databases, and `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`. Commit `.env.example`, never `.env`.

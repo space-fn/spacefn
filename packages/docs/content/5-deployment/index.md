@@ -43,6 +43,6 @@ Traces, logs and metrics go over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set 
 
 ## Before the first deploy
 
-- `space doctor` checks the tools the Platform needs and the config.
+- `space check` checks the tools the Platform needs and the config.
 - Create `.env.prod` with the production values, or set them in CI.
 - On Cloudflare, enable R2 on the account.

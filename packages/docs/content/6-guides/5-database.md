@@ -27,7 +27,7 @@ export const Main = Database.make("main", { driver: "d1", migrateOn: "startup" }
 ```
 
 - `driver`: `d1`, `durable-object` or `libsql`; see [Drivers](#drivers). Left out, it's `d1` on Cloudflare and `libsql` on Node. A driver the Platform doesn't have stops `space gen`.
-- `migrateOn`: `startup` applies pending migrations as the app starts. `call` never migrates by itself: your code calls `MainDb.migrate()`, or you run `space db migrate`.
+- `migrateOn`: `startup` applies pending migrations as the app starts. `call` never migrates by itself: your code calls `MainDb.migrate()`, or you run `space migrate`.
 - `open` (optional): `startup`, the default, has `resources(manifest)` in `app/entry.ts` open the database once. `manual` leaves it to your code, for a database per tenant; see [Databases the app opens](#databases-the-app-opens).
 
 A folder in `database/` with no `Database.make` stops `space gen` with `DB_UNDECLARED`, so each database's settings are written down.
@@ -55,9 +55,9 @@ export default Migration.make((schema) =>
 
 Migrations only move forward: there is no `down`. A migration runs all at once or not at all, and is recorded with a checksum in a `space_migrations` table; one edited after it ran is refused, so change the schema with a new one. Files starting with `_` are drafts and are skipped.
 
-`space db migrate --pretend` prints the SQL each pending migration would run, without running it.
+`space migrate --pretend` prints the SQL each pending migration would run, without running it.
 
-With `migrateOn: "startup"`, a database migrates when the app starts, on every Platform. To migrate at a time you choose instead, set `migrateOn: "call"` and run them yourself: with `space db migrate` for a libSQL database (below), or from your own code, such as an Endpoint behind admin middleware:
+With `migrateOn: "startup"`, a database migrates when the app starts, on every Platform. To migrate at a time you choose instead, set `migrateOn: "call"` and run them yourself: with `space migrate` for a libSQL database (below), or from your own code, such as an Endpoint behind admin middleware:
 
 ```ts [app/routes/admin/migrate.ts]
 import { Endpoint } from "spacefn";
@@ -213,7 +213,7 @@ export default Effect.gen(function* () {
 });
 ```
 
-`space db seed` runs it, after `space db migrate`.
+`space db:seed` runs it, after `space migrate`; `space migrate --seed` does both.
 
 ## Drivers
 
@@ -239,7 +239,7 @@ export const Shop = Database.make("shop", {
 });
 ```
 
-`space gen` types `ShopDb`'s queries as usual, but `resources(manifest)` doesn't open it, a deploy creates nothing for it, and `space db` skips it unless `--db shop` names it. Open each database yourself with `ShopDb.layer(connection)`, which applies the migrations when it builds, and provide it where it's used:
+`space gen` types `ShopDb`'s queries as usual, but `resources(manifest)` doesn't open it, a deploy creates nothing for it, and `space migrate` skips it unless `--db shop` names it. Open each database yourself with `ShopDb.layer(connection)`, which applies the migrations when it builds, and provide it where it's used:
 
 ```ts
 import { libsql } from "spacefn/libsql";
@@ -252,15 +252,16 @@ yield * Product.query().get().pipe(Effect.provide(acme));
 
 To keep one connection per tenant across requests, an Effect `LayerMap` from the tenant's key to its layer opens each on first use and closes it when idle. A query or command that names the tenant in its args runs on that tenant's layer, with `Effect.provide(effect, Tenants.get(key))`; a `_middleware.ts` does the same for a route. `examples/mini-shopify` does this, creating each shop's database with Turso's Platform API.
 
-## `space db`
+## `space migrate`
 
 For libSQL databases:
 
 ```sh
-space db status                  # applied, pending, and edited migrations
-space db migrate                 # apply what's pending
-space db migrate --pretend       # print the SQL it would run
-space db seed --db main          # run database/main/seed.ts
+space migrate:status             # applied, pending, and edited migrations
+space migrate                    # apply what's pending
+space migrate --pretend          # print the SQL it would run
+space migrate:fresh --seed       # drop every table, migrate, then seed
+space db:seed --db main          # run database/main/seed.ts
 ```
 
 It reads `.env`, like the app. D1 and Durable Object databases migrate when the Worker starts.

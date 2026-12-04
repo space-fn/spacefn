@@ -108,14 +108,14 @@ GitHub's alerts become callouts. Text after the kind names it:
 
 ```md
 > [!TIP] Run it in CI
-> `space db status` exits non-zero when a migration is pending.
+> `space migrate:status` exits non-zero when a migration is pending.
 ```
 
 > [!NOTE]
 > Notes add something worth knowing.
 
 > [!TIP] Run it in CI
-> `space db status` exits non-zero when a migration is pending.
+> `space migrate:status` exits non-zero when a migration is pending.
 
 > [!IMPORTANT]
 > Important is what readers must not miss.

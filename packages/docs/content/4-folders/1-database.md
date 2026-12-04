@@ -17,7 +17,7 @@ database/
 │   │   ├── toggle-todo.sql        MainDb.toggleTodo({ id })
 │   │   └── todos/
 │   │       └── mark-done.sql      MainDb.todos.markDone({ id })
-│   └── seed.ts                    space db seed
+│   └── seed.ts                    space db:seed
 └── analytics/                     a second database, AnalyticsDb
     └── ...
 ```
@@ -56,7 +56,7 @@ export default Migration.make((schema) =>
 );
 ```
 
-A migration edited after it ran is refused, so change the schema with a new one. `space db migrate --pretend` prints the SQL.
+A migration edited after it ran is refused, so change the schema with a new one. `space migrate --pretend` prints the SQL.
 
 ## `queries/`
 
@@ -72,7 +72,7 @@ SELECT id, title, done FROM todos WHERE id = :id;
 
 ## `seed.ts`
 
-Rows to try the app with: its default export is an Effect, usually calling factories. `space db seed` runs it.
+Rows to try the app with: its default export is an Effect, usually calling factories. `space db:seed` runs it.
 
 ## Using it
 

@@ -10,7 +10,7 @@ Values for the variables in [`infra/env.ts`](0-infra.md#envts), one file per pla
 ```txt
 my-app/
 ├── .env.example       committed: every variable, with safe example values
-├── .env               your machine: space dev and space db
+├── .env               your machine: space dev, space migrate and console/
 ├── .env.staging       space deploy --stage staging
 └── .env.prod          space deploy (the default stage, prod)
 ```

@@ -21,7 +21,7 @@ npm run dev
 
 The new app is a small todo list: an [Effect UI](6-guides/4-frontend.md#effect-ui) page with a form, a SQLite table, and a list that updates live in every open tab, plus a counter page. Open the URL `npm run dev` prints.
 
-You need Node 22 or later. A Node app also needs [Bun](https://bun.sh), which its server runs on,, and Docker to deploy. If something doesn't start, run `npx space doctor`: it checks all of this and says what to install.
+You need Node 22 or later. A Node app also needs [Bun](https://bun.sh), which its server runs on,, and Docker to deploy. If something doesn't start, run `npx space check`: it checks all of this and says what to install.
 
 ## What's in it
 
