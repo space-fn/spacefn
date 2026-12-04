@@ -7,8 +7,9 @@ import { Node } from "spacefn/node";
 
 import { Main } from "./db.ts";
 import { Greeting } from "./env.ts";
+import { Dashboard } from "./observe.ts";
 
 // An App gets only what it lists: a Resource its code reads but `uses` leaves out is a type error.
-export const Web = App.make("web", { uses: [Greeting, Main] });
+export const Web = App.make("web", { uses: [Greeting, Main, Dashboard] });
 
-export default Stack.make("spacefn-app", { platform: Node, apps: [Web] });
+export default Stack.make("spacefn-app", { platform: Node, apps: [Web, Dashboard] });
