@@ -173,7 +173,7 @@
 		}
 	},
 	"scripts": {
-		"build": "rm -rf dist && tsdown",
+		"build": "rm -rf dist && tsdown --concurrency 1",
 		"typecheck": "tsrs --noEmit && tsrs --noEmit -p tsconfig.cloudflare.json && tsrs --noEmit -p tsconfig.node.json",
 		"test": "vitest run",
 		"icons": "node src/infra/icons/generate.ts"
