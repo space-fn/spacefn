@@ -1,0 +1,338 @@
+import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+
+import { Env } from "../../src/env.ts";
+import { requestSpanName } from "../../src/http/app.ts";
+import { basin } from "../../src/observe/basin.ts";
+import { parseUrl } from "../../src/observe/clickhouse.ts";
+import { isRequest, quantile, summarize } from "../../src/observe/dashboard.ts";
+import {
+	BOUNDS,
+	bucketOf,
+	clientOccurrence,
+	fingerprint,
+	HOUR,
+	normalize,
+	occurrences,
+	rollups,
+	sample,
+	topFrame,
+} from "../../src/observe/ingest.ts";
+import { decodeLogs, decodeMetrics, decodeTraces, type SpanRow } from "../../src/observe/otlp.ts";
+import { Observe } from "../../src/observe/resource.ts";
+
+const resource = {
+	attributes: [
+		{ key: "app", value: { stringValue: "shops" } },
+		{ key: "platform", value: { stringValue: "node" } },
+	],
+};
+
+const span = (overrides: Partial<SpanRow> = {}): SpanRow => ({
+	traceId: "t1",
+	spanId: "s1",
+	parentId: null,
+	app: "shops",
+	platform: "node",
+	name: "Page /",
+	kind: 2,
+	start: 1_000,
+	duration: 10,
+	error: false,
+	errorType: null,
+	errorMessage: null,
+	stack: null,
+	attributes: {},
+	...overrides,
+});
+
+describe("OTLP decoding", () => {
+	it("reads spans, their App, Platform and exception", () => {
+		const [row] = decodeTraces({
+			resourceSpans: [
+				{
+					resource,
+					scopeSpans: [
+						{
+							spans: [
+								{
+									traceId: "AB01",
+									spanId: "cd02",
+									parentSpanId: "",
+									name: "Query FindShop",
+									startTimeUnixNano: "1700000000000000000",
+									endTimeUnixNano: "1700000000012500000",
+									status: { code: 2 },
+									events: [
+										{
+											name: "exception",
+											attributes: [
+												{ key: "exception.type", value: { stringValue: "NotFound" } },
+												{ key: "exception.message", value: { stringValue: "no shop" } },
+											],
+										},
+									],
+									attributes: [{ key: "user.id", value: { intValue: "7" } }],
+								},
+							],
+						},
+					],
+				},
+			],
+		});
+		expect(row).toMatchObject({
+			traceId: "ab01",
+			parentId: null,
+			app: "shops",
+			platform: "node",
+			start: 1_700_000_000_000,
+			duration: 12.5,
+			error: true,
+			errorType: "NotFound",
+			errorMessage: "no shop",
+			attributes: { "user.id": 7 },
+		});
+	});
+
+	it("reads log levels from the severity number", () => {
+		const [log] = decodeLogs({
+			resourceLogs: [
+				{
+					resource,
+					scopeLogs: [
+						{
+							logRecords: [
+								{ timeUnixNano: "2000000", severityNumber: 17, body: { stringValue: "boom" } },
+							],
+						},
+					],
+				},
+			],
+		});
+		expect(log).toMatchObject({ level: "ERROR", message: "boom", time: 2, app: "shops" });
+	});
+
+	it("reads histograms as their sum and count", () => {
+		const [metric] = decodeMetrics({
+			resourceMetrics: [
+				{
+					resource,
+					scopeMetrics: [
+						{
+							metrics: [
+								{
+									name: "Query FindShop",
+									histogram: { dataPoints: [{ timeUnixNano: "0", sum: 30, count: 3 }] },
+								},
+							],
+						},
+					],
+				},
+			],
+		});
+		expect(metric).toMatchObject({ kind: "histogram", value: 30, count: 3 });
+	});
+});
+
+describe("sampling", () => {
+	const settings = { sample: 0, slowMs: 1000 };
+
+	it("keeps every trace at 1", () => {
+		expect(sample([span()], { ...settings, sample: 1 })).toHaveLength(1);
+	});
+
+	it("keeps errors and slow traces whole, even at 0", () => {
+		const spans = [
+			span({ traceId: "fail", spanId: "a" }),
+			span({ traceId: "fail", spanId: "b", parentId: "a", error: true }),
+			span({ traceId: "slow", spanId: "c", duration: 1500 }),
+			span({ traceId: "fast", spanId: "d" }),
+		];
+		expect(sample(spans, settings).map((s) => s.spanId)).toEqual(["a", "b", "c"]);
+	});
+});
+
+describe("Exception groups", () => {
+	it("groups messages that differ only in ids and numbers", () => {
+		expect(normalize(`Shop "acme" 42 not found`)).toBe("Shop <s> <n> not found");
+		expect(fingerprint("shops", "NotFound", "order 12", null)).toBe(
+			fingerprint("shops", "NotFound", "order 99", null),
+		);
+	});
+
+	it("takes the first frame of the App's own code", () => {
+		const stack = [
+			"Error: x",
+			"    at run (/app/node_modules/effect/dist/a.js:1:2)",
+			"    at findShop (/app/modules/shops/shops.ts:10:5)",
+		].join("\n");
+		expect(topFrame(stack)).toBe("findShop (/app/modules/shops/shops.ts");
+	});
+
+	it("counts one occurrence for an error passing through its parents", () => {
+		const list = occurrences([
+			span({ spanId: "root", error: true, errorType: "NotFound", errorMessage: "no shop" }),
+			span({
+				spanId: "child",
+				parentId: "root",
+				error: true,
+				errorType: "NotFound",
+				errorMessage: "no shop",
+				stack: "Error\n    at find (/app/a.ts:1:1)",
+			}),
+		]);
+		expect(list).toHaveLength(1);
+		expect(list[0]?.frame).toBe("find (/app/a.ts");
+	});
+
+	it("groups browser exceptions by the same fingerprint", () => {
+		const exception = {
+			app: "shops",
+			type: "TypeError",
+			message: "x is undefined",
+			stack: null,
+			url: "/",
+			time: 1,
+		};
+		expect(clientOccurrence(exception).fingerprint).toBe(
+			fingerprint("shops", "TypeError", "x is undefined", null),
+		);
+	});
+});
+
+describe("rollups", () => {
+	it("rolls up requests and concepts by hour, not SQL", () => {
+		const list = rollups([
+			span({ duration: 3 }),
+			span({ spanId: "b", duration: 40, error: true }),
+			span({ spanId: "c", parentId: "a", name: "SQL sqlite" }),
+			span({ spanId: "d", parentId: "a", name: "Query FindShop", start: HOUR + 5 }),
+		]);
+		expect(list.map((r) => [r.hour, r.name, r.count, r.errors])).toEqual([
+			[0, "Page /", 2, 1],
+			[HOUR, "Query FindShop", 1, 0],
+		]);
+		expect(list[0]?.buckets[bucketOf(3)]).toBe(1);
+		expect(bucketOf(99_999)).toBe(BOUNDS.length);
+	});
+
+	it("reads percentiles from the buckets", () => {
+		const buckets = BOUNDS.map(() => 0).concat(0);
+		buckets[bucketOf(8)] = 10;
+		expect(quantile(buckets, 0.5)).toBe(7.5);
+		expect(
+			quantile(
+				BOUNDS.map(() => 0),
+				0.5,
+			),
+		).toBe(0);
+		const [summary] = summarize(
+			[
+				{
+					hour: 0,
+					app: "shops",
+					name: "Page /",
+					count: 10,
+					errors: 1,
+					total: 80,
+					buckets: JSON.stringify(buckets),
+				},
+			],
+			(row) => row.name,
+		);
+		expect(summary).toMatchObject({ count: 10, errors: 1, avg: 8, p50: 7.5 });
+	});
+
+	it("tells requests from background work", () => {
+		expect(isRequest("Page /s/:shop")).toBe(true);
+		expect(isRequest("Endpoint POST /_space/client-errors")).toBe(true);
+		expect(isRequest("RPC")).toBe(true);
+		expect(isRequest("GET *")).toBe(true);
+		expect(isRequest("Job NotifyAdmin")).toBe(false);
+	});
+});
+
+describe("request span names", () => {
+	it("names the browser-errors Endpoint", () => {
+		const name = requestSpanName({ routes: [] });
+		expect(
+			name({ url: "/_space/client-errors", method: "POST" } as Parameters<typeof name>[0]),
+		).toBe("Endpoint POST /_space/client-errors");
+	});
+});
+
+describe("Observe.make", () => {
+	it("takes access or a token, not both or neither", () => {
+		expect(() => Observe.make({})).toThrow(/neither/);
+		expect(() => Observe.make({ access: () => true, token: Env.secret("OBSERVE_TOKEN") })).toThrow(
+			/both/,
+		);
+		expect(() => Observe.make({ token: Env.secret("OBSERVE_TOKEN"), sample: 2 })).toThrow(/sample/);
+	});
+});
+
+describe("stores", () => {
+	it("reads ClickHouse URLs with credentials and a database", () => {
+		expect(parseUrl("http://u:p%40ss@ch:8123/observe")).toEqual({
+			base: "http://ch:8123",
+			database: "observe",
+			auth: `Basic ${btoa("u:p@ss")}`,
+		});
+		expect(parseUrl("http://ch:8123").database).toBe("default");
+	});
+
+	it.effect("writes Basin rows to their Pipelines and reads them with R2 SQL", () =>
+		Effect.gen(function* () {
+			const sent: Record<string, unknown[]> = { spans: [], logs: [], metrics: [] };
+			const pipeline = (table: string) => ({
+				send: async (records: readonly Record<string, unknown>[]) => {
+					sent[table]!.push(...records);
+				},
+			});
+			const queries: string[] = [];
+			const store = basin({
+				pipelines: {
+					spans: pipeline("spans"),
+					logs: pipeline("logs"),
+					metrics: pipeline("metrics"),
+				},
+				account: "acc",
+				bucket: "telemetry",
+				token: "t",
+				fetch: (async (_url: string, init: RequestInit) => {
+					queries.push(JSON.parse(init.body as string).query);
+					return Response.json({
+						result: {
+							rows: [
+								{ ...rowOf(span()), name: "Page /" },
+								{ ...rowOf(span()), name: "Job X" },
+							],
+						},
+					});
+				}) as typeof fetch,
+			});
+			yield* store.write({ spans: [span()], logs: [], metrics: [] });
+			expect(sent.spans).toHaveLength(1);
+			expect(sent.spans?.[0]).toMatchObject({ trace_id: "t1", name: "Page /", error: 0 });
+			const found = yield* store.spans({ since: 5, app: "o'neil", search: "page" });
+			expect(found.map((s) => s.name)).toEqual(["Page /"]);
+			expect(queries[0]).toBe(
+				"SELECT * FROM observe.spans WHERE start >= 5 AND app = 'o''neil' ORDER BY start DESC LIMIT 500",
+			);
+		}),
+	);
+});
+
+const rowOf = (s: SpanRow) => ({
+	trace_id: s.traceId,
+	span_id: s.spanId,
+	parent_id: s.parentId,
+	app: s.app,
+	platform: s.platform,
+	name: s.name,
+	kind: s.kind,
+	start: s.start,
+	duration: s.duration,
+	error: 0,
+	attributes: "{}",
+});
