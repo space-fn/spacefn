@@ -1,6 +1,6 @@
 /** Minimal in-memory stand-ins for the Worker bindings, enough for Node tests. */
 export const fakeKv = () => {
-	const values = new Map<string, { value: string; ttl?: number }>();
+	const values = new Map<string, { value: string; ttl?: number | undefined }>();
 	const kv = {
 		get: async (key: string) => values.get(key)?.value ?? null,
 		put: async (key: string, value: string, options?: { expirationTtl?: number }) =>
@@ -11,7 +11,7 @@ export const fakeKv = () => {
 };
 
 export const fakeQueue = () => {
-	const sent: { body: unknown; options?: { delaySeconds?: number } }[] = [];
+	const sent: { body: unknown; options?: { delaySeconds?: number } | undefined }[] = [];
 	const queue = {
 		send: async (body: unknown, options?: { delaySeconds?: number }) =>
 			void sent.push({ body, options }),

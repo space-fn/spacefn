@@ -228,7 +228,9 @@ const renderPage = (
 	status?: number,
 ): Eff<Response> =>
 	Effect.map(render(page, submission), (out) =>
-		HttpServerResponse.isHttpServerResponse(out) ? out : htmlResponse(out, { status }),
+		HttpServerResponse.isHttpServerResponse(out)
+			? out
+			: htmlResponse(out, status === undefined ? {} : { status }),
 	);
 
 /**

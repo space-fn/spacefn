@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 
 import { Cause, Effect, Exit } from "effect";
 import { formatSpaceError, SpaceError, type Target } from "spacefn";
-import { assetEntryName, genPlan } from "spacefn/internal/codegen";
+import { assetEntryName, genPlan, UI_CLIENT_ENTRY } from "spacefn/internal/codegen";
 import {
 	isRunnableDevEnvironment,
 	type Manifest,
@@ -34,6 +34,8 @@ interface App {
 	root: string;
 	/** The browser's entries, e.g. `app/assets/main.ts`, relative to the root. */
 	assets: readonly string[];
+	/** Whether `app/routes/` has Effect UI pages, so `.space/ui/client.ts` is a browser entry too. */
+	ui: boolean;
 }
 
 const nearestPackage = (from: string) => {
@@ -137,8 +139,14 @@ export const entryTags = (
 	];
 };
 
-/** `spacefn/assets` for the app: `assets(...names)` joins those entries' tags, each tag once. */
-export const assetsModule = (tags: Readonly<Record<string, readonly string[]>>): string =>
+/**
+ * `spacefn/assets` for the app: `assets(...names)` joins those entries' tags,
+ * each tag once; `uiTags()` gives the Effect UI app's browser entry.
+ */
+export const assetsModule = (
+	tags: Readonly<Record<string, readonly string[]>>,
+	ui: readonly string[] = [],
+): string =>
 	`import { html, once, raw } from "spacefn";
 const tags = ${JSON.stringify(tags)};
 export const assets = (...names) => {
@@ -151,6 +159,7 @@ export const assets = (...names) => {
 	// Each through once, so other assets(...) calls don't repeat them.
 	return html\`\${[...seen].map((tag) => once(raw(tag)))}\`;
 };
+export const uiTags = () => ${JSON.stringify(ui.join("\n"))};
 `;
 
 /** The docs reader at /__space/docs/, when the app has spacefn-docs. */
@@ -183,6 +192,7 @@ const serveDocs = async (dev: ViteDevServer, root: string) => {
 
 /** The parts every target shares: root, output folders, assets, client-first build, reloads. */
 const core = (options: SpaceViteOptions, app: App): Plugin => {
+	const hasClient = () => app.assets.length > 0 || app.ui;
 	const clientOut = () => join(app.root, "dist", "client");
 	let config: ResolvedConfig;
 	let server: ViteDevServer | undefined;
@@ -194,7 +204,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 	/** The client build's manifest after a build; in dev, the plugins' head tags instead. */
 	const built = async () => {
 		const manifest =
-			config.command === "build" && app.assets.length > 0
+			config.command === "build" && hasClient()
 				? (JSON.parse(
 						await readFile(join(clientOut(), ".vite", "manifest.json"), "utf8"),
 					) as Manifest)
@@ -212,7 +222,8 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			const { root } = app;
 			const plan = await generate(app, env.command === "build" ? "prod" : "dev", options.target);
 			app.assets = plan.assets;
-			const inputs = app.assets;
+			app.ui = plan.ui.length > 0;
+			const inputs = app.ui ? [...app.assets, UI_CLIENT_ENTRY] : app.assets;
 			return {
 				root,
 				// Served as they are at /, before the app, and copied into the client build.
@@ -272,6 +283,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 						entryTags(file, config.base, manifest, tags),
 					]),
 				),
+				app.ui ? entryTags(UI_CLIENT_ENTRY, config.base, manifest, tags) : [],
 			);
 		},
 		buildApp: {
@@ -279,7 +291,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			order: "pre",
 			handler: async (builder) => {
 				const client = builder.environments.client;
-				if (client && app.assets.length > 0 && !client.isBuilt) await builder.build(client);
+				if (client && hasClient() && !client.isBuilt) await builder.build(client);
 			},
 		},
 		hotUpdate(update) {
@@ -337,7 +349,7 @@ const send = async (res: ServerResponse, response: Response) => {
 
 declare module "node:http" {
 	interface IncomingMessage {
-		originalUrl?: string;
+		originalUrl?: string | undefined;
 	}
 }
 
@@ -453,6 +465,6 @@ const bun = (app: App): Plugin => {
  * ```
  */
 export const space = (options: SpaceViteOptions): Plugin[] => {
-	const app: App = { root: options.root ?? process.cwd(), assets: [] };
+	const app: App = { root: options.root ?? process.cwd(), assets: [], ui: false };
 	return options.target === "bun" ? [core(options, app), bun(app)] : [core(options, app)];
 };

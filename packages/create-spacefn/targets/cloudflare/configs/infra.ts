@@ -62,7 +62,7 @@ export default Alchemy.Stack(
 			main: "./entry.ts",
 			crons: [...app.crons],
 			env: bindings,
-			dev: devPort ? { port: Number(devPort), strictPort: true } : undefined,
+			...(devPort ? { dev: { port: Number(devPort), strictPort: true } } : {}),
 			// What a deploy hashes to tell whether to rebuild, from .space/.
 			memo: {
 				include: [

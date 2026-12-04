@@ -90,8 +90,8 @@ export const blobLayer = (env: WorkerEnv): Layer.Layer<Blob> =>
 						let cursor: string | undefined;
 						while (keys.length < limit) {
 							const page = await bucket().list({
-								prefix: options?.prefix,
-								cursor,
+								...(options?.prefix === undefined ? {} : { prefix: options.prefix }),
+								...(cursor === undefined ? {} : { cursor }),
 								limit: Math.min(1000, limit - keys.length),
 							});
 							keys.push(...page.objects.map((object) => object.key));

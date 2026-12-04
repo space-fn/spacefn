@@ -35,7 +35,9 @@ const serve = (mw: readonly ManifestMiddleware[], routes: readonly ManifestRoute
 	);
 	dispose = app.dispose;
 	return async (path: string, headers?: Record<string, string>) => {
-		const response = await app.handler(new Request(`http://app.test${path}`, { headers }));
+		const response = await app.handler(
+			new Request(`http://app.test${path}`, headers ? { headers } : {}),
+		);
 		return { status: response.status, headers: response.headers, body: await response.text() };
 	};
 };

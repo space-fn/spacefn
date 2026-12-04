@@ -5,13 +5,13 @@
 export class SqlError extends Error {
 	override readonly name = "SqlError";
 	readonly code: string;
-	readonly hint?: string;
-	readonly file?: string;
+	readonly hint?: string | undefined;
+	readonly file?: string | undefined;
 
 	constructor(
 		code: string,
 		message: string,
-		options?: { hint?: string; file?: string; cause?: unknown },
+		options?: { hint?: string | undefined; file?: string | undefined; cause?: unknown },
 	) {
 		super(message, options?.cause === undefined ? undefined : { cause: options.cause });
 		this.code = code;
