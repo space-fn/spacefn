@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { app, clientAddress, Endpoint, resources, type SpaceManifest } from "spacefn";
@@ -6,6 +10,7 @@ import {
 	type FunctionUrlEvent,
 	lambda,
 	platform,
+	staticFile,
 	toRequest,
 	toResult,
 } from "../../src/aws/lambda.ts";
@@ -98,5 +103,30 @@ describe("lambda", () => {
 
 	it("runs a schedule that has no task as nothing", async () => {
 		await expect(handler({ spacefn: "schedule", cron: "0 9 * * 1" })).resolves.toBeUndefined();
+	});
+});
+
+describe("the client build's files", () => {
+	const root = mkdtempSync(join(tmpdir(), "spacefn-static-"));
+	mkdirSync(join(root, "assets"));
+	writeFileSync(join(root, "assets", "logo-a1.jpg"), "jpg");
+	writeFileSync(join(root, "robots.txt"), "txt");
+
+	it("answer with their type, hashed assets cached for good", async () => {
+		const logo = await staticFile(root, "GET", "/assets/logo-a1.jpg");
+		expect(logo?.headers.get("content-type")).toBe("image/jpeg");
+		expect(logo?.headers.get("cache-control")).toContain("immutable");
+		expect(await logo?.text()).toBe("jpg");
+		const robots = await staticFile(root, "HEAD", "/robots.txt");
+		expect(robots?.headers.get("cache-control")).toBe("no-cache");
+		expect(await robots?.text()).toBe("");
+	});
+
+	it("leave the rest to the app, paths outside the build included", async () => {
+		expect(await staticFile(root, "POST", "/robots.txt")).toBeUndefined();
+		expect(await staticFile(root, "GET", "/missing.txt")).toBeUndefined();
+		expect(await staticFile(root, "GET", "/assets")).toBeUndefined();
+		expect(await staticFile(root, "GET", "/%2e%2e/%2e%2e/etc/passwd")).toBeUndefined();
+		expect(await staticFile(root, "GET", "/%E0%A4%A")).toBeUndefined();
 	});
 });
