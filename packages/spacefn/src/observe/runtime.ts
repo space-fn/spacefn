@@ -207,3 +207,34 @@ export const receiveClient = Effect.gen(function* () {
 	]);
 	return HttpServerResponse.empty({ status: 204 });
 });
+
+const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** A path on this site to go back to, or `/`: never another origin. */
+const backTo = (to: string | undefined) => (to && /^\/(?!\/)/.test(to) ? to : "/");
+
+/** The token form, when Observe is opened with `token`: plain HTML, so it works before any script loads. */
+export const signInPage = (input: { readonly to?: string | undefined; readonly wrong?: boolean }) =>
+	HttpServerResponse.html(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Sign in · Observe</title>
+<style>body{font:14px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0}form{display:grid;gap:.75rem;width:min(22rem,90vw)}h1{font-size:1.1rem;margin:0}input,button{font:inherit;padding:.5rem .6rem;border-radius:6px;border:1px solid #8886}button{cursor:pointer}p{margin:0;opacity:.75}[role=alert]{color:#d33;opacity:1}</style>
+<form method="post" action="/login"><h1>Observe</h1><p>Paste the token in OBSERVE_TOKEN.</p>${input.wrong ? `<p role="alert">That token is not the one.</p>` : ""}<input type="hidden" name="to" value="${escape(backTo(input.to))}"><input type="password" name="token" aria-label="Token" autocomplete="current-password" autofocus required><button>Sign in</button></form></html>`);
+
+/** Checks the token and, when it matches, keeps its digest in the dashboard's cookie. */
+export const signIn = (input: { readonly token: string; readonly to?: string | undefined }) =>
+	Effect.gen(function* () {
+		const runtime = yield* ObserveRuntime;
+		const to = backTo(input.to);
+		if (!runtime.token || input.token !== Redacted.value(runtime.token))
+			return HttpServerResponse.redirect(`/login?wrong=1&to=${encodeURIComponent(to)}`, {
+				status: 303,
+			});
+		const request = yield* HttpServerRequest.HttpServerRequest;
+		const secure = new URL(request.originalUrl, "http://observe").protocol === "https:";
+		const value = yield* Effect.promise(() => digest(input.token));
+		return HttpServerResponse.redirect(to, {
+			status: 303,
+			headers: {
+				"set-cookie": `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000${secure ? "; Secure" : ""}`,
+			},
+		});
+	});
