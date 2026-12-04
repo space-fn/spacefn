@@ -36,6 +36,7 @@ import { devNode } from "./dev.ts";
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
 import { doctor, formatChecks } from "./doctor.ts";
 import { INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
+import { makeAuth } from "./make-auth.ts";
 import { migrate } from "./migrate.ts";
 import { upgrade } from "./upgrade.ts";
 
@@ -387,6 +388,29 @@ const cleanCommand = Command.make("clean", {}, () =>
 	}),
 ).pipe(Command.withDescription("Delete generated files and builds in .space/"));
 
+// A minimal hook for phase 5's scaffold; phase 7 folds it into the make:* verbs.
+const makeAuthCommand = Command.make("make:auth", { db: dbFlag }, ({ db }) =>
+	Effect.gen(function* () {
+		const result = yield* Effect.tryPromise({
+			try: () => makeAuth(process.cwd(), { db: Option.getOrUndefined(db) }),
+			catch: (cause) => cause,
+		});
+		yield* Console.log(
+			[
+				`space make:auth: users in database/${result.db}`,
+				...result.written.map((file) => `  wrote   ${file}`),
+				...result.skipped.map((file) => `  kept    ${file} (already there)`),
+				"",
+				result.nextSteps,
+			].join("\n"),
+		);
+	}).pipe(Effect.catch(report)),
+).pipe(
+	Command.withDescription(
+		"Write a users module: sign-up, sign-in, password reset and email verification",
+	),
+);
+
 Command.make("space").pipe(
 	Command.withDescription("spacefn: folder-convention apps on Effect"),
 	Command.withSubcommands([
@@ -401,6 +425,7 @@ Command.make("space").pipe(
 		migrateCommand,
 		docsCommand,
 		cleanCommand,
+		makeAuthCommand,
 	]),
 	Command.run({ version: spacefnVersion() }),
 	Effect.provide(NodeServices.layer),

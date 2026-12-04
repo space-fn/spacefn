@@ -1,0 +1,103 @@
+import { existsSync } from "node:fs";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+
+import { AUTH_TEMPLATES } from "./make-auth-templates.ts";
+
+/** The template that becomes `database/<db>/migrations/<timestamp>_create_users.ts`. */
+export const MIGRATION_TEMPLATE = "database/{{db}}/migrations/create_users.ts";
+
+export interface MakeAuthResult {
+	readonly db: string;
+	/** Paths from the app root. */
+	readonly written: readonly string[];
+	/** Paths that were there already, left as they were. */
+	readonly skipped: readonly string[];
+	/** What to change in the files spacefn doesn't write: entry.ts, infra/app.ts and .env. */
+	readonly nextSteps: string;
+}
+
+/** `2026_12_04_093000`: when, to the second, in UTC, as migration names start. */
+const stamp = (now: Date) => {
+	const two = (n: number) => String(n).padStart(2, "0");
+	return `${now.getUTCFullYear()}_${two(now.getUTCMonth() + 1)}_${two(now.getUTCDate())}_${two(now.getUTCHours())}${two(now.getUTCMinutes())}${two(now.getUTCSeconds())}`;
+};
+
+/** The database folder: the one given, else the only one in `database/`. */
+const pickDb = async (root: string, db: string | undefined) => {
+	if (db !== undefined) {
+		if (!existsSync(join(root, "database", db)))
+			throw new Error(`There is no database/${db}/ folder. Add the database first`);
+		return db;
+	}
+	const folders = (await readdir(join(root, "database"), { withFileTypes: true }).catch(() => []))
+		.filter((entry) => entry.isDirectory())
+		.map((entry) => entry.name);
+	if (folders.length === 1) return folders[0]!;
+	throw new Error(
+		folders.length === 0
+			? "There is no database/ folder. Add a database first"
+			: `Pick the database for users with --db: ${folders.join(", ")}`,
+	);
+};
+
+/** The template files for `db`, at their paths from the app root. */
+export const renderAuth = (db: string, now = new Date()): Readonly<Record<string, string>> =>
+	Object.fromEntries(
+		Object.entries(AUTH_TEMPLATES).map(([path, text]) => [
+			path === MIGRATION_TEMPLATE
+				? `database/${db}/migrations/${stamp(now)}_create_users.ts`
+				: path.replaceAll("{{db}}", db),
+			text.replaceAll("{{db}}", db),
+		]),
+	);
+
+const nextSteps = (db: string) => `Next, in the files that are yours:
+
+  app/entry.ts
+    import { Auth, Schedule } from "spacefn";
+    import { SendPasswordReset, SendVerification } from "#modules/users/jobs.ts";
+    import { User } from "#modules/users/models.ts";
+
+    services: [..., resources(manifest), Auth.session({ user: User }), ...],
+    jobs: [SendVerification, SendPasswordReset],
+    schedule: [Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)],
+
+  infra/app.ts
+    import { AppUrl, AuthMail, AuthSecret } from "./auth.ts";
+    uses: [..., AuthSecret, AppUrl, AuthMail],
+
+  .env
+    AUTH_SECRET=   (openssl rand -base64 32)
+
+Then: space db migrate --db ${db}`;
+
+/**
+ * `space make:auth`: writes a users module the app owns: the User Model and its
+ * migration (users and sessions), sign-up, sign-in, sign-out and password-reset
+ * Commands, their Pages, email verification through a Job and Mail, and a test.
+ * Never overwrites a file. Phase 7 folds this into the `make:*` verbs.
+ */
+export const makeAuth = async (
+	root: string,
+	options: { readonly db?: string | undefined; readonly now?: Date } = {},
+): Promise<MakeAuthResult> => {
+	const db = await pickDb(root, options.db);
+	const migrations = join(root, "database", db, "migrations");
+	const hasUsers = (await readdir(migrations).catch(() => [] as string[])).some((file) =>
+		file.endsWith("_create_users.ts"),
+	);
+	const written: string[] = [];
+	const skipped: string[] = [];
+	for (const [path, text] of Object.entries(renderAuth(db, options.now))) {
+		const target = join(root, path);
+		if (existsSync(target) || (hasUsers && path.endsWith("_create_users.ts"))) {
+			skipped.push(path);
+			continue;
+		}
+		await mkdir(dirname(target), { recursive: true });
+		await writeFile(target, text);
+		written.push(path);
+	}
+	return { db, written, skipped, nextSteps: nextSteps(db) };
+};
