@@ -163,7 +163,7 @@ yield * ShopDb.listProducts().pipe(Effect.provide(acme));
 
 `libsql` from `spacefn/libsql` talks to libSQL over HTTP (Turso, `sqld`, `turso dev`) with the fetch-only client, so it runs on both targets, in Workers and Durable Objects too. A local `file:` database needs the native client, `libsqlDatabase` from `spacefn/bun`.
 
-To keep one connection per tenant across requests, an Effect `LayerMap` from the tenant's key to its layer opens each on first use and closes it when idle, and a `_middleware.ts` provides the request's: `examples/mini-shopify` does this, creating each shop's database with Turso's Platform API.
+To keep one connection per tenant across requests, an Effect `LayerMap` from the tenant's key to its layer opens each on first use and closes it when idle. A query or command that names the tenant in its args runs on that tenant's layer, with `Effect.provide(effect, Tenants.get(key))`; a `_middleware.ts` does the same for a route. `examples/mini-shopify` does this, creating each shop's database with Turso's Platform API.
 
 ## `space db`
 

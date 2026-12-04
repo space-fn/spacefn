@@ -151,24 +151,17 @@ The same split as the rest of the app (see [Conventions](../2-conventions.md#whe
 my-app/
 ├── app/
 │   └── assets/
-│       ├── main.ts          an entry: imports from modules/ and lib/, and starts them
-│       └── site.css         an entry: @imports the stylesheets
+│       └── site.css         the entry on every page: @imports the stylesheets
 ├── modules/
 │   └── <feature>/
 │       ├── client/          its other browser code, such as web components
 │       └── <feature>.css    its styles
 ├── lib/
-│   └── ui/                  the UI kit: layout, components, design tokens
+│   └── ui/                  the UI kit: components, design tokens
 └── public/                  files served as they are at /
 ```
 
-An entry is each file directly in `app/assets/`, named after the file: `app/assets/main.ts` is `main`. Keep entries to a few lines, so the code itself lives with its feature:
-
-```ts [app/assets/main.ts]
-import { definePollMeter } from "#modules/poll/client/poll-meter.ts";
-
-definePollMeter();
-```
+An entry is each file directly in `app/assets/`, named after the file: `app/assets/site.css` is `site`. Every Effect UI page loads `site` (a `site.ts` too, if there is one). Keep entries to a few lines, so the code itself lives with its feature:
 
 ```css [app/assets/site.css]
 @import "#lib/ui/base.css";
@@ -178,6 +171,8 @@ definePollMeter();
 `#lib/...` and `#modules/...` imports work in CSS too.
 
 ## Loading entries
+
+An Effect UI page needs nothing here: it gets `site`, and the browser code that hydrates it, which bundles what its components import. The rest of this section is for [Datastar](#datastar) pages.
 
 `assets(...)` from `spacefn/assets` gives the `<script>` and `<link>` tags of the entries you name, in that order. The layout loads what every page needs; a page that needs more passes its own, so a heavy script is only downloaded where it's used:
 
