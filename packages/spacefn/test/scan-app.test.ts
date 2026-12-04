@@ -27,6 +27,7 @@ describe("scanApp", () => {
 			expect(yield* scanApp(root)).toEqual({
 				env: false,
 				entry: false,
+				head: false,
 				routes: [],
 				queues: [],
 				crons: [],

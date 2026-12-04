@@ -26,6 +26,8 @@ export interface AppTree {
 	readonly env: boolean;
 	/** Whether `app/entry.ts` exists; every app has one. */
 	readonly entry: boolean;
+	/** Whether `app/head.ts` exists: the head every Effect UI page shares. */
+	readonly head: boolean;
 	/** Every file under `app/routes/`, recursively: routes, pages, `_middleware.ts` and private files. */
 	readonly routes: readonly string[];
 	/** Files directly inside each folder. */
@@ -141,6 +143,7 @@ export const scanApp = Effect.fnUntraced(function* (
 	return {
 		env: yield* exists(join(root, "configs", "env.ts")),
 		entry: yield* exists(join(app, "entry.ts")),
+		head: yield* exists(join(app, "head.ts")),
 		routes,
 		queues: yield* flat("queues"),
 		crons,

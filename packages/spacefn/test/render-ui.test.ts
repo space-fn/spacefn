@@ -8,12 +8,13 @@ import type { AppTree } from "../src/codegen/scan-app.ts";
 
 const page = 'import { Html } from "effect/ui/html";';
 
-const plan = (routes: Record<string, string>, codeFiles: readonly string[] = []) =>
+const plan = (routes: Record<string, string>, codeFiles: readonly string[] = [], head = false) =>
 	Effect.runSync(
 		planApp(
 			{
 				env: false,
 				entry: true,
+				head,
 				routes: Object.keys(routes),
 				queues: [],
 				crons: [],
@@ -51,6 +52,13 @@ describe("renderUi", () => {
 		const files = renderUi(plan({ "index.ts": page }));
 		expect(files["ui/api.ts"]).toContain("export const api = [];");
 		expect(files["ui/server.ts"]).toContain("export const apiLayer = Layer.empty;");
+	});
+
+	it("starts every page's head from app/head.ts when it exists", () => {
+		const app = renderUi(plan({ "index.ts": page }, [], true))["ui/app.ts"];
+		expect(app).toContain('import head from "../../app/head.ts";');
+		expect(app).toContain("head: () => head,");
+		expect(renderUi(plan({ "index.ts": page }))["ui/app.ts"]).not.toContain("head");
 	});
 
 	it("writes nothing for an app without Effect UI pages", () => {

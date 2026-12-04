@@ -83,6 +83,8 @@ export interface AppPlan {
 	readonly routes: readonly PlannedRoute[];
 	/** Effect UI pages in `app/routes/`, most specific first: one app, rendered on the server and hydrated. */
 	readonly ui: readonly PlannedUiPage[];
+	/** Whether `app/head.ts` gives the Effect UI pages a shared head. */
+	readonly head: boolean;
 	/** The `*.server.ts` files in the code folders, each with its shared file. */
 	readonly api: readonly PlannedApi[];
 	/** `_middleware.ts` files in `app/routes/`, outer folders first. */
@@ -485,6 +487,7 @@ export const planApp = Effect.fnUntraced(function* (
 		env: tree.env,
 		routes,
 		ui,
+		head: tree.head,
 		api: yield* planApi(tree.codeFiles),
 		middleware: planMiddleware(tree.routes),
 		queues: yield* planUnits("queues", tree.queues, "QUEUE"),

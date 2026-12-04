@@ -28,7 +28,7 @@ const renderRoutes = (pages: readonly PlannedUiPage[]) =>
 		"",
 	].join("\n");
 
-const renderUiApp = (pages: readonly PlannedUiPage[]) =>
+const renderUiApp = (pages: readonly PlannedUiPage[], head: boolean) =>
 	[
 		GENERATED,
 		'import { Schema } from "effect";',
@@ -36,6 +36,7 @@ const renderUiApp = (pages: readonly PlannedUiPage[]) =>
 		'import { Html } from "effect/ui/html";',
 		'import { pageView } from "spacefn/ui";',
 		"",
+		...(head ? [`import head from ${str(fromUi("app/head.ts"))};`] : []),
 		...pages.map((page, i) => `import Page${i} from ${str(fromUi(page.file))};`),
 		'import { AppRoute } from "./routes.ts";',
 		"",
@@ -50,6 +51,12 @@ const renderUiApp = (pages: readonly PlannedUiPage[]) =>
 		"}).make({",
 		"\tinit: ($) => ({ route: $.props.route }),",
 		"\tupdate: (_, message) => ({ route: message.route }),",
+		...(head
+			? [
+					"\t// app/head.ts: what every page's head starts from; a page's own `head` adds to it.",
+					"\thead: () => head,",
+				]
+			: []),
 		"\tsubscriptions: ({ model }) => [",
 		"\t\tRouter.subscription(AppRoute, model.route, (route) => Message.ChangedRoute({ route })),",
 		"\t],",
@@ -126,7 +133,7 @@ export const renderUi = (plan: AppPlan): Record<string, string> =>
 		? {}
 		: {
 				"ui/routes.ts": renderRoutes(plan.ui),
-				"ui/app.ts": renderUiApp(plan.ui),
+				"ui/app.ts": renderUiApp(plan.ui, plan.head),
 				"ui/api.ts": renderApi(plan.api),
 				"ui/client.ts": renderClient(),
 				"ui/server.ts": renderUiServer(plan.api),
