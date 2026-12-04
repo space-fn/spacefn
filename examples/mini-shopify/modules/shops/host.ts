@@ -1,9 +1,9 @@
 import { createClient } from "@tursodatabase/api";
 import { Context, Data, Effect, Layer, Redacted, type Scope } from "effect";
-import { dataDir, libsqlDatabase } from "spacefn/bun";
 import { libsql, type DbConnection } from "spacefn/libsql";
+import { dataDir, libsqlDatabase } from "spacefn/node/runtime";
 
-import Env from "#configs/env.ts";
+import { TursoApiToken, TursoGroup, TursoGroupToken, TursoOrg } from "#infra/env.ts";
 
 export class HostError extends Data.TaggedError("HostError")<{
 	readonly message: string;
@@ -49,7 +49,7 @@ export const tursoHost = (options: {
 				try: () => turso.databases.create(name, { group: options.group }),
 				catch: (cause) => new HostError({ message: `Turso didn't create ${name}`, cause }),
 			}).pipe(Effect.map((db) => `libsql://${db.hostname}`)),
-		// Over HTTP, so this works on every target, Cloudflare Workers included.
+		// Over HTTP, so this works on every Platform, Cloudflare Workers included.
 		open: (url) => libsql({ url, authToken: options.groupToken }),
 	});
 };
@@ -57,17 +57,14 @@ export const tursoHost = (options: {
 /** Turso when `TURSO_API_TOKEN` is set, else local files under the data folder. */
 export const hostLayer = Layer.unwrap(
 	Effect.gen(function* () {
-		const env = yield* Env;
-		if (!env.TURSO_API_TOKEN) return localHost(`${yield* dataDir}/shops`);
-		if (!env.TURSO_ORG || !env.TURSO_GROUP_TOKEN)
+		const apiToken = yield* TursoApiToken;
+		if (!apiToken) return localHost(`${yield* dataDir}/shops`);
+		const org = yield* TursoOrg;
+		const groupToken = yield* TursoGroupToken;
+		if (!org || !groupToken)
 			return yield* Effect.die(
 				new Error("With TURSO_API_TOKEN, set TURSO_ORG and TURSO_GROUP_TOKEN too"),
 			);
-		return tursoHost({
-			org: env.TURSO_ORG,
-			apiToken: env.TURSO_API_TOKEN,
-			group: env.TURSO_GROUP,
-			groupToken: env.TURSO_GROUP_TOKEN,
-		});
+		return tursoHost({ org, apiToken, group: yield* TursoGroup, groupToken });
 	}),
 );

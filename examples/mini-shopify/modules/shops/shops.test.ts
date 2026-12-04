@@ -3,10 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Layer } from "effect";
+import { Env } from "spacefn";
 import { memoryServices, testApp, testDb, testEnv } from "spacefn/testing";
 import { describe, expect, it } from "vitest";
 
-import Env from "#configs/env.ts";
+import { TursoApiToken, TursoGroup, TursoGroupToken, TursoOrg } from "#infra/env.ts";
 import { AddProduct, SellProduct } from "#modules/catalog/api.ts";
 import PlatformDb from "#space/db/platform.ts";
 import { manifest } from "#space/manifest.ts";
@@ -20,7 +21,9 @@ const app = () => {
 	const dir = mkdtempSync(join(tmpdir(), "mini-shopify-"));
 	const services = Layer.mergeAll(
 		memoryServices,
-		Env.layer.pipe(Layer.provide(testEnv({}))),
+		Env.layer(TursoOrg, TursoApiToken, TursoGroup, TursoGroupToken).pipe(
+			Layer.provide(testEnv({})),
+		),
 		testDb(PlatformDb),
 		localHost(dir),
 	);

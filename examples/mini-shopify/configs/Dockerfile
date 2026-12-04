@@ -1,4 +1,4 @@
-# The app's image on Bun, built from its source when `space deploy` runs configs/infra.ts.
+# The app's image on Bun, built from its source when `space deploy` runs infra/app.ts.
 # configs/Dockerfile.dockerignore keeps local files out of it.
 ARG BUN_VERSION=1.4.4
 
