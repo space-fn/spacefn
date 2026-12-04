@@ -88,7 +88,13 @@ export type DbReport =
 			readonly ids: readonly string[];
 	  }
 	| { readonly db: string; readonly kind: "pretend"; readonly pending: readonly MigrationScript[] }
-	| { readonly db: string; readonly kind: "seeded"; readonly file: string | undefined };
+	| { readonly db: string; readonly kind: "seeded"; readonly file: string | undefined }
+	| {
+			readonly db: string;
+			readonly kind: "fresh";
+			readonly dropped: readonly string[];
+			readonly ids: readonly string[];
+	  };
 
 const each = <A>(
 	dbs: readonly PlannedDb[],
@@ -145,6 +151,32 @@ export const dbPretend = (dbs: readonly PlannedDb[], connect: Connect) =>
 				pending: db.migrations.filter((m) => pending.has(m.id)),
 			};
 		},
+	);
+
+/**
+ * Drops every table, the migration ledger included, then applies every
+ * migration. SQLite's: the tables are what `sqlite_master` lists.
+ */
+export const dbFresh = (dbs: readonly PlannedDb[], connect: Connect) =>
+	each(
+		dbs,
+		connect,
+		(connection, db) =>
+			Effect.gen(function* () {
+				const rows = yield* connection.sql.unsafe<{ readonly name: string }>(
+					"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+				);
+				const dropped = rows.map((row) => row.name);
+				// Off, so the tables drop in any order: a foreign key would refuse some orders.
+				yield* connection.sql.unsafe("PRAGMA foreign_keys = OFF");
+				yield* connection.atomic(
+					dropped.map((name) => ({ sql: `DROP TABLE "${name.replaceAll('"', '""')}"` })),
+				);
+				yield* connection.sql.unsafe("PRAGMA foreign_keys = ON");
+				const ids = yield* applyMigrations(connection, db.migrations);
+				return { dropped, ids };
+			}),
+		(db, { dropped, ids }): DbReport => ({ db: db.name, kind: "fresh", dropped, ids }),
 	);
 
 /** `database/<name>/seed.ts`, relative to the project. */
@@ -211,6 +243,12 @@ export const formatReport = (report: DbReport): string => {
 			return [`${report.db}:`, ...report.pending.flatMap((m) => [`-- ${m.id}`, m.sql.trim()])].join(
 				"\n",
 			);
+		case "fresh":
+			return [
+				`${report.db}:`,
+				`  dropped ${report.dropped.length === 0 ? "nothing" : report.dropped.join(", ")}`,
+				...report.ids.map((id) => `  applied ${id}`),
+			].join("\n");
 		case "seeded":
 			return report.file
 				? `${report.db}: ran ${report.file}`

@@ -9,6 +9,7 @@ import type { PlannedDb } from "spacefn/internal/codegen";
 
 import {
 	connectFromEnv,
+	dbFresh,
 	dbMigrate,
 	dbPretend,
 	dbSeed,
@@ -41,7 +42,7 @@ const edge: PlannedDb = { ...main, name: "edge", driver: "d1", binding: "DB_EDGE
 const env = () =>
 	ConfigProvider.layer(ConfigProvider.fromUnknown({ DB_MAIN_URL: `file:${join(dir, "main.db")}` }));
 
-describe("space db", () => {
+describe("space migrate", () => {
 	it.effect("migrates a libSQL database and reports its status", () =>
 		Effect.gen(function* () {
 			const migrated = yield* dbMigrate([main, edge], connectFromEnv);
@@ -94,6 +95,28 @@ describe("space db", () => {
 			);
 			const [status] = yield* dbStatus([main], connectFromEnv);
 			expect(formatReport(status!)).toContain("pending  0002_tags");
+		}).pipe(Effect.provide(env())),
+	);
+
+	it.effect("drops every table, the ledger included, and migrates again", () =>
+		Effect.gen(function* () {
+			yield* dbMigrate([main], connectFromEnv);
+			const client = createClient({ url: `file:${join(dir, "main.db")}` });
+			yield* Effect.promise(() => client.execute("CREATE TABLE stray (id INTEGER)"));
+			const [fresh] = yield* dbFresh([main], connectFromEnv);
+			expect(formatReport(fresh!)).toBe(
+				[
+					"main:",
+					"  dropped space_migrations, todos, tags, stray",
+					"  applied 0001_todos",
+					"  applied 0002_tags",
+				].join("\n"),
+			);
+			const { rows } = yield* Effect.promise(() =>
+				client.execute("SELECT name FROM sqlite_master WHERE name = 'stray'"),
+			);
+			client.close();
+			expect(rows).toEqual([]);
 		}).pipe(Effect.provide(env())),
 	);
 
