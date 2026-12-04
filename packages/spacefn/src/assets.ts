@@ -23,6 +23,13 @@ export interface ClientEntries {}
 /** The name of a file in `app/assets/`, without its extension. */
 export type ClientEntry = Extract<keyof ClientEntries, string>;
 
+/** The Effect UI app's browser entry tags, for the document around a rendered page. */
+export const uiTags = (): string => {
+	throw new Error(
+		'spacefn/assets is provided by the spacefn Vite plugin: add plugins: [space(...)] from "spacefn/vite" to the Vite config',
+	);
+};
+
 export const assets = (..._names: [ClientEntry, ...ClientEntry[]]): Html => {
 	throw new Error(
 		'spacefn/assets is provided by the spacefn Vite plugin: add plugins: [space(...)] from "spacefn/vite" to the Vite config',

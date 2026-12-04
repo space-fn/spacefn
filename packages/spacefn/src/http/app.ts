@@ -2,10 +2,11 @@ import { Context, Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 
 import type { SpaceError } from "../errors.ts";
-import type { ManifestMiddleware, ManifestRoute, Unchecked } from "../manifest.ts";
+import type { ManifestMiddleware, ManifestRoute, ManifestUi, Unchecked } from "../manifest.ts";
 import { isPage, pagesLayer } from "../pages/page.ts";
 import { middlewareLayer, ROUTES_FOLDER, scopedMiddleware, type Middleware } from "./middleware.ts";
 import { routesLayer } from "./route.ts";
+import { uiLayer } from "./ui.ts";
 
 /**
  * Everything HTTP in the app, for a target to serve: the routes and pages of `app/routes/` and
@@ -16,6 +17,7 @@ import { routesLayer } from "./route.ts";
 export const httpLayer = <E = never>(
 	manifest: {
 		readonly routes: readonly Unchecked<ManifestRoute>[];
+		readonly ui?: Unchecked<ManifestUi> | undefined;
 		readonly middleware: readonly Unchecked<ManifestMiddleware>[];
 	},
 	services?: Layer.Layer<any, E>,
@@ -46,6 +48,7 @@ export const httpLayer = <E = never>(
 					around,
 				).pipe(provided),
 				pagesLayer(manifest.routes.filter(isPageFile), around).pipe(provided),
+				uiLayer(manifest.ui, around).pipe(provided),
 				middlewareLayer(root, context, extra.before),
 				...(extra.routes ?? []).map((routes) =>
 					(routes as Layer.Layer<never, never, HttpRouter.HttpRouter>).pipe(provided),

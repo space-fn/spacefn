@@ -7,7 +7,7 @@ import { transactional } from "./db/connection.ts";
 import type { DatabaseStatics } from "./db/database.ts";
 import type { MigrationError } from "./db/migrate.ts";
 import { httpLayer } from "./http/app.ts";
-import type { ManifestMiddleware, ManifestRoute, Unchecked } from "./manifest.ts";
+import type { ManifestMiddleware, ManifestRoute, ManifestUi, Unchecked } from "./manifest.ts";
 import { Blob } from "./services/blob.ts";
 import { Bus } from "./services/bus.ts";
 import { Kv } from "./services/kv.ts";
@@ -44,13 +44,14 @@ export interface TestApp extends AsyncDisposable {
 export const testApp = <A, E>(
 	manifest: {
 		readonly routes?: readonly Unchecked<ManifestRoute>[];
+		readonly ui?: Unchecked<ManifestUi> | undefined;
 		readonly middleware?: readonly Unchecked<ManifestMiddleware>[];
 	},
 	services?: Layer.Layer<A, E>,
 ): TestApp => {
 	const app = HttpRouter.toWebHandler(
 		httpLayer(
-			{ routes: manifest.routes ?? [], middleware: manifest.middleware ?? [] },
+			{ routes: manifest.routes ?? [], ui: manifest.ui, middleware: manifest.middleware ?? [] },
 			services,
 		).pipe(Layer.provide(HttpServer.layerServices)),
 		{ disableLogger: true },

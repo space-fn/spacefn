@@ -27,8 +27,30 @@ const assetsOf = (tags: Record<string, string[]>) =>
 				'import { html, once, raw } from "spacefn";',
 				"const raw = (text) => text, once = raw, html = (_, list) => list.join('');",
 			)
+			.replace(/^export const uiTags = .*$/m, "")
 			.replace("export const assets =", "return"),
 	)() as (...names: string[]) => string;
+
+/** The `uiTags` that `assetsModule` exports. */
+const uiTagsOf = (ui: string[]) =>
+	// oxlint-disable-next-line typescript/no-implied-eval -- runs the generated module's own code
+	new Function(
+		/^export const uiTags = (.*);$/m
+			.exec(assetsModule({}, ui))![0]
+			.replace("export const uiTags =", "return"),
+	)() as () => string;
+
+describe("uiTags", () => {
+	it("joins the Effect UI entry's tags, empty without one", () => {
+		expect(
+			uiTagsOf([
+				'<script type="module" src="/a.js"></script>',
+				'<link rel="stylesheet" href="/a.css">',
+			])(),
+		).toBe('<script type="module" src="/a.js"></script>\n<link rel="stylesheet" href="/a.css">');
+		expect(uiTagsOf([])()).toBe("");
+	});
+});
 
 describe("entryTags", () => {
 	it("points at the source in dev, behind the Vite client", () => {
