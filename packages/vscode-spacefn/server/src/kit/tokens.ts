@@ -35,7 +35,7 @@ export function swatch(color: string): string {
 /** Markdown for a token: its value, where it is set, and a swatch per colour. */
 export function tokenDoc(cssLS: cssService.LanguageService, token: Token): string {
 	const colors = valueColors(cssLS, token.value);
-	const pair = token.value.startsWith('light-dark(') && colors.length === 2;
+	const pair = token.value.startsWith("light-dark(") && colors.length === 2;
 	const swatches = colors.length
 		? "\n\n" +
 			colors
