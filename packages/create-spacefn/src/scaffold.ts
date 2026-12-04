@@ -4,11 +4,16 @@ import { fileURLToPath } from "node:url";
 
 const own = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const template = resolve(own, "template");
-/** What differs by target: `infra/app.ts` and `infra/db.ts`, and on Bun `configs/Dockerfile`. */
-const targets = resolve(own, "targets");
+/** What differs by Platform: `infra/app.ts` and `infra/db.ts`, and on Node `configs/Dockerfile`. */
+const platforms = resolve(own, "platforms");
 
-export type Target = "cloudflare" | "bun";
-export const TARGETS: readonly Target[] = ["cloudflare", "bun"];
+/** Where the app runs. The Node Platform's server runs on Bun, in Docker. */
+export type Platform = "cloudflare" | "node";
+export const PLATFORMS: readonly Platform[] = ["cloudflare", "node"];
+
+/** A Platform as the CLI takes it: `bun` is the old name for `node`. */
+export const toPlatform = (value: string): Platform | undefined =>
+	value === "bun" ? "node" : PLATFORMS.find((platform) => platform === value);
 
 /** The spacefn release this scaffolder ships with: they're released together, at one version. */
 export const SPACEFN_VERSION = `^${(JSON.parse(readFileSync(resolve(own, "package.json"), "utf8")) as { version: string }).version}`;
@@ -40,7 +45,7 @@ const CATALOG = new Set([
 
 export interface ScaffoldOptions {
 	readonly name: string;
-	readonly target: Target;
+	readonly platform: Platform;
 	/**
 	 * Inside the spacefn repo: spacefn packages as `workspace:*` and the
 	 * cataloged ones from the catalog, for the starter examples.
@@ -53,8 +58,8 @@ export interface ScaffoldOptions {
 const sorted = (record: Record<string, string>) =>
 	Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
 
-/** The app's package.json: Alchemy and its target's provider, for `infra/app.ts`. */
-export const packageJson = ({ name, target, workspace, lint }: ScaffoldOptions) => {
+/** The app's package.json: Alchemy and its Platform's provider, for `infra/app.ts`. */
+export const packageJson = ({ name, platform, workspace, lint }: ScaffoldOptions) => {
 	const other = (pkg: string) =>
 		[pkg, workspace && CATALOG.has(pkg) ? "catalog:" : VERSIONS[pkg]!] as const;
 	return {
@@ -88,7 +93,7 @@ export const packageJson = ({ name, target, workspace, lint }: ScaffoldOptions) 
 		devDependencies: sorted(
 			Object.fromEntries([
 				other("alchemy"),
-				other(target === "cloudflare" ? "@alchemy.run/cloudflare" : "@alchemy.run/docker"),
+				other(platform === "cloudflare" ? "@alchemy.run/cloudflare" : "@alchemy.run/docker"),
 				// testApp's tests are Effects: it.effect.
 				other("@effect/vitest"),
 				// The reader and spacefn's docs, at spacefn's version.
@@ -101,7 +106,7 @@ export const packageJson = ({ name, target, workspace, lint }: ScaffoldOptions) 
 		),
 		// npm blocks workerd's install script and warns until the app decides. workerd doesn't need
 		// it: the binary comes as an optional dependency, and the script only shortcuts to it.
-		...(target === "cloudflare" ? { allowScripts: { workerd: false } } : {}),
+		...(platform === "cloudflare" ? { allowScripts: { workerd: false } } : {}),
 	};
 };
 
@@ -159,12 +164,12 @@ const withLint = (dir: string) => {
 	);
 };
 
-/** Copies the template into `dir` and sets it up for `options.target`. */
+/** Copies the template into `dir` and sets it up for `options.platform`. */
 export function scaffold(dir: string, options: ScaffoldOptions): void {
 	if (existsSync(dir)) throw new Error(`${dir} already exists`);
 	mkdirSync(dir, { recursive: true });
 	cpSync(template, dir, { recursive: true });
-	cpSync(resolve(targets, options.target), dir, { recursive: true });
+	cpSync(resolve(platforms, options.platform), dir, { recursive: true });
 	// npm drops .gitignore files from packages, so the template ships it as gitignore.
 	renameSync(resolve(dir, "gitignore"), resolve(dir, ".gitignore"));
 	writeFileSync(

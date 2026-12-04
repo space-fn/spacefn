@@ -3,12 +3,14 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
-import { scaffold, TARGETS, type Target } from "./scaffold.ts";
+import { scaffold, toPlatform } from "./scaffold.ts";
 
 const { values, positionals } = parseArgs({
 	allowPositionals: true,
 	allowNegative: true,
 	options: {
+		platform: { type: "string", short: "p" },
+		// The old name for --platform.
 		target: { type: "string", short: "t" },
 		// oxlint and oxfmt; --no-lint skips the question.
 		lint: { type: "boolean" },
@@ -19,14 +21,14 @@ const { values, positionals } = parseArgs({
 
 const name = positionals[0] ?? "spacefn-app";
 
-const askTarget = async (): Promise<Target> => {
+const askPlatform = async (): Promise<string> => {
 	if (!process.stdin.isTTY) return "cloudflare";
 	const rl = createInterface({ input: process.stdin, output: process.stdout });
 	const answer = (
-		await rl.question("Run it on Cloudflare Workers or Bun (Docker)? [cloudflare/bun] ")
+		await rl.question("Run it on Cloudflare Workers or Node (Bun in Docker)? [cloudflare/node] ")
 	).trim();
 	rl.close();
-	return answer === "bun" ? "bun" : "cloudflare";
+	return answer === "node" || answer === "bun" ? "node" : "cloudflare";
 };
 
 const askLint = async (): Promise<boolean> => {
@@ -39,9 +41,10 @@ const askLint = async (): Promise<boolean> => {
 	return answer === "y" || answer === "yes";
 };
 
-const target = values.target ?? (await askTarget());
-if (!TARGETS.includes(target as Target)) {
-	console.error(`Unknown target "${target}". Use --target cloudflare or --target bun.`);
+const chosen = values.platform ?? values.target ?? (await askPlatform());
+const platform = toPlatform(chosen);
+if (platform === undefined) {
+	console.error(`Unknown platform "${chosen}". Use --platform cloudflare or --platform node.`);
 	process.exit(1);
 }
 
@@ -51,7 +54,7 @@ const manager = (process.env.npm_config_user_agent ?? "npm").split("/")[0]!;
 try {
 	scaffold(resolve(process.cwd(), name), {
 		name,
-		target: target as Target,
+		platform,
 		workspace: values.workspace ?? false,
 		lint: values.lint ?? (await askLint()),
 	});
@@ -60,7 +63,7 @@ try {
 	process.exit(1);
 }
 
-console.log(`Created ${name} for ${target === "cloudflare" ? "Cloudflare Workers" : "Bun"}. Next:
+console.log(`Created ${name} for ${platform === "cloudflare" ? "Cloudflare Workers" : "Node (Bun in Docker)"}. Next:
 
   cd ${name}
   cp .env.example .env

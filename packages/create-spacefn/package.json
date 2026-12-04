@@ -15,7 +15,7 @@
 	},
 	"files": [
 		"dist",
-		"targets",
+		"platforms",
 		"template"
 	],
 	"type": "module",
