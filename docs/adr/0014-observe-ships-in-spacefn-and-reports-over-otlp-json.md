@@ -13,7 +13,7 @@ ADR 0013 made **Observe** an App of the user's own Stack. This records how phase
 - **Rollups and retention.** Each batch adds hourly rows per App and span name (count, errors, a duration histogram) to Observe's Database, so the Overview reads percentiles the same way on every store. Raw data expires by a ClickHouse TTL, a Basin snapshot expiry or an hourly delete on SQLite; rollups by the same hourly delete.
 - **Exception groups.** The fingerprint is a hash of the App, the error's type and its top stack frame without line and column, or of the message with digits removed when there is no stack.
 - **Access.** With `token`, the dashboard asks for the token once and keeps it in an `httpOnly` cookie. With `access`, Observe's Queries and Pages ask `access(user)` of the signed-in user.
-- **Browser exceptions.** A Page of an App that uses Observe reports `error` and `unhandledrejection` to `POST /v1/client` on Observe, an Endpoint tagged `client` that accepts any origin and needs no token, as a browser can't keep a secret.
+- **Browser exceptions.** A Page of an App that uses Observe reports `error` and `unhandledrejection` to its own App at `POST /_space/client-errors`, at most 10 a page load. The App forwards each, with its token, to `POST /v1/client` on Observe, the `client` Endpoint. A browser can't keep a secret, so it never holds the token, and Observe never takes reports from just any origin.
 
 ## Considered options
 
