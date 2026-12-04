@@ -1,0 +1,28 @@
+@layer ui.components {
+	.ui-breadcrumb-list {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: calc(var(--spacing) * 1.5);
+		color: var(--muted-foreground);
+		overflow-wrap: anywhere;
+	}
+	.ui-breadcrumb-item {
+		display: inline-flex;
+		align-items: center;
+	}
+	.ui-breadcrumb-link {
+		text-decoration: none;
+		transition: color 0.15s;
+		&:hover {
+			color: var(--foreground);
+		}
+	}
+	.ui-breadcrumb-page {
+		color: var(--foreground);
+	}
+	.ui-breadcrumb-separator > .ui-icon {
+		inline-size: 0.875rem;
+		block-size: 0.875rem;
+	}
+}
