@@ -6,69 +6,107 @@ icon: test-pipe
 
 Tests sit next to the code they test, as `*.test.ts`: a feature's in its `modules/<feature>/` folder, shared code's in `lib/`. `npm test` runs every one in `app/`, `modules/` and `lib/` with Vitest, through `configs/vitest.ts`, which merges `configs/vite.ts` so the spacefn plugin runs too. They run in Node, in memory: no Worker, no Docker, no database server.
 
-`spacefn/testing` has what you need:
-
-| Helper                        | What it gives                                                                        |
-| ----------------------------- | ------------------------------------------------------------------------------------ |
-| `testApp(manifest, services)` | Serves the app's Pages, Endpoints and middleware in memory; `fetch` it like a server |
-| `app.rpc(Command, args)`      | Runs a Page's Query or Command as the browser does, over RPC                         |
-| `form(fields)`                | A form post for `fetch`, for an Endpoint's `body`                                    |
-| `testDb(MainDb)`              | A fresh in-memory SQLite database with every migration applied                       |
-| `memoryServices`              | `Kv`, `Blob`, `Queue`, `Bus` and `RateLimiter` in memory                             |
-| `testEnv(values)`             | Values for `infra/env.ts`                                                            |
-| `QueueInbox`                  | What was sent to `Queue.memory`, to assert on                                        |
-
-## A feature through its pages
-
-Test a feature as a browser uses it: through the Pages and Endpoints that wire it up.
+A test boots an App the way it runs. `testApp(Web)` takes the App from `infra/app.ts` and loads its `entry.ts`, with every service it lists, on the **memory Platform**: under Vitest, the plugin makes `spacefn/platform` give Kv, Blob, Queue, Bus, RateLimiter and Mail in memory, and a fresh in-memory SQLite database for each of the App's databases, with every migration applied. Tests are Effects, so they use `it.effect` from `@effect/vitest`.
 
 ```ts [modules/todos/todos.test.ts]
-import { Layer } from "effect";
-import { memoryServices, testApp, testDb, testEnv } from "spacefn/testing";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect, Exit } from "effect";
+import { testApp } from "spacefn/testing";
 
-import { Greeting } from "#infra/env.ts";
-import MainDb from "#space/db/main.ts";
-import { manifest } from "#space/manifest.ts";
+import { Web } from "#infra/app.ts";
 
 import { AddTodo } from "./api.ts";
 
-it("adds a todo", async () => {
-	await using app = testApp(
-		manifest,
-		Layer.mergeAll(testDb(MainDb), memoryServices, Greeting.layer.pipe(Layer.provide(testEnv({})))),
+describe("todos", () => {
+	it.effect("adds a todo, and shows it on the page", () =>
+		Effect.gen(function* () {
+			const app = yield* testApp(Web);
+			expect(yield* app.rpc(AddTodo, { title: "Ship" })).toEqual(Exit.succeed(1));
+			const page = yield* app.fetch("/");
+			expect(yield* Effect.promise(() => page.text())).toContain("Ship");
+		}),
 	);
-	expect(await (await app.rpc(AddTodo, { title: "Ship" })).text()).toContain('"Success"');
-	expect(await (await app.fetch("/")).text()).toContain("Ship");
 });
 ```
 
-`app.rpc` calls the Command the page's button runs, and `fetch` renders the page with its queries' data, as the server sends it before the browser hydrates it. The answer to `app.rpc` is newline-delimited JSON: the result as an `Exit` (`"Success"` or `"Failure"`, with a typed error's fields). For a Datastar page, post to its Endpoint with `app.fetch("/todos/add", form({ title: "Ship" }))`.
+Each `testApp` builds the App once, in the test's scope: a new one is a new, empty database, and the test's end releases it.
 
-`testApp` takes the generated manifest, so every Page, Endpoint and `_middleware.ts` is served as in the app; pass `{ routes: [...] }` instead to serve only some. The services are what the entry's `services` would give, in memory. Each `testApp` builds them once, so a fresh one gives a fresh database, and `await using` releases them at the end of the test.
+## What a test App gives
 
-## A feature's code directly
+| Member                          | What it does                                                                 |
+| ------------------------------- | ---------------------------------------------------------------------------- |
+| `app.fetch(path, init?)`        | A request to the App's Pages, Endpoints and middleware; gives the `Response` |
+| `app.post(path, fields)`        | A form post, as a browser sends one, for an Endpoint's `body`                |
+| `app.rpc(Query, payload)`       | Calls a Query or Command as a page does, over RPC; gives its `Exit`          |
+| `app.actingAs(user)`            | The same App, with every request and call made as `user`                     |
+| `app.run(effect)`               | Runs an Effect with the App's services: a module's function, a factory       |
+| `app.mail.sent(Mailable?)`      | The mail sent so far, or only one Mailable's                                 |
+| `app.jobs.dispatched(Job?)`     | The Jobs dispatched so far, with their payload and how their run ended       |
+| `app.events.dispatched(Event?)` | The Events dispatched so far                                                 |
 
-The functions in `modules/` are Effects, so a test can run them without HTTP: provide the layers they use. `it.effect` comes from `@effect/vitest` (add it to your dev dependencies):
+### Queries and Commands
 
-```ts [modules/todos/todos.test.ts]
-import { it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
-import { memoryServices, testDb } from "spacefn/testing";
-import { expect } from "vitest";
+`app.rpc` sends the call the page's button would, through the same RPC endpoint, and decodes the answer: an `Exit` with the success value or a declared error. A Command checks its payload first, as the browser does, so a bad one ends in `FieldErrors`:
 
-import MainDb from "#space/db/main.ts";
+```ts
+const exit = yield * app.rpc(CreateShop, { slug: "acme", name: "Acme" });
+expect(exit).toEqual(Exit.succeed(shop));
 
-import * as Todos from "./todos.ts";
-
-it.effect("adds a todo, and lists it", () =>
-	Effect.gen(function* () {
-		yield* Todos.add({ title: "Ship" });
-		expect((yield* Todos.list).map((todo) => todo.title)).toEqual(["Ship"]);
-	}).pipe(Effect.provide(Layer.mergeAll(testDb(MainDb), memoryServices))),
-);
+const taken = yield * app.rpc(CreateShop, { slug: "acme", name: "Again" });
+expect(Exit.isFailure(taken) && Cause.squash(taken.cause)).toBeInstanceOf(Conflict);
 ```
 
-`memoryServices` is there because `Todos.add` publishes on the `Bus`.
+A defect, a refused `access` included, is a `Die` in the `Exit`, as the page sees it.
 
-Time-based code (TTLs, rate-limit windows, cron schedules) follows Effect's `Clock`, so `TestClock.adjust("2 minutes")` moves it.
+### Signed in
+
+`app.actingAs(user)` gives the same App, sharing its database, where every `fetch` and `rpc` is made as `user`: `currentUser` and an `access` rule see them. The App itself stays signed out.
+
+```ts
+const user = yield * app.run(UserFactory.create());
+const exit = yield * app.actingAs(user).rpc(CreateShop, { slug: "acme", name: "Acme" });
+```
+
+### Factories and a module's code
+
+`app.run` runs an Effect with the App's services, so a [factory](./5-database.md#factories) makes rows in the test's database, and a module's function runs without HTTP:
+
+```ts
+const app = yield * testApp(Web);
+yield * app.run(ShopFactory.createMany(3));
+expect(yield * app.run(Shops.list)).toHaveLength(3);
+```
+
+## Mail, Jobs and Events
+
+`testApp` puts fakes over the entry's services. Each records what the App does, for the test to assert on:
+
+- **Mail** goes to `Mail.memory`: nothing is sent. `app.mail.sent(WelcomeMail)` lists each message, rendered, with its `to`, `subject` and `html`.
+- **Jobs** run inline: `dispatch` runs the Job at once, once, in the fiber that dispatched it, so a Command's test sees what its Jobs did. `app.jobs.dispatched(NotifyAdmin)` lists each, with its `outcome` (`"done"`, or `"dropped"` when its run failed). `testApp(Web, { jobs: "record" })` only records them.
+- **Events** run their listeners, from the entry's `listen`, as in the app; `app.events.dispatched(ShopCreated)` lists each.
+
+```ts
+yield * app.rpc(CreateShop, { slug: "acme", name: "Acme" });
+expect(app.events.dispatched(ShopCreated)).toHaveLength(1);
+expect(app.mail.sent(ShopOpenedMail)).toMatchObject([{ subject: "New shop: Acme" }]);
+```
+
+## Env and services
+
+A test reads no env variable from the machine: `infra/env.ts`'s Resources get their defaults, and `env` sets the rest.
+
+```ts
+const app = yield * testApp(Shops, { env: { ADMIN_EMAIL: "ops@example.com" } });
+```
+
+`services` is a Layer over the entry's own: a stand-in for one of its services, e.g. an API client that talks to the network.
+
+```ts
+const app = yield * testApp(Shops, { services: Layer.succeed(Payments, fakePayments) });
+```
+
+## Without an App
+
+Code in `lib/` that uses no service needs no App: test it as a plain function, with `it` from Vitest. Code that uses a Capability can take the memory Platform's ones directly: `memoryCapabilities` from `spacefn/testing` is `Kv`, `Blob`, `Queue`, `Bus`, `RateLimiter` and `Mail` in memory.
+
+Time-based code (TTLs, rate-limit windows, schedules) follows Effect's `Clock`, and `it.effect` runs on a `TestClock`: `TestClock.adjust("2 minutes")` moves it.

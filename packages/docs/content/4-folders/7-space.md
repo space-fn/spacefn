@@ -28,10 +28,10 @@ What spacefn generates from `app/`: plain TypeScript you can read, but never edi
 
 You import these:
 
-| Import                | What it gives                                 |
-| --------------------- | --------------------------------------------- |
-| `#space/manifest.ts`  | `manifest`, for `app(...)` and `testApp(...)` |
-| `#space/db/<name>.ts` | the database class, such as `MainDb`          |
-| `#space/ui/routes.ts` | `AppRoute`, for an Effect UI page's links     |
+| Import                | What it gives                             |
+| --------------------- | ----------------------------------------- |
+| `#space/manifest.ts`  | `manifest`, for `app(...)`                |
+| `#space/db/<name>.ts` | the database class, such as `MainDb`      |
+| `#space/ui/routes.ts` | `AppRoute`, for an Effect UI page's links |
 
 If something in it looks wrong, the cause is in `app/`, `infra/` or `configs/`: fix it there and run `space gen`, which reports errors with the file and a hint. `space clean` deletes it, keeping the local data.

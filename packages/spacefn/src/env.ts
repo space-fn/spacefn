@@ -76,7 +76,7 @@ const field =
 /**
  * Env variables, each a Resource of its own. Values come from the Platform's
  * ConfigProvider: Worker vars and secrets on Cloudflare, process env on Node,
- * `testEnv` in tests. A missing or invalid value fails at boot with a
+ * `testApp`'s `env` in tests. A missing or invalid value fails at boot with a
  * SpaceError naming the variable.
  *
  * ```ts

@@ -64,7 +64,7 @@ Every Effect UI page loads `app/assets/site.*`, so keep it to what every page ne
 
 ## Test through the app
 
-Test a feature the way it's used: `testApp(manifest, services)` serves the real pages, routes and commands in memory, and `fetch` drives them. Test a module's functions directly when the logic has cases a page can't easily reach. Keep each test next to the code it tests.
+Test a feature the way it's used: `testApp(Web)` boots the App from `infra/app.ts` in memory, with its real pages, routes and commands, and `fetch` and `rpc` drive them. Test a module's functions directly when the logic has cases a page can't easily reach. Keep each test next to the code it tests.
 
 ## Don't touch what's generated
 

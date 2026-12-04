@@ -16,7 +16,7 @@ This one package has everything: the framework, both Platforms, the Vite plugin 
 | `spacefn/infra`              | `infra/app.ts`: `Stack`, `variables`                                                                               |
 | `spacefn/cloudflare`         | The Cloudflare Platform, for `infra/app.ts`                                                                        |
 | `spacefn/node`               | The Node Platform (Docker), for `infra/app.ts`                                                                     |
-| `spacefn/testing`            | Tests: in-memory services, a test database and `testApp`                                                           |
+| `spacefn/testing`            | Tests: `testApp(App)` boots an App in memory, with a fresh database and Mail, Job and Event fakes                  |
 | `spacefn/assets`             | `assets(...)`, the asset entries' tags; the Vite plugin provides it                                                |
 | `spacefn/cloudflare/runtime` | Cloudflare bindings spacefn doesn't wrap, through `CloudflareEnv`                                                  |
 | `spacefn/node/runtime`       | The Node server, and `libsqlDatabase` for local files                                                              |
