@@ -27,7 +27,7 @@ export default Stack.make("my-app", { platform: Cloudflare, apps: [Web, Dashboar
 
 An App that doesn't list it sends nothing to it. `telemetry(manifest)` in `app/entry.ts` does the sending; it still honours `OTEL_EXPORTER_OTLP_ENDPOINT`, so you can report to Observe and another OpenTelemetry backend at once.
 
-`space dev` runs Observe beside your Apps, at `http://localhost:4318/`, or on the port after the one you give `--port`. It keeps every trace there, in a SQLite file in `.space/`, and opens without a token. Its Mail screen shows the mail `Mail.log` sent, in dev only.
+`space dev` runs Observe beside your Apps, at `http://localhost:4318/`, or on the port after the one you give `--port`. It keeps every trace there, in a SQLite file in `.space/`, and opens without a token while `OBSERVE_TOKEN` isn't set. Its Mail screen shows the mail `Mail.log` sent, in dev only.
 
 ## Who may open it
 
