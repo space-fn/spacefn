@@ -4,7 +4,7 @@ icon: database
 
 # Database
 
-Each folder in `database/` is a SQLite database: `database/main/` is `main`. You write its schema as migrations in TypeScript, its rows as **Models**, and the queries a Model can't say in SQL; `space gen` turns them into a typed service.
+Each folder in `database/` is a database, SQLite or Postgres: `database/main/` is `main`. You write its schema as migrations in TypeScript, its rows as **Models**, and the queries a Model can't say in SQL; `space gen` turns them into a typed service.
 
 ```txt
 database/main/
@@ -26,7 +26,8 @@ import { Database } from "spacefn";
 export const Main = Database.make("main", { driver: "d1", migrateOn: "startup" });
 ```
 
-- `driver`: `d1`, `durable-object` or `libsql`; see [Drivers](#drivers). Left out, it's `d1` on Cloudflare and `libsql` on Node. A driver the Platform doesn't have stops `space gen`.
+- `dialect`: `sqlite`, the default, or `postgres`; see [Postgres](#postgres).
+- `driver`: `d1`, `durable-object` or `libsql` for SQLite, `postgres` or `neon` for Postgres; see [Drivers](#drivers). Left out, it's `d1` on Cloudflare, `libsql` elsewhere, and `postgres` for a Postgres database. A driver the Platform doesn't have stops `space gen`.
 - `migrateOn`: `startup` applies pending migrations as the app starts. `call` never migrates by itself: your code calls `MainDb.migrate()`, or you run `space migrate`.
 - `open` (optional): `startup`, the default, has `resources(manifest)` in `app/entry.ts` open the database once. `manual` leaves it to your code, for a database per tenant; see [Databases the app opens](#databases-the-app-opens).
 
@@ -181,7 +182,7 @@ database/main/queries/
         └── count-done.sql    MainDb.todos.stats.countDone()
 ```
 
-A query and a folder can't share a name (`todos.sql` beside `todos/`). Files and folders starting with `_` are drafts and skipped. A query file is SQLite's SQL: the one place an app is tied to its dialect.
+A query and a folder can't share a name (`todos.sql` beside `todos/`). Files and folders starting with `_` are drafts and skipped. A query file is in its database's dialect: the one place an app is tied to it. `space gen` checks every query file with SQLite's parser, so on Postgres keep them to SQL both understand, and write Postgres-only SQL with `` sql`...` `` templates.
 
 `space gen` checks each query against the schema the migrations leave and reports a wrong column or table with its file. The VS Code extension shows the same as you type.
 
@@ -217,15 +218,32 @@ export default Effect.gen(function* () {
 
 ## Drivers
 
-Every driver is SQLite, so the same SQL runs everywhere. Each database names its own in `Database.make`, so one app can mix them: `main` on D1 and `rooms` inside Durable Objects, say.
+Each database names its driver in `Database.make`, so one app can mix them: `main` on D1 and `rooms` inside Durable Objects, say, or `main` on Postgres and the per-tenant ones on libSQL.
 
-| Driver           | Platform   | Where the data is                                                                             |
-| ---------------- | ---------- | --------------------------------------------------------------------------------------------- |
-| `d1`             | Cloudflare | A D1 database, created on deploy.                                                             |
-| `durable-object` | Cloudflare | Inside each Durable Object: `MainDb.layer(durableObjectSql(ctx.storage))` in its constructor. |
-| `libsql`         | both       | `DB_<NAME>_URL` (and `DB_<NAME>_AUTH_TOKEN`): Turso, `sqld`, or a `file:`.                    |
+| Driver           | Dialect  | Platform   | Where the data is                                                                             |
+| ---------------- | -------- | ---------- | --------------------------------------------------------------------------------------------- |
+| `d1`             | SQLite   | Cloudflare | A D1 database, created on deploy.                                                             |
+| `durable-object` | SQLite   | Cloudflare | Inside each Durable Object: `MainDb.layer(durableObjectSql(ctx.storage))` in its constructor. |
+| `libsql`         | SQLite   | all        | `DB_<NAME>_URL` (and `DB_<NAME>_AUTH_TOKEN`): Turso, `sqld`, or a `file:` (not on AWS).       |
+| `postgres`       | Postgres | all        | `DB_<NAME>_URL`: Supabase, RDS, Neon, a container, any Postgres server.                       |
+| `neon`           | Postgres | all        | A Neon project the deploy creates; behind Hyperdrive on Cloudflare.                           |
 
 On Node, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, queue and cron processes share it. D1 has no transactions, so spacefn runs atomic work there as one batch.
+
+## Postgres
+
+A database with `dialect: "postgres"` is Postgres everywhere: in development, in tests and in production. Its migrations, Models and factories are the same code as on SQLite; the schema builder writes Postgres types (`boolean`, `timestamptz`, `jsonb`, `bytea`), and `Model.Boolean` reads either kind of boolean.
+
+```ts [infra/db.ts]
+export const Main = Database.make("main", { dialect: "postgres", migrateOn: "startup" });
+```
+
+- **`postgres`** reads `DB_MAIN_URL`, `postgres://user:password@host:5432/db`, from `.env` locally and from `.env.<stage>` or the environment on deploy. Supabase, RDS and any other server work the same; on Cloudflare the Worker connects over TCP sockets, so use the provider's pooled URL.
+- **`neon`** has the deploy create a Neon project, with `NEON_API_KEY` set. On Cloudflare the Worker reaches it through Hyperdrive, which pools and caches connections; on Node and AWS the App gets its URL as `DB_MAIN_URL`. Locally, set `DB_MAIN_URL` yourself, to a branch of it or a local Postgres.
+- **Tests** run on pglite, Postgres compiled to WebAssembly, in memory: `testApp` gives each test a fresh database with the migrations applied, so no server is needed. Add `@effect/sql-pglite` as a dev dependency.
+- **`space migrate`** and its commands work on Postgres too; `migrate:fresh` drops the tables of the connection's schema.
+
+`examples/services-aws` uses a Postgres database.
 
 ## Databases the app opens
 
@@ -248,13 +266,13 @@ const acme = ShopDb.layer(libsql({ url: "libsql://shop-acme.turso.io", authToken
 yield * Product.query().get().pipe(Effect.provide(acme));
 ```
 
-`libsql` from `spacefn/libsql` talks to libSQL over HTTP (Turso, `sqld`, `turso dev`) with the fetch-only client, so it runs on both Platforms, in Workers and Durable Objects too. A local `file:` database needs the native client, `libsqlDatabase` from `spacefn/node/runtime`.
+`libsql` from `spacefn/libsql` talks to libSQL over HTTP (Turso, `sqld`, `turso dev`) with the fetch-only client, so it runs on every Platform, in Workers and Durable Objects too. A local `file:` database needs the native client, `libsqlDatabase` from `spacefn/node/runtime`. A Postgres database per tenant opens the same way, with `postgres({ url })` from `spacefn/postgres`.
 
 To keep one connection per tenant across requests, an Effect `LayerMap` from the tenant's key to its layer opens each on first use and closes it when idle. A query or command that names the tenant in its args runs on that tenant's layer, with `Effect.provide(effect, Tenants.get(key))`; a `_middleware.ts` does the same for a route. `examples/mini-shopify` does this, creating each shop's database with Turso's Platform API.
 
 ## `space migrate`
 
-For libSQL databases:
+For libSQL and Postgres databases:
 
 ```sh
 space migrate:status             # applied, pending, and edited migrations
