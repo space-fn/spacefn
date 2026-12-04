@@ -112,6 +112,7 @@ const dbFlag = Flag.String("db").pipe(
 
 const pretendFlag = Flag.Boolean("pretend").pipe(
 	Flag.withDescription("Print the SQL of pending migrations instead of running it"),
+	Flag.withDefault(false),
 );
 
 /** Runs a db command on the selected databases and prints what happened. */
