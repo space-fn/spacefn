@@ -1,4 +1,4 @@
-// space migrate: rewrites the app's code for what a spacefn release moved.
+// space upgrade:code: rewrites the app's code for what a spacefn release moved.
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
@@ -66,7 +66,7 @@ const codeFiles = async (dir: string): Promise<string[]> => {
 	return nested.flat();
 };
 
-/** `space migrate`: rewrites the app's files under `root`, giving the paths it changed. */
+/** `space upgrade:code`: rewrites the app's files under `root`, giving the paths it changed. */
 export const migrate = async (root: string): Promise<readonly string[]> => {
 	const changed: string[] = [];
 	for (const file of await codeFiles(root)) {

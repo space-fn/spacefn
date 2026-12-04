@@ -46,7 +46,7 @@ import { devNode } from "./dev.ts";
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
 import { INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
 import { makeAuth } from "./make-auth.ts";
-import { migrate } from "./migrate.ts";
+import { migrate } from "./upgrade-code.ts";
 import { upgrade } from "./upgrade.ts";
 
 const summary = (result: WriteResult) => {
@@ -279,12 +279,12 @@ const upgradeCommand = Command.make("upgrade", {}, () =>
 	),
 );
 
-const migrateCommand = Command.make("migrate", {}, () =>
+const upgradeCodeCommand = Command.make("upgrade:code", {}, () =>
 	Effect.gen(function* () {
 		const changed = yield* Effect.promise(() => migrate(process.cwd()));
 		yield* Console.log(
 			changed.length === 0
-				? "space migrate: nothing to change"
+				? "space upgrade:code: nothing to change"
 				: changed.map((file) => `  rewrote ${file}`).join("\n"),
 		);
 	}),
@@ -374,7 +374,7 @@ Command.make("space").pipe(
 		dbCommand,
 		checkCommand,
 		upgradeCommand,
-		migrateCommand,
+		upgradeCodeCommand,
 		docsCommand,
 		cleanCommand,
 		makeAuthCommand,

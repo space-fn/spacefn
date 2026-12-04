@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { migrate, migrateSource } from "../../src/infra/migrate.ts";
+import { migrate, migrateSource } from "../../src/infra/upgrade-code.ts";
 
 describe("migrateSource", () => {
 	it("moves page names, with the html helpers, to spacefn/datastar", () => {
@@ -39,7 +39,7 @@ describe("migrateSource", () => {
 	});
 });
 
-describe("migrate", () => {
+describe("space upgrade:code", () => {
 	it("rewrites the app's code files, not node_modules or .space", async () => {
 		const root = await mkdtemp(join(tmpdir(), "space-migrate-"));
 		try {
