@@ -4,109 +4,169 @@ icon: file-text
 
 # Pages
 
-A file in `app/routes/` whose default export is a `page(...)` is a server-rendered page. `page` takes a `loader` (what the page needs), `actions` (what its forms do) and `render` (the HTML). The page connects them to the feature's code in `modules/`: what to do with todos, and how they look.
-
-```ts [modules/todos/todos.ts]
-import { Effect, Option, Schema } from "effect";
-import { NotFound } from "spacefn";
-
-import MainDb from "#space/db/main.ts";
-
-export const Rename = Schema.Struct({ id: Schema.FiniteFromString, title: Schema.NonEmptyString });
-
-export const find = (id: number) =>
-	Effect.flatMap(MainDb.findTodo({ id }), (todo) =>
-		Option.isSome(todo)
-			? Effect.succeed(todo.value)
-			: Effect.fail(new NotFound({ message: `No todo ${id}` })),
-	);
-
-export const rename = ({ id, title }: typeof Rename.Type) => MainDb.renameTodo({ id, title });
-```
-
-```ts [modules/todos/views.ts]
-import { html } from "spacefn";
-
-/** A form to rename the todo, posting to `rename`. */
-export const renameForm = (props: {
-	readonly todo: { readonly id: number; readonly title: string };
-	readonly rename: string;
-}) =>
-	html`<form method="post" action="${props.rename}">
-		<input type="hidden" name="id" value="${props.todo.id}" />
-		<input name="title" value="${props.todo.title}" />
-		<button>Rename</button>
-	</form>`;
-```
+A file in `app/routes/` whose default export is a `Page` from `spacefn/ui` is an [Effect UI](https://effect.website) page: the server renders it with its data, and the browser hydrates it and goes from page to page without a reload. The Page is built in steps, each optional, and ends in `.make`:
 
 ```ts [app/routes/todos/[id].ts]
-import { Effect, Schema } from "effect";
-import { Input } from "spacefn";
-import { action, page, redirect } from "spacefn/datastar";
+import { Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import { Command, Component, Head, UiSchema } from "effect/ui";
+import { Page } from "spacefn/ui";
+
+import { FindTodo, ListNotes, RenameTodo } from "#modules/todos/api.ts";
+
+const Message = UiSchema.TaggedEnum({
+	UpdatedTitle: { value: Schema.String },
+	SubmittedTitle: {},
+	Rejected: { message: Schema.String },
+});
+
+// /todos/:id
+export default Page.params({ id: FindTodo })
+	.access("authenticated")
+	.model(Schema.Struct({ title: Schema.String, alert: Schema.String }))
+	.message(Message)
+	.queries({
+		notes: { query: ListNotes, args: ($) => ({ todo: $.props.params.id.id }) },
+	})
+	.make({
+		init: ($) => ({ title: $.props.params.id.title, alert: "" }),
+		update: {
+			UpdatedTitle: ($, { value }) => $.evolve({ title: () => value }),
+			SubmittedTitle: ($) =>
+				$.run(
+					RenameTodo.make({ id: $.props.params.id.id, title: $.model.title }).pipe(
+						Command.match({
+							onSuccess: () => Component.noop,
+							onFailure: (error) => Message.Rejected({ message: error.message }),
+						}),
+					),
+				),
+			Rejected: ($, { message }) => $.evolve({ alert: () => message }),
+		},
+		head: ({ props }) => [Head.title(props.params.id.title)],
+		view: (h, { title, alert }) =>
+			h.main.children(
+				h.form.on("submit", Message.SubmittedTitle()).children(
+					h.input.value(title).on("input", ({ value }) => Message.UpdatedTitle({ value })),
+					h.button.attr("type", "submit").children("Rename"),
+				),
+				alert ? h.p.attr("role", "alert").children(alert) : null,
+				AsyncResult.getOrElse(h.queries.notes, () => []).map((note) => h.p.children(note.text)),
+			),
+	});
+```
+
+Call `.model` and `.message` before `.queries`, so TypeScript can type the queries' `args`. A Page with nothing to bind starts at whichever step it needs: `Page.model(...)`, `Page.access(...)`, `Page.queries(...)` or `Page.make(...)`.
+
+## Params
+
+`.params` binds each `[name]` in the file's path, and the Page reads them as `$.props.params` (`h.props.params` in `view`):
+
+- **A Query** loads the record: its payload is the segment, as in `FindTodo` with payload `{ id: Schema.FiniteFromString }`, and the param is what it returns. A Query that fails is a `404`.
+- **A Schema** decodes the segment: `Page.params({ slug: Schema.NonEmptyString })`. A segment that doesn't decode is a `404`.
+
+A Query param does the work a folder's middleware did before: the shop in `examples/mini-shopify` is `Page.params({ shop: FindShop })`, so every storefront page gets the shop, or a 404.
+
+## Access
+
+`.access` says who may see the page, and runs before its params' Queries and its queries:
+
+- **`"anyone"`**, the default.
+- **`"authenticated"`**: a visitor who isn't signed in is sent to `/login` with a `303`.
+- **A policy**, `({ user, payload }) => Effect<boolean>`, where `payload` is the raw params as strings. `false` is a `403`.
+
+The server checks it on the request that renders the page. Going from page to page in the browser doesn't ask again, so keep what must stay private behind the access of the Queries and Commands the page calls: the server checks theirs on every call.
+
+## Queries and Commands
+
+`.queries` names the data the page shows. Each entry is a Query and its `args`, and the view reads it as `h.queries.<name>`, an `AsyncResult`. The server runs them before it renders, so the first HTML has the data.
+
+Queries and Commands are declared in a module's `api.ts`, which the browser imports too, and implemented in the `api.server.ts` beside it (see [Modules](../4-folders/2-modules.md)):
+
+```ts [modules/todos/api.ts]
+import { Schema } from "effect";
+import { Command, NotFound, Query } from "spacefn/ui";
+
+export const Todo = Schema.Struct({
+	id: Schema.Number,
+	title: Schema.String,
+	done: Schema.Boolean,
+});
+
+export const FindTodo = Query.make("FindTodo", {
+	payload: { id: Schema.FiniteFromString },
+	success: Todo,
+	errors: [NotFound],
+	access: "authenticated",
+});
+
+export const RenameTodo = Command.make("RenameTodo", {
+	payload: { id: Schema.Number, title: Schema.NonEmptyString },
+	errors: [NotFound],
+	access: "authenticated",
+	invalidates: ({ id }) => [FindTodo.entry({ id: String(id) })],
+});
+```
+
+```ts [modules/todos/api.server.ts]
+import { Api } from "spacefn";
+
+import * as Todos from "./todos.ts";
+
+export default Api.handle({
+	FindTodo: ({ id }) => Todos.find(id),
+	RenameTodo: Todos.rename,
+});
+```
+
+`Api.handle` takes one handler for each Query and Command the `api.ts` declares, and TypeScript checks that none is missing. Each declares:
+
+- **`payload`**, what it's called with. A Command's payload that doesn't decode fails with `FieldErrors`, which hold the message for each field.
+- **`errors`**, the failures the page may see, typed: `BadRequest`, `NotFound`, `Conflict` and the others `spacefn/ui` exports, or your own `Schema.TaggedErrorClass`. A handler that fails with anything else is a defect: the page sees it as a failure, and the server logs it.
+- **`access`**, the same as a Page's, with `payload` the decoded payload. The server checks it on every call.
+- **`invalidates`** (Commands), the Queries to load again when it succeeds.
+
+`$.run(Command.make(payload))` runs a Command. Every Command can fail, with `FieldErrors` if nothing else, so pipe it through `Command.match` to say what the page does either way. `Component.noop` does nothing.
+
+## Head
+
+`head` returns the tags of the page's `<head>`, after the ones in `app/head.ts` (see [Frontend](4-frontend.md#the-head)). It gets `props`, so a Page with params can title itself from them.
+
+## Datastar pages
+
+A page made of server-rendered HTML, with [Datastar](https://data-star.dev) for what it does in the browser, is an [Endpoint](2-routes.md) that answers `` html`...` ``. Its forms and live parts are Endpoints too, each at its own URL:
+
+```ts [app/routes/index.ts]
+import { Effect } from "effect";
+import { Endpoint } from "spacefn";
 
 import { layout } from "#lib/ui/layout.ts";
 import * as Todos from "#modules/todos/todos.ts";
-import { renameForm } from "#modules/todos/views.ts";
+import { todosPage } from "#modules/todos/views.ts";
 
-// /todos/:id
-export default page({
-	loader: Effect.gen(function* () {
-		const { id } = yield* Input.params(Schema.Struct({ id: Schema.FiniteFromString }));
-		return yield* Todos.find(id);
-	}),
-	actions: {
-		rename: action({
-			input: Todos.Rename,
-			handler: (todo) => Effect.as(Todos.rename(todo), redirect(`/todos/${todo.id}`)),
-		}),
-	},
-	render: (ctx) =>
-		layout(ctx.data.title, renameForm({ todo: ctx.data, rename: ctx.actions.rename.url })),
-});
+export default Endpoint.get({ access: "anyone" }).handle(() =>
+	Effect.map(Todos.list, (todos) =>
+		layout("Todos", todosPage({ todos, add: "/todos/add", live: "/todos/live" })),
+	),
+);
 ```
 
-Keep `loader` and `actions` before `render`, so TypeScript can type `ctx`. Write the loader with `Effect.gen` or `.pipe`; TypeScript can't infer its type through the data-first `Effect.map(effect, fn)`.
+```ts [app/routes/todos/add.ts]
+import { Effect } from "effect";
+import { Endpoint, redirect } from "spacefn";
 
-## The loader
+import * as Todos from "#modules/todos/todos.ts";
 
-An `Effect` that reads input (`Input.params`, `Input.query`), uses services, and returns `ctx.data`. It can fail with the errors of [Routes](2-routes.md) (`NotFound` is a 404 page), or return a response to answer instead of rendering, such as `redirect("/login")`.
-
-## Actions
-
-Each action is `action({ method?, input, handler })`, reached at `ctx.actions.<name>.url` (`?__action=<name>` on the page's own URL). Where there's no `ctx`, as in a live action that renders part of the page again, `actionUrl("<name>")` gives the same URL:
-
-- **`post`** (the default) decodes the form, a multipart body, or the JSON a Datastar `@post` sends.
-- **`get`** decodes the query string, or the signals of a Datastar `@get`.
-
-When the input decodes, `handler` runs. Return a response such as `redirect(...)` to send it, which is right after a form post (the browser then reloads the page with `GET`). Return anything else and the page renders again with it as `ctx.actions.<name>.data`.
-
-When the input doesn't decode, the page renders again with `ctx.actions.<name>.error`, typed from the action's input. A form post gets it with status `422`. A Datastar request gets it as a `datastar-patch-elements` event with status `200`, because Datastar ignores any other status, and the rendered page morphs into the open one, so the same markup shows the errors either way. `fields` holds the first message for each field, `issues` every issue with its dotted `path`, and `values` what was sent, so the form can show it back:
-
-```ts
-<input name="title" value="${ctx.actions.rename.error?.values.title ?? ctx.data.title}" />
-${ctx.actions.rename.error?.fields.title && html`<p role="alert">${ctx.actions.rename.error.fields.title}</p>`}
+export default Endpoint.post({ body: Todos.Add, access: "anyone" }).handle(({ body }) =>
+	Effect.as(Todos.add(body), redirect("/")),
+);
 ```
 
-`ctx.actions.<name>.ok` says whether this render answers a submission of that action: `true` when its handler ran (so a handler that returns nothing still shows as done), `false` when its input didn't decode, and `undefined` otherwise, when `error` and `data` are `undefined` too.
+A body that doesn't decode is a `400`. A Datastar `@post` sends its signals as the body, so the same Endpoint serves a form and a Datastar request.
 
-### Guarding a page
+### HTML
 
-The loader and each action's handler run on separate requests, so a check on the loader alone leaves the actions open. `handle` wraps them all:
-
-```ts
-export default page({
-	handle: (next) => Effect.andThen(requireAdmin, next),
-	loader: ...,
-	actions: { ... },
-	render: ...,
-});
-```
-
-It takes the same function as `middleware(...)`, so a middleware from `lib/` works too. See [one page or route](2-routes.md#one-page-or-route).
-
-## HTML
-
-`` html`...` `` escapes every value, so user input is safe to interpolate. Arrays render each item, and `null`, `undefined` and `false` render nothing. `raw(string)` inserts markup you trust as it is. Routes can return `html` too.
+`` html`...` `` escapes every value, so user input is safe to interpolate. Arrays render each item, and `null`, `undefined` and `false` render nothing. `raw(string)` inserts markup you trust as it is.
 
 Escaping markup isn't enough inside a Datastar expression (`data-on:click`, `data-init` and the like), which runs as JavaScript. Interpolate values there with `js(value)`, which writes a JavaScript literal: `` html`<button data-on:click="$choice = ${js(id)}">` ``. A `'${id}'` lets a quote in `id` run as code.
 
@@ -118,34 +178,38 @@ const datePicker = (name: string) =>
 		<input name="${name}" type="text" />`;
 ```
 
-## Scripts, styles and public files
+### Live updates
 
-A page loads the browser code it needs with `assets("name")`, for the entries in `app/assets/`. [Frontend](4-frontend.md) covers them, `public/`, CSS, client components from React, Vue, Solid or Svelte, and how to write Datastar components.
+An Endpoint that returns `Datastar.watch(topics, render)` keeps part of the page current:
 
-## Live updates with Datastar
+```ts [app/routes/todos/live.ts]
+import { Effect } from "effect";
+import { Endpoint } from "spacefn";
+import { Datastar } from "spacefn/datastar";
 
-Pages speak [Datastar](https://data-star.dev): the new app's layout loads its client from a CDN (or install it and import it from `app/assets/`). A `get` action that returns `Datastar.watch(topics, render)` keeps part of the page current:
+import * as Todos from "#modules/todos/todos.ts";
+import { todoList } from "#modules/todos/views.ts";
 
-```ts
-live: action({
-	method: "get",
-	input: Schema.Struct({}),
-	handler: () => Datastar.watch(["todos"], todoList),
-}),
+export default Endpoint.get({ access: "anyone" }).handle(() =>
+	Datastar.watch(
+		["todos"],
+		Effect.map(Todos.list, (todos) => todoList({ todos })),
+	),
+);
 ```
 
 ```ts
-html`<main data-init="@get(${js(ctx.actions.live.url)})">${ctx.data.list}</main>`;
+html`<main data-init="@get(${js(props.live)})">${todoList({ todos })}</main>`;
 ```
 
-When the page loads, Datastar opens the action. `watch` subscribes to the `todos` topic on the [Bus](6-services.md), sends `todoList`'s HTML, and sends it again after each message, until the tab closes. Datastar swaps elements in by `id`, so give the rendered elements one. Anything that changes the todos publishes the topic, from a page, a route, a queue consumer or a cron:
+When the page loads, Datastar opens the Endpoint. `watch` subscribes to the `todos` topic on the [Bus](6-services.md), sends `todoList`'s HTML, and sends it again after each message, until the tab closes. Datastar swaps elements in by `id`, so give the rendered elements one. Anything that changes the todos publishes the topic:
 
 ```ts
 yield * Bus.publish("todos", "changed");
 ```
 
-A burst of messages causes one re-render. How to name the ids and signals, and split the markup into components, is in [Frontend](4-frontend.md#datastar). For more control, `Datastar.sse(stream)` sends your own events, built with `Datastar.patchElements`, `removeElements`, `patchSignals` and `executeScript`. `Datastar.signals(schema)` decodes the signals a request sent, and `Datastar.isRequest` tells a Datastar request from a plain one.
+A burst of messages causes one re-render. How to name the ids and signals, and split the markup into components, is in [Frontend](4-frontend.md#datastar). For more control, `Datastar.sse(events)` sends your own events, built with `Datastar.patchElements`, `removeElements`, `patchSignals` and `executeScript`. `Datastar.signals(schema)` decodes the signals a request sent, and `Datastar.isRequest` tells a Datastar request from a plain one.
 
 ## Error pages
 
-When a browser navigates to a page and the loader fails, it gets a small HTML page with the status, such as "404 Not Found", and the error's message. Datastar requests, `fetch` and API clients get the JSON error instead. A custom error page isn't supported yet; until then, catch the error in the loader and render your own.
+When a browser navigates to a page that fails, such as a param that names nothing, it gets a small HTML page with the status, such as "404 Not Found", and the error's message. Datastar requests, `fetch` and API clients get the JSON error instead. A custom error page isn't supported yet.
