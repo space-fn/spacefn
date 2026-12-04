@@ -4,7 +4,12 @@ import { dirname } from "node:path";
 import { createClient } from "@libsql/client";
 import { Config, Effect, Option, Redacted, type Scope } from "effect";
 import { SpaceError, type ManifestDb } from "spacefn";
-import { libsqlConnection, type DbConnection, type Unchecked } from "spacefn/internal/runtime";
+import {
+	libsqlConnection,
+	postgresFromConfig,
+	type DbConnection,
+	type Unchecked,
+} from "spacefn/internal/runtime";
 
 /** Where local files go: `file:` databases, the state database and blobs. */
 export const dataDir = Config.String("SPACE_DATA_DIR").pipe(Config.withDefault(".space/data"));
@@ -66,16 +71,21 @@ export const libsqlFromConfig = (
 		return yield* libsqlDatabase({ url, authToken: Option.getOrUndefined(authToken) });
 	});
 
-/** How the Node Platform reaches each database of the manifest. Only libSQL runs here. */
+/**
+ * How the Node Platform reaches each database of the manifest: libSQL, or
+ * Postgres at `<BINDING>_URL` (a Neon project's, set by the deploy).
+ */
 export const connect = (
 	db: Unchecked<ManifestDb>,
 ): Effect.Effect<DbConnection, unknown, Scope.Scope> =>
 	db.driver === "libsql"
 		? libsqlFromConfig(db.binding, db.name)
-		: Effect.fail(
-				new SpaceError({
-					code: "DB_DRIVER",
-					message: `Database ${db.name} uses ${db.driver}, which only runs on Cloudflare`,
-					hint: 'Use driver: "libsql" on the Node Platform.',
-				}),
-			);
+		: db.driver === "postgres" || db.driver === "neon"
+			? postgresFromConfig(db.binding)
+			: Effect.fail(
+					new SpaceError({
+						code: "DB_DRIVER",
+						message: `Database ${db.name} uses ${db.driver}, which only runs on Cloudflare`,
+						hint: 'Use driver "libsql", or dialect "postgres", on the Node Platform.',
+					}),
+				);

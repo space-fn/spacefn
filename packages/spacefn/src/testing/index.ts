@@ -36,7 +36,12 @@ import { Mail, MailOutbox, type SentMail } from "../services/mail.ts";
 import { apiGroup, apiServices, RPC_PATH, type ApiService } from "../ui/api.ts";
 import { fieldErrorsOf } from "../ui/define.ts";
 
-export { memoryCapabilities, memoryDatabase, platform as memoryPlatform } from "./platform.ts";
+export {
+	memoryCapabilities,
+	memoryDatabase,
+	memoryPostgres,
+	platform as memoryPlatform,
+} from "./platform.ts";
 export type { SentMail } from "../services/mail.ts";
 
 const ORIGIN = "http://app.test";

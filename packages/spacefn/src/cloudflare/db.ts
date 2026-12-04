@@ -1,10 +1,12 @@
 import { D1Client } from "@effect/sql-d1";
 import { SqliteClient } from "@effect/sql-sqlite-do";
-import { Effect, type Scope } from "effect";
+import { Effect, Redacted, type Scope } from "effect";
 import { Reactivity } from "effect/reactivity";
 import type { ManifestDb } from "spacefn";
 import {
 	libsqlFromConfig,
+	postgres,
+	postgresFromConfig,
 	transactional,
 	type DbConnection,
 	type Unchecked,
@@ -17,11 +19,25 @@ export const d1 = (db: D1Database): Effect.Effect<DbConnection, never, Scope.Sco
 	Effect.gen(function* () {
 		const client = yield* D1Client.make({ db });
 		return {
+			dialect: "sqlite",
 			sql: client,
 			atomic: (statements) =>
 				Effect.asVoid(client.batch(statements.map((s) => client.unsafe(s.sql, s.params ?? [])))),
 		} satisfies DbConnection;
 	}).pipe(Effect.provide(Reactivity.layer));
+
+/** DO SQLite binds no booleans, so a Model's `true` goes in as `1`, as D1 and libSQL store it. */
+const bitBooleans = (storage: DurableObjectStorage): DurableObjectStorage => {
+	const sql = storage.sql;
+	const exec: SqlStorage["exec"] = (query, ...params) =>
+		sql.exec(query, ...params.map((p) => (typeof p === "boolean" ? Number(p) : p)));
+	const own = <T extends object>(target: T, key: PropertyKey) => {
+		const value = Reflect.get(target, key);
+		return typeof value === "function" ? value.bind(target) : value;
+	};
+	const wrapped = new Proxy(sql, { get: (s, k) => (k === "exec" ? exec : own(s, k)) });
+	return new Proxy(storage, { get: (s, k) => (k === "sql" ? wrapped : own(s, k)) });
+};
 
 /**
  * SQLite inside a Durable Object. Use it in the object's constructor:
@@ -31,11 +47,15 @@ export const d1 = (db: D1Database): Effect.Effect<DbConnection, never, Scope.Sco
 export const durableObjectSql = (
 	storage: DurableObjectStorage,
 ): Effect.Effect<DbConnection, never, Scope.Scope> =>
-	SqliteClient.make({ storage }).pipe(Effect.map(transactional), Effect.provide(Reactivity.layer));
+	SqliteClient.make({ storage: bitBooleans(storage) }).pipe(
+		Effect.map(transactional),
+		Effect.provide(Reactivity.layer),
+	);
 
 /**
  * How the Worker reaches each database of the manifest: D1 by its binding,
- * libSQL by `<BINDING>_URL`. Durable Object databases are left to their objects.
+ * libSQL and Postgres by `<BINDING>_URL`, Neon through its Hyperdrive binding.
+ * Durable Object databases are left to their objects.
  */
 export const connectFor =
 	(env: WorkerEnv) =>
@@ -47,5 +67,15 @@ export const connectFor =
 				return libsqlFromConfig(db.binding);
 			case "durable-object":
 				return undefined;
+			// A Worker keeps few sockets; Hyperdrive pools behind it.
+			case "postgres":
+				return postgresFromConfig(db.binding, { maxConnections: 5 });
+			case "neon":
+				return Effect.suspend(() =>
+					postgres({
+						url: Redacted.make(binding<Hyperdrive>(env, db.binding, "Hyperdrive").connectionString),
+						maxConnections: 5,
+					}),
+				);
 		}
 	};

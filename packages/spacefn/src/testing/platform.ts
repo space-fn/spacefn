@@ -1,8 +1,8 @@
 /**
  * The memory Platform: what `spacefn/platform` is in Vitest, so an App's
  * `entry.ts` runs in tests unchanged. Its Capabilities keep their state in
- * memory and its databases are fresh in-memory SQLite, so every build starts
- * empty.
+ * memory and its databases are fresh in-memory SQLite (pglite for Postgres
+ * ones), so every build starts empty.
  */
 import { Effect, Layer, type Scope } from "effect";
 import { FetchHttpClient } from "effect/http";
@@ -11,6 +11,8 @@ import { Reactivity } from "effect/reactivity";
 import { DbConnector } from "../app-layer.ts";
 import { transactional, type DbConnection } from "../db/connection.ts";
 import { applyMigrations, type MigrationScript } from "../db/migrate.ts";
+import { pglite } from "../db/pglite.ts";
+import { dialectOf } from "../db/resource.ts";
 import type { ManifestDb, SpaceManifest, Unchecked } from "../manifest.ts";
 import { Blob } from "../services/blob.ts";
 import { Bus } from "../services/bus.ts";
@@ -47,14 +49,29 @@ export const memoryDatabase = (
 		return connection;
 	});
 
+/**
+ * A fresh in-memory Postgres (pglite, `@effect/sql-pglite`) with `migrations`
+ * applied: a Postgres database's tests run on Postgres, not SQLite.
+ */
+export const memoryPostgres = (
+	migrations: readonly MigrationScript[] = [],
+): Effect.Effect<DbConnection, unknown, Scope.Scope> =>
+	Effect.gen(function* () {
+		const connection = yield* pglite();
+		yield* applyMigrations(connection, migrations);
+		return connection;
+	});
+
 /** Durable Object databases live in their objects, as on Cloudflare; the rest are fresh. */
-const connect = (db: Unchecked<ManifestDb>) =>
-	db.driver === "durable-object"
-		? undefined
-		: memoryDatabase(
-				(db.module as { default?: { definition?: { migrations?: readonly MigrationScript[] } } })
-					.default?.definition?.migrations,
-			);
+const connect = (db: Unchecked<ManifestDb>) => {
+	if (db.driver === "durable-object") return undefined;
+	const migrations = (
+		db.module as { default?: { definition?: { migrations?: readonly MigrationScript[] } } }
+	).default?.definition?.migrations;
+	return dialectOf(db.driver) === "postgres"
+		? memoryPostgres(migrations)
+		: memoryDatabase(migrations);
+};
 
 /** The memory Platform's Capabilities, for the entry's `services`: `platform(manifest)` in tests. */
 export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>

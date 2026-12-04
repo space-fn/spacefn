@@ -24,7 +24,8 @@ beforeAll(async () => {
 		format: "esm",
 		platform: "browser",
 		conditions: ["workerd", "worker", "browser"],
-		external: ["cloudflare:*"],
+		// Alchemy deploys Workers with nodejs_compat, which Postgres's sockets use.
+		external: ["cloudflare:*", "node:*"],
 		logLevel: "error",
 	});
 	mf = new Miniflare({
@@ -32,6 +33,7 @@ beforeAll(async () => {
 		scriptPath,
 		modulesRoot: dir,
 		compatibilityDate: "2026-07-01",
+		compatibilityFlags: ["nodejs_compat"],
 		d1Databases: ["DB_NOTES"],
 		kvNamespaces: ["KV"],
 		r2Buckets: ["BLOB"],
