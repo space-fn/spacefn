@@ -1,11 +1,6 @@
 import { Effect } from "effect";
 
-export interface Release {
-	readonly version: string;
-	/** `YYYY-MM-DD`. */
-	readonly date: string;
-	readonly notes: readonly string[];
-}
+import type { Release } from "./api.ts";
 
 /** The releases, newest first. */
 const RELEASES: readonly Release[] = [

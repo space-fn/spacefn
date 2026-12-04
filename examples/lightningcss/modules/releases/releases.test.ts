@@ -14,5 +14,6 @@ describe("the release notes", () => {
 		const page = await (await app.fetch("/")).text();
 		expect(page.indexOf("1.1.0")).toBeLessThan(page.indexOf("1.0.0"));
 		expect(page).toContain('<time datetime="2026-10-01">');
+		expect(page).toContain("Release notes</title>");
 	});
 });
