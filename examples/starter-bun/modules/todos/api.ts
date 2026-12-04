@@ -1,7 +1,7 @@
-// The todos' queries and commands, as the page sees them. The browser imports this file too,
+// The todos' Queries and Commands, as the page sees them. The browser imports this file too,
 // so it only declares them: api.server.ts beside it implements them on the server.
 import { Schema } from "effect";
-import { Command, Query } from "effect/ui";
+import { Command, Query } from "spacefn/ui";
 
 export const Todo = Schema.Struct({
 	id: Schema.Number,
@@ -9,20 +9,27 @@ export const Todo = Schema.Struct({
 	done: Schema.Boolean,
 });
 
-export class Greeting extends Query.Service<Greeting>()("todos/Greeting", {
+export const Greeting = Query.make("Greeting", {
 	success: Schema.String,
+	access: "anyone",
 	staleTime: "Infinity",
-}) {}
+});
 
-/** The todos, sent again whenever anyone changes them: every open page stays current. */
-export class ListTodos extends Query.StreamService<ListTodos>()("todos/ListTodos", {
+export const ListTodos = Query.make("ListTodos", {
 	success: Schema.Array(Todo),
-}) {}
+	access: "anyone",
+	staleTime: "5 seconds",
+});
 
-export class AddTodo extends Command.Service<AddTodo>()("todos/AddTodo", {
-	args: { title: Schema.NonEmptyString },
-}) {}
+/** Adds a todo; the page then fetches the todos again. */
+export const AddTodo = Command.make("AddTodo", {
+	payload: { title: Schema.NonEmptyString },
+	access: "anyone",
+	invalidates: () => [ListTodos],
+});
 
-export class ToggleTodo extends Command.Service<ToggleTodo>()("todos/ToggleTodo", {
-	args: { id: Schema.Number },
-}) {}
+export const ToggleTodo = Command.make("ToggleTodo", {
+	payload: { id: Schema.Number },
+	access: "anyone",
+	invalidates: () => [ListTodos],
+});

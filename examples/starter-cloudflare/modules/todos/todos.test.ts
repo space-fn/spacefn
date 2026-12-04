@@ -1,4 +1,4 @@
-import { Effect, Layer, Stream } from "effect";
+import { Effect, Layer } from "effect";
 import { memoryServices, testApp, testDb, testEnv } from "spacefn/testing";
 import { describe, expect, it } from "vitest";
 
@@ -32,19 +32,6 @@ describe("todos", () => {
 			),
 		);
 		expect(todos).toEqual([{ id: 1, title: "Write docs", done: true }]);
-	});
-
-	it("sends the todos again after each change", async () => {
-		const seen = await run(
-			Todos.live.pipe(
-				Stream.tap((todos) =>
-					todos.length === 0 ? Todos.add({ title: "Write docs" }) : Effect.void,
-				),
-				Stream.take(2),
-				Stream.runCollect,
-			),
-		);
-		expect(seen.map((todos) => todos.length)).toEqual([0, 1]);
 	});
 
 	// The page's queries run on the server, through api.server.ts.
