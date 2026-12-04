@@ -15,7 +15,7 @@ const SKIP = new Set(["node_modules", ".space", ".alchemy", "dist"]);
  * and JS, and the manifest. A copy, since the example's own tests load its
  * `.space/` meanwhile, and a build writes it for production.
  */
-const built = async (name: string) => {
+const buildCopy = async (name: string) => {
 	const example = join(examples, name);
 	const root = await mkdtemp(join(tmpdir(), `example-${name}-`));
 	await cp(example, root, { recursive: true, filter: (from) => !SKIP.has(basename(from)) });
@@ -26,6 +26,11 @@ const built = async (name: string) => {
 		logLevel: "silent",
 	});
 	await builder.buildApp();
+	return root;
+};
+
+const built = async (name: string) => {
+	const root = await buildCopy(name);
 	const client = join(root, "dist", "client");
 	const read = async (ext: string) => {
 		const files = (await readdir(join(client, "assets"))).filter((file) => file.endsWith(ext));
@@ -63,5 +68,19 @@ describe("the CSS examples build", () => {
 		expect(css).toContain("--lightningcss-dark");
 		for (const left of ["&", "@custom-media", "--narrow", "light-dark("])
 			expect(css).not.toContain(left);
+	}, 60_000);
+});
+
+describe("the AWS example builds", () => {
+	it("services-aws: one Function with no native modules, and no client build", async () => {
+		const root = await buildCopy("services-aws");
+		const fn = join(root, "dist", "lambda", "app");
+		const files = await readdir(fn);
+		expect(files).toContain("index.js");
+		expect(await readFile(join(fn, "package.json"), "utf8")).toContain('"type": "module"');
+		// libsql's web client, not the native one the Function couldn't load.
+		expect(await readFile(join(fn, "index.js"), "utf8")).not.toContain("linux-x64-gnu");
+		expect(files).not.toContain("client");
+		await rm(root, { recursive: true, force: true });
 	}, 60_000);
 });
