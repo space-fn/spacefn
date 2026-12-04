@@ -4,7 +4,7 @@
 	"description": "A live poll with Datastar: html components, namespaced signals, live updates over the Bus, and a Rocket custom element.",
 	"type": "module",
 	"imports": {
-		"#configs/*": "./configs/*",
+		"#infra/*": "./infra/*",
 		"#lib/*": "./lib/*",
 		"#modules/*": "./modules/*",
 		"#space/*": "./.space/*"
