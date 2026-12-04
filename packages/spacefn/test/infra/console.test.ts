@@ -32,6 +32,7 @@ beforeAll(async () => {
 			"});",
 		],
 		"console/broken.ts": ["export default 1;"],
+		"console/migrate.ts": ["export default 1;"],
 		"console/_skip/helper.ts": ["export default 1;"],
 	};
 	for (const [file, lines] of Object.entries(files)) {
@@ -46,6 +47,7 @@ describe("console/ commands", () => {
 		expect((await consoleFiles(app.root)).map(({ name, file }) => [name, file])).toEqual([
 			["broken", "console/broken.ts"],
 			["kv:put", "console/kv/put.ts"],
+			["migrate", "console/migrate.ts"],
 		]);
 	});
 
@@ -70,7 +72,12 @@ describe("console/ commands", () => {
 	it("lists them after the built-in verbs", async () => {
 		const { log } = await run(["list"]);
 		expect(log).toContain(
-			"The app's, in console/\n  broken  console/broken.ts\n  kv:put  console/kv/put.ts",
+			[
+				"The app's, in console/",
+				"  broken  console/broken.ts",
+				"  kv:put  console/kv/put.ts",
+				"  ! console/migrate.ts never runs: space migrate is a built-in verb. Rename it.",
+			].join("\n"),
 		);
 	}, 60_000);
 });

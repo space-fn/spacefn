@@ -286,7 +286,7 @@ const builtins = [
 	...generators.map(makeCommand),
 ];
 
-/** Built-in verbs win over the app's commands of the same name; `space check` warns about those. */
+/** Built-in verbs win over the app's commands of the same name; `space list` flags those. */
 export const BUILTIN_VERBS: ReadonlySet<string> = new Set([
 	...builtins.map((command) => command.name),
 	"list",
@@ -294,12 +294,12 @@ export const BUILTIN_VERBS: ReadonlySet<string> = new Set([
 
 Effect.gen(function* () {
 	const root = process.cwd();
-	const files = (yield* Effect.promise(() => consoleFiles(root))).filter(
-		(file) => !BUILTIN_VERBS.has(file.name),
-	);
-	const listCommand = Command.make("list", {}, () => Console.log(formatList(builtins, files))).pipe(
-		Command.withDescription("List space's verbs, then the app's commands in console/"),
-	);
+	const all = yield* Effect.promise(() => consoleFiles(root));
+	const files = all.filter((file) => !BUILTIN_VERBS.has(file.name));
+	const hidden = all.filter((file) => BUILTIN_VERBS.has(file.name));
+	const listCommand = Command.make("list", {}, () =>
+		Console.log(formatList(builtins, files, hidden)),
+	).pipe(Command.withDescription("List space's verbs, then the app's commands in console/"));
 	// A console command that fails to load is reported; the CLI's own errors print their help.
 	const own = yield* consoleCommands(root, files, process.argv[2]).pipe(
 		Effect.catch((error) => Effect.as(report(error), undefined)),
