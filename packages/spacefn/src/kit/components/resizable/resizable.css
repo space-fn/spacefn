@@ -1,0 +1,34 @@
+@layer ui.components {
+	.ui-resizable {
+		display: flex;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		&[data-direction="vertical"] {
+			flex-direction: column;
+		}
+	}
+	.ui-resizable-panel {
+		flex: 1;
+		min-inline-size: 0;
+		min-block-size: 0;
+		overflow: auto;
+		&:first-child:not(:last-child) {
+			flex: none;
+			inline-size: 50%;
+			min-inline-size: 10%;
+			max-inline-size: 90%;
+			resize: horizontal;
+			border-inline-end: 1px solid var(--border);
+			.ui-resizable[data-direction="vertical"] > & {
+				inline-size: auto;
+				max-inline-size: none;
+				block-size: 50%;
+				min-block-size: 10%;
+				resize: vertical;
+				border-inline-end: 0;
+				border-block-end: 1px solid var(--border);
+			}
+		}
+	}
+}

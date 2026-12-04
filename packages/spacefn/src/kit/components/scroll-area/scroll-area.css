@@ -1,0 +1,9 @@
+@layer ui.components {
+	.ui-scroll-area {
+		overflow: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+		scrollbar-color: var(--border) transparent;
+		border-radius: inherit;
+	}
+}

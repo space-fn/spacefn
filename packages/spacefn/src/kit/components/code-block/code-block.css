@@ -1,0 +1,21 @@
+@layer ui.components {
+	.ui-code-block {
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		background: color-mix(in oklch, var(--muted) 40%, var(--background));
+	}
+	.ui-code-block-title {
+		padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
+		border-block-end: 1px solid var(--border);
+		color: var(--muted-foreground);
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+	}
+	.ui-code-block-pre {
+		padding: calc(var(--spacing) * 4);
+		overflow-x: auto;
+		line-height: 1.6;
+		tab-size: 2;
+	}
+}
