@@ -2,7 +2,7 @@ import { Context, Effect, Layer, Option, Schema, SchemaTransformation, type Scop
 import type { SqlError } from "effect/sql";
 
 import type { QueryMode } from "../sql/index.ts";
-import type { DbConnection } from "./connection.ts";
+import { unsafe, type DbConnection, type DbDialect } from "./connection.ts";
 import { applyMigrations, type MigrationError, type MigrationScript } from "./migrate.ts";
 
 /** One query as `space gen` writes it into `.space/db/<name>.ts`. */
@@ -149,20 +149,26 @@ const rowSchema = (columns: Readonly<Record<string, string>>) =>
 		),
 	);
 
-const encodeParam = (value: unknown) =>
-	value === true ? 1 : value === false ? 0 : value === undefined ? null : value;
+// SQLite stores booleans as 0/1; Postgres takes them as they are.
+const encodeParam = (dialect: DbDialect, value: unknown) =>
+	value === undefined
+		? null
+		: dialect === "sqlite" && typeof value === "boolean"
+			? Number(value)
+			: value;
 
 /** The SQL and values for one call, leaving out parts whose gate parameters are missing. */
 export const buildQuery = (
 	query: QueryDefinition,
 	params: Readonly<Record<string, unknown>>,
+	dialect: DbDialect = "sqlite",
 ): { readonly sql: string; readonly values: unknown[] } => {
 	const sql: string[] = [];
 	const values: unknown[] = [];
 	for (const part of query.parts) {
 		if (part.gate && !part.gate.every((name) => params[name] !== undefined)) continue;
 		sql.push(part.sql);
-		for (const name of part.params) values.push(encodeParam(params[name]));
+		for (const name of part.params) values.push(encodeParam(dialect, params[name]));
 	}
 	return { sql: sql.join("\n"), values };
 };
@@ -170,8 +176,8 @@ export const buildQuery = (
 const makeQuery = (connection: DbConnection, db: string, name: string, query: QueryDefinition) => {
 	const decode = Schema.decodeUnknownEffect(Schema.Array(rowSchema(query.columns)));
 	return (params: Readonly<Record<string, unknown>> = {}) => {
-		const { sql, values } = buildQuery(query, params);
-		const statement = connection.sql.unsafe<object>(sql, values);
+		const { sql, values } = buildQuery(query, params, connection.dialect);
+		const statement = unsafe<object>(connection, { sql, params: values });
 		if (query.mode === "exec") return Effect.asVoid(statement);
 		return statement.pipe(
 			Effect.flatMap((rows) =>
