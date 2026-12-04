@@ -7,9 +7,9 @@
  */
 import type { DatabaseClass, DbOpen } from "./db/database.ts";
 import type { DbDriver } from "./db/resource.ts";
+import type { ApiHandlers } from "./http/api.ts";
 import type { Middleware } from "./http/middleware.ts";
-import type { Route } from "./http/route.ts";
-import type { Page } from "./pages/page.ts";
+import type { Endpoint } from "./http/route.ts";
 import type { Resource } from "./resource.ts";
 
 interface ManifestRouteBase {
@@ -22,9 +22,9 @@ interface ManifestRouteBase {
 	readonly file: string;
 }
 
-/** A file in `app/routes/`: its default export is a `route()` or a `page()`, which decides how it is served. */
+/** A file in `app/routes/` that is not a Page: one Endpoint, or one per method. */
 export interface ManifestRoute extends ManifestRouteBase {
-	readonly module: { readonly default: Route | Page };
+	readonly module: { readonly default: Endpoint | readonly Endpoint[] };
 }
 
 /** An Effect UI page in `app/routes/`, served by rendering the generated app. */
@@ -41,11 +41,17 @@ export interface ManifestUi {
 		readonly AppRoute: unknown;
 		/** The browser entry's `<script>` and `<link>` tags. */
 		readonly tags: () => string;
-		/** The shared modules beside the `*.server.ts` files: their Query and Command services. */
-		readonly api: readonly Readonly<Record<string, unknown>>[];
-		/** The `*.server.ts` files' default exports, merged: the services' implementations. */
-		readonly apiLayer: unknown;
+		/** Each page by its tag, for the server to check `access` and bind `.params` before it renders. */
+		readonly pages: Readonly<Record<string, unknown>>;
 	};
+}
+
+/** A module's `api.ts` and the `api.server.ts` beside it, whose default export is `Api.handle(...)`. */
+export interface ManifestApi {
+	/** The server file, from the app root. */
+	readonly file: string;
+	readonly shared: Readonly<Record<string, unknown>>;
+	readonly server: { readonly default: ApiHandlers };
 }
 
 export interface ManifestModule {
@@ -61,6 +67,8 @@ export interface ManifestModule {
 export interface ManifestMiddleware {
 	/** The folder it covers, from the app root, e.g. `app/routes/admin`. */
 	readonly folder: string;
+	/** Set on the one directly in the App's `routes/`, which wraps every request. */
+	readonly root?: boolean;
 	readonly file: string;
 	readonly module: { readonly default: Middleware | readonly Middleware[] };
 }
@@ -89,6 +97,8 @@ export interface SpaceManifest {
 	readonly routes: readonly ManifestRoute[];
 	/** Set when `app/routes/` has Effect UI pages. */
 	readonly ui?: ManifestUi;
+	/** The Queries and Commands, with their handlers. */
+	readonly api?: readonly ManifestApi[];
 	/** Outer folders first. */
 	readonly middleware: readonly ManifestMiddleware[];
 	/** The Resources the App lists in `uses` and `consumes`, imported from `infra/`. */

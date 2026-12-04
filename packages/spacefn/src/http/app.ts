@@ -2,27 +2,38 @@ import { Context, Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 
 import type { SpaceError } from "../errors.ts";
-import type { ManifestMiddleware, ManifestRoute, ManifestUi, Unchecked } from "../manifest.ts";
-import { isPage, pagesLayer } from "../pages/page.ts";
+import type {
+	ManifestApi,
+	ManifestMiddleware,
+	ManifestRoute,
+	ManifestUi,
+	Unchecked,
+} from "../manifest.ts";
+import { buildApi, serveRpc } from "./api.ts";
 import { middlewareLayer, ROUTES_FOLDER, scopedMiddleware, type Middleware } from "./middleware.ts";
 import { routesLayer } from "./route.ts";
 import { uiLayer } from "./ui.ts";
 
+const isRoot = (entry: Unchecked<ManifestMiddleware>) =>
+	entry.root ?? entry.folder === ROUTES_FOLDER;
+
 /**
- * Everything HTTP in the app, for a target to serve: the routes and pages of `app/routes/` and
- * the middleware chain, with every failure answered, and `services` (the app's
- * Layers plus the target's runtime Layers) provided to all of it. Fails when a
+ * Everything HTTP in the App, for a Platform to serve: the Pages and Endpoints
+ * of its `routes/`, the Queries and Commands over RPC, and the middleware
+ * chain, with every failure answered, and `services` (the App's Layers plus
+ * the Platform's runtime Layers) provided to all of it. Fails when a
  * convention file exports the wrong thing.
  */
 export const httpLayer = <E = never>(
 	manifest: {
 		readonly routes: readonly Unchecked<ManifestRoute>[];
 		readonly ui?: Unchecked<ManifestUi> | undefined;
+		readonly api?: readonly ManifestApi[] | undefined;
 		readonly middleware: readonly Unchecked<ManifestMiddleware>[];
 	},
 	services?: Layer.Layer<any, E>,
 	extra: {
-		/** Middleware outside `app/routes/_middleware.ts`, around every request. */
+		/** Middleware outside the root `_middleware.ts`, around every request. */
 		readonly before?: readonly Middleware[];
 		/** Effect `HttpRouter` layers beside the file routes. */
 		readonly routes?: readonly Layer.Any[];
@@ -31,24 +42,26 @@ export const httpLayer = <E = never>(
 	Layer.unwrap(
 		Effect.gen(function* () {
 			// Built once, so middleware and handlers share the same instances.
-			const context = (
+			const built = (
 				services ? yield* Layer.build(services) : Context.empty()
 			) as Context.Context<any>;
-			const provided = HttpRouter.provideRequest(Layer.succeedContext(context));
-			// One tree: a file's export decides whether it is served as a page or a route.
-			const isPageFile = (entry: Unchecked<ManifestRoute>) =>
-				isPage((entry.module as { default?: unknown }).default);
-			const root = manifest.middleware.filter((entry) => entry.folder === ROUTES_FOLDER);
-			const around = yield* scopedMiddleware(
-				manifest.middleware.filter((entry) => entry.folder !== ROUTES_FOLDER),
+			const api = yield* buildApi(
+				(manifest.api ?? []).map((entry) => ({
+					shared: entry.shared as Readonly<Record<string, unknown>>,
+					server: (entry.server as { readonly default?: unknown } | undefined)?.default,
+					file: entry.file,
+				})),
+				built,
 			);
+			// The Queries' implementations beside the App's services: Pages and Endpoints bind params with them.
+			const context = Context.merge(built, api.context) as Context.Context<any>;
+			const provided = HttpRouter.provideRequest(Layer.succeedContext(context));
+			const root = manifest.middleware.filter(isRoot);
+			const around = yield* scopedMiddleware(manifest.middleware.filter((entry) => !isRoot(entry)));
 			return Layer.mergeAll(
-				routesLayer(
-					manifest.routes.filter((entry) => !isPageFile(entry)),
-					around,
-				).pipe(provided),
-				pagesLayer(manifest.routes.filter(isPageFile), around).pipe(provided),
-				uiLayer(manifest.ui, around, context).pipe(provided),
+				routesLayer(manifest.routes, around).pipe(provided),
+				uiLayer(manifest.ui, around).pipe(provided),
+				Layer.effectDiscard(serveRpc(api)).pipe(provided),
 				middlewareLayer(root, context, extra.before),
 				...(extra.routes ?? []).map((routes) =>
 					(routes as Layer.Layer<never, never, HttpRouter.HttpRouter>).pipe(provided),

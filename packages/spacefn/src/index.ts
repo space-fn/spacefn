@@ -73,14 +73,16 @@ export { errorPage, type ErrorHandler } from "./http/respond.ts";
 export { staticFiles } from "./http/static.ts";
 export { telemetry } from "./telemetry.ts";
 export { Upload, type UploadLimits } from "./http/multipart.ts";
+export { Endpoint, type EndpointInput, type EndpointOptions, type Method } from "./http/route.ts";
 export {
-	route,
-	type Handle,
-	type Handler,
-	type Method,
-	type Route,
-	type RouteMethods,
-} from "./http/route.ts";
+	Api,
+	type ApiHandlers,
+	type ApiOf,
+	type ApiRegistry,
+	type HandlerContext,
+	type HandlerOf,
+} from "./http/api.ts";
+export { CurrentUser } from "./http/access.ts";
 export { escapeHtml, html, Html, once, raw, type HtmlValue } from "./html.ts";
 export { redirect } from "./http/respond.ts";
 export {

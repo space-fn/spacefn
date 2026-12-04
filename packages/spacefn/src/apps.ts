@@ -1,7 +1,8 @@
 import type { Effect, Layer } from "effect";
 
 import type { SpaceApp } from "./app.ts";
-import type { Route } from "./http/route.ts";
+import type { ApiHandlers } from "./http/api.ts";
+import type { Endpoint } from "./http/route.ts";
 import { INFRA, type Resource, type ResourceId, type ResourceInfo } from "./resource.ts";
 import type { QueueInfo } from "./services/queue.ts";
 
@@ -29,19 +30,19 @@ type ResourcesIn<R> = IsAny<R> extends true ? never : Extract<R, ResourceId<stri
 export type RequirementsOf<Module> = Module extends { readonly default: infer D }
 	? IsAny<D> extends true
 		? never
-		: D extends Route<infer Methods>
-			? ResourcesIn<
-					{
-						[M in keyof Methods]-?: Methods[M] extends Effect.Effect<any, any, infer R> ? R : never;
-					}[keyof Methods]
-				>
-			: D extends SpaceApp<infer R>
+		: D extends Endpoint<infer R>
+			? ResourcesIn<R>
+			: D extends readonly Endpoint<infer R>[]
 				? ResourcesIn<R>
-				: D extends Layer.Layer<any, any, infer R>
+				: D extends ApiHandlers<infer R>
 					? ResourcesIn<R>
-					: D extends Effect.Effect<any, any, infer R>
+					: D extends SpaceApp<infer R>
 						? ResourcesIn<R>
-						: never
+						: D extends Layer.Layer<any, any, infer R>
+							? ResourcesIn<R>
+							: D extends Effect.Effect<any, any, infer R>
+								? ResourcesIn<R>
+								: never
 	: never;
 
 type KeysOf<R> = R extends ResourceId<infer K> ? K : never;

@@ -1,0 +1,234 @@
+import { Context, Effect, Layer, Predicate, Schema } from "effect";
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from "effect/http";
+import { RpcSerialization, RpcServer } from "effect/rpc";
+
+import { SpaceError } from "../errors.ts";
+import type { User } from "../ui/access.ts";
+import { apiGroup, apiServices, RPC_PATH, type ApiModule, type ApiService } from "../ui/api.ts";
+import { fieldErrorsOf } from "../ui/define.ts";
+import { checkAccess } from "./access.ts";
+import { handleErrors } from "./respond.ts";
+
+/**
+ * Every Query and Command of the app, by name. `space gen` fills it from the
+ * `api.ts` files, so `Api.handle` checks each handler against its declaration.
+ */
+// oxlint-disable-next-line no-empty-interface
+export interface ApiRegistry {}
+
+/** The Queries and Commands a module exports, by name. */
+export type ApiOf<M> = {
+	readonly [
+		K in keyof M as M[K] extends {
+			readonly "~spacefn/Api": unknown;
+			readonly key: infer Name extends string;
+		}
+			? Name
+			: never
+	]: M[K];
+};
+
+/** What a handler gets beside the payload. */
+export interface HandlerContext {
+	/** The signed-in user; set whenever `access` required one. */
+	readonly user: User | undefined;
+}
+
+type Implementation<S> = S extends { toLayer(build: infer B): unknown }
+	? Extract<B, (...args: any) => any>
+	: never;
+
+/**
+ * A handler for a Query or Command: its payload in, its success out. It may
+ * fail with anything: its declared errors reach the page, the rest are defects.
+ */
+export type HandlerOf<S> =
+	Implementation<S> extends (payload: infer P) => Effect.Effect<infer A, any, any>
+		? (payload: P, context: HandlerContext) => Effect.Effect<A, unknown, any>
+		: never;
+
+export type Handlers = { readonly [K in keyof ApiRegistry]?: HandlerOf<ApiRegistry[K]> };
+
+const HandlersTypeId = "~spacefn/ApiHandlers";
+
+export interface ApiHandlers<out R = any> {
+	readonly [HandlersTypeId]: Readonly<Record<string, AnyHandler>>;
+	/** What the handlers need, for `App.make`'s check of `uses`; only in the types. */
+	readonly "~requirements"?: R;
+}
+
+/** What a set of handlers needs. */
+export type HandlersRequirements<H> = {
+	[K in keyof H]-?: H[K] extends (...args: any) => Effect.Effect<any, any, infer R> ? R : never;
+}[keyof H];
+
+type AnyHandler = (payload: unknown, context: HandlerContext) => Effect.Effect<unknown, unknown>;
+
+/**
+ * Implements the Queries and Commands of the `api.ts` beside it, by name: the
+ * default export of an `api.server.ts`. Handlers run on the server, after
+ * `access`, with the App's services.
+ *
+ * ```ts
+ * export default Api.handle({ ListShops: () => Shops.list, CreateShop: Shops.create });
+ * ```
+ */
+const handle = <const H extends Handlers>(handlers: H): ApiHandlers<HandlersRequirements<H>> => ({
+	[HandlersTypeId]: handlers as unknown as Record<string, AnyHandler>,
+});
+
+export const Api = { handle } as const;
+
+const apiError = (message: string, hint: string, file?: string) =>
+	new SpaceError({ code: "UI_API", message, hint, ...(file ? { file } : {}) });
+
+/** One `api.ts` and the default export of the `api.server.ts` beside it. */
+export interface ApiPair {
+	readonly shared: ApiModule;
+	readonly server: unknown;
+	readonly file?: string;
+}
+
+/** The server's Queries and Commands: each checks `access`, runs its handler and keeps only declared errors. */
+export interface BuiltApi {
+	readonly services: readonly ApiService[];
+	/** Each service's implementation, for the server's renders and Endpoints. */
+	readonly context: Context.Context<never>;
+}
+
+const refused = (error: unknown) =>
+	Predicate.isTagged(error, "Unauthorized") || Predicate.isTagged(error, "Forbidden");
+
+const run = (
+	service: ApiService,
+	handler: AnyHandler,
+	services: Context.Context<never>,
+): ((payload: unknown) => Effect.Effect<unknown, unknown>) => {
+	const declared = Schema.is(service.error);
+	return (payload) =>
+		Effect.gen(function* () {
+			const user = yield* checkAccess(service.info.access, payload);
+			return yield* handler(payload, { user });
+		}).pipe(
+			// Access keeps its 401 or 403 for the server's own renders and Endpoints; RPC makes it a defect.
+			Effect.catch((error) =>
+				declared(error) || refused(error) ? Effect.fail(error) : Effect.die(error),
+			),
+			Effect.updateContext((context: Context.Context<never>) => Context.merge(services, context)),
+		);
+};
+
+/**
+ * Pairs every declared Query and Command with its handler. A handler for
+ * something undeclared, two for one name, or none at all fails at startup.
+ */
+export const buildApi = (
+	pairs: readonly ApiPair[],
+	services: Context.Context<never>,
+): Effect.Effect<BuiltApi, SpaceError> =>
+	Effect.gen(function* () {
+		const declared = yield* Effect.try({
+			try: () => apiServices(pairs.map((pair) => pair.shared)),
+			catch: (cause) => apiError(String((cause as Error).message), "Rename one of them."),
+		});
+		const byKey = new Map(declared.map((service) => [service.key, service]));
+		const handlers = new Map<string, AnyHandler>();
+		for (const pair of pairs) {
+			if (!Predicate.hasProperty(pair.server, HandlersTypeId))
+				return yield* apiError(
+					"The default export is not Api.handle(...)",
+					"Export the handlers with: export default Api.handle({ Name: (payload) => ... })",
+					pair.file,
+				);
+			for (const [key, handler] of Object.entries(
+				pair.server[HandlersTypeId] as Record<string, AnyHandler>,
+			)) {
+				if (!byKey.has(key))
+					return yield* apiError(
+						`${key} is not a Query or Command of the api.ts beside it`,
+						"Declare it with Query.make or Command.make, or remove its handler.",
+						pair.file,
+					);
+				if (handlers.has(key))
+					return yield* apiError(`Two handlers for ${key}`, "Keep one.", pair.file);
+				handlers.set(key, handler);
+			}
+		}
+		const missing = declared.filter((service) => !handlers.has(service.key));
+		if (missing.length > 0)
+			return yield* apiError(
+				`No api.server.ts handles ${missing.map((service) => service.key).join(", ")}`,
+				"Each Query and Command an api.ts declares needs its handler in Api.handle in the api.server.ts beside it.",
+			);
+		let context = Context.empty() as Context.Context<never>;
+		for (const service of declared)
+			context = Context.add(
+				context,
+				service.tag as Context.Key<never, unknown>,
+				run(service, handlers.get(service.key)!, services),
+			);
+		return { services: declared, context };
+	});
+
+/** A request carrying only the RPC call's headers, so `access` reads the same cookies. */
+const requestFrom = (headers: Readonly<Record<string, string>>) =>
+	HttpServerRequest.fromWeb(
+		new Request(`http://localhost${RPC_PATH}`, { method: "POST", headers }),
+	);
+
+/** The RPC handler of one service: decodes a Command's payload, then runs it as the request's user. */
+const rpcHandler =
+	(service: ApiService, implementation: (payload: unknown) => Effect.Effect<unknown, unknown>) =>
+	(payload: unknown, options: { readonly headers: Readonly<Record<string, string>> }) => {
+		const decoded =
+			service.info.kind === "command"
+				? Schema.decodeUnknownEffect(service.info.payload as Schema.Codec<unknown, unknown>)(
+						payload,
+					).pipe(Effect.mapError(fieldErrorsOf))
+				: Effect.succeed(payload);
+		const declared = Schema.is(service.error);
+		return decoded.pipe(
+			Effect.flatMap(implementation),
+			Effect.catch((error) => (declared(error) ? Effect.fail(error) : Effect.die(error))),
+			service.silent ? Effect.asVoid : (effect) => effect,
+			Effect.provideService(HttpServerRequest.HttpServerRequest, requestFrom(options.headers)),
+		);
+	};
+
+/** Registers the RPC route the browser calls the Queries and Commands through. */
+export const serveRpc = (api: BuiltApi) =>
+	Effect.gen(function* () {
+		if (api.services.length === 0) return;
+		const group = apiGroup(api.services);
+		const implementations = api.context as Context.Context<any>;
+		const handlers = yield* Layer.build(
+			group.toLayer(
+				Object.fromEntries(
+					api.services.map((service) => [
+						service.key,
+						rpcHandler(service, Context.get(implementations, service.tag)),
+					]),
+				) as never,
+			),
+		);
+		const http = yield* RpcServer.toHttpEffect(group).pipe(
+			Effect.provideContext(
+				Context.merge(
+					handlers,
+					Context.make(RpcSerialization.RpcSerialization, RpcSerialization.ndjson),
+				),
+			),
+		);
+		const router = yield* HttpRouter.HttpRouter;
+		yield* router.add(
+			"POST",
+			RPC_PATH,
+			handleErrors(
+				http as Effect.Effect<
+					HttpServerResponse.HttpServerResponse,
+					never,
+					HttpServerRequest.HttpServerRequest
+				>,
+			),
+		);
+	});
