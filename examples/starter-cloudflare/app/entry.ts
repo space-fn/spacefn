@@ -6,7 +6,7 @@ import { manifest } from "#space/manifest.ts";
 // The app: the file conventions (manifest) and what runs with them. It's yours to change;
 // spacefn only provides the pieces. The same file runs on Cloudflare and on Node.
 export default app(manifest, {
-	// In order: each can use the ones before it, and routes, pages, queues and crons use them all.
+	// In order: each can use the ones before it, and routes, pages, Jobs and scheduled tasks use them all.
 	services: [
 		// This Platform's Kv, Blob, Queue, Bus, RateLimiter, HttpClient and database connections.
 		platform(manifest),
