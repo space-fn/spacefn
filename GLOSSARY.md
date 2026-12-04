@@ -1,0 +1,49 @@
+# spacefn
+
+An Effect-first full-stack TypeScript framework with Laravel's conventions, that deploys anywhere Alchemy does.
+
+## Language
+
+**Capability**:
+Something the app uses without caring where it runs, such as Kv, Blob, Queue, Db, Cron, Bus or Mail, each an Effect service.
+_Avoid_: feature, driver, adapter
+
+**Platform**:
+Where the app runs (Cloudflare Workers, a long-running Bun or Node server, AWS Lambda), as a package that provides every **Capability** and the Alchemy resources behind them.
+_Avoid_: target, runtime, provider
+
+**App**:
+One deployable unit of a project (one Worker, container or Lambda), declared in `infra/app.ts` with its routes, its entry and the **Resources** it may use; a project can have several.
+_Avoid_: service, worker, deployment
+
+**Resource**:
+A thing an **App** uses that exists outside its code, such as a database, queue or bucket, declared as a typed value in `infra/` and backed by whatever the **Platform** provides.
+_Avoid_: binding, infrastructure item
+
+**Query**:
+A named read a **Page** asks the server for, declared in a module's `api.ts` with its payload, result, `errors` and `access`.
+_Avoid_: loader, fetch, endpoint
+
+**Command**:
+A named change a **Page** asks the server to make, declared like a **Query** and handled in the module's `api.server.ts`.
+_Avoid_: action, mutation, endpoint
+
+**Page**:
+A route file under `app/routes/` (or `app/<app>/routes/`) that default-exports a `Page` builder: its params, **Queries**, model, messages and view, ending in an Effect UI component.
+_Avoid_: view, screen, component
+
+**Model**:
+A Schema class for one table of one database, declared in its module, that reads and writes rows through a typed query builder.
+_Avoid_: entity, record, repository
+
+**Job**:
+A Schema class for work done later on a **Queue** **Resource**, carrying its own handler, dispatched from server code and run by the **Apps** that list it.
+_Avoid_: task, message, worker
+
+**Event**:
+A Schema class for something that happened, dispatched once and handled by every listener the **App**'s entry wires to it.
+_Avoid_: signal, hook, notification
+
+**Endpoint**:
+A route file that default-exports a typed HTTP handler for callers other than **Pages**, such as webhooks or a public API, with the same params and required access as a **Command**.
+_Avoid_: controller, API route, handler

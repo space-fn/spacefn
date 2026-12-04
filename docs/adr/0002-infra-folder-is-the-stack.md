@@ -1,0 +1,3 @@
+# The infra/ folder is the stack
+
+Resources (databases, queues, crons, ...) are declared as typed values in `infra/` files, not discovered from `app/queues/`, `app/crons/` or `app/db/*/config.json`, and `infra/app.ts` is the Alchemy stack itself, run directly by `alchemy deploy`. This drops that codegen and the hand-written loop in `configs/infra.ts`, lets one project hold several **Apps** that each bind only the Resources they list, and keeps handlers in modules apart from the declarations. Declarations are Platform-neutral by default; a raw Alchemy resource is allowed as an explicit opt-out of portability.
