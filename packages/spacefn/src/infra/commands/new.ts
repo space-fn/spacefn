@@ -11,12 +11,12 @@ export const packageManager = (userAgent: string | undefined) => {
 	return name === "pnpm" || name === "bun" || name === "yarn" ? name : "npm";
 };
 
-/** `pnpm create spacefn my-app --target bun`, as each package manager spells it. */
-export const createArgs = (dir: string, target: string | undefined) => [
+/** `pnpm create spacefn my-app --platform node`, as each package manager spells it. */
+export const createArgs = (dir: string, platform: string | undefined) => [
 	"create",
 	"spacefn",
 	dir,
-	...(target === undefined ? [] : ["--target", target]),
+	...(platform === undefined ? [] : ["--platform", platform]),
 ];
 
 export const newCommand = Command.make(
@@ -26,16 +26,16 @@ export const newCommand = Command.make(
 			Argument.withDescription("The app's folder. Default: spacefn-app"),
 			Argument.withDefault("spacefn-app"),
 		),
-		target: Flag.Literals("target", ["cloudflare", "bun"]).pipe(
-			Flag.withDescription("Cloudflare Workers or Bun in Docker. Default: it asks"),
+		platform: Flag.Literals("platform", ["cloudflare", "node"]).pipe(
+			Flag.withDescription("Cloudflare Workers or Node (Bun in Docker). Default: it asks"),
 			Flag.optional,
 		),
 	},
-	({ dir, target }) =>
+	({ dir, platform }) =>
 		Effect.gen(function* () {
 			const pm = packageManager(process.env.npm_config_user_agent);
 			yield* exitCode(
-				yield* run(pm, createArgs(dir, Option.getOrUndefined(target)), { cwd: process.cwd() }),
+				yield* run(pm, createArgs(dir, Option.getOrUndefined(platform)), { cwd: process.cwd() }),
 			);
 		}).pipe(Effect.catch(report)),
 ).pipe(
