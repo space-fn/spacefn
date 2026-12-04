@@ -37,6 +37,8 @@ export interface AppTree {
 	/** Every file under `public/` at the app root, recursively. */
 	readonly public: readonly string[];
 	readonly db: readonly DbFolder[];
+	/** Source of each code file in `app/routes/`, to tell Effect UI pages from routes. */
+	readonly routeSources: Readonly<Record<string, string>>;
 	/** Source of each file in `app/crons/`, for the schedule the infra needs. */
 	readonly cronSources: Readonly<Record<string, string>>;
 	/** The root `.gitignore`, for the check that generated folders are ignored. */
@@ -128,10 +130,15 @@ export const scanApp = Effect.fnUntraced(function* (
 	for (const file of crons)
 		if (CODE_FILE.test(file)) cronSources[file] = yield* readText(join(app, "crons", file));
 
+	const routes = yield* listFiles(join(app, "routes"), true);
+	const routeSources: Record<string, string> = {};
+	for (const file of routes)
+		if (CODE_FILE.test(file)) routeSources[file] = yield* readText(join(app, "routes", file));
+
 	return {
 		env: yield* exists(join(root, "configs", "env.ts")),
 		entry: yield* exists(join(app, "entry.ts")),
-		routes: yield* listFiles(join(app, "routes"), true),
+		routes,
 		queues: yield* flat("queues"),
 		crons,
 		durableObjects: yield* flat("durable-objects"),
@@ -139,6 +146,7 @@ export const scanApp = Effect.fnUntraced(function* (
 		assets: yield* flat("assets"),
 		public: yield* listFiles(join(root, "public"), true),
 		db: yield* Effect.forEach(dbNames, (name) => scanDb(join(app, "db", name), name)),
+		routeSources,
 		cronSources,
 		gitignore: yield* Effect.tryPromise({
 			try: () => readFile(join(root, ".gitignore"), "utf8").catch(missingIsEmpty(undefined)),

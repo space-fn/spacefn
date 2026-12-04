@@ -21,6 +21,12 @@ export interface PlannedRoute extends RoutePath {
 	readonly file: string;
 }
 
+/** An Effect UI page: a file in `app/routes/` that imports `effect/ui`. Its default export is a component. */
+export interface PlannedUiPage extends PlannedRoute {
+	/** Its case in the generated `AppRoute` union, from its path: `users/[id].ts` is `UsersId`. */
+	readonly tag: string;
+}
+
 export interface PlannedMiddleware {
 	/** The folder it covers, e.g. `app/routes/admin`. */
 	readonly folder: string;
@@ -65,8 +71,10 @@ export interface AppPlan {
 	/** The app's own code folders beside `app/`, from `package.json` `imports`. */
 	readonly folders: readonly string[];
 	readonly env: boolean;
-	/** Files in `app/routes/` (routes and pages), most specific first. */
+	/** Files in `app/routes/` served on the server (routes and Datastar pages), most specific first. */
 	readonly routes: readonly PlannedRoute[];
+	/** Effect UI pages in `app/routes/`, most specific first: one app, rendered on the server and hydrated. */
+	readonly ui: readonly PlannedUiPage[];
 	/** `_middleware.ts` files in `app/routes/`, outer folders first. */
 	readonly middleware: readonly PlannedMiddleware[];
 	readonly queues: readonly PlannedUnit[];
@@ -120,6 +128,55 @@ const planRoutes = Effect.fnUntraced(function* (tree: AppTree, mode: Mode) {
 		routes.push(route);
 	}
 	return routes.sort(compareRoutePaths);
+});
+
+/** A file that imports Effect UI is a page of the app's Effect UI app. */
+const UI_IMPORT = /\bfrom\s*["']effect\/ui(?:\/[^"']*)?["']/;
+
+const pascal = (text: string) =>
+	text
+		.split(/[^A-Za-z0-9]+/)
+		.filter(Boolean)
+		.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+		.join("");
+
+/** `users/[id].ts` gives `UsersId`, `index.ts` gives `Index`, `(shop)/cart/index.ts` gives `Cart`. */
+export const uiTag = (file: string): string => {
+	const segments = file
+		.replace(/^app\/routes\//, "")
+		.replace(CODE_FILE, "")
+		.replace(/\.(dev|prod)$/, "")
+		.split("/")
+		.filter((segment) => !/^\(.+\)$/.test(segment));
+	if (segments.at(-1) === "index") segments.pop();
+	const tag = segments.map(pascal).join("");
+	return tag === "" ? "Index" : /^[0-9]/.test(tag) ? `Page${tag}` : tag;
+};
+
+/** Splits the routes into server routes and Effect UI pages, by what each file imports. */
+const planUi = Effect.fnUntraced(function* (tree: AppTree, routes: readonly PlannedRoute[]) {
+	const server: PlannedRoute[] = [];
+	const ui: PlannedUiPage[] = [];
+	const byTag = new Map<string, PlannedUiPage>();
+	for (const route of routes) {
+		const source = tree.routeSources[route.file.slice("app/routes/".length)] ?? "";
+		if (!UI_IMPORT.test(source)) {
+			server.push(route);
+			continue;
+		}
+		const page = { ...route, tag: uiTag(route.file) };
+		const existing = byTag.get(page.tag);
+		if (existing)
+			return yield* fail(
+				"UI_TAG_DUP",
+				`${existing.file} and ${page.file} both name the route ${page.tag}`,
+				"Rename one of them: a page's route name comes from its path.",
+				page.file,
+			);
+		byTag.set(page.tag, page);
+		ui.push(page);
+	}
+	return { server, ui };
 });
 
 const MIDDLEWARE_FILE = /^_middleware\.(?:[cm]?[jt]s|[jt]sx)$/;
@@ -384,8 +441,9 @@ export const planApp = Effect.fnUntraced(function* (
 	yield* checkTarget(config.target, "durable-objects", durableObjects);
 	yield* checkTarget(config.target, "workflows", workflows);
 
-	const routes = yield* planRoutes(tree, mode);
-	yield* checkPublic(tree.public, routes);
+	const all = yield* planRoutes(tree, mode);
+	yield* checkPublic(tree.public, all);
+	const { server: routes, ui } = yield* planUi(tree, all);
 
 	return {
 		target: config.target,
@@ -394,6 +452,7 @@ export const planApp = Effect.fnUntraced(function* (
 		folders: config.folders,
 		env: tree.env,
 		routes,
+		ui,
 		middleware: planMiddleware(tree.routes),
 		queues: yield* planUnits("queues", tree.queues, "QUEUE"),
 		crons: yield* planCrons(tree),

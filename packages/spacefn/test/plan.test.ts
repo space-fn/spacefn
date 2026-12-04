@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import type { AppConfig } from "../src/app-config.ts";
-import { planApp } from "../src/codegen/plan.ts";
+import { planApp, uiTag } from "../src/codegen/plan.ts";
 import type { AppTree } from "../src/codegen/scan-app.ts";
 
 const tree = (parts: Partial<AppTree> = {}): AppTree => ({
@@ -12,6 +12,7 @@ const tree = (parts: Partial<AppTree> = {}): AppTree => ({
 	queues: [],
 	crons: [],
 	cronSources: {},
+	routeSources: {},
 	durableObjects: [],
 	workflows: [],
 	assets: [],
@@ -44,6 +45,45 @@ const plan = (t: AppTree, c = config(), mode: "dev" | "prod" = "dev") =>
 	Effect.runSync(planApp(t, c, mode));
 const planError = (t: AppTree, c = config(), mode: "dev" | "prod" = "dev") =>
 	Effect.runSync(Effect.flip(planApp(t, c, mode)));
+
+describe("planApp Effect UI pages", () => {
+	const page = 'import { Html } from "effect/ui/html";\nexport default Html.component({});';
+
+	it("splits files that import effect/ui off the server routes", () => {
+		const result = plan(
+			tree({
+				routes: ["index.ts", "users/[id].ts", "health.ts"],
+				routeSources: {
+					"index.ts": page,
+					"users/[id].ts": page,
+					"health.ts": "export default route();",
+				},
+			}),
+		);
+		expect(result.routes.map((r) => r.path)).toEqual(["/health"]);
+		expect(result.ui.map((r) => [r.path, r.tag])).toEqual([
+			["/", "Index"],
+			["/users/:id", "UsersId"],
+		]);
+	});
+
+	it("names pages after their paths", () => {
+		expect(uiTag("app/routes/(shop)/cart/index.tsx")).toBe("Cart");
+		expect(uiTag("app/routes/blog/[...slug].ts")).toBe("BlogSlug");
+		expect(uiTag("app/routes/404.ts")).toBe("Page404");
+		expect(uiTag("app/routes/about-us.dev.ts")).toBe("AboutUs");
+	});
+
+	it("rejects two pages with the same name", () => {
+		const error = planError(
+			tree({
+				routes: ["user-id.ts", "userId.ts"],
+				routeSources: { "user-id.ts": page, "userId.ts": page },
+			}),
+		);
+		expect(error.code).toBe("UI_TAG_DUP");
+	});
+});
 
 describe("planApp routes", () => {
 	it("orders routes most specific first, with app-relative files", () => {

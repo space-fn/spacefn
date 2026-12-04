@@ -12,6 +12,7 @@ const empty: AppTree = {
 	queues: [],
 	crons: [],
 	cronSources: {},
+	routeSources: {},
 	durableObjects: [],
 	workflows: [],
 	assets: [],
