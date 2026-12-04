@@ -42,6 +42,10 @@ const deploy = (app: DeployApp) =>
 				);
 			}
 
+		// One R2 bucket per bucket Resource, bound only to the Apps that list it.
+		for (const { binding } of app.buckets)
+			bindings[binding] = yield* app.shared(binding, CF.R2.Bucket(binding));
+
 		// Queue names are unique per account, so they carry the Stack and stage.
 		const prefix = `${app.stack}-${stage}-`.toLowerCase();
 		bindings.SPACE_QUEUE_PREFIX = prefix;

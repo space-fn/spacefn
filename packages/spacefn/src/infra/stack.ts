@@ -9,6 +9,7 @@ import {
 	INFRA,
 	STACK,
 	type App,
+	type BucketInfo,
 	type DatabaseInfo,
 	type EnvInfo,
 	type QueueInfo,
@@ -51,6 +52,8 @@ export interface DeployApp {
 	readonly databases: readonly DeployDatabase[];
 	/** The queues it uses: it sends to them, and consumes those its Jobs run on. */
 	readonly queues: readonly DeployBinding[];
+	/** The buckets it lists. */
+	readonly buckets: readonly DeployBinding[];
 	/** The queues its entry's `jobs` run on. */
 	readonly consumes: readonly DeployBinding[];
 	/** Its entry's `schedule`: five-field cron expressions in UTC. */
@@ -168,6 +171,9 @@ const deployOf = (
 					.map((info) => [info.name, queue(info)]),
 			).values(),
 		];
+		const buckets = used
+			.filter((info): info is BucketInfo => info.kind === "bucket")
+			.map((info) => ({ name: info.name, binding: info.binding }));
 		const background = yield* loadBackground(process.cwd(), generated.entry);
 		const consumes = background.queues.map(queue);
 		const crons = [...new Set(background.schedule.map((task) => task.cron))];
@@ -181,6 +187,7 @@ const deployOf = (
 			variables: variables([...env, ...libsql, ...OTEL]),
 			databases,
 			queues,
+			buckets,
 			consumes,
 			crons,
 			durableObjects: generated.durableObjects,
