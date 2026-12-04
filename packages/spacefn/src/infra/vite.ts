@@ -446,11 +446,19 @@ const node = (app: App): Plugin => {
 	return {
 		name: "spacefn:node",
 		// After core's config hook, which finds the root and the App's Platform.
-		config: () =>
+		config: (_, env) =>
 			isNode()
 				? {
 						// Otherwise Vite's SPA fallback rewrites / to /index.html before the app sees it.
 						appType: "custom",
+						// A Function ships no native modules; libsql there is remote, over HTTP.
+						...(isAws() && env.command === "build"
+							? {
+									resolve: {
+										alias: [{ find: /^@libsql\/client$/, replacement: "@libsql/client/web" }],
+									},
+								}
+							: {}),
 						environments: {
 							ssr: {
 								resolve: { noExternal: true, external: external() },
@@ -476,10 +484,11 @@ const node = (app: App): Plugin => {
 			order: "post",
 			handler: async (builder) => {
 				if (!isNode()) return;
-				for (const environment of Object.values(builder.environments))
-					if (!environment.isBuilt) await builder.build(environment);
+				// The client went first, in core's hook, if the App has one.
+				for (const [name, environment] of Object.entries(builder.environments))
+					if (name !== "client" && !environment.isBuilt) await builder.build(environment);
 				// The Function serves its own static files: Lambda has no other place for them.
-				if (isAws())
+				if (isAws() && existsSync(join(app.root, "dist", "client")))
 					await cp(join(app.root, "dist", "client"), join(serverOut(), "client"), {
 						recursive: true,
 					});
