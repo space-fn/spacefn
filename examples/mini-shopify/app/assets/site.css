@@ -1,2 +1,4 @@
-/* The site's stylesheet, loaded on every Effect UI page. */
+/* The site's stylesheet, on every Effect UI page: the Kit, the App's Theme, then its own. */
+@import "spacefn/ui/kit.css";
+@import "../theme.css";
 @import "#lib/ui/base.css";
