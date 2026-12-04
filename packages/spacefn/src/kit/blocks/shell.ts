@@ -6,12 +6,12 @@
  * other: the shell sends the new state with `onChange` for the Page to keep.
  *
  * ```ts
- * model: Schema.Struct({ shell: Shell.state, ... }),
- * init: () => ({ shell: Shell.init, ... }),
+ * model: Schema.Struct({ shell: Ui.ShellState, ... }),
+ * init: () => ({ shell: Ui.Shell.init, ... }),
  * update: {
- *   Shell: ($, { shell }) => Shell.update($.model.shell, shell, $.evolve({ shell })),
+ *   Shell: ($, { shell }) => Ui.Shell.update($.model.shell, shell, $.evolve({ shell: () => shell })),
  * },
- * subscriptions: ($) => [Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell }))],
+ * subscriptions: ($) => [Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell }))],
  * view: (h, model) =>
  *   Ui.shell(h, {
  *     app: "Mini Shopify",
