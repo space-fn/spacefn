@@ -4,7 +4,7 @@
 	"description": "Plain CSS through Lightning CSS: nesting, custom media and light-dark(), lowered for the browsers you target.",
 	"type": "module",
 	"imports": {
-		"#configs/*": "./configs/*",
+		"#infra/*": "./infra/*",
 		"#lib/*": "./lib/*",
 		"#modules/*": "./modules/*",
 		"#space/*": "./.space/*"
