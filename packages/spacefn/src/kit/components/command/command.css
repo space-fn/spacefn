@@ -1,0 +1,86 @@
+@layer ui.components {
+	.ui-command-dialog {
+		inset-block-start: 15dvh;
+		margin-block-start: 0;
+		padding: 0;
+		overflow: hidden;
+		&[open] {
+			display: block;
+		}
+	}
+	.ui-command {
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+		border-radius: inherit;
+		background: var(--popover);
+		color: var(--popover-foreground);
+	}
+	.ui-command-search {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
+		block-size: calc(var(--spacing) * 12);
+		padding-inline: calc(var(--spacing) * 3);
+		border-block-end: 1px solid var(--border);
+		& > .ui-icon {
+			inline-size: 1rem;
+			block-size: 1rem;
+			opacity: 0.5;
+		}
+	}
+	.ui-command-input {
+		flex: 1;
+		block-size: 100%;
+		background: transparent;
+		outline: none;
+		&::placeholder {
+			color: var(--muted-foreground);
+		}
+		&::-webkit-search-cancel-button {
+			display: none;
+		}
+	}
+	.ui-command-list {
+		max-block-size: 18.75rem;
+		padding: calc(var(--spacing) * 1);
+		overflow-y: auto;
+		scroll-padding-block: calc(var(--spacing) * 1);
+	}
+	.ui-command-group-label {
+		padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		font-weight: 500;
+	}
+	.ui-command-group:not(:has(.ui-command-item:not([hidden]))) {
+		display: none;
+	}
+	.ui-command-item {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
+		padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
+		border-radius: var(--radius-sm);
+		text-decoration: none;
+		cursor: default;
+		&[aria-selected="true"] {
+			background: var(--accent);
+			color: var(--accent-foreground);
+		}
+		& > .ui-icon {
+			inline-size: 1rem;
+			block-size: 1rem;
+			color: var(--muted-foreground);
+		}
+	}
+	.ui-command-empty {
+		display: none;
+		padding-block: calc(var(--spacing) * 6);
+		color: var(--muted-foreground);
+		text-align: center;
+	}
+	.ui-command-list:not(:has(.ui-command-item:not([hidden]))) > .ui-command-empty {
+		display: block;
+	}
+}

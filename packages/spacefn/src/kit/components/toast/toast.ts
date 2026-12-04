@@ -1,0 +1,39 @@
+import { el, iconNode, variant, type Node } from "../../core/node.ts";
+
+export interface ToastOptions {
+	readonly title: string;
+	readonly description?: string;
+	readonly variant?: "default" | "success" | "error";
+}
+
+/** One toast. */
+export const toastNode = (o: ToastOptions): Node =>
+	el(
+		"div",
+		{
+			class: "ui-toast",
+			role: o.variant === "error" ? "alert" : "status",
+			"data-variant": variant(o.variant),
+		},
+		o.variant === "success" && iconNode("circle-check"),
+		o.variant === "error" && iconNode("circle-alert"),
+		el(
+			"div",
+			{ class: "ui-toast-content" },
+			el("div", { class: "ui-toast-title" }, o.title),
+			o.description !== undefined && el("div", { class: "ui-toast-description" }, o.description),
+		),
+		el(
+			"button",
+			{ class: "ui-toast-close", type: "button", "aria-label": "Dismiss" },
+			iconNode("x"),
+		),
+	);
+
+/**
+ * Where toasts show, a manual popover so they sit above dialogs. Server
+ * toasts, such as a Command's flash, go in its children; on a Datastar page
+ * `defineUi()` shows them and adds more with `toast()`.
+ */
+export const toasterNode = (): Node =>
+	el("section", { class: "ui-toaster", popover: "manual", "aria-label": "Notifications" });

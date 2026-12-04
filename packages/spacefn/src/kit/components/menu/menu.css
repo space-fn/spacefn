@@ -1,0 +1,104 @@
+@layer ui.components {
+	.ui-menu {
+		min-inline-size: 8rem;
+		max-block-size: min(24rem, 80dvh);
+		padding: calc(var(--spacing) * 1);
+		overflow-y: auto;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		background: var(--popover);
+		color: var(--popover-foreground);
+		box-shadow: var(--shadow-md);
+	}
+	.ui-menu-item {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
+		inline-size: 100%;
+		padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
+		border-radius: var(--radius-sm);
+		font-size: 0.875rem;
+		text-align: start;
+		text-decoration: none;
+		cursor: default;
+		user-select: none;
+		outline: none;
+		&:is(:hover, :focus-visible, :focus, [data-highlighted]) {
+			background: var(--accent);
+			color: var(--accent-foreground);
+		}
+		&[aria-disabled="true"],
+		&[data-disabled] {
+			opacity: 0.5;
+			pointer-events: none;
+		}
+		&[data-variant="destructive"] {
+			color: var(--destructive);
+			&:is(:hover, :focus-visible, :focus, [data-highlighted]) {
+				background: color-mix(in oklch, var(--destructive) 10%, transparent);
+			}
+		}
+		& > .ui-icon {
+			inline-size: 1rem;
+			block-size: 1rem;
+			color: var(--muted-foreground);
+		}
+	}
+	.ui-menu-check {
+		margin-inline-start: auto;
+	}
+	.ui-menu-label {
+		padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
+		font-weight: 500;
+	}
+	.ui-menu-separator {
+		block-size: 1px;
+		margin: calc(var(--spacing) * 1) calc(var(--spacing) * -1);
+		background: var(--border);
+	}
+	.ui-menu-shortcut {
+		margin-inline-start: auto;
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		letter-spacing: 0.1em;
+	}
+	.ui-menubar {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 1);
+		block-size: calc(var(--spacing) * 9);
+		padding: calc(var(--spacing) * 1);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		background: var(--background);
+		box-shadow: var(--shadow-sm);
+		& > button {
+			padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+			border-radius: var(--radius-sm);
+			font-weight: 500;
+			&:is(:hover, :focus-visible, [aria-expanded="true"]) {
+				background: var(--accent);
+				color: var(--accent-foreground);
+			}
+		}
+	}
+}
+@layer ui.components {
+	/* Effect UI's headless menus place a manual popover themselves: drop the browser's box. */
+	.ui-positioner {
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		overflow: visible;
+		z-index: 50;
+	}
+	.ui-positioner > :is(.ui-menu, .ui-popover) {
+		min-inline-size: max(8rem, var(--anchor-width, 0px));
+		transform-origin: var(--transform-origin, top);
+	}
+	.ui-menu-anchor {
+		display: contents;
+	}
+}
