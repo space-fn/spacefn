@@ -76,6 +76,8 @@ const admit = (page: unknown, raw: RawParams) =>
 export const uiLayer = (
 	ui: Unchecked<ManifestUi> | undefined,
 	around: AroundRoute = noMiddleware,
+	/** More tags for every page's head: the browser-exception reporter, when the App uses Observe. */
+	extraTags = "",
 ): Layer.Layer<never, SpaceError, HttpRouter.HttpRouter> =>
 	Layer.effectDiscard(
 		Effect.gen(function* () {
@@ -103,10 +105,13 @@ export const uiLayer = (
 				const rendered = yield* render.pipe(
 					Effect.provide(Router.static({ routes: AppRoute, url: request.url })),
 				);
-				return HttpServerResponse.text(uiDocument(rendered, tags()), {
-					contentType: "text/html; charset=utf-8",
-					status: notFound ? 404 : 200,
-				});
+				return HttpServerResponse.text(
+					uiDocument(rendered, extraTags ? `${extraTags}\n${tags()}` : tags()),
+					{
+						contentType: "text/html; charset=utf-8",
+						status: notFound ? 404 : 200,
+					},
+				);
 			});
 			for (const page of ui.pages)
 				yield* router.add(

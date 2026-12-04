@@ -10,6 +10,7 @@ import type {
 	ManifestUi,
 	Unchecked,
 } from "../manifest.ts";
+import { clientErrors } from "../observe/client.ts";
 import type { Resource } from "../resource.ts";
 import { RPC_PATH } from "../ui/api.ts";
 import { buildApi, serveRpc } from "./api.ts";
@@ -81,6 +82,7 @@ export const httpLayer = <E = never>(
 		readonly api?: readonly ManifestApi[] | undefined;
 		readonly middleware: readonly Unchecked<ManifestMiddleware>[];
 		readonly db?: readonly Unchecked<ManifestDb>[] | undefined;
+		readonly name?: string;
 		readonly resources?: readonly Resource[] | undefined;
 	},
 	services?: Layer.Layer<any, E>,
@@ -110,9 +112,11 @@ export const httpLayer = <E = never>(
 			const provided = HttpRouter.provideRequest(Layer.succeedContext(context));
 			const root = manifest.middleware.filter(isRoot);
 			const around = yield* scopedMiddleware(manifest.middleware.filter((entry) => !isRoot(entry)));
+			const errors = clientErrors({ name: manifest.name ?? "", resources: manifest.resources });
 			return Layer.mergeAll(
 				routesLayer(manifest.routes, around).pipe(provided),
-				uiLayer(manifest.ui, around).pipe(provided),
+				uiLayer(manifest.ui, around, errors?.script).pipe(provided),
+				...(errors ? [errors.routes.pipe(provided)] : []),
 				Layer.effectDiscard(serveRpc(api)).pipe(provided),
 				Layer.effectDiscard(healthRoute(pingsOf(manifest, built))),
 				middlewareLayer(root, context, extra.before),
