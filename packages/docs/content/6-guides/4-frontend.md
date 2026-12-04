@@ -83,6 +83,39 @@ export default Layer.mergeAll(
 
 A page lists its queries, which run on the server for the first render, and runs commands from `update`: `$.run(AddTodo.make({ title }))`. In the browser each query and command is an `effect/rpc` call to `POST /__space/rpc`. The app doesn't start when a declared query or command has no implementation. A query or command declares its typed errors with `error`; anything else that fails in a body is a defect, which the browser sees as one. Request middleware doesn't run around these calls, so a body doesn't see services that middleware provides.
 
+### Live queries
+
+`invalidates` refetches in the tab that ran the command. To keep every open tab current, declare the query with `Query.StreamService` and back it with `Bus.watch` (see [Services](6-services.md#bus)): it sends the list, then sends it again whenever a change is published to the topic, from any tab, route, queue consumer or cron.
+
+```ts [modules/todos/api.ts]
+export class ListTodos extends Query.StreamService<ListTodos>()("todos/ListTodos", {
+	success: Schema.Array(Todo),
+}) {}
+```
+
+```ts [modules/todos/todos.ts]
+export const list = MainDb.listTodos();
+export const live = Bus.watch(["todos"], list);
+
+export const add = ({ title }: { readonly title: string }) =>
+	MainDb.addTodo({ title }).pipe(Effect.andThen(Bus.publish("todos", "changed")));
+```
+
+```ts [modules/todos/api.server.ts]
+const serveStream = <Args, A, E, R>(body: (args: Args) => Stream.Stream<A, E, R>) =>
+	Effect.map(
+		Effect.context<R>(),
+		(services) => (args: Args) => body(args).pipe(Stream.orDie, Stream.provideContext(services)),
+	);
+
+export default Layer.mergeAll(
+	ListTodos.toLayer(serveStream(() => Todos.live)),
+	AddTodo.toLayer(serve(Todos.add)),
+);
+```
+
+The first render on the server uses the stream's first element; after hydration the browser opens it over the same RPC endpoint and keeps it open while the page shows the query. Its commands then need no `invalidates`. The starters do this.
+
 ## Where browser code goes
 
 The same split as the rest of the app (see [Conventions](../2-conventions.md#where-code-goes)):
