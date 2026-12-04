@@ -29,8 +29,19 @@ export const Id = EffectModel.GeneratedByDb(Schema.Number);
 export const CreatedAt = EffectModel.DateTimeInsert;
 /** Set to now on insert and on every update: `t.timestamps()`'s `updated_at`. */
 export const UpdatedAt = EffectModel.DateTimeUpdate;
-/** A boolean stored as `1`/`0`, as SQLite does: `t.boolean(...)`. */
-export const Boolean = EffectModel.BooleanSqlite;
+/**
+ * A boolean on any dialect: `t.boolean(...)`. It reads SQLite's `1`/`0` and
+ * Postgres's `true`/`false`, and writes a JS boolean, which every driver binds.
+ */
+const Bool = Schema.Union([Schema.Boolean, Schema.BooleanFromBit]);
+export const Boolean = EffectModel.Field({
+	select: Bool,
+	insert: Bool,
+	update: Bool,
+	json: Schema.Boolean,
+	jsonCreate: Schema.Boolean,
+	jsonUpdate: Schema.Boolean,
+});
 
 export const Field = EffectModel.Field;
 export const FieldOption = EffectModel.FieldOption;
