@@ -2,14 +2,14 @@ import { Layer } from "effect";
 import { memoryServices, testApp, testDb, testEnv } from "spacefn/testing";
 import { describe, expect, it } from "vitest";
 
-import Env from "#configs/env.ts";
+import { Greeting } from "#infra/env.ts";
 import MainDb from "#space/db/main.ts";
 import { manifest } from "#space/manifest.ts";
 
 const app = () =>
 	testApp(
 		manifest,
-		Layer.mergeAll(testDb(MainDb), memoryServices, Env.layer.pipe(Layer.provide(testEnv({})))),
+		Layer.mergeAll(testDb(MainDb), memoryServices, Greeting.layer.pipe(Layer.provide(testEnv({})))),
 	);
 
 // An Effect UI page: rendered on the server, with the state the browser hydrates from.
