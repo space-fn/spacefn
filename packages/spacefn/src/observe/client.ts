@@ -43,7 +43,7 @@ export const clientErrors = (manifest: {
 		if (!url) return HttpServerResponse.empty({ status: 204 });
 		const token = yield* optional(observe.token?.name ?? "OBSERVE_TOKEN");
 		const body = yield* request.text.pipe(
-			Effect.map((text) => JSON.parse(text) as Record<string, unknown>),
+			Effect.flatMap((text) => Effect.try(() => JSON.parse(text) as Record<string, unknown>)),
 			Effect.orElseSucceed(() => undefined),
 		);
 		if (!body || typeof body.message !== "string") return HttpServerResponse.empty({ status: 400 });
