@@ -5,7 +5,15 @@ import { Node } from "spacefn/node";
 
 import { AppUrl, AuthMail, AuthSecret } from "./auth.ts";
 import { Platform, Shop } from "./db.ts";
-import { AdminEmail, TursoApiToken, TursoGroup, TursoGroupToken, TursoOrg } from "./env.ts";
+import {
+	AdminEmail,
+	AppKey,
+	AppPreviousKeys,
+	TursoApiToken,
+	TursoGroup,
+	TursoGroupToken,
+	TursoOrg,
+} from "./env.ts";
 import { Emails } from "./queue.ts";
 
 export const Shops = App.make("shops", {
@@ -21,6 +29,8 @@ export const Shops = App.make("shops", {
 		AuthSecret,
 		AppUrl,
 		AuthMail,
+		AppKey,
+		AppPreviousKeys,
 	],
 });
 

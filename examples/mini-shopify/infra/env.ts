@@ -1,5 +1,5 @@
 // Without TURSO_API_TOKEN, each shop's database is a local file under .space/data/shops/.
-import { Env } from "spacefn";
+import { Crypt, Env } from "spacefn";
 
 /** Your Turso organization's slug. */
 export const TursoOrg = Env.string("TURSO_ORG", { optional: true });
@@ -11,3 +11,7 @@ export const TursoGroup = Env.string("TURSO_GROUP", { default: "default" });
 export const TursoGroupToken = Env.secret("TURSO_GROUP_TOKEN", { optional: true });
 /** Who hears about each new shop. */
 export const AdminEmail = Env.string("ADMIN_EMAIL", { default: "admin@example.com" });
+/** Encrypts Crypt.encrypted fields, e.g. each shop's database URL: `space key:generate`. */
+export const AppKey = Crypt.Key;
+/** Old keys that still decrypt, after `space key:generate --rotate`. */
+export const AppPreviousKeys = Crypt.PreviousKeys;

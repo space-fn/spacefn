@@ -1,7 +1,16 @@
-import { Auth, Endpoint } from "spacefn";
+import { Effect } from "effect";
+import { Auth, Endpoint, Feature, Forbidden } from "spacefn";
 
+import { PublicApi } from "#modules/shops/features.ts";
 import { list } from "#modules/shops/shops.ts";
 
 // GET /api/shops: every shop as JSON, for a client with an API token that may shops:read
 // (space token:create), sent as Authorization: Bearer. A signed-in browser may too.
-export default Endpoint.get({ access: Auth.can("shops:read") }).handle(() => list);
+// Only for users the PublicApi Feature is on for.
+export default Endpoint.get({ access: Auth.can("shops:read") }).handle(({ user }) =>
+	Effect.gen(function* () {
+		if (!(yield* Feature.active(PublicApi, user)))
+			return yield* new Forbidden({ message: "The API isn't open to you yet" });
+		return yield* list;
+	}),
+);

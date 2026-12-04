@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { Model } from "spacefn";
+import { Crypt, Model } from "spacefn";
 
 import PlatformDb from "#space/db/platform.ts";
 
@@ -8,8 +8,8 @@ export class Shop extends Model.Class<Shop>("Shop")(
 	{
 		slug: Schema.String,
 		name: Schema.String,
-		// libsql://... on Turso, file:... locally.
-		url: Schema.String,
+		// libsql://... on Turso, file:... locally; encrypted with APP_KEY, as it can carry a token.
+		url: Crypt.encrypted(Schema.String),
 	},
 	{ table: "shops", db: PlatformDb, primaryKey: "slug" },
 ) {}

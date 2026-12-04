@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Effect, Exit } from "effect";
-import { Auth, Password } from "spacefn";
+import { Auth, Feature, Password } from "spacefn";
 import { testApp } from "spacefn/testing";
 
 import { Shops } from "#infra/app.ts";
@@ -12,6 +12,7 @@ import { AddProduct, SellProduct } from "#modules/catalog/api.ts";
 import { User } from "#modules/users/models.ts";
 
 import { CreateShop } from "./api.ts";
+import { PublicApi } from "./features.ts";
 import { ShopOpenedMail } from "./mail.ts";
 
 /** The Shops App in memory, with each shop's database a file in a fresh data folder. */
@@ -73,11 +74,11 @@ describe("shops", () => {
 		}),
 	);
 
-	it.effect("lists the shops as JSON for an API token that may shops:read", () =>
+	it.effect("lists the shops as JSON for an API token that may shops:read, with PublicApi on", () =>
 		Effect.gen(function* () {
 			const { app } = yield* shops;
 			yield* app.rpc(CreateShop, { slug: "acme", name: "Acme" });
-			const token = yield* app.run(
+			const { user, token } = yield* app.run(
 				Effect.gen(function* () {
 					const user = yield* User.create({
 						email: "ada@example.com",
@@ -85,12 +86,15 @@ describe("shops", () => {
 						password: yield* Password.hash("correct horse"),
 						email_verified_at: null,
 					});
-					return yield* Auth.token({ user, abilities: ["shops:read"] });
+					return { user, token: yield* Auth.token({ user, abilities: ["shops:read"] }) };
 				}),
 			);
 			const api = (authorization?: string) =>
 				app.fetch("/api/shops", authorization ? { headers: { authorization } } : {});
 			expect((yield* api()).status).toBe(401);
+			// Unverified, so PublicApi is off for Ada until it is turned on for her.
+			expect((yield* api(`Bearer ${token}`)).status).toBe(403);
+			yield* app.run(Feature.activate(PublicApi, user));
 			const response = yield* api(`Bearer ${token}`);
 			expect(yield* Effect.promise(() => response.json())).toEqual([
 				{ slug: "acme", name: "Acme" },
