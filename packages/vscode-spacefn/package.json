@@ -34,8 +34,8 @@
 	"contributes": {
 		"commands": [
 			{
-				"command": "spacefn.doctor",
-				"title": "Doctor",
+				"command": "spacefn.check",
+				"title": "Check",
 				"category": "spacefn"
 			},
 			{

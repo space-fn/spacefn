@@ -17,6 +17,7 @@ import {
 
 import { checkDevPort, runAlchemy } from "./alchemy.ts";
 import { build } from "./build.ts";
+import { checkProject, formatChecks } from "./check.ts";
 import { clean, KEPT } from "./clean.ts";
 import {
 	appFlag,
@@ -43,7 +44,6 @@ import {
 } from "./db.ts";
 import { devNode } from "./dev.ts";
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
-import { doctor, formatChecks } from "./doctor.ts";
 import { INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
 import { makeAuth } from "./make-auth.ts";
 import { migrate } from "./migrate.ts";
@@ -263,9 +263,9 @@ const destroyCommand = Command.make(
 	),
 );
 
-const doctorCommand = Command.make("doctor", {}, () =>
+const checkCommand = Command.make("check", {}, () =>
 	Effect.gen(function* () {
-		const checks = yield* Effect.promise(() => doctor(process.cwd()));
+		const checks = yield* Effect.promise(() => checkProject(process.cwd()));
 		yield* Console.log(formatChecks(checks));
 		if (checks.some((check) => check.level === "fail")) process.exitCode = 1;
 	}),
@@ -372,7 +372,7 @@ Command.make("space").pipe(
 		destroyCommand,
 		genCommand,
 		dbCommand,
-		doctorCommand,
+		checkCommand,
 		upgradeCommand,
 		migrateCommand,
 		docsCommand,

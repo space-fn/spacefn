@@ -9,9 +9,9 @@ import * as docsPackage from "spacefn-docs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { alchemyArgs, checkDevPort } from "../../src/infra/alchemy.ts";
+import { checkProject, formatChecks } from "../../src/infra/check.ts";
 import { clean } from "../../src/infra/clean.ts";
 import type { DocsModule } from "../../src/infra/docs.ts";
-import { doctor, formatChecks } from "../../src/infra/doctor.ts";
 import { addCommand, detectPackageManager } from "../../src/infra/package-manager.ts";
 import { installedSpacefn, upgradePlan, upgradeSteps } from "../../src/infra/upgrade.ts";
 import { fixtureApp } from "./fixture.ts";
@@ -176,11 +176,11 @@ describe("clean", () => {
 	});
 });
 
-describe("doctor", () => {
+describe("space check", () => {
 	it("checks the app, .space/, the provider and the env", async () => {
 		const app = await fixtureApp("services-cloudflare");
 		try {
-			const checks = await doctor(app.root);
+			const checks = await checkProject(app.root);
 			const text = formatChecks(checks);
 			expect(text).toContain("✓ infra/app.ts and app/ check out (services on cloudflare)");
 			expect(text).toContain("✓ .space/ is up to date");
@@ -195,7 +195,7 @@ describe("doctor", () => {
 	});
 
 	it("fails readably when there is no app", async () => {
-		const checks = await doctor(root);
+		const checks = await checkProject(root);
 		expect(checks.at(-1)).toMatchObject({ level: "fail" });
 		expect(checks.at(-1)!.message).toContain("No infra/app.ts found");
 	});

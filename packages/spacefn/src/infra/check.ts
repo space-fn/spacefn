@@ -141,8 +141,8 @@ const checkSchedule = async (root: string, plans: readonly AppPlan[]): Promise<C
 			);
 };
 
-/** `space doctor`: everything dev and deploy need, checked. */
-export const doctor = async (root: string): Promise<readonly Check[]> => {
+/** `space check`: everything dev and deploy need, checked. */
+export const checkProject = async (root: string): Promise<readonly Check[]> => {
 	const checks: Check[] = [checkNode()];
 	let stack: StackConfig;
 	let plans: readonly AppPlan[];
@@ -169,4 +169,4 @@ export const doctor = async (root: string): Promise<readonly Check[]> => {
 const MARK = { ok: "✓", warn: "!", fail: "✗" } as const;
 
 export const formatChecks = (checks: readonly Check[]): string =>
-	["space doctor", ...checks.map((check) => `  ${MARK[check.level]} ${check.message}`)].join("\n");
+	["space check", ...checks.map((check) => `  ${MARK[check.level]} ${check.message}`)].join("\n");

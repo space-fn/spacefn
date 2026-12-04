@@ -107,7 +107,7 @@ export interface Scheduled<R = any> {
 	readonly cron: string;
 	/** What logs and spans call it: the Job's name, or `run`'s `name`. */
 	readonly name: string;
-	/** The timezone it was given in, if any, for `space doctor`'s DST warning. */
+	/** The timezone it was given in, if any, for `space check`'s DST warning. */
 	readonly timezone: string | undefined;
 	readonly effect: Effect.Effect<void, unknown, R>;
 }
@@ -125,7 +125,7 @@ export interface ScheduleBuilder {
 	 * Reads the times in `timezone` (an IANA name such as `"Asia/Yangon"`),
 	 * converted to UTC when the App is loaded, i.e. at deploy. The Platforms
 	 * trigger in UTC, so a timezone with daylight saving time drifts by an hour
-	 * until the next deploy after a change: `space doctor` warns about it.
+	 * until the next deploy after a change: `space check` warns about it.
 	 */
 	readonly timezone: (timezone: string) => ScheduleBuilder;
 	/** Runs `effect` on the schedule, inline. */
