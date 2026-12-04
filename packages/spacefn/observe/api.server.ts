@@ -1,0 +1,17 @@
+// What the dashboard's Queries and Commands run on the server.
+import { Api } from "spacefn";
+import { Dashboard } from "spacefn/observe/runtime";
+
+export default Api.handle({
+	About: () => Dashboard.about,
+	Overview: Dashboard.overview,
+	Requests: Dashboard.requests,
+	Trace: Dashboard.trace,
+	Exceptions: Dashboard.exceptions,
+	SetExceptionStatus: Dashboard.setExceptionStatus,
+	SqlQueries: Dashboard.sqlQueries,
+	Runs: Dashboard.runs,
+	Mails: () => Dashboard.mails,
+	Logs: Dashboard.logs,
+	Metrics: Dashboard.metrics,
+});
