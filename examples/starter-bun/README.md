@@ -29,11 +29,11 @@ my-app/
 │   ├── entry.ts            the app: its services, queue and cron handlers, onError
 │   ├── routes/             pages and endpoints: index.ts is /, todos/[id].ts is /todos/:id
 │   │   └── _middleware.ts  wraps the requests to its folder
-│   ├── db/
-│   │   └── main/           migrations/ and queries/ in SQL
 │   └── assets/             browser entries, bundled by Vite; a page loads them with assets("name")
+├── database/
+│   └── main/               migrations/ in TypeScript, queries/ in SQL, seed.ts
 ├── modules/
-│   └── todos/              a feature: its logic, queries, commands and tests
+│   └── todos/              a feature: its Models, logic, queries, commands and tests
 ├── lib/
 │   └── ui/                 code features share: the base styles
 ├── public/                 files served as they are at /
