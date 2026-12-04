@@ -3,7 +3,7 @@ import { Effect, Option } from "effect";
 import { HttpServerResponse } from "effect/http";
 
 import { hashSessionToken, sessionAuth, type SessionRecord } from "../src/auth/session.ts";
-import { route, type RouteMethods } from "../src/http/route.ts";
+import { Endpoint } from "../src/http/route.ts";
 import { testApp } from "../src/testing.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -24,40 +24,56 @@ const setup = () => {
 				if (found) sessions.set(tokenHash, { ...found, lastSeenAt });
 			}),
 	});
-	const at = (path: `/${string}`, methods: RouteMethods) => ({
+	const at = (path: `/${string}`, endpoint: Endpoint) => ({
 		path,
 		params: [],
 		file: `app/routes${path}.ts`,
-		module: { default: route(methods) },
+		module: { default: endpoint },
 	});
-	const app = testApp({
-		routes: [
-			at("/sign-in", {
-				POST: Effect.gen(function* () {
-					const session = yield* auth.create;
-					sessions.set(session.tokenHash, {
-						user: { name: "Ada" },
-						expiresAt: session.expiresAt,
-						lastSeenAt: Date.now(),
-					});
-					return auth.signIn(HttpServerResponse.empty({ status: 204 }), session.token);
-				}),
-			}),
-			at("/me", {
-				GET: Effect.gen(function* () {
-					yield* auth.user; // a second read uses the cached lookup
-					return yield* auth.requireUser;
-				}),
-			}),
-			at("/sign-out", {
-				POST: Effect.gen(function* () {
-					const tokenHash = yield* auth.currentTokenHash;
-					if (tokenHash) sessions.delete(tokenHash);
-					return auth.signOut(HttpServerResponse.empty({ status: 204 }));
-				}),
-			}),
-		],
-	});
+	const app = testApp(
+		{
+			routes: [
+				at(
+					"/sign-in",
+					Endpoint.post({ access: "anyone" }).handle(() =>
+						Effect.gen(function* () {
+							const session = yield* auth.create;
+							sessions.set(session.tokenHash, {
+								user: { name: "Ada" },
+								expiresAt: session.expiresAt,
+								lastSeenAt: Date.now(),
+							});
+							return auth.signIn(HttpServerResponse.empty({ status: 204 }), session.token);
+						}),
+					),
+				),
+				at(
+					"/me",
+					Endpoint.get({ access: "anyone" }).handle(() =>
+						Effect.gen(function* () {
+							yield* auth.user; // a second read uses the cached lookup
+							return yield* auth.requireUser;
+						}),
+					),
+				),
+				at(
+					"/whoami",
+					Endpoint.get({ access: "authenticated" }).handle(({ user }) => Effect.succeed(user)),
+				),
+				at(
+					"/sign-out",
+					Endpoint.post({ access: "anyone" }).handle(() =>
+						Effect.gen(function* () {
+							const tokenHash = yield* auth.currentTokenHash;
+							if (tokenHash) sessions.delete(tokenHash);
+							return auth.signOut(HttpServerResponse.empty({ status: 204 }));
+						}),
+					),
+				),
+			],
+		},
+		auth.layer,
+	);
 	return { app, sessions, calls };
 };
 
@@ -65,6 +81,15 @@ const tokenOf = (response: Response) =>
 	/session=([^;]+)/.exec(response.headers.get("set-cookie") ?? "")?.[1] ?? "";
 
 describe("sessionAuth", () => {
+	it("tells access who is signed in, through its layer", async () => {
+		const { app } = setup();
+		expect((await app.fetch("/whoami")).status).toBe(401);
+		const cookie = `session=${tokenOf(await app.fetch("/sign-in", { method: "POST" }))}`;
+		const me = await app.fetch("/whoami", { headers: { cookie } });
+		expect(await me.json()).toEqual({ name: "Ada" });
+		await app.dispose();
+	});
+
 	it("signs in with a hardened cookie and stores only the token hash", async () => {
 		const { app, sessions } = setup();
 		const response = await app.fetch("/sign-in", { method: "POST" });
