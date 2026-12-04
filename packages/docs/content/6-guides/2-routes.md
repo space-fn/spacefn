@@ -2,11 +2,11 @@
 icon: route
 ---
 
-# Routes and middleware
+# Endpoints and middleware
 
-## Routes
+## Endpoints
 
-A file in `app/routes/` answers HTTP requests. Give `route` one `Effect` per method. The route reads the request and calls the feature's code in `modules/`, which does the work (see [Conventions](../2-conventions.md#where-code-goes)):
+An Endpoint is a route file for webhooks, public APIs and Datastar: one HTTP method, what it reads, who may call it, and a handler. Export one, or an array with one per method. The Endpoint reads the request and calls the feature's code in `modules/`, which does the work (see [Conventions](../2-conventions.md#where-code-goes)). Pages have their own builder; see [Pages](3-pages.md).
 
 ```ts [modules/todos/todos.ts]
 import { Effect, Option } from "effect";
@@ -26,19 +26,23 @@ export const remove = (id: number) => MainDb.deleteTodo({ id });
 ```
 
 ```ts [app/routes/todos/[id].ts]
-import { Effect, Schema } from "effect";
-import { Input, route } from "spacefn";
+import { Schema } from "effect";
+import { Endpoint } from "spacefn";
 
 import * as Todos from "#modules/todos/todos.ts";
 
 // /todos/:id
-const id = Effect.map(Input.params(Schema.Struct({ id: Schema.FiniteFromString })), (p) => p.id);
+const params = { id: Schema.FiniteFromString };
 
-export default route({
-	GET: Effect.flatMap(id, Todos.find),
-	DELETE: Effect.flatMap(id, Todos.remove),
-});
+export default [
+	Endpoint.get({ params, access: "anyone" }).handle(({ params }) => Todos.find(params.id)),
+	Endpoint.delete({ params, access: "authenticated" }).handle(({ params }) =>
+		Todos.remove(params.id),
+	),
+];
 ```
+
+`Endpoint.get`, `.post`, `.put`, `.patch`, `.delete` and `.options` make one each. Two for the same method in one file is an error at startup.
 
 What the handler returns becomes the response:
 
@@ -54,13 +58,28 @@ A method the file doesn't handle is `405` with an `Allow` header, and an unknown
 
 ## Input
 
-Read the request with a [Schema](https://effect.website/docs/schema/introduction); input that doesn't decode never reaches your code.
+Declare what the Endpoint reads, and the handler gets it decoded as `{ params, query, body, user }`; input that doesn't decode never reaches your code.
 
-- `Input.params(schema)`: path parameters. One that doesn't decode is a `404` (the URL names nothing), not a `400`.
-- `Input.query(schema)`: the query string. Repeated keys arrive as arrays.
-- `Input.body(schema, limits?)`: JSON, a URL-encoded form, or multipart. Files arrive as `Upload`s; check them with the `Upload` schema. Too large is `413`, an unexpected content or file type `415`, anything that doesn't match `400` with the issues listed by field.
+- `params`: each path parameter, bound to a [Schema](https://effect.website/docs/schema/introduction) that decodes the segment or to a Query that loads the record, as a Page's are. One that names nothing is a `404`, not a `400`.
+- `query`: a Schema for the query string. Repeated keys arrive as arrays.
+- `body`: a Schema for JSON, a URL-encoded form, or multipart, with `limits` for uploads. Files arrive as `Upload`s; check them with the `Upload` schema. Too large is `413`, an unexpected content or file type `415`, anything that doesn't match `400` with the issues listed by field.
 
-Use `Schema.FiniteFromString` for numbers in params and forms.
+Use `Schema.FiniteFromString` for numbers in params and forms. `Input.params`, `Input.query` and `Input.body` read the same from anywhere in the request, such as middleware.
+
+## Access
+
+Every Endpoint says who may call it, and spacefn checks it before reading anything else:
+
+- `"anyone"`: no check.
+- `"authenticated"`: a signed-in user, or `401`. The handler gets them as `user`.
+- a policy, `({ user, payload }) => Effect<boolean>`, given the raw path params as `payload`: `false` is a `403`.
+
+```ts
+Endpoint.delete({
+	params: { id: Schema.FiniteFromString },
+	access: ({ user }) => Effect.succeed(user?.role === "admin"),
+}).handle(({ params }) => Todos.remove(params.id));
+```
 
 ## Errors
 
@@ -96,8 +115,8 @@ export default [
 
 Export one middleware, or an array that runs in order, the first outermost.
 
-- `app/routes/_middleware.ts` wraps every request, pages and routes alike, and the 404 for a URL nothing serves.
-- One in a folder below wraps only the pages and routes in that folder and its subfolders, inside the outer ones. `app/routes/admin/_middleware.ts` guards `/admin/...` and nothing else. The check itself is shared code, in `lib/`:
+- `app/routes/_middleware.ts` wraps every request, Pages and Endpoints alike, and the 404 for a URL nothing serves.
+- One in a folder below wraps only the Pages and Endpoints in that folder and its subfolders, inside the outer ones. `app/routes/admin/_middleware.ts` guards `/admin/...` and nothing else. The check itself is shared code, in `lib/`:
 
 ```ts [lib/auth/admin.ts]
 import { Effect, Redacted } from "effect";
@@ -125,31 +144,9 @@ export default middleware((next) => Effect.andThen(requireAdmin, next));
 
 A `(group)` folder works too, so `(account)/_middleware.ts` covers its pages without adding to their URLs.
 
-### One page or route
+### One Endpoint
 
-`handle` wraps a single page or route the same way. A middleware is the function `(next) => ...` itself, so the same value works in both places:
-
-```ts [lib/auth/admin.ts]
-export const adminOnly = middleware((next) => Effect.andThen(requireAdmin, next));
-```
-
-```ts [app/routes/reports.ts]
-import { adminOnly } from "#lib/auth/admin.ts";
-
-export default route({
-	handle: adminOnly,
-	GET: Reports.list,
-	DELETE: Reports.clear,
-});
-```
-
-On a route it wraps every method; a method it doesn't handle still gets the `405`. On a page it wraps every request the page answers: the `GET`, and each action. It runs inside the folders' middleware. Written inline, `next` is typed from the option, and two combine as plain functions:
-
-```ts
-handle: (next) => adminOnly(Effect.map(next, HttpServerResponse.setHeader("cache-control", "no-store"))),
-```
-
-When only one method needs the check, chain it on that method instead: `DELETE: Effect.andThen(requireAdmin, Reports.clear)`.
+Middleware is per folder. To guard a single Endpoint, give it an `access` policy; to guard one method, chain the check in its handler: `.handle(() => Effect.andThen(requireAdmin, Reports.clear))`.
 
 ### CSRF
 

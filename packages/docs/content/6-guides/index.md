@@ -10,7 +10,7 @@ How to build each part of an app, with the code in `modules/` and `lib/` and the
 | ------------------------------------ | ---------------------------------------------------------------------- |
 | [The entry](1-entry.md)              | `app/entry.ts`: services, middleware, extra routes, `onError`          |
 | [Routes and middleware](2-routes.md) | HTTP endpoints, reading input, errors, middleware, CSRF                |
-| [Pages](3-pages.md)                  | Datastar pages: server-rendered HTML, form actions, live updates       |
+| [Pages](3-pages.md)                  | Pages: params, access, Queries and Commands, Datastar pages            |
 | [Frontend](4-frontend.md)            | Effect UI pages, server queries and commands, the head, CSS            |
 | [Database](5-database.md)            | Migrations, typed SQL queries, drivers, a database per tenant          |
 | [Services](6-services.md)            | Kv, Blob, Queue, Bus and RateLimiter, and what backs them per Platform |
