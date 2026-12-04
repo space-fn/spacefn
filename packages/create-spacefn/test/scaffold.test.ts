@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -84,6 +84,10 @@ describe("with --lint", () => {
 		const dir = join(mkdtempSync(join(tmpdir(), "spacefn-lint-")), "app");
 		try {
 			scaffold(dir, { name: "linted", platform: "cloudflare", lint: true });
+			writeFileSync(
+				join(dir, "docs", "sample.md"),
+				"# Sample\n\n```ts\nyield* Bus.publish();\n```\n",
+			);
 			expect(readFileSync(join(dir, "AGENTS.md"), "utf8")).toContain("npm run check");
 			const tool = (name: string) => join(here, "..", "..", "node_modules", ".bin", name);
 			const fmt = sh(dir, tool("oxfmt"), ["-c", "configs/oxfmt.json", "--check"]);

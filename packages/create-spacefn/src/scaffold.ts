@@ -128,18 +128,27 @@ const oxlintConfig = `${JSON.stringify(
 	"\t",
 )}\n`;
 
-/** oxfmt's settings: the style the new app is written in, so it starts formatted. */
-const oxfmtConfig = `${JSON.stringify(
-	{
-		$schema: "../node_modules/oxfmt/configuration_schema.json",
-		useTabs: true,
-		trailingComma: "all",
-		sortImports: true,
-		sortPackageJson: true,
-	},
-	null,
-	"\t",
-)}\n`;
+/**
+ * oxfmt's settings: the style the new app is written in, so it starts formatted.
+ * Without the override, oxfmt rewrites `yield* x` in a Markdown code sample as `yield * x`.
+ * Written out, not stringified: oxfmt keeps the short array on one line.
+ */
+const oxfmtConfig = `{
+	"$schema": "../node_modules/oxfmt/configuration_schema.json",
+	"useTabs": true,
+	"trailingComma": "all",
+	"sortImports": true,
+	"sortPackageJson": true,
+	"overrides": [
+		{
+			"files": ["**/*.md"],
+			"options": {
+				"embeddedLanguageFormatting": "off"
+			}
+		}
+	]
+}
+`;
 
 /** With oxlint and oxfmt, AGENTS.md and the README say to run `check`. */
 const withLint = (dir: string) => {
