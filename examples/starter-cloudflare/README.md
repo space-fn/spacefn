@@ -15,6 +15,8 @@ A [spacefn](https://github.com/space-fn/spacefn) app: folders of convention file
 
 Local settings go in `.env` (copy `.env.example`). A deploy reads `.env.<stage>`, e.g. `.env.prod`, or the environment.
 
+Every app answers `GET /up` with 200, for uptime checks; `GET /up?deep` also pings its databases and buckets, and answers 503 when one is down.
+
 ## Where things go
 
 `app/` holds what spacefn reads, and each file there only connects code from `modules/` and `lib/`.

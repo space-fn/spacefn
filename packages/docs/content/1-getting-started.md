@@ -39,7 +39,6 @@ my-app/
 │   ├── routes/
 │   │   ├── index.ts            the page at /: an Effect UI component on the todos' queries
 │   │   ├── counter.ts          the page at /counter: state in the browser only
-│   │   ├── health.ts           GET /health
 │   │   └── _middleware.ts      refuses cross-site posts, on every request
 │   └── assets/
 │       └── site.css            the stylesheet entry, loaded on every page
