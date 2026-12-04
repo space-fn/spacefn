@@ -66,7 +66,7 @@ export const libsqlFromConfig = (
 		return yield* libsqlDatabase({ url, authToken: Option.getOrUndefined(authToken) });
 	});
 
-/** How the Bun target reaches each database of the manifest. Only libSQL runs here. */
+/** How the Node Platform reaches each database of the manifest. Only libSQL runs here. */
 export const connect = (
 	db: Unchecked<ManifestDb>,
 ): Effect.Effect<DbConnection, unknown, Scope.Scope> =>
@@ -76,6 +76,6 @@ export const connect = (
 				new SpaceError({
 					code: "DB_DRIVER",
 					message: `Database ${db.name} uses ${db.driver}, which only runs on Cloudflare`,
-					hint: 'Use driver: "libsql" for the Bun target.',
+					hint: 'Use driver: "libsql" on the Node Platform.',
 				}),
 			);

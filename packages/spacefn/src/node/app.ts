@@ -13,13 +13,13 @@ import { rateLimiterLayer } from "./rate-limiter.ts";
 import { SpaceState } from "./state.ts";
 
 /**
- * The Bun target's services, for the entry's `services` (through
- * `spacefn/platform`): Kv, Blob, Queue, Bus and RateLimiter on the app's state
+ * The Node Platform's Capabilities, for the entry's `services` (through
+ * `spacefn/platform`): Kv, Blob, Queue, Bus and RateLimiter on the App's state
  * database and files, an `HttpClient`, and how databases connect (libSQL).
  * Config comes from the environment (Bun loads `.env`).
  */
-export const platform = (manifest: Pick<SpaceManifest, "queues">) =>
-	Layer.mergeAll(kvLayer, rateLimiterLayer, queueLayer(manifest.queues), busLayer).pipe(
+export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
+	Layer.mergeAll(kvLayer, rateLimiterLayer, queueLayer, busLayer).pipe(
 		// Kept in the app's context too: the queue consumers claim from it.
 		Layer.provideMerge(SpaceState.layer),
 		Layer.merge(blobLayer()),
@@ -28,12 +28,12 @@ export const platform = (manifest: Pick<SpaceManifest, "queues">) =>
 	);
 
 /** The client's address from the server, for `clientAddress`. */
-class ClientIp extends Context.Service<ClientIp, string | undefined>()("spacefn/bun/ClientIp") {}
+class ClientIp extends Context.Service<ClientIp, string | undefined>()("spacefn/node/ClientIp") {}
 
-export interface BunApp {
+export interface NodeApp {
 	readonly manifest: SpaceManifest;
-	/** The entry's `bun` options. */
-	readonly options: NonNullable<SpaceApp["options"]["bun"]>;
+	/** The entry's `node` options. */
+	readonly options: NonNullable<SpaceApp["options"]["node"]>;
 	/** The app's services, built once, on first use; queue and cron processes run on it too. */
 	readonly runtime: ManagedRuntime.ManagedRuntime<any, unknown>;
 	/** Answers a request. A failure to start is logged and answered with a 500. */
@@ -51,11 +51,11 @@ export const logError = (error: unknown) =>
 	console.error(error instanceof SpaceError ? formatSpaceError(error) : error);
 
 /**
- * Runs `app/entry.ts` on Bun: what `.space/app.ts` default-exports for the
+ * Runs an App's `entry.ts` on the Node Platform (on Bun): what `.space/app.ts` default-exports for the
  * Vite dev server, which calls its `fetch`. `serve` runs it in production,
  * with `extra` services of its own (the client build's files).
  */
-export const bunApp = (space: SpaceApp, extra: Layer.Any = Layer.empty): BunApp => {
+export const nodeApp = (space: SpaceApp, extra: Layer.Any = Layer.empty): NodeApp => {
 	const { manifest } = space;
 	// What the entry's services still need is a startup error, reported by fetch and serve.
 	const runtime = ManagedRuntime.make(
@@ -81,7 +81,7 @@ export const bunApp = (space: SpaceApp, extra: Layer.Any = Layer.empty): BunApp 
 	);
 	return {
 		manifest,
-		options: space.options.bun ?? {},
+		options: space.options.node ?? {},
 		runtime,
 		fetch: async (request, clientIp) => {
 			try {
@@ -93,10 +93,13 @@ export const bunApp = (space: SpaceApp, extra: Layer.Any = Layer.empty): BunApp 
 		},
 		startJobs: () => {
 			const jobs = runtime.runFork(
-				Effect.all([consumeQueues(manifest), runCrons(manifest)], {
-					concurrency: "unbounded",
-					discard: true,
-				}).pipe(
+				Effect.all(
+					[consumeQueues(space.options.queues ?? []), runCrons(space.options.crons ?? [])],
+					{
+						concurrency: "unbounded",
+						discard: true,
+					},
+				).pipe(
 					Effect.tapCause((cause) =>
 						Cause.hasInterruptsOnly(cause)
 							? Effect.void

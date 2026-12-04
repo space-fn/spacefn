@@ -1,18 +1,15 @@
 import { Clock, Effect } from "effect";
-import type { SpaceManifest } from "spacefn";
-import { cronMatches, cronOf, runSchedule } from "spacefn/internal/runtime";
+import type { CronJob } from "spacefn";
+import { cronMatches, runSchedule } from "spacefn/internal/runtime";
 
 /**
- * Runs the jobs of `app/crons/` at the start of each UTC minute their schedule
+ * Runs the entry's `crons` at the start of each UTC minute their schedule
  * matches, forever. Each run is forked, so a long job doesn't delay the next
  * minute. Run it in one process only, or jobs run once per process.
  */
-export const runCrons = (manifest: Pick<SpaceManifest, "crons">) =>
+export const runCrons = (jobs: readonly CronJob[]) =>
 	Effect.gen(function* () {
-		const jobs = yield* Effect.forEach(manifest.crons, (entry) =>
-			Effect.map(cronOf(entry), (cron) => ({ name: entry.name, cron })),
-		);
-		const schedules = [...new Set(jobs.map((job) => job.cron.schedule))];
+		const schedules = [...new Set(jobs.map((job) => job.schedule))];
 		return yield* Effect.forever(
 			Effect.gen(function* () {
 				const now = yield* Clock.currentTimeMillis;

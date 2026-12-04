@@ -1,13 +1,8 @@
 import { deserialize, serialize } from "node:v8";
 
 import { Clock, Duration, Effect, Layer } from "effect";
-import { Queue, QueueError, type ManifestQueue, type SpaceManifest } from "spacefn";
-import {
-	consumeBatch,
-	queueConsumerOf,
-	type Delivery,
-	type Unchecked,
-} from "spacefn/internal/runtime";
+import { Queue, QueueError, type QueueConsumer } from "spacefn";
+import { consumeBatch, type Delivery } from "spacefn/internal/runtime";
 
 import { SpaceState } from "./state.ts";
 
@@ -28,43 +23,34 @@ const IDLE_POLL = Duration.seconds(1);
  * Queue on the state database: a message is a row, visible once its delay
  * passes. Bodies are stored structured-cloned, as Cloudflare Queues stores them.
  */
-export const queueLayer = (
-	queues: readonly Pick<ManifestQueue, "name">[],
-): Layer.Layer<Queue, never, SpaceState> =>
-	Layer.effect(
-		Queue,
-		Effect.gen(function* () {
-			const sql = yield* SpaceState;
-			const names = new Set(queues.map((queue) => queue.name));
-			return {
-				send: (queue, body, options) =>
-					Effect.gen(function* () {
-						if (!names.has(queue))
-							return yield* new QueueError({
-								queue,
-								message: `No queue named "${queue}". Add app/queues/${queue}.ts.`,
-							});
-						const bytes = yield* Effect.try({
-							try: () => serialize(body),
-							catch: (cause) =>
-								new QueueError({ queue, message: "The message body cannot be serialized", cause }),
-						});
-						const now = yield* Clock.currentTimeMillis;
-						const delay =
-							options?.delay === undefined
-								? 0
-								: Duration.toMillis(Duration.fromInputUnsafe(options.delay));
-						yield* sql`
+export const queueLayer: Layer.Layer<Queue, never, SpaceState> = Layer.effect(
+	Queue,
+	Effect.gen(function* () {
+		const sql = yield* SpaceState;
+		return {
+			send: (queue, body, options) =>
+				Effect.gen(function* () {
+					const bytes = yield* Effect.try({
+						try: () => serialize(body),
+						catch: (cause) =>
+							new QueueError({ queue, message: "The message body cannot be serialized", cause }),
+					});
+					const now = yield* Clock.currentTimeMillis;
+					const delay =
+						options?.delay === undefined
+							? 0
+							: Duration.toMillis(Duration.fromInputUnsafe(options.delay));
+					yield* sql`
 							INSERT INTO space_queue (id, queue, body, visible_at, sent_at)
 							VALUES (${crypto.randomUUID()}, ${queue}, ${new Uint8Array(bytes)}, ${now + delay}, ${now})`.pipe(
-							Effect.mapError(
-								(cause) => new QueueError({ queue, message: "The message wasn't stored", cause }),
-							),
-						);
-					}),
-			};
-		}),
-	);
+						Effect.mapError(
+							(cause) => new QueueError({ queue, message: "The message wasn't stored", cause }),
+						),
+					);
+				}),
+		};
+	}),
+);
 
 interface Claimed {
 	readonly id: string;
@@ -87,10 +73,10 @@ const bodyOf = (row: Claimed): unknown => {
  * Several processes can run this: a claim is one UPDATE, so each message goes
  * to one of them.
  */
-export const consumeQueue = (entry: Unchecked<ManifestQueue>) =>
+export const consumeQueue = (consumer: QueueConsumer) =>
 	Effect.gen(function* () {
 		const sql = yield* SpaceState;
-		const consumer = yield* queueConsumerOf(entry);
+		const entry = consumer;
 		const claim = Effect.gen(function* () {
 			const now = yield* Clock.currentTimeMillis;
 			const rows = yield* sql<Claimed>`
@@ -167,6 +153,6 @@ export const consumeQueue = (entry: Unchecked<ManifestQueue>) =>
 		);
 	});
 
-/** Every queue consumer of the manifest, at once. */
-export const consumeQueues = (manifest: Pick<SpaceManifest, "queues">) =>
-	Effect.forEach(manifest.queues, consumeQueue, { concurrency: "unbounded", discard: true });
+/** Every queue consumer of the entry, at once. */
+export const consumeQueues = (consumers: readonly QueueConsumer[]) =>
+	Effect.forEach(consumers, consumeQueue, { concurrency: "unbounded", discard: true });

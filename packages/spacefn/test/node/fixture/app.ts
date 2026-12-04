@@ -1,22 +1,23 @@
-// A small app as `space gen` and app/entry.ts would wire it, run by serve.test.ts under Bun.
+// A small App as `space gen` and entry.ts would wire it, run by serve.test.ts under Bun.
 import { Duration, Effect, Option, Schema, Stream } from "effect";
 import {
 	app,
 	Bus,
 	clientAddress,
+	Cron,
 	cron,
 	Input,
 	Kv,
 	Queue,
 	queue,
 	route,
-	databases,
+	resources,
 	staticFiles,
 	type SpaceManifest,
 } from "spacefn";
 import { database } from "spacefn/internal/runtime";
 
-import { platform } from "../../../src/bun/index.ts";
+import { platform } from "../../../src/node/index.ts";
 
 interface NotesQueries {
 	addNote: { params: { readonly text: string }; row: never; mode: "exec" };
@@ -41,6 +42,9 @@ class NotesDb extends database<NotesDb, NotesQueries>()({
 		},
 	},
 }) {}
+
+const Emails = Queue.make("emails");
+const Minutely = Cron.make("minutely", "* * * * *");
 
 const at = (path: `/${string}`) => ({ path, params: [], file: `app/routes${path}.ts` }) as const;
 
@@ -78,7 +82,7 @@ const manifest = {
 				default: route({
 					POST: Effect.gen(function* () {
 						const { to } = yield* Input.body(Schema.Struct({ to: Schema.String }));
-						yield* Queue.send("emails", { to });
+						yield* Emails.send({ to });
 						return { queued: to };
 					}),
 					// Who handled the mail to `to`, waiting for the notice when it isn't done yet.
@@ -100,43 +104,31 @@ const manifest = {
 		},
 	],
 	middleware: [],
-	queues: [
-		{
-			name: "emails",
-			binding: "QUEUE_EMAILS",
-			file: "app/queues/emails.ts",
-			module: {
-				default: queue({
-					body: Schema.Struct({ to: Schema.String }),
-					handler: ({ to }) =>
-						Effect.gen(function* () {
-							if (to === "crash") return process.exit(1);
-							yield* Kv.set(`mailed:${to}`, String(process.pid));
-							yield* Bus.publish(`mailed:${to}`, String(process.pid));
-						}),
-				}),
-			},
-		},
-	],
-	crons: [
-		{
-			name: "minutely",
-			file: "app/crons/minutely.ts",
-			module: {
-				default: cron(
-					"* * * * *",
-					Effect.gen(function* () {
-						yield* Kv.set("cron", String(process.pid));
-					}),
-				),
-			},
-		},
-	],
+	resources: [Emails, Minutely],
 	db: [{ name: "notes", driver: "libsql", binding: "DB_NOTES", module: { default: NotesDb } }],
 } as const satisfies SpaceManifest;
 
-// As the scaffolded app/entry.ts has it, without telemetry.
+const SendEmails = queue(Emails, {
+	body: Schema.Struct({ to: Schema.String }),
+	handler: ({ to }) =>
+		Effect.gen(function* () {
+			if (to === "crash") return process.exit(1);
+			yield* Kv.set(`mailed:${to}`, String(process.pid));
+			yield* Bus.publish(`mailed:${to}`, String(process.pid));
+		}),
+});
+
+// As the scaffolded entry.ts has it, without telemetry.
 export default app(manifest, {
-	services: [platform(manifest), databases(manifest)],
+	services: [platform(manifest), resources(manifest)],
+	queues: [SendEmails],
+	crons: [
+		cron(
+			Minutely,
+			Effect.gen(function* () {
+				yield* Kv.set("cron", String(process.pid));
+			}),
+		),
+	],
 	before: [staticFiles()],
 });

@@ -6,7 +6,7 @@ import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import type { SpaceApp } from "spacefn";
 import { StaticFiles } from "spacefn/internal/runtime";
 
-import { bunApp, logError, type BunApp } from "./app.ts";
+import { nodeApp, logError, type NodeApp } from "./app.ts";
 import { runCrons } from "./cron.ts";
 import { consumeQueues } from "./queue.ts";
 
@@ -19,7 +19,7 @@ export interface ServeOptions {
 }
 
 /** Builds the app's services (and migrates its databases); exits with a readable error if it can't. */
-const start = async (app: BunApp) => {
+const start = async (app: NodeApp) => {
 	try {
 		await app.runtime.runPromise(Effect.void);
 	} catch (error) {
@@ -112,7 +112,7 @@ const staticFile = async (
 	});
 };
 
-const serveWeb = async (app: BunApp, children: ("queues" | "crons")[]) => {
+const serveWeb = async (app: NodeApp, children: ("queues" | "crons")[]) => {
 	await start(app);
 	const { options } = app;
 	const server = Bun.serve({
@@ -130,7 +130,7 @@ const serveWeb = async (app: BunApp, children: ("queues" | "crons")[]) => {
 	});
 };
 
-const runJobs = async (app: BunApp, program: Effect.Effect<unknown, unknown, any>) => {
+const runJobs = async (app: NodeApp, program: Effect.Effect<unknown, unknown, any>) => {
 	await start(app);
 	let stopping = false;
 	const fiber = app.runtime.runFork(program);
@@ -156,7 +156,7 @@ const runJobs = async (app: BunApp, program: Effect.Effect<unknown, unknown, any
  */
 export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void> => {
 	const root = resolve(options.client ?? "dist/client");
-	const app = bunApp(
+	const app = nodeApp(
 		space,
 		Layer.succeed(StaticFiles, { lookup: (method, path) => staticFile(root, method, path) }),
 	);
@@ -165,15 +165,15 @@ export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void
 		case undefined:
 		case "":
 			return serveWeb(app, [
-				...(app.manifest.queues.length > 0 ? (["queues"] as const) : []),
-				...(app.manifest.crons.length > 0 ? (["crons"] as const) : []),
+				...((space.options.queues ?? []).length > 0 ? (["queues"] as const) : []),
+				...((space.options.crons ?? []).length > 0 ? (["crons"] as const) : []),
 			]);
 		case "web":
 			return serveWeb(app, []);
 		case "queues":
-			return runJobs(app, consumeQueues(app.manifest));
+			return runJobs(app, consumeQueues(space.options.queues ?? []));
 		case "crons":
-			return runJobs(app, runCrons(app.manifest));
+			return runJobs(app, runCrons(space.options.crons ?? []));
 		default:
 			console.error(`Unknown ${ROLE_VAR} "${role}". Use web, queues or crons.`);
 			process.exit(1);
