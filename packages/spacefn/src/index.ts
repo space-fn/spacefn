@@ -40,6 +40,14 @@ export {
 	type DbDriver,
 } from "./db/resource.ts";
 export {
+	Migration,
+	type Blueprint,
+	type Column,
+	type Dialect,
+	type ForeignIdColumn,
+	type SchemaBuilder,
+} from "./sql/schema/index.ts";
+export {
 	Blob,
 	BlobError,
 	type BlobListOptions,
