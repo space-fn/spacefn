@@ -67,3 +67,15 @@ _Avoid_: flag, toggle, experiment
 **API token**:
 A personal access token a user creates for callers that have no session, stored hashed, carrying typed abilities that an **Endpoint**'s `access` requires.
 _Avoid_: API key, bearer, PAT
+
+**Kit**:
+The styled UI pieces spacefn ships: one stylesheet and markup contract (`ui-<name>` classes, `data-variant`, CSS layers), drawn by Effect UI builders in **Pages** (`spacefn/ui/kit`) and by `html` helpers in Datastar pages (`spacefn/ui/html`).
+_Avoid_: design system, component library, widgets
+
+**Theme**:
+The user-owned `app/theme.css` that holds only the **Kit**'s tokens, as `light-dark()` pairs with shadcn names, so the **Kit** changes look without changing markup.
+_Avoid_: skin, palette, design tokens file
+
+**Shell**:
+The **Kit**'s frame around signed-in **Pages**: sidebar, top bar, breadcrumbs, account menu, a ⌘K palette of the App's **Pages**, and toasts.
+_Avoid_: layout, chrome, app frame
