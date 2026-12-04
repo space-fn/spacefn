@@ -13,13 +13,28 @@ export interface CsrfOptions {
 	readonly cookie?: string;
 }
 
-/** Whether a state-changing request's browser signals show it came from an allowed origin. */
+const hostOf = (origin: string) => {
+	try {
+		return new URL(origin).host;
+	} catch {
+		return undefined;
+	}
+};
+
+/**
+ * Whether a state-changing request's browser signals show it came from an allowed origin.
+ * The app's own origin matches by host, so a proxy that ends TLS (the app sees `http:`) still matches.
+ */
 export const isSameSite = (
 	headers: { readonly origin?: string | undefined; readonly secFetchSite?: string | undefined },
 	ownOrigin: string,
 	allowed: readonly string[],
 ): boolean => {
-	if (headers.origin) return headers.origin === ownOrigin || allowed.includes(headers.origin);
+	if (headers.origin)
+		return (
+			allowed.includes(headers.origin) ||
+			(hostOf(headers.origin) !== undefined && hostOf(headers.origin) === hostOf(ownOrigin))
+		);
 	return headers.secFetchSite === "same-origin" || headers.secFetchSite === "none";
 };
 

@@ -48,6 +48,13 @@ describe("csrf", () => {
 		expect(await send("POST", { origin: "http://app.test" })).toBe(200);
 		expect(await send("POST", { "sec-fetch-site": "same-origin" })).toBe(200);
 		expect(await send("GET", { origin: "https://evil.test" })).toBe(200);
+		expect(await send("POST", { origin: "null" })).toBe(403);
+	});
+
+	it("matches its own host behind a proxy that ends TLS", async () => {
+		const send = serve();
+		expect(await send("POST", { origin: "https://app.test" })).toBe(200);
+		expect(await send("POST", { origin: "https://app.test.evil.test" })).toBe(403);
 	});
 
 	it("lets API clients without browser signals through, unless they carry the session", async () => {
