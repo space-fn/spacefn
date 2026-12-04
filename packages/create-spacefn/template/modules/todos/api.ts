@@ -9,26 +9,20 @@ export const Todo = Schema.Struct({
 	done: Schema.Boolean,
 });
 
-/** Every query that reads the todos, so a change refetches them. */
-const Todos = Query.Tag("todos");
-
 export class Greeting extends Query.Service<Greeting>()("todos/Greeting", {
 	success: Schema.String,
 	staleTime: "Infinity",
 }) {}
 
-export class ListTodos extends Query.Service<ListTodos>()("todos/ListTodos", {
+/** The todos, sent again whenever anyone changes them: every open page stays current. */
+export class ListTodos extends Query.StreamService<ListTodos>()("todos/ListTodos", {
 	success: Schema.Array(Todo),
-	staleTime: "1 minute",
-	tags: [Todos],
 }) {}
 
 export class AddTodo extends Command.Service<AddTodo>()("todos/AddTodo", {
 	args: { title: Schema.NonEmptyString },
-	invalidates: () => [Todos],
 }) {}
 
 export class ToggleTodo extends Command.Service<ToggleTodo>()("todos/ToggleTodo", {
 	args: { id: Schema.Number },
-	invalidates: () => [Todos],
 }) {}

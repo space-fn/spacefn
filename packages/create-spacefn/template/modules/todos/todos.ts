@@ -16,6 +16,9 @@ export const greeting = Effect.gen(function* () {
 
 export const list = MainDb.listTodos();
 
+/** The todos, then again after each change, for as long as it's read. */
+export const live = Bus.watch([TOPIC], list);
+
 /** Adds a todo, and tells every open page. */
 export const add = ({ title }: { readonly title: string }) =>
 	MainDb.addTodo({ title }).pipe(Effect.andThen(Bus.publish(TOPIC, "changed")));
