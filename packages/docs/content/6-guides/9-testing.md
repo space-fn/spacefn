@@ -15,7 +15,7 @@ Tests sit next to the code they test, as `*.test.ts`: a feature's in its `module
 | `form(fields)`                | A form post for `fetch`, for a Datastar page's action                             |
 | `testDb(MainDb)`              | A fresh in-memory SQLite database with every migration applied                    |
 | `memoryServices`              | `Kv`, `Blob`, `Queue`, `Bus` and `RateLimiter` in memory                          |
-| `testEnv(values)`             | Values for `configs/env.ts`                                                       |
+| `testEnv(values)`             | Values for `infra/env.ts`                                                         |
 | `QueueInbox`                  | What was sent to `Queue.memory`, to assert on                                     |
 
 ## A feature through its pages
@@ -27,7 +27,7 @@ import { Layer } from "effect";
 import { memoryServices, testApp, testDb, testEnv } from "spacefn/testing";
 import { expect, it } from "vitest";
 
-import Env from "#configs/env.ts";
+import { Greeting } from "#infra/env.ts";
 import MainDb from "#space/db/main.ts";
 import { manifest } from "#space/manifest.ts";
 
@@ -36,7 +36,7 @@ import { AddTodo } from "./api.ts";
 it("adds a todo", async () => {
 	await using app = testApp(
 		manifest,
-		Layer.mergeAll(testDb(MainDb), memoryServices, Env.layer.pipe(Layer.provide(testEnv({})))),
+		Layer.mergeAll(testDb(MainDb), memoryServices, Greeting.layer.pipe(Layer.provide(testEnv({})))),
 	);
 	expect(await (await app.rpc(AddTodo, { title: "Ship" })).text()).toContain('"Success"');
 	expect(await (await app.fetch("/")).text()).toContain("Ship");

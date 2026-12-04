@@ -4,9 +4,9 @@ icon: server
 
 # Services
 
-spacefn gives every app five services. Call them through their class, `yield* Kv.get(key)`, the same way on every target; what backs them depends on where the app runs. `yield* Kv` gives the whole service, to pass around.
+spacefn gives every app five services. Call them through their class, `yield* Kv.get(key)`, the same way on every Platform; what backs them depends on where the app runs. `yield* Kv` gives the whole service, to pass around.
 
-| Service       | What it's for                           | Cloudflare                 | Bun                             |
+| Service       | What it's for                           | Cloudflare                 | Node                            |
 | ------------- | --------------------------------------- | -------------------------- | ------------------------------- |
 | `Kv`          | strings by key, with an optional expiry | Workers KV                 | the state database              |
 | `Blob`        | files and uploads                       | R2                         | a folder, `.space/data/blob`    |
@@ -14,9 +14,9 @@ spacefn gives every app five services. Call them through their class, `yield* Kv
 | `Bus`         | change notices to live pages            | a Durable Object per topic | the state database, plus memory |
 | `RateLimiter` | counting hits per key                   | a Durable Object per key   | the state database              |
 
-On Cloudflare, `configs/infra.ts` creates the KV namespace and the R2 bucket behind `Kv` and `Blob` (R2 must be enabled on the account); remove the one the app doesn't use.
+On Cloudflare, the Platform creates the KV namespace and the R2 bucket behind `Kv` and `Blob` for every App (R2 must be enabled on the account).
 
-On Bun, the web server, the queue consumers and the crons run in separate processes, so these services keep their data in a shared libSQL **state database**: `.space/data/state.db` locally, or `SPACE_STATE_URL` (and `SPACE_STATE_AUTH_TOKEN`) for a remote one. See [Deploying](../5-deployment/2-bun.md).
+On Node, the web server, the queue consumers and the crons run in separate processes, so these services keep their data in a shared libSQL **state database**: `.space/data/state.db` locally, or `SPACE_STATE_URL` (and `SPACE_STATE_AUTH_TOKEN`) for a remote one. See [Deploying](../5-deployment/2-node.md).
 
 ## Kv
 
@@ -42,10 +42,10 @@ yield * Blob.delete(`avatars/${userId}.png`);
 ## Queue
 
 ```ts
-yield * Queue.send("emails", { to: "ada@example.com" }, { delay: "5 minutes" });
+yield * Emails.send({ to: "ada@example.com" }, { delay: "5 minutes" });
 ```
 
-The queue is named after its consumer file, `app/queues/emails.ts`; sending to a queue without one is an error. Bodies must survive structured cloning. See [Queues and crons](7-jobs.md).
+A queue is a Resource, `export const Emails = Queue.make("emails")` in `infra/queue.ts`; an App sends to it when its `uses` lists it, and handles it when its `consumes` does. Bodies must survive structured cloning. See [Queues and crons](7-jobs.md).
 
 ## Bus
 
@@ -53,7 +53,7 @@ The queue is named after its consumer file, `app/queues/emails.ts`; sending to a
 yield * Bus.publish("todos", "changed");
 ```
 
-Every subscriber to the topic gets the message; nothing is stored, so only those subscribed right now see it. `Bus.watch(topics, effect)` is a Stream of `effect`'s result, then again after each message on `topics`; it subscribes before the first run, so no change in between is missed. Pages use it through a live query (see [Frontend](4-frontend.md#live-queries)) or `Datastar.watch` (see [Pages](3-pages.md)). On Bun, subscribers in the same process get it at once and those in other processes within about a quarter of a second.
+Every subscriber to the topic gets the message; nothing is stored, so only those subscribed right now see it. `Bus.watch(topics, effect)` is a Stream of `effect`'s result, then again after each message on `topics`; it subscribes before the first run, so no change in between is missed. Pages use it through a live query (see [Frontend](4-frontend.md#live-queries)) or `Datastar.watch` (see [Pages](3-pages.md)). On Node, subscribers in the same process get it at once and those in other processes within about a quarter of a second.
 
 ## RateLimiter
 
@@ -74,7 +74,7 @@ A service of your own is an Effect `Context.Service` with a layer, in `lib/` whe
 import { Context, Effect, Layer } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import Env from "#configs/env.ts";
+import { MailToken } from "#infra/env.ts";
 
 export class Mailer extends Context.Service<
 	Mailer,
@@ -83,12 +83,12 @@ export class Mailer extends Context.Service<
 	static readonly layer = Layer.effect(
 		Mailer,
 		Effect.gen(function* () {
-			const env = yield* Env;
+			const token = yield* MailToken;
 			const http = yield* HttpClient.HttpClient;
 			return {
 				send: (to, subject) =>
 					HttpClientRequest.post("https://api.mail.example/send").pipe(
-						HttpClientRequest.bearerToken(env.MAIL_TOKEN),
+						HttpClientRequest.bearerToken(token),
 						HttpClientRequest.bodyJsonUnsafe({ to, subject }),
 						http.execute,
 						Effect.asVoid,
@@ -104,22 +104,16 @@ export class Mailer extends Context.Service<
 
 The static `send` lets code call `Mailer.send(to, subject)`, as spacefn's own services are called. In a test, provide `Layer.succeed(Mailer)({ send: ... })` instead.
 
-List the layer in the entry's `services`, after spacefn's. It can use the env, the databases and the services above, and everything in the app can use it:
+List the layer in the entry's `services`, after spacefn's. It can use the App's Resources and the services above, and everything in the app can use it:
 
 ```ts [app/entry.ts]
 import { Mailer } from "#lib/mailer.ts";
 
 export default app(manifest, {
-	services: [
-		platform(manifest),
-		Env.layer,
-		databases(manifest),
-		telemetry(manifest.name),
-		Mailer.layer,
-	],
+	services: [platform(manifest), resources(manifest), telemetry(manifest.name), Mailer.layer],
 });
 ```
 
 See [The entry](1-entry.md).
 
-On Cloudflare, `CloudflareEnv` from `spacefn/cloudflare` gives bindings spacefn doesn't wrap, such as your Durable Objects (`DO_CHAT_ROOM` for `app/durable-objects/chat-room.ts`) or ones you add in `configs/infra.ts`.
+On Cloudflare, `CloudflareEnv` from `spacefn/cloudflare/runtime` gives bindings spacefn doesn't wrap, such as your Durable Objects (`DO_CHAT_ROOM` for `app/durable-objects/chat-room.ts`).

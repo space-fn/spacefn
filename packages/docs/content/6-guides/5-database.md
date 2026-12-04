@@ -8,7 +8,6 @@ Each folder in `app/db/` is a SQLite database: `app/db/main/` is `main`. You wri
 
 ```txt
 app/db/main/
-├── config.json
 ├── migrations/
 │   ├── 0001_todos.sql
 │   └── 0002_due_dates.sql
@@ -17,23 +16,21 @@ app/db/main/
     └── add-todo.sql
 ```
 
-## `config.json`
+## `Database.make`
 
-Each database says how it's reached and when it migrates:
+Each database is a Resource declared in `infra/db.ts`, saying how it's reached and when it migrates. An App gets it by listing it in its `uses` in `infra/app.ts`:
 
-```json [app/db/main/config.json]
-{
-	"$schema": "../../../node_modules/spacefn/schemas/db.json",
-	"driver": "d1",
-	"migrateOn": "startup"
-}
+```ts [infra/db.ts]
+import { Database } from "spacefn";
+
+export const Main = Database.make("main", { driver: "d1", migrateOn: "startup" });
 ```
 
-- `driver`: `d1`, `durable-object` or `libsql`; see [Drivers](#drivers). A driver the target doesn't have stops `space gen`.
+- `driver`: `d1`, `durable-object` or `libsql`; see [Drivers](#drivers). Left out, it's `d1` on Cloudflare and `libsql` on Node. A driver the Platform doesn't have stops `space gen`.
 - `migrateOn`: `startup` applies pending migrations as the app starts. `call` never migrates by itself: your code calls `MainDb.migrate()`, or you run `space db migrate`.
-- `open` (optional): `startup`, the default, has `databases(manifest)` in `app/entry.ts` open the database once. `manual` leaves it to your code, for a database per tenant; see [Databases the app opens](#databases-the-app-opens).
+- `open` (optional): `startup`, the default, has `resources(manifest)` in `app/entry.ts` open the database once. `manual` leaves it to your code, for a database per tenant; see [Databases the app opens](#databases-the-app-opens).
 
-The file is required, so each database's settings are written down, not guessed from the target. `$schema` gives completion and checks in the editor.
+A folder in `app/db/` with no `Database.make` stops `space gen` with `DB_UNDECLARED`, so each database's settings are written down.
 
 ## Migrations
 
@@ -53,7 +50,7 @@ DROP TABLE todos;
 
 A migration runs all at once or not at all, so don't write `BEGIN` or `COMMIT`. Applied migrations are recorded with a checksum in a `space_migrations` table, and a migration edited after it ran is refused, so add a new one instead. Files starting with `_` are drafts and are skipped.
 
-With `"migrateOn": "startup"`, a database migrates when the app starts, on every target. To migrate at a time you choose instead, set `"call"` and run them yourself: with `space db migrate` for a libSQL database (below), or from your own code, such as a route behind admin middleware:
+With `"migrateOn": "startup"`, a database migrates when the app starts, on every Platform. To migrate at a time you choose instead, set `migrateOn: "call"` and run them yourself: with `space db migrate` for a libSQL database (below), or from your own code, such as a route behind admin middleware:
 
 ```ts [app/routes/admin/migrate.ts]
 import { route } from "spacefn";
@@ -130,29 +127,29 @@ yield * MainDb.addTodo({ title: "Ship" });
 
 ## Drivers
 
-Every driver is SQLite, so the same SQL runs everywhere. Each database names its own in `config.json`, so one app can mix them: `main` on D1 and `rooms` inside Durable Objects, say.
+Every driver is SQLite, so the same SQL runs everywhere. Each database names its own in `Database.make`, so one app can mix them: `main` on D1 and `rooms` inside Durable Objects, say.
 
-| Driver           | Target     | Where the data is                                                                             |
+| Driver           | Platform   | Where the data is                                                                             |
 | ---------------- | ---------- | --------------------------------------------------------------------------------------------- |
 | `d1`             | Cloudflare | A D1 database, created on deploy.                                                             |
 | `durable-object` | Cloudflare | Inside each Durable Object: `MainDb.layer(durableObjectSql(ctx.storage))` in its constructor. |
 | `libsql`         | both       | `DB_<NAME>_URL` (and `DB_<NAME>_AUTH_TOKEN`): Turso, `sqld`, or a `file:`.                    |
 
-On Bun, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, queue and cron processes share it. D1 has no transactions, so spacefn runs atomic work there as one batch.
+On Node, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, queue and cron processes share it. D1 has no transactions, so spacefn runs atomic work there as one batch.
 
 ## Databases the app opens
 
-Some apps have many databases of one shape, such as one per customer. Write the shape once as a folder in `app/db/`, with `"open": "manual"`:
+Some apps have many databases of one shape, such as one per customer. Write the shape once as a folder in `app/db/`, with `open: "manual"`:
 
-```json [app/db/shop/config.json]
-{
-	"driver": "libsql",
-	"migrateOn": "startup",
-	"open": "manual"
-}
+```ts [infra/db.ts]
+export const Shop = Database.make("shop", {
+	driver: "libsql",
+	migrateOn: "startup",
+	open: "manual",
+});
 ```
 
-`space gen` types `ShopDb`'s queries as usual, but `databases(manifest)` doesn't open it, a deploy creates nothing for it, and `space db` skips it unless `--db shop` names it. Open each database yourself with `ShopDb.layer(connection)`, which applies the migrations when it builds, and provide it where it's used:
+`space gen` types `ShopDb`'s queries as usual, but `resources(manifest)` doesn't open it, a deploy creates nothing for it, and `space db` skips it unless `--db shop` names it. Open each database yourself with `ShopDb.layer(connection)`, which applies the migrations when it builds, and provide it where it's used:
 
 ```ts
 import { libsql } from "spacefn/libsql";
@@ -161,7 +158,7 @@ const acme = ShopDb.layer(libsql({ url: "libsql://shop-acme.turso.io", authToken
 yield * ShopDb.listProducts().pipe(Effect.provide(acme));
 ```
 
-`libsql` from `spacefn/libsql` talks to libSQL over HTTP (Turso, `sqld`, `turso dev`) with the fetch-only client, so it runs on both targets, in Workers and Durable Objects too. A local `file:` database needs the native client, `libsqlDatabase` from `spacefn/bun`.
+`libsql` from `spacefn/libsql` talks to libSQL over HTTP (Turso, `sqld`, `turso dev`) with the fetch-only client, so it runs on both Platforms, in Workers and Durable Objects too. A local `file:` database needs the native client, `libsqlDatabase` from `spacefn/node/runtime`.
 
 To keep one connection per tenant across requests, an Effect `LayerMap` from the tenant's key to its layer opens each on first use and closes it when idle. A query or command that names the tenant in its args runs on that tenant's layer, with `Effect.provide(effect, Tenants.get(key))`; a `_middleware.ts` does the same for a route. `examples/mini-shopify` does this, creating each shop's database with Turso's Platform API.
 

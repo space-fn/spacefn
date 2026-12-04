@@ -104,12 +104,12 @@ import { Effect, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { Unauthorized } from "spacefn";
 
-import Env from "#configs/env.ts";
+import { AdminKey } from "#infra/env.ts";
 
 /** Fails with a 401 unless the request carries the admin key. */
 export const requireAdmin = Effect.gen(function* () {
 	const request = yield* HttpServerRequest.HttpServerRequest;
-	if (request.headers["x-admin-key"] !== Redacted.value((yield* Env).ADMIN_KEY))
+	if (request.headers["x-admin-key"] !== Redacted.value(yield* AdminKey))
 		return yield* new Unauthorized({ message: "Admins only" });
 });
 ```

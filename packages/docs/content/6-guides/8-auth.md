@@ -4,7 +4,7 @@ icon: lock
 
 # Auth
 
-spacefn gives building blocks, not a user system: your users and sessions live in your own tables, and you decide the flows. All of it runs on Workers and Bun alike.
+spacefn gives building blocks, not a user system: your users and sessions live in your own tables, and you decide the flows. All of it runs on Workers and Node alike.
 
 ## Passwords
 
@@ -77,17 +77,17 @@ HMAC-signed, with a purpose, an expiry and a unique `jti` you can record to make
 import { Effect } from "effect";
 import { OAuth, redirect } from "spacefn";
 
-import Env from "#configs/env.ts";
+import { GoogleClientId, GoogleClientSecret, Origin } from "#infra/env.ts";
 
 import { auth } from "./sessions.ts";
 
-const google = Effect.map(Env, (env) =>
-	OAuth.google({
-		clientId: env.GOOGLE_CLIENT_ID,
-		clientSecret: env.GOOGLE_CLIENT_SECRET,
-		redirectUri: `${env.ORIGIN}/auth/google`,
-	}),
-);
+const google = Effect.gen(function* () {
+	return OAuth.google({
+		clientId: yield* GoogleClientId,
+		clientSecret: yield* GoogleClientSecret,
+		redirectUri: `${yield* Origin}/auth/google`,
+	});
+});
 
 /** Sends the browser to Google, or, on its way back, signs the user in. */
 export const signIn = Effect.gen(function* () {

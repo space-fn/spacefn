@@ -4,54 +4,57 @@ icon: adjustments
 
 # Configuration
 
-Everything you configure is in `configs/`, including `configs/env.ts`, the variables the app reads.
+What the app is made of is declared in `infra/`: its variables, databases, queues, schedules, Apps and Platform. The tools' settings are in `configs/`, in each tool's own format, so what you know about Vite, Vitest and TypeScript applies as is. spacefn adds a plugin, not a config format of its own.
 
-The files there are the tools' own, so what you know about Vite, Vitest and TypeScript applies as is. spacefn adds a plugin, not a config format of its own.
+## `infra/app.ts`
+
+The Stack: its Apps, the Resources each uses, and the Platform they run on. `space dev` and `space deploy` run it. See [`infra/`](../4-folders/0-infra.md) and [Infrastructure](../5-deployment/3-infrastructure.md).
+
+```ts [infra/app.ts]
+import { App } from "spacefn";
+import { Stack } from "spacefn/infra";
+import { Node } from "spacefn/node";
+
+import { Main } from "./db.ts";
+import { Greeting } from "./env.ts";
+
+export const Web = App.make("web", { uses: [Greeting, Main] });
+
+export default Stack.make("todo", { platform: Node, apps: [Web] });
+```
+
+The Stack's name names the Worker, the container and the deploy.
+
+## `infra/env.ts`
+
+The variables the Apps read, one Resource each, checked when an App starts:
+
+```ts [infra/env.ts]
+import { Env } from "spacefn";
+
+export const Greeting = Env.string("GREETING", { default: "Hello" });
+export const MaxTodos = Env.int("MAX_TODOS", { default: 100 });
+export const Debug = Env.boolean("DEBUG", { optional: true });
+export const SiteUrl = Env.url("SITE_URL");
+export const StripeKey = Env.secret("STRIPE_KEY");
+```
+
+Read one with `yield* Greeting`. A secret is `Redacted`, so it never shows up in logs; `Redacted.value(yield* StripeKey)` reads it. `Env.schema(name, schema)` takes any Effect Schema that decodes from a string. A missing or invalid variable stops the App at start with an error naming it. An App gets a variable only when it lists it in `uses`.
 
 ## `configs/vite.ts`
 
-The app's Vite config. spacefn is a plugin in it, and its `target` says where the app runs:
+The app's Vite config, with spacefn as a plugin:
 
 ```ts [configs/vite.ts]
 import { space } from "spacefn/vite";
 import { defineConfig } from "vite";
 
-export default defineConfig({ plugins: [space({ target: "cloudflare" })] }); // or "bun"
+export default defineConfig({ plugins: [space()] });
 ```
 
-When Vite starts (`space dev`, `space build`, `npm test`), the plugin writes `.space/` from `app/`, then serves and builds the app for its target. Add your own plugins and options beside it, as in any Vite project. For Tailwind:
+When Vite starts (`space dev`, `space build`, `npm test`), the plugin loads `infra/app.ts`, writes `.space/` from `app/`, then serves and builds the app for its Platform. Add your own plugins and options beside it, as in any Vite project. `configs/vitest.ts` merges it, so tests run with the same plugins.
 
-```ts [configs/vite.ts]
-import tailwind from "@tailwindcss/vite";
-import { space } from "spacefn/vite";
-import { defineConfig } from "vite";
-
-export default defineConfig({ plugins: [space({ target: "cloudflare" }), tailwind()] });
-```
-
-`configs/vitest.ts` merges it, so tests run with the same plugins. The app's name, for the Worker, the container and the deploy, is `package.json`'s `name`.
-
-Imports such as `#lib/...` are declared in `package.json`; see [Conventions](../2-conventions.md#imports). Each database's driver is in its own `app/db/<name>/config.json`; see [Database](../6-guides/5-database.md#configjson).
-
-## `configs/env.ts`
-
-The variables the app reads, checked when it starts:
-
-```ts
-import { defineEnv, Env } from "spacefn";
-
-export default defineEnv({
-	GREETING: Env.string({ default: "Hello" }),
-	MAX_TODOS: Env.int({ default: 100 }),
-	DEBUG: Env.boolean({ optional: true }),
-	SITE_URL: Env.url(),
-	STRIPE_KEY: Env.secret(),
-});
-```
-
-Read it as a service: `const env = yield* Env` (the default export) gives typed values. A secret is `Redacted`, so it never shows up in logs; `Redacted.value(env.STRIPE_KEY)` reads it. `Env.schema(schema)` takes any Effect Schema that decodes from a string. A missing or invalid variable stops the app at start with an error naming it.
-
-Deploys import `configs/env.ts` to know which variables to pass on, so import only `spacefn` and `effect` there.
+Imports such as `#lib/...` are declared in `package.json`; see [Conventions](../2-conventions.md#imports).
 
 ## `.env` files
 
@@ -60,8 +63,4 @@ Deploys import `configs/env.ts` to know which variables to pass on, so import on
 | `.env`         | `space dev` and `space db`                           |
 | `.env.<stage>` | `space deploy --stage <stage>` (default `.env.prod`) |
 
-A deploy never reads `.env`, so local values can't reach production. Variables already in the environment, as CI sets them, are passed on too. `configs/infra.ts` passes on what it lists: the scaffolded one passes the fields of `configs/env.ts` (secrets as Worker secrets on Cloudflare), the `DB_<NAME>_URL` and `_AUTH_TOKEN` of libSQL databases, and `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`. Commit `.env.example`, never `.env`.
-
-## `configs/infra.ts`
-
-A plain Alchemy stack: what `space deploy` and, on Cloudflare, `space dev` run. It loops over `#space/infra.ts` for the resources the file conventions need and passes the variables on with `variables(...)`. See [Deploying](../5-deployment/3-infrastructure.md).
+A deploy never reads `.env`, so local values can't reach production. Variables already in the environment, as CI sets them, are passed on too. Each App gets the variables it lists in `uses` (secrets as Worker secrets on Cloudflare), the `DB_<NAME>_URL` and `_AUTH_TOKEN` of its libSQL databases, and `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`. Commit `.env.example`, never `.env`.

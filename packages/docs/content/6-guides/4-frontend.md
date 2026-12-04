@@ -201,7 +201,7 @@ In dev the tags point at the sources, after Vite's client and what plugins add t
 
 ## Public files
 
-Files in `public/`, at the app root, are served as they are at `/`: `public/favicon.svg` is `/favicon.svg`. They are copied into the build and, on both targets, answered before the app runs, so a public file at a route's URL is an error from `space gen`. Put files there that need a fixed URL (icons, `robots.txt`, images linked from elsewhere); import the rest from `app/assets/`, so they get hashed names.
+Files in `public/`, at the app root, are served as they are at `/`: `public/favicon.svg` is `/favicon.svg`. They are copied into the build and, on both Platforms, answered before the app runs, so a public file at a route's URL is an error from `space gen`. Put files there that need a fixed URL (icons, `robots.txt`, images linked from elsewhere); import the rest from `app/assets/`, so they get hashed names.
 
 ## CSS
 
@@ -219,7 +219,7 @@ export default defineConfig({
 		},
 	},
 	build: { cssMinify: "lightningcss" },
-	plugins: [space({ target: "bun" })],
+	plugins: [space()],
 });
 ```
 
@@ -228,7 +228,7 @@ export default defineConfig({
 ```ts [configs/vite.ts]
 import tailwindcss from "@tailwindcss/vite";
 
-export default defineConfig({ plugins: [tailwindcss(), space({ target: "bun" })] });
+export default defineConfig({ plugins: [tailwindcss(), space()] });
 ```
 
 ```css [lib/ui/theme.css]

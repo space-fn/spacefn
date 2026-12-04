@@ -4,35 +4,33 @@ icon: door-enter
 
 # The entry
 
-`app/entry.ts` says what runs with the file conventions: the services, what wraps every request, and how failures are answered. Every app has one, and it's yours. spacefn provides the pieces and never adds one you didn't list. The same file runs on Cloudflare and on Bun.
+`app/entry.ts` says what runs with the file conventions: the services, what wraps every request, and how failures are answered. Every app has one, and it's yours. spacefn provides the pieces and never adds one you didn't list. The same file runs on Cloudflare and on Node.
 
 ```ts [app/entry.ts]
-import { app, databases, errorPage, staticFiles, telemetry } from "spacefn";
+import { app, errorPage, resources, staticFiles, telemetry } from "spacefn";
 import { platform } from "spacefn/platform";
 
-import Env from "#configs/env.ts";
 import { manifest } from "#space/manifest.ts";
 
 export default app(manifest, {
-	services: [platform(manifest), Env.layer, databases(manifest), telemetry(manifest.name)],
+	services: [platform(manifest), resources(manifest), telemetry(manifest.name)],
 	before: [staticFiles()],
 	routes: [],
 	onError: errorPage,
 });
 ```
 
-`manifest` is the file conventions as data, generated from `app/`: the routes and pages, the `_middleware.ts` files, queues, crons and databases. It's a plain object, so the entry can filter it or add to it before passing it on.
+`manifest` is the file conventions as data, generated from `app/`: the routes and pages, the `_middleware.ts` files, and the Resources `infra/app.ts` lists in the App's `uses`. It's a plain object, so the entry can filter it or add to it before passing it on.
 
 ## `services`
 
 The app's services, in order: each layer can use the ones listed before it, and routes, pages, queues and crons can use them all.
 
-| Piece                      | What it gives                                                                                                                                                                          |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `platform(manifest)`       | The target's `Kv`, `Blob`, `Queue`, `Bus`, `RateLimiter`, an `HttpClient`, and how databases connect. On Cloudflare also the Worker's vars and secrets as config, and `CloudflareEnv`. |
-| `Env.layer`                | `configs/env.ts`, read and checked when the app starts.                                                                                                                                |
-| `databases(manifest)`      | Every database in `app/db/`, migrated as its `config.json` says.                                                                                                                       |
-| `telemetry(manifest.name)` | Traces, logs and metrics over OTLP, once `OTEL_EXPORTER_OTLP_ENDPOINT` is set. See [Deploying](../5-deployment/index.md#telemetry).                                                    |
+| Piece                      | What it gives                                                                                                                                                                            |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `platform(manifest)`       | The Platform's `Kv`, `Blob`, `Queue`, `Bus`, `RateLimiter`, an `HttpClient`, and how databases connect. On Cloudflare also the Worker's vars and secrets as config, and `CloudflareEnv`. |
+| `resources(manifest)`      | Every Resource the App uses: env variables from `infra/env.ts`, read and checked when the app starts; databases from `infra/db.ts`, migrated as `Database.make` says; queues.            |
+| `telemetry(manifest.name)` | Traces, logs and metrics over OTLP, once `OTEL_EXPORTER_OTLP_ENDPOINT` is set. See [Deploying](../5-deployment/index.md#telemetry).                                                      |
 
 Your own services go after them, so they can use everything above:
 
@@ -40,23 +38,17 @@ Your own services go after them, so they can use everything above:
 import { Mailer } from "#lib/mailer.ts";
 
 export default app(manifest, {
-	services: [
-		platform(manifest),
-		Env.layer,
-		databases(manifest),
-		telemetry(manifest.name),
-		Mailer.layer,
-	],
+	services: [platform(manifest), resources(manifest), telemetry(manifest.name), Mailer.layer],
 });
 ```
 
-Leave a piece out and it's gone: without `telemetry(...)` nothing is exported, and without `databases(manifest)` no database connects.
+Leave a piece out and it's gone: without `telemetry(...)` nothing is exported, and without `resources(manifest)` no env variable is read and no database connects.
 
-`spacefn/platform` is the same import on both targets. The spacefn Vite plugin hands it the `platform` of `spacefn/cloudflare` or `spacefn/bun`, by the `target` in `configs/vite.ts`.
+`spacefn/platform` is the same import on both Platforms. The spacefn Vite plugin hands it the `platform` of `spacefn/cloudflare/runtime` or `spacefn/node/runtime`, by the Platform in `infra/app.ts`.
 
 ## `before`
 
-Middleware around every request, outside `app/routes/_middleware.ts`. `staticFiles()` serves the client build on Bun; on Cloudflare, the assets are served before the Worker runs, so it lets every request through.
+Middleware around every request, outside `app/routes/_middleware.ts`. `staticFiles()` serves the client build on Node; on Cloudflare, the assets are served before the Worker runs, so it lets every request through.
 
 ## `routes`
 
@@ -71,6 +63,10 @@ export default app(manifest, {
 ```
 
 They get the same services, `before` and `app/routes/_middleware.ts` as file routes.
+
+## `queues` and `crons`
+
+The handler for each queue and cron the App lists in `consumes`, with `queue(Emails, { body, handler })` and `cron(Nightly, effect)`. See [Queues and crons](7-jobs.md).
 
 ## `onError`
 
@@ -93,13 +89,13 @@ export default app(manifest, {
 });
 ```
 
-## Target options
+## Platform options
 
-`bun` and `cloudflare` hold what only one target reads, so the file stays the same on both:
+`node` and `cloudflare` hold what only one Platform reads, so the file stays the same on both:
 
 ```ts [app/entry.ts]
 export default app(manifest, {
-	bun: { port: 8080, hostname: "127.0.0.1", idleTimeout: 120 },
+	node: { port: 8080, hostname: "127.0.0.1", idleTimeout: 120 },
 	cloudflare: {
 		handlers: {
 			email: async (message, env, ctx) => {
