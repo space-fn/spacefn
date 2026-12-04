@@ -35,7 +35,7 @@ export default app(manifest, {
 });
 ```
 
-Add `AuthSecret`, `AppUrl` and `AuthMail` from `infra/auth.ts` to the App's `uses`, set `AUTH_SECRET` in `.env` (`openssl rand -base64 32`), and run `space db migrate`. With several databases, pick one with `space make:auth --db main`.
+Add `AuthSecret`, `AppUrl` and `AuthMail` from `infra/auth.ts` to the App's `uses`, set `AUTH_SECRET` in `.env` (`openssl rand -base64 32`), and run `space migrate`. With several databases, pick one with `space make:auth --db main`.
 
 `Auth.session({ user })` is the Auth Capability. Sessions live in a `sessions` table of the user Model's database: `id`, `user_id`, `expires_at` and `last_seen_at`. Only a hash of each token is stored, so a leaked table signs nobody in. Its options:
 

@@ -2,7 +2,11 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { AUTH_TEMPLATES } from "./make-auth-templates.ts";
+import { Effect, Option } from "effect";
+
+import { AUTH_TEMPLATES } from "./auth-templates.ts";
+import { generator, makeError, type Written } from "./generator.ts";
+import { dbOption, timestamp } from "./migration.ts";
 
 /** The template that becomes `database/<db>/migrations/<timestamp>_create_users.ts`. */
 export const MIGRATION_TEMPLATE = "database/{{db}}/migrations/create_users.ts";
@@ -16,12 +20,6 @@ export interface MakeAuthResult {
 	/** What to change in the files spacefn doesn't write: entry.ts, infra/app.ts and .env. */
 	readonly nextSteps: string;
 }
-
-/** `2026_12_04_093000`: when, to the second, in UTC, as migration names start. */
-const stamp = (now: Date) => {
-	const two = (n: number) => String(n).padStart(2, "0");
-	return `${now.getUTCFullYear()}_${two(now.getUTCMonth() + 1)}_${two(now.getUTCDate())}_${two(now.getUTCHours())}${two(now.getUTCMinutes())}${two(now.getUTCSeconds())}`;
-};
 
 /** The database folder: the one given, else the only one in `database/`. */
 const pickDb = async (root: string, db: string | undefined) => {
@@ -56,7 +54,7 @@ export const renderAuth = (
 	Object.fromEntries(
 		Object.entries(AUTH_TEMPLATES).map(([path, text]) => [
 			path === MIGRATION_TEMPLATE
-				? `database/${db}/migrations/${stamp(now)}_create_users.ts`
+				? `database/${db}/migrations/${timestamp(now)}_create_users.ts`
 				: path.replaceAll("{{db}}", db),
 			text.replaceAll("{{db}}", db).replaceAll("{{app}}", app),
 		]),
@@ -80,13 +78,13 @@ const nextSteps = (db: string) => `Next, in the files that are yours:
   .env
     AUTH_SECRET=   (openssl rand -base64 32)
 
-Then: space db migrate --db ${db}`;
+Then: space migrate --db ${db}`;
 
 /**
  * `space make:auth`: writes a users module the app owns: the User Model and its
  * migration (users and sessions), sign-up, sign-in, sign-out and password-reset
  * Commands, their Pages, email verification through a Job and Mail, and a test.
- * Never overwrites a file. Phase 7 folds this into the `make:*` verbs.
+ * Never overwrites a file.
  */
 export const makeAuth = async (
 	root: string,
@@ -111,3 +109,26 @@ export const makeAuth = async (
 	}
 	return { db, written, skipped, nextSteps: nextSteps(db) };
 };
+
+export default generator({
+	name: "auth",
+	description: "A users module: sign-up, sign-in, password reset and email verification",
+	config: { db: dbOption },
+	run: (root, { db }) =>
+		Effect.tryPromise({
+			try: () => makeAuth(root, { db: Option.getOrUndefined(db) }),
+			catch: (cause) =>
+				makeError(
+					cause instanceof Error ? cause.message : String(cause),
+					"See space make:auth --help.",
+				),
+		}).pipe(
+			Effect.map((result) => ({
+				written: [
+					...result.written.map((file): Written => ({ file, action: "created" })),
+					...result.skipped.map((file): Written => ({ file, action: "kept" })),
+				],
+				next: result.nextSteps,
+			})),
+		),
+});

@@ -8,29 +8,34 @@ import { Effect } from "effect";
 import { Flag, type Command } from "effect/cli";
 import { SpaceError } from "spacefn";
 
-/** A file a generator created, or added to. */
+/** A file a generator created or added to, or left as it was. */
 export interface Written {
 	readonly file: string;
-	readonly action: "created" | "updated";
+	readonly action: "created" | "updated" | "kept";
 }
+
+/** What a generator did: the files, and what to do next when it can't do it itself. */
+export type Made =
+	| readonly Written[]
+	| { readonly written: readonly Written[]; readonly next: string };
 
 /**
  * `space make:<name>`: its arguments and flags are an Effect CLI config, and
  * `run` writes the files. List it in `make/index.ts`.
  */
-export interface Generator<C extends Command.Command.Config = any> {
+export interface Generator<C extends Command.Command.Config = any, M extends Made = Made> {
 	readonly name: string;
 	readonly description: string;
 	readonly config: C;
 	readonly run: (
 		root: string,
 		input: Command.Command.Config.Infer<C>,
-	) => Effect.Effect<readonly Written[], SpaceError>;
+	) => Effect.Effect<M, SpaceError>;
 }
 
-export const generator = <const C extends Command.Command.Config>(
-	definition: Generator<C>,
-): Generator<C> => definition;
+export const generator = <const C extends Command.Command.Config, M extends Made>(
+	definition: Generator<C, M>,
+): Generator<C, M> => definition;
 
 export const makeError = (message: string, hint: string, file?: string) =>
 	new SpaceError({ code: "MAKE", message, hint, ...(file === undefined ? {} : { file }) });

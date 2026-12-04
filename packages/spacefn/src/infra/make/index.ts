@@ -3,6 +3,7 @@ import { Console, Effect } from "effect";
 import { Command } from "effect/cli";
 
 import { report } from "../commands/kit.ts";
+import auth from "./auth.ts";
 import event from "./event.ts";
 import type { Generator } from "./generator.ts";
 import job from "./job.ts";
@@ -12,15 +13,28 @@ import model from "./model.ts";
 import module from "./module.ts";
 import page from "./page.ts";
 
-export const generators: readonly Generator[] = [module, model, migration, job, event, mail, page];
+export const generators: readonly Generator[] = [
+	module,
+	model,
+	migration,
+	job,
+	event,
+	mail,
+	page,
+	auth,
+];
 
 /** `space make:<name>`, printing what it wrote. */
 export const makeCommand = (generator: Generator) =>
 	Command.make(`make:${generator.name}`, generator.config, (input) =>
 		generator.run(process.cwd(), input).pipe(
-			Effect.flatMap((written) =>
-				Console.log(written.map(({ file, action }) => `  ${action} ${file}`).join("\n")),
-			),
+			Effect.flatMap((made) => {
+				const { written, next } = "next" in made ? made : { written: made, next: undefined };
+				const lines = written.map(({ file, action }) =>
+					action === "kept" ? `  kept ${file} (there already)` : `  ${action} ${file}`,
+				);
+				return Console.log([...lines, ...(next === undefined ? [] : ["", next])].join("\n"));
+			}),
 			Effect.catch(report),
 		),
 	).pipe(Command.withDescription(generator.description));

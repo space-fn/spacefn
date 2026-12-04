@@ -11,11 +11,11 @@ import { join, relative } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { AUTH_TEMPLATES } from "../../src/infra/make-auth-templates.ts";
-import { makeAuth, MIGRATION_TEMPLATE } from "../../src/infra/make-auth.ts";
+import { AUTH_TEMPLATES } from "../../src/infra/make/auth-templates.ts";
+import { makeAuth, MIGRATION_TEMPLATE } from "../../src/infra/make/auth.ts";
 
 const EXAMPLE = join(import.meta.dirname, "../../../../examples/mini-shopify");
-const TEMPLATES_FILE = join(import.meta.dirname, "../../src/infra/make-auth-templates.ts");
+const TEMPLATES_FILE = join(import.meta.dirname, "../../src/infra/make/auth-templates.ts");
 
 /** mini-shopify's users module is the source of the templates, `platform` its `{{db}}` and `Shops` its `{{app}}`. */
 const SOURCES = [

@@ -35,7 +35,7 @@ Phase 5 of the v0.12.0 spec replaced `sessionAuth({ lookup, touch })` and its `a
 
 ## `space make:auth`
 
-- The templates are mini-shopify's users module, its routes, `infra/auth.ts` and its migration, with the database name as `{{db}}`. `make-auth-templates.ts` is generated, and `test/infra/make-auth.test.ts` fails when it drifts from the example. `UPDATE_TEMPLATES=1` rewrites it. So the scaffold is code that is type-checked and tested in a real app.
+- The templates are mini-shopify's users module, its routes, `infra/auth.ts` and its migration, with the database name as `{{db}}`. `make/auth-templates.ts` is generated, and `test/infra/make-auth.test.ts` fails when it drifts from the example. `UPDATE_TEMPLATES=1` rewrites it. So the scaffold is code that is type-checked and tested in a real app.
 - It writes the module for the only folder in `database/`, or for `--db`. It never overwrites a file, and it skips the migration when one named `*_create_users.ts` exists.
 - It doesn't edit `app/entry.ts`, `infra/app.ts` or `.env`. Those are the user's ([ADR 0001](0001-explicit-and-typed-not-magic.md)), so it prints what to add to each.
 - It writes no OAuth. The guide shows OAuth as a recipe on `Auth.login`, because every provider needs its own client id and secret.
