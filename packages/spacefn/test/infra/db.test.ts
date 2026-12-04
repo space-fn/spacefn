@@ -1,14 +1,17 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
+import { createClient } from "@libsql/client";
 import { ConfigProvider, Effect } from "effect";
 import type { PlannedDb } from "spacefn/internal/codegen";
 
 import {
 	connectFromEnv,
 	dbMigrate,
+	dbPretend,
+	dbSeed,
 	dbStatus,
 	formatReport,
 	isUnhealthy,
@@ -80,5 +83,68 @@ describe("space db", () => {
 			const error = yield* Effect.flip(dbStatus([main], connectFromEnv));
 			expect(String(error)).toContain("Set DB_MAIN_URL to the main database's URL");
 		}).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({})))),
+	);
+
+	it.effect("prints the SQL of pending migrations without running them", () =>
+		Effect.gen(function* () {
+			yield* dbMigrate([{ ...main, migrations: main.migrations.slice(0, 1) }], connectFromEnv);
+			const [pretend] = yield* dbPretend([main], connectFromEnv);
+			expect(formatReport(pretend!)).toBe(
+				"main:\n-- 0002_tags\nCREATE TABLE tags (id INTEGER PRIMARY KEY);",
+			);
+			const [status] = yield* dbStatus([main], connectFromEnv);
+			expect(formatReport(status!)).toContain("pending  0002_tags");
+		}).pipe(Effect.provide(env())),
+	);
+
+	it.effect("runs database/<name>/seed.ts with the database's Models", () =>
+		Effect.gen(function* () {
+			// Inside the package, so the fixture's imports of spacefn and effect resolve.
+			const root = yield* Effect.promise(() => mkdtemp(join(import.meta.dirname, ".seed-")));
+			yield* Effect.addFinalizer(() =>
+				Effect.promise(() => rm(root, { recursive: true, force: true })),
+			);
+			const files = {
+				".space/db/main.ts": [
+					'import { database } from "spacefn/internal/runtime";',
+					"export const migrations = [] as const;",
+					'export default class MainDb extends database<MainDb, {}>()({ name: "main", migrations, queries: {} }) {}',
+				],
+				"database/main/seed.ts": [
+					'import { Effect, Schema } from "effect";',
+					'import { Model } from "spacefn";',
+					'import MainDb from "../../.space/db/main.ts";',
+					'class Todo extends Model.Class<Todo>("Todo")({ id: Model.Id }, { table: "todos", db: MainDb }) {}',
+					"export default Effect.gen(function* () {",
+					"\tyield* Todo.create({});",
+					"\tyield* Todo.create({});",
+					"});",
+				],
+			};
+			for (const [file, lines] of Object.entries(files))
+				yield* Effect.promise(async () => {
+					await mkdir(join(root, file, ".."), { recursive: true });
+					await writeFile(join(root, file), lines.join("\n"));
+				});
+
+			yield* dbMigrate([main], connectFromEnv);
+			const reports = yield* dbSeed([main, edge], connectFromEnv, root);
+			expect(reports.map(formatReport)).toEqual([
+				"main: ran database/main/seed.ts",
+				"edge (d1): the CLI can't reach it; it migrates when the app starts",
+			]);
+			const client = createClient({ url: `file:${join(dir, "main.db")}` });
+			const { rows } = yield* Effect.promise(() =>
+				client.execute("SELECT COUNT(*) AS n FROM todos"),
+			);
+			client.close();
+			expect(rows[0]?.n).toBe(2);
+			const [none] = yield* dbSeed(
+				[{ ...main, name: "other", binding: "DB_MAIN" }],
+				connectFromEnv,
+				root,
+			);
+			expect(formatReport(none!)).toBe("other: no database/other/seed.ts");
+		}).pipe(Effect.scoped, Effect.provide(env())),
 	);
 });

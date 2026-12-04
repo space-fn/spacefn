@@ -24,6 +24,8 @@ import { clean, KEPT } from "./clean.ts";
 import {
 	connectFor,
 	dbMigrate,
+	dbPretend,
+	dbSeed,
 	dbStatus,
 	formatReport,
 	isUnhealthy,
@@ -108,11 +110,18 @@ const dbFlag = Flag.String("db").pipe(
 	Flag.optional,
 );
 
+const pretendFlag = Flag.Boolean("pretend").pipe(
+	Flag.withDescription("Print the SQL of pending migrations instead of running it"),
+);
+
 /** Runs a db command on the selected databases and prints what happened. */
 const dbAction = (
 	name: Option.Option<string>,
-	run: (dbs: readonly PlannedDb[], connect: Connect) => Effect.Effect<readonly DbReport[], unknown>,
-	options: { readonly single?: boolean } = {},
+	run: (
+		dbs: readonly PlannedDb[],
+		connect: Connect,
+		root: string,
+	) => Effect.Effect<readonly DbReport[], unknown>,
 ) =>
 	Effect.gen(function* () {
 		const root = process.cwd();
@@ -138,12 +147,8 @@ const dbAction = (
 					onSome: (n) => `No App uses a database named ${n}`,
 				}),
 			);
-		if (options.single && dbs.length > 1)
-			return yield* exitWith(
-				`Choose one database with --db (${dbs.map((db) => db.name).join(", ")})`,
-			);
 		const platform = selected[0]?.platform ?? "cloudflare";
-		const reports = yield* run(dbs, connectFor(platform, root));
+		const reports = yield* run(dbs, connectFor(platform, root), root);
 		yield* Console.log(reports.map(formatReport).join("\n"));
 		if (reports.some(isUnhealthy)) process.exitCode = 1;
 	}).pipe(
@@ -160,9 +165,12 @@ const dbCommand = Command.make("db").pipe(
 		Command.make("status", { db: dbFlag }, ({ db }) =>
 			dbAction(db, (dbs, connect) => dbStatus(dbs, connect)),
 		).pipe(Command.withDescription("Compare migration files with each database's ledger")),
-		Command.make("migrate", { db: dbFlag }, ({ db }) =>
-			dbAction(db, (dbs, connect) => dbMigrate(dbs, connect)),
+		Command.make("migrate", { db: dbFlag, pretend: pretendFlag }, ({ db, pretend }) =>
+			dbAction(db, (dbs, connect) => (pretend ? dbPretend : dbMigrate)(dbs, connect)),
 		).pipe(Command.withDescription("Apply pending migrations")),
+		Command.make("seed", { db: dbFlag }, ({ db }) =>
+			dbAction(db, (dbs, connect, root) => dbSeed(dbs, connect, root)),
+		).pipe(Command.withDescription("Run database/<name>/seed.ts on each migrated database")),
 	]),
 );
 

@@ -1,8 +1,10 @@
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { createClient } from "@libsql/client";
-import { Config, Effect, Option, Redacted, type Scope } from "effect";
+import { Config, Effect, Option, Redacted, type Layer, type Scope } from "effect";
 import type { PlatformName } from "spacefn";
 import { dbClassName, type PlannedDb } from "spacefn/internal/codegen";
 import {
@@ -10,6 +12,7 @@ import {
 	libsqlConnection,
 	migrationStatus,
 	type DbConnection,
+	type MigrationScript,
 	type MigrationStatus,
 } from "spacefn/internal/runtime";
 
@@ -83,7 +86,9 @@ export type DbReport =
 			readonly db: string;
 			readonly kind: "applied";
 			readonly ids: readonly string[];
-	  };
+	  }
+	| { readonly db: string; readonly kind: "pretend"; readonly pending: readonly MigrationScript[] }
+	| { readonly db: string; readonly kind: "seeded"; readonly file: string | undefined };
 
 const each = <A>(
 	dbs: readonly PlannedDb[],
@@ -124,6 +129,67 @@ export const dbMigrate = (dbs: readonly PlannedDb[], connect: Connect) =>
 		(db, ids): DbReport => ({ db: db.name, kind: "applied", ids }),
 	);
 
+/** The SQL each pending migration would run, without running it. */
+export const dbPretend = (dbs: readonly PlannedDb[], connect: Connect) =>
+	each(
+		dbs,
+		connect,
+		(connection, db) => migrationStatus(connection, db.migrations),
+		(db, status): DbReport => {
+			const pending = new Set(
+				status.migrations.filter((m) => m.state === "pending").map((m) => m.id),
+			);
+			return {
+				db: db.name,
+				kind: "pretend",
+				pending: db.migrations.filter((m) => pending.has(m.id)),
+			};
+		},
+	);
+
+/** `database/<name>/seed.ts`, relative to the project. */
+export const seedFile = (db: string): string => `database/${db}/seed.ts`;
+
+const importDefault = (file: string) =>
+	Effect.promise(
+		() => import(pathToFileURL(file).href) as Promise<{ readonly default?: unknown }>,
+	).pipe(Effect.map((module) => module.default));
+
+/**
+ * Runs each database's `database/<name>/seed.ts`: its default export is an Effect
+ * that needs the database (through its Models or queries). Migrate first.
+ */
+export const dbSeed = (dbs: readonly PlannedDb[], connect: Connect, root: string) =>
+	each(
+		dbs,
+		connect,
+		(connection, db) =>
+			Effect.gen(function* () {
+				const file = seedFile(db.name);
+				if (!existsSync(join(root, file))) return undefined;
+				const seed = yield* importDefault(join(root, file));
+				if (!Effect.isEffect(seed))
+					return yield* Effect.fail(
+						new Error(
+							`${file} must export default an Effect, e.g. Effect.gen(function* () { ... })`,
+						),
+					);
+				// The class the app's Models name, so the seed runs on the same service.
+				const Db = (yield* importDefault(join(root, ".space", "db", `${db.name}.ts`))) as {
+					readonly layer: (
+						connect: Effect.Effect<DbConnection>,
+						options: { readonly migrate: boolean },
+					) => Layer.Layer<never, unknown>;
+				};
+				yield* Effect.provide(
+					seed as Effect.Effect<unknown, unknown>,
+					Db.layer(Effect.succeed(connection), { migrate: false }),
+				);
+				return file;
+			}),
+		(db, file): DbReport => ({ db: db.name, kind: "seeded", file }),
+	);
+
 /** Whether a status needs attention: an edited migration, or a ledger row with no file. */
 export const isUnhealthy = (report: DbReport): boolean =>
 	report.kind === "status" &&
@@ -140,6 +206,15 @@ export const formatReport = (report: DbReport): string => {
 		case "applied":
 			if (report.ids.length === 0) return `${report.db}: up to date`;
 			return [`${report.db}:`, ...report.ids.map((id) => `  applied ${id}`)].join("\n");
+		case "pretend":
+			if (report.pending.length === 0) return `${report.db}: up to date`;
+			return [`${report.db}:`, ...report.pending.flatMap((m) => [`-- ${m.id}`, m.sql.trim()])].join(
+				"\n",
+			);
+		case "seeded":
+			return report.file
+				? `${report.db}: ran ${report.file}`
+				: `${report.db}: no ${seedFile(report.db)}`;
 		case "status": {
 			const lines = report.status.migrations.map(
 				(m) =>
