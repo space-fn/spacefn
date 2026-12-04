@@ -9,7 +9,7 @@ What spacefn generates from `app/`: plain TypeScript you can read, but never edi
 
 ```txt
 .space/
-├── manifest.ts         the routes, middleware, queues, crons and databases, as data
+├── manifest.ts         the routes, middleware, Resources and databases, as data
 ├── db/
 │   └── main.ts         MainDb: the typed queries and schema of database/main/
 ├── ui/                 when app/routes/ has Effect UI pages

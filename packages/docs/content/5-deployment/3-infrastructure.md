@@ -10,13 +10,13 @@ icon: building-factory-2
 
 The Platform turns each App's `uses` into Alchemy resources:
 
-| Resource        | Cloudflare                                    | Node                                          |
-| --------------- | --------------------------------------------- | --------------------------------------------- |
-| the App         | a Worker, with the client build as assets     | a Docker image and a container                |
-| `Database.make` | a D1 database (`d1`); nothing for `libsql`    | a file in the data volume, or `DB_<NAME>_URL` |
-| `Queue.make`    | a Cloudflare Queue; a consumer for `consumes` | a table in the state database                 |
-| `Cron.make`     | a Cron Trigger on the Worker                  | the cron process                              |
-| `Env.*`         | a var, or a Worker secret for `Env.secret`    | a container variable                          |
+| Resource        | Cloudflare                                            | Node                                                   |
+| --------------- | ----------------------------------------------------- | ------------------------------------------------------ |
+| the App         | a Worker, with the client build as assets             | a Docker image and a container                         |
+| `Database.make` | a D1 database (`d1`); nothing for `libsql`            | a file in the data volume, or `DB_<NAME>_URL`          |
+| `Queue.make`    | a Cloudflare Queue; a consumer for the entry's `jobs` | a table in the state database, run by the jobs process |
+| `schedule`      | a Cron Trigger on the Worker                          | the schedule process                                   |
+| `Env.*`         | a var, or a Worker secret for `Env.secret`            | a container variable                                   |
 
 `Kv`, `Blob`, `Bus` and `RateLimiter` are Capabilities every App has: on Cloudflare a KV namespace, an R2 bucket and Durable Objects; on Node the state database and a local folder. `app/durable-objects/` and `app/workflows/` are bound to the Worker on Cloudflare.
 

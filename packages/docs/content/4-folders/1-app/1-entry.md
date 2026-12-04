@@ -22,16 +22,17 @@ export default app(manifest, {
 });
 ```
 
-| Option       | What it holds                                                                                      |
-| ------------ | -------------------------------------------------------------------------------------------------- |
-| `services`   | Layers, in order: each can use the ones before it, and every page, route, queue and cron uses them |
-| `before`     | Middleware around every request, outside `app/routes/_middleware.ts`                               |
-| `routes`     | Effect `HttpRouter` layers beside the file routes, such as an `HttpApi`                            |
-| `onError`    | What a failed request answers, from its `Cause`                                                    |
-| `queues`     | `queue(Emails, { body, handler })`: the handler for each queue the App consumes                    |
-| `crons`      | `cron(Nightly, effect)`: what runs for each cron the App consumes                                  |
-| `node`       | Node-only settings: `port`, `hostname`, `idleTimeout`                                              |
-| `cloudflare` | Cloudflare-only settings: extra Worker `handlers`, such as `email`                                 |
+| Option       | What it holds                                                                                              |
+| ------------ | ---------------------------------------------------------------------------------------------------------- |
+| `services`   | Layers, in order: each can use the ones before it, and every page, route, Job and scheduled task uses them |
+| `before`     | Middleware around every request, outside `app/routes/_middleware.ts`                                       |
+| `routes`     | Effect `HttpRouter` layers beside the file routes, such as an `HttpApi`                                    |
+| `onError`    | What a failed request answers, from its `Cause`                                                            |
+| `jobs`       | The Job classes this App runs; their queues must be in its `uses`                                          |
+| `listen`     | `Listen.to(Event, [listeners])`: what reacts to each Event                                                 |
+| `schedule`   | `Schedule.dailyAt("03:00").run(effect)`: what runs when                                                    |
+| `node`       | Node-only settings: `port`, `hostname`, `idleTimeout`                                                      |
+| `cloudflare` | Cloudflare-only settings: extra Worker `handlers`, such as `email`                                         |
 
 `manifest` is what `space gen` found in `app/`, as a plain object: the App's name, routes, middleware and the Resources it uses. The entry can filter it or add to it before passing it on.
 

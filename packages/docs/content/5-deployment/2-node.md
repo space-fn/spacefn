@@ -20,15 +20,15 @@ space deploy
 
 ## The processes
 
-The app runs as three kinds of process: the **web** server, the **queue** consumers and the **crons**. By default the web process starts the other two as children and restarts one that crashes, so a slow or failing job never blocks or takes down a request. `SIGTERM` stops all three, and a queue process stopped mid-batch hands its messages back.
+The app runs as three kinds of process: the **web** server, the **jobs** and the **schedule**. By default the web process starts the other two as children and restarts one that crashes, so a slow or failing Job never blocks or takes down a request. `SIGTERM` stops all three, and a jobs process stopped mid-batch hands its messages back.
 
 ```mermaid
 flowchart LR
-  web["web: pages and routes"] --> queues["queues: consumers in entry.ts"]
-  web --> crons["crons: jobs in entry.ts"]
+  web["web: pages and routes"] --> jobs["jobs: the entry's jobs"]
+  web --> schedule["schedule: the entry's schedule"]
   web --- state[("state database")]
-  queues --- state
-  crons --- state
+  jobs --- state
+  schedule --- state
 ```
 
 They share a libSQL **state database** behind `Kv`, `Queue`, `Bus` and `RateLimiter`: a file in the data folder by default.
@@ -45,7 +45,7 @@ They share a libSQL **state database** behind `Kv`, `Queue`, `Bus` and `RateLimi
 | `SPACE_DATA_DIR`  | `.space/data` (`/data` in the image) | Local databases, the state database, blobs                        |
 | `SPACE_STATE_URL` | a file in the data dir               | The state database behind Kv, Queue, Bus and RateLimiter (libSQL) |
 | `DB_<NAME>_URL`   | a file in the data dir               | A libSQL database: `libsql://`, `https://` or `file:`             |
-| `SPACE_ROLE`      | unset: web, starting the others      | `web`, `queues` or `crons`: run one part per process              |
+| `SPACE_ROLE`      | unset: web, starting the others      | `web`, `jobs` or `schedule`: run one part per process             |
 
 ## On a server
 
@@ -55,7 +55,7 @@ The Stack keeps its deploy state in `.alchemy/`, on the machine that deployed. T
 
 ## More than one machine
 
-Point `SPACE_STATE_URL` and the databases at a shared libSQL server (Turso or `sqld`), then run several `SPACE_ROLE=web` and `SPACE_ROLE=queues` processes, and exactly one `SPACE_ROLE=crons`. `Blob` is a local folder for now, so it needs a shared volume.
+Point `SPACE_STATE_URL` and the databases at a shared libSQL server (Turso or `sqld`), then run several `SPACE_ROLE=web` and `SPACE_ROLE=jobs` processes, and exactly one `SPACE_ROLE=schedule`. `Blob` is a local folder for now, so it needs a shared volume.
 
 ## Without Docker
 

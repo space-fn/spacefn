@@ -5,7 +5,7 @@ An Effect-first full-stack TypeScript framework with Laravel's conventions, that
 ## Language
 
 **Capability**:
-Something the app uses without caring where it runs, such as Kv, Blob, Queue, Db, Cron, Bus or Mail, each an Effect service.
+Something the app uses without caring where it runs, such as Kv, Blob, Queue, Db, Bus or Mail, each an Effect service.
 _Avoid_: feature, driver, adapter
 
 **Platform**:

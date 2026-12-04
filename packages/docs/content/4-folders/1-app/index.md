@@ -30,7 +30,7 @@ import * as Todos from "#modules/todos/todos.ts";
 export default Endpoint.get({ access: "anyone" }).handle(() => Todos.list);
 ```
 
-Queue and cron handlers are wiring too, listed in [`entry.ts`](1-entry.md)'s `queues` and `crons`.
+The Jobs an App runs, the listeners of its Events and its schedule are wiring too, listed in [`entry.ts`](1-entry.md)'s `jobs`, `listen` and `schedule`.
 
 spacefn doesn't check this; it's how the docs and the examples are written.
 

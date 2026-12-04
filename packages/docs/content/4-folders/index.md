@@ -8,7 +8,7 @@ A spacefn app is a folder, and where a file sits says what it is. This section h
 
 ```txt
 my-app/
-├── infra/                   the Resources and the Stack: env, databases, queues, crons, Apps
+├── infra/                   the Resources and the Stack: env, databases, queues, Apps
 ├── app/                     what spacefn reads: wiring only
 │   ├── entry.ts             the services, what wraps every request, onError
 │   ├── routes/              pages and HTTP endpoints, by URL

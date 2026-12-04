@@ -25,7 +25,7 @@ When two features need the same thing, move it to `lib/` instead of importing on
 
 ## Name what the feature does
 
-Export functions named for the domain, not for HTTP: `Todos.add`, `Orders.refund`, `Sessions.deleteExpired`. Then a Command, an Endpoint, a queue consumer and a cron can all call the same one, and the name still fits.
+Export functions named for the domain, not for HTTP: `Todos.add`, `Orders.refund`, `Sessions.deleteExpired`. Then a Command, an Endpoint, a Job and a scheduled task can all call the same one, and the name still fits.
 
 ## Pages only wire
 
@@ -52,7 +52,7 @@ Read and write one table's rows through its Model. What a Model can't say, a joi
 
 ## Make jobs safe to repeat
 
-Queue messages are delivered at least once, and a failed one is retried. Write handlers so running one twice does no harm: check whether the work is done, or use an `INSERT ... ON CONFLICT`. Crons run once per process on Node, so run one cron process.
+Jobs are delivered at least once, and a failed one is retried. Write them so running one twice does no harm: check whether the work is done, or use an `INSERT ... ON CONFLICT`. Scheduled tasks run once per process on Node, so run one schedule process.
 
 ## Configure through `infra/env.ts`
 

@@ -24,7 +24,7 @@ export default app(manifest, {
 
 ## `services`
 
-The app's services, in order: each layer can use the ones listed before it, and routes, pages, queues and crons can use them all.
+The app's services, in order: each layer can use the ones listed before it, and routes, pages, Jobs and scheduled tasks can use them all.
 
 | Piece                      | What it gives                                                                                                                                                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -64,9 +64,9 @@ export default app(manifest, {
 
 They get the same services, `before` and `app/routes/_middleware.ts` as file routes.
 
-## `queues` and `crons`
+## `jobs`, `listen` and `schedule`
 
-The handler for each queue and cron the App lists in `consumes`, with `queue(Emails, { body, handler })` and `cron(Nightly, effect)`. See [Queues and crons](7-jobs.md).
+The Job classes this App runs, `Listen.to(Event, [listeners])` for each Event it reacts to, and what runs when, such as `Schedule.dailyAt("03:00").run(Sessions.deleteExpired)`. A Job's queue must be in the App's `uses`. See [Jobs, Events and the schedule](7-jobs.md).
 
 ## `onError`
 

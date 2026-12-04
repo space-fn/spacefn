@@ -10,7 +10,7 @@ An app is a folder. spacefn reads it (without running your code) and writes the 
 my-app/
 ├── infra/
 │   ├── app.ts               the Stack: Apps and Platform → Infrastructure
-│   └── env.ts, db.ts, ...   Resources: variables, databases, queues, crons
+│   └── env.ts, db.ts, ...   Resources: variables, databases, queues
 ├── app/
 │   ├── entry.ts             what runs with the rest      → The entry
 │   ├── routes/              pages and HTTP endpoints     → Pages, Routes
@@ -29,7 +29,7 @@ my-app/
 
 [Folders](4-folders/index.md) has a page for each of these, with what goes in it and an example.
 
-Each convention file has one default export, made with a helper: a `Page`, an `Endpoint`, `middleware(...)`, `queue(...)` or `cron(...)`. Exporting something else is an error that names the file.
+Each convention file has one default export, made with a helper: a `Page`, an `Endpoint` or `middleware(...)`. Exporting something else is an error that names the file.
 
 ## Where code goes
 
@@ -141,7 +141,7 @@ Parameter names must be identifiers (`[userId]`, not `[user-id]`). Two files for
 - **Tests:** `*.test.ts` and `*.spec.ts` files are skipped too, so tests sit next to what they test.
 - **Dev-only and prod-only files:** `debug.dev.ts` exists only in `space dev`, `banner.prod.ts` only in builds and deploys.
 - **Middleware:** `_middleware.ts` in `app/routes/` wraps every request; in a folder below, it wraps that folder's pages and routes. See [Routes](6-guides/2-routes.md#middleware).
-- **Queues and crons** are Resources in `infra/`, `Queue.make("emails")` and `Cron.make("nightly", "0 3 * * *")`; their consumers and jobs are listed in `app/entry.ts`.
+- **Jobs and Events** are classes in their module, `Job.Class` and `Event.Class`; a Job runs on a queue, a Resource in `infra/` (`Queue.make("emails")`). `app/entry.ts` lists the Jobs in `jobs`, the listeners in `listen` and the scheduled tasks in `schedule`.
 
 ## Imports
 

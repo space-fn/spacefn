@@ -16,7 +16,7 @@ spacefn gives every app five services. Call them through their class, `yield* Kv
 
 On Cloudflare, the Platform creates the KV namespace and the R2 bucket behind `Kv` and `Blob` for every App (R2 must be enabled on the account).
 
-On Node, the web server, the queue consumers and the crons run in separate processes, so these services keep their data in a shared libSQL **state database**: `.space/data/state.db` locally, or `SPACE_STATE_URL` (and `SPACE_STATE_AUTH_TOKEN`) for a remote one. See [Deploying](../5-deployment/2-node.md).
+On Node, the web server, the Jobs and the schedule run in separate processes, so these services keep their data in a shared libSQL **state database**: `.space/data/state.db` locally, or `SPACE_STATE_URL` (and `SPACE_STATE_AUTH_TOKEN`) for a remote one. See [Deploying](../5-deployment/2-node.md).
 
 ## Kv
 
@@ -42,10 +42,10 @@ yield * Blob.delete(`avatars/${userId}.png`);
 ## Queue
 
 ```ts
-yield * Emails.send({ to: "ada@example.com" }, { delay: "5 minutes" });
+yield * SendWelcome.dispatch({ user }, { delay: "5 minutes" });
 ```
 
-A queue is a Resource, `export const Emails = Queue.make("emails")` in `infra/queue.ts`; an App sends to it when its `uses` lists it, and handles it when its `consumes` does. Bodies must survive structured cloning. See [Queues and crons](7-jobs.md).
+A queue is a Resource, `export const Emails = Queue.make("emails")` in `infra/queue.ts`. Jobs run on it: an App dispatches to it when its `uses` lists it, and runs its Jobs when its entry lists them in `jobs`. See [Jobs, Events and the schedule](7-jobs.md).
 
 ## Bus
 
