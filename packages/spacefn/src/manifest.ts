@@ -94,6 +94,10 @@ export type Unchecked<T extends { readonly module: unknown }> = T extends unknow
 export interface SpaceManifest {
 	/** The App's name, from `App.make`. */
 	readonly name: string;
+	/** Its Platform's name, for telemetry. */
+	readonly platform?: string;
+	/** Whether `space gen` wrote it for `space dev`. */
+	readonly dev?: boolean;
 	readonly routes: readonly ManifestRoute[];
 	/** Set when `app/routes/` has Effect UI pages. */
 	readonly ui?: ManifestUi;

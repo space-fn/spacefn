@@ -28,6 +28,8 @@ export default defineConfig([
 		platform: "src/platform.ts",
 		libsql: "src/libsql.ts",
 		postgres: "src/postgres.ts",
+		observe: "src/observe.ts",
+		"observe/runtime": "src/observe/runtime.ts",
 		"codegen/index": "src/codegen/index.ts",
 		runtime: "src/runtime.ts",
 		"sql/index": "src/sql/index.ts",

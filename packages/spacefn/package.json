@@ -22,7 +22,8 @@
 		"space": "./src/infra/cli.ts"
 	},
 	"files": [
-		"dist"
+		"dist",
+		"observe"
 	],
 	"type": "module",
 	"exports": {
@@ -44,6 +45,8 @@
 		"./aws": "./src/infra/aws.ts",
 		"./aws/runtime": "./src/aws/index.ts",
 		"./node": "./src/infra/node.ts",
+		"./observe": "./src/observe.ts",
+		"./observe/runtime": "./src/observe/runtime.ts",
 		"./node/runtime": "./src/node/index.ts",
 		"./vite": "./src/infra/vite.ts",
 		"./infra": "./src/infra/index.ts"
@@ -120,6 +123,14 @@
 			"./aws/runtime": {
 				"types": "./dist/aws/index.d.mts",
 				"import": "./dist/aws/index.mjs"
+			},
+			"./observe": {
+				"types": "./dist/observe.d.mts",
+				"import": "./dist/observe.mjs"
+			},
+			"./observe/runtime": {
+				"types": "./dist/observe/runtime.d.mts",
+				"import": "./dist/observe/runtime.mjs"
 			},
 			"./node": {
 				"types": "./dist/node.d.mts",

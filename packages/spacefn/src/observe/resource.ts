@@ -1,0 +1,169 @@
+// What `infra/` declares: the Observe App and Resource, and the ClickHouse store it may write to.
+// Plain data and a policy function, so Node reads it without the runtime.
+import { Duration, type Effect } from "effect";
+
+import { APP, type App } from "../apps.ts";
+import type { EnvInfo } from "../env.ts";
+import { SpaceError } from "../errors.ts";
+import { INFRA, resourceInfo, type Resource, type ResourceInfo } from "../resource.ts";
+import type { User } from "../ui/access.ts";
+
+export interface ClickHouseInfo<Name extends string = string> extends ResourceInfo<
+	"clickhouse",
+	Name
+> {
+	/** The env variable that holds its URL, e.g. `http://user:password@host:8123/db`. */
+	readonly variable: string;
+	/** Whether the Platform runs it, as a Docker container; else `variable` is set by you. */
+	readonly managed: boolean;
+}
+
+/** A ClickHouse server, the **Telemetry store** Observe uses on Node, Bun and AWS. */
+export type ClickHouseResource<Name extends string = string> = Resource<ClickHouseInfo<Name>>;
+
+const NAME = /^[a-z][a-z0-9-]*$/;
+
+export const ClickHouse = {
+	/**
+	 * ```ts
+	 * // infra/observe.ts: a Docker container the Node Platform runs, or your own server
+	 * export const Telemetry = ClickHouse.make("telemetry");
+	 * export const Telemetry = ClickHouse.make("telemetry", { url: Env.secret("CLICKHOUSE_URL") });
+	 * ```
+	 */
+	make: <const Name extends string>(
+		name: Name,
+		options: { readonly url?: Resource<EnvInfo> } = {},
+	): ClickHouseResource<Name> => {
+		if (!NAME.test(name))
+			throw new SpaceError({
+				code: "NAME_INVALID",
+				message: `ClickHouse "${name}" is not a valid name`,
+				hint: "Use lowercase letters, digits and -, starting with a letter (e.g. telemetry).",
+				file: "infra/observe.ts",
+			});
+		return {
+			[INFRA]: resourceInfo("clickhouse", name, {
+				variable: options.url?.[INFRA].name ?? "CLICKHOUSE_URL",
+				managed: options.url === undefined,
+			}),
+		};
+	},
+} as const;
+
+/** Who may open the dashboard, from the signed-in user. Needs the App's `Auth`. */
+export type ObserveAccess = (user: User) => boolean | Effect.Effect<boolean, unknown, never>;
+
+export interface ObserveOptions<U extends readonly Resource[] = readonly []> {
+	/**
+	 * Who may open the dashboard. Observe then needs your `Auth`: write
+	 * `app/observe/entry.ts` and list what it needs in `uses`.
+	 */
+	readonly access?: ObserveAccess;
+	/** Without Auth: the token the dashboard asks for and Apps send, e.g. `Env.secret("OBSERVE_TOKEN")`. */
+	readonly token?: Resource<EnvInfo>;
+	/** The share of traces kept, 0 to 1. Errors and slow traces are kept at any rate. Default 1. */
+	readonly sample?: number;
+	/** A trace whose root span takes this long is slow, so it is kept. Default 1 second. */
+	readonly slow?: Duration.Input;
+	/** How long raw spans, logs and metrics are kept, and the hourly rollups. Default 30 days and 1 year. */
+	readonly retain?: { readonly raw?: Duration.Input; readonly rollups?: Duration.Input };
+	/** Where spans, logs and metrics go outside `space dev`. Default: Basin on Cloudflare, a ClickHouse container on Node. */
+	readonly store?: ClickHouseResource;
+	/** Resources Observe's own code needs, with `access`: what your `Auth` reads. */
+	readonly uses?: U;
+}
+
+export interface ObserveInfo extends ResourceInfo<"observe", "observe"> {
+	readonly sample: number;
+	readonly slowMs: number;
+	readonly rawMs: number;
+	readonly rollupsMs: number;
+	readonly token: EnvInfo | undefined;
+	/** Whether `access` is set, so its entry is the app's `app/observe/entry.ts`. */
+	readonly access: boolean;
+	readonly store: ClickHouseInfo | undefined;
+}
+
+/**
+ * The **Observe** App and Resource. An App reports to it when its `uses`
+ * lists it; the Stack runs it when its `apps` lists it.
+ */
+export interface Observe<U extends readonly Resource[] = readonly Resource[]>
+	extends Resource<ObserveInfo>, App<"observe", U> {
+	readonly access: ObserveAccess | undefined;
+}
+
+/** Observe's App name, its folder in `.space/` and its Database's name. */
+export const OBSERVE = "observe";
+
+const millis = (input: Duration.Input, what: string) => {
+	try {
+		return Duration.toMillis(Duration.fromInputUnsafe(input));
+	} catch {
+		throw new SpaceError({
+			code: "OBSERVE_OPTIONS",
+			message: `Observe's ${what} is not a duration: ${JSON.stringify(input)}`,
+			hint: 'Give a duration such as "30 days" or "1 second".',
+			file: "infra/observe.ts",
+		});
+	}
+};
+
+export const Observe = {
+	/**
+	 * ```ts
+	 * // infra/observe.ts
+	 * export const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
+	 * // infra/app.ts
+	 * export const Shops = App.make("shops", { uses: [Shop, Dashboard] });
+	 * export default Stack.make("mini-shopify", { platform: Node, apps: [Shops, Dashboard] });
+	 * ```
+	 */
+	make: <const U extends readonly Resource[] = readonly []>(
+		options: ObserveOptions<U>,
+	): Observe<U> => {
+		if (!options.access === !options.token)
+			throw new SpaceError({
+				code: "OBSERVE_ACCESS",
+				message: options.access
+					? "Observe has both access and token"
+					: "Observe has neither access nor token",
+				hint: 'Give access: (user) => user.isAdmin with Auth, or token: Env.secret("OBSERVE_TOKEN") without it.',
+				file: "infra/observe.ts",
+			});
+		const sample = options.sample ?? 1;
+		if (!(sample >= 0 && sample <= 1))
+			throw new SpaceError({
+				code: "OBSERVE_OPTIONS",
+				message: `Observe's sample is ${sample}`,
+				hint: "Give a share from 0 to 1: 1 keeps every trace, 0.1 one in ten.",
+				file: "infra/observe.ts",
+			});
+		return {
+			[INFRA]: resourceInfo(OBSERVE, OBSERVE, {
+				sample,
+				slowMs: millis(options.slow ?? "1 second", "slow"),
+				rawMs: millis(options.retain?.raw ?? "30 days", "retain.raw"),
+				rollupsMs: millis(options.retain?.rollups ?? "365 days", "retain.rollups"),
+				token: options.token?.[INFRA],
+				access: options.access !== undefined,
+				store: options.store?.[INFRA],
+			}),
+			[APP]: {
+				name: OBSERVE,
+				routes: undefined,
+				uses: (options.uses ?? []) as unknown as U,
+				platform: undefined,
+			},
+			access: options.access,
+		};
+	},
+} as const;
+
+/** Whether `value` is an Observe value from `Observe.make`. */
+export const isObserve = (value: unknown): value is Observe =>
+	typeof value === "object" &&
+	value !== null &&
+	INFRA in value &&
+	(value as Resource)[INFRA].kind === OBSERVE;
