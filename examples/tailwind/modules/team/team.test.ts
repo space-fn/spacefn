@@ -1,26 +1,22 @@
-import { Layer } from "effect";
-import { memoryServices, testApp, testEnv } from "spacefn/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { testApp } from "spacefn/testing";
 
-import { TeamName } from "#infra/env.ts";
-import { manifest } from "#space/manifest.ts";
+import { Team as TeamApp } from "#infra/app.ts";
 
 import * as Team from "./team.ts";
 
-const app = () =>
-	testApp(
-		manifest,
-		Layer.mergeAll(memoryServices, TeamName.layer.pipe(Layer.provide(testEnv({})))),
-	);
-
 describe("the team page", () => {
-	it("lists everyone as cards, under the team's name", async () => {
-		await using team = app();
-		const page = await (await team.fetch("/")).text();
-		expect(page).toContain(">The team</h1>");
-		expect(page).toContain("The team</title>");
-		expect(page.match(/<article/g)).toHaveLength(4);
-	});
+	it.effect("lists everyone as cards, under the team's name", () =>
+		Effect.gen(function* () {
+			const app = yield* testApp(TeamApp);
+			const response = yield* app.fetch("/");
+			const page = yield* Effect.promise(() => response.text());
+			expect(page).toContain(">The team</h1>");
+			expect(page).toContain("The team</title>");
+			expect(page.match(/<article/g)).toHaveLength(4);
+		}),
+	);
 });
 
 describe("search", () => {
