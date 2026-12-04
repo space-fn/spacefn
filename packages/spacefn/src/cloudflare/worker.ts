@@ -9,6 +9,7 @@ import {
 	httpLayer,
 	jobsByQueue,
 	noConsumer,
+	routerConfig,
 	runSchedule,
 	type Delivery,
 } from "spacefn/internal/runtime";
@@ -65,7 +66,7 @@ const makeApp = (space: SpaceApp, env: WorkerEnv) => {
 			before: space.options.before ?? [],
 			routes: space.options.routes ?? [],
 		}).pipe(Layer.provide(HttpServer.layerServices)),
-		{ memoMap: runtime.memoMap },
+		{ memoMap: runtime.memoMap, routerConfig },
 	);
 	const prefix = env[QUEUE_PREFIX_VAR];
 	const queueName = (deployed: string) =>

@@ -14,6 +14,12 @@ import { middlewareLayer, ROUTES_FOLDER, scopedMiddleware, type Middleware } fro
 import { routesLayer } from "./route.ts";
 import { uiLayer } from "./ui.ts";
 
+/**
+ * How the router matches paths. A segment may hold up to 1024 characters, not
+ * find-my-way's 100, so a signed token fits in a path (`/reset-password/:token`).
+ */
+export const routerConfig = { maxParamLength: 1024 } as const;
+
 const isRoot = (entry: Unchecked<ManifestMiddleware>) =>
 	entry.root ?? entry.folder === ROUTES_FOLDER;
 

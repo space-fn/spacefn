@@ -6,7 +6,7 @@ import type { SqlError } from "effect/sql";
 import { transactional } from "./db/connection.ts";
 import type { DatabaseStatics } from "./db/database.ts";
 import type { MigrationError } from "./db/migrate.ts";
-import { httpLayer } from "./http/app.ts";
+import { httpLayer, routerConfig } from "./http/app.ts";
 import type {
 	ManifestApi,
 	ManifestMiddleware,
@@ -86,7 +86,7 @@ export const testApp = <A, E>(
 			},
 			services,
 		).pipe(Layer.provide(HttpServer.layerServices)),
-		{ disableLogger: true },
+		{ disableLogger: true, routerConfig },
 	);
 	const fetch: TestApp["fetch"] = (input, init) =>
 		app.handler(typeof input === "string" ? new Request(new URL(input, ORIGIN), init) : input);
