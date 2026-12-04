@@ -29,13 +29,13 @@ Tests run with the app's `test` script: Vitest, with `configs/vitest.ts`.
 
 These reach libSQL databases, at `<BINDING>_URL` from `.env`. D1 and Durable Object databases migrate when the app starts. `--db name` picks one database; without it, each one. See [Database](../6-guides/5-database.md).
 
-| Command                        | What it does                                                                                                                         |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `space migrate:status`         | Compares the migration files with each database's ledger: applied, pending and edited. Exits non-zero when one is pending or edited. |
-| `space migrate [--seed]`       | Applies pending migrations. `--seed` then runs each `database/<name>/seed.ts`.                                                       |
-| `space migrate --pretend`      | Prints the SQL of pending migrations without running it.                                                                             |
-| `space migrate:fresh [--seed]` | Drops every table, the ledger included, then migrates.                                                                               |
-| `space db:seed`                | Runs `database/<name>/seed.ts` on each database.                                                                                     |
+| Command                                | What it does                                                                                                                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `space migrate:status`                 | Compares the migration files with each database's ledger: applied, pending and edited. Exits non-zero when one is pending or edited. |
+| `space migrate [--seed]`               | Applies pending migrations. `--seed` then runs each `database/<name>/seed.ts`.                                                       |
+| `space migrate --pretend`              | Prints the SQL of pending migrations without running it.                                                                             |
+| `space migrate:fresh [--seed] [--yes]` | Drops every table, the ledger included, then migrates. It asks first; `--yes` skips that.                                            |
+| `space db:seed`                        | Runs `database/<name>/seed.ts` on each database.                                                                                     |
 
 ## Generate
 
