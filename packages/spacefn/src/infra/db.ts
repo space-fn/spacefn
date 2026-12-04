@@ -11,6 +11,7 @@ import {
 	applyMigrations,
 	libsqlConnection,
 	migrationStatus,
+	postgres,
 	type DbConnection,
 	type MigrationScript,
 	type MigrationStatus,
@@ -25,6 +26,18 @@ export type Connect = (
 	db: PlannedDb,
 ) => Effect.Effect<DbConnection, unknown, Scope.Scope> | undefined;
 
+/** Postgres from `<BINDING>_URL`; for a `neon` database, the project's URL from the Neon console. */
+const connectPostgres = (db: PlannedDb) =>
+	Config.Redacted(`${db.binding}_URL`).pipe(
+		Effect.mapError(
+			() =>
+				new Error(
+					`Set ${db.binding}_URL to the ${db.name} database's URL (postgres://user:password@host/db)`,
+				),
+		),
+		Effect.flatMap((url) => postgres({ url, maxConnections: 1 })),
+	);
+
 /**
  * libSQL from `<BINDING>_URL` and `<BINDING>_AUTH_TOKEN`. The CLI runs on Node,
  * so it uses the full client, which also opens local `file:` databases. On
@@ -34,6 +47,7 @@ export type Connect = (
 export const connectFor =
 	(platform: PlatformName, root: string): Connect =>
 	(db) => {
+		if (db.driver === "postgres" || db.driver === "neon") return connectPostgres(db);
 		if (db.driver !== "libsql") return undefined;
 		return Effect.gen(function* () {
 			const fallback =
@@ -153,9 +167,40 @@ export const dbPretend = (dbs: readonly PlannedDb[], connect: Connect) =>
 		},
 	);
 
+/** Drops the tables of the connection's schema; CASCADE takes foreign keys with them. */
+const dropPostgres = (connection: DbConnection) =>
+	Effect.gen(function* () {
+		const rows = yield* connection.sql.unsafe<{ readonly name: string }>(
+			"SELECT tablename AS name FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename",
+		);
+		const dropped = rows.map((row) => row.name);
+		yield* connection.atomic(
+			dropped.map((name) => ({
+				sql: `DROP TABLE IF EXISTS "${name.replaceAll('"', '""')}" CASCADE`,
+			})),
+		);
+		return dropped;
+	});
+
+/** Drops every table SQLite's `sqlite_master` lists. */
+const dropSqlite = (connection: DbConnection) =>
+	Effect.gen(function* () {
+		const rows = yield* connection.sql.unsafe<{ readonly name: string }>(
+			"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+		);
+		const dropped = rows.map((row) => row.name);
+		// Off, so the tables drop in any order: a foreign key would refuse some orders.
+		yield* connection.sql.unsafe("PRAGMA foreign_keys = OFF");
+		yield* connection.atomic(
+			dropped.map((name) => ({ sql: `DROP TABLE "${name.replaceAll('"', '""')}"` })),
+		);
+		yield* connection.sql.unsafe("PRAGMA foreign_keys = ON");
+		return dropped;
+	});
+
 /**
  * Drops every table, the migration ledger included, then applies every
- * migration. SQLite's: the tables are what `sqlite_master` lists.
+ * migration. On Postgres, only the tables of the connection's schema.
  */
 export const dbFresh = (dbs: readonly PlannedDb[], connect: Connect) =>
 	each(
@@ -163,16 +208,9 @@ export const dbFresh = (dbs: readonly PlannedDb[], connect: Connect) =>
 		connect,
 		(connection, db) =>
 			Effect.gen(function* () {
-				const rows = yield* connection.sql.unsafe<{ readonly name: string }>(
-					"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+				const dropped = yield* (connection.dialect === "postgres" ? dropPostgres : dropSqlite)(
+					connection,
 				);
-				const dropped = rows.map((row) => row.name);
-				// Off, so the tables drop in any order: a foreign key would refuse some orders.
-				yield* connection.sql.unsafe("PRAGMA foreign_keys = OFF");
-				yield* connection.atomic(
-					dropped.map((name) => ({ sql: `DROP TABLE "${name.replaceAll('"', '""')}"` })),
-				);
-				yield* connection.sql.unsafe("PRAGMA foreign_keys = ON");
 				const ids = yield* applyMigrations(connection, db.migrations);
 				return { dropped, ids };
 			}),
