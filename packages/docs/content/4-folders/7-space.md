@@ -15,8 +15,9 @@ What spacefn generates from `app/`: plain TypeScript you can read, but never edi
 ├── ui/                 when app/routes/ has Effect UI pages
 │   ├── routes.ts       AppRoute: the pages' routes, by name
 │   ├── app.ts          App: the root that shows the current route's page
+│   ├── api.ts          the files beside *.server.ts files, whose queries and commands the browser calls
 │   ├── client.ts       the browser entry, hydrating App
-│   └── server.ts       what the server renders with
+│   └── server.ts       what the server renders with, and the *.server.ts implementations
 ├── assets.d.ts         the names assets(...) accepts, from app/assets/
 ├── entry.ts            the target's entry, running app/entry.ts
 ├── infra.ts            what configs/infra.ts creates, as plain data

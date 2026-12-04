@@ -34,7 +34,54 @@ export default Html.component({
 });
 ```
 
-Effect UI needs `"exactOptionalPropertyTypes": true` in `configs/tsconfig.json`. A page imports its CSS like any browser module, and it goes into the app's bundle.
+Effect UI needs `"exactOptionalPropertyTypes": true` in `configs/tsconfig.json`. Every Effect UI page loads `app/assets/site.*`, when there is one, before the app's own bundle. A page can also import its CSS like any browser module, and it goes into the app's bundle.
+
+### Server queries and commands
+
+A page reads data with a `Query.Service` and changes it with a `Command.Service`, from `effect/ui`. Declare them in a file the browser can import, which imports only `effect`, and implement them in the `*.server.ts` file beside it. `space gen` finds the `*.server.ts` files in the code folders (`modules/`, `lib/`):
+
+```ts [modules/todos/api.ts]
+import { Schema } from "effect";
+import { Command, Query } from "effect/ui";
+
+const Todos = Query.Tag("todos");
+
+export class ListTodos extends Query.Service<ListTodos>()("todos/ListTodos", {
+	success: Schema.Array(
+		Schema.Struct({ id: Schema.Number, title: Schema.String, done: Schema.Boolean }),
+	),
+	staleTime: "1 minute",
+	tags: [Todos],
+}) {}
+
+// Without `success`, a command sends nothing back; `invalidates` refetches the list.
+export class AddTodo extends Command.Service<AddTodo>()("todos/AddTodo", {
+	args: { title: Schema.NonEmptyString },
+	invalidates: () => [Todos],
+}) {}
+```
+
+The `*.server.ts` file's default export is a Layer of the implementations. The server builds it once with the app's services from `app/entry.ts`, so a body captures what it uses:
+
+```ts [modules/todos/api.server.ts]
+import { Effect, Layer } from "effect";
+
+import { AddTodo, ListTodos } from "./api.ts";
+import * as Todos from "./todos.ts";
+
+const serve = <Args, A, E, R>(body: (args: Args) => Effect.Effect<A, E, R>) =>
+	Effect.map(
+		Effect.context<R>(),
+		(services) => (args: Args) => body(args).pipe(Effect.orDie, Effect.provideContext(services)),
+	);
+
+export default Layer.mergeAll(
+	ListTodos.toLayer(serve(() => Todos.list)),
+	AddTodo.toLayer(serve(Todos.add)),
+);
+```
+
+A page lists its queries, which run on the server for the first render, and runs commands from `update`: `$.run(AddTodo.make({ title }))`. In the browser each query and command is an `effect/rpc` call to `POST /__space/rpc`. The app doesn't start when a declared query or command has no implementation. A query or command declares its typed errors with `error`; anything else that fails in a body is a defect, which the browser sees as one. Request middleware doesn't run around these calls, so a body doesn't see services that middleware provides.
 
 ## Where browser code goes
 
