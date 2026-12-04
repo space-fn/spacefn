@@ -1,18 +1,18 @@
 import { Effect } from "effect";
 
 import { Greeting } from "#infra/env.ts";
-import MainDb, { type ListTodosRow } from "#space/db/main.ts";
+import MainDb from "#space/db/main.ts";
 
-export type Todo = ListTodosRow;
+import { Todo } from "./models.ts";
 
 /** The page's heading, from infra/env.ts. */
 export const greeting = Effect.gen(function* () {
 	return yield* Greeting;
 });
 
-export const list = MainDb.listTodos();
+export const list = Todo.query().orderBy(Todo.id.asc()).get();
 
-export const add = ({ title }: { readonly title: string }) => MainDb.addTodo({ title });
+export const add = ({ title }: { readonly title: string }) => Todo.create({ title, done: false });
 
-/** Marks a todo done, or not done. */
+/** Marks a todo done, or not done, in one statement: `database/main/queries/toggle-todo.sql`. */
 export const toggle = ({ id }: { readonly id: number }) => MainDb.toggleTodo({ id });
