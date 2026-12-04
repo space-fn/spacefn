@@ -4,31 +4,26 @@ icon: palette
 
 # Frontend
 
-An [Effect UI page](#effect-ui) is rendered on the server and then runs in the browser; a Datastar page is server-rendered `html` (see [Pages](3-pages.md)). What else runs in the browser is bundled by Vite from `app/assets/`, and each page loads only what it uses. Every section below has a tested app in `examples/`, which also ships in `node_modules/spacefn-docs/examples/`.
+An [Effect UI page](#effect-ui) is rendered on the server and then runs in the browser; a Datastar page is an Endpoint that answers server-rendered `html` (see [Pages](3-pages.md#datastar-pages)). What else runs in the browser is bundled by Vite from `app/assets/`, and each page loads only what it uses. Every section below has a tested app in `examples/`, which also ships in `node_modules/spacefn-docs/examples/`.
 
 ## Effect UI
 
-The files in `app/routes/` that import `effect/ui` are one Effect UI app, which `space gen` writes to `.space/ui/`. A request for a page's URL renders the app on the server, in the folder's middleware, with the state the browser picks up: the browser hydrates it, and a link to another page changes the page in place. A link to a route or a Datastar page loads it as usual.
+The Pages in `app/routes/` are one Effect UI app, which `space gen` writes to `.space/ui/`. A request for a Page's URL renders the app on the server, in the folder's middleware, with the state the browser picks up: the browser hydrates it, and a link to another Page changes the page in place. A link to an Endpoint loads it as usual.
 
-Each page has a name from its path, in `AppRoute` from `#space/ui/routes.ts`: `users/[id].ts` is `UsersId`, `index.ts` is `Index`. A page that declares a `route` prop gets its route, with the path's params as strings:
+Each Page has a name from its path, in `AppRoute` from `#space/ui/routes.ts`: `users/[id].ts` is `UsersId`, `index.ts` is `Index`. A Page binds its path's params with `.params` (see [Pages](3-pages.md#params)):
 
 ```ts [app/routes/users/[id].ts]
 import { Schema } from "effect";
-import { Html } from "effect/ui/html";
+import { Page } from "spacefn/ui";
 
 import { AppRoute } from "#space/ui/routes.ts";
 
-export default Html.component({
-	name: "UserPage",
-	props: Schema.Struct({ route: AppRoute.cases.UsersId }),
-	model: Schema.Struct({}),
-	message: Schema.Never,
-}).make({
+export default Page.params({ id: Schema.FiniteFromString }).make({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) =>
 		h.main.children(
-			h.h1.children(`User ${h.props.route.params.id}`),
+			h.h1.children(`User ${h.props.params.id}`),
 			h.a.attr("href", AppRoute.Index.href()).children("Home"),
 		),
 });
@@ -53,95 +48,62 @@ export default [
 ```
 
 ```ts [app/routes/counter.ts]
-export default Html.component({ name: "CounterPage", model, message }).make({
-	init,
-	update,
-	head: () => [Head.title("Counter")], // "Counter · My app"
-	view,
-});
+export default Page.model(model)
+	.message(message)
+	.make({
+		init,
+		update,
+		head: () => [Head.title("Counter")], // "Counter · My app"
+		view,
+	});
 ```
 
 `head` gets the page's model, props and queries, so a title can show what the page shows. Run `space gen` after adding or removing `app/head.ts`.
 
-### Server queries and commands
+### Queries and Commands
 
-A page reads data with a `Query.Service` and changes it with a `Command.Service`, from `effect/ui`. Declare them in a file the browser can import, which imports only `effect`, and implement them in the `*.server.ts` file beside it. `space gen` finds the `*.server.ts` files in the code folders (`modules/`, `lib/`):
+A Page reads data with a Query and changes it with a Command, made with `Query.make` and `Command.make` from `spacefn/ui`. Declare them in a module's `api.ts`, which the browser imports too, so it imports only `effect` and `spacefn/ui`, and implement them in the `api.server.ts` beside it. `space gen` finds the `*.server.ts` files in the code folders (`modules/`, `lib/`):
 
 ```ts [modules/todos/api.ts]
 import { Schema } from "effect";
-import { Command, Query } from "effect/ui";
+import { Command, Query } from "spacefn/ui";
 
-const Todos = Query.Tag("todos");
+export const Todo = Schema.Struct({
+	id: Schema.Number,
+	title: Schema.String,
+	done: Schema.Boolean,
+});
 
-export class ListTodos extends Query.Service<ListTodos>()("todos/ListTodos", {
-	success: Schema.Array(
-		Schema.Struct({ id: Schema.Number, title: Schema.String, done: Schema.Boolean }),
-	),
+export const ListTodos = Query.make("ListTodos", {
+	success: Schema.Array(Todo),
+	access: "anyone",
 	staleTime: "1 minute",
-	tags: [Todos],
-}) {}
+});
 
-// Without `success`, a command sends nothing back; `invalidates` refetches the list.
-export class AddTodo extends Command.Service<AddTodo>()("todos/AddTodo", {
-	args: { title: Schema.NonEmptyString },
-	invalidates: () => [Todos],
-}) {}
+// Without `success`, a Command sends nothing back; `invalidates` loads the list again.
+export const AddTodo = Command.make("AddTodo", {
+	payload: { title: Schema.NonEmptyString },
+	access: "anyone",
+	invalidates: () => [ListTodos],
+});
 ```
 
-The `*.server.ts` file's default export is a Layer of the implementations. The server builds it once with the app's services from `app/entry.ts`, so a body captures what it uses:
+The `api.server.ts` file's default export is `Api.handle`, with one handler for each, which TypeScript checks. A handler gets the decoded payload and uses the app's services from `app/entry.ts`:
 
 ```ts [modules/todos/api.server.ts]
-import { Effect, Layer } from "effect";
+import { Api } from "spacefn";
 
-import { AddTodo, ListTodos } from "./api.ts";
 import * as Todos from "./todos.ts";
 
-const serve = <Args, A, E, R>(body: (args: Args) => Effect.Effect<A, E, R>) =>
-	Effect.map(
-		Effect.context<R>(),
-		(services) => (args: Args) => body(args).pipe(Effect.orDie, Effect.provideContext(services)),
-	);
-
-export default Layer.mergeAll(
-	ListTodos.toLayer(serve(() => Todos.list)),
-	AddTodo.toLayer(serve(Todos.add)),
-);
+export default Api.handle({
+	ListTodos: () => Todos.list,
+	AddTodo: Todos.add,
+});
 ```
 
-A page lists its queries, which run on the server for the first render, and runs commands from `update`: `$.run(AddTodo.make({ title }))`. In the browser each query and command is an `effect/rpc` call to `POST /__space/rpc`. The app doesn't start when a declared query or command has no implementation. A query or command declares its typed errors with `error`; anything else that fails in a body is a defect, which the browser sees as one. Request middleware doesn't run around these calls, so a body doesn't see services that middleware provides.
+A Page lists its queries, which run on the server for the first render, and runs Commands from `update`: `$.run(AddTodo.make({ title }).pipe(Command.match({ onSuccess, onFailure })))`. In the browser each Query and Command is an `effect/rpc` call to `POST /__space/rpc`, and the server checks its `access` on every call. The app doesn't start when a declared Query or Command has no handler. Each declares its typed errors with `errors`; anything else a handler fails with is a defect, which the browser sees as one. Request middleware doesn't run around these calls, so a handler doesn't see services that middleware provides. [Pages](3-pages.md#queries-and-commands) has the rest.
 
-### Live queries
-
-`invalidates` refetches in the tab that ran the command. To keep every open tab current, declare the query with `Query.StreamService` and back it with `Bus.watch` (see [Services](6-services.md#bus)): it sends the list, then sends it again whenever a change is published to the topic, from any tab, route, queue consumer or cron.
-
-```ts [modules/todos/api.ts]
-export class ListTodos extends Query.StreamService<ListTodos>()("todos/ListTodos", {
-	success: Schema.Array(Todo),
-}) {}
-```
-
-```ts [modules/todos/todos.ts]
-export const list = MainDb.listTodos();
-export const live = Bus.watch(["todos"], list);
-
-export const add = ({ title }: { readonly title: string }) =>
-	MainDb.addTodo({ title }).pipe(Effect.andThen(Bus.publish("todos", "changed")));
-```
-
-```ts [modules/todos/api.server.ts]
-const serveStream = <Args, A, E, R>(body: (args: Args) => Stream.Stream<A, E, R>) =>
-	Effect.map(
-		Effect.context<R>(),
-		(services) => (args: Args) => body(args).pipe(Stream.orDie, Stream.provideContext(services)),
-	);
-
-export default Layer.mergeAll(
-	ListTodos.toLayer(serveStream(() => Todos.live)),
-	AddTodo.toLayer(serve(Todos.add)),
-);
-```
-
-The first render on the server uses the stream's first element; after hydration the browser opens it over the same RPC endpoint and keeps it open while the page shows the query. Its commands then need no `invalidates`. The starters do this.
+`invalidates` loads the Queries again in the tab that ran the Command. Other open tabs see the change when they next load the Query; a Query that streams updates isn't supported yet.
 
 ## Where browser code goes
 
@@ -194,7 +156,9 @@ export const layout = (title: string, body: HtmlValue, head: HtmlValue = "") =>
 ```
 
 ```ts [app/routes/index.ts]
-render: (ctx) => layout("Sales", salesPage(ctx.data), assets("charts")),
+export default Endpoint.get({ access: "anyone" }).handle(() =>
+	Effect.map(Sales.report, (sales) => layout("Sales", salesPage(sales), assets("charts"))),
+);
 ```
 
 In dev the tags point at the sources, after Vite's client and what plugins add to a page's head (React's refresh preamble, for one). In a build they point at the hashed files, with their CSS and preloads. A tag two entries share comes once. The names are typed: `assets("mian")` is a type error, and so is loading an entry that was deleted.
@@ -241,9 +205,9 @@ export default defineConfig({ plugins: [tailwindcss(), space()] });
 
 ## Datastar
 
-[Datastar](https://data-star.dev) adds behavior to server-rendered HTML with `data-*` attributes, and the server answers its requests by patching elements and signals (see [Pages](3-pages.md#live-updates-with-datastar)). These conventions keep the markup and the server in step; `examples/datastar` uses all of them.
+[Datastar](https://data-star.dev) adds behavior to server-rendered HTML with `data-*` attributes, and the server answers its requests by patching elements and signals (see [Pages](3-pages.md#live-updates)). These conventions keep the markup and the server in step; `examples/datastar` uses all of them.
 
-**Components are functions from props to `html`**, in `modules/<feature>/views.ts`, or `lib/ui/` when every feature uses them. They take what they show and the URLs they call as props, not the page's `ctx`, so a live update can render them too:
+**Components are functions from props to `html`**, in `modules/<feature>/views.ts`, or `lib/ui/` when every feature uses them. They take what they show and the URLs they call as props, so a live update can render them too:
 
 ```ts [modules/poll/views.ts]
 export const results = (props: { readonly results: readonly Result[] }) =>
@@ -261,26 +225,24 @@ results.id = "poll-results";
 html`<main data-signals="{poll: {choice: '', voted: ''}}">...</main>`;
 ```
 
-**Actions are the page's actions.** `@get` and `@post` send every signal: a `get` action receives them as its input, and so does a `post` one, from the JSON body. Decode them with a Schema shaped like the signals, and answer with what to patch:
+**Each request is an Endpoint.** `@get` and `@post` send every signal: a `get` Endpoint receives them as its query, a `post` one as its JSON body. Decode them with a Schema shaped like the signals, and answer with what to patch:
 
-```ts
-vote: action({
-	input: Schema.Struct({ poll: Schema.Struct({ choice: Schema.Literals(["tabs", "spaces"]) }) }),
-	handler: ({ poll }) =>
-		Effect.andThen(
-			Poll.vote(poll.choice),
-			Datastar.sse([Datastar.patchSignals({ poll: { voted: poll.choice } })]),
-		),
-}),
+```ts [app/routes/poll/vote.ts]
+export default Endpoint.post({ body: Poll.Vote, access: "anyone" }).handle(({ body }) =>
+	Effect.andThen(
+		Poll.vote(body.poll.choice),
+		Datastar.sse([Datastar.patchSignals({ poll: { voted: body.poll.choice } })]),
+	),
+);
 ```
+
+The page passes the Endpoint's URL, `/poll/vote`, to the component that calls it:
 
 ```ts
 html`<button data-on:click="$poll.choice = 'tabs'; @post(${js(props.vote)})">Tabs</button>`;
 ```
 
 Put values into an expression with `js(value)`, not `'${value}'`. The browser unescapes attributes before Datastar runs them, so a quote in the value would end the string and run the rest as code. `js()` writes the value as a JavaScript literal that can't break out.
-
-Outside `render`, where there's no `ctx`, `actionUrl("vote")` gives the same URL as `ctx.actions.vote.url`.
 
 **Web components with Rocket.** For a reusable element with its own state and styles, Datastar's [Rocket](https://data-star.dev/reference/rocket) defines custom elements whose templates use Datastar attributes. Put each in `modules/<feature>/client/<name>.ts`, name it after the feature (`poll-meter`), and register it from an entry. Rocket is in beta and comes in the `datastar-rocket.js` bundle, which includes Datastar, so load it in place of `datastar.js`; check its license before you ship it. TypeScript has no types for an import from a URL, so declare that module once for the whole app, in `lib/types/rocket.d.ts` (`examples/datastar` has one).
 
