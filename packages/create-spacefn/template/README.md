@@ -31,9 +31,9 @@ my-app/
 │   ├── crons/              scheduled jobs, one per file
 │   └── assets/             browser entries, bundled by Vite; a page loads them with assets("name")
 ├── modules/
-│   └── todos/              a feature: its logic, views, client code and tests
+│   └── todos/              a feature: its logic, queries, commands and tests
 ├── lib/
-│   └── ui/                 code features share: the layout and the base styles
+│   └── ui/                 code features share: the base styles
 ├── public/                 files served as they are at /
 ├── docs/                   notes on this app, in Markdown: npm run docs shows them
 ├── configs/

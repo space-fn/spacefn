@@ -112,7 +112,7 @@ describe.each(["cloudflare", "bun"] as const)("a new %s app", (target) => {
 });
 
 describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("a new Bun app, built", () => {
-	it("serves the todos page with its assets and Datastar", async () => {
+	it("serves the todos page with its assets and its commands", async () => {
 		const dir = create("bun");
 		expect(sh(dir, process.execPath, [space, "build"]).code).toBe(0);
 		const port = 4950 + Math.floor(Math.random() * 40);
@@ -133,14 +133,16 @@ describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("a new Bun app, bu
 			}
 			expect(page).toContain("<h1>Hello from spacefn</h1>");
 			expect(page).toMatch(/href="\/assets\/site-[\w-]+\.css"/);
-			expect(page).toContain("starfederation/datastar@1.0.5");
-			const added = await fetch(`${base}/?__action=add`, {
-				method: "POST",
-				redirect: "manual",
-				headers: { origin: base, "content-type": "application/x-www-form-urlencoded" },
-				body: "title=Ship",
-			});
-			expect(added.status).toBe(303);
+			expect(page).toMatch(/src="\/assets\/client-[\w-]+\.js"/);
+			// The page's commands, as the browser calls them.
+			const rpc = (id: string, tag: string, payload: unknown) =>
+				fetch(`${base}/__space/rpc`, {
+					method: "POST",
+					headers: { origin: base, "content-type": "application/ndjson" },
+					body: `${JSON.stringify({ _tag: "Request", id, tag, payload, headers: [] })}\n`,
+				}).then((r) => r.text());
+			expect(await rpc("1", "todos/AddTodo", { title: "Ship" })).toContain('"Success"');
+			expect(await rpc("2", "todos/ListTodos", {})).toContain('"title":"Ship"');
 			expect(await (await fetch(base)).text()).toContain("Ship");
 		} finally {
 			server.kill("SIGTERM");

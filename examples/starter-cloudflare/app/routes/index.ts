@@ -1,44 +1,63 @@
-import { Effect, Schema } from "effect";
-import { action, actionUrl, Datastar, page, redirect } from "spacefn/datastar";
+// The page at /. The server renders it with its queries' data, and the browser hydrates it.
+// Its queries and commands are in modules/todos/api.ts: the browser runs them over RPC.
+import { Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
-import { layout } from "#lib/ui/layout.ts";
-import * as Todos from "#modules/todos/todos.ts";
-import { todoList, todosPage } from "#modules/todos/views.ts";
+import { AddTodo, Greeting, ListTodos, ToggleTodo } from "#modules/todos/api.ts";
 
-// The page at /. It only connects the todos module to the web: the logic and the markup are there.
+const Message = UiSchema.TaggedEnum({
+	UpdatedTitle: { value: Schema.String },
+	SubmittedTodo: {},
+	ClickedTodo: { id: Schema.Number },
+});
 
-const list = Todos.list.pipe(
-	Effect.map((todos) => todoList({ todos, toggle: actionUrl("toggle") })),
-);
-
-export default page({
-	loader: Effect.all({ greeting: Todos.greeting, list }),
-	actions: {
-		// After a form post, send the browser back to the list.
-		add: action({
-			input: Todos.NewTodo,
-			handler: (todo) => Effect.as(Todos.add(todo), redirect("/")),
-		}),
-		toggle: action({
-			input: Todos.TodoRef,
-			handler: (todo) => Effect.as(Todos.toggle(todo), redirect("/")),
-		}),
-		// Datastar opens this when the page loads, and gets the list again after each change.
-		live: action({
-			method: "get",
-			input: Schema.Struct({}),
-			handler: () => Datastar.watch([Todos.TOPIC], list),
-		}),
+export default Html.component({
+	name: "TodosPage",
+	model: Schema.Struct({ title: Schema.String, untitled: Schema.Boolean }),
+	message: Message,
+	queries: {
+		greeting: { query: Greeting, args: () => ({}) },
+		todos: { query: ListTodos, args: () => ({}) },
 	},
-	render: (ctx) =>
-		layout(
-			"Todos",
-			todosPage({
-				greeting: ctx.data.greeting,
-				list: ctx.data.list,
-				add: ctx.actions.add.url,
-				live: ctx.actions.live.url,
-				untitled: ctx.actions.add.ok === false,
+}).make({
+	init: () => ({ title: "", untitled: false }),
+	update: {
+		UpdatedTitle: ($, { value }) => $.set({ title: value, untitled: false }),
+		SubmittedTodo: ($) => {
+			const title = $.model.title.trim();
+			if (title === "") return $.set({ title: "", untitled: true });
+			return $.set({ title: "", untitled: false }).run(AddTodo.make({ title }));
+		},
+		ClickedTodo: ($, { id }) => $.run(ToggleTodo.make({ id })),
+	},
+	view: (h, { title, untitled }) =>
+		h.main.children(
+			h.h1.children(AsyncResult.getOrElse(h.queries.greeting, () => "Todos")),
+			h.form.on("submit", Message.SubmittedTodo()).children(
+				h.input
+					.attr("placeholder", "What needs doing?")
+					.value(title)
+					.on("input", ({ value }) => Message.UpdatedTitle({ value })),
+				h.button.attr("type", "submit").children("Add"),
+			),
+			untitled ? h.p.attr("role", "alert").children("Give the todo a title.") : null,
+			AsyncResult.match(h.queries.todos, {
+				onInitial: () => h.p.children("Loading…"),
+				onFailure: () => h.p.attr("role", "alert").children("Couldn't load the todos."),
+				onSuccess: ({ value }) =>
+					h.ul.children(
+						...value.map((todo) =>
+							h.li.children(
+								h.button
+									.attr("class", todo.done ? "done" : "")
+									.on("click", Message.ClickedTodo({ id: todo.id }))
+									.children(todo.title),
+							),
+						),
+					),
 			}),
+			h.a.attr("href", "/counter").children("Counter"),
 		),
 });
