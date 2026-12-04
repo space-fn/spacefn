@@ -212,7 +212,13 @@ const deployOf = (
 			index,
 			folders: generated.folders,
 			variables: {
-				...variables([...env, ...libsql, ...OTEL]),
+				...variables([
+					...env,
+					...libsql,
+					...OTEL,
+					// A ClickHouse store you run: its URL holds a password.
+					...(own?.store && !own.store.managed ? [{ name: own.store.variable, secret: true }] : []),
+				]),
 				// Observe's URL is an output of its deploy, which the Platform resolves.
 				...(reportsTo && observeUrl !== undefined
 					? { SPACE_OBSERVE_URL: observeUrl as string }

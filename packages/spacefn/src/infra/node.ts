@@ -22,6 +22,33 @@ export interface NodeOptions {
 	readonly port?: number;
 }
 
+/** The ClickHouse server Observe writes telemetry to, unless its `store` has a URL. */
+export const CLICKHOUSE_IMAGE = "clickhouse/clickhouse-server:25.8";
+
+/**
+ * Observe's Telemetry store: a ClickHouse container on a network of its own,
+ * reached only by Observe's container, which gets its URL. Its tables expire
+ * rows with a TTL, so the volume stays bounded.
+ */
+const clickhouse = (app: DeployApp, environment: Record<string, unknown>) =>
+	Effect.gen(function* () {
+		const store = app.observe?.store;
+		if (store && !store.managed) return [];
+		const network = yield* Docker.Network(app.id("Telemetry"), {});
+		const data = yield* Docker.Volume(app.id("TelemetryData"));
+		yield* Docker.Container(app.id("ClickHouse"), {
+			image: CLICKHOUSE_IMAGE,
+			start: true,
+			restart: "unless-stopped",
+			networks: [{ name: network.name, aliases: ["clickhouse"] }],
+			volumes: [{ hostPath: data.name, containerPath: "/var/lib/clickhouse" }],
+			// No published port: only Observe, on this network, reaches it.
+			environment: { CLICKHOUSE_SKIP_USER_SETUP: "1" },
+		});
+		environment[store?.variable ?? "CLICKHOUSE_URL"] = "http://clickhouse:8123/default";
+		return [{ name: network.name }];
+	});
+
 const deploy = (options: NodeOptions) => (app: DeployApp) =>
 	Effect.gen(function* () {
 		const image = yield* Docker.Image(app.id("Image"), {
@@ -41,9 +68,11 @@ const deploy = (options: NodeOptions) => (app: DeployApp) =>
 		for (const db of app.databases)
 			if (db.driver === "neon")
 				environment[`${db.binding}_URL`] = (yield* neonProject(app, db)).connectionUri;
+		const networks = app.observe ? yield* clickhouse(app, environment) : [];
 		// Several Apps take the ports after the first, in Stack order.
 		const port = (options.port ?? PORT) + app.index;
 		yield* Docker.Container(app.id("App"), {
+			networks,
 			image,
 			start: true,
 			restart: "unless-stopped",
