@@ -3,7 +3,7 @@ import { HttpRouter, HttpServerResponse } from "effect/http";
 
 import { SpaceError } from "../errors.ts";
 import type { ManifestRoute, Unchecked } from "../manifest.ts";
-import type { Access, User } from "../ui/access.ts";
+import type { Access, UserFor } from "../ui/access.ts";
 import type { RawParams } from "../ui/page.ts";
 import type { Bindings, BoundParams } from "../ui/params.ts";
 import { checkAccess } from "./access.ts";
@@ -23,7 +23,12 @@ type Codec = Schema.Codec<any, any, any>;
 /** A decoded part of the request: `undefined` when the Endpoint declares no schema for it. */
 type Decoded<S> = [S] extends [never] ? undefined : S extends Schema.Top ? S["Type"] : undefined;
 
-export interface EndpointOptions<P extends Bindings, Q extends Codec, B extends Codec> {
+export interface EndpointOptions<
+	P extends Bindings,
+	Q extends Codec,
+	B extends Codec,
+	A extends Access<RawParams> = Access<RawParams>,
+> {
 	/** The path's params, as a Page's: a Query loads the record, a Schema decodes the segment; either failing is a 404. */
 	readonly params?: P;
 	/** The search params; a bad one is a 400. */
@@ -32,16 +37,16 @@ export interface EndpointOptions<P extends Bindings, Q extends Codec, B extends 
 	readonly body?: B;
 	readonly limits?: UploadLimits;
 	/** Who may call it, checked before anything is read: no user where one is required is a 401, a policy's `false` a 403. */
-	readonly access: Access<RawParams>;
+	readonly access: A;
 }
 
 /** What an Endpoint's handler gets. */
-export interface EndpointInput<P extends Bindings, Q, B> {
+export interface EndpointInput<P extends Bindings, Q, B, A = unknown> {
 	readonly params: BoundParams<P>;
 	readonly query: Decoded<Q>;
 	readonly body: Decoded<B>;
 	/** The signed-in user; set whenever `access` required one. */
-	readonly user: User | undefined;
+	readonly user: UserFor<A>;
 }
 
 /** One method of a route file. Its handler's value becomes the response (see `toResponse`). */
@@ -58,12 +63,17 @@ export interface Endpoint<out R = any> {
 
 const verb =
 	(method: Method) =>
-	<const P extends Bindings = {}, Q extends Codec = never, B extends Codec = never>(
-		options: EndpointOptions<P, Q, B>,
+	<
+		const P extends Bindings = {},
+		Q extends Codec = never,
+		B extends Codec = never,
+		const Ac extends Access<RawParams> = Access<RawParams>,
+	>(
+		options: EndpointOptions<P, Q, B, Ac>,
 	) => ({
 		/** The handler: any Effect, its value the response. */
 		handle: <A, E, R>(
-			handler: (input: EndpointInput<P, Q, B>) => Effect.Effect<A, E, R>,
+			handler: (input: EndpointInput<P, Q, B, Ac>) => Effect.Effect<A, E, R>,
 		): Endpoint<R> => ({
 			[EndpointTypeId]: EndpointTypeId,
 			method,

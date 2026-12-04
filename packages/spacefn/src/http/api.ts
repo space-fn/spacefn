@@ -3,7 +3,7 @@ import { HttpRouter, HttpServerRequest, type HttpServerResponse } from "effect/h
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { SpaceError } from "../errors.ts";
-import type { User } from "../ui/access.ts";
+import type { UserFor } from "../ui/access.ts";
 import { apiGroup, apiServices, RPC_PATH, type ApiModule, type ApiService } from "../ui/api.ts";
 import { fieldErrorsOf } from "../ui/define.ts";
 import { checkAccess } from "./access.ts";
@@ -28,10 +28,10 @@ export type ApiOf<M> = {
 	]: M[K];
 };
 
-/** What a handler gets beside the payload. */
-export interface HandlerContext {
+/** What a handler gets beside the payload, for a Query or Command whose `access` is `A`. */
+export interface HandlerContext<A = unknown> {
 	/** The signed-in user; set whenever `access` required one. */
-	readonly user: User | undefined;
+	readonly user: UserFor<A>;
 }
 
 type Implementation<S> = S extends { toLayer(build: infer B): unknown }
@@ -44,7 +44,10 @@ type Implementation<S> = S extends { toLayer(build: infer B): unknown }
  */
 export type HandlerOf<S> =
 	Implementation<S> extends (payload: infer P) => Effect.Effect<infer A, any, any>
-		? (payload: P, context: HandlerContext) => Effect.Effect<A, unknown, any>
+		? (
+				payload: P,
+				context: HandlerContext<S extends { readonly access: infer Ac } ? Ac : unknown>,
+			) => Effect.Effect<A, unknown, any>
 		: never;
 
 export type Handlers = { readonly [K in keyof ApiRegistry]?: HandlerOf<ApiRegistry[K]> };

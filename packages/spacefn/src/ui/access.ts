@@ -19,14 +19,34 @@ export interface Register {}
 /** The signed-in user's type, from {@link Register}; `object` until it is registered. */
 export type User = Register extends { readonly user: infer U } ? U : object;
 
+/** A policy: decides from the user and the input. Policies are plain functions beside the Model. */
+export type Policy<U, Input> = (input: {
+	readonly user: U;
+	readonly payload: Input;
+}) => Effect.Effect<boolean, unknown, any>;
+
 /**
- * `"anyone"`, `"authenticated"` (a signed-in user), or a policy that decides
- * from the user and the input. The policy runs on the server only.
+ * Who may call a Query, Command, Page or Endpoint:
+ *
+ * - `"anyone"`;
+ * - `"authenticated"`: a signed-in user;
+ * - `{ authenticated: policy }`: a signed-in user the policy allows, typed as set;
+ * - a policy alone, which also decides for nobody signed in (`user` is `undefined`), as a webhook's signature check does.
+ *
+ * Nobody signed in where a user is required is a 401, or a Page's redirect to
+ * `/login`; a policy's `false` is a 403. Policies run on the server only.
+ *
+ * ```ts
+ * access: { authenticated: ({ user, payload }) => Shop.canEdit(user, payload.shop) },
+ * ```
  */
 export type Access<Input> =
 	| "anyone"
 	| "authenticated"
-	| ((input: {
-			readonly user: User | undefined;
-			readonly payload: Input;
-	  }) => Effect.Effect<boolean, unknown, any>);
+	| { readonly authenticated: Policy<User, Input> }
+	| Policy<User | undefined, Input>;
+
+/** The user a handler gets for its `access`: always set when one was required. */
+export type UserFor<A> = A extends "authenticated" | { readonly authenticated: unknown }
+	? User
+	: User | undefined;

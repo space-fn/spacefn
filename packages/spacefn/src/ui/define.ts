@@ -71,11 +71,13 @@ export interface QueryOptions<
 	In extends Schema.Struct.Fields,
 	Success extends Schema.Top,
 	Es extends Errors,
+	A extends Access<Payload<In>> = Access<Payload<In>>,
 > {
 	readonly payload?: In;
 	readonly success: Success;
 	readonly errors?: Es;
-	readonly access: Access<Payload<In>>;
+	/** Who may call it. The handler's `user` is set whenever this requires one. */
+	readonly access: A;
 	/** How long a result stays fresh; see effect/ui `Query.Service`. */
 	readonly staleTime: Duration.Input;
 	readonly idleTimeToLive?: Duration.Input;
@@ -102,9 +104,10 @@ export const makeQuery = <
 	Success extends Schema.Top,
 	const In extends Schema.Struct.Fields = {},
 	const Es extends Errors = [],
+	const A extends Access<Payload<In>> = Access<Payload<In>>,
 >(
 	name: Name,
-	options: QueryOptions<In, Success, Es>,
+	options: QueryOptions<In, Success, Es, A>,
 ) => {
 	const payload = options.payload ?? ({} as In);
 	const errors = unionOf(options.errors ?? []);
@@ -125,19 +128,21 @@ export const makeQuery = <
 		ErrorUnion<Es>
 	>;
 	const info: ApiInfo = { kind: "query", payload: Schema.Struct(payload), access, errors };
-	return Object.assign(service, { [ApiTypeId]: info, access });
+	return Object.assign(service, { [ApiTypeId]: info, access: access as A });
 };
 
 export interface CommandOptions<
 	In extends Schema.Struct.Fields,
 	Success extends Schema.Top,
 	Es extends Errors,
+	A extends Access<Payload<In>> = Access<Payload<In>>,
 > {
 	readonly payload?: In;
 	/** Defaults to `Component.Noop`: the Command answers nothing. */
 	readonly success?: Success;
 	readonly errors?: Es;
-	readonly access: Access<Payload<In>>;
+	/** Who may call it. The handler's `user` is set whenever this requires one. */
+	readonly access: A;
 	/** The queries to refetch after it succeeds; see effect/ui `Command.Service`. */
 	readonly invalidates?: (payload: Payload<In>) => ReadonlyArray<UiQuery.Target>;
 }
@@ -161,9 +166,10 @@ export const makeCommand = <
 	const In extends Schema.Struct.Fields = {},
 	Success extends Schema.Top = Component.NoopSchema,
 	const Es extends Errors = [],
+	const A extends Access<Payload<In>> = Access<Payload<In>>,
 >(
 	name: Name,
-	options: CommandOptions<In, Success, Es>,
+	options: CommandOptions<In, Success, Es, A>,
 ) => {
 	const payload = options.payload ?? ({} as In);
 	const declared = unionOf(options.errors ?? []);
@@ -187,7 +193,7 @@ export const makeCommand = <
 		access: options.access,
 		errors: declared,
 	};
-	return Object.assign(service, { [ApiTypeId]: info, access: options.access });
+	return Object.assign(service, { [ApiTypeId]: info, access: options.access as A });
 };
 
 /** effect/ui's `Query`, with `make` for a Query the server answers. */
