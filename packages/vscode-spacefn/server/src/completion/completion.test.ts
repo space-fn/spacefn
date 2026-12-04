@@ -95,8 +95,8 @@ describe("sqlCompletions with a schema", () => {
 		const text = source.replace("|", "");
 		const items = await sqlCompletions(
 			deps,
-			{ filePath: "/app/db/main/queries/q.sql", text, offset },
-			() => ({ dbDir: "/app/db/main", targetDb: "/app/db/main" }),
+			{ filePath: "/database/main/queries/q.sql", text, offset },
+			() => ({ dbDir: "/database/main", targetDb: "/database/main" }),
 		);
 		return items!.filter((i) => i.kind === 5).map((i) => i.insertText ?? i.label);
 	};

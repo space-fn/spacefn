@@ -1,7 +1,7 @@
 import * as path from "node:path";
 
 import { parseQueryFile } from "spacefn/internal/sql";
-import { scanMigrations, scratchDatabase } from "spacefn/internal/sql/node";
+import { nativeImport, scanMigrations, scratchDatabase } from "spacefn/internal/sql/node";
 import type { TextDocument } from "vscode-languageserver-textdocument";
 import { Diagnostic, DiagnosticSeverity, Range } from "vscode-languageserver/node";
 
@@ -9,7 +9,7 @@ import { maskSql } from "../lib/sqlScope";
 
 /** Every spacefn driver (D1, Durable Object SQLite, libSQL) speaks SQLite, so only the migrations matter. */
 export function loadMigrations(dbDir: string) {
-	return scanMigrations(path.join(dbDir, "migrations"));
+	return scanMigrations(path.join(dbDir, "migrations"), nativeImport);
 }
 
 /** Extracts an identifier from a database error message, for underlining. */

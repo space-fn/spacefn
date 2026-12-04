@@ -1,10 +1,15 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { findAppRoot, importedDb, resolveDb } from "./project";
+
+const SCHEMA = fileURLToPath(
+	new URL("../../../../spacefn/src/sql/schema/index.ts", import.meta.url),
+);
 
 let root: string;
 const at = (file: string, body = "") => {
@@ -17,7 +22,7 @@ const at = (file: string, body = "") => {
 beforeEach(() => {
 	root = mkdtempSync(path.join(tmpdir(), "spacefn-vscode-"));
 	at("package.json", JSON.stringify({ name: "app", dependencies: { spacefn: "^0.11.0" } }));
-	mkdirSync(path.join(root, "app/db/main/migrations"), { recursive: true });
+	mkdirSync(path.join(root, "database/main/migrations"), { recursive: true });
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -31,26 +36,26 @@ describe("resolveDb", () => {
 	});
 
 	it("uses the database whose queries/ holds the file", () => {
-		mkdirSync(path.join(root, "app/db/audit"), { recursive: true });
-		expect(resolveDb(at("app/db/audit/queries/list.sql"))?.targetDb).toBe(
-			path.join(root, "app/db/audit"),
+		mkdirSync(path.join(root, "database/audit"), { recursive: true });
+		expect(resolveDb(at("database/audit/queries/list.sql"))?.targetDb).toBe(
+			path.join(root, "database/audit"),
 		);
 	});
 
 	it("uses the only database for any app file, skipping _drafts", () => {
-		mkdirSync(path.join(root, "app/db/_draft"), { recursive: true });
+		mkdirSync(path.join(root, "database/_draft"), { recursive: true });
 		expect(resolveDb(at("app/routes/index.ts"))).toEqual({
-			dbDir: path.join(root, "app/db"),
-			targetDb: path.join(root, "app/db/main"),
+			dbDir: path.join(root, "database"),
+			targetDb: path.join(root, "database/main"),
 		});
 	});
 
 	it("follows the #space/db import when there are several", () => {
-		mkdirSync(path.join(root, "app/db/audit"), { recursive: true });
+		mkdirSync(path.join(root, "database/audit"), { recursive: true });
 		const file = at("lib/report.ts");
 		expect(resolveDb(file, "")).toBeNull();
 		expect(resolveDb(file, 'import AuditDb from "#space/db/audit.ts";')?.targetDb).toBe(
-			path.join(root, "app/db/audit"),
+			path.join(root, "database/audit"),
 		);
 		expect(importedDb("import x from '#space/db/main';")).toBe("main");
 		expect(importedDb('import x from "spacefn/assets";')).toBeNull();
@@ -62,8 +67,9 @@ describe("embedded SQL in app files", () => {
 		const { TextDocument } = await import("vscode-languageserver-textdocument");
 		const { validateEmbedded } = await import("../diagnostics/embedded");
 		at(
-			"app/db/main/migrations/0001_todos.sql",
-			"-- up\nCREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT);",
+			"database/main/migrations/2026_01_01_000000_todos.ts",
+			`import { Migration } from ${JSON.stringify(SCHEMA)};
+export default Migration.make((schema) => schema.create("todos", (t) => { t.id(); t.text("title").nullable(); }));`,
 		);
 		const file = at("app/routes/todos.ts");
 		const check = (source: string) =>
