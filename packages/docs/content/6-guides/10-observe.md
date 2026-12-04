@@ -31,10 +31,10 @@ An App that doesn't list it sends nothing to it. `telemetry(manifest)` in `app/e
 
 ## Who may open it
 
-Give it one of these:
+Give it one or both of these:
 
-- `token: Env.secret("OBSERVE_TOKEN")`: the dashboard asks for the token, and the Apps send it with their telemetry. Make one with `openssl rand -hex 24`.
-- `access: (user) => user.isAdmin`: with [Auth](8-auth.md), signed-in users the function allows. Observe then runs your Auth: write `app/observe/entry.ts` as you write `app/entry.ts`, and list in Observe's `uses` the Resources your Auth reads.
+- `token: Env.secret("OBSERVE_TOKEN")`: the Apps send it with their telemetry, and without `access` the dashboard asks for it. Make one with `openssl rand -hex 24`. Outside `space dev`, Observe takes no telemetry without a token.
+- `access: (user) => user.isAdmin`: with [Auth](8-auth.md), signed-in users the function allows. Observe then runs your Auth: write `app/observe/entry.ts` as you write `app/entry.ts`, and list in Observe's `uses` the Resources your Auth reads. Give `token` too, so the Apps can report.
 
 ## What it records
 

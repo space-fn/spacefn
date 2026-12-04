@@ -4,8 +4,10 @@ import { Config, Effect, Layer, Option, Redacted } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { app, type AppOptions, type SpaceApp } from "../app.ts";
+import { constantTimeEqual } from "../auth/encoding.ts";
 import type { DbConnection } from "../db/connection.ts";
 import { currentUser } from "../http/access.ts";
+import { MiB, readWith } from "../http/body.ts";
 import { middleware } from "../http/middleware.ts";
 import { Schedule } from "../jobs/schedule.ts";
 import type { SpaceManifest } from "../manifest.ts";
@@ -110,18 +112,27 @@ export const digest = async (text: string) =>
 		.map((b) => b.toString(16).padStart(2, "0"))
 		.join("");
 
+/** Whether two digests match, in constant time. */
+const sameDigest = (a: string, b: string) =>
+	constantTimeEqual(new TextEncoder().encode(a), new TextEncoder().encode(b));
+
+/** Whether `given` is the token, comparing digests so timing tells nothing about it. */
+const isToken = (given: string, token: Redacted.Redacted<string>) =>
+	Effect.promise(async () => sameDigest(await digest(given), await digest(Redacted.value(token))));
+
 const cookieOf = (header: string | undefined, name: string) =>
 	header
 		?.split(";")
 		.map((part) => part.trim().split("="))
 		.find(([key]) => key === name)?.[1];
 
-/** Whether the request may send telemetry: its bearer is the token, or there is none to check. */
+/** Whether the request may send telemetry: its bearer is the token. Without one, only in `space dev`. */
 export const mayReport = Effect.gen(function* () {
 	const runtime = yield* ObserveRuntime;
-	if (!runtime.token) return runtime.dev || runtime.info.access;
+	if (!runtime.token) return runtime.dev;
 	const request = yield* HttpServerRequest.HttpServerRequest;
-	return request.headers.authorization === `Bearer ${Redacted.value(runtime.token)}`;
+	const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1];
+	return bearer !== undefined && (yield* isToken(bearer, runtime.token));
 });
 
 /** Whether the request may open the dashboard: the token's cookie, or `access` with the signed-in user. */
@@ -138,9 +149,8 @@ export const mayView = Effect.gen(function* () {
 	if (!runtime.token) return runtime.dev ? ("yes" as const) : ("no" as const);
 	const request = yield* HttpServerRequest.HttpServerRequest;
 	const cookie = cookieOf(request.headers.cookie, COOKIE);
-	return cookie && cookie === (yield* Effect.promise(() => digest(Redacted.value(runtime.token!))))
-		? ("yes" as const)
-		: ("signin" as const);
+	const token = yield* Effect.promise(() => digest(Redacted.value(runtime.token!)));
+	return cookie && sameDigest(cookie, token) ? ("yes" as const) : ("signin" as const);
 });
 
 const OPEN = /^\/(v1\/|login$|assets\/|favicon)/;
@@ -172,8 +182,7 @@ export const receive = <A>(
 	Effect.gen(function* () {
 		if (!(yield* mayReport))
 			return HttpServerResponse.jsonUnsafe({ error: "Unauthorized" }, { status: 401 });
-		const request = yield* HttpServerRequest.HttpServerRequest;
-		const body = yield* Effect.orDie(request.json);
+		const body = yield* readWith(OTLP_LIMIT, (r) => r.json(), "OTLP");
 		const runtime = yield* ObserveRuntime;
 		yield* ingest(runtime.connection, runtime.store, settingsOf(runtime), into(decode(body))).pipe(
 			Effect.catchCause((cause) => Effect.logError("Observe could not store a batch", cause)),
@@ -186,12 +195,15 @@ const settingsOf = (runtime: ObserveRuntime["Service"]) => ({
 	slowMs: runtime.info.slowMs,
 });
 
+/** Largest OTLP batch and browser exception accepted. */
+const OTLP_LIMIT = 8 * MiB;
+const CLIENT_LIMIT = 64 * 1024;
+
 /** One browser exception, which an App forwards from its Pages: the `client` Endpoint. */
 export const receiveClient = Effect.gen(function* () {
 	if (!(yield* mayReport))
 		return HttpServerResponse.jsonUnsafe({ error: "Unauthorized" }, { status: 401 });
-	const request = yield* HttpServerRequest.HttpServerRequest;
-	const body = (yield* Effect.orDie(request.json)) as Partial<ClientException>;
+	const body = (yield* readWith(CLIENT_LIMIT, (r) => r.json(), "JSON")) as Partial<ClientException>;
 	if (typeof body.app !== "string" || typeof body.message !== "string")
 		return HttpServerResponse.jsonUnsafe({ error: "BadRequest" }, { status: 400 });
 	const runtime = yield* ObserveRuntime;
@@ -211,7 +223,7 @@ export const receiveClient = Effect.gen(function* () {
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** A path on this site to go back to, or `/`: never another origin. */
-const backTo = (to: string | undefined) => (to && /^\/(?!\/)/.test(to) ? to : "/");
+export const backTo = (to: string | undefined) => (to && /^\/(?![/\\])/.test(to) ? to : "/");
 
 /** The token form, when Observe is opened with `token`: plain HTML, so it works before any script loads. */
 export const signInPage = (input: { readonly to?: string | undefined; readonly wrong?: boolean }) =>
@@ -224,7 +236,7 @@ export const signIn = (input: { readonly token: string; readonly to?: string | u
 	Effect.gen(function* () {
 		const runtime = yield* ObserveRuntime;
 		const to = backTo(input.to);
-		if (!runtime.token || input.token !== Redacted.value(runtime.token))
+		if (!runtime.token || !(yield* isToken(input.token, runtime.token)))
 			return HttpServerResponse.redirect(`/login?wrong=1&to=${encodeURIComponent(to)}`, {
 				status: 303,
 			});

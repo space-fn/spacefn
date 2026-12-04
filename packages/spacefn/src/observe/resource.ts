@@ -60,7 +60,10 @@ export interface ObserveOptions<U extends readonly Resource[] = readonly []> {
 	 * `app/observe/entry.ts` and list what it needs in `uses`.
 	 */
 	readonly access?: ObserveAccess;
-	/** Without Auth: the token the dashboard asks for and Apps send, e.g. `Env.secret("OBSERVE_TOKEN")`. */
+	/**
+	 * The token Apps send with their telemetry, e.g. `Env.secret("OBSERVE_TOKEN")`; without `access`,
+	 * the dashboard asks for it too. Outside `space dev`, Observe takes no telemetry without it.
+	 */
 	readonly token?: Resource<EnvInfo>;
 	/** The share of traces kept, 0 to 1. Errors and slow traces are kept at any rate. Default 1. */
 	readonly sample?: number;
@@ -123,13 +126,11 @@ export const Observe = {
 	make: <const U extends readonly Resource[] = readonly []>(
 		options: ObserveOptions<U>,
 	): Observe<U> => {
-		if (!options.access === !options.token)
+		if (!options.access && !options.token)
 			throw new SpaceError({
 				code: "OBSERVE_ACCESS",
-				message: options.access
-					? "Observe has both access and token"
-					: "Observe has neither access nor token",
-				hint: 'Give access: (user) => user.isAdmin with Auth, or token: Env.secret("OBSERVE_TOKEN") without it.',
+				message: "Observe has neither access nor token",
+				hint: 'Give token: Env.secret("OBSERVE_TOKEN"), and access: (user) => user.isAdmin to open the dashboard with Auth.',
 				file: "infra/observe.ts",
 			});
 		const sample = options.sample ?? 1;
