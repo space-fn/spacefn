@@ -50,15 +50,15 @@ DROP TABLE todos;
 
 A migration runs all at once or not at all, so don't write `BEGIN` or `COMMIT`. Applied migrations are recorded with a checksum in a `space_migrations` table, and a migration edited after it ran is refused, so add a new one instead. Files starting with `_` are drafts and are skipped.
 
-With `"migrateOn": "startup"`, a database migrates when the app starts, on every Platform. To migrate at a time you choose instead, set `migrateOn: "call"` and run them yourself: with `space db migrate` for a libSQL database (below), or from your own code, such as a route behind admin middleware:
+With `"migrateOn": "startup"`, a database migrates when the app starts, on every Platform. To migrate at a time you choose instead, set `migrateOn: "call"` and run them yourself: with `space db migrate` for a libSQL database (below), or from your own code, such as an Endpoint behind admin middleware:
 
 ```ts [app/routes/admin/migrate.ts]
-import { route } from "spacefn";
+import { Endpoint } from "spacefn";
 
 import MainDb from "#space/db/main.ts";
 
 // POST /admin/migrate, guarded by app/routes/admin/_middleware.ts. Answers the ids it applied.
-export default route({ POST: MainDb.migrate() });
+export default Endpoint.post({ access: "authenticated" }).handle(() => MainDb.migrate());
 ```
 
 ## Queries

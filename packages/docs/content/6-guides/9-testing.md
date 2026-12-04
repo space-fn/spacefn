@@ -8,19 +8,19 @@ Tests sit next to the code they test, as `*.test.ts`: a feature's in its `module
 
 `spacefn/testing` has what you need:
 
-| Helper                        | What it gives                                                                     |
-| ----------------------------- | --------------------------------------------------------------------------------- |
-| `testApp(manifest, services)` | Serves the app's pages, routes and middleware in memory; `fetch` it like a server |
-| `app.rpc(Command, args)`      | Runs a page's query or command as the browser does, over RPC                      |
-| `form(fields)`                | A form post for `fetch`, for a Datastar page's action                             |
-| `testDb(MainDb)`              | A fresh in-memory SQLite database with every migration applied                    |
-| `memoryServices`              | `Kv`, `Blob`, `Queue`, `Bus` and `RateLimiter` in memory                          |
-| `testEnv(values)`             | Values for `infra/env.ts`                                                         |
-| `QueueInbox`                  | What was sent to `Queue.memory`, to assert on                                     |
+| Helper                        | What it gives                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------------ |
+| `testApp(manifest, services)` | Serves the app's Pages, Endpoints and middleware in memory; `fetch` it like a server |
+| `app.rpc(Command, args)`      | Runs a Page's Query or Command as the browser does, over RPC                         |
+| `form(fields)`                | A form post for `fetch`, for an Endpoint's `body`                                    |
+| `testDb(MainDb)`              | A fresh in-memory SQLite database with every migration applied                       |
+| `memoryServices`              | `Kv`, `Blob`, `Queue`, `Bus` and `RateLimiter` in memory                             |
+| `testEnv(values)`             | Values for `infra/env.ts`                                                            |
+| `QueueInbox`                  | What was sent to `Queue.memory`, to assert on                                        |
 
 ## A feature through its pages
 
-Test a feature as a browser uses it: through the pages and routes that wire it up.
+Test a feature as a browser uses it: through the Pages and Endpoints that wire it up.
 
 ```ts [modules/todos/todos.test.ts]
 import { Layer } from "effect";
@@ -43,9 +43,9 @@ it("adds a todo", async () => {
 });
 ```
 
-`app.rpc` calls the command the page's button runs, and `fetch` renders the page with its queries' data, as the server sends it before the browser hydrates it. The answer to `app.rpc` is newline-delimited JSON: the result as an `Exit` (`"Success"` or `"Failure"`, with a typed error's fields), or a stream query's chunks. For a Datastar page, post to an action with `app.fetch("/?__action=add", form({ title: "Ship" }))`.
+`app.rpc` calls the Command the page's button runs, and `fetch` renders the page with its queries' data, as the server sends it before the browser hydrates it. The answer to `app.rpc` is newline-delimited JSON: the result as an `Exit` (`"Success"` or `"Failure"`, with a typed error's fields). For a Datastar page, post to its Endpoint with `app.fetch("/todos/add", form({ title: "Ship" }))`.
 
-`testApp` takes the generated manifest, so every page, route and `_middleware.ts` is served as in the app; pass `{ routes: [...] }` instead to serve only some. The services are what the entry's `services` would give, in memory. Each `testApp` builds them once, so a fresh one gives a fresh database, and `await using` releases them at the end of the test.
+`testApp` takes the generated manifest, so every Page, Endpoint and `_middleware.ts` is served as in the app; pass `{ routes: [...] }` instead to serve only some. The services are what the entry's `services` would give, in memory. Each `testApp` builds them once, so a fresh one gives a fresh database, and `await using` releases them at the end of the test.
 
 ## A feature's code directly
 

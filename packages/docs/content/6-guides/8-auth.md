@@ -101,11 +101,11 @@ export const signIn = Effect.gen(function* () {
 ```
 
 ```ts [app/routes/auth/google.ts]
-import { route } from "spacefn";
+import { Endpoint } from "spacefn";
 
 import { signIn } from "#modules/accounts/google.ts";
 
-export default route({ GET: signIn });
+export default Endpoint.get({ access: "anyone" }).handle(() => signIn);
 ```
 
 The code flow with PKCE and a state cookie, so a callback only completes a sign-in this browser started. `OAuth.github` and `OAuth.facebook` work the same, and `oauthProvider(spec, client)` builds others. Match existing accounts by email only when `emailVerified` is true; Facebook never says so.

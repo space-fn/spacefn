@@ -38,7 +38,7 @@ An exact version stays exact. If the install fails or you stop it, `package.json
 > [!IMPORTANT]
 > In spacefn 0.11.0, `space upgrade` updates only spacefn. From that version, upgrade with the latest one's instead: `npx spacefn@latest upgrade`.
 >
-> From 0.12, pages, actions, `Datastar` and `js` are in `spacefn/datastar`. If you upgrade by hand, run `npx space migrate`.
+> From 0.12, `Datastar` and `js` are in `spacefn/datastar`. If you upgrade by hand, run `npx space migrate`.
 
 ## Errors
 
