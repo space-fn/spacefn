@@ -29,6 +29,30 @@
 				color: var(--muted-foreground);
 			}
 		}
+		& > .ui-input-group-button {
+			display: grid;
+			place-items: center;
+			flex: none;
+			inline-size: calc(var(--spacing) * 8);
+			block-size: 100%;
+			padding: 0;
+			border: 0;
+			border-radius: inherit;
+			background: transparent;
+			color: var(--muted-foreground);
+			cursor: pointer;
+			&:hover {
+				color: var(--foreground);
+			}
+			&:focus-visible {
+				outline: 2px solid var(--ring);
+				outline-offset: -2px;
+			}
+			& > svg {
+				inline-size: 1rem;
+				block-size: 1rem;
+			}
+		}
 		& > .ui-input-group-addon + .ui-input-group-control {
 			padding-inline-start: calc(var(--spacing) * 2);
 		}
