@@ -47,3 +47,23 @@ _Avoid_: signal, hook, notification
 **Endpoint**:
 A route file that default-exports a typed HTTP handler for callers other than **Pages**, such as webhooks or a public API, with the same params and required access as a **Command**.
 _Avoid_: controller, API route, handler
+
+**Observe**:
+The built-in observability dashboard: an **App** that `Observe.make()` in `infra/` adds to the Stack, which every other **App** reports its traces, exceptions, logs and metrics to over OTLP.
+_Avoid_: telescope, monitor, APM
+
+**Telemetry store**:
+The **Capability** where **Observe** keeps traces, logs and metrics: Basin on Cloudflare, ClickHouse on Node, Bun and AWS, and SQLite in `space dev`.
+_Avoid_: analytics database, warehouse, sink
+
+**Exception group**:
+All exceptions with the same fingerprint, kept in **Observe**'s own database with its counts, first and last seen, and status (open, resolved, ignored).
+_Avoid_: issue, error, incident
+
+**Feature**:
+A named switch declared with `Feature.make`, resolved once per user (or other scope) and stored, that server code checks before taking a new path.
+_Avoid_: flag, toggle, experiment
+
+**API token**:
+A personal access token a user creates for callers that have no session, stored hashed, carrying typed abilities that an **Endpoint**'s `access` requires.
+_Avoid_: API key, bearer, PAT
