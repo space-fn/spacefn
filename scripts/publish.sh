@@ -1,7 +1,8 @@
 #!/bin/bash
 # Lint, test and publish spacefn, spacefn-docs and create-spacefn to npm.
 # Runs locally (npm login) or in .github/workflows/release-pkg.yml (OIDC).
-# vscode-spacefn is published by .github/workflows/publish.yml.
+# vscode-spacefn never goes to npm: .github/workflows/release-vscode-ext.yml
+# publishes it to the VS Code Marketplace.
 # Usage: pnpm run publish
 
 set -euo pipefail
