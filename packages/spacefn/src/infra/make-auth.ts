@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { AUTH_TEMPLATES } from "./make-auth-templates.ts";
@@ -41,14 +41,24 @@ const pickDb = async (root: string, db: string | undefined) => {
 	);
 };
 
-/** The template files for `db`, at their paths from the app root. */
-export const renderAuth = (db: string, now = new Date()): Readonly<Record<string, string>> =>
+/** The App the test boots: the first `App.make` in infra/app.ts, else `Web`, as create-spacefn names it. */
+const pickApp = async (root: string) => {
+	const source = await readFile(join(root, "infra/app.ts"), "utf8").catch(() => "");
+	return /export const (\w+) = App\.make\(/.exec(source)?.[1] ?? "Web";
+};
+
+/** The template files for `db` and the App `app`, at their paths from the app root. */
+export const renderAuth = (
+	db: string,
+	app: string,
+	now = new Date(),
+): Readonly<Record<string, string>> =>
 	Object.fromEntries(
 		Object.entries(AUTH_TEMPLATES).map(([path, text]) => [
 			path === MIGRATION_TEMPLATE
 				? `database/${db}/migrations/${stamp(now)}_create_users.ts`
 				: path.replaceAll("{{db}}", db),
-			text.replaceAll("{{db}}", db),
+			text.replaceAll("{{db}}", db).replaceAll("{{app}}", app),
 		]),
 	);
 
@@ -89,7 +99,7 @@ export const makeAuth = async (
 	);
 	const written: string[] = [];
 	const skipped: string[] = [];
-	for (const [path, text] of Object.entries(renderAuth(db, options.now))) {
+	for (const [path, text] of Object.entries(renderAuth(db, await pickApp(root), options.now))) {
 		const target = join(root, path);
 		if (existsSync(target) || (hasUsers && path.endsWith("_create_users.ts"))) {
 			skipped.push(path);
