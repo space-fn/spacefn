@@ -31,6 +31,14 @@ beforeAll(async () => {
 			"\t\t}),",
 			"});",
 		],
+		"console/kv/show.ts": [
+			'import { Effect, Option, Schema } from "effect";',
+			'import { Console, Kv } from "spacefn";',
+			"export default Console.command({",
+			"\targs: Schema.Struct({ key: Schema.String }),",
+			"\trun: ({ key }) => Effect.flatMap(Kv.get(key), (o) => Effect.log(`kv ${key}=${Option.getOrElse(o, () => 'none')}`)),",
+			"});",
+		],
 		"console/broken.ts": ["export default 1;"],
 		"console/migrate.ts": ["export default 1;"],
 		"console/_skip/helper.ts": ["export default 1;"],
@@ -47,6 +55,7 @@ describe("console/ commands", () => {
 		expect((await consoleFiles(app.root)).map(({ name, file }) => [name, file])).toEqual([
 			["broken", "console/broken.ts"],
 			["kv:put", "console/kv/put.ts"],
+			["kv:show", "console/kv/show.ts"],
 			["migrate", "console/migrate.ts"],
 		]);
 	});
@@ -56,6 +65,20 @@ describe("console/ commands", () => {
 		expect(log).toContain("got HIHI");
 		expect(code).toBe(0);
 	}, 60_000);
+
+	it("sets a Feature on the App's Kv with feature:activate and feature:deactivate", async () => {
+		const on = await run(["feature:activate", "new-checkout", "--for", "7"]);
+		expect(on.log).toContain("new-checkout is on for 7");
+		expect(on.code).toBe(0);
+		expect((await run(["kv:show", "--key", "feature:new-checkout:7"])).log).toContain(
+			"kv feature:new-checkout:7=1",
+		);
+		const off = await run(["feature:deactivate", "new-checkout"]);
+		expect(off.log).toContain("new-checkout is off for everyone");
+		expect((await run(["kv:show", "--key", "feature:new-checkout:*"])).log).toContain(
+			"kv feature:new-checkout:*=0",
+		);
+	}, 120_000);
 
 	it("rejects a flag of the wrong type", async () => {
 		const { code, log } = await run(["kv:put", "--key", "k", "--times", "x"]);
@@ -74,8 +97,9 @@ describe("console/ commands", () => {
 		expect(log).toContain(
 			[
 				"The app's, in console/",
-				"  broken  console/broken.ts",
-				"  kv:put  console/kv/put.ts",
+				"  broken   console/broken.ts",
+				"  kv:put   console/kv/put.ts",
+				"  kv:show  console/kv/show.ts",
 				"  ! console/migrate.ts never runs: space migrate is a built-in verb. Rename it.",
 			].join("\n"),
 		);

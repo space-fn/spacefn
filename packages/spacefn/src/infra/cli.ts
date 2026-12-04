@@ -16,6 +16,7 @@ import { checkDevPort, runAlchemy } from "./alchemy.ts";
 import { build } from "./build.ts";
 import { checkProject, formatChecks } from "./check.ts";
 import { clean, KEPT } from "./clean.ts";
+import { featureActivateCommand, featureDeactivateCommand } from "./commands/feature.ts";
 import {
 	appFlag,
 	describeFailure,
@@ -290,6 +291,8 @@ const builtins = [
 	dbSeedCommand,
 	checkCommand,
 	routeListCommand,
+	featureActivateCommand,
+	featureDeactivateCommand,
 	upgradeCommand,
 	upgradeCodeCommand,
 	docsCommand,

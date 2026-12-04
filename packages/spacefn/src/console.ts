@@ -18,6 +18,7 @@ import type { SpaceApp } from "./app.ts";
 import { appServices } from "./app.ts";
 import { APP, type App, type UnlistedResources } from "./apps.ts";
 import { SpaceError, formatSpaceError } from "./errors.ts";
+import { setByName } from "./services/feature.ts";
 
 export const CONSOLE = "~spacefn/console";
 
@@ -65,6 +66,16 @@ const command = <
 });
 
 export const Console = { command } as const;
+
+/** `space feature:activate` and `feature:deactivate`: sets a Feature by name on the App's Kv. */
+export const featureCommand = command({
+	args: Schema.Struct({
+		name: Schema.String,
+		for: Schema.optional(Schema.String),
+		active: Schema.Boolean,
+	}),
+	run: ({ name, for: scope, active }) => setByName(name, scope, active),
+});
 
 export const isConsoleCommand = (value: unknown): value is ConsoleCommand =>
 	Predicate.hasProperty(value, CONSOLE);

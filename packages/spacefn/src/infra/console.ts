@@ -120,6 +120,18 @@ export const runConsole = (
 	file: string,
 	entry: string,
 	input: Readonly<Record<string, unknown>>,
+) => runInApp(root, file, `import command from ${importOf(root, file)};`, entry, input);
+
+/**
+ * Runs the command `load` imports as `command` (one of the app's, or one of
+ * spacefn's own) with the services of the App's `entry.ts`.
+ */
+export const runInApp = (
+	root: string,
+	file: string,
+	load: string,
+	entry: string,
+	input: Readonly<Record<string, unknown>>,
 ) =>
 	Effect.gen(function* () {
 		const module = yield* runnerModule<{
@@ -129,7 +141,7 @@ export const runConsole = (
 			file,
 			[
 				'import { runConsoleCommand } from "spacefn/internal/runtime";',
-				`import command from ${importOf(root, file)};`,
+				load,
 				`import entry from ${importOf(root, entry)};`,
 				"export const run = (input) => runConsoleCommand(command, entry, input);",
 			].join("\n"),

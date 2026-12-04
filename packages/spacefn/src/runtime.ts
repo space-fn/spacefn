@@ -64,6 +64,7 @@ export { dialectOf } from "./db/resource.ts";
 export { telemetry } from "./telemetry.ts";
 export {
 	describeConsoleCommand,
+	featureCommand,
 	runConsoleCommand,
 	type ConsoleExit,
 	type ConsoleFlag,
