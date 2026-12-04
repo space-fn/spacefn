@@ -3,7 +3,7 @@
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Head, UiSchema } from "effect/ui";
-import { Page } from "spacefn/ui";
+import type { Page } from "spacefn/ui";
 
 import { About, Runs, Trace } from "../api.ts";
 import { ago, count, ms } from "./format.ts";
@@ -22,14 +22,21 @@ const Message = UiSchema.TaggedEnum({
 
 const pick = (hours: number) => Message.PickedHours({ hours });
 
-/** A screen of `kinds`' runs, the first shown first. */
-export const runsPage = (options: {
-	readonly path: string;
-	readonly title: string;
-	readonly note: string;
-	readonly kinds: readonly [Kind, ...Kind[]];
-}) =>
-	Page.access("anyone")
+/**
+ * A screen of `kinds`' runs, the first shown first. The route file passes
+ * `Page`, so its import of `spacefn/ui` marks it a Page for `space gen`.
+ */
+export const runsPage = (
+	page: typeof Page,
+	options: {
+		readonly path: string;
+		readonly title: string;
+		readonly note: string;
+		readonly kinds: readonly [Kind, ...Kind[]];
+	},
+) =>
+	page
+		.access("anyone")
 		.model(
 			Schema.Struct({
 				hours: Schema.Number,
