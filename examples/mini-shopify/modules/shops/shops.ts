@@ -4,6 +4,7 @@ import { Conflict } from "spacefn";
 import ShopDb from "#space/db/shop.ts";
 
 import type * as Api from "./api.ts";
+import { ShopCreated } from "./events.ts";
 import { DatabaseHost } from "./host.ts";
 import { Shop } from "./models.ts";
 
@@ -15,13 +16,14 @@ export const list = Effect.map(Shop.query().orderBy(Shop.columns.name.asc()).get
 	shops.map(view),
 );
 
-/** Creates the shop's own database, then records where it is. */
+/** Creates the shop's own database, records where it is, and tells ShopCreated's listeners. */
 export const create = ({ slug, name }: { readonly slug: string; readonly name: string }) =>
 	Effect.gen(function* () {
 		if (Option.isSome(yield* Shop.find(slug)))
 			return yield* new Conflict({ message: `There's a shop at ${slug} already` });
 		const url = yield* (yield* DatabaseHost).create(`shop-${slug}`);
-		yield* Shop.create({ slug, name, url });
+		const shop = yield* Shop.create({ slug, name, url });
+		yield* ShopCreated.dispatch({ shop });
 	});
 
 /** The shop at `slug`, or `NotFound`. */

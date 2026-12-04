@@ -1,7 +1,10 @@
-import { app, errorPage, resources, staticFiles, telemetry } from "spacefn";
+import { Effect } from "effect";
+import { app, errorPage, Listen, resources, staticFiles, telemetry } from "spacefn";
 import { platform } from "spacefn/platform";
 
+import { ShopCreated } from "#modules/shops/events.ts";
 import { hostLayer } from "#modules/shops/host.ts";
+import { NotifyAdmin } from "#modules/shops/jobs.ts";
 import { ShopDatabases } from "#modules/shops/shops.ts";
 import { manifest } from "#space/manifest.ts";
 
@@ -17,6 +20,12 @@ export default app(manifest, {
 		// Each shop's ShopDb, by slug, for app/routes/s/[shop]/_middleware.ts.
 		ShopDatabases.layer,
 		telemetry(manifest.name),
+	],
+	// Run beside the server in a child process (SPACE_ROLE=jobs runs only them); in dev, in-process.
+	jobs: [NotifyAdmin],
+	// A Job listener is queued; an Effect runs in the request that dispatched the Event.
+	listen: [
+		Listen.to(ShopCreated, [NotifyAdmin, ({ shop }) => Effect.log(`Shop ${shop.slug} opened`)]),
 	],
 	before: [staticFiles()],
 	onError: errorPage,

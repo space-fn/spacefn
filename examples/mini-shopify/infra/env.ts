@@ -9,3 +9,5 @@ export const TursoApiToken = Env.secret("TURSO_API_TOKEN", { optional: true });
 export const TursoGroup = Env.string("TURSO_GROUP", { default: "default" });
 /** A token for every database in the group: `turso group tokens create <group>`. */
 export const TursoGroupToken = Env.secret("TURSO_GROUP_TOKEN", { optional: true });
+/** Who hears about each new shop. */
+export const AdminEmail = Env.string("ADMIN_EMAIL", { default: "admin@example.com" });

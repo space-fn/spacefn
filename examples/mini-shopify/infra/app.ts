@@ -4,10 +4,11 @@ import { Stack } from "spacefn/infra";
 import { Node } from "spacefn/node";
 
 import { Platform, Shop } from "./db.ts";
-import { TursoApiToken, TursoGroup, TursoGroupToken, TursoOrg } from "./env.ts";
+import { AdminEmail, TursoApiToken, TursoGroup, TursoGroupToken, TursoOrg } from "./env.ts";
+import { Emails } from "./queue.ts";
 
 export const Shops = App.make("shops", {
-	uses: [TursoOrg, TursoApiToken, TursoGroup, TursoGroupToken, Platform, Shop],
+	uses: [TursoOrg, TursoApiToken, TursoGroup, TursoGroupToken, AdminEmail, Platform, Shop, Emails],
 });
 
 export default Stack.make("mini-shopify", { platform: Node, apps: [Shops] });
