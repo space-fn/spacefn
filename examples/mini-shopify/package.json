@@ -25,6 +25,7 @@
 	},
 	"devDependencies": {
 		"@alchemy.run/docker": "catalog:",
+		"@effect/vitest": "catalog:",
 		"@types/bun": "^1.4.4",
 		"alchemy": "catalog:",
 		"spacefn-docs": "workspace:*",
