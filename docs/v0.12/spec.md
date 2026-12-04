@@ -226,6 +226,53 @@ export default Console.command({
 });
 ```
 
+## Observe
+
+**Observe** is the dashboard for traces, exceptions, logs, metrics and Jobs, like Laravel's Telescope, Pulse and Nightwatch or NestJS Observe, but self-hosted ([ADR 0013](../adr/0013-observe-is-a-self-hosted-app.md)). It is an App of your own Stack, built with spacefn's own Pages, Queries and Models, shipped as `spacefn/observe`.
+
+```ts
+// infra/observe.ts
+import { Observe } from "spacefn/observe";
+
+export const Dashboard = Observe.make({
+	access: (user) => user.isAdmin, // without Auth: token: Env.secret("OBSERVE_TOKEN")
+	sample: 1, // errors and slow traces are kept at any rate
+	retain: { raw: "30 days", rollups: "1 year" },
+});
+
+// infra/app.ts
+export const Shops = App.make("shops", { uses: [Shop, Emails, Dashboard] });
+export default Stack.make("mini-shopify", { platform: Node, apps: [Shops, Dashboard] });
+```
+
+- **Reporting.** An App reports only when its `uses` lists the Observe Resource. Its `entry.ts` keeps `telemetry(manifest)`, which sends OTLP to Observe and still honours `OTEL_*` for other vendors. Observe is a plain OTLP receiver, so anything that speaks OTLP can report to it.
+- **Names.** The request path, Data and Background work emit spans and metrics named after their concepts (`Page /shops/:slug`, `Query FindShop`, `Command ProductSold`, `Job SendReceipt`, `Event ShopCreated`, `Schedule 03:00`, SQL statements), with `app`, `platform` and `user.id` attributes.
+- **Telemetry store.** Traces, logs and metrics go to a `TelemetryStore` Capability, which the dashboard reads through, never raw SQL:
+
+  | Platform     | Store                                                                               |
+  | ------------ | ----------------------------------------------------------------------------------- |
+  | Cloudflare   | Basin: Pipelines into Iceberg tables on R2, read with Basin SQL                     |
+  | Node and Bun | ClickHouse: `ClickHouse.make()`, a Docker container, or `url: Env.secret(...)`      |
+  | AWS          | ClickHouse by `url`                                                                 |
+  | `space dev`  | an embedded SQLite file: everything captured, unsampled, linked from the dev server |
+
+- **State.** What changes, such as an **Exception group**'s status (open, resolved, ignored), counts and first and last seen, lives in a Database Resource that Observe owns. Exceptions are grouped there on arrival, so they are live even while Basin flushes in batches.
+- **Retention.** Everything is sampled by default; errors and slow traces are always kept. Raw data is kept 30 days (a ClickHouse TTL, Basin snapshot expiry) and metric rollups 1 year.
+- **Browser exceptions.** A Page's client-side failures reach Observe through an Endpoint on the Observe App, tagged `client`, when the App uses it.
+- **Screens.** Overview (rate, errors, p50/p95/p99 per App); Requests with each trace as a waterfall; Exceptions; Queries (slow SQL, N+1); Jobs (throughput, failures, retries, failed payloads); Schedule runs; Mail previews (dev only); Logs linked to traces; Metrics, built-in and your own `Metric`s; Features, read-only.
+
+## Toolbox
+
+Small conveniences Laravel has, each on what Effect already ships.
+
+- **HTTP fake.** `testApp(Shops, { http: Http.fake({ "api.stripe.com/*": Http.json({ ... }) }) })`, then `app.http.assertSent((req) => ...)`. A request no fake matches fails the test.
+- **Features.** `const NewCheckout = Feature.make("new-checkout", { for: User, resolve: (user) => ... })`, checked with `yield* Feature.active(NewCheckout, user)`. A value is resolved once per user and stored on the Kv Capability; `space feature:activate` and `feature:deactivate` change it.
+- **API tokens.** `Auth.token({ user: User, abilities: ["orders:read", "orders:write"] })` issues personal access tokens, stored hashed in the users database. An Endpoint requires one with `access: Auth.can("orders:read")`; a Bearer token is accepted beside the session. No OAuth server.
+- **Encryption.** A Model field of `Crypt.encrypted(Schema.String)` is stored AES-GCM encrypted (`effect/crypto`) with `Env.secret("APP_KEY")`, and read with `APP_PREVIOUS_KEYS` while keys rotate. `Crypt.encrypt` and `Crypt.decrypt` cover other values; `space key:generate` makes a key.
+- **Live validation.** A form bound to a Command checks its payload Schema in the browser on blur. `Command.make(name, { ..., precheck: true })` also lets it ask the server, debounced, to run validation only (such as "email taken"), never the handler.
+- **Health.** Every App answers `GET /up` with 200. `GET /up?deep` pings each Resource it uses and answers 503 when one fails. Each Platform's health checks point at it.
+- **Resilience.** `Cache.key(name, schema, { persisted: true })` keeps a cache across restarts, and `Http.client({ breaker: { failures: 5, reset: "30 seconds" } })` adds a circuit breaker whose state is a metric in Observe.
+
 ## Phases
 
 Each phase ports the examples (the starters and mini-shopify), updates the docs and the template, and passes `pnpm check` and `pnpm test` before the next one starts.
@@ -261,6 +308,13 @@ Each phase ports the examples (the starters and mini-shopify), updates the docs 
    - Add Bucket and typed Cache.
    - Add real-time `refreshOn`.
 
-**Later:** MySQL, notifications, workflows on `effect/workflow`, more Platforms.
+9. **Observe.**
+   - Add `Observe.make`, the Observe App and `spacefn/observe`, reporting through `uses`.
+   - Name spans and metrics after Pages, Queries, Commands, Endpoints, Jobs, Events, Schedule and SQL.
+   - Add the `TelemetryStore` Capability on Basin, ClickHouse (`ClickHouse.make`) and SQLite for `space dev`.
+   - Add the dashboard screens, Exception groups, retention, sampling, access and browser exceptions.
+10. **Toolbox.** Add `Http.fake`, `Feature`, `Auth.token`, `Crypt`, live validation with `precheck`, `/up`, persisted caches and circuit breakers.
 
-Phases 1 to 3 come first because everything after them depends on them. Phases 4 to 7 depend only on those three, so they can run in any order. Phase 8 can start any time after phase 3.
+**Later:** MySQL, notifications and Observe alerts, workflows on `effect/workflow`, search, presence channels, AI and MCP tools from Commands, a live tail and browser traces in Observe, toggling Features from Observe, more Platforms.
+
+Phases 1 to 3 come first because everything after them depends on them. Phases 4 to 7 depend only on those three, so they can run in any order. Phase 8 can start any time after phase 3. Phases 9 and 10 follow phase 8 and can run side by side; only the circuit breaker metric links them.
