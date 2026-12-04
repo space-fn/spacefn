@@ -302,9 +302,9 @@ view: (h, model) =>
   - Only the Datastar renderer uses delegated client scripts.
   - A component takes `open` and a message when a Page needs control.
 - **Theme.**
-  - `app/theme.css` is user-owned and holds only tokens: `light-dark()` pairs with shadcn names, radius, fonts and `--spacing`.
+  - Each App has its own user-owned `theme.css` (`app/theme.css`, or `app/<app>/theme.css` in a Stack of several Apps), holding only tokens: `light-dark()` pairs with shadcn names, radius, fonts and `--spacing`.
   - The scheme follows the system, and `themeToggle` pins it with `<meta name="color-scheme">`.
-  - `space make:theme --from <tweakcn url>` rewrites the file. The template ships a brand-free Sandstone.
+  - `space make:theme --from <tweakcn url>` rewrites an App's file. The Kit's built-in default is shadcn's neutral theme, so an App with no tokens of its own still looks finished.
 - **Components.**
   - Forms: field, input group, OTP, select, combobox, checkbox, radio group, switch, slider, toggle, calendar and date picker.
   - Overlays: dialog, popover, hover card, tooltip, menu, dropdown, menubar and command.
@@ -363,7 +363,7 @@ Each phase ports the examples (the starters and mini-shopify), updates the docs 
    - Add the dashboard screens, Exception groups, retention, sampling, access and browser exceptions.
 10. **Toolbox.** Add `Http.fake`, `Feature`, `Auth.token`, `Crypt`, live validation with `precheck`, `/up`, persisted caches and circuit breakers.
 11. **Kit.**
-    - Add the stylesheet, `app/theme.css` and `space make:theme`.
+    - Add the stylesheet with shadcn's neutral default, each App's `theme.css` and `space make:theme`.
     - Add the `spacefn/ui/kit` builders on the platform and `effect/ui/kit`.
     - Add the `spacefn/ui/html` helpers with `defineUi()`, and the parity test.
     - Add `Ui.form`, `Ui.table` and `Ui.shell`, icons and the `/ui` showcase.

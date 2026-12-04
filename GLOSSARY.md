@@ -73,7 +73,7 @@ The styled UI pieces spacefn ships: one stylesheet and markup contract (`ui-<nam
 _Avoid_: design system, component library, widgets
 
 **Theme**:
-The user-owned `app/theme.css` that holds only the **Kit**'s tokens, as `light-dark()` pairs with shadcn names, so the **Kit** changes look without changing markup.
+An **App**'s user-owned `theme.css` that holds only the **Kit**'s tokens, as `light-dark()` pairs with shadcn names, over the **Kit**'s shadcn neutral default, so each **App** changes its look without changing markup.
 _Avoid_: skin, palette, design tokens file
 
 **Shell**:
