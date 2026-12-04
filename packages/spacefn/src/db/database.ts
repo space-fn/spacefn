@@ -18,12 +18,12 @@ export interface QueryDefinition {
 	}[];
 }
 
-/** When a database applies its migrations, from `migrateOn` in `app/db/<name>/config.json`. */
+/** When a database applies its migrations, from `migrateOn` in its `Database.make` in `infra/`. */
 export type MigrateOn = "startup" | "call";
 
 /**
- * Who opens a database, from `open` in `app/db/<name>/config.json`. `startup`:
- * `databases(manifest)`, once. `manual`: the app, with `<Name>Db.layer(connection)`,
+ * Who opens a database, from `open` in its `Database.make` in `infra/`. `startup`:
+ * `resources(manifest)`, once. `manual`: the app, with `<Name>Db.layer(connection)`,
  * as for a database per tenant.
  */
 export type DbOpen = "startup" | "manual";

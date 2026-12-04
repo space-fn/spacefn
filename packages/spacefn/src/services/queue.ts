@@ -1,5 +1,13 @@
 import { Context, type Duration, Effect, Layer, Schema } from "effect";
 
+import {
+	INFRA,
+	resourceInfo,
+	type Resource,
+	type ResourceId,
+	type ResourceInfo,
+} from "../resource.ts";
+
 export class QueueError extends Schema.TaggedError<QueueError>()("QueueError", {
 	queue: Schema.String,
 	message: Schema.String,
@@ -12,7 +20,7 @@ export interface QueueSendOptions {
 }
 
 export interface QueueShape {
-	/** Sends `body` to the `app/queues/<queue>.ts` consumer. The body must survive structured cloning. */
+	/** Sends `body` to the queue's consumer. The body must survive structured cloning. */
 	readonly send: (
 		queue: string,
 		body: unknown,
@@ -20,14 +28,68 @@ export interface QueueShape {
 	) => Effect.Effect<void, QueueError>;
 }
 
-/** Background jobs. Cloudflare Queues on Cloudflare, a table consumed by the queue process on Bun. */
+export interface QueueInfo<Name extends string = string> extends ResourceInfo<"queue", Name> {
+	/** The producer binding, e.g. `QUEUE_EMAILS`. */
+	readonly binding: string;
+}
+
+/** One queue, as an App that lists it sends to it. */
+export interface QueueHandle {
+	readonly send: (body: unknown, options?: QueueSendOptions) => Effect.Effect<void, QueueError>;
+}
+
+/**
+ * A queue, the **Resource** `Queue.make` declares in `infra/queue.ts`:
+ * `yield* Emails.send({ to })`. Its layer is built on the Platform's Queue Capability.
+ */
+export type QueueResource<Name extends string> = Context.Service<
+	ResourceId<`queue:${Name}`>,
+	QueueHandle
+> &
+	Resource<QueueInfo<Name>> & {
+		readonly send: (
+			body: unknown,
+			options?: QueueSendOptions,
+		) => Effect.Effect<void, QueueError, ResourceId<`queue:${Name}`>>;
+		readonly layer: Layer.Layer<ResourceId<`queue:${Name}`>, never, Queue>;
+	};
+
+/** `emails` gives `QUEUE_EMAILS`. */
+export const queueBinding = (name: string) =>
+	`QUEUE_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
+
+/**
+ * The Queue Capability: Cloudflare Queues on Cloudflare, a table consumed by
+ * the queue process on Node. Apps send through a queue Resource, `Queue.make`.
+ */
 export class Queue extends Context.Service<Queue, QueueShape>()("spacefn/Queue") {
-	/** Sends `body` to `app/queues/<queue>.ts`: `yield* Queue.send("emails", { to })`. */
-	static readonly send = (
-		queue: string,
-		body: unknown,
-		options?: QueueSendOptions,
-	): Effect.Effect<void, QueueError, Queue> => Queue.use((q) => q.send(queue, body, options));
+	/**
+	 * Declares a queue, in `infra/queue.ts`. The name is lowercase letters,
+	 * digits and `-`.
+	 *
+	 * ```ts
+	 * export const Emails = Queue.make("emails");
+	 * ```
+	 */
+	static readonly make = <const Name extends string>(name: Name): QueueResource<Name> => {
+		const service = Context.Service<ResourceId<`queue:${Name}`>, QueueHandle>(
+			`spacefn/queue/${name}`,
+		);
+		return Object.assign(service, {
+			[INFRA]: resourceInfo("queue", name, { binding: queueBinding(name) }),
+			send: (body: unknown, options?: QueueSendOptions) =>
+				service.use((queue) => queue.send(body, options)),
+			layer: Layer.effect(
+				service,
+				Effect.gen(function* () {
+					const queue = yield* Queue;
+					return {
+						send: (body: unknown, options?: QueueSendOptions) => queue.send(name, body, options),
+					};
+				}),
+			),
+		});
+	};
 
 	/** Records sent messages in {@link QueueInbox} instead of delivering them. */
 	static readonly memory: Layer.Layer<Queue | QueueInbox> = Layer.effectContext(

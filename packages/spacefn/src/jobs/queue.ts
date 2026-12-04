@@ -1,7 +1,8 @@
 import { Duration, Effect, Predicate, Schema } from "effect";
 
 import { SpaceError } from "../errors.ts";
-import type { ManifestQueue, Unchecked } from "../manifest.ts";
+import { INFRA, type Resource, type ResourceId } from "../resource.ts";
+import type { QueueInfo } from "../services/queue.ts";
 
 /** One message as the consumer's handler sees it. */
 export interface QueueMessage<A> {
@@ -25,25 +26,30 @@ const QueueConsumerTypeId = "~spacefn/QueueConsumer";
 
 export interface QueueConsumer<A = any, E = any, R = any> {
 	readonly [QueueConsumerTypeId]: typeof QueueConsumerTypeId;
+	/** The queue it consumes. */
+	readonly name: string;
 	readonly definition: QueueConsumerDefinition<A, any, any, E, R>;
 }
 
 /**
- * Declares the consumer of a file in `app/queues/`; the queue is named after
- * the file. Each message is acked once its handler succeeds and retried when
- * it fails, so one bad message doesn't redeliver the whole batch.
+ * Declares the consumer of a queue, for the `queues` of an App's `entry.ts`.
+ * The App lists the queue in `consumes` in `infra/app.ts`. Each message is
+ * acked once its handler succeeds and retried when it fails, so one bad
+ * message doesn't redeliver the whole batch.
  *
  * ```ts
- * export default queue({
+ * export const SendEmails = queue(Emails, {
  *   body: Schema.Struct({ to: Schema.String }),
  *   handler: ({ to }) => Mailer.send(to, "Welcome"),
  * });
  * ```
  */
-export const queue = <A, I, RD, E, R>(
+export const queue = <const Name extends string, A, I, RD, E, R>(
+	resource: Resource<QueueInfo<Name>>,
 	definition: QueueConsumerDefinition<A, I, RD, E, R>,
-): QueueConsumer<A, E, R | RD> => ({
+): QueueConsumer<A, E, R | RD | ResourceId<`consumer:${Name}`>> => ({
 	[QueueConsumerTypeId]: QueueConsumerTypeId,
+	name: resource[INFRA].name,
 	definition,
 });
 
@@ -58,23 +64,6 @@ export interface Delivery {
 	readonly ack: Effect.Effect<void>;
 	readonly retry: (delay: Duration.Duration | undefined) => Effect.Effect<void>;
 }
-
-/** The consumer of a manifest entry, or a SpaceError when the file exports something else. */
-export const queueConsumerOf = (
-	entry: Unchecked<ManifestQueue>,
-): Effect.Effect<QueueConsumer, SpaceError> => {
-	const value = (entry.module as { default?: unknown }).default;
-	return isQueueConsumer(value)
-		? Effect.succeed(value)
-		: Effect.fail(
-				new SpaceError({
-					code: "QUEUE_EXPORT",
-					message: "The default export is not a queue consumer",
-					hint: "Export the consumer with: export default queue({ body, handler })",
-					file: entry.file,
-				}),
-			);
-};
 
 /**
  * Handles one batch: decode, run the handler, then ack or retry each message.
@@ -123,5 +112,5 @@ export const noConsumer = (name: string): SpaceError =>
 	new SpaceError({
 		code: "QUEUE_NO_CONSUMER",
 		message: `No consumer for queue "${name}"`,
-		hint: `Add app/queues/${name}.ts.`,
+		hint: `Pass a queue(...) consumer of "${name}" in the queues of the entry.ts of the App that consumes it.`,
 	});

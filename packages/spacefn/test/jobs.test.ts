@@ -1,8 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Context, Duration, Effect, Exit, Layer, Ref, Schema } from "effect";
 
-import { cron, cronMatches, cronOf, runSchedule } from "../src/jobs/cron.ts";
-import { consumeBatch, queue, queueConsumerOf, type Delivery } from "../src/jobs/queue.ts";
+import { Cron, cron, cronMatches, runSchedule } from "../src/jobs/cron.ts";
+import { consumeBatch, queue, type Delivery } from "../src/jobs/queue.ts";
+import { Queue } from "../src/services/queue.ts";
 
 class Log extends Context.Service<Log, Ref.Ref<string[]>>()("test/Log") {}
 const withLog = Layer.effect(Log, Ref.make<string[]>([]));
@@ -26,17 +27,12 @@ const delivery = (id: string, body: unknown): Delivery => ({
 		),
 });
 
-const entry = (module: unknown) => ({
-	name: "emails",
-	binding: "QUEUE_EMAILS",
-	file: "app/queues/emails.ts",
-	module,
-});
+const Emails = Queue.make("emails");
 
 describe("queue", () => {
 	it.effect("acks handled messages and retries failed or invalid ones", () =>
 		Effect.gen(function* () {
-			const consumer = queue({
+			const consumer = queue(Emails, {
 				body: Schema.Struct({ to: Schema.String }),
 				handler: ({ to }, message) =>
 					to === "bad"
@@ -44,7 +40,7 @@ describe("queue", () => {
 						: Effect.sync(() => void settled.push(`sent ${to} #${message.attempts}`)),
 				retryDelay: "30 seconds",
 			});
-			yield* consumeBatch("emails", yield* queueConsumerOf(entry({ default: consumer })), [
+			yield* consumeBatch("emails", consumer, [
 				delivery("1", { to: "ada" }),
 				delivery("2", { to: "bad" }),
 				delivery("3", { nope: true }),
@@ -52,20 +48,11 @@ describe("queue", () => {
 			expect(settled).toEqual(["sent ada #1", "ack 1", "retry 2 30s", "retry 3 30s"]);
 		}),
 	);
-
-	it.effect("rejects a file that doesn't export a consumer", () =>
-		Effect.gen(function* () {
-			const error = yield* Effect.flip(queueConsumerOf(entry({ default: () => {} })));
-			expect(error.code).toBe("QUEUE_EXPORT");
-		}),
-	);
 });
 
 describe("cron", () => {
-	const job = (name: string, schedule: string, run: Effect.Effect<void, string, Log>) => ({
-		name,
-		cron: cron(schedule, run),
-	});
+	const job = (name: string, schedule: string, run: Effect.Effect<void, string, Log>) =>
+		cron(Cron.make(name, schedule), run);
 
 	it.effect("runs only the jobs on the schedule that fired, and all of them", () =>
 		Effect.gen(function* () {
@@ -93,18 +80,10 @@ describe("cron", () => {
 		}).pipe(Effect.provide(withLog)),
 	);
 
-	it.effect("checks the export and the schedule", () =>
-		Effect.gen(function* () {
-			const at = (module: unknown) => ({ name: "x", file: "app/crons/x.ts", module });
-			expect((yield* Effect.flip(cronOf(at({ default: {} })))).code).toBe("CRON_EXPORT");
-			expect((yield* Effect.flip(cronOf(at({ default: cron("daily", Effect.void) })))).code).toBe(
-				"CRON_SCHEDULE",
-			);
-			expect((yield* cronOf(at({ default: cron("0 9 * * MON-FRI", Effect.void) }))).schedule).toBe(
-				"0 9 * * MON-FRI",
-			);
-		}),
-	);
+	it("normalizes the schedule and says which job it runs", () => {
+		const job = cron(Cron.make("weekdays", " 0  9 * * MON-FRI "), Effect.void);
+		expect(job).toMatchObject({ name: "weekdays", schedule: "0 9 * * MON-FRI" });
+	});
 
 	it("matches schedules by UTC minute", () => {
 		// A Wednesday.
@@ -124,22 +103,17 @@ describe("cron", () => {
 		expect(cronMatches("0 9 1 * MON", at("09:00"))).toBe(false);
 	});
 
-	it.effect("rejects schedules it can't run", () =>
-		Effect.gen(function* () {
-			for (const schedule of [
-				"61 * * * *",
-				"* * * *",
-				"*/0 * * * *",
-				"5-1 * * * *",
-				"* * * FOO *",
-			]) {
-				const entry = {
-					name: "x",
-					file: "app/crons/x.ts",
-					module: { default: cron(schedule, Effect.void) },
-				};
-				expect((yield* Effect.flip(cronOf(entry))).code).toBe("CRON_SCHEDULE");
-			}
-		}),
-	);
+	it("rejects schedules it can't run", () => {
+		for (const schedule of [
+			"daily",
+			"61 * * * *",
+			"* * * *",
+			"*/0 * * * *",
+			"5-1 * * * *",
+			"* * * FOO *",
+		])
+			expect(() => Cron.make("x", schedule)).toThrow(
+				expect.objectContaining({ code: "CRON_SCHEDULE" }),
+			);
+	});
 });

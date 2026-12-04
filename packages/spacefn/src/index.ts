@@ -13,24 +13,32 @@ export {
 	UnsupportedMediaType,
 	type HttpError,
 } from "./errors.ts";
-export { defineEnv, Env, type AppEnv, type AppEnvId, type EnvField, type EnvShape } from "./env.ts";
-export type {
-	ManifestCron,
-	ManifestDb,
-	ManifestEnv,
-	ManifestModule,
-	ManifestQueue,
-	ManifestRoute,
-	SpaceManifest,
-} from "./manifest.ts";
-export { cron, type Cron } from "./jobs/cron.ts";
+export { Env, type EnvInfo, type EnvVar } from "./env.ts";
+export type { ResourceId, Resource, ResourceInfo, ResourceKind } from "./resource.ts";
+export {
+	App,
+	type AppDefinition,
+	type AppRequirements,
+	type MissingResources,
+	type PlatformName,
+	type PlatformRef,
+	type RequirementsOf,
+} from "./apps.ts";
+export type { ManifestDb, ManifestModule, ManifestRoute, SpaceManifest } from "./manifest.ts";
+export { Cron, cron, type CronInfo, type CronJob, type CronResource } from "./jobs/cron.ts";
 export {
 	queue,
 	type QueueConsumer,
 	type QueueConsumerDefinition,
 	type QueueMessage,
 } from "./jobs/queue.ts";
-export type { DbDriver, Target } from "./app-config.ts";
+export {
+	Database,
+	type DatabaseInfo,
+	type DatabaseOptions,
+	type DatabaseResource,
+	type DbDriver,
+} from "./db/resource.ts";
 export {
 	Blob,
 	BlobError,
@@ -41,18 +49,26 @@ export {
 } from "./services/blob.ts";
 export { Bus, BusError, type BusShape } from "./services/bus.ts";
 export { Kv, KvError, type KvSetOptions, type KvShape } from "./services/kv.ts";
-export { Queue, QueueError, type QueueSendOptions, type QueueShape } from "./services/queue.ts";
+export {
+	Queue,
+	QueueError,
+	type QueueHandle,
+	type QueueInfo,
+	type QueueResource,
+	type QueueSendOptions,
+	type QueueShape,
+} from "./services/queue.ts";
 export { csrf, type CsrfOptions } from "./http/csrf.ts";
 export { Input } from "./http/input.ts";
 export { middleware, type HttpApp, type Middleware } from "./http/middleware.ts";
 export {
 	app,
 	type AppOptions,
-	type BunOptions,
 	type CloudflareOptions,
+	type NodeOptions,
 	type SpaceApp,
 } from "./app.ts";
-export { databases } from "./app-layer.ts";
+export { databases, resources } from "./app-layer.ts";
 export { errorPage, type ErrorHandler } from "./http/respond.ts";
 export { staticFiles } from "./http/static.ts";
 export { telemetry } from "./telemetry.ts";

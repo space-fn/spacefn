@@ -1,32 +1,73 @@
 import { Effect, Exit, Predicate } from "effect";
 
 import { SpaceError } from "../errors.ts";
-import type { ManifestCron, Unchecked } from "../manifest.ts";
+import {
+	INFRA,
+	resourceInfo,
+	type Resource,
+	type ResourceId,
+	type ResourceInfo,
+} from "../resource.ts";
 
-const CronTypeId = "~spacefn/Cron";
-
-export interface Cron<E = any, R = any> {
-	readonly [CronTypeId]: typeof CronTypeId;
+export interface CronInfo<Name extends string = string> extends ResourceInfo<"cron", Name> {
 	/** Five fields: minute hour day-of-month month day-of-week, in UTC. */
+	readonly schedule: string;
+}
+
+/** A schedule, the **Resource** `Cron.make` declares: the Platform's cron trigger. */
+export type CronResource<Name extends string> = Resource<CronInfo<Name>>;
+
+export const Cron = {
+	/**
+	 * Declares a schedule, in `infra/`. It becomes the Platform's cron trigger
+	 * for every App that lists it in `uses`. The schedule is a five-field cron
+	 * expression in UTC.
+	 *
+	 * ```ts
+	 * export const Nightly = Cron.make("nightly", "0 3 * * *");
+	 * ```
+	 */
+	make: <const Name extends string>(name: Name, schedule: string): CronResource<Name> => {
+		const collapsed = schedule.trim().split(/\s+/).join(" ");
+		if (!parseSchedule(collapsed))
+			throw new SpaceError({
+				code: "CRON_SCHEDULE",
+				message: `Cron ${name}: "${collapsed}" is not a five-field cron expression`,
+				hint: "Use minute hour day-of-month month day-of-week, e.g. 0 3 * * *",
+			});
+		return { [INFRA]: resourceInfo("cron", name, { schedule: collapsed }) };
+	},
+} as const;
+
+const CronJobTypeId = "~spacefn/CronJob";
+
+export interface CronJob<E = any, R = any> {
+	readonly [CronJobTypeId]: typeof CronJobTypeId;
+	readonly name: string;
 	readonly schedule: string;
 	readonly job: Effect.Effect<void, E, R>;
 }
 
 /**
- * Declares a scheduled job, the default export of a file in `app/crons/`.
- * The schedule is a five-field cron expression in UTC.
+ * The job a schedule runs, for the `crons` of an App's `entry.ts`. The App
+ * lists the schedule in `uses` in `infra/app.ts`.
  *
  * ```ts
- * export default cron("0 3 * * *", Sessions.deleteExpired);
+ * export default app(manifest, { crons: [cron(Nightly, Sessions.deleteExpired)] });
  * ```
  */
-export const cron = <E, R>(schedule: string, job: Effect.Effect<void, E, R>): Cron<E, R> => ({
-	[CronTypeId]: CronTypeId,
-	schedule: schedule.trim().split(/\s+/).join(" "),
+export const cron = <const Name extends string, E, R>(
+	schedule: CronResource<Name>,
+	job: Effect.Effect<void, E, R>,
+): CronJob<E, R | ResourceId<`cron:${Name}`>> => ({
+	[CronJobTypeId]: CronJobTypeId,
+	name: schedule[INFRA].name,
+	schedule: schedule[INFRA].schedule,
 	job,
 });
 
-export const isCron = (value: unknown): value is Cron => Predicate.hasProperty(value, CronTypeId);
+export const isCronJob = (value: unknown): value is CronJob =>
+	Predicate.hasProperty(value, CronJobTypeId);
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
@@ -124,44 +165,20 @@ export const cronMatches = (schedule: string, at: Date): boolean => {
 	);
 };
 
-/** The job of a manifest entry, or a SpaceError for a wrong export or a malformed schedule. */
-export const cronOf = (entry: Unchecked<ManifestCron>): Effect.Effect<Cron, SpaceError> => {
-	const value = (entry.module as { default?: unknown }).default;
-	if (!isCron(value))
-		return Effect.fail(
-			new SpaceError({
-				code: "CRON_EXPORT",
-				message: "The default export is not a cron job",
-				hint: 'Export the job with: export default cron("0 3 * * *", job)',
-				file: entry.file,
-			}),
-		);
-	if (!parseSchedule(value.schedule))
-		return Effect.fail(
-			new SpaceError({
-				code: "CRON_SCHEDULE",
-				message: `"${value.schedule}" is not a five-field cron expression`,
-				hint: "Use minute hour day-of-month month day-of-week, e.g. 0 3 * * *",
-				file: entry.file,
-			}),
-		);
-	return Effect.succeed(value);
-};
-
 /**
  * Runs every job whose schedule fired, at once, each in a `cron.run` span.
  * One failing job doesn't stop the others; if any failed, the run dies after
  * all finish, so the platform records the invocation as failed.
  */
 export const runSchedule = (
-	jobs: ReadonlyArray<{ readonly name: string; readonly cron: Cron }>,
+	jobs: ReadonlyArray<CronJob>,
 	schedule: string,
 ): Effect.Effect<void, never, any> => {
-	const due = jobs.filter((job) => job.cron.schedule === schedule);
+	const due = jobs.filter((job) => job.schedule === schedule);
 	return Effect.forEach(
 		due,
-		({ name, cron }) =>
-			cron.job.pipe(
+		({ name, job }) =>
+			job.pipe(
 				Effect.tapCause((cause) => Effect.logError(`Cron ${name} failed`, cause)),
 				Effect.withSpan("cron.run", {
 					attributes: { "cron.job": name, "cron.schedule": schedule },
