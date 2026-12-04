@@ -36,9 +36,11 @@ describe("shops", () => {
 			yield* app.rpc(AddProduct, { shop: "acme", name: "Mug", price: 1250, stock: 2 });
 			const acme = yield* page("/s/acme");
 			expect(acme).toContain("<h1>Acme</h1>");
-			expect(acme).toContain("<td>$12.50</td>");
+			expect(acme).toContain('data-align="end">$12.50</td>');
 			expect(yield* page("/s/globex")).not.toContain("Mug");
-			expect(yield* page("/")).toContain('<a href="/s/globex">Globex</a>');
+			expect(yield* page("/")).toContain(
+				'href="/s/globex"><svg class="ui-icon" aria-hidden="true"><use href="/__space/icons.svg#shopping-bag"></use></svg><span>Globex</span>',
+			);
 			// Opened, and migrated, by the first call on each shop.
 			expect(existsSync(join(dir, "shops", "shop-acme.db"))).toBe(true);
 			expect(existsSync(join(dir, "shops", "shop-globex.db"))).toBe(true);
@@ -63,7 +65,7 @@ describe("shops", () => {
 			yield* app.rpc(AddProduct, { shop: "acme", name: "Mug", price: 1200, stock: 1 });
 			yield* app.rpc(SellProduct, { shop: "acme", id: 1 });
 			yield* app.rpc(SellProduct, { shop: "acme", id: 1 });
-			expect(yield* page("/s/acme")).toContain("<td>0 left</td>");
+			expect(yield* page("/s/acme")).toContain('data-variant="destructive">Sold out</span>');
 
 			const taken = yield* app.rpc(CreateShop, { slug: "acme", name: "Again" });
 			expect(Exit.isFailure(taken) && Cause.squash(taken.cause)).toMatchObject({
