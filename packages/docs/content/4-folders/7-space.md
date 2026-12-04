@@ -19,10 +19,11 @@ What spacefn generates from `app/`: plain TypeScript you can read, but never edi
 │   ├── client.ts       the browser entry, hydrating App
 │   └── server.ts       what the server renders with, and the *.server.ts implementations
 ├── assets.d.ts         the names assets(...) accepts, from app/assets/
-├── entry.ts            the target's entry, running app/entry.ts
-├── infra.ts            what configs/infra.ts creates, as plain data
+├── entry.ts            the Platform's entry, running app/entry.ts
+├── apps.d.ts           what each App's code needs, so App.make checks its uses
+├── infra.json          what the deploy reads besides infra/app.ts: Durable Objects, workflows
 ├── vite.config.ts      points Vite at configs/vite.ts
-└── data/               local databases and blobs under space dev (Bun)
+└── data/               local databases and blobs under space dev (Node)
 ```
 
 You import these:
@@ -31,7 +32,6 @@ You import these:
 | --------------------- | --------------------------------------------- |
 | `#space/manifest.ts`  | `manifest`, for `app(...)` and `testApp(...)` |
 | `#space/db/<name>.ts` | the database class, such as `MainDb`          |
-| `#space/infra.ts`     | `app`, for `configs/infra.ts`                 |
 | `#space/ui/routes.ts` | `AppRoute`, for an Effect UI page's links     |
 
-If something in it looks wrong, the cause is in `app/` or `configs/`: fix it there and run `space gen`, which reports errors with the file and a hint. `space clean` deletes it, keeping the local data.
+If something in it looks wrong, the cause is in `app/`, `infra/` or `configs/`: fix it there and run `space gen`, which reports errors with the file and a hint. `space clean` deletes it, keeping the local data.

@@ -12,7 +12,7 @@ app/workflows/
 └── onboarding.ts      class Onboarding, binding WF_ONBOARDING
 ```
 
-spacefn exports each class from the Worker, and the scaffolded `configs/infra.ts` creates the workflow and binds it. Only files directly in the folder count, named in lowercase letters, digits and `-`. On Bun, a file here stops `space gen`; use a queue there instead.
+spacefn exports each class from the Worker, and the Cloudflare Platform creates the workflow and binds it. Only files directly in the folder count, named in lowercase letters, digits and `-`. On Node, a file here stops `space gen`; use a queue there instead.
 
 ```ts [app/workflows/onboarding.ts]
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";

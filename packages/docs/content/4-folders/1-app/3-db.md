@@ -10,7 +10,6 @@ One folder per database. Its name is the database's: `app/db/main/` is `main`, i
 ```txt
 app/db/
 ├── main/
-│   ├── config.json                how it's reached, and when it migrates
 │   ├── migrations/
 │   │   ├── 0001_todos.sql         -- up and -- down
 │   │   └── 0002_due_dates.sql
@@ -23,21 +22,19 @@ app/db/
     └── ...
 ```
 
-## `config.json`
+## `Database.make`
 
-Required in each database folder:
+Each folder is a database [`infra/db.ts`](../0-infra.md#dbts) declares, with how it's reached and when it migrates. A folder with no declaration stops `space gen` with `DB_UNDECLARED`:
 
-```json [app/db/main/config.json]
-{
-	"$schema": "../../../node_modules/spacefn/schemas/db.json",
-	"driver": "d1",
-	"migrateOn": "startup"
-}
+```ts [infra/db.ts]
+import { Database } from "spacefn";
+
+export const Main = Database.make("main", { driver: "d1", migrateOn: "startup" });
 ```
 
 | Key         | Values                                                                                    |
 | ----------- | ----------------------------------------------------------------------------------------- |
-| `driver`    | `d1` or `durable-object` (Cloudflare), `libsql` (both targets)                            |
+| `driver`    | `d1` or `durable-object` (Cloudflare), `libsql` (both Platforms)                          |
 | `migrateOn` | `startup`: pending migrations run as the app starts. `call`: you run them                 |
 | `open`      | `startup` (the default): the entry opens it. `manual`: your code does, for one per tenant |
 

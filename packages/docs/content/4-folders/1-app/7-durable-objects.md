@@ -13,7 +13,7 @@ app/durable-objects/
 └── counter.ts         class Counter, binding DO_COUNTER
 ```
 
-spacefn exports each class from the Worker, and the scaffolded `configs/infra.ts` binds it. Only files directly in the folder count, named in lowercase letters, digits and `-`. On Bun, a file here stops `space gen`.
+spacefn exports each class from the Worker, and the Cloudflare Platform binds it. Only files directly in the folder count, named in lowercase letters, digits and `-`. On Node, a file here stops `space gen`.
 
 ```ts [app/durable-objects/counter.ts]
 import { DurableObject } from "cloudflare:workers";
@@ -57,4 +57,4 @@ export const bump = (name: string) =>
 	});
 ```
 
-A database with `"driver": "durable-object"` lives inside each object, opened with `durableObjectSql(ctx.storage)`; it migrates as the object starts. spacefn's own `Bus` and `RateLimiter` are Durable Objects too, which `configs/infra.ts` binds beside yours.
+A database with `"driver": "durable-object"` lives inside each object, opened with `durableObjectSql(ctx.storage)`; it migrates as the object starts. spacefn's own `Bus` and `RateLimiter` are Durable Objects too, which the Cloudflare Platform binds beside yours.

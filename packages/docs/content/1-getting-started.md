@@ -10,7 +10,7 @@ icon: flag
 npm create spacefn@latest my-app
 ```
 
-It asks where the app runs: **Cloudflare** (Workers, D1, KV, R2, Queues, Durable Objects) or **Bun** (one Docker container, with local SQLite files or a remote libSQL database). Pass `--target cloudflare` or `--target bun` to skip the question. You can change it later: it's the `target` in `configs/vite.ts`.
+It asks where the app runs: **Cloudflare** (Workers, D1, KV, R2, Queues, Durable Objects) or **Node** (one Docker container, with local SQLite files or a remote libSQL database). Pass `--target cloudflare` or `--target bun` (Node) to skip the question. You can change it later: it's the `platform` in `infra/app.ts`.
 
 ```sh
 cd my-app
@@ -21,7 +21,7 @@ npm run dev
 
 The new app is a small todo list: an [Effect UI](6-guides/4-frontend.md#effect-ui) page with a form, a SQLite table, and a list that updates live in every open tab, plus a counter page. Open the URL `npm run dev` prints.
 
-You need Node 22 or later. A Bun app also needs [Bun](https://bun.sh), and Docker to deploy. If something doesn't start, run `npx space doctor`: it checks all of this and says what to install.
+You need Node 22 or later. A Node app also needs [Bun](https://bun.sh), which its server runs on,, and Docker to deploy. If something doesn't start, run `npx space doctor`: it checks all of this and says what to install.
 
 ## What's in it
 
@@ -29,6 +29,10 @@ You need Node 22 or later. A Bun app also needs [Bun](https://bun.sh), and Docke
 
 ```txt
 my-app/
+├── infra/
+│   ├── app.ts                  the Stack: the App, what it uses, and its Platform
+│   ├── env.ts                  the variables the app reads
+│   └── db.ts                   the database, main
 ├── app/
 │   ├── entry.ts                what runs with the rest: services, middleware, onError
 │   ├── head.ts                 the head every page starts from: lang, title, favicon
@@ -56,12 +60,10 @@ my-app/
 ├── public/
 │   └── favicon.svg             served as it is, at /favicon.svg
 ├── configs/
-│   ├── env.ts                  the variables the app reads
-│   ├── infra.ts                what a deploy creates: a plain Alchemy stack
-│   ├── vite.ts                 the Vite config, with spacefn's plugin and the target
+│   ├── vite.ts                 the Vite config, with spacefn's plugin
 │   ├── vitest.ts
 │   ├── tsconfig.json
-│   └── Dockerfile              the image a Bun deploy builds (Bun only)
+│   └── Dockerfile              the image a Node deploy builds (Node only)
 └── .space/                     generated; don't edit or commit it
 ```
 
@@ -109,4 +111,4 @@ npm test           # every *.test.ts in app/, modules/ and lib/
 npm run deploy     # stage `prod`
 ```
 
-`deploy` runs `configs/infra.ts`, a plain Alchemy stack. On Cloudflare it creates the D1 database, the queues and the rest in your account; Alchemy asks you to sign in the first time. On Bun it builds an image with `configs/Dockerfile` and runs it in Docker. See [Deploying](5-deployment/index.md).
+`deploy` runs `infra/app.ts`, the Stack: an Alchemy stack. On Cloudflare it creates the D1 database, the queues and the rest in your account; Alchemy asks you to sign in the first time. On Node it builds an image with `configs/Dockerfile` and runs it in Docker. See [Deploying](5-deployment/index.md).

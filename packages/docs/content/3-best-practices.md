@@ -50,11 +50,11 @@ One query per file in `app/db/<name>/queries/`, so `space gen` types and checks 
 
 ## Make jobs safe to repeat
 
-Queue messages are delivered at least once, and a failed one is retried. Write handlers so running one twice does no harm: check whether the work is done, or use an `INSERT ... ON CONFLICT`. Crons run once per process on Bun, so run one cron process.
+Queue messages are delivered at least once, and a failed one is retried. Write handlers so running one twice does no harm: check whether the work is done, or use an `INSERT ... ON CONFLICT`. Crons run once per process on Node, so run one cron process.
 
-## Configure through `configs/env.ts`
+## Configure through `infra/env.ts`
 
-Declare every variable the app reads, with its type, and read it with `yield* Env`. Don't read `process.env`: it isn't checked, and it doesn't exist the same way on every target. Mark keys and tokens `Env.secret()`, so they stay out of logs and become secrets on deploy.
+Declare every variable the app reads as a Resource with its type, such as `Env.string("GREETING")`, read it with `yield* Greeting`, and list it in the App's `uses`. Don't read `process.env`: it isn't checked, and it doesn't exist the same way on every Platform. Mark keys and tokens `Env.secret()`, so they stay out of logs and become secrets on deploy.
 
 ## Load only what a page uses
 

@@ -8,12 +8,13 @@ An app is a folder. spacefn reads it (without running your code) and writes the 
 
 ```txt
 my-app/
+├── infra/
+│   ├── app.ts               the Stack: Apps and Platform → Infrastructure
+│   └── env.ts, db.ts, ...   Resources: variables, databases, queues, crons
 ├── app/
 │   ├── entry.ts             what runs with the rest      → The entry
 │   ├── routes/              pages and HTTP endpoints     → Pages, Routes
 │   ├── db/<name>/           migrations/ and queries/     → Database
-│   ├── queues/              one consumer per file        → Queues and crons
-│   ├── crons/               one scheduled job per file   → Queues and crons
 │   ├── assets/              browser scripts and styles   → Frontend
 │   ├── durable-objects/     Durable Object classes       (Cloudflare only)
 │   └── workflows/           Workflow classes             (Cloudflare only)
@@ -21,10 +22,8 @@ my-app/
 ├── lib/                     code features share: UI kit, design tokens, helpers
 ├── public/                  files served as they are at /  → Frontend
 ├── configs/
-│   ├── env.ts               the variables the app reads
-│   ├── infra.ts             the Alchemy stack
 │   ├── vite.ts, vitest.ts, tsconfig.json
-│   └── Dockerfile           on Bun
+│   └── Dockerfile           on Node
 └── .space/                  generated
 ```
 
@@ -135,7 +134,7 @@ Parameter names must be identifiers (`[userId]`, not `[user-id]`). Two files for
 - **Tests:** `*.test.ts` and `*.spec.ts` files are skipped too, so tests sit next to what they test.
 - **Dev-only and prod-only files:** `debug.dev.ts` exists only in `space dev`, `banner.prod.ts` only in builds and deploys.
 - **Middleware:** `_middleware.ts` in `app/routes/` wraps every request; in a folder below, it wraps that folder's pages and routes. See [Routes](6-guides/2-routes.md#middleware).
-- **Queues and crons** are named after their file: `app/queues/emails.ts` is the queue `emails`.
+- **Queues and crons** are Resources in `infra/`, `Queue.make("emails")` and `Cron.make("nightly", "0 3 * * *")`; their consumers and jobs are listed in `app/entry.ts`.
 
 ## Imports
 
@@ -144,6 +143,7 @@ Imports from the app root are [subpath imports](https://nodejs.org/api/packages.
 ```json [package.json]
 {
 	"imports": {
+		"#infra/*": "./infra/*",
 		"#lib/*": "./lib/*",
 		"#modules/*": "./modules/*",
 		"#space/*": "./.space/*"
@@ -152,6 +152,7 @@ Imports from the app root are [subpath imports](https://nodejs.org/api/packages.
 ```
 
 - `#space/db/<name>.ts` is the generated database for `app/db/<name>/`.
+- `#infra/env.ts` and the rest of `infra/` are the Resources, such as `Greeting`.
 - `#modules/...` and `#lib/...` are your own code. Add a line for another folder, such as `"#ui/*": "./src/ui/*"`.
 - `spacefn/assets` gives `assets("main", ...)`, the `<script>` and `<link>` tags of `app/assets/` entries (see [Frontend](6-guides/4-frontend.md#loading-entries)). The Vite plugin provides it.
 

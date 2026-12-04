@@ -5,7 +5,7 @@ icon: key
 
 # .env
 
-Values for the variables in [`configs/env.ts`](6-configs.md#envts), one file per place the app runs:
+Values for the variables in [`infra/env.ts`](0-infra.md#envts), one file per place the app runs:
 
 ```txt
 my-app/
@@ -29,7 +29,7 @@ Besides your own, spacefn reads a few:
 | Variable                                       | What it's for                                                                       |
 | ---------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `DB_<NAME>_URL`, `DB_<NAME>_AUTH_TOKEN`        | a libSQL database: Turso, `sqld`, or a `file:`                                      |
-| `SPACE_STATE_URL`, `SPACE_STATE_AUTH_TOKEN`    | the state database on Bun                                                           |
+| `SPACE_STATE_URL`, `SPACE_STATE_AUTH_TOKEN`    | the state database on Node                                                          |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `_HEADERS`      | where traces, logs and metrics go                                                   |
-| `PORT`, `HOST`, `SPACE_DATA_DIR`, `SPACE_ROLE` | the Bun server; see [Bun](../5-deployment/2-bun.md)                                 |
+| `PORT`, `HOST`, `SPACE_DATA_DIR`, `SPACE_ROLE` | the Node server; see [Node](../5-deployment/2-node.md)                              |
 | `SPACE_DEV_PORT`                               | `space dev --port` on Cloudflare; see [Cloudflare](../5-deployment/1-cloudflare.md) |
