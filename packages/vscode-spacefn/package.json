@@ -87,6 +87,11 @@
 				"command": "spacefn.gen",
 				"title": "Generate .space/",
 				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.openObserve",
+				"title": "Open Observe",
+				"category": "spacefn"
 			}
 		],
 		"configuration": {
@@ -106,6 +111,11 @@
 						"Don't check Datastar attributes."
 					],
 					"markdownDescription": "How `data-*` attributes in `` html`...` `` templates are checked against Datastar."
+				},
+				"spacefn.observe.url": {
+					"type": "string",
+					"default": "http://localhost:4318",
+					"markdownDescription": "Where `space dev` serves Observe, for the **Open in Observe** CodeLens."
 				}
 			}
 		},

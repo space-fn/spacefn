@@ -31,7 +31,10 @@ import { kitCache } from "./kit/catalog";
 import { colorPresentations, documentColors } from "./kit/colors";
 import { definition } from "./language/definition";
 import { hover } from "./language/hover";
+import { navigate, lenses } from "./language/navigate";
+import { readAppIndex } from "./lib/appIndex";
 import {} from "./lib/helpers";
+import { offsetToPosition } from "./lib/helpers";
 import { findAppRoot } from "./lib/project";
 
 /** Validates a .sql file and sends diagnostics. */
@@ -553,7 +556,7 @@ connection.onDefinition(async (params) => {
 		isJsTs,
 		position: params.position,
 	};
-	return definition(ctx, {
+	const sql = await definition(ctx, {
 		htmlLS,
 		cssLS,
 		htmlService,
@@ -565,6 +568,33 @@ connection.onDefinition(async (params) => {
 		readDir,
 		readFile,
 		joinPath,
+	});
+	if (sql || !isJsTs) return sql;
+	const root = findAppRoot(filePath);
+	const place = root ? navigate(readAppIndex(root), filePath, ctx.text, ctx.offset) : null;
+	if (!place) return null;
+	let content = ctx.text;
+	if (place.file !== filePath)
+		try {
+			content = fs.readFileSync(place.file, "utf8");
+		} catch {
+			return null;
+		}
+	const pos = offsetToPosition(content, place.offset);
+	return [{ uri: `file://${place.file}`, range: { start: pos, end: pos } }];
+});
+
+connection.onCodeLens((params) => {
+	const doc = documents.get(params.textDocument.uri);
+	if (!doc || !/\.(js|ts|jsx|tsx)$/.test(doc.uri)) return [];
+	const filePath = decodeURIComponent(doc.uri.replace("file://", ""));
+	const root = findAppRoot(filePath);
+	return lenses(root ? readAppIndex(root) : null, filePath, doc.getText()).map((lens) => {
+		const pos = doc.positionAt(lens.offset);
+		return {
+			range: { start: pos, end: pos },
+			command: { title: lens.title, command: lens.command, arguments: lens.args },
+		};
 	});
 });
 
@@ -629,6 +659,7 @@ connection.onInitialize((params) => {
 			hoverProvider: true,
 			definitionProvider: true,
 			colorProvider: true,
+			codeLensProvider: { resolveProvider: false },
 			codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
 		},
 	};

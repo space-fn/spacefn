@@ -92,6 +92,22 @@ async function migrateFresh(): Promise<void> {
 	if (choice) await migrate({ fresh: true, seed: choice.seed });
 }
 
+/** Opens Observe's requests, with what to search for on the clipboard: it has no search link. */
+async function openObserve(target: { search?: string } = {}): Promise<void> {
+	const base =
+		vscode.workspace.getConfiguration("spacefn").get<string>("observe.url") ??
+		"http://localhost:4318";
+	const url = new URL("/requests", base);
+	if (target.search) url.searchParams.set("search", target.search);
+	await vscode.env.openExternal(vscode.Uri.parse(url.toString()));
+	if (target.search) {
+		await vscode.env.clipboard.writeText(target.search);
+		void vscode.window.showInformationMessage(
+			`Observe opened; "${target.search}" is on the clipboard for its search box.`,
+		);
+	}
+}
+
 export function registerCommands(context: vscode.ExtensionContext): void {
 	const commands: Record<string, (...args: any[]) => unknown> = {
 		"spacefn.make": make,
@@ -105,6 +121,7 @@ export function registerCommands(context: vscode.ExtensionContext): void {
 		"spacefn.routeList": () => runSpace(["route:list"]),
 		"spacefn.check": () => runSpace(["check"]),
 		"spacefn.gen": () => runSpace(["gen"]),
+		"spacefn.openObserve": openObserve,
 	};
 	for (const [id, run] of Object.entries(commands))
 		context.subscriptions.push(vscode.commands.registerCommand(id, run));
