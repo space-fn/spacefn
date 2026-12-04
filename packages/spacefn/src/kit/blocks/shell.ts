@@ -1,0 +1,365 @@
+/**
+ * `Ui.shell(h, options)`: an App's frame around a Page. It draws a sidebar of
+ * the App's Pages, a top bar with breadcrumbs, a ⌘K palette of those Pages,
+ * the theme toggle and an account menu, and the toasts a Command's result
+ * flashes. Its state (`Shell.state`) lives in the Page's Model, like any
+ * other: the shell sends the new state with `onChange` for the Page to keep.
+ *
+ * ```ts
+ * model: Schema.Struct({ shell: Shell.state, ... }),
+ * init: () => ({ shell: Shell.init, ... }),
+ * update: {
+ *   Shell: ($, { shell }) => Shell.update($.model.shell, shell, $.evolve({ shell })),
+ * },
+ * subscriptions: ($) => [Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell }))],
+ * view: (h, model) =>
+ *   Ui.shell(h, {
+ *     app: "Mini Shopify",
+ *     nav: [{ label: "Orders", href: "/orders", icon: "package" }],
+ *     current: "/orders",
+ *     state: model.shell,
+ *     onChange: (shell) => Message.Shell({ shell }),
+ *   }).children(...page),
+ * ```
+ */
+import { Effect, Schema } from "effect";
+import { Command, Component } from "effect/ui";
+import { HtmlSubscription } from "effect/ui/html";
+import { Dialog } from "effect/ui/kit";
+
+import * as Ui from "../builders.ts";
+import type { Crumb } from "../components/breadcrumb/breadcrumb.ts";
+import { applyScheme, nextScheme } from "../components/theme-toggle/theme-toggle.client.ts";
+import type { H } from "../core/effect.ts";
+import { menu, type MenuEntry } from "../headless.ts";
+import type { IconName } from "../icons/names.ts";
+
+/** What the shell keeps between messages: the palette, the account menu, the scheme. */
+export const ShellState = Schema.Struct({
+	/** The ⌘K palette is open. */
+	palette: Schema.Boolean,
+	/** The palette's search. */
+	query: Schema.String,
+	/** The palette's highlighted Page, among those the search finds. */
+	active: Schema.Number,
+	/** The account menu is open. */
+	menu: Schema.Boolean,
+	/** The colour scheme the theme toggle shows. */
+	scheme: Schema.Literals(["system", "light", "dark"]),
+});
+export type ShellState = typeof ShellState.Type;
+
+/** Pins the colour scheme in the browser and remembers it, as the theme toggle asks. */
+export const ApplyScheme = Command.make(
+	"ApplyScheme",
+	{ args: { scheme: Schema.Literals(["system", "light", "dark"]) } },
+	({ scheme }) =>
+		Effect.sync(() => {
+			if (typeof document !== "undefined") applyScheme(scheme);
+			return Component.noop;
+		}),
+);
+
+/** A Page of the App, in the sidebar and the palette. */
+export interface ShellLink {
+	readonly label: string;
+	readonly href: string;
+	readonly icon?: IconName | undefined;
+	/** The sidebar group it's under. */
+	readonly group?: string | undefined;
+	/** A count at the end of its sidebar link. */
+	readonly badge?: string | undefined;
+	/** More words the palette finds it by. */
+	readonly keywords?: ReadonlyArray<string> | undefined;
+}
+
+/** One toast, such as a Command's result: `{ id, title, variant: "success" }`. */
+export interface ShellToast {
+	readonly id: string;
+	readonly title: string;
+	readonly description?: string | undefined;
+	readonly variant?: "default" | "success" | "error" | undefined;
+}
+
+export interface ShellOptions<M> {
+	/** The App's name, at the top of the sidebar. */
+	readonly app: string;
+	readonly nav: ReadonlyArray<ShellLink>;
+	/** The current Page's href: its link is marked current. */
+	readonly current?: string | undefined;
+	readonly breadcrumbs?: ReadonlyArray<Crumb> | undefined;
+	/** Who is signed in, at the foot of the sidebar and as the account menu's trigger. */
+	readonly user?: { readonly name: string; readonly email?: string | undefined } | undefined;
+	/** The account menu's items, such as "Sign out". */
+	readonly account?: ReadonlyArray<MenuEntry> | undefined;
+	readonly onAccount?: ((value: string) => M) | undefined;
+	readonly state: ShellState;
+	readonly onChange: (state: ShellState) => M;
+	readonly toasts?: ReadonlyArray<ShellToast> | undefined;
+	readonly onDismiss?: ((id: string) => M) | undefined;
+}
+
+const SIDEBAR = "ui-shell-sidebar";
+
+/** The links the palette's search finds, in nav order. */
+export const paletteMatches = (nav: ReadonlyArray<ShellLink>, query: string) => {
+	const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+	return nav.filter((link) => {
+		const text = [link.label, link.group ?? "", ...(link.keywords ?? [])].join(" ").toLowerCase();
+		return words.every((word) => text.includes(word));
+	});
+};
+
+const initials = (name: string) =>
+	name
+		.split(/\s+/)
+		.filter(Boolean)
+		.slice(0, 2)
+		.map((word) => word[0]!.toUpperCase())
+		.join("");
+
+/** For a Page that draws `Ui.shell`: its state, the ⌘K key and the scheme. */
+export const Shell = {
+	state: ShellState,
+	init: { palette: false, query: "", active: 0, menu: false, scheme: "system" } as ShellState,
+	/** ⌘K, or Ctrl+K, opens the palette: one of the Page's `subscriptions`. */
+	shortcut: <M>(state: ShellState, onChange: (state: ShellState) => M) =>
+		HtmlSubscription.shortcuts([
+			{
+				key: "k",
+				mod: true,
+				whileTyping: true,
+				message: onChange({ ...state, palette: !state.palette, query: "", active: 0 }),
+			},
+		]),
+	/**
+	 * The Page's step for a new shell state: `next`, and the scheme pinned
+	 * when the theme toggle changed it.
+	 */
+	update: <S extends { run: (command: ReturnType<typeof ApplyScheme.make>) => S }>(
+		previous: ShellState,
+		next: ShellState,
+		step: S,
+	): S =>
+		previous.scheme === next.scheme ? step : step.run(ApplyScheme.make({ scheme: next.scheme })),
+} as const;
+
+const sidebarView = <M>(h: H<M>, o: ShellOptions<M>) => {
+	const groups = [...new Set(o.nav.map((link) => link.group))];
+	return Ui.sidebar(h, { id: SIDEBAR, label: o.app }).children(
+		Ui.sidebarHeader(h).children(h.a.class("ui-shell-brand").attrs({ href: "/" }).children(o.app)),
+		Ui.sidebarContent(h).children(
+			...groups.map((group) =>
+				Ui.sidebarGroup(h, group === undefined ? {} : { label: group }).children(
+					Ui.sidebarMenu(h).children(
+						...o.nav
+							.filter((link) => link.group === group)
+							.map((link) =>
+								Ui.sidebarLink(h, {
+									href: link.href,
+									label: link.label,
+									...(link.icon ? { icon: link.icon } : {}),
+									...(link.badge ? { badge: link.badge } : {}),
+									current: link.href === o.current,
+								}).key(link.href),
+							),
+					),
+				),
+			),
+		),
+		o.user
+			? Ui.sidebarFooter(h).children(
+					h.div
+						.class("ui-shell-user")
+						.children(
+							Ui.avatar(h, { fallback: initials(o.user.name) }),
+							h.div.children(
+								h.div.class("ui-shell-user-name").children(o.user.name),
+								o.user.email ? h.div.class("ui-shell-user-email").children(o.user.email) : null,
+							),
+						),
+				)
+			: null,
+	);
+};
+
+const paletteView = <M>(h: H<M>, o: ShellOptions<M>) => {
+	const state = o.state;
+	const matches = paletteMatches(o.nav, state.query);
+	const active = Math.min(state.active, Math.max(0, matches.length - 1));
+	const close = o.onChange({ ...state, palette: false, query: "", active: 0 });
+	const id = h.id("ui-shell-palette");
+	const itemId = (index: number) => `${id}-item-${index}`;
+	return Dialog(h, {
+		key: "ui-shell-palette",
+		props: { open: state.palette, modal: true },
+		onEmit: {
+			RequestedOpen: () => o.onChange({ ...state, palette: true }),
+			RequestedClose: () => close,
+			Settled: () => undefined,
+		},
+		view: (parts) =>
+			(parts.portal(h.div) ?? h.div.attrs({ hidden: "" })).children(
+				parts.backdrop(h.div.class("ui-shell-backdrop")),
+				parts.popup(h.div.class("ui-shell-palette")).children(
+					parts.title(h.h2.class("ui-sr-only")).children("Go to a page"),
+					h.form
+						.class("ui-command")
+						.attrs({ method: "get", action: matches[active]?.href ?? o.current ?? "/" })
+						.children(
+							h.div.class("ui-command-search").children(
+								Ui.icon(h, "search", { "aria-hidden": "true" }),
+								h.input
+									.class("ui-command-input")
+									.attrs({
+										type: "search",
+										role: "combobox",
+										"aria-expanded": "true",
+										"aria-controls": `${id}-list`,
+										"aria-autocomplete": "list",
+										"aria-activedescendant": matches.length > 0 ? itemId(active) : undefined,
+										"aria-label": "Search pages",
+										autocomplete: "off",
+										placeholder: "Search pages…",
+									})
+									.value(state.query)
+									.on("input", ({ value }) => o.onChange({ ...state, query: value, active: 0 }))
+									.on(
+										"keydown",
+										({ key }) =>
+											key === "ArrowDown"
+												? o.onChange({
+														...state,
+														active: (active + 1) % Math.max(1, matches.length),
+													})
+												: key === "ArrowUp"
+													? o.onChange({
+															...state,
+															active: (active - 1 + matches.length) % Math.max(1, matches.length),
+														})
+													: undefined,
+										{ preventDefault: true },
+									),
+							),
+							h.div
+								.class("ui-command-list")
+								.attrs({ id: `${id}-list`, role: "listbox", "aria-label": "Pages" })
+								.children(
+									...matches.map((link, index) =>
+										h.a
+											.class("ui-command-item")
+											.key(link.href)
+											.attrs({
+												id: itemId(index),
+												role: "option",
+												href: link.href,
+												"aria-selected": index === active ? "true" : "false",
+											})
+											.children(link.icon ? Ui.icon(h, link.icon) : null, link.label),
+									),
+									matches.length === 0
+										? h.p
+												.class("ui-command-empty")
+												.attrs({ "data-show": "" })
+												.children("No pages found.")
+										: null,
+								),
+						),
+				),
+			),
+	});
+};
+
+const topBarView = <M>(h: H<M>, o: ShellOptions<M>) => {
+	const state = o.state;
+	return h.header.class("ui-shell-top").children(
+		Ui.sidebarTrigger(h, { sidebar: SIDEBAR }),
+		o.breadcrumbs && o.breadcrumbs.length > 0
+			? Ui.breadcrumb(h, { items: o.breadcrumbs })
+			: h.span.class("ui-shell-spacer"),
+		h.div.class("ui-shell-actions").children(
+			Ui.button(h, { variant: "outline", size: "sm" })
+				.class("ui-shell-search")
+				.attrs({ "aria-haspopup": "dialog", "aria-keyshortcuts": "Meta+K Control+K" })
+				.on("click", o.onChange({ ...state, palette: true, query: "", active: 0 }))
+				.children(
+					Ui.icon(h, "search", { "aria-hidden": "true" }),
+					h.span.children("Search"),
+					Ui.kbd(h).children("⌘K"),
+				),
+			Ui.themeToggleButton(h, { scheme: state.scheme }).on(
+				"click",
+				o.onChange({ ...state, scheme: nextScheme(state.scheme) }),
+			),
+			o.user && o.account && o.onAccount
+				? menu(h, {
+						key: "ui-shell-account",
+						open: state.menu,
+						items: o.account,
+						trigger: { icon: "user", label: `Account: ${o.user.name}` },
+						variant: "ghost",
+						onOpenChange: (open) => o.onChange({ ...state, menu: open }),
+						onPick: o.onAccount,
+					})
+				: null,
+		),
+	);
+};
+
+const toastsView = <M>(h: H<M>, o: ShellOptions<M>) =>
+	h.section
+		.class("ui-toaster", "ui-shell-toaster")
+		.attrs({ "aria-label": "Notifications" })
+		.children(
+			...(o.toasts ?? []).map((toast) =>
+				h.div
+					.class("ui-toast")
+					.key(toast.id)
+					.attrs({
+						role: toast.variant === "error" ? "alert" : "status",
+						"data-variant":
+							toast.variant === undefined || toast.variant === "default"
+								? undefined
+								: toast.variant,
+					})
+					.children(
+						toast.variant === "success" ? Ui.icon(h, "circle-check") : null,
+						toast.variant === "error" ? Ui.icon(h, "circle-exclamation-point") : null,
+						h.div
+							.class("ui-toast-content")
+							.children(
+								h.div.class("ui-toast-title").children(toast.title),
+								toast.description
+									? h.div.class("ui-toast-description").children(toast.description)
+									: null,
+							),
+						o.onDismiss
+							? h.button
+									.class("ui-toast-close")
+									.attrs({ type: "button", "aria-label": "Dismiss" })
+									.on("click", o.onDismiss(toast.id))
+									.children(Ui.icon(h, "x"))
+							: null,
+					),
+			),
+		);
+
+/**
+ * The App's frame: sidebar, top bar, ⌘K palette and toasts. It returns the
+ * Page's `<main>`, framed, so `.children(...)` puts the Page's content in it.
+ */
+export const shell = <M>(h: H<M>, o: ShellOptions<M>) =>
+	h.main
+		.class("ui-shell-main")
+		.attrs({ id: "main", tabindex: "-1" })
+		.forward((main) =>
+			h.div
+				.class("ui-shell")
+				.children(
+					h.a.class("ui-shell-skip").attrs({ href: "#main" }).children("Skip to content"),
+					sidebarView(h, o),
+					h.div.class("ui-shell-body").children(topBarView(h, o), main),
+					paletteView(h, o),
+					toastsView(h, o),
+				),
+		);
