@@ -13,7 +13,8 @@ How it fits together:
 
 - **Two databases, one per kind.** `app/db/platform/` is opened at startup like any other. `app/db/shop/` has `"open": "manual"` in its `config.json`: a schema only, which `databases(manifest)` and the infra leave alone, and whose `ShopDb` queries run on whichever shop's database the request has.
 - **Creating a shop** (`modules/shops/shops.ts`): `DatabaseHost.create` makes the database (`modules/shops/host.ts`, Turso or local files), and the platform database records its URL. Turso's are opened with `libsql` from `spacefn/libsql`, over HTTP, which also runs on Cloudflare; local files need the native client from `spacefn/bun`. One group token opens every shop's database, so no secret is stored per shop.
-- **Opening it per request**: `Shops` is an Effect `LayerMap` from a slug to that shop's `ShopDb` layer. It opens the database and applies the migrations the first time a request needs it, and closes it after a minute without one. `app/routes/s/[shop]/_middleware.ts` provides `Shops.get(shop)` to everything under `/s/:shop/`, so the pages there just use `ShopDb`.
-- **Tests** give each run a fresh folder of local databases (`modules/shops/shops.test.ts`), and check that one shop's products don't show in another.
+- **Opening it on demand**: `ShopDatabases` is an Effect `LayerMap` from a slug to that shop's `ShopDb` layer. It opens the database and applies the migrations the first time something needs it, and closes it after a minute without use.
+- **The pages** are Effect UI components. Their queries and commands are declared in `modules/*/api.ts` and run on the server from `api.server.ts`. The storefront's name the shop (`{ shop: "acme", ... }`), and `onShop(shop, ...)` runs them on that shop's database. `app/routes/s/[shop]/_middleware.ts` turns a shop that isn't there into a 404 before its page renders.
+- **Tests** give each run a fresh folder of local databases (`modules/shops/shops.test.ts`), call the pages' commands as the browser does, and check that one shop's products don't show in another.
 
 `app/` only wires: the pages and the middleware connect `modules/shops/` and `modules/catalog/`.

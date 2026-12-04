@@ -1,2 +1,2 @@
-/* The site's stylesheet, loaded by assets("site"). */
+/* The site's stylesheet, loaded on every Effect UI page. */
 @import "#lib/ui/base.css";

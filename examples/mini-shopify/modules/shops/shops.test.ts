@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Layer } from "effect";
-import { form, memoryServices, testApp, testDb, testEnv } from "spacefn/testing";
+import { memoryServices, testApp, testDb, testEnv } from "spacefn/testing";
 import { describe, expect, it } from "vitest";
 
 import Env from "#configs/env.ts";
@@ -22,42 +22,51 @@ const app = () => {
 		testDb(PlatformDb),
 		localHost(dir),
 	);
-	return { dir, shops: testApp(manifest, Layer.provideMerge(ShopDatabases.layer, services)) };
+	const shops = testApp(manifest, Layer.provideMerge(ShopDatabases.layer, services));
+	/** A page's query or command, as the browser calls it; the answer's text. */
+	const call = async (tag: string, payload: unknown) =>
+		(
+			await shops.fetch("/__space/rpc", {
+				method: "POST",
+				headers: { origin: "http://app.test", "content-type": "application/ndjson" },
+				body: `${JSON.stringify({ _tag: "Request", id: "1", tag, payload, headers: [] })}\n`,
+			})
+		).text();
+	const page = async (path: string) => (await shops.fetch(path)).text();
+	return { dir, shops, call, page };
 };
 
 describe("shops", () => {
 	it("gives each shop its own database", async () => {
-		const { dir, shops } = app();
+		const { dir, shops, call, page } = app();
 		await using _ = shops;
-		const created = await shops.fetch("/?__action=create", form({ name: "Acme", slug: "acme" }));
-		expect([created.status, created.headers.get("location")]).toEqual([303, "/s/acme"]);
-		await shops.fetch("/?__action=create", form({ name: "Globex", slug: "globex" }));
+		expect(await call("shops/CreateShop", { slug: "acme", name: "Acme" })).toContain('"Success"');
+		await call("shops/CreateShop", { slug: "globex", name: "Globex" });
 
-		await shops.fetch("/s/acme?__action=add", form({ name: "Mug", price: "12.5", stock: "2" }));
-		const acme = await (await shops.fetch("/s/acme")).text();
+		await call("catalog/AddProduct", { shop: "acme", name: "Mug", price: 1250, stock: 2 });
+		const acme = await page("/s/acme");
 		expect(acme).toContain("<h1>Acme</h1>");
 		expect(acme).toContain("<td>$12.50</td>");
-		expect(await (await shops.fetch("/s/globex")).text()).not.toContain("Mug");
-		expect(await (await shops.fetch("/")).text()).toContain('<a href="/s/globex">Globex</a>');
-		// Opened, and migrated, by the first request to each shop.
+		expect(await page("/s/globex")).not.toContain("Mug");
+		expect(await page("/")).toContain('<a href="/s/globex">Globex</a>');
+		// Opened, and migrated, by the first call on each shop.
 		expect(existsSync(join(dir, "shop-acme.db"))).toBe(true);
 		expect(existsSync(join(dir, "shop-globex.db"))).toBe(true);
 	});
 
 	it("sells from stock, and refuses a taken address or a shop that isn't there", async () => {
-		const { shops } = app();
+		const { shops, call, page } = app();
 		await using _ = shops;
-		await shops.fetch("/?__action=create", form({ name: "Acme", slug: "acme" }));
-		await shops.fetch("/s/acme?__action=add", form({ name: "Mug", price: "12", stock: "1" }));
-		await shops.fetch("/s/acme?__action=sell", form({ id: "1" }));
-		await shops.fetch("/s/acme?__action=sell", form({ id: "1" }));
-		expect(await (await shops.fetch("/s/acme")).text()).toContain("<td>0 left</td>");
+		await call("shops/CreateShop", { slug: "acme", name: "Acme" });
+		await call("catalog/AddProduct", { shop: "acme", name: "Mug", price: 1200, stock: 1 });
+		await call("catalog/SellProduct", { shop: "acme", id: 1 });
+		await call("catalog/SellProduct", { shop: "acme", id: 1 });
+		expect(await page("/s/acme")).toContain("<td>0 left</td>");
 
-		const taken = await shops.fetch("/?__action=create", form({ name: "Again", slug: "acme" }));
-		expect(taken.status).toBe(409);
-		expect(
-			(await shops.fetch("/?__action=create", form({ name: "Bad", slug: "No!" }))).status,
-		).toBe(422);
+		expect(await call("shops/CreateShop", { slug: "acme", name: "Again" })).toContain(
+			'"_tag":"Refused"',
+		);
+		expect(await call("shops/CreateShop", { slug: "No!", name: "Bad" })).not.toContain('"Success"');
 		expect((await shops.fetch("/s/nope")).status).toBe(404);
 	});
 });

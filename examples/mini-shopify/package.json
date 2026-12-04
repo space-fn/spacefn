@@ -1,7 +1,7 @@
 {
 	"name": "mini-shopify",
 	"private": true,
-	"description": "Shops that each get their own database: created with the Turso Platform API (or as local files), opened per request with a LayerMap.",
+	"description": "Shops that each get their own database: created with the Turso Platform API (or as local files), opened on demand with a LayerMap, behind Effect UI pages.",
 	"type": "module",
 	"imports": {
 		"#configs/*": "./configs/*",
