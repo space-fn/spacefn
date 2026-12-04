@@ -67,7 +67,7 @@ my-app/
 └── .space/                     generated; don't edit or commit it
 ```
 
-Add a file to `app/routes/` and it is a page or a route; add one to `app/db/main/queries/` and `MainDb.yourQuery()` exists. `npm run dev` regenerates `.space/` as you go. See [Conventions](2-conventions.md).
+Add a file to `app/routes/` and it is a Page or an Endpoint; add one to `app/db/main/queries/` and `MainDb.yourQuery()` exists. `npm run dev` regenerates `.space/` as you go. See [Conventions](2-conventions.md).
 
 ## Change something
 
@@ -80,29 +80,32 @@ DELETE FROM todos WHERE done = 1;
 Then what it means for the feature, in `modules/todos/todos.ts`:
 
 ```ts
-/** Deletes the done todos, and tells every open page. */
-export const clearDone = MainDb.clearDone().pipe(Effect.andThen(Bus.publish(TOPIC, "changed")));
+/** Deletes the done todos. */
+export const clearDone = MainDb.clearDone();
 ```
 
-Declare it as a command the page can run, in `modules/todos/api.ts`:
+Declare it as a Command the page can run, in `modules/todos/api.ts`:
 
 ```ts
-export class ClearDone extends Command.Service<ClearDone>()("todos/ClearDone", {}) {}
+export const ClearDone = Command.make("ClearDone", {
+	access: "anyone",
+	invalidates: () => [ListTodos],
+});
 ```
 
-implement it in `modules/todos/api.server.ts`, beside the others:
+implement it in `modules/todos/api.server.ts`, beside the others in `Api.handle({ ... })`:
 
 ```ts
-ClearDone.toLayer(serve(() => Todos.clearDone)),
+ClearDone: () => Todos.clearDone,
 ```
 
-and give the page a button that runs it, in `app/routes/index.ts`: a message, `ClickedClearDone: {}`, its update, `ClickedClearDone: ($) => $.run(ClearDone.make({}))`, and in the view:
+and give the page a button that runs it, in `app/routes/index.ts`: a message, `ClickedClearDone: {}`, its update, `ClickedClearDone: ($) => $.run(ClearDone.make({}).pipe(orRejected))`, and in the view:
 
 ```ts
 h.button.on("click", Message.ClickedClearDone()).children("Clear done"),
 ```
 
-The list updates in every open tab, because `clearDone` publishes on the todos' topic. The editor knows `clearDone` exists because `space gen` typed it from the SQL.
+The list loads again, because `ClearDone` invalidates `ListTodos`. The editor knows `clearDone` exists because `space gen` typed it from the SQL.
 
 ## Test and deploy
 

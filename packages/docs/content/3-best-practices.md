@@ -8,11 +8,13 @@ How to keep a spacefn app easy to change as it grows. None of this is enforced; 
 
 ## Keep `app/` to wiring
 
-A file in `app/` connects code to a URL, a queue or a schedule. It reads input, calls a module, and passes the result to a view. When a route or page file grows logic of its own, move that logic into the feature's module.
+A file in `app/` connects code to a URL, a queue or a schedule. It reads input, calls a module, and passes the result to a view. When an Endpoint or Page file grows logic of its own, move that logic into the feature's module.
 
 ```ts [app/routes/todos/[id].ts]
-// Good: the route says what's connected, the module does the work.
-export default route({ GET: Effect.flatMap(id, Todos.find) });
+// Good: the Endpoint says what's connected, the module does the work.
+export default Endpoint.get({ params: { id: Schema.FiniteFromString }, access: "anyone" }).handle(
+	({ params }) => Todos.find(params.id),
+);
 ```
 
 ## One folder per feature
@@ -23,7 +25,7 @@ When two features need the same thing, move it to `lib/` instead of importing on
 
 ## Name what the feature does
 
-Export functions named for the domain, not for HTTP: `Todos.add`, `Orders.refund`, `Sessions.deleteExpired`. Then a page action, a route, a queue consumer and a cron can all call the same one, and the name still fits.
+Export functions named for the domain, not for HTTP: `Todos.add`, `Orders.refund`, `Sessions.deleteExpired`. Then a Command, an Endpoint, a queue consumer and a cron can all call the same one, and the name still fits.
 
 ## Pages only wire
 
