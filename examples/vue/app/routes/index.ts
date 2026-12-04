@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { page } from "spacefn";
+import { page } from "spacefn/datastar";
 
 import { layout } from "#lib/ui/layout.ts";
 import * as Shop from "#modules/shop/shop.ts";

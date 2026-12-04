@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import { action, actionUrl, Datastar, page, redirect } from "spacefn";
+import { action, actionUrl, Datastar, page, redirect } from "spacefn/datastar";
 
 import { layout } from "#lib/ui/layout.ts";
 import * as Todos from "#modules/todos/todos.ts";

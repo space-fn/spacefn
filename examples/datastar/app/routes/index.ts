@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import { action, Datastar, page } from "spacefn";
+import { action, Datastar, page } from "spacefn/datastar";
 
 import { layout } from "#lib/ui/layout.ts";
 import * as Poll from "#modules/poll/poll.ts";

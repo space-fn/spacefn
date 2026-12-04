@@ -1,4 +1,4 @@
-import { html, js } from "spacefn";
+import { html, js } from "spacefn/datastar";
 
 import { CHOICES, type Result } from "./poll.ts";
 

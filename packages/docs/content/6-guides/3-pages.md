@@ -41,7 +41,8 @@ export const renameForm = (props: {
 
 ```ts [app/routes/todos/[id].ts]
 import { Effect, Schema } from "effect";
-import { action, Input, page, redirect } from "spacefn";
+import { Input } from "spacefn";
+import { action, page, redirect } from "spacefn/datastar";
 
 import { layout } from "#lib/ui/layout.ts";
 import * as Todos from "#modules/todos/todos.ts";

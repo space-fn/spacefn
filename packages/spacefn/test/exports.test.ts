@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
+import * as datastar from "../src/datastar.ts";
 import * as spacefn from "../src/index.ts";
 import * as libsqlEntry from "../src/libsql.ts";
 import * as runtime from "../src/runtime.ts";
@@ -11,9 +12,15 @@ describe("public exports", () => {
 			expect(spacefn[name], name).toBeDefined();
 	});
 
-	it("gives app code pages, HTML and Datastar", () => {
-		for (const name of ["page", "action", "html", "raw", "js", "Datastar"] as const)
-			expect(spacefn[name], name).toBeDefined();
+	it("gives app code HTML", () => {
+		for (const name of ["html", "raw", "once"] as const) expect(spacefn[name], name).toBeDefined();
+	});
+
+	it("gives Datastar pages their own entry", () => {
+		for (const name of ["page", "action", "html", "raw", "js", "Datastar", "redirect"] as const)
+			expect(datastar[name], name).toBeDefined();
+		for (const name of ["page", "action", "js", "Datastar"])
+			expect(spacefn, name).not.toHaveProperty(name);
 	});
 
 	it("gives targets and generated code the HTTP and database runtime", () => {

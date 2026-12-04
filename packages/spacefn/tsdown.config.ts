@@ -20,6 +20,7 @@ const area = (entry: Record<string, string>, tsconfig = "tsconfig.json"): UserCo
 export default defineConfig([
 	area({
 		index: "src/index.ts",
+		datastar: "src/datastar.ts",
 		testing: "src/testing.ts",
 		assets: "src/assets.ts",
 		islands: "src/islands.ts",

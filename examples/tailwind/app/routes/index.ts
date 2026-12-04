@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { action, Datastar, page } from "spacefn";
+import { action, Datastar, page } from "spacefn/datastar";
 
 import { layout } from "#lib/ui/layout.ts";
 import * as Team from "#modules/team/team.ts";

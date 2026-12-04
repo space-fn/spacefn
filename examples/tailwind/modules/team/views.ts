@@ -1,4 +1,4 @@
-import { html, js } from "spacefn";
+import { html, js } from "spacefn/datastar";
 
 import { badge, card } from "#lib/ui/components.ts";
 

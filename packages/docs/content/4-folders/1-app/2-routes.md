@@ -61,7 +61,7 @@ A value is answered as JSON, a string as text, `` html`...` `` as HTML, nothing 
 
 ```ts [app/routes/index.ts]
 import { Effect } from "effect";
-import { action, page, redirect } from "spacefn";
+import { action, page, redirect } from "spacefn/datastar";
 
 import { layout } from "#lib/ui/layout.ts";
 import * as Todos from "#modules/todos/todos.ts";

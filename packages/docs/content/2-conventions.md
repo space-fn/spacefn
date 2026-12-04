@@ -43,7 +43,7 @@ spacefn doesn't enforce this; it's the layout the docs, the new app and the exam
 
 ```ts [app/routes/index.ts]
 import { Effect, Schema } from "effect";
-import { action, actionUrl, Datastar, page, redirect } from "spacefn";
+import { action, actionUrl, Datastar, page, redirect } from "spacefn/datastar";
 
 import { layout } from "#lib/ui/layout.ts";
 import * as Todos from "#modules/todos/todos.ts";
