@@ -633,6 +633,9 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.0(effect@4.2.0)(vitest@5.1.1)
+      '@oxc-project/runtime':
+        specifier: 0.155.0
+        version: 0.155.0
       '@types/bun':
         specifier: ^1.4.4
         version: 1.4.4
@@ -5436,8 +5439,7 @@ snapshots:
 
   '@oddbird/popover-polyfill@0.7.3': {}
 
-  '@oxc-project/runtime@0.155.0':
-    optional: true
+  '@oxc-project/runtime@0.155.0': {}
 
   '@oxc-project/types@0.155.0':
     optional: true

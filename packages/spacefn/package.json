@@ -201,6 +201,7 @@
 		"@distilled.cloud/aws": "1.0.0-rc.23",
 		"@effect/sql-pglite": "catalog:",
 		"@effect/vitest": "catalog:",
+		"@oxc-project/runtime": "0.155.0",
 		"@types/bun": "^1.4.4",
 		"@types/node": "^26.6.6",
 		"effect": "catalog:",
