@@ -4,12 +4,15 @@ import { HttpRouter } from "effect/http";
 import type { SpaceError } from "../errors.ts";
 import type {
 	ManifestApi,
+	ManifestDb,
 	ManifestMiddleware,
 	ManifestRoute,
 	ManifestUi,
 	Unchecked,
 } from "../manifest.ts";
+import type { Resource } from "../resource.ts";
 import { buildApi, serveRpc } from "./api.ts";
+import { healthRoute, pingsOf } from "./health.ts";
 import { middlewareLayer, ROUTES_FOLDER, scopedMiddleware, type Middleware } from "./middleware.ts";
 import { routesLayer } from "./route.ts";
 import { uiLayer } from "./ui.ts";
@@ -27,7 +30,7 @@ const isRoot = (entry: Unchecked<ManifestMiddleware>) =>
  * Everything HTTP in the App, for a Platform to serve: the Pages and Endpoints
  * of its `routes/`, the Queries and Commands over RPC, and the middleware
  * chain, with every failure answered, and `services` (the App's Layers plus
- * the Platform's runtime Layers) provided to all of it. Fails when a
+ * the Platform's runtime Layers) provided to all of it, and `GET /up`. Fails when a
  * convention file exports the wrong thing.
  */
 export const httpLayer = <E = never>(
@@ -36,6 +39,8 @@ export const httpLayer = <E = never>(
 		readonly ui?: Unchecked<ManifestUi> | undefined;
 		readonly api?: readonly ManifestApi[] | undefined;
 		readonly middleware: readonly Unchecked<ManifestMiddleware>[];
+		readonly db?: readonly Unchecked<ManifestDb>[] | undefined;
+		readonly resources?: readonly Resource[] | undefined;
 	},
 	services?: Layer.Layer<any, E>,
 	extra: {
@@ -68,6 +73,7 @@ export const httpLayer = <E = never>(
 				routesLayer(manifest.routes, around).pipe(provided),
 				uiLayer(manifest.ui, around).pipe(provided),
 				Layer.effectDiscard(serveRpc(api)).pipe(provided),
+				Layer.effectDiscard(healthRoute(pingsOf(manifest, built))),
 				middlewareLayer(root, context, extra.before),
 				...(extra.routes ?? []).map((routes) =>
 					(routes as Layer.Layer<never, never, HttpRouter.HttpRouter>).pipe(provided),

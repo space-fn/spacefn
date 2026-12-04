@@ -138,6 +138,18 @@ describe("testApp", () => {
 		}),
 	);
 
+	it.effect("pings the App's database on GET /up?deep", () =>
+		Effect.gen(function* () {
+			const app = yield* testApp(entry, { env });
+			const response = yield* app.fetch("/up?deep");
+			expect(response.status).toBe(200);
+			expect(yield* Effect.promise(() => response.json())).toEqual({
+				status: "up",
+				checks: { "database:notes": "up" },
+			});
+		}),
+	);
+
 	it.effect("gives each App its own database", () =>
 		Effect.gen(function* () {
 			const first = yield* testApp(entry, { env });

@@ -1,8 +1,9 @@
 import { Context, Effect, Layer, Predicate } from "effect";
-import { HttpRouter, type HttpServerResponse } from "effect/http";
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from "effect/http";
 
 import { SpaceError } from "../errors.ts";
 import type { ManifestMiddleware, Unchecked } from "../manifest.ts";
+import { UP_PATH } from "./health.ts";
 import { handleErrors } from "./respond.ts";
 
 /** The rest of the request: later middleware, then the matched route. */
@@ -66,7 +67,8 @@ const chainOf =
 /**
  * Applies `before` (the entry's), then `app/routes/_middleware.ts`, to every request, with error handling
  * outermost: a failure in middleware, a handler or the router itself (no
- * matching route) becomes a proper response. `services` is provided to the
+ * matching route) becomes a proper response. `GET /up` skips the chain, so a
+ * health check needs no session. `services` is provided to the
  * middleware (the routes get the same context from `httpLayer`).
  */
 export const middlewareLayer = (
@@ -81,7 +83,15 @@ export const middlewareLayer = (
 				...(yield* Effect.forEach(entries, loadMiddleware)).flat(),
 			]);
 			return HttpRouter.middleware(
-				(app) => Effect.provideContext(handleErrors(apply(app)), services) as never,
+				(app) =>
+					Effect.provideContext(
+						handleErrors(
+							Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+								request.url.split("?")[0] === UP_PATH ? app : apply(app),
+							),
+						),
+						services,
+					) as never,
 				{ global: true },
 			) as Layer.Layer<never, never, HttpRouter.HttpRouter>;
 		}),
