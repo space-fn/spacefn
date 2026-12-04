@@ -1,6 +1,6 @@
 # mini-shopify
 
-Shops that each get their own database, on the Node Platform (run by Bun). The platform keeps one database of shops (`app/db/platform/`); every shop's products are in a database of its own, made from the schema in `app/db/shop/`, on [Turso](https://turso.tech) or as local files.
+Shops that each get their own database, on the Node Platform (run by Bun). The platform keeps one database of shops (`database/platform/`); every shop's products are in a database of its own, made from the schema in `database/shop/`, on [Turso](https://turso.tech) or as local files.
 
 ```sh
 pnpm dev    # shops' databases in .space/data/shops/
