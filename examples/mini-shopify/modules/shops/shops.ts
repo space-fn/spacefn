@@ -1,14 +1,11 @@
-import { Effect, LayerMap, Option, Schema } from "effect";
-import { Conflict, Input, NotFound, type HttpApp } from "spacefn";
+import { Effect, LayerMap, Option } from "effect";
+import { Conflict, NotFound } from "spacefn";
 
 import PlatformDb from "#space/db/platform.ts";
 import ShopDb from "#space/db/shop.ts";
 
-import { Slug, type Shop } from "./api.ts";
+import type { Shop } from "./api.ts";
 import { DatabaseHost } from "./host.ts";
-
-/** The path parameters of `/s/:shop/`. */
-export const Params = Schema.Struct({ shop: Slug });
 
 /** Every shop, without where its database is. */
 export const list = Effect.map(PlatformDb.listShops(), (shops) =>
@@ -53,10 +50,3 @@ export class ShopDatabases extends LayerMap.Service<ShopDatabases>()("mini-shopi
 /** Runs `effect` on the database of the shop at `slug`. */
 export const onShop = <A, E, R>(slug: string, effect: Effect.Effect<A, E, R>) =>
 	Effect.provide(effect, ShopDatabases.get(slug));
-
-/** Answers 404 for a shop that isn't there, before its page renders. */
-export const requireShop = (next: HttpApp) =>
-	Effect.andThen(
-		Effect.flatMap(Input.params(Params), ({ shop }) => findRow(shop)),
-		next,
-	);

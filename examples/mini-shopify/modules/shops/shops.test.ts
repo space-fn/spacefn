@@ -62,7 +62,7 @@ describe("shops", () => {
 		await call(SellProduct, { shop: "acme", id: 1 });
 		expect(await page("/s/acme")).toContain("<td>0 left</td>");
 
-		expect(await call(CreateShop, { slug: "acme", name: "Again" })).toContain('"_tag":"Refused"');
+		expect(await call(CreateShop, { slug: "acme", name: "Again" })).toContain('"_tag":"Conflict"');
 		expect(await call(CreateShop, { slug: "No!", name: "Bad" })).not.toContain('"Success"');
 		expect((await shops.fetch("/s/nope")).status).toBe(404);
 	});
