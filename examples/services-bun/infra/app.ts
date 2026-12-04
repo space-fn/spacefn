@@ -3,9 +3,9 @@ import { App } from "spacefn";
 import { Stack } from "spacefn/infra";
 import { Node } from "spacefn/node";
 
-import { Jobs, Nightly } from "./queue.ts";
+import { Jobs } from "./queue.ts";
 
-export const Services = App.make("services", { uses: [Jobs, Nightly], consumes: [Jobs] });
+export const Services = App.make("services", { uses: [Jobs] });
 
 export default Stack.make("services-bun", {
 	platform: Node.make({ port: 4890 }),
