@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { Bus } from "spacefn";
 
-import Env from "#configs/env.ts";
+import { Greeting } from "#infra/env.ts";
 import MainDb, { type ListTodosRow } from "#space/db/main.ts";
 
 /** The Bus topic every change to the todos is announced on. */
@@ -9,9 +9,9 @@ export const TOPIC = "todos";
 
 export type Todo = ListTodosRow;
 
-/** The page's heading, from configs/env.ts. */
+/** The page's heading, from infra/env.ts. */
 export const greeting = Effect.gen(function* () {
-	return (yield* Env).GREETING;
+	return yield* Greeting;
 });
 
 export const list = MainDb.listTodos();
