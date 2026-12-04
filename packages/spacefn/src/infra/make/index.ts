@@ -13,6 +13,7 @@ import migration from "./migration.ts";
 import model from "./model.ts";
 import module from "./module.ts";
 import page from "./page.ts";
+import theme from "./theme.ts";
 
 export const generators: readonly Generator[] = [
 	module,
@@ -24,6 +25,7 @@ export const generators: readonly Generator[] = [
 	page,
 	consoleCommand,
 	auth,
+	theme,
 ];
 
 /** `space make:<name>`, printing what it wrote. */
