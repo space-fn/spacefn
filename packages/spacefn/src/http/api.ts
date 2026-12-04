@@ -320,10 +320,12 @@ const rpcHandler =
 					).pipe(Effect.mapError(fieldErrorsOf))
 				: Effect.succeed(payload);
 		const declared = Schema.is(service.error);
+		const span = `${service.info.kind === "command" ? "Command" : "Query"} ${service.key}`;
 		return decoded.pipe(
 			Effect.flatMap((decoded) => implementation(decoded) as Effect.Effect<unknown, unknown>),
 			Effect.catch((error) => (declared(error) ? Effect.fail(error) : Effect.die(error))),
 			service.silent ? Effect.asVoid : (effect) => effect,
+			Effect.withSpan(span),
 			Effect.provideService(HttpServerRequest.HttpServerRequest, request),
 		);
 	};

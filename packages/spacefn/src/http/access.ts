@@ -1,4 +1,4 @@
-import { Effect, Option } from "effect";
+import { Effect, Option, type Tracer } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { Auth } from "../auth/auth.ts";
@@ -10,8 +10,25 @@ import { middleware } from "./middleware.ts";
 export const currentUser: Effect.Effect<User | undefined> = Effect.gen(function* () {
 	const auth = yield* Effect.serviceOption(Auth);
 	if (Option.isNone(auth)) return undefined;
-	return Option.getOrUndefined(yield* auth.value.current) as User | undefined;
+	const user = Option.getOrUndefined(yield* auth.value.current) as User | undefined;
+	const id = (user as { readonly id?: unknown } | undefined)?.id;
+	if (typeof id === "string" || typeof id === "number") yield* annotateUser(String(id));
+	return user;
 });
+
+/** Puts `user.id` on the current span and the ones around it, up to the request's. */
+const annotateUser = (id: string) =>
+	Effect.matchEffect(Effect.currentSpan, {
+		onFailure: () => Effect.void,
+		onSuccess: (span) =>
+			Effect.sync(() => {
+				let current: Tracer.AnySpan | undefined = span;
+				while (current && current._tag === "Span") {
+					current.attribute("user.id", id);
+					current = Option.getOrUndefined(current.parent);
+				}
+			}),
+	});
 
 /**
  * Checks `access` for a payload and gives the signed-in user: no user where

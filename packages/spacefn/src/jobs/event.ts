@@ -135,7 +135,7 @@ export const Class =
 							message: `${failures.length} listener(s) of ${tag} failed`,
 							cause: Cause.squash(failures.reduce(Cause.combine)),
 						});
-				}).pipe(Effect.withSpan("event.dispatch", { attributes: { "event.name": tag } }));
+				}).pipe(Effect.withSpan(`Event ${tag}`, { attributes: { "event.name": tag } }));
 			}
 			constructor(payload: object) {
 				Object.assign(this, payload);

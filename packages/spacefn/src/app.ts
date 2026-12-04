@@ -1,4 +1,5 @@
 import { Layer } from "effect";
+import { Statement } from "effect/sql";
 
 import type { Middleware } from "./http/middleware.ts";
 import { OnError, type ErrorHandler } from "./http/respond.ts";
@@ -105,8 +106,15 @@ export const app = <
 });
 
 /** The app's services as one layer, each with the ones before it, its `onError` and its listeners. */
+/** SQL spans are named `SQL <database>`; the statement is their `db.query.text`. */
+const sqlSpanNames = Layer.succeed(
+	Statement.SpanNameGenerator,
+	(attributes: ReadonlyArray<readonly [string, unknown]>) =>
+		`SQL ${Statement.spanName(attributes)}`,
+);
+
 export const appServices = (app: SpaceApp): Layer.Layer<any, unknown, any> => {
-	let services = Layer.empty as Layer.Any as Layer.Layer<any, unknown, any>;
+	let services = sqlSpanNames as Layer.Any as Layer.Layer<any, unknown, any>;
 	for (const layer of app.options.services ?? [])
 		services = Layer.provideMerge(layer as Layer.Layer<any, unknown, any>, services);
 	if (app.options.onError)

@@ -315,7 +315,7 @@ export const runEnvelope = (
 				}
 				yield* info.handle(new (job as any)(loaded.payload), run);
 				return "done" as const;
-			}),
+			}).pipe(Effect.withSpan(`Job ${info.tag}`)),
 		);
 		return Exit.isSuccess(exit) ? exit.value : yield* retryOr("failed", exit.cause);
 	}).pipe(

@@ -1,5 +1,5 @@
 import { Context, Effect, Layer } from "effect";
-import { HttpRouter } from "effect/http";
+import { HttpMiddleware, HttpRouter, type HttpServerRequest } from "effect/http";
 
 import type { SpaceError } from "../errors.ts";
 import type {
@@ -11,6 +11,7 @@ import type {
 	Unchecked,
 } from "../manifest.ts";
 import type { Resource } from "../resource.ts";
+import { RPC_PATH } from "../ui/api.ts";
 import { buildApi, serveRpc } from "./api.ts";
 import { healthRoute, pingsOf } from "./health.ts";
 import { middlewareLayer, ROUTES_FOLDER, scopedMiddleware, type Middleware } from "./middleware.ts";
@@ -22,6 +23,46 @@ import { uiLayer } from "./ui.ts";
  * find-my-way's 100, so a signed token fits in a path (`/reset-password/:token`).
  */
 export const routerConfig = { maxParamLength: 1024 } as const;
+
+/** A router path as a pattern: `:param` is one segment, a trailing `*` the rest. */
+const patternOf = (path: string) =>
+	new RegExp(
+		`^${path
+			.replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+			.replace(/:[^/]+/g, "[^/]+")
+			.replace(/\/\*$/, "(?:/.*)?")}/?$`,
+	);
+
+/** Static paths before ones with params, as the router matches them. */
+const byStatic = (a: { readonly path: string }, b: { readonly path: string }) =>
+	(a.path.match(/[:*]/g)?.length ?? 0) - (b.path.match(/[:*]/g)?.length ?? 0);
+
+/**
+ * The request span's name, after what answers it: `Page /products/:id`,
+ * `Endpoint POST /webhooks/stripe`, `RPC` for Queries and Commands (each has
+ * its own span inside), else the method and `*`, so unmatched paths stay one name.
+ */
+export const requestSpanName = (manifest: {
+	readonly routes: readonly { readonly path: string }[];
+	readonly ui?: { readonly pages: readonly { readonly path: string }[] } | undefined;
+}) => {
+	const pages = [...(manifest.ui?.pages ?? [])].sort(byStatic).map((page) => ({
+		pattern: patternOf(page.path),
+		name: `Page ${page.path}`,
+	}));
+	const endpoints = [...manifest.routes].sort(byStatic).map((route) => ({
+		pattern: patternOf(route.path),
+		path: route.path,
+	}));
+	return (request: HttpServerRequest.HttpServerRequest) => {
+		const path = new URL(request.url, "http://app").pathname;
+		if (path === RPC_PATH) return "RPC";
+		const page = request.method === "GET" ? pages.find((p) => p.pattern.test(path)) : undefined;
+		if (page) return page.name;
+		const endpoint = endpoints.find((e) => e.pattern.test(path));
+		return endpoint ? `Endpoint ${request.method} ${endpoint.path}` : `${request.method} *`;
+	};
+};
 
 const isRoot = (entry: Unchecked<ManifestMiddleware>) =>
 	entry.root ?? entry.folder === ROUTES_FOLDER;
@@ -78,6 +119,7 @@ export const httpLayer = <E = never>(
 				...(extra.routes ?? []).map((routes) =>
 					(routes as Layer.Layer<never, never, HttpRouter.HttpRouter>).pipe(provided),
 				),
+				Layer.succeed(HttpMiddleware.SpanNameGenerator, requestSpanName(manifest)),
 			) as Layer.Layer<never, SpaceError, HttpRouter.HttpRouter>;
 		}),
 	);

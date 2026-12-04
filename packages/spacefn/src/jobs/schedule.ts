@@ -337,7 +337,7 @@ export const runSchedule = (
 		({ name, effect }) =>
 			effect.pipe(
 				Effect.tapCause((cause) => Effect.logError(`Scheduled ${name} failed`, cause)),
-				Effect.withSpan("schedule.run", {
+				Effect.withSpan(`Schedule ${name}`, {
 					attributes: { "schedule.task": name, "schedule.cron": cron },
 				}),
 				Effect.exit,
