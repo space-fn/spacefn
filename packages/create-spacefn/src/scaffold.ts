@@ -152,10 +152,10 @@ const withLint = (dir: string) => {
 	);
 	replace(
 		"README.md",
-		"| `npm test`         | Runs the tests                                                 |\n",
-		"| `npm test`         | Runs the tests                                                 |\n" +
-			"| `npm run check`    | Checks formatting (oxfmt), lint (oxlint) and types             |\n" +
-			"| `npm run fmt`      | Formats the code with oxfmt                                    |\n",
+		"| `npm test`        | Runs the tests                                                 |\n",
+		"| `npm test`        | Runs the tests                                                 |\n" +
+			"| `npm run check`   | Checks formatting (oxfmt), lint (oxlint) and types             |\n" +
+			"| `npm run fmt`     | Formats the code with oxfmt                                    |\n",
 	);
 };
 
