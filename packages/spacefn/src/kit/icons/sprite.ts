@@ -51,7 +51,7 @@ export const iconSprite = async (names: Iterable<string>): Promise<string> => {
 	const icons = await lucideIcons();
 	const symbols = [...new Set(names)]
 		.filter((name) => Object.hasOwn(icons, name))
-		.toSorted()
+		.sort()
 		.map((name) => {
 			const parts = icons[name]!.map(
 				([tag, attrs]) =>
@@ -84,7 +84,7 @@ export const iconNamesUsed = async (dir: string): Promise<Set<string>> => {
 
 /** `names.ts`: the union of Lucide's icon names, for `Ui.icon` and `icon`. */
 export const iconNamesModule = async (): Promise<string> => {
-	const names = Object.keys(await lucideIcons()).toSorted();
+	const names = Object.keys(await lucideIcons()).sort();
 	return [
 		"// Generated from lucide-static by `pnpm icons`; don't edit.",
 		"",

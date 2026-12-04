@@ -25,7 +25,7 @@ export const traceRows = (
 	}
 	const out: Array<{ span: TraceSpan; depth: number }> = [];
 	const walk = (parent: string | undefined, depth: number) => {
-		for (const span of (children.get(parent) ?? []).toSorted((a, b) => a.start - b.start)) {
+		for (const span of [...(children.get(parent) ?? [])].sort((a, b) => a.start - b.start)) {
 			out.push({ span, depth });
 			walk(span.id, depth + 1);
 		}
