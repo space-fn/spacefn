@@ -321,6 +321,32 @@ view: (h, model) =>
 - **Icons.** Lucide names are typed (`Ui.icon("loader")`) and tree-shaken.
 - **Showcase.** `space dev` serves every component at `/ui`, in both schemes.
 
+## Editor
+
+The VS Code extension (`packages/vscode-spacefn`) knows the same words as the framework.
+
+- **Datastar checks only Datastar.**
+  - A plain `data-foo` is an ordinary HTML data attribute and is never flagged, including the Kit's `data-variant` and `data-size`.
+  - An attribute with Datastar syntax (a `:` key or `__` modifiers) is checked.
+  - A name one or two edits from a plugin (`data-shwo`) gets a hint and a quick fix.
+  - `spacefn.datastar.validate` is `"datastar-only"` (the default), `"strict"` or `"off"`.
+- **Datastar help.**
+  - Plugins and modifiers have hover docs.
+  - `$signal` completes from the template's `data-signals` and `data-bind`.
+  - An undeclared `$signal` is flagged unless a `${…}` hole could declare it.
+- **Kit.**
+  - `ui-<name>` classes and their `data-variant` and `data-size` values complete and hover, both in `html` templates and in Effect UI builders (`.class("…")`, `.attr("data-variant", …)`).
+  - Theme tokens complete from the Kit's defaults and the App's `theme.css`.
+  - `light-dark()` pairs show both colour swatches.
+- **CLI.**
+  - Commands run `space` through the project's package manager, never `npx`.
+  - Commands cover `make:*` (with a name prompt), `migrate` (`--pretend`, `fresh`, `--seed`), `route:list` and `make:theme`.
+  - The extension activates on `infra/app.ts`.
+- **Navigation.**
+  - Go to definition works from `AppRoute.X` or an `href` path to its Page, from a Query or Command to its handler in `api.server.ts`, and from `Model.ref`, a Job or an Event to its declaration.
+  - Migration files get a "Pretend · Run" CodeLens.
+  - Pages and Queries get an "Open in Observe" CodeLens.
+
 ## Phases
 
 Each phase ports the examples (the starters and mini-shopify), updates the docs and the template, and passes `pnpm check` and `pnpm test` before the next one starts.
@@ -368,7 +394,11 @@ Each phase ports the examples (the starters and mini-shopify), updates the docs 
     - Add the `spacefn/ui/html` helpers with `defineUi()`, and the parity test.
     - Add `Ui.form`, `Ui.table` and `Ui.shell`, icons and the `/ui` showcase.
     - Move Observe's screens onto the Kit.
+12. **Editor.**
+    - Narrow the Datastar checks, with the setting and typo fixes.
+    - Add Datastar hover and signal checks, Kit and Theme completion, and the CLI commands without `npx`.
+    - Add go to definition, the migration and Observe CodeLenses, and refresh the README.
 
-**Later:** MySQL, notifications and Observe alerts, workflows on `effect/workflow`, search, presence channels, AI and MCP tools from Commands, a live tail and browser traces in Observe, toggling Features from Observe, a chat Kit (messages, attachments), more Platforms.
+**Later:** MySQL, notifications and Observe alerts, workflows on `effect/workflow`, search, presence channels, AI and MCP tools from Commands, a live tail and browser traces in Observe, toggling Features from Observe, a Routes view and theme editor in VS Code, a chat Kit (messages, attachments), more Platforms.
 
-Phases 1 to 3 come first because everything after them depends on them. Phases 4 to 7 depend only on those three, so they can run in any order. Phase 8 can start any time after phase 3. Phases 9, 10 and 11 follow phase 8 and can run side by side. The circuit breaker metric links 9 and 10. Phase 11 picks up `precheck` from 10 and Observe's screens from 9 once they land.
+Phases 1 to 3 come first because everything after them depends on them. Phases 4 to 7 depend only on those three, so they can run in any order. Phase 8 can start any time after phase 3. Phases 9, 10 and 11 follow phase 8 and can run side by side. The circuit breaker metric links 9 and 10. Phase 11 picks up `precheck` from 10 and Observe's screens from 9 once they land. Phase 12 follows 11, except its narrower Datastar checks, which can land any time.
