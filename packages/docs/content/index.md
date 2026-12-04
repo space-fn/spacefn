@@ -47,4 +47,4 @@ Start with [Getting started](1-getting-started.md) and [Conventions](2-conventio
 
 You need to know a little Effect: handlers are `Effect`s, and you get a service with `yield*` inside `Effect.gen`. Effect's own docs cover the rest.
 
-The VS Code extension (`wai-lin.vscode-spacefn`) checks SQL against your migrations, in query files and in `` sql`...` `` templates, validates Datastar attributes in `` html`...` ``, and checks and completes the CSS in their `<style>` tags.
+The VS Code extension (`wai-lin.vscode-spacefn`) checks SQL against your migrations, checks Datastar attributes and signals in `` html`...` `` templates, and checks and completes their CSS. It completes the Kit's `ui-*` classes, variants and theme tokens, goes from a route to its Page or from a Query to its handler, and runs `space` commands through your package manager. See the [Editor](6-guides/12-editor.md) guide.

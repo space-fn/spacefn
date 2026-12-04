@@ -19,5 +19,6 @@ How to build each part of an app, with the code in `modules/` and `lib/` and the
 | [Testing](9-testing.md)                    | Testing modules, pages and routes in memory                               |
 | [Observe](10-observe.md)                   | The dashboard of requests, exceptions, SQL, Jobs, logs and metrics        |
 | [Kit](11-kit.md)                           | The Kit's components, the Theme, forms, tables and the Shell              |
+| [Editor](12-editor.md)                     | The VS Code extension: Datastar, the Kit, tokens, navigation and commands |
 
 Each guide's code is taken from an app in `examples/`, which ships with these docs in `node_modules/spacefn-docs/examples/`.
