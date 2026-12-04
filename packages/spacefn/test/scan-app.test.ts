@@ -32,6 +32,7 @@ describe("scanApp", () => {
 				crons: [],
 				cronSources: {},
 				routeSources: {},
+				codeFiles: [],
 				durableObjects: [],
 				workflows: [],
 				assets: [],

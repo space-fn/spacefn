@@ -39,6 +39,8 @@ export interface AppTree {
 	readonly db: readonly DbFolder[];
 	/** Source of each code file in `app/routes/`, to tell Effect UI pages from routes. */
 	readonly routeSources: Readonly<Record<string, string>>;
+	/** The `.ts` files in the app's code folders, from the app root: where `*.server.ts` files are. */
+	readonly codeFiles: readonly string[];
 	/** Source of each file in `app/crons/`, for the schedule the infra needs. */
 	readonly cronSources: Readonly<Record<string, string>>;
 	/** The root `.gitignore`, for the check that generated folders are ignored. */
@@ -109,10 +111,11 @@ const readText = (file: string) =>
 
 /**
  * Reads `<root>/app` into an {@link AppTree}. A missing folder is an empty
- * listing.
+ * listing. `folders` are the app's code folders, searched for `*.server.ts` files.
  */
 export const scanApp = Effect.fnUntraced(function* (
 	root: string,
+	folders: readonly string[] = [],
 ): Effect.fn.Return<AppTree, SpaceError> {
 	const app = join(root, "app");
 	const flat = (folder: string) => listFiles(join(app, folder), false);
@@ -147,6 +150,16 @@ export const scanApp = Effect.fnUntraced(function* (
 		public: yield* listFiles(join(root, "public"), true),
 		db: yield* Effect.forEach(dbNames, (name) => scanDb(join(app, "db", name), name)),
 		routeSources,
+		codeFiles: yield* Effect.map(
+			Effect.forEach(folders, (folder) =>
+				Effect.map(listFiles(join(root, folder), true), (files) =>
+					files
+						.filter((file) => /\.tsx?$/.test(file) && !file.split("/").includes("node_modules"))
+						.map((file) => `${folder}/${file}`),
+				),
+			),
+			(lists) => lists.flat().sort(byName),
+		),
 		cronSources,
 		gitignore: yield* Effect.tryPromise({
 			try: () => readFile(join(root, ".gitignore"), "utf8").catch(missingIsEmpty(undefined)),

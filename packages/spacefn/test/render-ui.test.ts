@@ -8,7 +8,7 @@ import type { AppTree } from "../src/codegen/scan-app.ts";
 
 const page = 'import { Html } from "effect/ui/html";';
 
-const plan = (routes: Record<string, string>) =>
+const plan = (routes: Record<string, string>, codeFiles: readonly string[] = []) =>
 	Effect.runSync(
 		planApp(
 			{
@@ -19,6 +19,7 @@ const plan = (routes: Record<string, string>) =>
 				crons: [],
 				cronSources: {},
 				routeSources: routes,
+				codeFiles,
 				durableObjects: [],
 				workflows: [],
 				assets: [],
@@ -32,6 +33,26 @@ const plan = (routes: Record<string, string>) =>
 	);
 
 describe("renderUi", () => {
+	it("imports the shared files in api.ts and the *.server.ts files only on the server", () => {
+		const files = renderUi(
+			plan({ "index.ts": page }, ["modules/todos/api.server.ts", "modules/todos/api.ts"]),
+		);
+		expect(files["ui/api.ts"]).toContain('import * as Shared0 from "../../modules/todos/api.ts";');
+		expect(files["ui/api.ts"]).toContain("export const api = [Shared0];");
+		expect(files["ui/server.ts"]).toContain(
+			'import Server0 from "../../modules/todos/api.server.ts";',
+		);
+		expect(files["ui/server.ts"]).toContain("export const apiLayer = Layer.mergeAll(Server0);");
+		expect(files["ui/client.ts"]).toContain("apiClient(api)");
+		expect(files["ui/client.ts"]).not.toContain(".server.ts");
+	});
+
+	it("serves no implementations without *.server.ts files", () => {
+		const files = renderUi(plan({ "index.ts": page }));
+		expect(files["ui/api.ts"]).toContain("export const api = [];");
+		expect(files["ui/server.ts"]).toContain("export const apiLayer = Layer.empty;");
+	});
+
 	it("writes nothing for an app without Effect UI pages", () => {
 		expect(renderUi(plan({ "health.ts": "export default route();" }))).toEqual({});
 	});
@@ -41,6 +62,7 @@ describe("renderUi", () => {
 			plan({ "index.ts": page, "users/[id].ts": page, "docs/[...path].ts": page }),
 		);
 		expect(Object.keys(files).sort()).toEqual([
+			"ui/api.ts",
 			"ui/app.ts",
 			"ui/client.ts",
 			"ui/routes.ts",

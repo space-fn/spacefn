@@ -27,6 +27,14 @@ export interface PlannedUiPage extends PlannedRoute {
 	readonly tag: string;
 }
 
+/** A `*.server.ts` file and the shared file beside it whose Query and Command services it implements. */
+export interface PlannedApi {
+	/** E.g. `modules/todos/api.ts`: imported on the server and in the browser. */
+	readonly shared: string;
+	/** E.g. `modules/todos/api.server.ts`: imported on the server only. */
+	readonly server: string;
+}
+
 export interface PlannedMiddleware {
 	/** The folder it covers, e.g. `app/routes/admin`. */
 	readonly folder: string;
@@ -75,6 +83,8 @@ export interface AppPlan {
 	readonly routes: readonly PlannedRoute[];
 	/** Effect UI pages in `app/routes/`, most specific first: one app, rendered on the server and hydrated. */
 	readonly ui: readonly PlannedUiPage[];
+	/** The `*.server.ts` files in the code folders, each with its shared file. */
+	readonly api: readonly PlannedApi[];
 	/** `_middleware.ts` files in `app/routes/`, outer folders first. */
 	readonly middleware: readonly PlannedMiddleware[];
 	readonly queues: readonly PlannedUnit[];
@@ -177,6 +187,28 @@ const planUi = Effect.fnUntraced(function* (tree: AppTree, routes: readonly Plan
 		ui.push(page);
 	}
 	return { server, ui };
+});
+
+const SERVER_FILE = /^(.*)\.server\.(tsx?)$/;
+
+/** Pairs each `*.server.ts` file with the shared file beside it: `api.server.ts` with `api.ts`. */
+const planApi = Effect.fnUntraced(function* (files: readonly string[]) {
+	const present = new Set(files);
+	const api: PlannedApi[] = [];
+	for (const server of files) {
+		const match = SERVER_FILE.exec(server);
+		if (!match) continue;
+		const shared = [`${match[1]}.ts`, `${match[1]}.tsx`].find((file) => present.has(file));
+		if (!shared)
+			return yield* fail(
+				"API_SHARED_MISSING",
+				`${server} has no shared file beside it`,
+				`Declare its Query and Command services in ${match[1]}.ts; ${server} implements them.`,
+				server,
+			);
+		api.push({ shared, server });
+	}
+	return api;
 });
 
 const MIDDLEWARE_FILE = /^_middleware\.(?:[cm]?[jt]s|[jt]sx)$/;
@@ -453,6 +485,7 @@ export const planApp = Effect.fnUntraced(function* (
 		env: tree.env,
 		routes,
 		ui,
+		api: yield* planApi(tree.codeFiles),
 		middleware: planMiddleware(tree.routes),
 		queues: yield* planUnits("queues", tree.queues, "QUEUE"),
 		crons: yield* planCrons(tree),

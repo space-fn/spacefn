@@ -13,6 +13,7 @@ const tree = (parts: Partial<AppTree> = {}): AppTree => ({
 	crons: [],
 	cronSources: {},
 	routeSources: {},
+	codeFiles: [],
 	durableObjects: [],
 	workflows: [],
 	assets: [],
@@ -82,6 +83,28 @@ describe("planApp Effect UI pages", () => {
 			}),
 		);
 		expect(error.code).toBe("UI_TAG_DUP");
+	});
+});
+
+describe("planApp server queries and commands", () => {
+	it("pairs each *.server.ts file with the shared file beside it", () => {
+		const result = plan(
+			tree({
+				codeFiles: [
+					"modules/todos/api.server.ts",
+					"modules/todos/api.ts",
+					"modules/todos/todos.ts",
+				],
+			}),
+		);
+		expect(result.api).toEqual([
+			{ shared: "modules/todos/api.ts", server: "modules/todos/api.server.ts" },
+		]);
+	});
+
+	it("rejects a *.server.ts file without its shared file", () => {
+		const error = planError(tree({ codeFiles: ["modules/todos/api.server.ts"] }));
+		expect([error.code, error.file]).toEqual(["API_SHARED_MISSING", "modules/todos/api.server.ts"]);
 	});
 });
 

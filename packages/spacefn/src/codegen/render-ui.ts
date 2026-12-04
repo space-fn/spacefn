@@ -1,4 +1,4 @@
-import type { AppPlan, PlannedUiPage } from "./plan.ts";
+import type { AppPlan, PlannedApi, PlannedUiPage } from "./plan.ts";
 import { GENERATED } from "./render-manifest.ts";
 
 const str = JSON.stringify;
@@ -64,6 +64,16 @@ const renderUiApp = (pages: readonly PlannedUiPage[]) =>
 		"",
 	].join("\n");
 
+const renderApi = (api: readonly PlannedApi[]) =>
+	[
+		GENERATED,
+		"// The shared files beside the *.server.ts files: their Query and Command services run on the server.",
+		...api.map((entry, i) => `import * as Shared${i} from ${str(fromUi(entry.shared))};`),
+		"",
+		`export const api = [${api.map((_, i) => `Shared${i}`).join(", ")}];`,
+		"",
+	].join("\n");
+
 const renderClient = () =>
 	[
 		GENERATED,
@@ -71,7 +81,9 @@ const renderClient = () =>
 		'import { Effect, Layer } from "effect";',
 		'import { Router } from "effect/ui";',
 		'import { BrowserRouter, HtmlHydrate } from "effect/ui/html";',
+		'import { apiClient } from "spacefn/ui";',
 		"",
+		'import { api } from "./api.ts";',
 		'import { App } from "./app.ts";',
 		'import { AppRoute } from "./routes.ts";',
 		"",
@@ -79,21 +91,29 @@ const renderClient = () =>
 		"",
 		"Layer.launch(",
 		'\tHtmlHydrate.hydrate(App, Router.props(AppRoute), document.getElementById("app")!, state).pipe(',
-		"\t\tLayer.provide(BrowserRouter.layer({ routes: AppRoute })),",
+		"\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute }), apiClient(api)]),",
+		"\t\t// The server's queries and commands, called over RPC.",
 		"\t),",
 		").pipe(Effect.runFork);",
 		"",
 	].join("\n");
 
-const renderUiServer = () =>
+const renderUiServer = (api: readonly PlannedApi[]) =>
 	[
 		GENERATED,
-		"// What the server renders with: the app, its routes and the browser entry's tags.",
+		"// What the server renders with: the app, its routes, the browser entry's tags and the *.server.ts implementations.",
+		'import { Layer } from "effect";',
 		'import { uiTags } from "spacefn/assets";',
 		"",
+		...api.map((entry, i) => `import Server${i} from ${str(fromUi(entry.server))};`),
+		"",
+		'export { api } from "./api.ts";',
 		'export { App } from "./app.ts";',
 		'export { AppRoute } from "./routes.ts";',
 		"export const tags = uiTags;",
+		api.length === 0
+			? "export const apiLayer = Layer.empty;"
+			: `export const apiLayer = Layer.mergeAll(${api.map((_, i) => `Server${i}`).join(", ")});`,
 		"",
 	].join("\n");
 
@@ -107,6 +127,7 @@ export const renderUi = (plan: AppPlan): Record<string, string> =>
 		: {
 				"ui/routes.ts": renderRoutes(plan.ui),
 				"ui/app.ts": renderUiApp(plan.ui),
+				"ui/api.ts": renderApi(plan.api),
 				"ui/client.ts": renderClient(),
-				"ui/server.ts": renderUiServer(),
+				"ui/server.ts": renderUiServer(plan.api),
 			};
