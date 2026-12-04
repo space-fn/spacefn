@@ -158,7 +158,7 @@ Imports from the app root are [subpath imports](https://nodejs.org/api/packages.
 }
 ```
 
-- `#space/db/<name>.ts` is the generated database for `app/db/<name>/`.
+- `#space/db/<name>.ts` is the generated database for `database/<name>/`.
 - `#infra/env.ts` and the rest of `infra/` are the Resources, such as `Greeting`.
 - `#modules/...` and `#lib/...` are your own code. Add a line for another folder, such as `"#ui/*": "./src/ui/*"`.
 - `spacefn/assets` gives `assets("main", ...)`, the `<script>` and `<link>` tags of `app/assets/` entries (see [Frontend](6-guides/4-frontend.md#loading-entries)). The Vite plugin provides it.

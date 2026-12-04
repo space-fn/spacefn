@@ -179,11 +179,11 @@ A few classes are styled for you:
 
 ### Write the migration
 
-Add `app/db/main/migrations/0002_add_done.sql`.
+Add `database/main/migrations/2026_02_01_000000_add_done.ts`.
 
 ### Write the query
 
-Add `app/db/main/queries/todos/mark-done.sql`; `space gen` types it.
+Add `database/main/queries/todos/mark-done.sql`; `space gen` types it.
 
 ### Call it
 

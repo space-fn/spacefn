@@ -46,9 +46,9 @@ Read every input through a Schema: a command's `args`, `Input.params`, `Input.qu
 
 Fail with spacefn's errors (`NotFound`, `Forbidden`, `Conflict`, ...) for what a client should see, and your own tagged errors for the rest. Don't throw: an exception is a defect, logged and answered with an opaque `500`. Handle a failure where you can do something about it, with `Effect.catchTag`.
 
-## Keep SQL in files
+## Keep data in Models, and SQL in files
 
-One query per file in `app/db/<name>/queries/`, so `space gen` types and checks it against the schema. Reach for `` sql`...` `` only when a query really is dynamic. Migrations only move forward: never edit one that has run, add the next.
+Read and write one table's rows through its Model. What a Model can't say, a join, an aggregate, an update that must be one statement, goes in a file in `database/<name>/queries/`, so `space gen` types and checks it against the schema. Reach for `` sql`...` `` only when a query really is dynamic. Migrations only move forward: never edit one that has run, add the next.
 
 ## Make jobs safe to repeat
 

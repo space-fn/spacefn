@@ -6,19 +6,19 @@ icon: terminal-2
 
 `space` comes with `spacefn`. Run it with `npx space <command>`, or through the app's scripts (`npm run dev`).
 
-| Command                                                      | What it does                                                                                                                                                           |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `space dev [--port N]`                                       | Runs the app locally and regenerates `.space/` on every change. Cloudflare: workerd through Alchemy. Node: Vite inside Bun, with queues and crons in the same process. |
-| `space build`                                                | `vite build` with `configs/vite.ts`, into `dist/` (Node). Cloudflare builds during `deploy`.                                                                           |
-| `space deploy [--stage S] [--yes]`                           | `alchemy deploy infra/app.ts` for stage `S` (default `prod`). `--yes` skips the approval.                                                                              |
-| `space destroy [--stage S] [--yes]`                          | `alchemy destroy infra/app.ts`: deletes everything stage `S` deployed, its data included.                                                                              |
-| `space gen [--watch] [--prod]`                               | Writes `.space/` from `app/` and `configs/`. `--prod` takes `.prod.ts` files instead of `.dev.ts`.                                                                     |
-| `space db status\|migrate\|rollback [--db name] [--steps N]` | Migrations of libSQL databases. See [Database](../6-guides/5-database.md).                                                                                             |
-| `space doctor`                                               | Checks Node, the config, `.space/`, the Platform's tools and `infra/app.ts`, and says what to fix.                                                                     |
-| `space upgrade`                                              | Updates spacefn and what moves with it, then regenerates. See [Upgrading](#upgrading).                                                                                 |
-| `space migrate`                                              | Rewrites the app's imports for what a release moved, such as pages to `spacefn/datastar`. `space upgrade` runs it.                                                     |
-| `space docs [--port N]`                                      | Serves your `docs/` and spacefn's docs at `http://localhost:4321/`. `space dev` serves them too, at `/__space/docs/`. See [Writing docs](3-writing-docs.md).           |
-| `space clean`                                                | Deletes generated files and builds. Keeps local data.                                                                                                                  |
+| Command                                                  | What it does                                                                                                                                                           |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `space dev [--port N]`                                   | Runs the app locally and regenerates `.space/` on every change. Cloudflare: workerd through Alchemy. Node: Vite inside Bun, with queues and crons in the same process. |
+| `space build`                                            | `vite build` with `configs/vite.ts`, into `dist/` (Node). Cloudflare builds during `deploy`.                                                                           |
+| `space deploy [--stage S] [--yes]`                       | `alchemy deploy infra/app.ts` for stage `S` (default `prod`). `--yes` skips the approval.                                                                              |
+| `space destroy [--stage S] [--yes]`                      | `alchemy destroy infra/app.ts`: deletes everything stage `S` deployed, its data included.                                                                              |
+| `space gen [--watch] [--prod]`                           | Writes `.space/` from `app/`, `database/` and `configs/`. `--prod` takes `.prod.ts` files instead of `.dev.ts`.                                                        |
+| `space db status\|migrate\|seed [--db name] [--pretend]` | Migrations and seeds of libSQL databases; `migrate --pretend` prints the SQL. See [Database](../6-guides/5-database.md).                                               |
+| `space doctor`                                           | Checks Node, the config, `.space/`, the Platform's tools and `infra/app.ts`, and says what to fix.                                                                     |
+| `space upgrade`                                          | Updates spacefn and what moves with it, then regenerates. See [Upgrading](#upgrading).                                                                                 |
+| `space migrate`                                          | Rewrites the app's imports for what a release moved, such as pages to `spacefn/datastar`. `space upgrade` runs it.                                                     |
+| `space docs [--port N]`                                  | Serves your `docs/` and spacefn's docs at `http://localhost:4321/`. `space dev` serves them too, at `/__space/docs/`. See [Writing docs](3-writing-docs.md).           |
+| `space clean`                                            | Deletes generated files and builds. Keeps local data.                                                                                                                  |
 
 ## Upgrading
 
@@ -45,6 +45,6 @@ An exact version stays exact. If the install fails or you stop it, `package.json
 Every command prints errors with a code, the file and a hint, for example:
 
 ```txt
-[DB_UNDECLARED] app/db/main: app/db/main/ is not a database infra/ declares
+[DB_UNDECLARED] database/main: database/main/ is not a database infra/ declares
   hint: Declare it: export const Main = Database.make("main") in infra/db.ts, and list it in the App's uses.
 ```

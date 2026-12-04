@@ -41,14 +41,15 @@ my-app/
 │   │   ├── counter.ts          the page at /counter: state in the browser only
 │   │   ├── health.ts           GET /health
 │   │   └── _middleware.ts      refuses cross-site posts, on every request
-│   ├── db/
-│   │   └── main/
-│   │       ├── migrations/     the schema, in SQL
-│   │       └── queries/        one SQL query per file, typed for you
 │   └── assets/
 │       └── site.css            the stylesheet entry, loaded on every page
+├── database/
+│   └── main/
+│       ├── migrations/         the schema, in TypeScript
+│       └── queries/            SQL a Model can't say, one query per file, typed for you
 ├── modules/
 │   └── todos/
+│       ├── models.ts           Todo: the todos table's rows, as a Model
 │       ├── todos.ts            what the app does with todos: list, add, toggle
 │       ├── api.ts              the page's queries and commands, declared
 │       ├── api.server.ts       what they run on the server
@@ -67,11 +68,11 @@ my-app/
 └── .space/                     generated; don't edit or commit it
 ```
 
-Add a file to `app/routes/` and it is a Page or an Endpoint; add one to `app/db/main/queries/` and `MainDb.yourQuery()` exists. `npm run dev` regenerates `.space/` as you go. See [Conventions](2-conventions.md).
+Add a file to `app/routes/` and it is a Page or an Endpoint; add one to `database/main/queries/` and `MainDb.yourQuery()` exists. `npm run dev` regenerates `.space/` as you go. See [Conventions](2-conventions.md).
 
 ## Change something
 
-Add a query, `app/db/main/queries/clear-done.sql`. Its file name makes it `clearDone`:
+Add a query, `database/main/queries/clear-done.sql`. Its file name makes it `clearDone`:
 
 ```sql
 DELETE FROM todos WHERE done = 1;
