@@ -5,7 +5,6 @@
  * ones), so every build starts empty.
  */
 import { Effect, Layer, type Scope } from "effect";
-import { FetchHttpClient } from "effect/http";
 import { Reactivity } from "effect/reactivity";
 
 import { DbConnector } from "../app-layer.ts";
@@ -17,6 +16,7 @@ import type { ManifestDb, SpaceManifest, Unchecked } from "../manifest.ts";
 import { Blob } from "../services/blob.ts";
 import { Bucket } from "../services/bucket.ts";
 import { Bus } from "../services/bus.ts";
+import { testClientLayer } from "../services/http.ts";
 import { Kv } from "../services/kv.ts";
 import { Mail } from "../services/mail.ts";
 import { Queue } from "../services/queue.ts";
@@ -77,4 +77,4 @@ const connect = (db: Unchecked<ManifestDb>) => {
 
 /** The memory Platform's Capabilities, for the entry's `services`: `platform(manifest)` in tests. */
 export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
-	Layer.mergeAll(memoryCapabilities, FetchHttpClient.layer, Layer.succeed(DbConnector, connect));
+	Layer.mergeAll(memoryCapabilities, testClientLayer, Layer.succeed(DbConnector, connect));

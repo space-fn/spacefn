@@ -33,6 +33,7 @@ import {
 	type JobEnvelope,
 	type RunOutcome,
 } from "../jobs/job.ts";
+import { TestHttp, type HttpFake, type SentRequest } from "../services/http.ts";
 import { Mail, MailOutbox, type SentMail } from "../services/mail.ts";
 import { apiGroup, apiServices, RPC_PATH, type ApiService } from "../ui/api.ts";
 import { fieldErrorsOf } from "../ui/define.ts";
@@ -90,6 +91,12 @@ export interface TestAppOptions<R = never> {
 	readonly services?: Layer.Layer<any, unknown, R>;
 	/** `inline` (default): a dispatched Job runs at once, in the dispatcher's fiber. `record`: it is only recorded. */
 	readonly jobs?: "inline" | "record";
+	/**
+	 * The network, faked: `Http.fake({ "api.stripe.com/v1/*": Http.json({...}) })`.
+	 * The App's `HttpClient` answers from it, and a request it doesn't match fails the test.
+	 * Default: real requests.
+	 */
+	readonly http?: HttpFake;
 }
 
 export interface TestApp {
@@ -117,6 +124,12 @@ export interface TestApp {
 	readonly run: <A, E>(effect: Effect.Effect<A, E, any>) => Effect.Effect<A, E>;
 	/** The same App, with every request and call made as `user`. */
 	readonly actingAs: (user: unknown) => TestApp;
+	readonly http: {
+		/** The requests the App sent through the fake, in order. */
+		readonly sent: () => readonly SentRequest[];
+		/** Fails the test unless some request sent so far passes `predicate`. */
+		readonly assertSent: (predicate: (request: SentRequest) => boolean) => void;
+	};
 	readonly mail: {
 		/** The mail sent so far, or only that of one Mailable. */
 		readonly sent: (mailable?: object) => readonly SentMail[];
@@ -261,7 +274,10 @@ export const testApp = <R = never>(
 		const context = (yield* Layer.build(
 			Layer.provideMerge(
 				Layer.provideMerge(fakes, entry),
-				ConfigProvider.layer(ConfigProvider.fromUnknown(options.env ?? {})),
+				Layer.merge(
+					ConfigProvider.layer(ConfigProvider.fromUnknown(options.env ?? {})),
+					options.http ? Layer.succeed(TestHttp, options.http) : Layer.empty,
+				),
 			),
 		)) as Context.Context<any>;
 
@@ -369,6 +385,17 @@ export const testApp = <R = never>(
 					const id = String(users.size + 1);
 					users.set(id, user);
 					return view({ ...headers, [ACTING_AS]: id });
+				},
+				http: {
+					sent: () => options.http?.sent() ?? [],
+					assertSent: (predicate) => {
+						if (!options.http)
+							throw testError(
+								"This test has no Http fake",
+								'Pass one to testApp: testApp(App, { http: Http.fake({ "host/path*": Http.json(...) }) }).',
+							);
+						options.http.assertSent(predicate);
+					},
 				},
 				mail: {
 					sent: (mailable) => {
