@@ -62,16 +62,20 @@ describe.skipIf(!hasDocker)("clickhouseStore", () => {
 		);
 		const port = docker("port", container, "8123/tcp").split(":").pop();
 		const hosts = [...(ip ? [`http://${ip}:8123`] : []), `http://127.0.0.1:${port}`];
-		for (let i = 0; i < 120; i++) {
-			for (const host of hosts) {
-				const ok = await fetch(`${host}/ping`, { signal: AbortSignal.timeout(1000) }).then(
-					(r) => r.ok,
-					() => false,
-				);
-				if (ok) {
-					url = `${host}/default`;
-					return;
-				}
+		// Ready once queries answer three times running: /ping can answer before the image restarts it.
+		const answers = (host: string) =>
+			fetch(`${host}/?query=SELECT%201`, { signal: AbortSignal.timeout(2000) }).then(
+				(r) => r.ok,
+				() => false,
+			);
+		let streak = 0;
+		for (let i = 0; i < 240; i++) {
+			let host: string | undefined;
+			for (const candidate of hosts) if (!host && (await answers(candidate))) host = candidate;
+			streak = host ? streak + 1 : 0;
+			if (host && streak === 3) {
+				url = `${host}/default`;
+				return;
 			}
 			await new Promise((resolve) => setTimeout(resolve, 500));
 		}
