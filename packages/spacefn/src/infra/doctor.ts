@@ -7,8 +7,8 @@ import { parseEnv } from "node:util";
 import { type Config, ConfigProvider, Effect } from "effect";
 import { formatSpaceError, SpaceError } from "spacefn";
 import { loadPlan, renderApp, type AppPlan, type StackConfig } from "spacefn/internal/codegen";
+import { observesDst } from "spacefn/internal/runtime";
 
-import { observesDst } from "../jobs/schedule.ts";
 import { loadBackground } from "./load-entry.ts";
 import { INFRA_FILE, loadInfra } from "./load-infra.ts";
 import { addCommand, detectPackageManager } from "./package-manager.ts";
