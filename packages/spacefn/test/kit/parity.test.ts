@@ -1,0 +1,174 @@
+import { Effect, Schema } from "effect";
+import { Html as EffectHtml, HtmlServer } from "effect/ui/html";
+import { describe, expect, it } from "vitest";
+
+import * as Ui from "../../src/kit/builders.ts";
+import * as html from "../../src/kit/html.ts";
+
+/** Markup with comments gone and each tag's attributes sorted, so both renderers compare. */
+const normalize = (markup: string) =>
+	markup
+		.replace(/<!--.*?-->/gs, "")
+		.replace(/&#39;|&#x27;/g, "'")
+		.replace(
+			/<([a-zA-Z][\w-]*)((?:\s+[^\s=>]+(?:="[^"]*")?)*)\s*(\/?)>/g,
+			(_, tag: string, attrs: string) => {
+				const list = [...attrs.matchAll(/([^\s=>]+)(?:="([^"]*)")?/g)].map(([, name, value]) =>
+					value === undefined || value === "" ? name! : `${name}="${value}"`,
+				);
+				return `<${tag}${list
+					.sort()
+					.map((a) => ` ${a}`)
+					.join("")}>`;
+			},
+		);
+
+const renderEffect = async (view: (h: EffectHtml.H<never>) => unknown) => {
+	const C = EffectHtml.component({ name: "Case", model: Schema.Null, message: Schema.Never }).make({
+		init: () => null,
+		update: {},
+		view: (h) => view(h) as never,
+	});
+	const { html: out } = await Effect.runPromise(HtmlServer.renderToHtml(C, {}));
+	return normalize(out);
+};
+
+const OPTIONS: Record<string, object> = {
+	accordion: {
+		items: [
+			{ title: "One", content: "First", open: true },
+			{ title: "Two", content: "Second" },
+		],
+		name: "faq",
+	},
+	collapsible: { title: "More", open: true },
+	alert: { variant: "destructive" },
+	avatar: { src: "/a.png", alt: "Ada", fallback: "AL" },
+	badge: { variant: "secondary" },
+	breadcrumb: { items: [{ label: "Home", href: "/" }, { label: "Orders" }] },
+	button: { variant: "outline", size: "sm" },
+	buttonLink: { href: "/orders", variant: "ghost" },
+	buttonGroup: {},
+	carousel: { label: "Products", items: ["One", "Two"] },
+	chart: {
+		type: "bar",
+		label: "Sales",
+		categories: ["Mon", "Tue"],
+		series: [{ name: "Orders", values: [3, 5] }],
+	},
+	checkbox: { name: "agree", checked: true },
+	switchInput: { name: "on" },
+	radioGroup: {
+		name: "plan",
+		label: "Plan",
+		options: [
+			{ value: "a", label: "A" },
+			{ value: "b", label: "B" },
+		],
+		value: "a",
+	},
+	codeBlock: { code: "const a = 1;", language: "ts" },
+	command: {
+		id: "cmd",
+		groups: [{ label: "Pages", items: [{ label: "Orders", href: "/orders" }] }],
+	},
+	dialog: { id: "d", title: "Rename", description: "Pick a name" },
+	dropdown: { id: "m", label: "Actions" },
+	field: { invalid: true },
+	fieldLabel: { for: "x" },
+	hoverCard: { id: "hc" },
+	input: { name: "email", type: "email", placeholder: "you@example.com" },
+	inputGroupAddon: {},
+	item: {},
+	label: { for: "x" },
+	menubar: { label: "Main" },
+	menuItem: { href: "/x", variant: "destructive" },
+	navigationMenu: { id: "nav", items: [{ label: "Docs", href: "/docs" }] },
+	otp: { length: 6, name: "code" },
+	pageTabs: {
+		items: [
+			{ href: "/a", label: "A", current: true },
+			{ href: "/b", label: "B" },
+		],
+	},
+	pagination: { page: 2, pages: 5, href: (page: number) => `?page=${page}` },
+	popover: { id: "p" },
+	progress: { value: 40 },
+	rail: { items: [{ href: "/", label: "Home", icon: "house", current: true }] },
+	resizable: { direction: "horizontal" },
+	scrollArea: {},
+	select: { name: "s", options: [{ value: "a", label: "A" }], value: "a" },
+	separator: {},
+	sidebar: { id: "sb" },
+	sidebarGroup: { label: "Shop" },
+	sidebarLink: { href: "/orders", label: "Orders", icon: "package", current: true },
+	sidebarTrigger: { sidebar: "sb" },
+	slider: { min: 0, max: 10, value: 3 },
+	spinner: {},
+	textarea: { name: "t" },
+	toast: { title: "Saved", description: "All good", variant: "success" },
+	toggle: { pressed: true },
+	tooltip: { id: "tt" },
+	trace: {
+		spans: [
+			{ id: "a", name: "GET /", start: 0, duration: 10, status: "ok" },
+			{ id: "b", parentId: "a", name: "db", start: 2, duration: 5, status: "error" },
+		],
+	},
+	tree: { items: [{ label: "src", open: true, children: [{ label: "a.ts", href: "/a" }] }] },
+	themeToggleButton: { scheme: "dark" },
+};
+
+const CHILDLESS = new Set([
+	"input",
+	"checkbox",
+	"switchInput",
+	"otp",
+	"slider",
+	"textarea",
+	"progress",
+	"menuCheck",
+]);
+const takesChildren = (name: string) => !CHILDLESS.has(name);
+
+const HTML_NAME: Record<string, string> = { tableRoot: "table", themeToggleButton: "themeToggle" };
+
+/** Attribute helpers, such as `openDialog(id)`, draw nothing of their own. */
+const NOT_DRAWN = new Set([
+	"icon",
+	"closeDialog",
+	"openDialog",
+	"openMenu",
+	"hoverCardFor",
+	"openPopover",
+	"tooltipFor",
+]);
+const names = Object.keys(Ui).filter((name) => !NOT_DRAWN.has(name));
+
+describe("the Kit's renderers", () => {
+	it.each(names)("draw the same %s", async (name) => {
+		const options = OPTIONS[name] ?? {};
+		const effect = await renderEffect((h) => {
+			const built = (
+				Ui as unknown as Record<
+					string,
+					(h: unknown, o: object) => { children?: (...c: unknown[]) => unknown }
+				>
+			)[name]!(h, options);
+			return built.children && takesChildren(name) ? built.children("child") : built;
+		});
+		const helper = (
+			html as unknown as Record<string, (o: object, c?: string) => { toString(): string }>
+		)[HTML_NAME[name] ?? name];
+		expect(helper, `spacefn/ui/html has no ${name}`).toBeDefined();
+		expect(effect).toBe(
+			normalize(helper!(options, takesChildren(name) ? "child" : undefined).toString()),
+		);
+	});
+
+	it("draw the same icon", async () => {
+		expect(await renderEffect((h) => Ui.icon(h, "search"))).toBe(
+			normalize(html.icon("search").toString()),
+		);
+	});
+});
