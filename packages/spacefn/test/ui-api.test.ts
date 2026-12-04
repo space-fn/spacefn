@@ -86,6 +86,9 @@ const users = Layer.succeed(
 		logout: Effect.void,
 		logoutAll: () => Effect.void,
 		deleteExpiredSessions: Effect.void,
+		can: () => Effect.succeed(true),
+		token: () => Effect.succeed(""),
+		revokeTokens: () => Effect.void,
 	}),
 );
 

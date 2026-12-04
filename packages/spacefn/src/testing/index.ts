@@ -263,6 +263,16 @@ export const testApp = <R = never>(
 					logout: app((auth) => auth.logout),
 					logoutAll: (user) => app((auth) => auth.logoutAll(user)),
 					deleteExpiredSessions: app((auth) => auth.deleteExpiredSessions),
+					// `actingAs` signs in as a session does, which may do everything.
+					can: (ability) =>
+						Effect.gen(function* () {
+							const request = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
+							const id = Option.isSome(request) ? request.value.headers[ACTING_AS] : undefined;
+							if (id !== undefined && users.has(id)) return true;
+							return Option.isSome(own) ? yield* own.value.can(ability) : false;
+						}),
+					token: (user, tokenOptions) => app((auth) => auth.token(user, tokenOptions)),
+					revokeTokens: (user) => app((auth) => auth.revokeTokens(user)),
 				});
 			}),
 		);

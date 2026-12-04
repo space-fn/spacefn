@@ -19,6 +19,18 @@ export interface Register {}
 /** The signed-in user's type, from {@link Register}; `object` until it is registered. */
 export type User = Register extends { readonly user: infer U } ? U : object;
 
+/**
+ * What an API token may do, from {@link Register}'s `abilities`; any string
+ * until they are registered:
+ *
+ * ```ts
+ * declare module "spacefn/ui" {
+ *   interface Register { abilities: "orders:read" | "orders:write" }
+ * }
+ * ```
+ */
+export type Ability = Register extends { readonly abilities: infer A extends string } ? A : string;
+
 /** A policy: decides from the user and the input. Policies are plain functions beside the Model. */
 export type Policy<U, Input> = (input: {
 	readonly user: U;

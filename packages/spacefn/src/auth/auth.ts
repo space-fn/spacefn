@@ -1,7 +1,8 @@
 /**
- * The `Auth` Capability: who is signed in, from a session cookie and the
- * user Model. The entry provides it with `Auth.session({ user: User })`;
- * handlers read the user with `yield* Auth.user`.
+ * The `Auth` Capability: who is signed in, from a session cookie, or an API
+ * token as `Authorization: Bearer`, and the user Model. The entry provides it
+ * with `Auth.session({ user: User })`; handlers read the user with
+ * `yield* Auth.user`.
  */
 import { Clock, Context, Duration, Effect, Layer, Option, Schema } from "effect";
 import { HttpEffect, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -10,8 +11,8 @@ import type { SqlError } from "effect/sql";
 import type { DbService } from "../db/model/model.ts";
 import { sqlFor } from "../db/model/query.ts";
 import type { ModelLike } from "../db/model/relation.ts";
-import { Unauthorized } from "../errors.ts";
-import type { User } from "../ui/access.ts";
+import { SpaceError, Unauthorized } from "../errors.ts";
+import type { Ability, Policy, User } from "../ui/access.ts";
 import { fromBase64Url, randomBytes, toBase64Url } from "./encoding.ts";
 
 const TOKEN_BYTES = 32;
@@ -43,6 +44,24 @@ export interface SessionOptions<M extends UserModel> {
 	readonly policy?: SessionPolicy;
 	/** Set `false` only for local development over plain http. Default `true`. */
 	readonly secure?: boolean;
+	/**
+	 * API tokens: `Auth.token` issues them, and a request may carry one as
+	 * `Authorization: Bearer <token>` instead of the cookie. `true` keeps them
+	 * in `personal_access_tokens`: `id` (the token's hash), `user_id`, `name`,
+	 * `abilities` (a JSON array), `expires_at` (epoch ms or null) and
+	 * `last_used_at`. `space make:auth` writes its migration. Default: none.
+	 */
+	readonly tokens?: true | { readonly table: string };
+}
+
+export interface TokenOptions {
+	/** What the token may do: `Auth.can(ability)` checks it. `"*"` is every ability. */
+	// oxlint-disable-next-line no-redundant-type-constituents -- Ability is any string until it is registered.
+	readonly abilities: readonly (Ability | "*")[];
+	/** What it is for, e.g. the device or integration. Default `"api"`. */
+	readonly name?: string;
+	/** How long it lasts. Default: until it is revoked. */
+	readonly expiresIn?: Duration.Input;
 }
 
 /** What `Auth` does; read it through `Auth.user`, `Auth.login` and the rest. */
@@ -57,6 +76,15 @@ export interface AuthService {
 	readonly logoutAll: (user: unknown) => Effect.Effect<void>;
 	/** Deletes the sessions past either timeout, e.g. daily from `schedule`. */
 	readonly deleteExpiredSessions: Effect.Effect<void>;
+	/**
+	 * Whether the request may do `ability`: a token must list it (or `"*"`);
+	 * a session may do everything. Nobody signed in may do nothing.
+	 */
+	readonly can: (ability: string) => Effect.Effect<boolean>;
+	/** Issues an API token for `user`, given back once: only its hash is stored. */
+	readonly token: (user: unknown, options: TokenOptions) => Effect.Effect<string>;
+	/** Revokes every API token of `user`. */
+	readonly revokeTokens: (user: unknown) => Effect.Effect<void>;
 }
 
 const millis = (input: Duration.Input | undefined, fallback: Duration.Duration) =>
@@ -87,6 +115,26 @@ const onResponse = (
 		),
 	);
 
+/** The bearer token of an `Authorization` header, if it has one. */
+const bearerOf = (found: HttpServerRequest.HttpServerRequest) =>
+	/^Bearer\s+(\S+)$/i.exec(found.headers.authorization ?? "")?.[1];
+
+/** Who a request is: nobody, a session's user, or a token's user with its abilities. */
+interface Signed {
+	readonly user: Option.Option<unknown>;
+	/** `undefined` for a session, which may do everything. */
+	readonly abilities?: ReadonlySet<string>;
+}
+
+const NOBODY: Signed = { user: Option.none() };
+
+interface TokenRow {
+	readonly user_id: unknown;
+	readonly abilities: string;
+	readonly expires_at: number | bigint | null;
+	readonly last_used_at: number | bigint | null;
+}
+
 interface SessionRow {
 	readonly user_id: unknown;
 	readonly expires_at: number | bigint;
@@ -107,8 +155,14 @@ const makeSession = <M extends UserModel>(
 		const keySchema = Users.fields[Users.primaryKey] as Schema.Codec<unknown, unknown>;
 		const encodeKey = Schema.encodeSync(keySchema);
 		const decodeKey = Schema.decodeUnknownSync(keySchema);
+		const tokens =
+			options.tokens === undefined
+				? undefined
+				: options.tokens === true
+					? "personal_access_tokens"
+					: options.tokens.table;
 		// One lookup per request, however many `access` checks and handlers ask.
-		const resolved = new WeakMap<object, Option.Option<unknown>>();
+		const resolved = new WeakMap<object, Signed>();
 
 		/** With the database the Layer was built with; a database failure is a defect. */
 		const run = <A>(effect: Effect.Effect<A, SqlError.SqlError, any>) =>
@@ -135,16 +189,101 @@ const makeSession = <M extends UserModel>(
 				}),
 			);
 
-		const current = Effect.gen(function* () {
+		const lookupToken = (table: string, tokenHash: string): Effect.Effect<Signed> =>
+			run(
+				Effect.gen(function* () {
+					const sql = yield* sqlFor(Users);
+					const [row] =
+						yield* sql<TokenRow>`SELECT user_id, abilities, expires_at, last_used_at FROM ${sql(table)} WHERE id = ${tokenHash}`;
+					if (!row) return NOBODY;
+					const now = yield* Clock.currentTimeMillis;
+					if (row.expires_at !== null && now >= Number(row.expires_at)) return NOBODY;
+					if (row.last_used_at === null || now - Number(row.last_used_at) >= TOUCH_AFTER)
+						yield* sql`UPDATE ${sql(table)} SET last_used_at = ${now} WHERE id = ${tokenHash}`;
+					const user = yield* Users.find(decodeKey(row.user_id) as never);
+					return { user, abilities: new Set(JSON.parse(row.abilities) as string[]) };
+				}),
+			);
+
+		/** The cookie's session first, as the browser sends it; else a bearer token. */
+		const signed = Effect.gen(function* () {
 			const found = yield* request;
-			if (Option.isNone(found)) return Option.none();
+			if (Option.isNone(found)) return NOBODY;
 			const cached = resolved.get(found.value);
 			if (cached) return cached;
 			const tokenHash = yield* tokenHashOf(found.value);
-			const user = tokenHash ? yield* lookup(tokenHash) : Option.none();
-			resolved.set(found.value, user);
-			return user;
+			let who: Signed = tokenHash ? { user: yield* lookup(tokenHash) } : NOBODY;
+			const bearer = bearerOf(found.value);
+			if (Option.isNone(who.user) && tokens !== undefined && bearer !== undefined) {
+				const bearerHash = yield* hashToken(bearer);
+				if (bearerHash) who = yield* lookupToken(tokens, bearerHash);
+			}
+			resolved.set(found.value, who);
+			return who;
 		});
+
+		const current = Effect.map(signed, (who) => who.user);
+
+		const can = (ability: string) =>
+			Effect.map(
+				signed,
+				(who) =>
+					Option.isSome(who.user) &&
+					(who.abilities === undefined || who.abilities.has("*") || who.abilities.has(ability)),
+			);
+
+		const tokenTable = Effect.suspend(() =>
+			tokens === undefined
+				? Effect.die(
+						new SpaceError({
+							code: "AUTH_TOKENS",
+							message: "API tokens are off",
+							hint: "Pass tokens: true to Auth.session in the entry, and migrate the personal_access_tokens table space make:auth writes.",
+						}),
+					)
+				: Effect.succeed(tokens),
+		);
+
+		const token = (user: unknown, tokenOptions: TokenOptions) =>
+			Effect.gen(function* () {
+				const table = yield* tokenTable;
+				const plain = toBase64Url(randomBytes(TOKEN_BYTES));
+				const tokenHash = (yield* hashToken(plain)) as string;
+				const now = yield* Clock.currentTimeMillis;
+				const row = {
+					id: tokenHash,
+					user_id: encodeKey((user as Record<string, unknown>)[Users.primaryKey]),
+					name: tokenOptions.name ?? "api",
+					abilities: JSON.stringify(tokenOptions.abilities),
+					expires_at:
+						tokenOptions.expiresIn === undefined
+							? null
+							: now + millis(tokenOptions.expiresIn, Duration.zero),
+					last_used_at: null,
+				};
+				yield* run(
+					Effect.flatMap(
+						sqlFor(Users),
+						(sql) => sql`INSERT INTO ${sql(table)} ${sql.insert(row as never)}`,
+					),
+				);
+				return plain;
+			});
+
+		const revokeTokens = (user: unknown) =>
+			Effect.gen(function* () {
+				const table = yield* tokenTable;
+				const userId = encodeKey((user as Record<string, unknown>)[Users.primaryKey]);
+				yield* run(
+					Effect.flatMap(
+						sqlFor(Users),
+						(sql) => sql`DELETE FROM ${sql(table)} WHERE user_id = ${userId as never}`,
+					),
+				);
+				const found = yield* request;
+				if (Option.isSome(found) && resolved.get(found.value)?.abilities)
+					resolved.set(found.value, NOBODY);
+			});
 
 		/** Deletes the request's session row, if it has one. */
 		const forget = (found: HttpServerRequest.HttpServerRequest) =>
@@ -175,7 +314,7 @@ const makeSession = <M extends UserModel>(
 							sql`INSERT INTO ${sql(table)} ${sql.insert({ id: tokenHash, user_id: userId, expires_at: now + absolute, last_seen_at: now } as never)}`,
 					),
 				);
-				if (Option.isSome(found)) resolved.set(found.value, Option.some(user));
+				if (Option.isSome(found)) resolved.set(found.value, { user: Option.some(user) });
 				yield* onResponse((response) =>
 					HttpServerResponse.setCookieUnsafe(response, name, token, {
 						...cookie,
@@ -188,7 +327,7 @@ const makeSession = <M extends UserModel>(
 			const found = yield* request;
 			if (Option.isNone(found)) return;
 			yield* forget(found.value);
-			resolved.set(found.value, Option.none());
+			resolved.set(found.value, NOBODY);
 			yield* onResponse((response) =>
 				HttpServerResponse.expireCookieUnsafe(response, name, cookie as never),
 			);
@@ -204,7 +343,7 @@ const makeSession = <M extends UserModel>(
 					),
 				);
 				const found = yield* request;
-				if (Option.isSome(found)) resolved.set(found.value, Option.none());
+				if (Option.isSome(found)) resolved.set(found.value, NOBODY);
 			});
 
 		const deleteExpiredSessions = Effect.gen(function* () {
@@ -218,7 +357,7 @@ const makeSession = <M extends UserModel>(
 			);
 		});
 
-		return { current, login, logout, logoutAll, deleteExpiredSessions };
+		return { current, login, logout, logoutAll, deleteExpiredSessions, can, token, revokeTokens };
 	});
 
 /**
@@ -267,6 +406,38 @@ export class Auth extends Context.Service<Auth, AuthService>()("spacefn/Auth") {
 	/** Signs `user` out everywhere: every session of theirs ends. */
 	static logoutAll = (user: User): Effect.Effect<void, never, Auth> =>
 		Auth.use((auth) => auth.logoutAll(user));
+
+	/**
+	 * Issues an API token for `user`, which a client sends as
+	 * `Authorization: Bearer <token>`. Give it to them now: only its hash is kept.
+	 *
+	 * ```ts
+	 * const token = yield* Auth.token({ user, abilities: ["orders:read"], name: "CI" });
+	 * ```
+	 */
+	static token = (
+		options: TokenOptions & { readonly user: User },
+	): Effect.Effect<string, never, Auth> => Auth.use((auth) => auth.token(options.user, options));
+
+	/** Revokes every API token of `user`. */
+	static revokeTokens = (user: User): Effect.Effect<void, never, Auth> =>
+		Auth.use((auth) => auth.revokeTokens(user));
+
+	/**
+	 * `access` for a signed-in user whose request may do `ability`: an API
+	 * token that lists it, or a session, which may do everything. Nobody signed
+	 * in is a 401; a token without the ability is a 403.
+	 *
+	 * ```ts
+	 * export default Endpoint.get({ access: Auth.can("orders:read") }).handle(...)
+	 * ```
+	 */
+	static can = (ability: Ability): { readonly authenticated: Policy<User, unknown> } => ({
+		authenticated: () =>
+			Effect.flatMap(Effect.serviceOption(Auth), (auth) =>
+				Option.isSome(auth) ? auth.value.can(ability) : Effect.succeed(false),
+			),
+	});
 
 	/** Deletes expired sessions: `Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)`. */
 	static deleteExpiredSessions: Effect.Effect<void, never, Auth> = Auth.use(

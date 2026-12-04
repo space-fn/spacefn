@@ -18,7 +18,8 @@ const migrations = [
 	{
 		id: "2026_01_01_000000_create_users",
 		sql: `CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL);
-CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE, expires_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL);`,
+CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE, expires_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL);
+CREATE TABLE personal_access_tokens (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE, name TEXT NOT NULL, abilities TEXT NOT NULL, expires_at INTEGER, last_used_at INTEGER);`,
 	},
 ] as const;
 
@@ -107,6 +108,28 @@ const makeApp = (policy: SessionPolicy = {}) =>
 					),
 				),
 				at(
+					"/tokens",
+					Endpoint.post({ access: "authenticated" }).handle(({ user }) =>
+						Effect.map(Auth.token({ user, abilities: ["orders:read"], name: "CI" }), (token) => ({
+							token,
+						})),
+					),
+				),
+				at("/orders", [
+					Endpoint.get({ access: Auth.can("orders:read") }).handle(({ user }) =>
+						Effect.succeed({ orders: [], for: (user as User).name }),
+					),
+					Endpoint.post({ access: Auth.can("orders:write") }).handle(() =>
+						Effect.succeed({ ok: true }),
+					),
+				]),
+				at(
+					"/revoke",
+					Endpoint.post({ access: "authenticated" }).handle(({ user }) =>
+						Effect.as(Auth.revokeTokens(user), { ok: true }),
+					),
+				),
+				at(
 					"/sweep",
 					Endpoint.post({ access: "anyone" }).handle(() =>
 						Effect.as(Auth.deleteExpiredSessions, { ok: true }),
@@ -122,7 +145,7 @@ const makeApp = (policy: SessionPolicy = {}) =>
 				},
 			],
 		},
-		Auth.session({ user: User, secure: false, policy }).pipe(
+		Auth.session({ user: User, secure: false, policy, tokens: true }).pipe(
 			Layer.provideMerge(UserDb.layer(memoryDatabase(UserDb.definition.migrations))),
 		),
 	);
@@ -221,6 +244,31 @@ describe("Auth.session", () => {
 		expect(await (await app.fetch("/sessions")).json()).toBe(1);
 		await app.fetch("/sweep", { method: "POST" });
 		expect(await (await app.fetch("/sessions")).json()).toBe(0);
+	});
+
+	it("accepts an API token as a bearer, with only its abilities", async () => {
+		await using app = makeApp();
+		const cookie = cookieOf(await app.fetch("/sign-in", { method: "POST" }));
+		const { token } = (await (
+			await app.fetch("/tokens", { method: "POST", headers: { cookie } })
+		).json()) as { token: string };
+		expect(token).toMatch(/^[\w-]{43}$/);
+		const bearer = { authorization: `Bearer ${token}` };
+
+		expect(await (await app.fetch("/orders", { headers: bearer })).json()).toEqual({
+			orders: [],
+			for: "Ada",
+		});
+		expect((await app.fetch("/orders", { method: "POST", headers: bearer })).status).toBe(403);
+		// A session may do everything; nobody may do nothing.
+		expect((await app.fetch("/orders", { method: "POST", headers: { cookie } })).status).toBe(200);
+		expect((await app.fetch("/orders")).status).toBe(401);
+		expect((await app.fetch("/orders", { headers: { authorization: "Bearer nope" } })).status).toBe(
+			401,
+		);
+
+		await app.fetch("/revoke", { method: "POST", headers: { cookie } });
+		expect((await app.fetch("/orders", { headers: bearer })).status).toBe(401);
 	});
 
 	it("types the handler's user by access", () => {
