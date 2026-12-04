@@ -6,7 +6,13 @@ import { join } from "node:path";
 import { createBuilder, createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { assetsModule, DEV_HEAD_URL, devHead, entryTags } from "../../src/infra/vite.ts";
+import {
+	assetsModule,
+	DEV_HEAD_URL,
+	devHead,
+	entryTags,
+	uiEntryTags,
+} from "../../src/infra/vite.ts";
 import { captureLogs, REQUEST_LOG } from "../logs.ts";
 import { fixtureApp } from "./fixture.ts";
 
@@ -49,6 +55,23 @@ describe("uiTags", () => {
 			])(),
 		).toBe('<script type="module" src="/a.js"></script>\n<link rel="stylesheet" href="/a.css">');
 		expect(uiTagsOf([])()).toBe("");
+	});
+});
+
+describe("uiEntryTags", () => {
+	it("puts the site entry before the UI app's, each tag once", () => {
+		expect(uiEntryTags(["app/assets/admin.css", "app/assets/site.css"], "/", undefined)).toEqual([
+			'<script type="module" src="/@vite/client"></script>',
+			'<link rel="stylesheet" href="/app/assets/site.css">',
+			'<script type="module" src="/.space/ui/client.ts"></script>',
+		]);
+	});
+
+	it("has only the UI app's entry without a site entry", () => {
+		expect(uiEntryTags(["app/assets/admin.css"], "/", undefined)).toEqual([
+			'<script type="module" src="/@vite/client"></script>',
+			'<script type="module" src="/.space/ui/client.ts"></script>',
+		]);
 	});
 });
 

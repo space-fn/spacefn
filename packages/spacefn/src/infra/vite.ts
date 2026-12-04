@@ -139,6 +139,28 @@ export const entryTags = (
 	];
 };
 
+/** The site's stylesheet and scripts, `app/assets/site.*`: on every Effect UI page. */
+export const SITE_ENTRY = "site";
+
+/**
+ * An Effect UI page's tags: the `site` entry's, if `app/assets/` has one, then
+ * the UI app's browser entry, each tag once.
+ */
+export const uiEntryTags = (
+	assets: readonly string[],
+	base: string,
+	manifest: Manifest | undefined,
+	head?: string,
+): string[] => {
+	const site = assets.find((file) => assetEntryName(file) === SITE_ENTRY);
+	return [
+		...new Set([
+			...(site ? entryTags(site, base, manifest, head) : []),
+			...entryTags(UI_CLIENT_ENTRY, base, manifest, head),
+		]),
+	];
+};
+
 /**
  * `spacefn/assets` for the app: `assets(...names)` joins those entries' tags,
  * each tag once; `uiTags()` gives the Effect UI app's browser entry.
@@ -283,7 +305,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 						entryTags(file, config.base, manifest, tags),
 					]),
 				),
-				app.ui ? entryTags(UI_CLIENT_ENTRY, config.base, manifest, tags) : [],
+				app.ui ? uiEntryTags(app.assets, config.base, manifest, tags) : [],
 			);
 		},
 		buildApp: {
