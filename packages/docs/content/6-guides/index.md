@@ -17,5 +17,6 @@ How to build each part of an app, with the code in `modules/` and `lib/` and the
 | [Jobs, Events and the schedule](7-jobs.md) | Background Jobs, Events, scheduled tasks and Mail                         |
 | [Auth](8-auth.md)                          | make:auth, sessions, passwords, rate limiting, TOTP, signed tokens, OAuth |
 | [Testing](9-testing.md)                    | Testing modules, pages and routes in memory                               |
+| [Observe](10-observe.md)                   | The dashboard of requests, exceptions, SQL, Jobs, logs and metrics        |
 
 Each guide's code is taken from an app in `examples/`, which ships with these docs in `node_modules/spacefn-docs/examples/`.

@@ -1,0 +1,80 @@
+---
+icon: activity
+---
+
+# Observe
+
+Observe is a dashboard of what your Apps do: their requests with a waterfall of each trace, exceptions grouped by cause, slow SQL and N+1 queries, Jobs, the schedule, logs linked to their traces, and metrics. It ships in spacefn and runs as an App of your own Stack, so the telemetry stays on your account.
+
+## Add it
+
+Declare it in `infra/observe.ts`, list it in the Stack's `apps`, and list it in the `uses` of each App that should report to it:
+
+```ts [infra/observe.ts]
+import { Env } from "spacefn";
+import { Observe } from "spacefn/observe";
+
+export const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
+```
+
+```ts [infra/app.ts]
+import { Dashboard } from "./observe.ts";
+
+export const Web = App.make("web", { uses: [Greeting, Main, Dashboard] });
+
+export default Stack.make("my-app", { platform: Cloudflare, apps: [Web, Dashboard] });
+```
+
+An App that doesn't list it sends nothing to it. `telemetry(manifest)` in `app/entry.ts` does the sending; it still honours `OTEL_EXPORTER_OTLP_ENDPOINT`, so you can report to Observe and another OpenTelemetry backend at once.
+
+`space dev` runs Observe beside your Apps, at `http://localhost:4318/`, or on the port after the one you give `--port`. It keeps every trace there, in a SQLite file in `.space/`, and opens without a token. Its Mail screen shows the mail `Mail.log` sent, in dev only.
+
+## Who may open it
+
+Give it one of these:
+
+- `token: Env.secret("OBSERVE_TOKEN")`: the dashboard asks for the token, and the Apps send it with their telemetry. Make one with `openssl rand -hex 24`.
+- `access: (user) => user.isAdmin`: with [Auth](8-auth.md), signed-in users the function allows. Observe then runs your Auth: write `app/observe/entry.ts` as you write `app/entry.ts`, and list in Observe's `uses` the Resources your Auth reads.
+
+## What it records
+
+Spans and metrics are named after what they are: `Page /products/:id`, `Endpoint POST /webhooks/stripe`, `Query FindShop`, `Command CreateShop`, `Job NotifyAdmin`, `Schedule prune`, `Mail ShopOpenedMail`, and `SQL main` for each statement on the `main` database. Each carries the App, the Platform and the signed-in `user.id`. Every concept span also records a duration histogram of the same name, for the Metrics screen. Add spans of your own with `Effect.withSpan`.
+
+Exceptions are grouped by type, message (with ids and numbers taken out) and the first frame of your own code. Resolve a group when it is fixed, or ignore it; a resolved group that happens again opens again. Errors in the browser are reported too, from Pages of an App that uses Observe, to its `/_space/client-errors` Endpoint.
+
+## Options
+
+```ts
+Observe.make({
+	token: Env.secret("OBSERVE_TOKEN"),
+	sample: 0.1, // keep one trace in ten; errors and slow traces are always kept
+	slow: "2 seconds", // a trace this slow is kept, and counts as slow (default 1 second)
+	retain: { raw: "14 days", rollups: "180 days" }, // default 30 days and 1 year
+});
+```
+
+Raw spans, logs and metrics are kept for `retain.raw`. Hourly rollups of requests and concepts (counts, errors, percentiles) are kept for `retain.rollups`, so the Overview shows trends for longer than the raw data lasts.
+
+## Where telemetry is stored
+
+Exception groups live in Observe's own Database. Spans, logs and metrics go to a Telemetry store that depends on the Platform:
+
+| Platform    | Telemetry store                                                            |
+| ----------- | -------------------------------------------------------------------------- |
+| `space dev` | SQLite, in `.space/`, every trace kept                                     |
+| Cloudflare  | Basin: Pipelines into Iceberg tables on R2, read with R2 SQL               |
+| Node, Bun   | ClickHouse: a container the deploy runs, on a network only Observe reaches |
+| AWS         | ClickHouse, at the URL you give                                            |
+
+To use a ClickHouse server of your own, on Node or AWS, give its URL as a secret:
+
+```ts [infra/observe.ts]
+import { ClickHouse, Observe } from "spacefn/observe";
+
+export const Telemetry = ClickHouse.make("telemetry", { url: Env.secret("CLICKHOUSE_URL") });
+export const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN"), store: Telemetry });
+```
+
+The URL is `http://user:password@host:8123/database`. Observe creates its tables, and their TTL drops old rows.
+
+On Cloudflare, Observe writes through three Pipeline bindings, `OBSERVE_SPANS`, `OBSERVE_LOGS` and `OBSERVE_METRICS`, and reads with `CLOUDFLARE_ACCOUNT_ID`, `OBSERVE_BUCKET` and an R2 SQL token in `OBSERVE_R2_SQL_TOKEN` (`OBSERVE_NAMESPACE` if the tables aren't in `observe`). Until those are set, it keeps telemetry in its own D1 Database.
