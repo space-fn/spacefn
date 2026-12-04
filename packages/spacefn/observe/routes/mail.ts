@@ -1,0 +1,91 @@
+// Mail: in `space dev`, the mail the Apps sent through `Mail.log`, as it
+// would arrive. Absent once deployed.
+import { Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import { Head, UiSchema } from "effect/ui";
+import { HtmlSubscription } from "effect/ui/html";
+import { Page } from "spacefn/ui";
+
+import { About, Mails } from "../api.ts";
+import { ago } from "../lib/format.ts";
+import { frame, heading, table } from "../lib/layout.ts";
+
+const Message = UiSchema.TaggedEnum({ Picked: { index: Schema.Number }, Closed: {} });
+
+export default Page.access("anyone")
+	.model(Schema.Struct({ selected: Schema.NullOr(Schema.Number) }))
+	.message(Message)
+	.queries({
+		about: { query: About, args: () => ({}) },
+		mails: { query: Mails, args: () => ({}) },
+	})
+	.make({
+		init: () => ({ selected: null }),
+		update: {
+			Picked: ($, { index }) => $.set({ selected: index }),
+			Closed: ($) => $.set({ selected: null }),
+		},
+		subscriptions: () => [
+			HtmlSubscription.shortcuts([{ key: "Escape", message: Message.Closed() }]),
+		],
+		head: () => [Head.title("Mail")],
+		view: (h, { selected }) => {
+			const dev = AsyncResult.getOrElse(h.queries.about, () => undefined)?.dev ?? false;
+			return frame(
+				h,
+				{ path: "/mail", dev },
+				heading(h, "Mail", "What `Mail.log` sent in `space dev`, newest first."),
+				AsyncResult.match(h.queries.mails, {
+					onInitial: () => h.p.attr("class", "empty").children("Loading…"),
+					onFailure: () => h.p.attr("role", "alert").children("Couldn't load the mail."),
+					onSuccess: ({ value }) => {
+						const mail = selected === null ? undefined : value[selected];
+						return h.div.attr("class", mail ? "split" : "").children(
+							table(
+								h,
+								["When", "To", "Subject", "App"],
+								value.map((m, index) =>
+									h.tr.attr("class", index === selected ? "picked" : "").children(
+										h.td.attr("class", "num").children(ago(m.time)),
+										h.td.children(m.to),
+										h.td.children(
+											h.button
+												.attr("type", "button")
+												.attr("class", "row-link")
+												.on("click", Message.Picked({ index }))
+												.children(m.subject || "(no subject)"),
+										),
+										h.td.children(m.app),
+									),
+								),
+								dev ? "No mail yet." : "Mail previews are only kept in `space dev`.",
+							),
+							mail
+								? h.aside
+										.attr("class", "panel")
+										.attr("aria-label", "Preview")
+										.children(
+											h.div
+												.attr("class", "panel-head")
+												.children(
+													h.h2.children(mail.subject || "(no subject)"),
+													h.button
+														.attr("type", "button")
+														.attr("title", "Close (Esc)")
+														.on("click", Message.Closed())
+														.children("Close"),
+												),
+											h.p.attr("class", "note").children(`To ${mail.to}`),
+											h.iframe
+												.attr("class", "preview")
+												.attr("title", "Mail preview")
+												.attr("sandbox", "")
+												.attr("srcdoc", mail.html),
+										)
+								: null,
+						);
+					},
+				}),
+			);
+		},
+	});
