@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Context, Effect, Exit, Layer, Option, Schema } from "effect";
+import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { resources } from "../src/app-layer.ts";
 import { app } from "../src/app.ts";
@@ -208,6 +209,52 @@ describe("testApp", () => {
 		Effect.gen(function* () {
 			const exit = yield* Effect.exit(testApp(entry));
 			expect(Exit.isFailure(exit)).toBe(true);
+		}),
+	);
+
+	it.effect("keeps the cookies responses set, as a browser does", () =>
+		Effect.gen(function* () {
+			const route = (
+				path: `/${string}`,
+				handle: Effect.Effect<HttpServerResponse.HttpServerResponse, never, any>,
+			) => ({
+				path,
+				params: [],
+				file: `app/routes${path}.ts`,
+				module: { default: Endpoint.post({ access: "anyone" }).handle(() => handle) },
+			});
+			const reply = HttpServerResponse.text("ok");
+			const cookies = app(
+				{
+					...manifest,
+					api: [],
+					resources: [],
+					db: [],
+					routes: [
+						route(
+							"/in",
+							Effect.succeed(HttpServerResponse.setCookieUnsafe(reply, "session", "s1")),
+						),
+						route("/out", Effect.succeed(HttpServerResponse.expireCookieUnsafe(reply, "session"))),
+						route(
+							"/who",
+							Effect.map(Effect.service(HttpServerRequest.HttpServerRequest), (request) =>
+								HttpServerResponse.text(request.headers.cookie ?? "none"),
+							),
+						),
+					],
+				},
+				{ services: [] },
+			);
+			const browser = yield* testApp(cookies);
+			const who = Effect.flatMap(browser.fetch("/who", { method: "POST" }), (response) =>
+				Effect.promise(() => response.text()),
+			);
+			expect(yield* who).toBe("none");
+			yield* browser.fetch("/in", { method: "POST" });
+			expect(yield* who).toBe("session=s1");
+			yield* browser.fetch("/out", { method: "POST" });
+			expect(yield* who).toBe("none");
 		}),
 	);
 

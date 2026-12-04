@@ -87,7 +87,10 @@ export interface TestAppOptions<R = never> {
 }
 
 export interface TestApp {
-	/** Sends a request to the App. A path is resolved against `http://app.test`. */
+	/**
+	 * Sends a request to the App. A path is resolved against `http://app.test`.
+	 * Like a browser, the App keeps the cookies its responses set and sends them back.
+	 */
 	readonly fetch: (input: string | Request, init?: RequestInit) => Effect.Effect<Response>;
 	/** A form post, as a browser sends one: `app.post("/todos", { title: "Ship" })`. */
 	readonly post: (
@@ -182,6 +185,7 @@ export const testApp = <R = never>(
 		const jobs: DispatchedJob[] = [];
 		const events: { readonly tag: string; readonly event: object }[] = [];
 		const users = new Map<string, unknown>();
+		const cookies = new Map<string, string>();
 
 		const dispatcher = Layer.succeed(JobDispatcher, {
 			dispatch: (job: AnyJob, envelope: JobEnvelope) =>
@@ -267,6 +271,25 @@ export const testApp = <R = never>(
 		const outbox = Context.get(context, MailOutbox);
 		const services = apiServices((space.manifest.api ?? []).map((api) => api.shared));
 
+		/** Keeps the cookies a response sets, as a browser does, for the requests after it. */
+		const remember = (response: Response) => {
+			for (const header of response.headers.getSetCookie()) {
+				const [pair = "", ...attributes] = header.split(";").map((part) => part.trim());
+				const at = pair.indexOf("=");
+				const name = pair.slice(0, at);
+				const value = pair.slice(at + 1);
+				const expired = attributes.some((attribute) => {
+					const [key = "", setting = ""] = attribute.split("=");
+					if (key.toLowerCase() === "max-age") return Number(setting) <= 0;
+					if (key.toLowerCase() === "expires") return Date.parse(setting) <= Date.now();
+					return false;
+				});
+				if (expired || value === "") cookies.delete(name);
+				else cookies.set(name, value);
+			}
+			return response;
+		};
+
 		const view = (headers: Readonly<Record<string, string>>): TestApp => {
 			const send = (input: string | Request, init?: RequestInit) => {
 				const request =
@@ -276,7 +299,9 @@ export const testApp = <R = never>(
 				// A browser sends its Origin with every POST, and the CSRF check reads it.
 				if (!["GET", "HEAD"].includes(request.method) && !all.has("origin"))
 					all.set("origin", ORIGIN);
-				return web.handler(new Request(request, { headers: all }));
+				if (cookies.size > 0 && !all.has("cookie"))
+					all.set("cookie", [...cookies].map(([name, value]) => `${name}=${value}`).join("; "));
+				return web.handler(new Request(request, { headers: all })).then(remember);
 			};
 			const fetch: TestApp["fetch"] = (input, init) => Effect.promise(() => send(input, init));
 			const call = (service: ApiService, payload: unknown) =>

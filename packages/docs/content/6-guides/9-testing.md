@@ -62,6 +62,8 @@ A defect, a refused `access` included, is a `Die` in the `Exit`, as the page see
 
 `app.actingAs(user)` gives the same App, sharing its database, where every `fetch` and `rpc` is made as `user`: `currentUser` and an `access` rule see them. The App itself stays signed out.
 
+To test signing in itself, call the Commands: like a browser, the App keeps the cookies its responses set and sends them back, so after `app.rpc(SignIn, ...)` the next calls are the user's, until `app.rpc(SignOut)` expires the cookie. `make:auth`'s `modules/users/users.test.ts` does this.
+
 ```ts
 const user = yield * app.run(UserFactory.create());
 const exit = yield * app.actingAs(user).rpc(CreateShop, { slug: "acme", name: "Acme" });
