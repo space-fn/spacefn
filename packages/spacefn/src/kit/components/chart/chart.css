@@ -1,0 +1,76 @@
+@layer ui.components {
+	.ui-chart {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--spacing) * 2);
+	}
+	.ui-chart-svg {
+		inline-size: 100%;
+		block-size: auto;
+		overflow: visible;
+		font-size: 11px;
+	}
+	.ui-chart-grid {
+		& line {
+			stroke: var(--border);
+			stroke-dasharray: 3 3;
+		}
+		& text {
+			fill: var(--muted-foreground);
+		}
+	}
+	:is(.ui-chart-series, .ui-chart-key) {
+		--series: var(--chart-1);
+		&[data-series="2"] {
+			--series: var(--chart-2);
+		}
+		&[data-series="3"] {
+			--series: var(--chart-3);
+		}
+		&[data-series="4"] {
+			--series: var(--chart-4);
+		}
+		&[data-series="5"] {
+			--series: var(--chart-5);
+		}
+	}
+	.ui-chart-series {
+		& rect {
+			fill: var(--series);
+		}
+		& circle {
+			fill: var(--background);
+			stroke: var(--series);
+			stroke-width: 2;
+		}
+	}
+	.ui-chart-line {
+		fill: none;
+		stroke: var(--series);
+		stroke-width: 2;
+		stroke-linejoin: round;
+	}
+	.ui-chart-area {
+		fill: color-mix(in oklch, var(--series) 25%, transparent);
+	}
+	.ui-chart-legend {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: calc(var(--spacing) * 4);
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+	}
+	.ui-chart-key {
+		display: inline-flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 1.5);
+		&::before {
+			content: "";
+			inline-size: 0.625rem;
+			block-size: 0.625rem;
+			border-radius: 2px;
+			background: var(--series);
+		}
+	}
+}

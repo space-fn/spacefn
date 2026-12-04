@@ -1,0 +1,48 @@
+@layer ui.components {
+	.ui-trace {
+		display: flex;
+		flex-direction: column;
+		font-size: 0.8125rem;
+	}
+	.ui-trace-row {
+		display: grid;
+		grid-template-columns: minmax(8rem, 1fr) 2fr 5rem;
+		align-items: center;
+		gap: calc(var(--spacing) * 3);
+		padding-block: calc(var(--spacing) * 1);
+		border-block-end: 1px solid var(--border);
+		&:hover {
+			background: var(--muted);
+		}
+	}
+	.ui-trace-name {
+		padding-inline-start: calc(var(--depth) * var(--spacing) * 4);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		text-decoration: none;
+		&:is(a):hover {
+			text-decoration: underline;
+		}
+	}
+	.ui-trace-track {
+		position: relative;
+		block-size: 0.75rem;
+	}
+	.ui-trace-bar {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-start: var(--start);
+		inline-size: max(2px, var(--width));
+		border-radius: var(--radius-sm);
+		background: var(--chart-2);
+		.ui-trace-row[data-status="error"] & {
+			background: var(--destructive);
+		}
+	}
+	.ui-trace-duration {
+		color: var(--muted-foreground);
+		font-variant-numeric: tabular-nums;
+		text-align: end;
+	}
+}
