@@ -2,11 +2,13 @@
 icon: clock-play
 ---
 
-# Queues and crons
+# Jobs, Events and the schedule
 
-## Queues
+Work that shouldn't hold up a request runs in the background: a **Job** runs later on a queue, an **Event** tells listeners something happened, the **schedule** runs tasks at set times, and **Mail** sends email, now or from a Job.
 
-A queue is a Resource, declared in `infra/`:
+## Jobs
+
+A Job runs on a queue, a Resource declared in `infra/`:
 
 ```ts [infra/queue.ts]
 import { Queue } from "spacefn";
@@ -14,70 +16,150 @@ import { Queue } from "spacefn";
 export const Emails = Queue.make("emails");
 ```
 
-Code sends to it with `Emails.send(body)`. Its consumer decodes the body with a schema before your handler sees it:
+The Job is a class with a typed payload, the queue it runs on, and what it does:
 
-```ts [modules/emails/emails.ts]
+```ts [modules/accounts/jobs.ts]
+import { Job, Mail, Model } from "spacefn";
+
+import { Emails } from "#infra/queue.ts";
+
+import { WelcomeMail } from "./mail.ts";
+import { User } from "./models.ts";
+
+export class SendWelcome extends Job.Class<SendWelcome>("SendWelcome")(
+	{ user: Model.ref(User) },
+	{ queue: Emails, tries: 5, backoff: ["10 seconds", "1 minute", "10 minutes"] },
+	({ user }) => Mail.send(new WelcomeMail({ to: user.email, name: user.name })),
+) {}
+```
+
+Code queues it with `dispatch`:
+
+```ts
+yield * SendWelcome.dispatch({ user });
+yield * SendWelcome.dispatch({ user }, { delay: "10 minutes", tries: 1 });
+```
+
+The entry of the App that runs it lists it in `jobs`:
+
+```ts [app/entry.ts]
+import { SendWelcome } from "#modules/accounts/jobs.ts";
+
+export default app(manifest, {
+	// ...
+	jobs: [SendWelcome],
+});
+```
+
+The payload's fields are Schemas, and `Model.ref(User)` for a row: the row is queued by its key and read again when the Job runs, so the Job sees it as it is then. If it was deleted in between, the Job is dropped, with a line in the log. The payload is encoded when it is dispatched, so a bad one fails there and not later.
+
+- The App that dispatches lists the queue in `uses`, in `infra/app.ts`. Dispatching to a queue it doesn't use, or listing a Job whose queue it doesn't use, is a type error at `App.make`.
+- A failing Job is retried until it has run `tries` times (default 3), then dropped and logged. `backoff` is the wait before each retry: one duration, or one per retry with the last repeated. `dispatch` can override both, and `delay` holds the first run back.
+- The handler gets the run as a second argument: `run.attempts` is 1 on the first, `run.id` identifies the message in logs.
+- Several Jobs can share a queue. Delivery is at least once, so make Jobs safe to run twice.
+
+On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Node it is a table in the state database, and the jobs process runs it; a message whose process died is delivered again about a minute later.
+
+## Events
+
+An Event is something that happened. It has fields as a Job does, but no handler: the App decides what listens.
+
+```ts [modules/shops/events.ts]
+import { Event, Model } from "spacefn";
+
+import { Shop } from "./models.ts";
+
+export class ShopCreated extends Event.Class<ShopCreated>("ShopCreated")({
+	shop: Model.ref(Shop),
+}) {}
+```
+
+```ts
+yield * ShopCreated.dispatch({ shop });
+```
+
+Its listeners are in the entry's `listen`:
+
+```ts [app/entry.ts]
+import { Effect } from "effect";
+import { Listen } from "spacefn";
+
+export default app(manifest, {
+	// ...
+	jobs: [NotifyAdmin],
+	listen: [
+		Listen.to(ShopCreated, [NotifyAdmin, ({ shop }) => Effect.log(`Shop ${shop.slug} opened`)]),
+	],
+});
+```
+
+A Job listener is queued with the Event's payload, so it must take the same fields. Any other listener, an Effect or a function of the Event, runs inline in the code that dispatched it. Every listener runs even when one fails; then `dispatch` fails with a `ListenerError` that holds each failure.
+
+## The schedule
+
+The entry's `schedule` lists what runs when:
+
+```ts [app/entry.ts]
+import { Schedule } from "spacefn";
+
+export default app(manifest, {
+	// ...
+	schedule: [
+		Schedule.dailyAt("03:00").timezone("Asia/Yangon").run(Sessions.deleteExpired),
+		Schedule.everyFiveMinutes().dispatch(CheckMonitors),
+	],
+});
+```
+
+- `run(effect)` runs an Effect at that time; `dispatch(Job, payload)` queues a Job, which then needs its queue in `uses` as any dispatch does.
+- `Schedule.cron("0 3 * * MON-FRI")` takes five fields: minute, hour, day of month, month, day of week. Lists (`1,15`), ranges (`9-17`), steps (`*/5`) and names (`MON-FRI`, `JAN`) work; when both day fields are set, a day matching either runs it, as in cron. The helpers are `everyMinute`, `everyFiveMinutes`, `everyTenMinutes`, `everyFifteenMinutes`, `everyThirtyMinutes`, `hourly`, `hourlyAt(minute)`, `daily`, `dailyAt("HH:MM")`, `weeklyOn("monday", "HH:MM")` and `monthlyOn(day, "HH:MM")`.
+- Times are UTC unless given `.timezone(...)`. A timezone is converted to UTC when the App loads, at deploy, so a timezone with daylight saving time runs an hour off after a change until the next deploy. `space doctor` warns about each one.
+- Tasks at the same time run at once, and one failing doesn't stop the others; a failure is logged.
+
+On Cloudflare these are Cron Triggers on the Worker. On Node the schedule process runs them at the start of each matching minute; run only one, or each task runs once per process.
+
+## Mail
+
+Mail is a Capability. A **Mailable** is a Schema class with a subject and a view, written with Effect UI:
+
+```ts [modules/accounts/mail.ts]
 import { Schema } from "effect";
+import { Mailable } from "spacefn";
 
-import { Emails } from "#infra/queue.ts";
-import { Mailer } from "#lib/mailer.ts";
-
-/** What the `emails` queue carries. */
-export const Email = Schema.Struct({ to: Schema.String, subject: Schema.String });
-
-/** Sends it later: puts it on the queue. */
-export const later = (email: typeof Email.Type) => Emails.send(email);
-
-/** Sends it now: the queue's consumer. */
-export const send = ({ to, subject }: typeof Email.Type) => Mailer.send(to, subject);
+export class WelcomeMail extends Mailable.Class<WelcomeMail>("WelcomeMail")(
+	{ to: Schema.String, name: Schema.String },
+	{
+		subject: (mail) => `Welcome, ${mail.name}`,
+		view: (h, mail) => h.div([h.h1(`Hi ${mail.name}`), h.p("Your account is ready.")]),
+		text: (mail) => `Hi ${mail.name}`,
+	},
+) {}
 ```
 
-```ts [app/entry.ts]
-import { app, queue } from "spacefn";
+`Mail.send(new WelcomeMail({ ... }))` renders it and sends it now. The recipients are its `to` field unless the options give `to`; the sender is the driver's `from` unless they give `from`. To send it later, send it from a Job, as `SendWelcome` above does.
 
-import { Emails } from "#infra/queue.ts";
-import * as Email from "#modules/emails/emails.ts";
+The Platforms provide `Mail.log`, which logs each message instead of sending it. Add a driver after `platform(manifest)` in the entry's `services` to send for real:
+
+```ts [app/entry.ts]
+import { Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
+import { Mail } from "spacefn";
+
+import { ResendKey } from "#infra/env.ts";
 
 export default app(manifest, {
-	// ...
-	queues: [queue(Emails, { body: Email.Email, handler: Email.send, retryDelay: "30 seconds" })],
+	services: [
+		platform(manifest),
+		resources(manifest),
+		Mail.resend({ apiKey: ResendKey, from: "Shop <hello@example.com>" }).pipe(
+			Layer.provide(FetchHttpClient.layer),
+		),
+	],
 });
 ```
 
-The App that sends lists `Emails` in `uses`; the App that runs the consumer also lists it in `consumes`, in `infra/app.ts`. Leaving either out is a type error at `App.make`. The handler also gets the message as a second argument, `(body, message)`.
-
-- Each message is acknowledged once its handler succeeds and retried when it fails, so one bad message doesn't redeliver the batch. A body that doesn't decode is retried too.
-- After 3 retries a message is dropped, with an error in the log.
-- `message.attempts` is 1 on the first delivery; `message.id` identifies it in logs.
-- `concurrency` (default 1, in order) is how many messages of a batch run at once; `retryDelay` is the wait before a retry.
-- Delivery is at least once, so make handlers safe to run twice.
-
-On Cloudflare it's a Cloudflare Queue, named `<stack>-<stage>-<name>`, and the consuming Worker. On Node the queue is a table in the state database, consumed by the queue process; a message whose process died is delivered again about a minute later.
-
-## Crons
-
-A schedule is a Resource too, and its job is in the entry:
-
-```ts [infra/queue.ts]
-import { Cron } from "spacefn";
-
-export const Nightly = Cron.make("nightly", "0 3 * * *");
-```
-
-```ts [app/entry.ts]
-import { cron } from "spacefn";
-
-import { Nightly } from "#infra/queue.ts";
-import * as Sessions from "#modules/accounts/sessions.ts";
-
-export default app(manifest, {
-	// ...
-	crons: [cron(Nightly, Sessions.deleteExpired)],
-});
-```
-
-The App lists `Nightly` in `uses`. The schedule is five fields in UTC: minute, hour, day of month, month, day of week. Lists (`1,15`), ranges (`9-17`), steps (`*/5`) and names (`MON-FRI`, `JAN`) work; when both day fields are set, a day matching either runs the job, as in cron. `Cron.make` checks it when `infra/` loads.
-
-Jobs on the same schedule run at once, and one failing doesn't stop the others; a failure is logged.
-
-On Cloudflare these are Cron Triggers on the Worker. On Node the cron process runs them at the start of each matching minute; run only one cron process, or each job runs once per process.
+| Driver               | Sends                                                    |
+| -------------------- | -------------------------------------------------------- |
+| `Mail.log`           | nothing: logs the recipients and subject                 |
+| `Mail.memory`        | nothing: records each message in `MailOutbox`, for tests |
+| `Mail.resend({...})` | through [Resend](https://resend.com)'s HTTP API          |
