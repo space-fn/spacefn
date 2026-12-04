@@ -47,6 +47,8 @@ export interface Form<
 	In extends Fields,
 	Pre extends keyof In & string,
 > extends Validation.Validation<FormFields<In>> {
+	/** The Command's payload fields, for `Ui.form` to draw. */
+	readonly fields: In;
 	/**
 	 * The precheck query's args: the `precheck` fields, once each is filled
 	 * in and passes its own rules; `undefined` until then, so it isn't asked.
@@ -119,6 +121,7 @@ export const of = <
 	}) as unknown as Validation.Validation<FormFields<C["fields"]>>;
 	const precheck = options.precheck ?? [];
 	return Object.assign(validation, {
+		fields,
 		precheckArgs: (state: State<C["fields"]>) =>
 			precheck.length > 0 && precheck.every((name) => validation.passes(state, name as never))
 				? (Object.fromEntries(

@@ -5,7 +5,7 @@ export interface InputOptions {
 	readonly name?: string;
 	readonly id?: string;
 	readonly value?: string;
-	readonly placeholder?: string;
+	readonly placeholder?: string | undefined;
 	readonly required?: boolean;
 	readonly invalid?: boolean;
 }
@@ -26,8 +26,8 @@ export const inputNode = (o: InputOptions = {}): Node =>
 export interface TextareaOptions {
 	readonly name?: string;
 	readonly id?: string;
-	readonly placeholder?: string;
-	readonly rows?: number;
+	readonly placeholder?: string | undefined;
+	readonly rows?: number | undefined;
 	readonly required?: boolean;
 	readonly invalid?: boolean;
 }
@@ -53,7 +53,7 @@ export const labelNode = (o: LabelOptions = {}): Node =>
 	el("label", { class: "ui-label", for: o.for });
 
 export interface FieldOptions {
-	readonly orientation?: "vertical" | "horizontal";
+	readonly orientation?: "vertical" | "horizontal" | undefined;
 	readonly invalid?: boolean;
 }
 

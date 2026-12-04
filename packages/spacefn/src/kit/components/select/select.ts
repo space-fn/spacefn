@@ -12,7 +12,7 @@ export interface SelectOptions {
 	readonly options: ReadonlyArray<SelectOption>;
 	readonly value?: string;
 	/** An empty first option, such as "Choose a plan". */
-	readonly placeholder?: string;
+	readonly placeholder?: string | undefined;
 	readonly required?: boolean;
 	readonly invalid?: boolean;
 }
