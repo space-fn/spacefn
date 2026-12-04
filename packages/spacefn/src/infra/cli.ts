@@ -32,6 +32,7 @@ import {
 	migrateFreshCommand,
 	migrateStatusCommand,
 } from "./commands/migrate.ts";
+import { routeListCommand } from "./commands/route-list.ts";
 import { devNode } from "./dev.ts";
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
 import { INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
@@ -302,6 +303,7 @@ Command.make("space").pipe(
 		migrateFreshCommand,
 		dbSeedCommand,
 		checkCommand,
+		routeListCommand,
 		upgradeCommand,
 		upgradeCodeCommand,
 		docsCommand,
