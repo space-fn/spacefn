@@ -30,6 +30,7 @@ describe("renderApp", () => {
 			{ uses: [usedDb("main", { driver: "d1" })] },
 		);
 		expect(Object.keys(files).sort()).toEqual([
+			"api.d.ts",
 			"apps.d.ts",
 			"assets.d.ts",
 			"db/main.ts",
@@ -55,6 +56,7 @@ describe("renderApp", () => {
 	it("gives Node a fetch-handler app and a production server", () => {
 		const files = render("node");
 		expect(Object.keys(files).sort()).toEqual([
+			"api.d.ts",
 			"app.ts",
 			"apps.d.ts",
 			"assets.d.ts",

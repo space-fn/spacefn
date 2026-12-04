@@ -41,6 +41,7 @@ describe("gen", () => {
 		Effect.gen(function* () {
 			yield* write(app);
 			expect((yield* gen(root, "dev", withDb)).written).toEqual([
+				"api.d.ts",
 				"apps.d.ts",
 				"assets.d.ts",
 				"db/main.ts",

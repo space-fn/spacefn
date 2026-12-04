@@ -25,24 +25,24 @@ const plan = (routes: Record<string, string>, codeFiles: readonly string[] = [],
 	);
 
 describe("renderUi", () => {
-	it("imports the shared files in api.ts and the *.server.ts files only on the server", () => {
+	it("gives the browser the shared api.ts files, never the *.server.ts ones", () => {
 		const files = renderUi(
 			plan({ "index.ts": page }, ["modules/todos/api.server.ts", "modules/todos/api.ts"]),
 		);
 		expect(files["ui/api.ts"]).toContain('import * as Shared0 from "../../modules/todos/api.ts";');
 		expect(files["ui/api.ts"]).toContain("export const api = [Shared0];");
-		expect(files["ui/server.ts"]).toContain(
-			'import Server0 from "../../modules/todos/api.server.ts";',
-		);
-		expect(files["ui/server.ts"]).toContain("export const apiLayer = Layer.mergeAll(Server0);");
 		expect(files["ui/client.ts"]).toContain("apiClient(api)");
-		expect(files["ui/client.ts"]).not.toContain(".server.ts");
+		for (const file of ["ui/api.ts", "ui/client.ts", "ui/app.ts"])
+			expect(files[file]).not.toContain(".server.ts");
 	});
 
-	it("serves no implementations without *.server.ts files", () => {
-		const files = renderUi(plan({ "index.ts": page }));
+	it("gives the server each page by its route's name", () => {
+		const files = renderUi(plan({ "index.ts": page, "users/[id].ts": page }));
 		expect(files["ui/api.ts"]).toContain("export const api = [];");
-		expect(files["ui/server.ts"]).toContain("export const apiLayer = Layer.empty;");
+		expect(files["ui/server.ts"]).toContain('import Page0 from "../../app/routes/index.ts";');
+		expect(files["ui/server.ts"]).toContain(
+			"export const pages = { Index: Page0, UsersId: Page1 };",
+		);
 	});
 
 	it("starts every page's head from app/head.ts when it exists", () => {
@@ -91,5 +91,16 @@ describe("renderManifest with Effect UI pages", () => {
 			'\t\t\t{ path: "/users/:id", params: ["id"], file: "app/routes/users/[id].ts", tag: "UsersId" },',
 		);
 		expect(manifest).toContain("\t\tmodule: ui,");
+	});
+
+	it("pairs each api.ts with the api.server.ts beside it, on the server only", () => {
+		const manifest = renderManifest(
+			plan({ "index.ts": page }, ["modules/todos/api.server.ts", "modules/todos/api.ts"]),
+		);
+		expect(manifest).toContain('import * as apiShared0 from "../modules/todos/api.ts";');
+		expect(manifest).toContain('import * as apiServer0 from "../modules/todos/api.server.ts";');
+		expect(manifest).toContain(
+			'\t\t{ file: "modules/todos/api.server.ts", shared: apiShared0, server: apiServer0 },',
+		);
 	});
 });

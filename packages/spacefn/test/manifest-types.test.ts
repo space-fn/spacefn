@@ -4,22 +4,25 @@ import { Effect, Schema } from "effect";
 
 import { app } from "../src/app.ts";
 import { database } from "../src/db/database.ts";
-import { html } from "../src/html.ts";
 import { middleware } from "../src/http/middleware.ts";
-import { route } from "../src/http/route.ts";
+import { Endpoint } from "../src/http/route.ts";
 import { Cron, cron } from "../src/jobs/cron.ts";
 import { queue } from "../src/jobs/queue.ts";
 import type { SpaceManifest } from "../src/manifest.ts";
-import { page } from "../src/pages/page.ts";
 import { Queue } from "../src/services/queue.ts";
 
 const base = { name: "todo", resources: [], db: [] };
 const at = { path: "/x", params: [], file: "app/routes/x.ts" } as const;
 
-it("accepts route() and middleware() defaults", () => {
+it("accepts Endpoint and middleware() defaults", () => {
+	const get = Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed(1));
+	const post = Endpoint.post({ access: "anyone" }).handle(() => Effect.succeed(2));
 	const manifest = {
 		...base,
-		routes: [{ ...at, module: { default: route({ GET: Effect.succeed(1) }) } }],
+		routes: [
+			{ ...at, module: { default: get } },
+			{ ...at, module: { default: [get, post] } },
+		],
 		middleware: [
 			{
 				folder: "app/routes",
@@ -28,12 +31,12 @@ it("accepts route() and middleware() defaults", () => {
 			},
 		],
 	} as const satisfies SpaceManifest;
-	expect(manifest.routes).toHaveLength(1);
+	expect(manifest.routes).toHaveLength(2);
 });
 
 it("rejects other defaults at compile time", () => {
 	const routes = [
-		// @ts-expect-error a route file must default-export route()
+		// @ts-expect-error a route file must default-export an Endpoint
 		{ ...at, module: { default: { GET: Effect.succeed(1) } } },
 	] as const satisfies SpaceManifest["routes"];
 	const chain = [
@@ -56,15 +59,6 @@ it("accepts a generated database class and rejects anything else", () => {
 		{ name: "other", driver: "d1", binding: "DB_OTHER", module: { default: {} } },
 	] as const satisfies SpaceManifest["db"];
 	expect(db).toHaveLength(2);
-});
-
-it("accepts page() for page files and rejects anything else", () => {
-	const routes = [
-		{ ...at, module: { default: page({ render: () => html`<p>hi</p>` }) } },
-		// @ts-expect-error a page file must default-export page()
-		{ ...at, module: { default: { render: () => html`` } } },
-	] as const satisfies SpaceManifest["routes"];
-	expect(routes).toHaveLength(2);
 });
 
 it("takes only queue() consumers and cron() jobs in the entry", () => {
