@@ -1,5 +1,6 @@
 import { Duration, Effect, Layer, Option } from "effect";
-import { Blob, BlobError, Kv, KvError, Queue, QueueError, type ManifestQueue } from "spacefn";
+import { Blob, BlobError, Kv, KvError, Queue, QueueError } from "spacefn";
+import { queueBinding } from "spacefn/internal/runtime";
 
 import { binding, type WorkerEnv } from "./bindings.ts";
 
@@ -105,24 +106,13 @@ export const blobLayer = (env: WorkerEnv): Layer.Layer<Blob> =>
 		};
 	});
 
-/** `Queue` on Cloudflare Queues: each `app/queues/<name>.ts` has a producer binding `QUEUE_<NAME>`. */
-export const queueLayer = (
-	env: WorkerEnv,
-	queues: readonly Pick<ManifestQueue, "name" | "binding">[],
-): Layer.Layer<Queue> =>
+/** `Queue` on Cloudflare Queues: each queue Resource has a producer binding `QUEUE_<NAME>`. */
+export const queueLayer = (env: WorkerEnv): Layer.Layer<Queue> =>
 	Layer.succeed(Queue, {
-		send: (name, body, options) => {
-			const entry = queues.find((queue) => queue.name === name);
-			if (!entry)
-				return Effect.fail(
-					new QueueError({
-						queue: name,
-						message: `No queue named ${name}; add app/queues/${name}.ts`,
-					}),
-				);
-			return Effect.tryPromise({
+		send: (name, body, options) =>
+			Effect.tryPromise({
 				try: () =>
-					binding<globalThis.Queue>(env, entry.binding, "Queues").send(
+					binding<globalThis.Queue>(env, queueBinding(name), "Queues").send(
 						body,
 						options?.delay === undefined
 							? undefined
@@ -134,6 +124,5 @@ export const queueLayer = (
 					),
 				catch: (cause) =>
 					new QueueError({ queue: name, message: "The message wasn't sent", cause }),
-			}).pipe(Effect.asVoid);
-		},
+			}).pipe(Effect.asVoid),
 	});

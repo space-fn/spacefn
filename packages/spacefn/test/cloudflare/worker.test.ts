@@ -2,13 +2,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
 import {
 	app,
+	Cron,
 	cron,
-	databases,
-	defineEnv,
 	Env,
 	Kv,
 	Queue,
 	queue,
+	resources,
 	route,
 	type SpaceManifest,
 } from "spacefn";
@@ -23,25 +23,26 @@ const logged = captureLogs(
 	/QUEUE_NO_CONSUMER.*"other"/,
 );
 
-const AppEnv = defineEnv({ GREETING: Env.string() });
+const Greeting = Env.string("GREETING");
+const Emails = Queue.make("emails");
+const Nightly = Cron.make("nightly", "0 3 * * *");
 
 const at = (path: `/${string}`) => ({ path, params: [], file: `app/routes${path}.ts` }) as const;
 
 const manifest = {
 	name: "todo",
-	env: { file: "configs/env.ts", module: { default: AppEnv } },
 	routes: [
 		{
 			...at("/hello"),
 			module: {
 				default: route({
 					GET: Effect.gen(function* () {
-						const { GREETING } = yield* AppEnv;
+						const greeting = yield* Greeting;
 						const last = yield* (yield* Kv).get("last");
-						return { greeting: GREETING, last: Option.getOrNull(last) };
+						return { greeting, last: Option.getOrNull(last) };
 					}),
 					POST: Effect.gen(function* () {
-						yield* (yield* Queue).send("emails", { to: "ada" }, { delay: "90 seconds" });
+						yield* Emails.send({ to: "ada" }, { delay: "90 seconds" });
 						return { queued: true };
 					}),
 				}),
@@ -49,40 +50,19 @@ const manifest = {
 		},
 	],
 	middleware: [],
-	queues: [
-		{
-			name: "emails",
-			binding: "QUEUE_EMAILS",
-			file: "app/queues/emails.ts",
-			module: {
-				default: queue({
-					body: Schema.Struct({ to: Schema.String }),
-					handler: ({ to }) =>
-						Effect.gen(function* () {
-							if (to === "bad") return yield* Effect.fail("smtp down");
-							yield* (yield* Kv).set("last", `mailed ${to}`);
-						}),
-					retryDelay: "1 minute",
-				}),
-			},
-		},
-	],
-	crons: [
-		{
-			name: "nightly",
-			file: "app/crons/nightly.ts",
-			module: {
-				default: cron(
-					"0 3 * * *",
-					Effect.gen(function* () {
-						yield* (yield* Kv).set("last", "nightly ran");
-					}),
-				),
-			},
-		},
-	],
+	resources: [Greeting, Emails, Nightly],
 	db: [],
 } as const satisfies SpaceManifest;
+
+const SendEmails = queue(Emails, {
+	body: Schema.Struct({ to: Schema.String }),
+	handler: ({ to }) =>
+		Effect.gen(function* () {
+			if (to === "bad") return yield* Effect.fail("smtp down");
+			yield* (yield* Kv).set("last", `mailed ${to}`);
+		}),
+	retryDelay: "1 minute",
+});
 
 const setup = (vars: Record<string, string> = { GREETING: "hi" }) => {
 	const { kv, values } = fakeKv();
@@ -90,7 +70,16 @@ const setup = (vars: Record<string, string> = { GREETING: "hi" }) => {
 	const env = { ...vars, KV: kv, QUEUE_EMAILS: emails };
 	// As the scaffolded app/entry.ts runs it, without telemetry.
 	const entry = app(manifest, {
-		services: [platform(manifest), AppEnv.layer, databases(manifest)],
+		services: [platform(manifest), resources(manifest)],
+		queues: [SendEmails],
+		crons: [
+			cron(
+				Nightly,
+				Effect.gen(function* () {
+					yield* (yield* Kv).set("last", "nightly ran");
+				}),
+			),
+		],
 	});
 	return { app: worker(entry), env, values, sent };
 };
@@ -132,7 +121,7 @@ describe("worker", () => {
 		await expect(app.queue!({ queue: "other", messages: [] } as any, env, ctx)).rejects.toThrow(
 			/No consumer for queue "other"/,
 		);
-		expect(logged).toEqual([expect.stringContaining("hint: Add app/queues/other.ts.")]);
+		expect(logged).toEqual([expect.stringContaining("in the queues of the entry.ts")]);
 	});
 
 	it("runs the crons on the schedule that fired", async () => {

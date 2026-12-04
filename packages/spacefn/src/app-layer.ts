@@ -4,6 +4,8 @@ import type { DbConnection } from "./db/connection.ts";
 import type { DatabaseClass } from "./db/database.ts";
 import { SpaceError } from "./errors.ts";
 import type { ManifestDb, Unchecked } from "./manifest.ts";
+import type { Resource } from "./resource.ts";
+import type { Queue } from "./services/queue.ts";
 
 /**
  * How the target reaches a database of the manifest, or `undefined` to leave
@@ -54,9 +56,9 @@ const startError =
 		);
 
 /**
- * Every database of `app/db/`, connected through the target's {@link DbConnector}
- * and migrated as it starts when its `config.json` says `"migrateOn": "startup"`.
- * For the entry's `services`, after `platform`.
+ * Every database of the manifest, connected through the Platform's {@link DbConnector}
+ * and migrated as it starts when `Database.make` says `migrateOn: "startup"`.
+ * {@link resources} includes it.
  */
 export const databases = (manifest: {
 	readonly db: readonly Unchecked<ManifestDb>[];
@@ -78,3 +80,26 @@ export const databases = (manifest: {
 				: Layer.mergeAll(...(layers as [Layer.Layer<any, SpaceError>]));
 		}),
 	) as Layer.Any as Layer.Layer<any, SpaceError, DbConnector>;
+
+/** A Resource with a runtime service: an env variable or a queue. */
+const layerOf = (resource: Resource): Layer.Layer<any, SpaceError, any> | undefined => {
+	const layer = (resource as { readonly layer?: unknown }).layer;
+	return Layer.isLayer(layer) ? (layer as Layer.Layer<any, SpaceError, any>) : undefined;
+};
+
+/**
+ * The services of every Resource the App lists in `infra/app.ts`: its env
+ * variables, queues and databases, and only those. For the entry's
+ * `services`, after the Platform's `platform(manifest)`.
+ */
+export const resources = (manifest: {
+	readonly resources: readonly Resource[];
+	readonly db: readonly Unchecked<ManifestDb>[];
+}): Layer.Layer<any, SpaceError, DbConnector | Queue> =>
+	Layer.mergeAll(
+		databases(manifest),
+		...manifest.resources.flatMap((resource) => {
+			const layer = layerOf(resource);
+			return layer ? [layer] : [];
+		}),
+	) as Layer.Any as Layer.Layer<any, SpaceError, DbConnector | Queue>;

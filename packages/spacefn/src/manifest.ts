@@ -1,17 +1,16 @@
 /**
- * The contract between generated code and the target packages. `space gen`
- * writes `.space/manifest.ts` as a value of this type; `spacefn/cloudflare`
- * and `spacefn/bun` turn it into a running app. Module types make a wrong
- * export a type error in the generated file, so the editor flags it.
+ * The contract between generated code and the Platforms. `space gen` writes
+ * `.space/manifest.ts` (`.space/<app>/manifest.ts` with several Apps) as a
+ * value of this type; `spacefn/cloudflare/runtime` and `spacefn/node/runtime`
+ * turn it into a running App. Module types make a wrong export a type error
+ * in the generated file, so the editor flags it.
  */
-import type { DbDriver } from "./app-config.ts";
 import type { DatabaseClass, DbOpen } from "./db/database.ts";
-import type { AppEnv } from "./env.ts";
+import type { DbDriver } from "./db/resource.ts";
 import type { Middleware } from "./http/middleware.ts";
 import type { Route } from "./http/route.ts";
-import type { Cron } from "./jobs/cron.ts";
-import type { QueueConsumer } from "./jobs/queue.ts";
 import type { Page } from "./pages/page.ts";
+import type { Resource } from "./resource.ts";
 
 interface ManifestRouteBase {
 	/** Path for Effect's `HttpRouter`, e.g. `/users/:id` or `/files/*`. */
@@ -66,33 +65,11 @@ export interface ManifestMiddleware {
 	readonly module: { readonly default: Middleware | readonly Middleware[] };
 }
 
-/** A file in `app/queues/`: its default export is a `queue()` consumer. */
-export interface ManifestQueue {
-	readonly name: string;
-	/** The producer binding, e.g. `QUEUE_EMAILS`. */
-	readonly binding: string;
-	readonly file: string;
-	readonly module: { readonly default: QueueConsumer };
-}
-
-/** A file in `app/crons/`: its default export is a `cron()` job. */
-export interface ManifestCron {
-	readonly name: string;
-	readonly file: string;
-	readonly module: { readonly default: Cron };
-}
-
-/** `configs/env.ts`: its default export is the `defineEnv()` service. */
-export interface ManifestEnv {
-	readonly file: string;
-	readonly module: { readonly default: AppEnv<any> };
-}
-
 export interface ManifestDb {
 	readonly name: string;
 	readonly driver: DbDriver;
 	readonly binding: string;
-	/** `manual`: `databases(manifest)` leaves it to the app to open. Default `startup`. */
+	/** `manual`: `resources(manifest)` leaves it to the app to open. Default `startup`. */
 	readonly open?: DbOpen;
 	/** The generated `.space/db/<name>.ts` module; its default export is the database class. */
 	readonly module: { readonly default: DatabaseClass };
@@ -107,14 +84,15 @@ export type Unchecked<T extends { readonly module: unknown }> = T extends unknow
 	: never;
 
 export interface SpaceManifest {
+	/** The App's name, from `App.make`. */
 	readonly name: string;
-	readonly env?: ManifestEnv;
 	readonly routes: readonly ManifestRoute[];
 	/** Set when `app/routes/` has Effect UI pages. */
 	readonly ui?: ManifestUi;
 	/** Outer folders first. */
 	readonly middleware: readonly ManifestMiddleware[];
-	readonly queues: readonly ManifestQueue[];
-	readonly crons: readonly ManifestCron[];
+	/** The Resources the App lists in `uses` and `consumes`, imported from `infra/`. */
+	readonly resources: readonly Resource[];
+	/** The databases it lists, with their generated service classes. */
 	readonly db: readonly ManifestDb[];
 }

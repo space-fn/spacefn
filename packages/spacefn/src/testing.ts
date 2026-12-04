@@ -21,7 +21,7 @@ export { QueueInbox, type QueueInboxShape, type SentMessage } from "./services/q
 export const memoryServices: Layer.Layer<Blob | Bus | Kv | Queue | QueueInbox | RateLimiter> =
 	Layer.mergeAll(Blob.memory, Bus.memory, Kv.memory, Queue.memory, RateLimiter.memory);
 
-/** Env values for `defineEnv` in tests: `Effect.provide(AppEnv.layer.pipe(Layer.provide(testEnv({ API_KEY: "x" }))))`. */
+/** Env values in tests: `Effect.provide(ApiKey.layer.pipe(Layer.provide(testEnv({ API_KEY: "x" }))))`. */
 export const testEnv = (values: Record<string, unknown>): Layer.Layer<never> =>
 	ConfigProvider.layer(ConfigProvider.fromUnknown(values));
 

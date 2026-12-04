@@ -4,14 +4,15 @@ import {
 	app,
 	Blob,
 	Bus,
+	Cron,
 	cron,
 	Input,
 	Kv,
 	Queue,
 	queue,
 	rateLimit,
+	resources,
 	route,
-	databases,
 	type SpaceManifest,
 } from "spacefn";
 import { database } from "spacefn/internal/runtime";
@@ -22,6 +23,9 @@ import {
 	platform,
 	worker,
 } from "../../../src/cloudflare/index.ts";
+
+const Emails = Queue.make("emails");
+const Nightly = Cron.make("nightly", "0 3 * * *");
 
 interface NotesQueries {
 	addNote: { params: { readonly text: string }; row: never; mode: "exec" };
@@ -171,7 +175,7 @@ const manifest = {
 			module: {
 				default: route({
 					POST: Effect.gen(function* () {
-						yield* Queue.send("emails", { to: "ada" });
+						yield* Emails.send({ to: "ada" });
 						return { queued: true };
 					}),
 					GET: Effect.gen(function* () {
@@ -182,37 +186,29 @@ const manifest = {
 		},
 	],
 	middleware: [],
-	queues: [
-		{
-			name: "emails",
-			binding: "QUEUE_EMAILS",
-			file: "app/queues/emails.ts",
-			module: {
-				default: queue({
-					body: Schema.Struct({ to: Schema.String }),
-					handler: ({ to }) =>
-						Effect.gen(function* () {
-							yield* Kv.set("mailed", to);
-						}),
-				}),
-			},
-		},
-	],
-	crons: [
-		{
-			name: "nightly",
-			file: "app/crons/nightly.ts",
-			module: {
-				default: cron(
-					"0 3 * * *",
-					Effect.gen(function* () {
-						yield* Kv.set("cron", "ran");
-					}),
-				),
-			},
-		},
-	],
+	resources: [Emails, Nightly],
 	db: [{ name: "notes", driver: "d1", binding: "DB_NOTES", module: { default: NotesDb } }],
 } as const satisfies SpaceManifest;
 
-export default worker(app(manifest, { services: [platform(manifest), databases(manifest)] }));
+const SendEmails = queue(Emails, {
+	body: Schema.Struct({ to: Schema.String }),
+	handler: ({ to }) =>
+		Effect.gen(function* () {
+			yield* Kv.set("mailed", to);
+		}),
+});
+
+export default worker(
+	app(manifest, {
+		services: [platform(manifest), resources(manifest)],
+		queues: [SendEmails],
+		crons: [
+			cron(
+				Nightly,
+				Effect.gen(function* () {
+					yield* Kv.set("cron", "ran");
+				}),
+			),
+		],
+	}),
+);

@@ -5,25 +5,26 @@ import { HttpServerResponse } from "effect/http";
 import { database } from "../src/db/database.ts";
 import { middleware } from "../src/http/middleware.ts";
 import { route } from "../src/http/route.ts";
-import { defineEnv, Env, Input, Kv, Queue } from "../src/index.ts";
+import { Env, Input, Kv, Queue } from "../src/index.ts";
 import { form, memoryServices, QueueInbox, testApp, testDb, testEnv } from "../src/testing.ts";
 
-const AppEnv = defineEnv({ FROM: Env.string() });
+const From = Env.string("FROM");
+const Emails = Queue.make("emails");
 
 // What an app's module test looks like: business logic over services, no runtime.
 const sendWelcome = (to: string) =>
 	Effect.gen(function* () {
-		const env = yield* AppEnv;
+		const from = yield* From;
 		const kv = yield* Kv;
 		if (Option.isSome(yield* kv.get(`welcomed:${to}`))) return false;
-		yield* (yield* Queue).send("emails", { from: env.FROM, to });
+		yield* Emails.send({ from, to });
 		yield* kv.set(`welcomed:${to}`, "1");
 		return true;
 	});
 
 const TestLayer = Layer.mergeAll(
-	memoryServices,
-	AppEnv.layer.pipe(Layer.provide(testEnv({ FROM: "hi@app.dev" }))),
+	Emails.layer.pipe(Layer.provideMerge(memoryServices)),
+	From.layer.pipe(Layer.provide(testEnv({ FROM: "hi@app.dev" }))),
 );
 
 describe("spacefn/testing", () => {

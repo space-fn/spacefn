@@ -3,11 +3,11 @@ import { describe, expect, it } from "@effect/vitest";
 import { Context, Effect, Layer } from "effect";
 import { Reactivity } from "effect/reactivity";
 
-import { databases, DbConnector } from "../src/app-layer.ts";
+import { databases, DbConnector, resources } from "../src/app-layer.ts";
 import { app, appServices } from "../src/app.ts";
 import { transactional } from "../src/db/connection.ts";
 import { database } from "../src/db/database.ts";
-import { defineEnv, Env } from "../src/env.ts";
+import { Env } from "../src/env.ts";
 import { Kv } from "../src/services/kv.ts";
 import { testEnv } from "../src/testing.ts";
 
@@ -17,7 +17,7 @@ class MainDb extends database<MainDb, {}>()({
 	queries: {},
 }) {}
 
-const AppEnv = defineEnv({ GREETING: Env.string() });
+const Greeting = Env.string("GREETING");
 
 class Greeter extends Context.Service<
 	Greeter,
@@ -28,10 +28,10 @@ class Greeter extends Context.Service<
 const Layers = Layer.effect(
 	Greeter,
 	Effect.gen(function* () {
-		const env = yield* AppEnv;
+		const greeting = yield* Greeting;
 		const kv = yield* Kv;
 		yield* MainDb;
-		return { greet: Effect.as(kv.set("seen", "1"), env.GREETING) };
+		return { greet: Effect.as(kv.set("seen", "1"), greeting) };
 	}),
 );
 
@@ -49,7 +49,7 @@ const db = {
 	module: { default: MainDb },
 } as const;
 
-const manifest = { name: "app", routes: [], middleware: [], queues: [], crons: [] };
+const manifest = { name: "app", routes: [], middleware: [], resources: [] };
 
 /** The services as app/entry.ts lists them, over a platform that connects with `connect`. */
 const servicesOf = (
@@ -64,14 +64,13 @@ const servicesOf = (
 	) as Layer.Layer<any, any>;
 
 describe("the entry's services", () => {
-	it.effect("builds the env, the databases and the app's own layer over the platform", () =>
+	it.effect("builds the Resources and the app's own layer over the platform", () =>
 		Effect.gen(function* () {
 			const services = servicesOf(
 				() => sqlite,
 				(platform) => [
 					Layer.merge(platform, testEnv({ GREETING: "hi" })),
-					AppEnv.layer,
-					databases({ db: [db] }),
+					resources({ resources: [Greeting], db: [db] }),
 					Layers,
 				],
 			);
@@ -110,7 +109,7 @@ describe("the entry's services", () => {
 
 			const missingEnv = servicesOf(
 				() => undefined,
-				(platform) => [Layer.merge(platform, testEnv({})), AppEnv.layer],
+				(platform) => [Layer.merge(platform, testEnv({})), Greeting.layer],
 			);
 			expect((yield* Effect.flip(Layer.build(missingEnv))).code).toBe("ENV_INVALID");
 		}).pipe(Effect.scoped),

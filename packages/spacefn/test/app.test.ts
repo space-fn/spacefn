@@ -16,7 +16,7 @@ import { route } from "../src/http/route.ts";
 import { staticFiles, StaticFiles } from "../src/http/static.ts";
 import type { ManifestDb, ManifestMiddleware, ManifestRoute } from "../src/manifest.ts";
 
-const manifest = { name: "app", routes: [], middleware: [], queues: [], crons: [], db: [] };
+const manifest = { name: "app", routes: [], middleware: [], resources: [], db: [] };
 
 const at = (path: `/${string}`, value: unknown): ManifestRoute => ({
 	path,
