@@ -25,7 +25,7 @@ export interface ConsoleFile {
 }
 
 const CODE = /\.(?:[cm]?[jt]s)$/;
-const SEGMENT = /^[a-z][a-z0-9-]*$/;
+export const SEGMENT = /^[a-z][a-z0-9-]*$/;
 
 /** The commands in `console/`: each code file, its folders and name joined by `:`. */
 export const consoleFiles = async (root: string): Promise<readonly ConsoleFile[]> => {
@@ -193,6 +193,7 @@ export const consoleCommands = (
 export const formatList = (
 	builtins: readonly { readonly name: string; readonly description: string | undefined }[],
 	own: readonly ConsoleFile[],
+	hidden: readonly ConsoleFile[] = [],
 ) => {
 	const rows = (entries: readonly (readonly [string, string])[]) => {
 		const width = Math.max(...entries.map(([name]) => name.length));
@@ -213,5 +214,8 @@ export const formatList = (
 		...(own.length === 0
 			? ["  (none: make one with space make:console <name>)"]
 			: rows(own.map(({ name, file }) => [name, file]))),
+		...hidden.map(
+			({ name, file }) => `  ! ${file} never runs: space ${name} is a built-in verb. Rename it.`,
+		),
 	].join("\n");
 };

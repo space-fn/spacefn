@@ -7,6 +7,7 @@ import { Effect, Option } from "effect";
 import { gen } from "spacefn/internal/codegen";
 
 import { loadInfra } from "../../src/infra/load-infra.ts";
+import consoleCommand from "../../src/infra/make/console.ts";
 import event from "../../src/infra/make/event.ts";
 import { addImports, kebab, pascal, tableName } from "../../src/infra/make/generator.ts";
 import job from "../../src/infra/make/job.ts";
@@ -78,6 +79,7 @@ describe("space make:*", () => {
 					...(yield* event.run(root, { name: "ShopClosed", module: shops })),
 					...(yield* mail.run(root, { name: "ShopClosedMail", module: shops })),
 					...(yield* page.run(root, { path: "orders/[id]", app: none })),
+					...(yield* consoleCommand.run(root, { name: "orders:prune" })),
 				];
 				expect(written.map(({ file, action }) => `${action} ${file}`)).toEqual([
 					"created modules/orders/api.ts",
@@ -94,6 +96,7 @@ describe("space make:*", () => {
 					"updated modules/shops/events.ts",
 					"updated modules/shops/mail.ts",
 					"created app/routes/orders/[id].ts",
+					"created console/orders/prune.ts",
 				]);
 
 				const again = yield* Effect.flip(event.run(root, { name: "ShopClosed", module: shops }));

@@ -4,6 +4,7 @@ import { Command } from "effect/cli";
 
 import { report } from "../commands/kit.ts";
 import auth from "./auth.ts";
+import consoleCommand from "./console.ts";
 import event from "./event.ts";
 import type { Generator } from "./generator.ts";
 import job from "./job.ts";
@@ -21,6 +22,7 @@ export const generators: readonly Generator[] = [
 	event,
 	mail,
 	page,
+	consoleCommand,
 	auth,
 ];
 

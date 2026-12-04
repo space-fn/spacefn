@@ -12,5 +12,5 @@
 		"skipLibCheck": true,
 		"types": []
 	},
-	"include": ["../infra", "../app", "../lib", "../modules", "../configs"]
+	"include": ["../infra", "../app", "../lib", "../modules", "../console", "../configs"]
 }
