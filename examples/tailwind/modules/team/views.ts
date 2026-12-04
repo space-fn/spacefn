@@ -1,4 +1,4 @@
-import { html } from "spacefn";
+import { html, js } from "spacefn";
 
 import { badge, card } from "#lib/ui/components.ts";
 
@@ -39,7 +39,7 @@ export const teamPage = (props: {
 			placeholder="Search by name or role"
 			class="rounded-card focus:outline-brand-600 w-full border border-gray-300 px-3 py-2 focus:outline-2 dark:border-gray-700 dark:bg-gray-900"
 			data-bind:team.query
-			data-on:input__debounce.200ms="@get('${props.search}')"
+			data-on:input__debounce.200ms="@get(${js(props.search)})"
 		/>
 		${memberList({ members: props.members })}
 	</main>`;

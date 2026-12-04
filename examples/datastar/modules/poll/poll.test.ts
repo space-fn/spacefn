@@ -24,7 +24,9 @@ describe("the poll", () => {
 		await using poll = app();
 		const page = await (await poll.fetch("/")).text();
 		expect(page).toContain("<h1>Tabs or spaces?</h1>");
-		expect(page).toContain(`data-on:click="$poll.choice = 'tabs'; @post('?__action=vote')"`);
+		expect(page).toContain(
+			`data-on:click="$poll.choice = &quot;tabs&quot;; @post(&quot;?__action=vote&quot;)"`,
+		);
 		expect(page).toContain('<poll-meter label="Tabs" value="0"></poll-meter>');
 	});
 
