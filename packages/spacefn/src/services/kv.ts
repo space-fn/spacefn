@@ -90,10 +90,12 @@ const backing = Layer.effect(
 							.pipe(Effect.mapError(persistenceError(`Kv set ${key}`)));
 					return {
 						get,
-						getMany: (keys) => Effect.forEach(keys, get) as never,
+						// Each key is a round trip on a remote Kv, so a batch runs them at once.
+						getMany: (keys) => Effect.forEach(keys, get, { concurrency: "unbounded" }) as never,
 						set,
 						setMany: (entries) =>
 							Effect.forEach(entries, ([key, value, ttl]) => set(key, value, ttl), {
+								concurrency: "unbounded",
 								discard: true,
 							}),
 						remove: (key) =>
