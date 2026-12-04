@@ -11,7 +11,8 @@ Tests sit next to the code they test, as `*.test.ts`: a feature's in its `module
 | Helper                        | What it gives                                                                     |
 | ----------------------------- | --------------------------------------------------------------------------------- |
 | `testApp(manifest, services)` | Serves the app's pages, routes and middleware in memory; `fetch` it like a server |
-| `form(fields)`                | A form post for `fetch`, as a browser sends one                                   |
+| `app.rpc(Command, args)`      | Runs a page's query or command as the browser does, over RPC                      |
+| `form(fields)`                | A form post for `fetch`, for a Datastar page's action                             |
 | `testDb(MainDb)`              | A fresh in-memory SQLite database with every migration applied                    |
 | `memoryServices`              | `Kv`, `Blob`, `Queue`, `Bus` and `RateLimiter` in memory                          |
 | `testEnv(values)`             | Values for `configs/env.ts`                                                       |
@@ -23,23 +24,26 @@ Test a feature as a browser uses it: through the pages and routes that wire it u
 
 ```ts [modules/todos/todos.test.ts]
 import { Layer } from "effect";
-import { form, memoryServices, testApp, testDb, testEnv } from "spacefn/testing";
+import { memoryServices, testApp, testDb, testEnv } from "spacefn/testing";
 import { expect, it } from "vitest";
 
 import Env from "#configs/env.ts";
 import MainDb from "#space/db/main.ts";
 import { manifest } from "#space/manifest.ts";
 
+import { AddTodo } from "./api.ts";
+
 it("adds a todo", async () => {
 	await using app = testApp(
 		manifest,
 		Layer.mergeAll(testDb(MainDb), memoryServices, Env.layer.pipe(Layer.provide(testEnv({})))),
 	);
-	const response = await app.fetch("/?__action=add", form({ title: "Ship" }));
-	expect(response.status).toBe(303);
+	expect(await (await app.rpc(AddTodo, { title: "Ship" })).text()).toContain('"Success"');
 	expect(await (await app.fetch("/")).text()).toContain("Ship");
 });
 ```
+
+`app.rpc` calls the command the page's button runs, and `fetch` renders the page with its queries' data, as the server sends it before the browser hydrates it. The answer to `app.rpc` is newline-delimited JSON: the result as an `Exit` (`"Success"` or `"Failure"`, with a typed error's fields), or a stream query's chunks. For a Datastar page, post to an action with `app.fetch("/?__action=add", form({ title: "Ship" }))`.
 
 `testApp` takes the generated manifest, so every page, route and `_middleware.ts` is served as in the app; pass `{ routes: [...] }` instead to serve only some. The services are what the entry's `services` would give, in memory. Each `testApp` builds them once, so a fresh one gives a fresh database, and `await using` releases them at the end of the test.
 
