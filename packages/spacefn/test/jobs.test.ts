@@ -1,9 +1,19 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Context, Duration, Effect, Exit, Layer, Ref, Schema } from "effect";
+import { Context, Duration, Effect, Exit, Layer, Option, Ref, Schema } from "effect";
 
-import { Cron, cron, cronMatches, runSchedule } from "../src/jobs/cron.ts";
-import { consumeBatch, queue, type Delivery } from "../src/jobs/queue.ts";
-import { Queue } from "../src/services/queue.ts";
+import { ref } from "../src/db/model/ref.ts";
+import * as Event from "../src/jobs/event.ts";
+import { EventListeners, listenersByEvent, ListenerError } from "../src/jobs/event.ts";
+import * as Job from "../src/jobs/job.ts";
+import {
+	consumeBatch,
+	JobDispatcher,
+	jobsByQueue,
+	runEnvelope,
+	type Delivery,
+} from "../src/jobs/job.ts";
+import { cronMatches, observesDst, runSchedule, Schedule, toUtc } from "../src/jobs/schedule.ts";
+import { Queue, QueueInbox } from "../src/services/queue.ts";
 
 class Log extends Context.Service<Log, Ref.Ref<string[]>>()("test/Log") {}
 const withLog = Layer.effect(Log, Ref.make<string[]>([]));
@@ -15,77 +25,278 @@ const lines = Effect.gen(function* () {
 	return yield* Ref.get(yield* Log);
 });
 
-const settled: string[] = [];
-const delivery = (id: string, body: unknown): Delivery => ({
-	id,
-	body,
-	attempts: 1,
-	ack: Effect.sync(() => void settled.push(`ack ${id}`)),
-	retry: (delay) =>
-		Effect.sync(
-			() => void settled.push(`retry ${id}${delay ? ` ${Duration.toSeconds(delay)}s` : ""}`),
-		),
+const Emails = Queue.make("emails");
+const queues = Emails.layer.pipe(Layer.provideMerge(Queue.memory));
+
+/** A Model as `Model.ref` sees it: rows by id, in memory. */
+class User {
+	static readonly primaryKey = "id";
+	static readonly fields = { id: Schema.Number, name: Schema.String };
+	static rows = new Map<number, User>([[1, new User(1, "Ada")]]);
+	static find(id: number) {
+		return Effect.succeed(Option.fromUndefinedOr(User.rows.get(id)));
+	}
+	readonly id: number;
+	readonly name: string;
+	constructor(id: number, name: string) {
+		this.id = id;
+		this.name = name;
+	}
+}
+
+class Greet extends Job.Class<Greet>("Greet")(
+	{ user: ref(User), greeting: Schema.String },
+	{ queue: Emails, tries: 3, backoff: ["10 seconds", "1 minute"] },
+	({ user, greeting }, run) => note(`${greeting} ${user.name} #${run.attempts}`),
+) {}
+
+class Flaky extends Job.Class<Flaky>("Flaky")({}, { queue: Emails, tries: 2 }, () =>
+	Effect.fail("smtp down"),
+) {}
+
+const run = (body: unknown, attempts = 1) =>
+	runEnvelope("emails", [Greet, Flaky], body, { id: "m1", attempts });
+
+/** What dispatching sends, read back from the memory queue. */
+const sent = Effect.gen(function* () {
+	return (yield* (yield* QueueInbox).messages).map((message) => message.body);
 });
 
-const Emails = Queue.make("emails");
+describe("Job", () => {
+	it.effect(
+		"queues the payload with each row as its key, and runs it with the row found again",
+		() =>
+			Effect.gen(function* () {
+				yield* Greet.dispatch({ user: new User(1, "Ada"), greeting: "Hi" });
+				const [envelope] = yield* sent;
+				expect(envelope).toEqual({
+					job: "Greet",
+					payload: { user: 1, greeting: "Hi" },
+					tries: 3,
+					backoff: [10_000, 60_000],
+				});
+				expect(yield* run(envelope)).toBe("done");
+				expect(yield* lines).toEqual(["Hi Ada #1"]);
+			}).pipe(Effect.provide(Layer.mergeAll(withLog, queues))),
+	);
 
-describe("queue", () => {
-	it.effect("acks handled messages and retries failed or invalid ones", () =>
+	it.effect("drops the Job when its row is gone", () =>
 		Effect.gen(function* () {
-			const consumer = queue(Emails, {
-				body: Schema.Struct({ to: Schema.String }),
-				handler: ({ to }, message) =>
-					to === "bad"
-						? Effect.fail("smtp down")
-						: Effect.sync(() => void settled.push(`sent ${to} #${message.attempts}`)),
-				retryDelay: "30 seconds",
-			});
-			yield* consumeBatch("emails", consumer, [
-				delivery("1", { to: "ada" }),
-				delivery("2", { to: "bad" }),
-				delivery("3", { nope: true }),
-			]);
-			expect(settled).toEqual(["sent ada #1", "ack 1", "retry 2 30s", "retry 3 30s"]);
+			const envelope = {
+				job: "Greet",
+				payload: { user: 2, greeting: "Hi" },
+				tries: 3,
+				backoff: [],
+			};
+			expect(yield* run(envelope)).toBe("dropped");
+			expect(yield* lines).toEqual([]);
+		}).pipe(Effect.provide(withLog)),
+	);
+
+	it.effect("retries with the backoff for each attempt, the last repeated, then drops", () =>
+		Effect.gen(function* () {
+			const envelope = { job: "Flaky", payload: {}, tries: 4, backoff: [1000, 5000] };
+			expect(yield* run(envelope, 1)).toEqual({ retryIn: 1000 });
+			expect(yield* run(envelope, 2)).toEqual({ retryIn: 5000 });
+			expect(yield* run(envelope, 3)).toEqual({ retryIn: 5000 });
+			expect(yield* run(envelope, 4)).toBe("dropped");
+			expect(yield* run({ ...envelope, backoff: [] }, 1)).toEqual({ retryIn: undefined });
 		}),
 	);
+
+	it.effect("takes delay, tries and backoff per dispatch", () =>
+		Effect.gen(function* () {
+			yield* Flaky.dispatch({}, { delay: "5 minutes", tries: 7, backoff: "30 seconds" });
+			const [message] = yield* (yield* QueueInbox).messages;
+			expect(message?.body).toMatchObject({ job: "Flaky", tries: 7, backoff: [30_000] });
+			expect(message?.delay).toBe("5 minutes");
+		}).pipe(Effect.provide(queues)),
+	);
+
+	it.effect("drops what isn't a Job, and retries a Job this App doesn't run", () =>
+		Effect.gen(function* () {
+			expect(yield* run({ nope: true })).toBe("dropped");
+			expect(yield* run({ job: "Other", payload: {}, tries: 2, backoff: [] })).toEqual({
+				retryIn: undefined,
+			});
+		}),
+	);
+
+	it.effect("sends through a JobDispatcher when one is provided", () =>
+		Effect.gen(function* () {
+			const seen: string[] = [];
+			yield* Greet.dispatch({ user: new User(1, "Ada"), greeting: "Yo" }).pipe(
+				Effect.provideService(JobDispatcher, {
+					dispatch: (job, envelope) =>
+						Effect.sync(() => void seen.push(`${job.tag} ${JSON.stringify(envelope.payload)}`)),
+				}),
+			);
+			expect(seen).toEqual(['Greet {"user":1,"greeting":"Yo"}']);
+		}).pipe(Effect.provide(queues)),
+	);
+
+	it.effect("settles each delivery of a batch", () =>
+		Effect.gen(function* () {
+			const settled: string[] = [];
+			const delivery = (id: string, body: unknown): Delivery => ({
+				id,
+				body,
+				attempts: 1,
+				ack: Effect.sync(() => void settled.push(`ack ${id}`)),
+				retry: (delay) =>
+					Effect.sync(
+						() => void settled.push(`retry ${id}${delay ? ` ${Duration.toSeconds(delay)}s` : ""}`),
+					),
+			});
+			yield* consumeBatch(
+				"emails",
+				[Greet, Flaky],
+				[
+					delivery("1", {
+						job: "Greet",
+						payload: { user: 1, greeting: "Hi" },
+						tries: 3,
+						backoff: [],
+					}),
+					delivery("2", { job: "Flaky", payload: {}, tries: 3, backoff: [30_000] }),
+					delivery("3", { nope: true }),
+				],
+			);
+			expect(settled).toEqual(["ack 1", "retry 2 30s", "ack 3"]);
+		}).pipe(Effect.provide(withLog)),
+	);
+
+	it("groups Jobs by their queue, and checks tries", () => {
+		expect([...jobsByQueue([Greet, Flaky]).entries()]).toEqual([["emails", [Greet, Flaky]]]);
+		expect(() => Job.Class("Bad")({}, { queue: Emails, tries: 0 }, () => Effect.void)).toThrow(
+			/tries/,
+		);
+	});
 });
 
-describe("cron", () => {
-	const job = (name: string, schedule: string, run: Effect.Effect<void, string, Log>) =>
-		cron(Cron.make(name, schedule), run);
+class Signup extends Event.Class<Signup>("Signup")({ user: ref(User) }) {}
 
-	it.effect("runs only the jobs on the schedule that fired, and all of them", () =>
+describe("Event", () => {
+	const listening = (listeners: Parameters<typeof Event.to<typeof Signup, any>>[1]) =>
+		Layer.succeed(EventListeners, listenersByEvent([Event.to(Signup, listeners)]));
+
+	it.effect("runs inline listeners in order and queues Job listeners", () =>
 		Effect.gen(function* () {
-			const jobs = [
-				job("a", "0 3 * * *", note("a")),
-				job("b", "0  3 * * *", note("b")),
-				job("c", "*/5 * * * *", note("c")),
+			const Welcome = Job.Class("Welcome")(
+				{ user: ref(User) },
+				{ queue: Emails },
+				() => Effect.void,
+			);
+			yield* Signup.dispatch({ user: new User(1, "Ada") }).pipe(
+				Effect.provide(
+					listening([
+						note("first"),
+						Welcome,
+						(event: { readonly user: User }) => note(`hello ${event.user.name}`),
+					]),
+				),
+			);
+			expect(yield* lines).toEqual(["first", "hello Ada"]);
+			expect(yield* sent).toEqual([
+				{ job: "Welcome", payload: { user: 1 }, tries: 3, backoff: [] },
+			]);
+		}).pipe(Effect.provide(Layer.mergeAll(withLog, queues))),
+	);
+
+	it.effect("runs every listener, then fails with the failures", () =>
+		Effect.gen(function* () {
+			const exit = yield* Effect.exit(
+				Signup.dispatch({ user: new User(1, "Ada") }).pipe(
+					Effect.provide(listening([Effect.fail("boom"), note("after")])),
+				),
+			);
+			expect(yield* lines).toEqual(["after"]);
+			expect(Exit.isFailure(exit) && exit.cause.toString()).toContain("ListenerError");
+			const error = Exit.isFailure(exit) ? Exit.findErrorOption(exit) : Option.none();
+			expect(Option.getOrUndefined(error)).toBeInstanceOf(ListenerError);
+		}).pipe(Effect.provide(withLog)),
+	);
+
+	it.effect("does nothing without listeners", () => Signup.dispatch({ user: new User(1, "Ada") }));
+});
+
+describe("Schedule", () => {
+	it.effect("runs only the tasks of the cron that fired, and all of them", () =>
+		Effect.gen(function* () {
+			const tasks = [
+				Schedule.dailyAt("03:00").run(note("a")),
+				Schedule.cron(" 0  3 * * * ").run(note("b")),
+				Schedule.everyFiveMinutes().run(note("c")),
 			];
-			yield* runSchedule(jobs, "0 3 * * *");
+			yield* runSchedule(tasks, "0 3 * * *");
 			expect([...(yield* lines)].sort()).toEqual(["a", "b"]);
 		}).pipe(Effect.provide(withLog)),
 	);
 
-	it.effect("finishes the other jobs when one fails, then fails the run", () =>
+	it.effect("finishes the other tasks when one fails, then fails the run", () =>
 		Effect.gen(function* () {
 			const exit = yield* Effect.exit(
 				runSchedule(
-					[job("broken", "* * * * *", Effect.fail("boom")), job("ok", "* * * * *", note("ok"))],
+					[
+						Schedule.everyMinute().run(Effect.fail("boom"), { name: "broken" }),
+						Schedule.everyMinute().run(note("ok")),
+					],
 					"* * * * *",
 				),
 			);
-			expect(Exit.isFailure(exit)).toBe(true);
-			expect(String(exit)).toContain("Cron jobs failed: broken");
+			expect(String(exit)).toContain("Scheduled tasks failed: broken");
 			expect(yield* lines).toEqual(["ok"]);
 		}).pipe(Effect.provide(withLog)),
 	);
 
-	it("normalizes the schedule and says which job it runs", () => {
-		const job = cron(Cron.make("weekdays", " 0  9 * * MON-FRI "), Effect.void);
-		expect(job).toMatchObject({ name: "weekdays", schedule: "0 9 * * MON-FRI" });
+	it.effect("dispatches a Job, named after it", () =>
+		Effect.gen(function* () {
+			const task = Schedule.hourly().dispatch(Flaky);
+			expect(task).toMatchObject({ name: "Flaky", cron: "0 * * * *", timezone: undefined });
+			yield* runSchedule([task], "0 * * * *");
+			expect(yield* sent).toEqual([{ job: "Flaky", payload: {}, tries: 2, backoff: [] }]);
+		}).pipe(Effect.provide(queues)),
+	);
+
+	it("builds cron expressions", () => {
+		expect(Schedule.dailyAt("09:30").expression).toBe("30 9 * * *");
+		expect(Schedule.weeklyOn("monday", "08:00").expression).toBe("0 8 * * 1");
+		expect(Schedule.monthlyOn(1).expression).toBe("0 0 1 * *");
+		expect(Schedule.hourlyAt(15).expression).toBe("15 * * * *");
+		expect(() => Schedule.dailyAt("25:00")).toThrow(/HH:MM/);
+		for (const bad of [
+			"daily",
+			"61 * * * *",
+			"* * * *",
+			"*/0 * * * *",
+			"5-1 * * * *",
+			"* * * FOO *",
+		])
+			expect(() => Schedule.cron(bad)).toThrow(/not a valid cron/);
 	});
 
-	it("matches schedules by UTC minute", () => {
+	it("converts a timezone's times to UTC", () => {
+		// Asia/Yangon is UTC+6:30 all year.
+		expect(Schedule.dailyAt("09:00").timezone("Asia/Yangon").run(Effect.void).cron).toBe(
+			"30 2 * * *",
+		);
+		expect(Schedule.weeklyOn("monday", "03:00").timezone("Asia/Yangon").run(Effect.void).cron).toBe(
+			"30 20 * * 0",
+		);
+		expect(toUtc("0 22 * * 5", -180)).toBe("0 1 * * 6");
+		expect(toUtc("0,30 * * * *", 390)).toBe("0,30 * * * *");
+		expect(toUtc("15 * * * *", 330)).toBe("45 * * * *");
+		expect(() => toUtc("0 3 1 * *", 390)).toThrow(/day of the month/);
+		expect(() => Schedule.daily().timezone("Mars/Base")).toThrow();
+	});
+
+	it("tells which timezones observe daylight saving time", () => {
+		expect(observesDst("Asia/Yangon")).toBe(false);
+		expect(observesDst("Europe/Berlin")).toBe(true);
+		expect(observesDst("UTC")).toBe(false);
+	});
+
+	it("matches cron expressions by UTC minute", () => {
 		// A Wednesday.
 		const at = (iso: string) => new Date(`2026-11-18T${iso}:00Z`);
 		expect(cronMatches("0 3 * * *", at("03:00"))).toBe(true);
@@ -101,19 +312,5 @@ describe("cron", () => {
 		expect(cronMatches("0 9 1 * WED", at("09:00"))).toBe(true);
 		expect(cronMatches("0 9 18 * MON", at("09:00"))).toBe(true);
 		expect(cronMatches("0 9 1 * MON", at("09:00"))).toBe(false);
-	});
-
-	it("rejects schedules it can't run", () => {
-		for (const schedule of [
-			"daily",
-			"61 * * * *",
-			"* * * *",
-			"*/0 * * * *",
-			"5-1 * * * *",
-			"* * * FOO *",
-		])
-			expect(() => Cron.make("x", schedule)).toThrow(
-				expect.objectContaining({ code: "CRON_SCHEDULE" }),
-			);
 	});
 });
