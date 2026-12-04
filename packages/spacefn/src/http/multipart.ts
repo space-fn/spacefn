@@ -68,7 +68,7 @@ export const readMultipart = (
 			...limits,
 			maxFiles,
 			maxFileBytes,
-			maxBytes: limits.maxBytes ?? maxFiles * maxFileBytes + MiB,
+			maxBytes: limits.maxBytes ?? maxFileBytes + MiB,
 		};
 		const form = yield* readWith(resolved.maxBytes, (request) => request.formData(), "multipart");
 

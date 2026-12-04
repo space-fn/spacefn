@@ -71,6 +71,9 @@ describe("multipart bodies", () => {
 		expect(
 			(await serve({ maxBytes: 64 })(formWith(new File([new Uint8Array(200)], "big.bin")))).status,
 		).toBe(413);
+		// By default the body may hold one largest file, not maxFiles of them.
+		const big = formWith(new File([new Uint8Array(3 * 1024 * 1024)], "a.bin"));
+		expect((await serve({ maxFileBytes: 1024 * 1024, maxFiles: 10 })(big)).status).toBe(413);
 	});
 
 	it("answers a missing file field with 400", async () => {
