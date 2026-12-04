@@ -1,0 +1,252 @@
+/**
+ * `spacefn/ui/html`: the Kit as `html` helpers, for Datastar pages and plain
+ * markup. Each is `(props, children)`; `props` holds the component's options
+ * and any extra attributes. Load `defineUi()` from `spacefn/ui/client` in the
+ * browser for the few that need a script (ADR 0014).
+ */
+import { html, raw, type Html } from "../html.ts";
+import { accordionNode, collapsibleNode } from "./components/accordion/accordion.ts";
+import { alertDescriptionNode, alertNode, alertTitleNode } from "./components/alert/alert.ts";
+import { avatarNode } from "./components/avatar/avatar.ts";
+import { badgeNode } from "./components/badge/badge.ts";
+import { breadcrumbNode } from "./components/breadcrumb/breadcrumb.ts";
+import { buttonGroupNode, buttonLinkNode, buttonNode } from "./components/button/button.ts";
+import {
+	cardActionNode,
+	cardContentNode,
+	cardDescriptionNode,
+	cardFooterNode,
+	cardHeaderNode,
+	cardNode,
+	cardTitleNode,
+} from "./components/card/card.ts";
+import { carouselNode } from "./components/carousel/carousel.ts";
+import { chartNode } from "./components/chart/chart.ts";
+import { checkboxNode, radioGroupNode, switchNode } from "./components/checkbox/checkbox.ts";
+import { codeBlockNode } from "./components/code-block/code-block.ts";
+import { commandNode } from "./components/command/command.ts";
+import { dialogFooterNode, dialogNode } from "./components/dialog/dialog.ts";
+import {
+	emptyContentNode,
+	emptyDescriptionNode,
+	emptyMediaNode,
+	emptyNode,
+	emptyTitleNode,
+} from "./components/empty/empty.ts";
+import {
+	fieldDescriptionNode,
+	fieldErrorNode,
+	fieldLabelNode,
+	fieldLegendNode,
+	fieldNode,
+	fieldSetNode,
+	inputNode,
+	labelNode,
+	textareaNode,
+} from "./components/field/field.ts";
+import { inputGroupAddonNode, inputGroupNode } from "./components/input-group/input-group.ts";
+import {
+	itemActionsNode,
+	itemContentNode,
+	itemDescriptionNode,
+	itemGroupNode,
+	itemMediaNode,
+	itemNode,
+	itemTitleNode,
+} from "./components/item/item.ts";
+import { kbdNode } from "./components/kbd/kbd.ts";
+import {
+	dropdownNode,
+	menubarNode,
+	menuCheckNode,
+	menuItemNode,
+	menuLabelNode,
+	menuSeparatorNode,
+	menuShortcutNode,
+} from "./components/menu/menu.ts";
+import { navigationMenuNode } from "./components/navigation-menu/navigation-menu.ts";
+import { otpNode } from "./components/otp/otp.ts";
+import { paginationNode } from "./components/pagination/pagination.ts";
+import { hoverCardNode, popoverNode, tooltipNode } from "./components/popover/popover.ts";
+import { progressNode } from "./components/progress/progress.ts";
+import { resizableNode, resizablePanelNode } from "./components/resizable/resizable.ts";
+import { scrollAreaNode } from "./components/scroll-area/scroll-area.ts";
+import { selectNode } from "./components/select/select.ts";
+import { separatorNode } from "./components/separator/separator.ts";
+import {
+	railNode,
+	sidebarContentNode,
+	sidebarFooterNode,
+	sidebarGroupNode,
+	sidebarHeaderNode,
+	sidebarLinkNode,
+	sidebarMenuNode,
+	sidebarNode,
+	sidebarTriggerNode,
+} from "./components/sidebar/sidebar.ts";
+import { skeletonNode } from "./components/skeleton/skeleton.ts";
+import { sliderNode } from "./components/slider/slider.ts";
+import { spinnerNode } from "./components/spinner/spinner.ts";
+import {
+	tableBodyNode,
+	tableCaptionNode,
+	tableCellNode,
+	tableContainerNode,
+	tableFooterNode,
+	tableHeaderNode,
+	tableHeadNode,
+	tableRootNode,
+	tableRowNode,
+} from "./components/table/table.ts";
+import { pageTabsNode, tabsNode } from "./components/tabs/tabs.ts";
+import { themeScript, themeToggleNode } from "./components/theme-toggle/theme-toggle.ts";
+import { toasterNode, toastNode } from "./components/toast/toast.ts";
+import { toggleNode } from "./components/toggle/toggle.ts";
+import { traceNode } from "./components/trace/trace.ts";
+import { treeNode } from "./components/tree/tree.ts";
+import { helper, render } from "./core/html.ts";
+import { iconNode, type Attrs, type Node } from "./core/node.ts";
+import type { IconName } from "./icons/names.ts";
+
+export type { Props } from "./core/html.ts";
+export { closeDialog, openDialog } from "./components/dialog/dialog.ts";
+export { openMenu } from "./components/menu/menu.ts";
+export { hoverCardFor, openPopover, tooltipFor } from "./components/popover/popover.ts";
+export type { IconName } from "./icons/names.ts";
+
+const plain = (node: () => Node) => helper<object>(node, []);
+
+/** A Lucide icon, by its name: only the icons an App uses are served. */
+export const icon = (name: IconName, attrs: Attrs = {}): Html => render(iconNode(name, attrs));
+
+/**
+ * The inline `<script>` for the `<head>` that applies a pinned scheme before
+ * the first paint. Put it before the stylesheet.
+ */
+export const themeHead = (): Html =>
+	html`<script>
+		${raw(themeScript())};
+	</script>`;
+
+export const accordion = helper(accordionNode, ["items", "name", "multiple"]);
+export const collapsible = helper(collapsibleNode, ["title", "open"]);
+export const alert = helper(alertNode, ["variant"]);
+export const alertTitle = plain(alertTitleNode);
+export const alertDescription = plain(alertDescriptionNode);
+export const avatar = helper(avatarNode, ["src", "alt", "fallback", "size"]);
+export const badge = helper(badgeNode, ["variant"]);
+export const breadcrumb = helper(breadcrumbNode, ["items"]);
+export const button = helper(buttonNode, ["variant", "size", "type"]);
+export const buttonLink = helper(buttonLinkNode, ["href", "variant", "size"]);
+export const buttonGroup = helper(buttonGroupNode, ["orientation"]);
+export const card = plain(cardNode);
+export const cardHeader = plain(cardHeaderNode);
+export const cardTitle = plain(cardTitleNode);
+export const cardDescription = plain(cardDescriptionNode);
+export const cardAction = plain(cardActionNode);
+export const cardContent = plain(cardContentNode);
+export const cardFooter = plain(cardFooterNode);
+export const carousel = helper(carouselNode, ["label", "items"]);
+export const chart = helper(chartNode, ["type", "label", "categories", "series", "format"]);
+export const checkbox = helper(checkboxNode, ["name", "id", "value", "checked", "required"]);
+export const switchInput = helper(switchNode, ["name", "id", "value", "checked", "required"]);
+export const radioGroup = helper(radioGroupNode, ["name", "options", "value", "label", "required"]);
+export const codeBlock = helper(codeBlockNode, ["code", "language", "title"]);
+export const command = helper(commandNode, ["id", "placeholder", "groups", "empty"]);
+export const dialog = helper(dialogNode, ["id", "title", "description", "closedby", "size"]);
+export const dialogFooter = plain(dialogFooterNode);
+export const dropdown = helper(dropdownNode, ["id", "label"]);
+export const empty = plain(emptyNode);
+export const emptyMedia = plain(emptyMediaNode);
+export const emptyTitle = plain(emptyTitleNode);
+export const emptyDescription = plain(emptyDescriptionNode);
+export const emptyContent = plain(emptyContentNode);
+export const field = helper(fieldNode, ["orientation", "invalid"]);
+export const fieldLabel = helper(fieldLabelNode, ["for"]);
+export const fieldDescription = helper(fieldDescriptionNode, ["id"]);
+export const fieldError = helper(fieldErrorNode, ["id"]);
+export const fieldSet = plain(fieldSetNode);
+export const fieldLegend = plain(fieldLegendNode);
+export const hoverCard = helper(hoverCardNode, ["id"]);
+export const input = helper(inputNode, [
+	"type",
+	"name",
+	"id",
+	"value",
+	"placeholder",
+	"required",
+	"invalid",
+]);
+export const inputGroup = plain(inputGroupNode);
+export const inputGroupAddon = helper(inputGroupAddonNode, ["align"]);
+export const item = helper(itemNode, ["variant", "size"]);
+export const itemMedia = plain(itemMediaNode);
+export const itemContent = plain(itemContentNode);
+export const itemTitle = plain(itemTitleNode);
+export const itemDescription = plain(itemDescriptionNode);
+export const itemActions = plain(itemActionsNode);
+export const itemGroup = plain(itemGroupNode);
+export const kbd = plain(kbdNode);
+export const label = helper(labelNode, ["for"]);
+export const menubar = helper(menubarNode, ["label"]);
+export const menuItem = helper(menuItemNode, ["href", "variant", "disabled"]);
+export const menuLabel = plain(menuLabelNode);
+export const menuSeparator = plain(menuSeparatorNode);
+export const menuShortcut = plain(menuShortcutNode);
+export const menuCheck = plain(menuCheckNode);
+export const navigationMenu = helper(navigationMenuNode, ["id", "items", "label"]);
+export const otp = helper(otpNode, ["name", "id", "length", "pattern"]);
+export const pageTabs = helper(pageTabsNode, ["items", "label"]);
+export const pagination = helper(paginationNode, ["page", "pages", "href"]);
+export const popover = helper(popoverNode, ["id", "label"]);
+export const progress = helper(progressNode, ["value", "max", "label"]);
+export const rail = helper(railNode, ["items", "label"]);
+export const resizable = helper(resizableNode, ["direction"]);
+export const resizablePanel = plain(resizablePanelNode);
+export const scrollArea = helper(scrollAreaNode, ["label"]);
+export const select = helper(selectNode, [
+	"name",
+	"id",
+	"options",
+	"value",
+	"placeholder",
+	"required",
+	"invalid",
+]);
+export const separator = helper(separatorNode, ["orientation"]);
+export const sidebar = helper(sidebarNode, ["id", "label"]);
+export const sidebarHeader = plain(sidebarHeaderNode);
+export const sidebarContent = plain(sidebarContentNode);
+export const sidebarFooter = plain(sidebarFooterNode);
+export const sidebarGroup = helper(sidebarGroupNode, ["label"]);
+export const sidebarMenu = plain(sidebarMenuNode);
+export const sidebarLink = helper(sidebarLinkNode, ["href", "label", "icon", "current", "badge"]);
+export const sidebarTrigger = helper(sidebarTriggerNode, ["sidebar"]);
+export const skeleton = plain(skeletonNode);
+export const slider = helper(sliderNode, ["name", "id", "value", "min", "max", "step", "label"]);
+export const spinner = helper(spinnerNode, ["label"]);
+export const table = plain(tableRootNode);
+export const tableContainer = plain(tableContainerNode);
+export const tableCaption = plain(tableCaptionNode);
+export const tableHeader = plain(tableHeaderNode);
+export const tableBody = plain(tableBodyNode);
+export const tableFooter = plain(tableFooterNode);
+export const tableRow = plain(tableRowNode);
+export const tableHead = plain(tableHeadNode);
+export const tableCell = plain(tableCellNode);
+export const tabs = helper(tabsNode, ["id", "items", "value", "label"]);
+export const textarea = helper(textareaNode, [
+	"name",
+	"id",
+	"placeholder",
+	"rows",
+	"required",
+	"invalid",
+]);
+export const themeToggle = helper(themeToggleNode, ["scheme"]);
+export const toast = helper(toastNode, ["title", "description", "variant"]);
+export const toaster = plain(toasterNode);
+export const toggle = helper(toggleNode, ["pressed", "variant", "size"]);
+export const tooltip = helper(tooltipNode, ["id"]);
+export const trace = helper(traceNode, ["spans", "label"]);
+export const tree = helper(treeNode, ["items", "label"]);

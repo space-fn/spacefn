@@ -1,0 +1,305 @@
+/**
+ * The Kit's Effect UI builders, `Ui.<name>(h, options)`. Each draws its
+ * component's markup on a typed `h` builder and returns it, so `.on`,
+ * `.attrs` and `.children` keep chaining; children go after the component's
+ * own parts.
+ */
+import {
+	accordionNode,
+	collapsibleNode,
+	type AccordionOptions,
+} from "./components/accordion/accordion.ts";
+import {
+	alertDescriptionNode,
+	alertNode,
+	alertTitleNode,
+	type AlertOptions,
+} from "./components/alert/alert.ts";
+import { avatarNode, type AvatarOptions } from "./components/avatar/avatar.ts";
+import { badgeNode, type BadgeOptions } from "./components/badge/badge.ts";
+import { breadcrumbNode, type Crumb } from "./components/breadcrumb/breadcrumb.ts";
+import {
+	buttonGroupNode,
+	buttonLinkNode,
+	buttonNode,
+	type ButtonGroupOptions,
+	type ButtonLinkOptions,
+	type ButtonOptions,
+} from "./components/button/button.ts";
+import {
+	cardActionNode,
+	cardContentNode,
+	cardDescriptionNode,
+	cardFooterNode,
+	cardHeaderNode,
+	cardNode,
+	cardTitleNode,
+} from "./components/card/card.ts";
+import { carouselNode, type CarouselOptions } from "./components/carousel/carousel.ts";
+import { chartNode, type ChartOptions } from "./components/chart/chart.ts";
+import {
+	checkboxNode,
+	radioGroupNode,
+	switchNode,
+	type CheckboxOptions,
+	type RadioGroupOptions,
+} from "./components/checkbox/checkbox.ts";
+import { codeBlockNode, type CodeBlockOptions } from "./components/code-block/code-block.ts";
+import { commandNode, type CommandOptions } from "./components/command/command.ts";
+import { dialogFooterNode, dialogNode, type DialogOptions } from "./components/dialog/dialog.ts";
+import {
+	emptyContentNode,
+	emptyDescriptionNode,
+	emptyMediaNode,
+	emptyNode,
+	emptyTitleNode,
+} from "./components/empty/empty.ts";
+import {
+	fieldDescriptionNode,
+	fieldErrorNode,
+	fieldLabelNode,
+	fieldLegendNode,
+	fieldNode,
+	fieldSetNode,
+	inputNode,
+	labelNode,
+	textareaNode,
+	type FieldOptions,
+	type InputOptions,
+	type LabelOptions,
+	type TextareaOptions,
+} from "./components/field/field.ts";
+import {
+	inputGroupAddonNode,
+	inputGroupNode,
+	type InputGroupAddonOptions,
+} from "./components/input-group/input-group.ts";
+import {
+	itemActionsNode,
+	itemContentNode,
+	itemDescriptionNode,
+	itemGroupNode,
+	itemMediaNode,
+	itemNode,
+	itemTitleNode,
+	type ItemOptions,
+} from "./components/item/item.ts";
+import { kbdNode } from "./components/kbd/kbd.ts";
+import {
+	dropdownNode,
+	menubarNode,
+	menuCheckNode,
+	menuItemNode,
+	menuLabelNode,
+	menuSeparatorNode,
+	menuShortcutNode,
+	type MenuItemOptions,
+	type MenuOptions,
+} from "./components/menu/menu.ts";
+import {
+	navigationMenuNode,
+	type NavigationEntry,
+} from "./components/navigation-menu/navigation-menu.ts";
+import { otpNode, type OtpOptions } from "./components/otp/otp.ts";
+import { paginationNode, type PaginationOptions } from "./components/pagination/pagination.ts";
+import {
+	hoverCardNode,
+	popoverNode,
+	tooltipNode,
+	type PopoverOptions,
+	type TooltipOptions,
+} from "./components/popover/popover.ts";
+import { progressNode, type ProgressOptions } from "./components/progress/progress.ts";
+import {
+	resizableNode,
+	resizablePanelNode,
+	type ResizableOptions,
+} from "./components/resizable/resizable.ts";
+import { scrollAreaNode, type ScrollAreaOptions } from "./components/scroll-area/scroll-area.ts";
+import { selectNode, type SelectOptions } from "./components/select/select.ts";
+import { separatorNode, type SeparatorOptions } from "./components/separator/separator.ts";
+import {
+	railNode,
+	sidebarContentNode,
+	sidebarFooterNode,
+	sidebarGroupNode,
+	sidebarHeaderNode,
+	sidebarLinkNode,
+	sidebarMenuNode,
+	sidebarNode,
+	sidebarTriggerNode,
+	type RailItem,
+	type SidebarLinkOptions,
+	type SidebarOptions,
+} from "./components/sidebar/sidebar.ts";
+import { skeletonNode } from "./components/skeleton/skeleton.ts";
+import { sliderNode, type SliderOptions } from "./components/slider/slider.ts";
+import { spinnerNode, type SpinnerOptions } from "./components/spinner/spinner.ts";
+import {
+	tableBodyNode,
+	tableCaptionNode,
+	tableCellNode,
+	tableContainerNode,
+	tableFooterNode,
+	tableHeaderNode,
+	tableHeadNode,
+	tableRootNode,
+	tableRowNode,
+} from "./components/table/table.ts";
+import { pageTabsNode, type PageTab } from "./components/tabs/tabs.ts";
+import { themeToggleNode, type Scheme } from "./components/theme-toggle/theme-toggle.ts";
+import { toasterNode, toastNode, type ToastOptions } from "./components/toast/toast.ts";
+import { toggleNode, type ToggleOptions } from "./components/toggle/toggle.ts";
+import { traceNode, type TraceSpan } from "./components/trace/trace.ts";
+import { treeNode, type TreeItem } from "./components/tree/tree.ts";
+import { apply, type H } from "./core/effect.ts";
+import { iconNode, type Attrs } from "./core/node.ts";
+import type { IconName } from "./icons/names.ts";
+
+export { closeDialog, openDialog } from "./components/dialog/dialog.ts";
+export { openMenu } from "./components/menu/menu.ts";
+export { hoverCardFor, openPopover, tooltipFor } from "./components/popover/popover.ts";
+
+/** A Lucide icon, by its name: only the icons an App uses are served. */
+export const icon = <M>(h: H<M>, name: IconName, attrs: Attrs = {}) =>
+	apply(h, h.svg, iconNode(name, attrs));
+
+export const accordion = <M>(h: H<M>, o: AccordionOptions) => apply(h, h.div, accordionNode(o));
+export const collapsible = <M>(h: H<M>, o: { readonly title: string; readonly open?: boolean }) =>
+	apply(h, h.details, collapsibleNode(o));
+export const alert = <M>(h: H<M>, o: AlertOptions = {}) => apply(h, h.div, alertNode(o));
+export const alertTitle = <M>(h: H<M>) => apply(h, h.div, alertTitleNode());
+export const alertDescription = <M>(h: H<M>) => apply(h, h.div, alertDescriptionNode());
+export const avatar = <M>(h: H<M>, o: AvatarOptions = {}) => apply(h, h.span, avatarNode(o));
+export const badge = <M>(h: H<M>, o: BadgeOptions = {}) => apply(h, h.span, badgeNode(o));
+export const breadcrumb = <M>(h: H<M>, o: { readonly items: ReadonlyArray<Crumb> }) =>
+	apply(h, h.nav, breadcrumbNode(o));
+export const button = <M>(h: H<M>, o: ButtonOptions = {}) => apply(h, h.button, buttonNode(o));
+export const buttonLink = <M>(h: H<M>, o: ButtonLinkOptions) => apply(h, h.a, buttonLinkNode(o));
+export const buttonGroup = <M>(h: H<M>, o: ButtonGroupOptions = {}) =>
+	apply(h, h.div, buttonGroupNode(o));
+export const card = <M>(h: H<M>) => apply(h, h.div, cardNode());
+export const cardHeader = <M>(h: H<M>) => apply(h, h.div, cardHeaderNode());
+export const cardTitle = <M>(h: H<M>) => apply(h, h.h3, cardTitleNode());
+export const cardDescription = <M>(h: H<M>) => apply(h, h.p, cardDescriptionNode());
+export const cardAction = <M>(h: H<M>) => apply(h, h.div, cardActionNode());
+export const cardContent = <M>(h: H<M>) => apply(h, h.div, cardContentNode());
+export const cardFooter = <M>(h: H<M>) => apply(h, h.div, cardFooterNode());
+export const carousel = <M>(h: H<M>, o: CarouselOptions) => apply(h, h.div, carouselNode(o));
+export const chart = <M>(h: H<M>, o: ChartOptions) => apply(h, h.figure, chartNode(o));
+export const checkbox = <M>(h: H<M>, o: CheckboxOptions = {}) => apply(h, h.input, checkboxNode(o));
+export const switchInput = <M>(h: H<M>, o: CheckboxOptions = {}) =>
+	apply(h, h.input, switchNode(o));
+export const radioGroup = <M>(h: H<M>, o: RadioGroupOptions) => apply(h, h.div, radioGroupNode(o));
+export const codeBlock = <M>(h: H<M>, o: CodeBlockOptions) => apply(h, h.figure, codeBlockNode(o));
+export const command = <M>(h: H<M>, o: CommandOptions) => apply(h, h.dialog, commandNode(o));
+export const dialog = <M>(h: H<M>, o: DialogOptions) => apply(h, h.dialog, dialogNode(o));
+export const dialogFooter = <M>(h: H<M>) => apply(h, h.div, dialogFooterNode());
+export const dropdown = <M>(h: H<M>, o: MenuOptions) => apply(h, h.div, dropdownNode(o));
+export const empty = <M>(h: H<M>) => apply(h, h.div, emptyNode());
+export const emptyMedia = <M>(h: H<M>) => apply(h, h.div, emptyMediaNode());
+export const emptyTitle = <M>(h: H<M>) => apply(h, h.h3, emptyTitleNode());
+export const emptyDescription = <M>(h: H<M>) => apply(h, h.p, emptyDescriptionNode());
+export const emptyContent = <M>(h: H<M>) => apply(h, h.div, emptyContentNode());
+export const field = <M>(h: H<M>, o: FieldOptions = {}) => apply(h, h.div, fieldNode(o));
+export const fieldLabel = <M>(h: H<M>, o: LabelOptions = {}) =>
+	apply(h, h.label, fieldLabelNode(o));
+export const fieldDescription = <M>(h: H<M>, o: { readonly id?: string } = {}) =>
+	apply(h, h.p, fieldDescriptionNode(o));
+export const fieldError = <M>(h: H<M>, o: { readonly id?: string } = {}) =>
+	apply(h, h.p, fieldErrorNode(o));
+export const fieldSet = <M>(h: H<M>) => apply(h, h.fieldset, fieldSetNode());
+export const fieldLegend = <M>(h: H<M>) => apply(h, h.legend, fieldLegendNode());
+export const hoverCard = <M>(h: H<M>, o: TooltipOptions) => apply(h, h.div, hoverCardNode(o));
+export const input = <M>(h: H<M>, o: InputOptions = {}) => apply(h, h.input, inputNode(o));
+export const inputGroup = <M>(h: H<M>) => apply(h, h.div, inputGroupNode());
+export const inputGroupAddon = <M>(h: H<M>, o: InputGroupAddonOptions = {}) =>
+	apply(h, h.div, inputGroupAddonNode(o));
+export const item = <M>(h: H<M>, o: ItemOptions = {}) => apply(h, h.div, itemNode(o));
+export const itemMedia = <M>(h: H<M>) => apply(h, h.div, itemMediaNode());
+export const itemContent = <M>(h: H<M>) => apply(h, h.div, itemContentNode());
+export const itemTitle = <M>(h: H<M>) => apply(h, h.div, itemTitleNode());
+export const itemDescription = <M>(h: H<M>) => apply(h, h.p, itemDescriptionNode());
+export const itemActions = <M>(h: H<M>) => apply(h, h.div, itemActionsNode());
+export const itemGroup = <M>(h: H<M>) => apply(h, h.div, itemGroupNode());
+export const kbd = <M>(h: H<M>) => apply(h, h.kbd, kbdNode());
+export const label = <M>(h: H<M>, o: LabelOptions = {}) => apply(h, h.label, labelNode(o));
+export const menubar = <M>(h: H<M>, o: { readonly label?: string } = {}) =>
+	apply(h, h.div, menubarNode(o));
+/** A dropdown's item: a link with `href`, else a button. */
+export const menuItem = <M>(h: H<M>, o: MenuItemOptions = {}) =>
+	apply(h, o.href === undefined ? h.button : (h.a as unknown as typeof h.button), menuItemNode(o));
+export const menuLabel = <M>(h: H<M>) => apply(h, h.div, menuLabelNode());
+export const menuSeparator = <M>(h: H<M>) => apply(h, h.div, menuSeparatorNode());
+export const menuShortcut = <M>(h: H<M>) => apply(h, h.span, menuShortcutNode());
+export const menuCheck = <M>(h: H<M>) => apply(h, h.svg, menuCheckNode());
+export const navigationMenu = <M>(
+	h: H<M>,
+	o: {
+		readonly id: string;
+		readonly items: ReadonlyArray<NavigationEntry>;
+		readonly label?: string;
+	},
+) => apply(h, h.nav, navigationMenuNode(o));
+export const otp = <M>(h: H<M>, o: OtpOptions = {}) => apply(h, h.input, otpNode(o));
+export const pageTabs = <M>(
+	h: H<M>,
+	o: { readonly items: ReadonlyArray<PageTab>; readonly label?: string },
+) => apply(h, h.nav, pageTabsNode(o));
+export const pagination = <M>(h: H<M>, o: PaginationOptions) => apply(h, h.nav, paginationNode(o));
+export const popover = <M>(h: H<M>, o: PopoverOptions) => apply(h, h.div, popoverNode(o));
+export const progress = <M>(h: H<M>, o: ProgressOptions = {}) =>
+	apply(h, h.progress, progressNode(o));
+export const rail = <M>(
+	h: H<M>,
+	o: { readonly items: ReadonlyArray<RailItem>; readonly label?: string },
+) => apply(h, h.nav, railNode(o));
+export const resizable = <M>(h: H<M>, o: ResizableOptions = {}) =>
+	apply(h, h.div, resizableNode(o));
+export const resizablePanel = <M>(h: H<M>) => apply(h, h.div, resizablePanelNode());
+export const scrollArea = <M>(h: H<M>, o: ScrollAreaOptions = {}) =>
+	apply(h, h.div, scrollAreaNode(o));
+export const select = <M>(h: H<M>, o: SelectOptions) => apply(h, h.select, selectNode(o));
+export const separator = <M>(h: H<M>, o: SeparatorOptions = {}) =>
+	apply(h, h.div, separatorNode(o));
+export const sidebar = <M>(h: H<M>, o: SidebarOptions) => apply(h, h.nav, sidebarNode(o));
+export const sidebarHeader = <M>(h: H<M>) => apply(h, h.div, sidebarHeaderNode());
+export const sidebarContent = <M>(h: H<M>) => apply(h, h.div, sidebarContentNode());
+export const sidebarFooter = <M>(h: H<M>) => apply(h, h.div, sidebarFooterNode());
+export const sidebarGroup = <M>(h: H<M>, o: { readonly label?: string } = {}) =>
+	apply(h, h.div, sidebarGroupNode(o));
+export const sidebarMenu = <M>(h: H<M>) => apply(h, h.ul, sidebarMenuNode());
+export const sidebarLink = <M>(h: H<M>, o: SidebarLinkOptions) =>
+	apply(h, h.li, sidebarLinkNode(o));
+export const sidebarTrigger = <M>(h: H<M>, o: { readonly sidebar: string }) =>
+	apply(h, h.button, sidebarTriggerNode(o));
+export const skeleton = <M>(h: H<M>) => apply(h, h.div, skeletonNode());
+export const slider = <M>(h: H<M>, o: SliderOptions = {}) => apply(h, h.input, sliderNode(o));
+export const spinner = <M>(h: H<M>, o: SpinnerOptions = {}) => apply(h, h.span, spinnerNode(o));
+/** A plain table; `Ui.table` is the Schema block that draws a Query's rows. */
+export const tableRoot = <M>(h: H<M>) => apply(h, h.table, tableRootNode());
+export const tableContainer = <M>(h: H<M>) => apply(h, h.div, tableContainerNode());
+export const tableCaption = <M>(h: H<M>) => apply(h, h.caption, tableCaptionNode());
+export const tableHeader = <M>(h: H<M>) => apply(h, h.thead, tableHeaderNode());
+export const tableBody = <M>(h: H<M>) => apply(h, h.tbody, tableBodyNode());
+export const tableFooter = <M>(h: H<M>) => apply(h, h.tfoot, tableFooterNode());
+export const tableRow = <M>(h: H<M>) => apply(h, h.tr, tableRowNode());
+export const tableHead = <M>(h: H<M>) => apply(h, h.th, tableHeadNode());
+export const tableCell = <M>(h: H<M>) => apply(h, h.td, tableCellNode());
+export const textarea = <M>(h: H<M>, o: TextareaOptions = {}) =>
+	apply(h, h.textarea, textareaNode(o));
+export const toast = <M>(h: H<M>, o: ToastOptions) => apply(h, h.div, toastNode(o));
+export const toaster = <M>(h: H<M>) => apply(h, h.section, toasterNode());
+export const toggle = <M>(h: H<M>, o: ToggleOptions = {}) => apply(h, h.button, toggleNode(o));
+export const tooltip = <M>(h: H<M>, o: TooltipOptions) => apply(h, h.div, tooltipNode(o));
+export const trace = <M>(
+	h: H<M>,
+	o: { readonly spans: ReadonlyArray<TraceSpan>; readonly label?: string },
+) => apply(h, h.ol, traceNode(o));
+export const tree = <M>(
+	h: H<M>,
+	o: { readonly items: ReadonlyArray<TreeItem>; readonly label?: string },
+) => apply(h, h.ul, treeNode(o));
+/** The scheme button; `ThemeToggle` is the component that runs it on a Page. */
+export const themeToggleButton = <M>(h: H<M>, o: { readonly scheme?: Scheme } = {}) =>
+	apply(h, h.button, themeToggleNode(o));
