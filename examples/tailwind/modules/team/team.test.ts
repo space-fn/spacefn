@@ -2,13 +2,16 @@ import { Layer } from "effect";
 import { memoryServices, testApp, testEnv } from "spacefn/testing";
 import { describe, expect, it } from "vitest";
 
-import Env from "#configs/env.ts";
+import { TeamName } from "#infra/env.ts";
 import { manifest } from "#space/manifest.ts";
 
 import * as Team from "./team.ts";
 
 const app = () =>
-	testApp(manifest, Layer.mergeAll(memoryServices, Env.layer.pipe(Layer.provide(testEnv({})))));
+	testApp(
+		manifest,
+		Layer.mergeAll(memoryServices, TeamName.layer.pipe(Layer.provide(testEnv({})))),
+	);
 
 describe("the team page", () => {
 	it("lists everyone as cards, under the team's name", async () => {

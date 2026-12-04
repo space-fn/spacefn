@@ -1,6 +1,6 @@
 # tailwind
 
-[Tailwind CSS](https://tailwindcss.com) v4 on a spacefn app (Bun): a team directory with a search that updates as you type, as an Effect UI page.
+[Tailwind CSS](https://tailwindcss.com) v4 on a spacefn app (Node, run by Bun): a team directory with a search that updates as you type, as an Effect UI page.
 
 ```sh
 pnpm dev

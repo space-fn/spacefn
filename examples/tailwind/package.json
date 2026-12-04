@@ -4,7 +4,7 @@
 	"description": "Tailwind CSS v4 through its Vite plugin: design tokens in lib/ui/theme.css, components from utility classes, an Effect UI page with a search.",
 	"type": "module",
 	"imports": {
-		"#configs/*": "./configs/*",
+		"#infra/*": "./infra/*",
 		"#lib/*": "./lib/*",
 		"#modules/*": "./modules/*",
 		"#space/*": "./.space/*"

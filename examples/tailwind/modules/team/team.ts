@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 
-import Env from "#configs/env.ts";
+import { TeamName } from "#infra/env.ts";
 
 import type { Member } from "./api.ts";
 
@@ -12,9 +12,9 @@ const MEMBERS: readonly Member[] = [
 	{ name: "Katherine", role: "Research", lead: false },
 ];
 
-/** The team's name, from configs/env.ts. */
+/** The team's name, from infra/env.ts. */
 export const title = Effect.gen(function* () {
-	return (yield* Env).TEAM_NAME;
+	return yield* TeamName;
 });
 
 /** The members whose name or role contains `query`, ignoring case. */
