@@ -30,7 +30,9 @@ const statusOf = (span: Span) => {
 			: "ok";
 };
 
+// `?search=` starts the filter, as the editor's "Open in Observe" links it.
 export default Page.access("anyone")
+	.search("search")
 	.model(
 		Schema.Struct({
 			hours: Schema.Number,
@@ -53,7 +55,12 @@ export default Page.access("anyone")
 		trace: { query: Trace, args: ($) => traceArgs($.model.selected) },
 	})
 	.make({
-		init: () => ({ hours: 1, search: "", errorsOnly: false, selected: null }),
+		init: ($) => ({
+			hours: 1,
+			search: $.props.search.search ?? "",
+			errorsOnly: false,
+			selected: null,
+		}),
 		update: {
 			PickedHours: ($, { hours }) => $.evolve({ hours: () => hours }),
 			Searched: ($, { value }) => $.evolve({ search: () => value }),
