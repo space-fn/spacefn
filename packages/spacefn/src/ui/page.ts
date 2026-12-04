@@ -198,8 +198,11 @@ const params = <const P extends Bindings>(bindings: P): PageBuilder<P, {}, never
 
 const noParams = params({});
 
-/** Starts a page with `.params`, or one whose path has none with any other step. */
-export const Page = {
+/**
+ * Starts a page with `.params`, or one whose path has none with any other step.
+ * Typed by name: declaration emit can't spell the inferred type.
+ */
+export const Page: { readonly params: typeof params } & Omit<typeof noParams, never> = {
 	params,
 	access: noParams.access,
 	search: noParams.search,
@@ -207,4 +210,4 @@ export const Page = {
 	model: noParams.model,
 	message: noParams.message,
 	make: noParams.make,
-} as const;
+};
