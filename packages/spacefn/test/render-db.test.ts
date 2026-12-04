@@ -49,7 +49,32 @@ describe("renderDb", () => {
 			open: "startup",
 			binding: "DB_MAIN",
 			migrations,
-			snapshot: { dialect: "sqlite", tables: {} },
+			snapshot: {
+				dialect: "sqlite",
+				tables: {
+					todos: {
+						columns: [
+							{
+								name: "id",
+								type: "bigInteger",
+								nullable: false,
+								hasDefault: true,
+								autoIncrement: true,
+							},
+							{
+								name: "done_at",
+								type: "dateTime",
+								nullable: true,
+								hasDefault: false,
+								autoIncrement: false,
+							},
+						],
+						primaryKey: ["id"],
+						indexes: [],
+						foreignKeys: [],
+					},
+				},
+			},
 			queries: await queries({
 				"list-todos.sql": [
 					"-- @param done number",
@@ -113,9 +138,15 @@ describe("renderDb", () => {
 				addTodo: { params: AddTodoParams; row: never; mode: "exec" };
 			}
 
+			export interface Tables {
+				todos: { id: "bigInteger"; done_at: "dateTime?" };
+			}
+
 			export class MainDb extends database<MainDb, Queries>()({ name, migrations, queries, migrateOn }) {
 				// The database Resource it is, so App.make can tell an App that uses it from its uses.
 				declare readonly "~spacefn/resource": "database:main";
+				// The schema its migrations leave, so a Model that drifts from it is a type error.
+				declare readonly "~spacefn/tables": Tables;
 			}
 
 			export default MainDb;

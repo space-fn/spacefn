@@ -78,6 +78,17 @@ const renderQuery = (query: AnalyzedQuery) => {
 	];
 };
 
+/** Each table's columns as the migrations leave them, which a Model's fields are checked against. */
+const renderTables = (db: PlannedDb) => {
+	const tables = Object.entries(db.snapshot.tables).map(([table, { columns }]) => {
+		const cols = columns.map((c) => `${key(c.name)}: ${str(c.type + (c.nullable ? "?" : ""))}`);
+		return `\t${key(table)}: { ${cols.join("; ")} };`;
+	});
+	return tables.length
+		? ["export interface Tables {", ...tables, "}"]
+		: ["export interface Tables {}"];
+};
+
 /** The service class name of a database: `main` gives `MainDb`. */
 export const dbClassName = (name: string): string => `${pascalName(name)}Db`;
 
@@ -114,9 +125,13 @@ export const renderDb = (db: PlannedDb): string => {
 		...map,
 		"}",
 		"",
+		...renderTables(db),
+		"",
 		`export class ${className} extends database<${className}, Queries>()({ name, migrations, queries, migrateOn }) {`,
 		"\t// The database Resource it is, so App.make can tell an App that uses it from its uses.",
 		`\tdeclare readonly "~spacefn/resource": ${str(`database:${db.name}`)};`,
+		"\t// The schema its migrations leave, so a Model that drifts from it is a type error.",
+		'\tdeclare readonly "~spacefn/tables": Tables;',
 		"}",
 		"",
 		`export default ${className};`,
