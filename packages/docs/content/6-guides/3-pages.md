@@ -67,6 +67,22 @@ Call `.model` and `.message` before `.queries`, so TypeScript can type the queri
 
 A Query param does the work a folder's middleware did before: the shop in `examples/mini-shopify` is `Page.params({ shop: FindShop })`, so every storefront page gets the shop, or a 404.
 
+### Search params
+
+`.search` names the query string's params the Page reads. Each is a string, or `undefined` when the URL leaves it out:
+
+```ts
+export default Page.search("q", "sort")
+	.model(Model)
+	.message(Message)
+	.make({
+		init: ($) => ({ query: $.props.search.q ?? "" }), // /todos?q=milk
+		// ...
+	});
+```
+
+Codegen reads the names from the call, so give them as string literals. `AppRoute.Todos.href({ search: { q: "milk" } })` links to it.
+
 ## Access
 
 `.access` says who may see the page, and runs before its params' Queries and its queries:
