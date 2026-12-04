@@ -5,8 +5,8 @@ import type { ApiHandlers } from "./http/api.ts";
 import type { Endpoint } from "./http/route.ts";
 import { INFRA, type Resource, type ResourceId, type ResourceInfo } from "./resource.ts";
 
-/** The Platforms spacefn ships. Each is a module: `spacefn/cloudflare`, `spacefn/node`. */
-export type PlatformName = "cloudflare" | "node";
+/** The Platforms spacefn ships. Each is a module: `spacefn/cloudflare`, `spacefn/node`, `spacefn/aws`. */
+export type PlatformName = "cloudflare" | "node" | "aws";
 
 /** What `App.make` and codegen need of a **Platform**: its name. `spacefn/<name>` has the rest. */
 export interface PlatformRef {

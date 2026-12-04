@@ -47,7 +47,11 @@ const checkProvider = (root: string, plans: readonly AppPlan[]): Check => {
 	const providers = [
 		...new Set(
 			plans.map((plan) =>
-				plan.platform === "cloudflare" ? "@alchemy.run/cloudflare" : "@alchemy.run/docker",
+				plan.platform === "cloudflare"
+					? "@alchemy.run/cloudflare"
+					: plan.platform === "aws"
+						? "@alchemy.run/aws"
+						: "@alchemy.run/docker",
 			),
 		),
 	];
