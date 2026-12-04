@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { alchemyArgs, checkDevPort } from "../../src/infra/alchemy.ts";
 import { clean } from "../../src/infra/clean.ts";
 import type { DocsModule } from "../../src/infra/docs.ts";
-import { checkInfra, doctor, formatChecks } from "../../src/infra/doctor.ts";
+import { doctor, formatChecks } from "../../src/infra/doctor.ts";
 import { addCommand, detectPackageManager } from "../../src/infra/package-manager.ts";
 import { installedSpacefn, upgradePlan, upgradeSteps } from "../../src/infra/upgrade.ts";
 import { fixtureApp } from "./fixture.ts";
@@ -29,14 +29,14 @@ const touch = async (file: string, body = "") => {
 
 describe("alchemyArgs", () => {
 	it("runs dev on your stage with .env, and deploys to prod with .env.<stage> only", async () => {
-		expect(alchemyArgs(root, "dev")).toEqual(["dev", "configs/infra.ts"]);
+		expect(alchemyArgs(root, "dev")).toEqual(["dev", "infra/app.ts"]);
 		await touch(".env");
 		await touch(".env.staging");
-		expect(alchemyArgs(root, "dev")).toEqual(["dev", "configs/infra.ts", "--env-file", ".env"]);
-		expect(alchemyArgs(root, "deploy")).toEqual(["deploy", "configs/infra.ts", "--stage", "prod"]);
+		expect(alchemyArgs(root, "dev")).toEqual(["dev", "infra/app.ts", "--env-file", ".env"]);
+		expect(alchemyArgs(root, "deploy")).toEqual(["deploy", "infra/app.ts", "--stage", "prod"]);
 		expect(alchemyArgs(root, "deploy", { stage: "staging", yes: true })).toEqual([
 			"deploy",
-			"configs/infra.ts",
+			"infra/app.ts",
 			"--stage",
 			"staging",
 			"--env-file",
@@ -48,17 +48,8 @@ describe("alchemyArgs", () => {
 });
 
 describe("checkDevPort", () => {
-	it("refuses a --port that configs/infra.ts would ignore", async () => {
-		await touch("configs/infra.ts", 'Cloudflare.Website.Vite("Worker", {})');
-		const check = (port?: number) => Effect.runPromise(checkDevPort(root, port));
-		await expect(check(4700)).rejects.toThrow("doesn't read SPACE_DEV_PORT");
-		await check();
-		await touch("configs/infra.ts", "dev: { port: Number(process.env.SPACE_DEV_PORT) }");
-		await check(0);
-	});
-
 	it("refuses a port that is taken or out of range", async () => {
-		const check = (port: number) => Effect.runPromise(checkDevPort(root, port));
+		const check = (port: number) => Effect.runPromise(checkDevPort(port));
 		const server = createServer();
 		await new Promise<void>((done) => server.listen(0, "localhost", done));
 		try {
@@ -191,44 +182,20 @@ describe("doctor", () => {
 		try {
 			const checks = await doctor(app.root);
 			const text = formatChecks(checks);
-			expect(text).toContain("✓ configs/vite.ts and app/ check out (target cloudflare)");
+			expect(text).toContain("✓ infra/app.ts and app/ check out (services on cloudflare)");
 			expect(text).toContain("✓ .space/ is up to date");
 			expect(text).toContain("✓ alchemy and @alchemy.run/cloudflare are installed");
 			expect(text).toContain("✓ .alchemy/ is in .gitignore");
-			expect(text).toContain("✓ configs/infra.ts binds what app/ needs");
 			// The fixture's .env doesn't exist, so GREETING is missing.
-			expect(text).toMatch(/! configs\/env.ts doesn't read in dev .*GREETING/);
+			expect(text).toMatch(/! Env variables don't read in dev .*Greeting/);
 		} finally {
 			await app.cleanup();
 		}
 	});
 
-	it("names the bindings configs/infra.ts doesn't give the Worker", async () => {
-		const plan = {
-			target: "cloudflare",
-			db: [{ binding: "DB_MAIN", driver: "d1" }],
-			queues: [{ binding: "QUEUE_EMAILS" }],
-			durableObjects: [],
-			workflows: [{ binding: "WF_ORDER" }],
-		} as unknown as Parameters<typeof checkInfra>[1];
-		expect((await checkInfra(root, plan)).message).toContain("No configs/infra.ts");
-		// Written out by hand: each binding must be named.
-		await touch("configs/infra.ts", "env: { DB_MAIN: yield* Cloudflare.D1.Database('DB_MAIN') }");
-		expect(await checkInfra(root, plan)).toMatchObject({
-			level: "fail",
-			message: expect.stringContaining("doesn't bind QUEUE_EMAILS, WF_ORDER"),
-		});
-		// Or looped over from #space/infra.ts.
-		await touch(
-			"configs/infra.ts",
-			'import { app } from "#space/infra.ts";\nfor (const db of app.databases) {}\nfor (const q of app.queues) {}',
-		);
-		expect((await checkInfra(root, plan)).message).toContain("doesn't bind WF_ORDER");
-	});
-
 	it("fails readably when there is no app", async () => {
 		const checks = await doctor(root);
 		expect(checks.at(-1)).toMatchObject({ level: "fail" });
-		expect(checks.at(-1)!.message).toContain("No configs/vite.ts found");
+		expect(checks.at(-1)!.message).toContain("No infra/app.ts found");
 	});
 });

@@ -11,7 +11,10 @@ import {
 	genPlan,
 	loadPlan,
 	watchGen,
+	type AppConfig,
+	type AppPlan,
 	type PlannedDb,
+	type StackConfig,
 	type WriteResult,
 } from "spacefn/internal/codegen";
 
@@ -28,12 +31,12 @@ import {
 	type Connect,
 	type DbReport,
 } from "./db.ts";
-import { devBun } from "./dev.ts";
+import { devNode } from "./dev.ts";
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
 import { doctor, formatChecks } from "./doctor.ts";
+import { INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
 import { migrate } from "./migrate.ts";
 import { upgrade } from "./upgrade.ts";
-import { loadTarget } from "./vite-config.ts";
 
 const summary = (result: WriteResult) => {
 	const changes = [
@@ -57,7 +60,7 @@ const genCommand = Command.make(
 	{
 		watch: Flag.Boolean("watch").pipe(
 			Flag.withAlias("w"),
-			Flag.withDescription("Regenerate whenever app/ or configs/ change"),
+			Flag.withDescription("Regenerate whenever app/, infra/ or configs/ change"),
 			Flag.withDefault(false),
 		),
 		prod: Flag.Boolean("prod").pipe(
@@ -68,14 +71,13 @@ const genCommand = Command.make(
 	Effect.fn(function* ({ watch, prod }) {
 		const root = process.cwd();
 		const mode = prod ? "prod" : "dev";
-		const target = yield* loadTarget(root).pipe(Effect.catchTag("SpaceError", fail));
-		if (target === undefined) return;
 		if (!watch)
-			return yield* gen(root, mode, target).pipe(
+			return yield* loadInfra(root).pipe(
+				Effect.flatMap((stack) => gen(root, mode, stack)),
 				Effect.flatMap((result) => Console.log(summary(result))),
 				Effect.catchTag("SpaceError", fail),
 			);
-		yield* watchGen(root, mode, target).pipe(
+		yield* watchGen(root, mode, loadInfra(root)).pipe(
 			Stream.runForEach((result) =>
 				Result.isSuccess(result)
 					? Console.log(summary(result.success))
@@ -83,7 +85,7 @@ const genCommand = Command.make(
 			),
 		);
 	}),
-).pipe(Command.withDescription("Generate .space/ from app/, with the target in configs/vite.ts"));
+).pipe(Command.withDescription(`Generate .space/ from app/, for the Apps in ${INFRA_FILE}`));
 
 const exitWith = (message: string) =>
 	Console.error(message).pipe(
@@ -96,6 +98,11 @@ const exitWith = (message: string) =>
 
 const describeFailure = (error: unknown): string =>
 	error instanceof Error ? error.message : String(error);
+
+const appFlag = Flag.String("app").pipe(
+	Flag.withDescription(`Which App of the Stack in ${INFRA_FILE}. Default: the only one`),
+	Flag.optional,
+);
 
 const dbFlag = Flag.String("db").pipe(
 	Flag.withDescription("Only this database (a folder name in app/db/)"),
@@ -111,24 +118,33 @@ const dbAction = (
 	Effect.gen(function* () {
 		const root = process.cwd();
 		loadDotEnv(root);
-		const plan = yield* loadPlan(root, "dev", yield* loadTarget(root));
-		const dbs = Option.match(name, {
+		const plans = yield* loadPlan(root, "dev", yield* loadInfra(root));
+		// Each database once, with the Platform of the first App that uses it.
+		const used = new Map<string, { db: PlannedDb; platform: AppPlan["platform"] }>();
+		for (const plan of plans)
+			for (const db of plan.db)
+				if (!used.has(db.name)) used.set(db.name, { db, platform: plan.platform });
+		const all = [...used.values()];
+		const selected = Option.match(name, {
 			// A `manual` database has no one URL to migrate; --db names one for DB_<NAME>_URL.
-			onNone: () => plan.db.filter((db) => db.open !== "manual"),
-			onSome: (n) => plan.db.filter((db) => db.name === n),
+			onNone: () => all.filter(({ db }) => db.open !== "manual"),
+			onSome: (n) => all.filter(({ db }) => db.name === n),
 		});
+		const dbs = selected.map(({ db }) => db);
 		if (dbs.length === 0)
 			return yield* exitWith(
 				Option.match(name, {
-					onNone: () => "No databases: add a folder in app/db/",
-					onSome: (n) => `No database named ${n} in app/db/`,
+					onNone: () =>
+						"No databases: declare one with Database.make in infra/db.ts and list it in uses",
+					onSome: (n) => `No App uses a database named ${n}`,
 				}),
 			);
 		if (options.single && dbs.length > 1)
 			return yield* exitWith(
 				`Choose one database with --db (${dbs.map((db) => db.name).join(", ")})`,
 			);
-		const reports = yield* run(dbs, connectFor(plan.target, root));
+		const platform = selected[0]?.platform ?? "cloudflare";
+		const reports = yield* run(dbs, connectFor(platform, root));
 		yield* Console.log(reports.map(formatReport).join("\n"));
 		if (reports.some(isUnhealthy)) process.exitCode = 1;
 	}).pipe(
@@ -165,7 +181,7 @@ const dbCommand = Command.make("db").pipe(
 	]),
 );
 
-/** Loads `<root>/.env` into the environment, as Bun and Alchemy do for the app. */
+/** Loads `<root>/.env` into the environment, as Vite and Alchemy do for the app. */
 const loadDotEnv = (root: string) => {
 	const file = join(root, ".env");
 	if (existsSync(file)) process.loadEnvFile(file);
@@ -187,13 +203,25 @@ const yesFlag = Flag.Boolean("yes").pipe(
 	Flag.withDefault(false),
 );
 
-/** `gen`, printed, failing the command readably. */
+/** `gen`, printed, failing the command readably. Gives the Stack and its Apps' plans. */
 const generate = (root: string, mode: "dev" | "prod") =>
 	Effect.gen(function* () {
-		const { plan, result } = yield* genPlan(root, mode, yield* loadTarget(root));
+		const stack = yield* loadInfra(root);
+		const { plans, result } = yield* genPlan(root, mode, stack);
 		if (result.written.length + result.removed.length > 0) yield* Console.log(summary(result));
-		return plan;
+		return { stack, plans };
 	});
+
+/**
+ * The App `space dev` serves on its own, with Vite: one on Node. Undefined
+ * when Alchemy runs the Stack, as it does when every App is on Cloudflare.
+ */
+const devApp = (stack: StackConfig, name: Option.Option<string>) =>
+	Option.isSome(name) || stack.apps.some((app) => app.platform === "node")
+		? Effect.map(pickApp(stack, Option.getOrUndefined(name)), (app): AppConfig | undefined =>
+				app.platform === "node" ? app : undefined,
+			)
+		: Effect.succeed(undefined);
 
 /** Ends a command on its error: a SpaceError formatted, anything else by its message. */
 const report = (error: unknown) =>
@@ -205,21 +233,23 @@ const devCommand = Command.make(
 		port: Flag.Int("port").pipe(
 			Flag.withAlias("p"),
 			Flag.withDescription(
-				"Port for the dev server, which must be free. Default: 1337 on Cloudflare, Vite's on Bun",
+				"Port for the dev server, which must be free. Default: 1337 on Cloudflare, Vite's on Node",
 			),
 			Flag.optional,
 		),
 		stage: stageFlag,
+		app: appFlag,
 	},
-	({ port, stage }) =>
+	({ port, stage, app: name }) =>
 		Effect.gen(function* () {
 			const root = process.cwd();
-			const plan = yield* generate(root, "dev");
+			const { stack } = yield* generate(root, "dev");
+			const app = yield* devApp(stack, name);
 			const asked = Option.getOrUndefined(port);
-			if (plan.target === "cloudflare") yield* checkDevPort(root, asked);
+			yield* checkDevPort(asked);
 			// Keep .space/ current while the dev server runs; Vite and Alchemy reload from it.
 			const watcher = yield* Effect.forkChild(
-				watchGen(root, "dev", plan.target).pipe(
+				watchGen(root, "dev", loadInfra(root)).pipe(
 					Stream.drop(1),
 					Stream.runForEach((result) =>
 						Result.isSuccess(result)
@@ -230,34 +260,34 @@ const devCommand = Command.make(
 					),
 				),
 			);
-			const code = yield* plan.target === "cloudflare"
-				? runAlchemy(root, "dev", { stage: Option.getOrUndefined(stage), port: asked })
-				: devBun(root, asked);
+			const code = yield* app
+				? devNode(root, app, asked)
+				: runAlchemy(root, "dev", { stage: Option.getOrUndefined(stage), port: asked });
 			yield* Fiber.interrupt(watcher);
 			yield* exitCode(code);
 		}).pipe(Effect.catch(report)),
 ).pipe(
 	Command.withDescription(
-		"Run the app locally: workerd via Alchemy on Cloudflare, Vite inside Bun on Bun",
+		"Run the app locally: the Stack in workerd via Alchemy on Cloudflare, one App in Vite on Node",
 	),
 );
 
-const buildCommand = Command.make("build", {}, () =>
+const buildCommand = Command.make("build", { app: appFlag }, ({ app: name }) =>
 	Effect.gen(function* () {
 		const root = process.cwd();
-		const target = yield* loadTarget(root);
+		const app = yield* pickApp(yield* loadInfra(root), Option.getOrUndefined(name));
 		// Alchemy builds the Worker with Cloudflare's Vite plugin, which only it adds.
-		if (target === "cloudflare")
+		if (app.platform === "cloudflare")
 			return yield* Console.log("space build: the Worker is built and uploaded by space deploy");
-		yield* build(root);
+		yield* build(root, app);
 		yield* Console.log("space build: wrote dist/ (run it with bun dist/server/index.js)");
 	}).pipe(Effect.catch(report)),
-).pipe(Command.withDescription("vite build with configs/vite.ts, into dist/ (Bun)"));
+).pipe(Command.withDescription("vite build with configs/vite.ts, into dist/ (one App on Node)"));
 
 const deployCommand = Command.make("deploy", { stage: stageFlag, yes: yesFlag }, ({ stage, yes }) =>
 	Effect.gen(function* () {
 		const root = process.cwd();
-		// configs/infra.ts reads .space/infra.ts; the build happens in the stack (Vite, or the Dockerfile).
+		// The Stack reads .space/[<app>/]infra.json; the build happens in it (Vite, or the Dockerfile).
 		yield* generate(root, "prod");
 		yield* exitCode(
 			yield* runAlchemy(root, "deploy", { stage: Option.getOrUndefined(stage), yes }),
@@ -265,7 +295,7 @@ const deployCommand = Command.make("deploy", { stage: stageFlag, yes: yesFlag },
 	}).pipe(Effect.catch(report)),
 ).pipe(
 	Command.withDescription(
-		"alchemy deploy configs/infra.ts. Variables come from .env.<stage> and the environment",
+		`alchemy deploy ${INFRA_FILE}. Variables come from .env.<stage> and the environment`,
 	),
 );
 
@@ -282,7 +312,7 @@ const destroyCommand = Command.make(
 		}).pipe(Effect.catch(report)),
 ).pipe(
 	Command.withDescription(
-		"alchemy destroy configs/infra.ts: delete everything a stage deployed, its data included",
+		`alchemy destroy ${INFRA_FILE}: delete everything a stage deployed, its data included`,
 	),
 );
 

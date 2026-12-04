@@ -1,4 +1,4 @@
-// Architecture rules: the core never imports a runtime, and each target stays in its lane.
+// Architecture rules: the core never imports a runtime, and each Platform stays in its lane.
 // spacefn is one package; its areas are folders in src/, checked import by import.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -14,11 +14,12 @@ const rule = (name: string, pattern: RegExp): Rule => ({ name, pattern });
 const ALCHEMY = rule("alchemy", /^(alchemy|@alchemy\.run\/.*)(\/.*)?$/);
 const CLOUDFLARE = rule(
 	"cloudflare",
-	/^(cloudflare:.*|@cloudflare\/.*|spacefn\/cloudflare|@effect\/sql-d1|@effect\/sql-sqlite-do)$/,
+	/^(cloudflare:.*|@cloudflare\/.*|spacefn\/cloudflare(\/runtime)?|@effect\/sql-d1|@effect\/sql-sqlite-do)$/,
 );
-const BUN = rule(
-	"bun",
-	/^(bun|bun:.*|@types\/bun|spacefn\/bun|@effect\/platform-bun|@effect\/sql-sqlite-bun)$/,
+// The node Platform's runtime still runs on Bun.
+const NODE_PLATFORM = rule(
+	"node Platform",
+	/^(bun|bun:.*|@types\/bun|spacefn\/node(\/runtime)?|@effect\/platform-bun|@effect\/sql-sqlite-bun)$/,
 );
 const PLATFORM = rule("@effect/platform-*", /^@effect\/platform-.*$/);
 const PLATFORM_NODE = rule("@effect/platform-node", /^@effect\/platform-node$/);
@@ -27,7 +28,7 @@ const EFFECT = rule("effect", /^(effect|@effect\/.*)(\/.*)?$/);
 const SELF = rule("spacefn", /^spacefn(\/.*)?$/);
 const NODE = rule("node builtins", /^node:.*$/);
 
-type Area = "sql" | "core" | "cloudflare" | "bun" | "infra";
+type Area = "sql" | "core" | "cloudflare" | "node" | "infra";
 
 interface Boundary {
 	/** Imports the area never makes. */
@@ -42,23 +43,23 @@ interface Boundary {
 const BOUNDARIES: Record<Area, Boundary> = {
 	// Pure SQL tooling. Only the `spacefn/internal/sql/node` helpers (fs, node:sqlite) may touch Node.
 	sql: {
-		forbid: [ALCHEMY, CLOUDFLARE, BUN, PLATFORM, INFRA, EFFECT, SELF],
+		forbid: [ALCHEMY, CLOUDFLARE, NODE_PLATFORM, PLATFORM, INFRA, EFFECT, SELF],
 		runtimeForbid: [NODE],
 		nodeOnly: /^sql\/node\//,
 	},
 	// Codegen only ever runs in Node (the CLI uses it), so it may use node:* builtins.
 	core: {
-		forbid: [ALCHEMY, CLOUDFLARE, BUN, PLATFORM, INFRA],
+		forbid: [ALCHEMY, CLOUDFLARE, NODE_PLATFORM, PLATFORM, INFRA],
 		runtimeForbid: [NODE],
 		nodeOnly: /^codegen\//,
 		reaches: ["sql"],
 	},
-	cloudflare: { forbid: [ALCHEMY, BUN, INFRA, PLATFORM_NODE] },
-	bun: { forbid: [ALCHEMY, CLOUDFLARE, INFRA, PLATFORM_NODE] },
+	cloudflare: { forbid: [ALCHEMY, NODE_PLATFORM, INFRA, PLATFORM_NODE] },
+	node: { forbid: [ALCHEMY, CLOUDFLARE, INFRA, PLATFORM_NODE] },
 	infra: { forbid: [] },
 };
 
-const AREAS = ["sql", "cloudflare", "bun", "infra"] as const;
+const AREAS = ["sql", "cloudflare", "node", "infra"] as const;
 
 /** The area of a path relative to src/. */
 const areaOf = (rel: string): Area => {
@@ -101,7 +102,7 @@ describe("importsOf", () => {
 			`const m = await import("alchemy");`,
 			`const n = require("node:fs");`,
 			`import {\n  multi,\n  line,\n} from "@effect/platform-bun";`,
-			`const template = 'import { worker } from "spacefn/cloudflare";';`,
+			`const template = 'import { worker } from "spacefn/cloudflare/runtime";';`,
 		].join("\n");
 		expect(importsOf(source).sort()).toEqual(
 			[

@@ -32,11 +32,13 @@ export default defineConfig([
 		"sql/node/index": "src/sql/node/index.ts",
 	}),
 	area({ "cloudflare/index": "src/cloudflare/index.ts" }, "tsconfig.cloudflare.json"),
-	area({ "bun/index": "src/bun/index.ts" }, "tsconfig.bun.json"),
+	area({ "node/index": "src/node/index.ts" }, "tsconfig.node.json"),
 	area({
 		vite: "src/infra/vite.ts",
 		"infra/index": "src/infra/index.ts",
 		"infra/cli": "src/infra/cli.ts",
 		"infra/dev-bun": "src/infra/dev-bun.ts",
+		cloudflare: "src/infra/cloudflare.ts",
+		node: "src/infra/node.ts",
 	}),
 ]);

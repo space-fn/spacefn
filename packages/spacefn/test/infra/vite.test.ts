@@ -60,7 +60,14 @@ describe("uiTags", () => {
 
 describe("uiEntryTags", () => {
 	it("puts the site entry before the UI app's, each tag once", () => {
-		expect(uiEntryTags(["app/assets/admin.css", "app/assets/site.css"], "/", undefined)).toEqual([
+		expect(
+			uiEntryTags(
+				".space/ui/client.ts",
+				["app/assets/admin.css", "app/assets/site.css"],
+				"/",
+				undefined,
+			),
+		).toEqual([
 			'<script type="module" src="/@vite/client"></script>',
 			'<link rel="stylesheet" href="/app/assets/site.css">',
 			'<script type="module" src="/.space/ui/client.ts"></script>',
@@ -68,7 +75,7 @@ describe("uiEntryTags", () => {
 	});
 
 	it("has only the UI app's entry without a site entry", () => {
-		expect(uiEntryTags(["app/assets/admin.css"], "/", undefined)).toEqual([
+		expect(uiEntryTags(".space/ui/client.ts", ["app/assets/admin.css"], "/", undefined)).toEqual([
 			'<script type="module" src="/@vite/client"></script>',
 			'<script type="module" src="/.space/ui/client.ts"></script>',
 		]);

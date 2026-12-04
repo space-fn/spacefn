@@ -8,7 +8,7 @@ import { stripVTControlCharacters } from "node:util";
 import { Effect } from "effect";
 import { gen } from "spacefn/internal/codegen";
 
-import { loadTarget } from "../../src/infra/vite-config.ts";
+import { loadInfra } from "../../src/infra/load-infra.ts";
 
 const spacefn = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -29,7 +29,7 @@ export const fixtureApp = async (name: "services-cloudflare" | "services-bun") =
 	for (const entry of await readdir(modules))
 		if (!entry.startsWith(".") || entry === ".bin")
 			await symlink(join(modules, entry), join(root, "node_modules", entry));
-	await Effect.runPromise(Effect.flatMap(loadTarget(root), (target) => gen(root, "dev", target)));
+	await Effect.runPromise(Effect.flatMap(loadInfra(root), (stack) => gen(root, "dev", stack)));
 	const data = await mkdtemp(join(tmpdir(), `space-${name}-`));
 	return {
 		root,

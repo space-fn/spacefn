@@ -135,7 +135,7 @@ describe.skipIf(!docker)("space deploy and destroy on Bun (Docker)", () => {
 			expect(await space(app.root, ["build"]).exited).toBe(0);
 			const deploy = space(app.root, ["deploy", "--stage", "test", "--yes"]);
 			expect(await deploy.exited).toBe(0);
-			// configs/infra.ts maps the container to port 4890.
+			// infra/app.ts maps the container to port 4890.
 			await until(async () => (await fetch("http://localhost:4890/version")).ok, 20_000);
 			await fetch("http://localhost:4890/send", { method: "POST" });
 			await until(
