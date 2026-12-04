@@ -23,6 +23,8 @@ describe("renderManifest", () => {
 
 			export const manifest = {
 				name: "todo",
+				platform: "cloudflare",
+				dev: true,
 				routes: [],
 				api: [],
 				middleware: [],
@@ -66,6 +68,8 @@ describe("renderManifest", () => {
 
 			export const manifest = {
 				name: "todo",
+				platform: "cloudflare",
+				dev: true,
 				routes: [
 					{ path: "/", params: [], file: "app/routes/index.ts", module: route0 },
 					{ path: "/files/*", params: ["path"], catchAll: "path", file: "app/routes/files/[...path].ts", module: route1 },
