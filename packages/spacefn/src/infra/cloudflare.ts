@@ -73,6 +73,8 @@ const deploy = (app: DeployApp) =>
 			yield* CF.Queues.Consumer(app.id(`${binding}_CONSUMER`), {
 				queueId: queues.get(binding)!.queueId,
 				scriptName: worker.workerName,
+				// Each Job's tries and backoff decide its retries; this only stops a runaway.
+				settings: { maxRetries: 100 },
 			});
 
 		return { url: worker.url };

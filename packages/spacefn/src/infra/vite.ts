@@ -404,7 +404,7 @@ declare module "node:http" {
 /**
  * Node: the dev server answers with `.space/[<app>/]app.ts`, loaded through
  * the `ssr` environment so server edits apply on the next request, and runs its
- * queues and crons in-process (production gives them their own processes). A
+ * Jobs and schedule in-process (production gives them their own processes). A
  * build bundles `.space/[<app>/]server.ts` into `dist/server/index.js`.
  */
 const node = (app: App): Plugin => {

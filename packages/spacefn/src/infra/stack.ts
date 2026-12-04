@@ -9,13 +9,13 @@ import {
 	INFRA,
 	STACK,
 	type App,
-	type CronInfo,
 	type DatabaseInfo,
 	type EnvInfo,
 	type QueueInfo,
 	type StackInfo,
 } from "spacefn/internal/runtime";
 
+import { loadBackground } from "./load-entry.ts";
 import { variables } from "./variables.ts";
 
 /** A database an App opens at startup, with its driver resolved for the App's Platform. */
@@ -48,10 +48,11 @@ export interface DeployApp {
 	/** Its env variables, the libSQL ones of its databases and OpenTelemetry's; secrets `Redacted`. */
 	readonly variables: Readonly<Record<string, string | Redacted.Redacted<string>>>;
 	readonly databases: readonly DeployDatabase[];
-	/** The queues it sends to or consumes. */
+	/** The queues it uses: it sends to them, and consumes those its Jobs run on. */
 	readonly queues: readonly DeployBinding[];
+	/** The queues its entry's `jobs` run on. */
 	readonly consumes: readonly DeployBinding[];
-	/** Its schedules, five-field cron expressions. */
+	/** Its entry's `schedule`: five-field cron expressions in UTC. */
 	readonly crons: readonly string[];
 	readonly durableObjects: readonly DeployClass[];
 	readonly workflows: readonly DeployClass[];
@@ -84,6 +85,8 @@ export interface StackOptions {
 
 /** What `space gen` writes to `.space/<app>/infra.json` for the deploy. */
 interface GeneratedInfra {
+	/** The App's `entry.ts`, from the app root. */
+	readonly entry: string;
 	readonly folders: readonly string[];
 	readonly durableObjects: readonly DeployClass[];
 	readonly workflows: readonly DeployClass[];
@@ -110,8 +113,7 @@ const OTEL = [
 
 const defaultDriver = (platform: PlatformName) => (platform === "cloudflare" ? "d1" : "libsql");
 
-const infos = (app: App) =>
-	[...app[APP].uses, ...app[APP].consumes].map((resource) => resource[INFRA]);
+const infos = (app: App) => app[APP].uses.map((resource) => resource[INFRA]);
 
 /** The Platforms of the Stack's Apps, once each. */
 const platformsOf = (options: StackOptions): Platform[] => {
@@ -159,12 +161,9 @@ const deployOf = (
 					.map((info) => [info.name, queue(info)]),
 			).values(),
 		];
-		const consumes = app[APP].consumes.map((resource) => queue(resource[INFRA] as QueueInfo));
-		const crons = [
-			...new Set(
-				used.filter((info): info is CronInfo => info.kind === "cron").map((info) => info.schedule),
-			),
-		];
+		const background = yield* loadBackground(process.cwd(), generated.entry);
+		const consumes = background.queues.map(queue);
+		const crons = [...new Set(background.schedule.map((task) => task.cron))];
 		const devPort = process.env.SPACE_DEV_PORT;
 		return {
 			stack,
