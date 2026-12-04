@@ -8,6 +8,8 @@ import { type Config, ConfigProvider, Effect } from "effect";
 import { formatSpaceError, SpaceError } from "spacefn";
 import { loadPlan, renderApp, type AppPlan, type StackConfig } from "spacefn/internal/codegen";
 
+import { observesDst } from "../jobs/schedule.ts";
+import { loadBackground } from "./load-entry.ts";
 import { INFRA_FILE, loadInfra } from "./load-infra.ts";
 import { addCommand, detectPackageManager } from "./package-manager.ts";
 import { packageDir } from "./process.ts";
@@ -118,6 +120,27 @@ const checkEnv = async (root: string, plans: readonly AppPlan[]): Promise<Check>
 			);
 };
 
+/**
+ * Scheduled tasks given in a timezone with daylight saving: their cron is
+ * converted to UTC at deploy with the offset of that day, so it runs an hour
+ * off for part of the year. The entries are imported, as a deploy does.
+ */
+const checkSchedule = async (root: string, plans: readonly AppPlan[]): Promise<Check> => {
+	const shifting: string[] = [];
+	for (const plan of plans) {
+		const exit = await Effect.runPromiseExit(loadBackground(root, `${plan.dir}/entry.ts`));
+		if (exit._tag === "Failure") continue;
+		for (const task of exit.value.schedule)
+			if (task.timezone && observesDst(task.timezone))
+				shifting.push(`${task.name} (${task.timezone})`);
+	}
+	return shifting.length === 0
+		? ok("No scheduled task shifts with daylight saving")
+		: warn(
+				`Scheduled tasks run on UTC, converted at deploy, so these shift an hour with daylight saving: ${shifting.join(", ")}`,
+			);
+};
+
 /** `space doctor`: everything dev and deploy need, checked. */
 export const doctor = async (root: string): Promise<readonly Check[]> => {
 	const checks: Check[] = [checkNode()];
@@ -133,11 +156,13 @@ export const doctor = async (root: string): Promise<readonly Check[]> => {
 	}
 	const apps = plans.map((plan) => `${plan.name} on ${plan.platform}`).join(", ");
 	checks.push(ok(`${INFRA_FILE} and app/ check out (${apps})`));
-	checks.push(await checkGenerated(root, plans));
+	const generated = await checkGenerated(root, plans);
+	checks.push(generated);
 	checks.push(checkProvider(root, plans));
 	checks.push(await checkStateIgnored(root));
 	checks.push(...checkTools(plans));
 	checks.push(await checkEnv(root, plans));
+	if (generated.level === "ok") checks.push(await checkSchedule(root, plans));
 	return checks;
 };
 

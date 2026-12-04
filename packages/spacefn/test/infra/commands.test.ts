@@ -188,6 +188,7 @@ describe("doctor", () => {
 			expect(text).toContain("✓ .alchemy/ is in .gitignore");
 			// The fixture's .env doesn't exist, so GREETING is missing.
 			expect(text).toMatch(/! Env variables don't read in dev .*Greeting/);
+			expect(text).toContain("✓ No scheduled task shifts with daylight saving");
 		} finally {
 			await app.cleanup();
 		}
