@@ -41,6 +41,8 @@
 		"./internal/sql/node": "./src/sql/node/index.ts",
 		"./cloudflare": "./src/infra/cloudflare.ts",
 		"./cloudflare/runtime": "./src/cloudflare/index.ts",
+		"./aws": "./src/infra/aws.ts",
+		"./aws/runtime": "./src/aws/index.ts",
 		"./node": "./src/infra/node.ts",
 		"./node/runtime": "./src/node/index.ts",
 		"./vite": "./src/infra/vite.ts",
@@ -111,6 +113,14 @@
 				"types": "./dist/cloudflare/index.d.mts",
 				"import": "./dist/cloudflare/index.mjs"
 			},
+			"./aws": {
+				"types": "./dist/aws.d.mts",
+				"import": "./dist/aws.mjs"
+			},
+			"./aws/runtime": {
+				"types": "./dist/aws/index.d.mts",
+				"import": "./dist/aws/index.mjs"
+			},
 			"./node": {
 				"types": "./dist/node.d.mts",
 				"import": "./dist/node.mjs"
@@ -150,6 +160,7 @@
 		"@alchemy.run/docker": "catalog:",
 		"@alchemy.run/neon": "catalog:",
 		"@cloudflare/workers-types": "^5.20261030.1",
+		"@distilled.cloud/aws": "1.0.0-rc.23",
 		"@effect/sql-pglite": "catalog:",
 		"@effect/vitest": "catalog:",
 		"@types/bun": "^1.4.4",
@@ -164,14 +175,19 @@
 		"vitest": "catalog:"
 	},
 	"peerDependencies": {
+		"@alchemy.run/aws": "2.0.0-beta.88",
 		"@alchemy.run/cloudflare": "2.0.0-beta.88",
 		"@alchemy.run/docker": "2.0.0-beta.88",
 		"@alchemy.run/neon": "2.0.0-beta.88",
+		"@distilled.cloud/aws": "1.0.0-rc.23",
 		"@effect/sql-pglite": "^4.2.0",
 		"effect": "^4.2.0",
 		"vite": "^8.3.8"
 	},
 	"peerDependenciesMeta": {
+		"@alchemy.run/aws": {
+			"optional": true
+		},
 		"@alchemy.run/cloudflare": {
 			"optional": true
 		},
@@ -179,6 +195,9 @@
 			"optional": true
 		},
 		"@alchemy.run/neon": {
+			"optional": true
+		},
+		"@distilled.cloud/aws": {
 			"optional": true
 		},
 		"@effect/sql-pglite": {

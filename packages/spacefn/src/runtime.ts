@@ -1,5 +1,6 @@
 // For generated code and the Platforms' runtimes (spacefn/cloudflare/runtime, spacefn/node/runtime), not for app code.
 export { queueBinding } from "./services/queue.ts";
+export { bucketBinding } from "./services/bucket.ts";
 export { httpLayer, routerConfig } from "./http/app.ts";
 export { DbConnector } from "./app-layer.ts";
 export { appServices } from "./app.ts";

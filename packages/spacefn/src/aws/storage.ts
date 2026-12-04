@@ -1,0 +1,279 @@
+import { serialize } from "node:v8";
+
+import * as Credentials from "@distilled.cloud/aws/Credentials";
+import * as DynamoDB from "@distilled.cloud/aws/dynamodb";
+import * as Region from "@distilled.cloud/aws/Region";
+import * as S3 from "@distilled.cloud/aws/s3";
+import * as SQS from "@distilled.cloud/aws/sqs";
+import {
+	Clock,
+	Config,
+	type Context,
+	Duration,
+	Effect,
+	Layer,
+	Option,
+	Predicate,
+	Stream,
+} from "effect";
+import { FetchHttpClient, type HttpClient } from "effect/http";
+import {
+	Blob,
+	BlobError,
+	Bucket,
+	Kv,
+	KvError,
+	Queue,
+	QueueError,
+	RateLimiter,
+	RateLimiterError,
+	type BlobObject,
+	type BlobShape,
+} from "spacefn";
+import { bucketBinding, queueBinding } from "spacefn/internal/runtime";
+
+/** The Lambda's own credentials and region, from its environment, and fetch to reach AWS. */
+export const clients = Layer.mergeAll(
+	Credentials.fromEnv(),
+	Region.fromEnv(),
+	FetchHttpClient.layer,
+);
+
+type Clients = Credentials.Credentials | Region.Region | HttpClient.HttpClient;
+
+/** The DynamoDB table behind Kv and RateLimiter. */
+export const KV_TABLE_VAR = "SPACE_KV_TABLE";
+/** The S3 bucket behind Blob. */
+export const BLOB_BUCKET_VAR = "SPACE_BLOB_BUCKET";
+
+type Attribute = DynamoDB.AttributeValue | undefined;
+const text = (attribute: Attribute) =>
+	attribute && "S" in attribute ? (attribute.S as string) : undefined;
+const number = (attribute: Attribute) =>
+	attribute && "N" in attribute ? Number(attribute.N) : undefined;
+
+/**
+ * Kv on a DynamoDB table keyed by `k`: the value is `v`, its expiry `exp` in
+ * epoch seconds, which is also the table's TTL attribute. DynamoDB deletes
+ * expired items late, so a read checks `exp` itself.
+ */
+export const kvLayer = Layer.effect(
+	Kv,
+	Effect.gen(function* () {
+		const table = yield* Config.String(KV_TABLE_VAR);
+		const context = yield* Effect.context<Clients>();
+		const fail = (operation: KvError["operation"], key: string) => (cause: unknown) =>
+			new KvError({ operation, key, cause });
+		return {
+			get: (key) =>
+				Effect.gen(function* () {
+					const { Item } = yield* DynamoDB.getItem({
+						TableName: table,
+						Key: { k: { S: key } },
+						ConsistentRead: true,
+					});
+					const value = text(Item?.v);
+					const expires = number(Item?.exp);
+					if (value === undefined) return Option.none();
+					const now = yield* Clock.currentTimeMillis;
+					return expires !== undefined && expires * 1000 <= now
+						? Option.none()
+						: Option.some(value);
+				}).pipe(Effect.mapError(fail("get", key)), Effect.provide(context)),
+			set: (key, value, options) =>
+				Effect.gen(function* () {
+					const now = yield* Clock.currentTimeMillis;
+					const item: Record<string, DynamoDB.AttributeValue> = { k: { S: key }, v: { S: value } };
+					if (options?.ttl !== undefined) {
+						const ttl = Duration.toMillis(Duration.fromInputUnsafe(options.ttl));
+						item.exp = { N: String(Math.ceil((now + ttl) / 1000)) };
+					}
+					yield* DynamoDB.putItem({ TableName: table, Item: item });
+				}).pipe(Effect.mapError(fail("set", key)), Effect.provide(context)),
+			delete: (key) =>
+				DynamoDB.deleteItem({ TableName: table, Key: { k: { S: key } } }).pipe(
+					Effect.asVoid,
+					Effect.mapError(fail("delete", key)),
+					Effect.provide(context),
+				),
+		};
+	}),
+);
+
+/**
+ * Fixed windows on the Kv table: one item per key and window, counted with an
+ * atomic `ADD`, so every Lambda instance agrees. It expires with its window.
+ */
+export const rateLimiterLayer = Layer.effect(
+	RateLimiter,
+	Effect.gen(function* () {
+		const table = yield* Config.String(KV_TABLE_VAR);
+		const context = yield* Effect.context<Clients>();
+		return {
+			hit: (key, windowMillis) =>
+				Effect.gen(function* () {
+					const now = yield* Clock.currentTimeMillis;
+					const start = now - (now % windowMillis);
+					const resetAt = start + windowMillis;
+					const { Attributes } = yield* DynamoDB.updateItem({
+						TableName: table,
+						Key: { k: { S: `rate:${key}:${start}` } },
+						UpdateExpression: "ADD c :one SET exp = if_not_exists(exp, :exp)",
+						ExpressionAttributeValues: {
+							":one": { N: "1" },
+							":exp": { N: String(Math.ceil(resetAt / 1000)) },
+						},
+						ReturnValues: "UPDATED_NEW",
+					});
+					return { count: number(Attributes?.c) ?? 1, resetAt };
+				}).pipe(
+					Effect.mapError((cause) => new RateLimiterError({ key, cause })),
+					Effect.provide(context),
+				),
+		};
+	}),
+);
+
+const bytesOf = (stream: Stream.Stream<Uint8Array, Error>) =>
+	Stream.runFold(
+		stream,
+		() => new Uint8Array(0),
+		(all, chunk) => {
+			const joined = new Uint8Array(all.byteLength + chunk.byteLength);
+			joined.set(all);
+			joined.set(chunk, all.byteLength);
+			return joined;
+		},
+	);
+
+/** The objects of the S3 bucket `bucket`. */
+const blobAt = (bucket: string, context: Context.Context<Clients>): BlobShape => {
+	const fail = (operation: BlobError["operation"], key: string) => (cause: unknown) =>
+		new BlobError({ operation, key, cause });
+	return {
+		put: (key, body, options) =>
+			S3.putObject({
+				Bucket: bucket,
+				Key: key,
+				Body: body,
+				...(options?.contentType ? { ContentType: options.contentType } : {}),
+			}).pipe(Effect.asVoid, Effect.mapError(fail("put", key)), Effect.provide(context)),
+		get: (key) =>
+			Effect.gen(function* () {
+				const found = yield* S3.getObject({ Bucket: bucket, Key: key }).pipe(
+					Effect.map(Option.some),
+					Effect.catchIf(
+						(error) => Predicate.isTagged(error, "NoSuchKey"),
+						() => Effect.succeed(Option.none()),
+					),
+				);
+				if (Option.isNone(found)) return Option.none<BlobObject>();
+				const object = found.value;
+				const body = object.Body ? yield* bytesOf(object.Body) : new Uint8Array(0);
+				return Option.some<BlobObject>({
+					key,
+					body,
+					size: body.byteLength,
+					contentType: object.ContentType,
+					uploadedAt: object.LastModified ?? new Date(0),
+				});
+			}).pipe(Effect.mapError(fail("get", key)), Effect.provide(context)),
+		delete: (key) =>
+			S3.deleteObject({ Bucket: bucket, Key: key }).pipe(
+				Effect.asVoid,
+				Effect.mapError(fail("delete", key)),
+				Effect.provide(context),
+			),
+		list: (options) =>
+			Effect.gen(function* () {
+				const keys: string[] = [];
+				const limit = options?.limit ?? Number.POSITIVE_INFINITY;
+				let token: string | undefined;
+				do {
+					const page = yield* S3.listObjectsV2({
+						Bucket: bucket,
+						...(options?.prefix ? { Prefix: options.prefix } : {}),
+						...(token ? { ContinuationToken: token } : {}),
+						...(Number.isFinite(limit) ? { MaxKeys: Math.min(1000, limit - keys.length) } : {}),
+					});
+					for (const object of page.Contents ?? []) if (object.Key) keys.push(object.Key);
+					token = page.IsTruncated ? page.NextContinuationToken : undefined;
+				} while (token && keys.length < limit);
+				return keys.slice(0, limit);
+			}).pipe(Effect.mapError(fail("list", options?.prefix ?? "")), Effect.provide(context)),
+	};
+};
+
+/** Blob on the App's S3 bucket. */
+export const blobLayer = Layer.effect(
+	Blob,
+	Effect.gen(function* () {
+		const bucket = yield* Config.String(BLOB_BUCKET_VAR);
+		return blobAt(bucket, yield* Effect.context<Clients>());
+	}),
+);
+
+/** Each bucket Resource is an S3 bucket, named by its binding, e.g. `BUCKET_UPLOADS`. */
+export const bucketLayer = Layer.effect(
+	Bucket,
+	Effect.gen(function* () {
+		const context = yield* Effect.context<Clients>();
+		const opened = new Map<string, BlobShape>();
+		return {
+			open: (name) => {
+				const existing = opened.get(name);
+				if (existing) return existing;
+				const binding = bucketBinding(name);
+				const bucket = process.env[binding];
+				if (!bucket)
+					throw new Error(`Bucket ${name}: ${binding} isn't set. Does the App list it in uses?`);
+				const created = blobAt(bucket, context);
+				opened.set(name, created);
+				return created;
+			},
+		};
+	}),
+);
+
+/** SQS holds a message for at most 15 minutes before delivering it. */
+const MAX_DELAY_SECONDS = 900;
+
+/**
+ * Queue on SQS: each queue's URL is in its binding, e.g. `QUEUE_EMAILS`. A
+ * body is structured-cloned, as on the other Platforms, then base64 text.
+ */
+export const queueLayer = Layer.effect(
+	Queue,
+	Effect.gen(function* () {
+		const context = yield* Effect.context<Clients>();
+		return {
+			send: (queue, body, options) =>
+				Effect.gen(function* () {
+					const url = yield* Config.String(queueBinding(queue)).pipe(
+						Effect.mapError(
+							(cause) =>
+								new QueueError({ queue, message: `${queueBinding(queue)} isn't set`, cause }),
+						),
+					);
+					const message = yield* Effect.try({
+						try: () => serialize(body).toString("base64"),
+						catch: (cause) =>
+							new QueueError({ queue, message: "The message body cannot be serialized", cause }),
+					});
+					const delay =
+						options?.delay === undefined
+							? 0
+							: Math.ceil(Duration.toSeconds(Duration.fromInputUnsafe(options.delay)));
+					yield* SQS.sendMessage({
+						QueueUrl: url,
+						MessageBody: message,
+						...(delay > 0 ? { DelaySeconds: Math.min(delay, MAX_DELAY_SECONDS) } : {}),
+					}).pipe(
+						Effect.mapError(
+							(cause) => new QueueError({ queue, message: "The message wasn't sent", cause }),
+						),
+					);
+				}).pipe(Effect.provide(context)),
+		};
+	}),
+);
