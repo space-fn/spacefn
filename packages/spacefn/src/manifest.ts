@@ -28,6 +28,23 @@ export interface ManifestRoute extends ManifestRouteBase {
 	readonly module: { readonly default: Route | Page };
 }
 
+/** An Effect UI page in `app/routes/`, served by rendering the generated app. */
+export interface ManifestUiPage extends ManifestRouteBase {
+	/** Its case in the generated `AppRoute` union. */
+	readonly tag: string;
+}
+
+/** The generated Effect UI app (`.space/ui/server.ts`) and the paths of its pages. */
+export interface ManifestUi {
+	readonly pages: readonly ManifestUiPage[];
+	readonly module: {
+		readonly App: unknown;
+		readonly AppRoute: unknown;
+		/** The browser entry's `<script>` and `<link>` tags. */
+		readonly tags: () => string;
+	};
+}
+
 export interface ManifestModule {
 	readonly file: string;
 	readonly module: unknown;
@@ -89,6 +106,8 @@ export interface SpaceManifest {
 	readonly name: string;
 	readonly env?: ManifestEnv;
 	readonly routes: readonly ManifestRoute[];
+	/** Set when `app/routes/` has Effect UI pages. */
+	readonly ui?: ManifestUi;
 	/** Outer folders first. */
 	readonly middleware: readonly ManifestMiddleware[];
 	readonly queues: readonly ManifestQueue[];

@@ -21,6 +21,7 @@ export default defineConfig([
 	area({
 		index: "src/index.ts",
 		datastar: "src/datastar.ts",
+		ui: "src/ui.ts",
 		testing: "src/testing.ts",
 		assets: "src/assets.ts",
 		platform: "src/platform.ts",

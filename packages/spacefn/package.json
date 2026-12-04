@@ -29,6 +29,7 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./datastar": "./src/datastar.ts",
+		"./ui": "./src/ui.ts",
 		"./testing": "./src/testing.ts",
 		"./assets": "./src/assets.ts",
 		"./platform": "./src/platform.ts",
@@ -54,6 +55,10 @@
 			"./datastar": {
 				"types": "./dist/datastar.d.mts",
 				"import": "./dist/datastar.mjs"
+			},
+			"./ui": {
+				"types": "./dist/ui.d.mts",
+				"import": "./dist/ui.mjs"
 			},
 			"./testing": {
 				"types": "./dist/testing.d.mts",

@@ -43,6 +43,26 @@ export const renderManifest = (plan: AppPlan): string => {
 		(d, i) =>
 			`\t\t{ name: ${str(d.name)}, driver: ${str(d.driver)}, binding: ${str(d.binding)}, ${d.open === "manual" ? 'open: "manual", ' : ""}module: ${use(`db${i}`, `./db/${d.name}.ts`)} },`,
 	);
+	const ui =
+		plan.ui.length === 0
+			? []
+			: [
+					"\tui: {",
+					"\t\tpages: [",
+					...plan.ui.map((page) => {
+						const fields = [
+							`path: ${str(page.path)}`,
+							`params: ${str(page.params)}`,
+							...(page.catchAll ? [`catchAll: ${str(page.catchAll)}`] : []),
+							`file: ${str(page.file)}`,
+							`tag: ${str(page.tag)}`,
+						];
+						return `\t\t\t{ ${fields.join(", ")} },`;
+					}),
+					"\t\t],",
+					`\t\tmodule: ${use("ui", "./ui/server.ts")},`,
+					"\t},",
+				];
 	const env = plan.env ? [`\tenv: ${ref("env", "configs/env.ts")},`] : [];
 	const list = (key: string, lines: string[]) =>
 		lines.length === 0 ? [`\t${key}: [],`] : [`\t${key}: [`, ...lines, "\t],"];
@@ -52,6 +72,7 @@ export const renderManifest = (plan: AppPlan): string => {
 		`\tname: ${str(plan.name)},`,
 		...env,
 		...list("routes", routes),
+		...ui,
 		...list("middleware", middleware),
 		...list("queues", queues),
 		...list("crons", crons),
