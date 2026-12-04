@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option, Predicate, Schema, Stream } from "effect";
+import { Cause, Context, Effect, Layer, Option, Predicate, Schema, Stream } from "effect";
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
@@ -51,27 +51,52 @@ type Handler<S, P, A> = (
  */
 export type HandlerOf<S> =
 	Implementation<S> extends (payload: infer P) => Effect.Effect<infer A, any, any>
-		? Handler<S, P, A>
+		? S extends { readonly precheck: unknown }
+			? Handler<S, P, A> | WithPrecheck<S, P, A>
+			: Handler<S, P, A>
 		: Implementation<S> extends (payload: infer P) => Stream.Stream<infer A, any, any>
 			? Handler<S, P, A>
 			: never;
+
+/**
+ * What a Command's precheck finds wrong with the fields it was sent, each
+ * already decoded: messages per field. It may read, never write: it runs as
+ * the user types.
+ */
+export type PrecheckHandler<S, P> = (
+	payload: Partial<P>,
+	context: HandlerContext<S extends { readonly access: infer Ac } ? Ac : unknown>,
+) => Effect.Effect<{ readonly [K in keyof P]?: ReadonlyArray<string> }, unknown, any>;
+
+/** A Command made with `precheck: true`: its handler, and what its precheck checks beyond the schema. */
+export interface WithPrecheck<S, P, A> {
+	readonly handle: Handler<S, P, A>;
+	readonly precheck: PrecheckHandler<S, P>;
+}
 
 export type Handlers = { readonly [K in keyof ApiRegistry]?: HandlerOf<ApiRegistry[K]> };
 
 const HandlersTypeId = "~spacefn/ApiHandlers";
 
 export interface ApiHandlers<out R = any> {
-	readonly [HandlersTypeId]: Readonly<Record<string, AnyHandler>>;
+	readonly [HandlersTypeId]: Readonly<Record<string, AnyEntry>>;
 	/** What the handlers need, for `App.make`'s check of `uses`; only in the types. */
 	readonly "~requirements"?: R;
 }
 
 /** What a set of handlers needs. */
 export type HandlersRequirements<H> = {
-	[K in keyof H]-?: H[K] extends (...args: any) => Effect.Effect<any, any, infer R> ? R : never;
+	[K in keyof H]-?: RequirementsOf<H[K]>;
 }[keyof H];
 
+type RequirementsOf<F> = F extends (...args: any) => Effect.Effect<any, any, infer R>
+	? R
+	: F extends { readonly handle: infer Handle; readonly precheck: infer Pre }
+		? RequirementsOf<Handle> | RequirementsOf<Pre>
+		: never;
+
 type AnyHandler = (payload: unknown, context: HandlerContext) => Effect.Effect<unknown, unknown>;
+type AnyEntry = AnyHandler | { readonly handle: AnyHandler; readonly precheck: AnyHandler };
 
 /**
  * Implements the Queries and Commands of the `api.ts` beside it, by name: the
@@ -83,7 +108,7 @@ type AnyHandler = (payload: unknown, context: HandlerContext) => Effect.Effect<u
  * ```
  */
 const handle = <const H extends Handlers>(handlers: H): ApiHandlers<HandlersRequirements<H>> => ({
-	[HandlersTypeId]: handlers as unknown as Record<string, AnyHandler>,
+	[HandlersTypeId]: handlers as unknown as Record<string, AnyEntry>,
 });
 
 export const Api = { handle } as const;
@@ -149,6 +174,45 @@ const run = (
 		).pipe(Stream.updateContext(withServices));
 };
 
+/**
+ * A precheck's handler: decodes each field it was sent with the Command's
+ * schema, then asks the Command's own precheck about the fields that passed.
+ */
+const precheckHandler =
+	(command: ApiService, precheck: AnyHandler | undefined): AnyHandler =>
+	(payload, context) =>
+		Effect.gen(function* () {
+			const fields = (command.info.payload as unknown as { readonly fields: Schema.Struct.Fields })
+				.fields;
+			const errors: Record<string, string[]> = {};
+			const passed: Record<string, unknown> = {};
+			for (const [key, value] of Object.entries(payload as Record<string, unknown>)) {
+				const field = fields[key];
+				if (!field) continue;
+				const decoded = yield* Effect.exit(
+					Schema.decodeUnknownEffect(
+						Schema.Struct({ [key]: field }) as unknown as Schema.Codec<unknown>,
+					)({
+						[key]: value,
+					}),
+				);
+				if (decoded._tag === "Success")
+					passed[key] = (decoded.value as Record<string, unknown>)[key];
+				else
+					for (const [name, messages] of Object.entries(
+						fieldErrorsOf(Cause.squash(decoded.cause) as Schema.SchemaError).fields,
+					))
+						(errors[name] ??= []).push(...messages);
+				errors[key] ??= [];
+			}
+			if (precheck)
+				for (const [key, messages] of Object.entries(
+					(yield* precheck(passed, context)) as Record<string, readonly string[]>,
+				))
+					(errors[key] ??= []).push(...messages);
+			return errors;
+		});
+
 /** One result of an implementation: a live Query's first. */
 export const firstOf = (
 	result: Effect.Effect<unknown, unknown> | Stream.Stream<unknown, unknown>,
@@ -176,6 +240,7 @@ export const buildApi = (
 		});
 		const byKey = new Map(declared.map((service) => [service.key, service]));
 		const handlers = new Map<string, AnyHandler>();
+		const prechecks = new Map<string, AnyHandler>();
 		for (const pair of pairs) {
 			if (!Predicate.hasProperty(pair.server, HandlersTypeId))
 				return yield* apiError(
@@ -183,8 +248,8 @@ export const buildApi = (
 					"Export the handlers with: export default Api.handle({ Name: (payload) => ... })",
 					pair.file,
 				);
-			for (const [key, handler] of Object.entries(
-				pair.server[HandlersTypeId] as Record<string, AnyHandler>,
+			for (const [key, entry] of Object.entries(
+				pair.server[HandlersTypeId] as Record<string, AnyEntry>,
 			)) {
 				if (!byKey.has(key))
 					return yield* apiError(
@@ -194,8 +259,22 @@ export const buildApi = (
 					);
 				if (handlers.has(key))
 					return yield* apiError(`Two handlers for ${key}`, "Keep one.", pair.file);
-				handlers.set(key, handler);
+				if (typeof entry === "function") handlers.set(key, entry);
+				else {
+					if (!Predicate.hasProperty(byKey.get(key)!.tag, "precheck"))
+						return yield* apiError(
+							`${key} has a precheck, but no precheck: true`,
+							"Add precheck: true to its Command.make, or pass just the handler.",
+							pair.file,
+						);
+					handlers.set(key, entry.handle);
+					prechecks.set(key, entry.precheck);
+				}
 			}
+		}
+		for (const service of declared) {
+			const of = service.info.precheckOf;
+			if (of) handlers.set(service.key, precheckHandler(byKey.get(of)!, prechecks.get(of)));
 		}
 		const missing = declared.filter((service) => !handlers.has(service.key));
 		if (missing.length > 0)

@@ -51,6 +51,8 @@ export interface ApiInfo {
 	readonly errors: Schema.Top;
 	/** A live Query's Bus topics: it runs again on each, for as long as a page watches it. */
 	readonly refreshOn?: readonly string[];
+	/** A Command's precheck: the Command it checks the payload of, without running it. */
+	readonly precheckOf?: string;
 }
 
 export const apiInfo = (value: unknown): ApiInfo | undefined =>
@@ -194,6 +196,7 @@ export interface CommandOptions<
 	Success extends Schema.Top,
 	Es extends Errors,
 	A extends Access<Payload<In>> = Access<Payload<In>>,
+	Pre extends boolean = boolean,
 > {
 	readonly payload?: In;
 	/** Defaults to `Component.Noop`: the Command answers nothing. */
@@ -203,7 +206,50 @@ export interface CommandOptions<
 	readonly access: A;
 	/** The queries to refetch after it succeeds; see effect/ui `Command.Service`. */
 	readonly invalidates?: (payload: Payload<In>) => ReadonlyArray<UiQuery.Target>;
+	/**
+	 * Gives it a `precheck` Query: the server validates some fields of a
+	 * payload, e.g. "that email is taken", and never runs the handler. A
+	 * `Form.of` form asks it, debounced, as the user fills those fields in.
+	 */
+	readonly precheck?: Pre;
 }
+
+/** What a precheck answers: the messages per field, none for a field that passes. */
+export const PrecheckResult = Schema.Record(Schema.String, Schema.Array(Schema.String));
+
+/** A precheck's payload: any of the Command's fields, encoded as the form holds them. */
+export type PrecheckFields<In extends Schema.Struct.Fields> = {
+	readonly [K in keyof In]: Schema.optionalKey<Schema.toEncoded<In[K]>>;
+};
+
+/** The `precheck` Query of a Command named `Name`. */
+export type Precheck<Name extends string, In extends Schema.Struct.Fields> = UiQuery.Service<
+	QueryId<`${Name}.precheck`>,
+	`${Name}.precheck`,
+	Schema.Struct<PrecheckFields<In>>,
+	typeof PrecheckResult,
+	Schema.Never
+> & { readonly [ApiTypeId]: ApiInfo };
+
+const makePrecheck = (name: string, payload: Schema.Struct.Fields, access: Access<any>) => {
+	// Sent as the form holds them: the server decodes each with the Command's schema.
+	const fields = Object.fromEntries(
+		Object.keys(payload).map((key) => [key, Schema.optionalKey(Schema.Unknown)]),
+	);
+	const service = UiQuery.Service()(`${name}.precheck`, {
+		args: fields,
+		success: PrecheckResult,
+		staleTime: "30 seconds",
+	} as never);
+	const info: ApiInfo = {
+		kind: "query",
+		payload: Schema.Struct(fields),
+		access,
+		errors: Schema.Never,
+		precheckOf: name,
+	};
+	return Object.assign(service, { [ApiTypeId]: info });
+};
 
 /**
  * A Command the server runs. Its `access` is checked on every call. A payload
@@ -225,10 +271,23 @@ export const makeCommand = <
 	Success extends Schema.Top = Component.NoopSchema,
 	const Es extends Errors = [],
 	const A extends Access<Payload<In>> = Access<Payload<In>>,
+	const Pre extends boolean = false,
 >(
 	name: Name,
-	options: CommandOptions<In, Success, Es, A>,
-) => {
+	options: CommandOptions<In, Success, Es, A, Pre>,
+): UiCommand.Service<
+	CommandId<Name>,
+	Name,
+	Payload<In>,
+	Success,
+	false,
+	Schema.Union<[...Es, typeof FieldErrors]>
+> & {
+	readonly [ApiTypeId]: ApiInfo;
+	readonly access: A;
+	/** The fields the payload has, for `Form.of`. */
+	readonly fields: In;
+} & (Pre extends true ? { readonly precheck: Precheck<Name, In> } : {}) => {
 	const payload = options.payload ?? ({} as In);
 	const declared = unionOf(options.errors ?? []);
 	const errors = Schema.Union([...(options.errors ?? []), FieldErrors]);
@@ -251,7 +310,12 @@ export const makeCommand = <
 		access: options.access,
 		errors: declared,
 	};
-	return Object.assign(service, { [ApiTypeId]: info, access: options.access as A });
+	return Object.assign(service, {
+		[ApiTypeId]: info,
+		access: options.access as A,
+		fields: payload,
+		...(options.precheck ? { precheck: makePrecheck(name, payload, options.access) } : {}),
+	}) as never;
 };
 
 /** effect/ui's `Query`, with `make` for a Query the server answers. */

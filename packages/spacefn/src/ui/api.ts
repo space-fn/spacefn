@@ -55,11 +55,13 @@ const asService = (value: unknown): ApiService | undefined => {
 	};
 };
 
-/** The Queries and Commands the shared modules export, each once, by name. */
+/** The Queries and Commands the shared modules export, and the Commands' prechecks, each once, by name. */
 export const apiServices = (modules: readonly ApiModule[]): readonly ApiService[] => {
 	const byKey = new Map<string, ApiService>();
+	const found = (value: unknown) =>
+		Predicate.hasProperty(value, "precheck") ? [value, value.precheck] : [value];
 	for (const module of modules)
-		for (const value of Object.values(module)) {
+		for (const value of Object.values(module).flatMap(found)) {
 			const service = asService(value);
 			if (!service) continue;
 			const known = byKey.get(service.key);
