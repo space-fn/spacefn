@@ -19,6 +19,7 @@ import {
 import { DOCS_BASE, docsMismatch, loadDocs } from "./docs.ts";
 import { lambdaDir } from "./lambda-dir.ts";
 import { loadInfra, pickApp } from "./load-infra.ts";
+import { kit } from "./vite-kit.ts";
 
 export interface SpaceViteOptions {
 	/**
@@ -585,5 +586,5 @@ export const space = (options: SpaceViteOptions = {}): Plugin[] => {
 		ui: false,
 		entries: {},
 	};
-	return [core(options, app), node(app)];
+	return [core(options, app), kit(app), node(app)];
 };
