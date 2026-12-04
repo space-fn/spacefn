@@ -1,3 +1,5 @@
-/* The site's stylesheet, loaded by assets("site"): the shared base, then each feature's. */
+/* The site's stylesheet, loaded by assets("site"): the Kit, the App's Theme, the shared base, then each feature's. */
+@import "spacefn/ui/kit.css";
+@import "../theme.css";
 @import "#lib/ui/base.css";
 @import "#modules/todos/todos.css";
