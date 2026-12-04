@@ -25,7 +25,7 @@ The app's name, scripts, dependencies, and the `#` imports that every tool reads
 		"deploy": "space deploy",
 		"docs": "space docs",
 		"test": "vitest run --config configs/vitest.ts",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsrs --noEmit"
 	}
 }
 ```

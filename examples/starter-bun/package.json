@@ -15,7 +15,7 @@
 		"deploy": "space deploy",
 		"docs": "space docs",
 		"test": "vitest run --config configs/vitest.ts",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsrs --noEmit"
 	},
 	"dependencies": {
 		"effect": "catalog:",
@@ -26,7 +26,7 @@
 		"@effect/vitest": "catalog:",
 		"alchemy": "catalog:",
 		"spacefn-docs": "workspace:*",
-		"typescript": "^7.0.2",
+		"tsrs": "catalog:",
 		"vite": "catalog:",
 		"vitest": "catalog:"
 	}

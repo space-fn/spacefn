@@ -75,7 +75,7 @@ describe("with --lint", () => {
 		expect(linted.devDependencies).toHaveProperty("oxlint");
 		expect(linted.devDependencies).toHaveProperty("oxfmt");
 		expect(linted.scripts.check).toBe(
-			"oxfmt -c configs/oxfmt.json --check && oxlint -c configs/oxlint.json && tsc --noEmit",
+			"oxfmt -c configs/oxfmt.json --check && oxlint -c configs/oxlint.json && tsrs --noEmit",
 		);
 	});
 
@@ -101,7 +101,11 @@ describe.each(["cloudflare", "node"] as const)("a new %s app", (platform) => {
 
 	it("generates, typechecks and passes its own tests", () => {
 		expect(sh(dir, process.execPath, [space, "gen"]).code).toBe(0);
-		const types = sh(dir, bin("tsc"), ["--noEmit", "-p", "."]);
+		const types = sh(dir, join(here, "..", "..", "node_modules", ".bin", "tsrs"), [
+			"--noEmit",
+			"-p",
+			".",
+		]);
 		expect(types.output).toBe("");
 		// Without Vitest's shared module cache, which races with the repo's other test runs.
 		const tests = sh(dir, bin("vitest"), [

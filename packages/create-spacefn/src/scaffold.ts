@@ -23,7 +23,7 @@ const VERSIONS: Readonly<Record<string, string>> = {
 	effect: "^4.2.0",
 	"@effect/vitest": "^4.2.0",
 	vite: "^8.3.8",
-	typescript: "^7.0.2",
+	tsrs: "7.1.0-beta.tsrs9",
 	vitest: "^5.1.1",
 	alchemy: "2.0.0-beta.88",
 	"@alchemy.run/cloudflare": "2.0.0-beta.88",
@@ -36,6 +36,7 @@ const VERSIONS: Readonly<Record<string, string>> = {
 const CATALOG = new Set([
 	"alchemy",
 	"effect",
+	"tsrs",
 	"vite",
 	"vitest",
 	"@alchemy.run/cloudflare",
@@ -81,7 +82,7 @@ export const packageJson = ({ name, platform, workspace, lint }: ScaffoldOptions
 			deploy: "space deploy",
 			docs: "space docs",
 			test: "vitest run --config configs/vitest.ts",
-			typecheck: "tsc --noEmit",
+			typecheck: "tsrs --noEmit",
 			...(lint ? LINT_SCRIPTS : {}),
 		},
 		dependencies: sorted(
@@ -99,7 +100,7 @@ export const packageJson = ({ name, platform, workspace, lint }: ScaffoldOptions
 				// The reader and spacefn's docs, at spacefn's version.
 				["spacefn-docs", workspace ? "workspace:*" : SPACEFN_VERSION],
 				...(lint ? [other("oxfmt"), other("oxlint")] : []),
-				other("typescript"),
+				other("tsrs"),
 				other("vite"),
 				other("vitest"),
 			]),
@@ -114,7 +115,7 @@ export const packageJson = ({ name, platform, workspace, lint }: ScaffoldOptions
 const LINT_SCRIPTS = {
 	lint: "oxlint -c configs/oxlint.json",
 	fmt: "oxfmt -c configs/oxfmt.json",
-	check: "oxfmt -c configs/oxfmt.json --check && oxlint -c configs/oxlint.json && tsc --noEmit",
+	check: "oxfmt -c configs/oxfmt.json --check && oxlint -c configs/oxlint.json && tsrs --noEmit",
 };
 
 /** oxlint's settings: its default rules, and unused code as an error. */
