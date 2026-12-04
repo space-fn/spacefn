@@ -4,7 +4,7 @@ import { MailOutbox, memoryServices, QueueInbox, testApp, testDb, testEnv } from
 import { afterEach, describe, expect, it } from "vitest";
 
 import { AppUrl, AuthMail, AuthSecret } from "#infra/auth.ts";
-import PlatformDb from "#space/db/platform.ts";
+import Db from "#space/db/platform.ts";
 import { manifest } from "#space/manifest.ts";
 
 import { CurrentUser, ForgotPassword, ResetPassword, SignIn, SignOut, SignUp } from "./api.ts";
@@ -19,7 +19,7 @@ const services = Layer.mergeAll(
 	Env.layer(AuthSecret, AppUrl).pipe(
 		Layer.provide(testEnv({ AUTH_SECRET: "a-test-secret-that-is-long-enough!" })),
 	),
-).pipe(Layer.provideMerge(Layer.merge(testDb(PlatformDb), memoryServices)));
+).pipe(Layer.provideMerge(Layer.merge(testDb(Db), memoryServices)));
 
 const runtimes: ManagedRuntime.ManagedRuntime<unknown, unknown>[] = [];
 afterEach(() => Promise.all(runtimes.splice(0).map((runtime) => runtime.dispose())));
