@@ -5,12 +5,11 @@ icon: components
 
 # lib/
 
-Code the features share and none of them owns: the UI kit and its design tokens, the layout around every page, your own services, and small helpers.
+Code the features share and none of them owns: the UI kit and its design tokens, your own services, and small helpers.
 
 ```txt
 lib/
 ├── ui/
-│   ├── layout.ts          the HTML around every page
 │   ├── base.css           design tokens and base styles
 │   └── button.ts          components every feature uses
 ├── auth/
@@ -22,7 +21,7 @@ lib/
 Import it with `#lib/...`, in TypeScript and in CSS:
 
 ```ts
-import { layout } from "#lib/ui/layout.ts";
+import { button } from "#lib/ui/button.ts";
 ```
 
 ```css [app/assets/site.css]
@@ -43,12 +42,12 @@ Keep the tokens in one stylesheet as custom properties, and have components use 
 ```
 
 ```ts [lib/ui/button.ts]
-import { html } from "spacefn";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
-export const button = (props: { readonly label: string; readonly action: string }) =>
-	html`<form method="post" action="${props.action}">
-		<button class="button">${props.label}</button>
-	</form>`;
+/** A button in the UI kit's style. */
+export const button = <M, C extends View.Children<M>>(h: Html.H<M>, children: C) =>
+	h.button.class("button").children(children);
 ```
 
 ## Services

@@ -17,7 +17,7 @@ my-app/
 │   ├── assets/              browser scripts and styles   → Frontend
 │   ├── durable-objects/     Durable Object classes       (Cloudflare only)
 │   └── workflows/           Workflow classes             (Cloudflare only)
-├── modules/<feature>/       a feature's code: logic, views, client code, tests
+├── modules/<feature>/       a feature's code: logic, queries and commands, components, tests
 ├── lib/                     code features share: UI kit, design tokens, helpers
 ├── public/                  files served as they are at /  → Frontend
 ├── configs/
@@ -30,75 +30,95 @@ my-app/
 
 [Folders](4-folders/index.md) has a page for each of these, with what goes in it and an example.
 
-Each convention file has one default export, made with a helper: `route(...)`, `page(...)`, `middleware(...)`, `queue(...)`, `cron(...)`. Exporting something else is an error that names the file.
+Each convention file has one default export, made with a helper: an Effect UI `Html.component(...)`, `route(...)`, `middleware(...)`, `queue(...)`, `cron(...)`, or a Datastar `page(...)`. Exporting something else is an error that names the file.
 
 ## Where code goes
 
 `app/` is what spacefn reads, so keep it to wiring: a file there connects code from `modules/` and `lib/` to a URL, a queue or the entry, and has no logic or markup of its own. The code itself goes in two folders:
 
-- **`modules/<feature>/`**, one folder per feature: what it does (Effects over the databases and services), its views, its client code and its tests. `modules/todos/`, `modules/billing/`.
-- **`lib/`** for what features share and that belongs to none of them: a UI kit with its design tokens, the layout, formatting and auth helpers. `lib/` doesn't import `modules/`.
+- **`modules/<feature>/`**, one folder per feature: what it does (Effects over the databases and services), the queries and commands its pages run, its components and its tests. `modules/todos/`, `modules/billing/`.
+- **`lib/`** for what features share and that belongs to none of them: a UI kit with its design tokens, formatting and auth helpers. `lib/` doesn't import `modules/`.
 
 spacefn doesn't enforce this; it's the layout the docs, the new app and the examples use, so each kind of code has one place to look. A page file then reads as a list of what's connected:
 
 ```ts [app/routes/index.ts]
-import { Effect, Schema } from "effect";
-import { action, actionUrl, Datastar, page, redirect } from "spacefn/datastar";
+import { Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 
-import { layout } from "#lib/ui/layout.ts";
-import * as Todos from "#modules/todos/todos.ts";
-import { todoList, todosPage } from "#modules/todos/views.ts";
+import { AddTodo, ListTodos } from "#modules/todos/api.ts";
 
-const list = Todos.list.pipe(
-	Effect.map((todos) => todoList({ todos, toggle: actionUrl("toggle") })),
-);
+const Message = UiSchema.TaggedEnum({ UpdatedTitle: { value: Schema.String }, SubmittedTodo: {} });
 
-export default page({
-	loader: Effect.map(list, (list) => ({ list })),
-	actions: {
-		add: action({
-			input: Todos.NewTodo,
-			handler: (todo) => Effect.as(Todos.add(todo), redirect("/")),
-		}),
-		toggle: action({
-			input: Todos.TodoRef,
-			handler: (todo) => Effect.as(Todos.toggle(todo), redirect("/")),
-		}),
-		live: action({
-			method: "get",
-			input: Schema.Struct({}),
-			handler: () => Datastar.watch([Todos.TOPIC], list),
-		}),
+export default Html.component({
+	name: "TodosPage",
+	model: Schema.Struct({ title: Schema.String }),
+	message: Message,
+	queries: { todos: { query: ListTodos, args: () => ({}) } },
+}).make({
+	init: () => ({ title: "" }),
+	update: {
+		UpdatedTitle: ($, { value }) => $.set({ title: value }),
+		SubmittedTodo: ($) => $.set({ title: "" }).run(AddTodo.make({ title: $.model.title })),
 	},
-	render: (ctx) =>
-		layout(
-			"Todos",
-			todosPage({ list: ctx.data.list, add: ctx.actions.add.url, live: ctx.actions.live.url }),
+	view: (h, { title }) =>
+		h.main.children(
+			h.form.on("submit", Message.SubmittedTodo()).children(
+				h.input.value(title).on("input", ({ value }) => Message.UpdatedTitle({ value })),
+				h.button.attr("type", "submit").children("Add"),
+			),
+			AsyncResult.match(h.queries.todos, {
+				onInitial: () => h.p.children("Loading…"),
+				onFailure: () => h.p.children("Couldn't load the todos."),
+				onSuccess: ({ value }) => h.ul.children(...value.map((todo) => h.li.children(todo.title))),
+			}),
 		),
 });
 ```
 
+```ts [modules/todos/api.ts]
+import { Schema } from "effect";
+import { Command, Query } from "effect/ui";
+
+export const Todo = Schema.Struct({
+	id: Schema.Number,
+	title: Schema.String,
+	done: Schema.Boolean,
+});
+
+export class ListTodos extends Query.StreamService<ListTodos>()("todos/ListTodos", {
+	success: Schema.Array(Todo),
+}) {}
+
+export class AddTodo extends Command.Service<AddTodo>()("todos/AddTodo", {
+	args: { title: Schema.NonEmptyString },
+}) {}
+```
+
 ```ts [modules/todos/todos.ts]
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { Bus } from "spacefn";
 
 import MainDb from "#space/db/main.ts";
 
 export const TOPIC = "todos";
-export const NewTodo = Schema.Struct({ title: Schema.NonEmptyString });
 
 export const list = MainDb.listTodos();
 
+/** The todos, then again after each change, for as long as it's read. */
+export const live = Bus.watch([TOPIC], list);
+
 /** Adds a todo, and tells every open page. */
-export const add = ({ title }: typeof NewTodo.Type) =>
+export const add = ({ title }: { readonly title: string }) =>
 	MainDb.addTodo({ title }).pipe(Effect.andThen(Bus.publish(TOPIC, "changed")));
 ```
 
-Views are functions from plain props to `html`, not from the page's `ctx`: the page passes what they show and the URLs they post to. That keeps them testable alone, and usable from more than one page.
+`api.ts` only declares the queries and commands, because the browser imports it too. `api.server.ts` beside it implements them with `todos.ts`, and only the server loads it. See [Server queries and commands](6-guides/4-frontend.md#server-queries-and-commands).
 
 ## File names
 
-In `app/routes/`, the path of a file is its URL. Its export decides what it is: a `page(...)` is a server-rendered page, a `route(...)` answers per HTTP method.
+In `app/routes/`, the path of a file is its URL. Its export decides what it is: an Effect UI component is a page the server renders and the browser hydrates, a `route(...)` answers per HTTP method.
 
 | File                 | URL                                         |
 | -------------------- | ------------------------------------------- |

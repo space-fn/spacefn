@@ -17,7 +17,7 @@ export default route({ GET: Effect.flatMap(id, Todos.find) });
 
 ## One folder per feature
 
-Put everything about a feature in `modules/<feature>/`: its logic, views, styles, browser code and tests. Deleting the folder (and the `app/` files that point at it) removes the feature. Shared code goes in `lib/`, which never imports `modules/`, so imports run one way: `app/` → `modules/` → `lib/`.
+Put everything about a feature in `modules/<feature>/`: its logic, queries and commands, components, styles and tests. Deleting the folder (and the `app/` files that point at it) removes the feature. Shared code goes in `lib/`, which never imports `modules/`, so imports run one way: `app/` → `modules/` → `lib/`.
 
 When two features need the same thing, move it to `lib/` instead of importing one feature from the other in both directions.
 
@@ -25,19 +25,20 @@ When two features need the same thing, move it to `lib/` instead of importing on
 
 Export functions named for the domain, not for HTTP: `Todos.add`, `Orders.refund`, `Sessions.deleteExpired`. Then a page action, a route, a queue consumer and a cron can all call the same one, and the name still fits.
 
-## Views take props
+## Pages only wire
 
-A view is a function from plain props to `html`. Pass it what it shows and the URLs it posts to, never the page's `ctx`:
+A page in `app/routes/` holds its model, its messages and its view, and runs the queries and commands its feature declares in `modules/<feature>/api.ts`. What they do is in the feature's functions, which `api.server.ts` calls. A view helper that more than one page uses takes the page's `h` and plain values:
 
 ```ts
-todosPage({ todos: ctx.data.todos, add: ctx.actions.add.url });
+export const card = <M, C extends View.Children<M>>(h: Html.H<M>, children: C) =>
+	h.article.class("card").children(children);
 ```
 
-It can then be tested alone, reused by another page, and rendered again by a live update. Give an element that Datastar patches a fixed `id`, exported beside its view.
+Keep what the server must decide, such as whether a name is taken, in the command, and fail it with a typed error the page turns into a message.
 
 ## Decode at the edge
 
-Read every input through a Schema: `Input.params`, `Input.query`, `Input.body`, an action's `input`, a queue's `body`. Inside the module, values are already the right type, so the code doesn't check them again. Keep the schema in the module, next to the function that takes it (`Todos.NewTodo`), and let the `app/` file reference it.
+Read every input through a Schema: a command's `args`, `Input.params`, `Input.query`, `Input.body`, a queue's `body`. Inside the module, values are already the right type, so the code doesn't check them again. Keep the schema in the module, next to the function that takes it (`Todos.NewTodo`), and let the `app/` file reference it.
 
 ## Fail with typed errors
 
@@ -57,11 +58,11 @@ Declare every variable the app reads, with its type, and read it with `yield* En
 
 ## Load only what a page uses
 
-Every page loads the layout's entries; a page that needs more passes its own with `assets(...)`. Prefer server-rendered HTML with Datastar for interactivity.
+Every Effect UI page loads `app/assets/site.*`, so keep it to what every page needs. Code a component needs is imported by the component, and bundled with the pages.
 
 ## Test through the app
 
-Test a feature the way it's used: `testApp(manifest, services)` serves the real pages and routes in memory, and `fetch` drives them. Test a module's functions directly when the logic has cases a page can't easily reach. Keep each test next to the code it tests.
+Test a feature the way it's used: `testApp(manifest, services)` serves the real pages, routes and commands in memory, and `fetch` drives them. Test a module's functions directly when the logic has cases a page can't easily reach. Keep each test next to the code it tests.
 
 ## Don't touch what's generated
 

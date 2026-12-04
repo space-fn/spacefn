@@ -5,7 +5,7 @@ icon: puzzle
 
 # modules/
 
-One folder per feature: what it does, how it looks, its browser code and its tests, side by side. `app/` files import from here and connect it to URLs, queues and schedules.
+One folder per feature: what it does, the queries and commands its pages run, how it looks, and its tests, side by side. `app/` files import from here and connect it to URLs, queues and schedules.
 
 ```txt
 modules/
@@ -13,7 +13,7 @@ modules/
 │   ├── todos.ts           what the feature does: Effects over the database and services
 │   ├── api.ts             its queries and commands for Effect UI pages, which the browser imports
 │   ├── api.server.ts      what they run on the server
-│   ├── views.ts           its HTML for Datastar pages: functions from props to html
+│   ├── components.ts      its view helpers, used by the pages
 │   ├── todos.css          its styles, imported by app/assets/site.css
 │   ├── client/            its other browser code, such as web components
 │   └── todos.test.ts      its tests
@@ -26,8 +26,7 @@ modules/
 Import it with `#modules/...`, declared in `package.json`:
 
 ```ts [app/routes/index.ts]
-import * as Todos from "#modules/todos/todos.ts";
-import { todosPage } from "#modules/todos/views.ts";
+import { AddTodo, ListTodos } from "#modules/todos/api.ts";
 ```
 
 ## What goes in a feature
@@ -50,15 +49,40 @@ export const add = ({ title }: typeof NewTodo.Type) =>
 	MainDb.addTodo({ title }).pipe(Effect.andThen(Bus.publish(TOPIC, "changed")));
 ```
 
-**Views** take plain props: what they show and the URLs they post to. Not a page's `ctx`, so a test or a live update can render them alone:
+**Queries and commands** are what its pages run on the server. `api.ts` declares them, with their arguments and results as schemas; the browser imports it too, so it holds nothing else. `api.server.ts` implements them with the logic above, and only the server loads it:
 
-```ts [modules/todos/views.ts]
-import { html } from "spacefn";
+```ts [modules/todos/api.ts]
+import { Schema } from "effect";
+import { Command, Query } from "effect/ui";
 
-export const todoList = (props: { readonly todos: readonly { title: string }[] }) =>
-	html`<ul id="todo-list">
-		${props.todos.map((todo) => html`<li>${todo.title}</li>`)}
-	</ul>`;
+export const Todo = Schema.Struct({
+	id: Schema.Number,
+	title: Schema.String,
+	done: Schema.Boolean,
+});
+
+export class ListTodos extends Query.Service<ListTodos>()("todos/ListTodos", {
+	success: Schema.Array(Todo),
+	staleTime: "10 seconds",
+}) {}
+
+export class AddTodo extends Command.Service<AddTodo>()("todos/AddTodo", {
+	args: { title: Schema.NonEmptyString },
+	invalidates: () => [ListTodos],
+}) {}
+```
+
+See [Server queries and commands](../6-guides/4-frontend.md#server-queries-and-commands).
+
+**Components** are functions of an Effect UI `h` and plain values, so more than one page can use them, and a test can render them alone:
+
+```ts [modules/todos/components.ts]
+import type { Html } from "effect/ui/html";
+
+export const todoItem = <M>(
+	h: Html.H<M>,
+	todo: { readonly title: string; readonly done: boolean },
+) => h.li.class(todo.done ? "done" : "").children(todo.title);
 ```
 
 **Tests** sit next to the code, as `*.test.ts`; `npm test` finds them.

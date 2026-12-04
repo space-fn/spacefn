@@ -37,7 +37,7 @@ spacefn doesn't check this; it's how the docs and the examples are written.
 
 ## Rules for every folder
 
-- **One default export**, made with its helper: `page(...)`, `route(...)`, `middleware(...)`, `queue(...)`, `cron(...)`. Anything else is an error naming the file.
+- **One default export**, made with its helper: an Effect UI `Html.component(...)`, `page(...)` from `spacefn/datastar`, `route(...)`, `middleware(...)`, `queue(...)`, `cron(...)`. Anything else is an error naming the file.
 - **Private files:** a file or folder starting with `_` is skipped, except `_middleware.ts`.
 - **Tests:** `*.test.ts` and `*.spec.ts` are skipped, so a test can sit beside the file it tests.
 - **Dev-only and prod-only routes:** in `routes/`, `name.dev.ts` exists only under `space dev`, `name.prod.ts` only in builds and deploys.
