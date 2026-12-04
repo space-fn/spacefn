@@ -2,7 +2,7 @@
 // Its queries and commands are in modules/todos/api.ts: the browser runs them over RPC.
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { UiSchema } from "effect/ui";
+import { Head, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { AddTodo, Greeting, ListTodos, ToggleTodo } from "#modules/todos/api.ts";
@@ -32,6 +32,7 @@ export default Html.component({
 		},
 		ClickedTodo: ($, { id }) => $.run(ToggleTodo.make({ id })),
 	},
+	head: () => [Head.title("Todos")],
 	view: (h, { title, untitled }) =>
 		h.main.children(
 			h.h1.children(AsyncResult.getOrElse(h.queries.greeting, () => "Todos")),

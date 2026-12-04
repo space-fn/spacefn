@@ -1,6 +1,6 @@
 // An Effect UI page: it imports effect/ui, so the server renders it and the browser hydrates it.
 import { Schema } from "effect";
-import { UiSchema } from "effect/ui";
+import { Head, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 const Message = UiSchema.TaggedEnum({ ClickedIncrement: {}, ClickedDecrement: {} });
@@ -15,6 +15,7 @@ export default Html.component({
 		ClickedIncrement: ($) => $.evolve({ count: (count) => count + 1 }),
 		ClickedDecrement: ($) => $.evolve({ count: (count) => count - 1 }),
 	},
+	head: () => [Head.title("Counter")],
 	view: (h, { count }) =>
 		h.main.children(
 			h.h1.children("Counter"),

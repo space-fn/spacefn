@@ -53,5 +53,7 @@ describe("todos", () => {
 		const body = await (await page.fetch("/")).text();
 		expect(body).toContain("Hello from spacefn");
 		expect(body).toContain("What needs doing?");
+		expect(body).toContain("Todos · spacefn</title>");
+		expect(body).toContain('href="/favicon.svg"');
 	});
 });
