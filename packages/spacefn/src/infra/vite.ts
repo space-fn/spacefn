@@ -42,6 +42,8 @@ interface App {
 	assets: readonly string[];
 	/** Whether its routes have Effect UI pages, so `.space/[<app>/]ui/client.ts` is a browser entry too. */
 	ui: boolean;
+	/** Every App's `entry.ts` path, by App name. */
+	entries: Readonly<Record<string, string>>;
 }
 
 const nearestPackage = (from: string) => {
@@ -60,7 +62,8 @@ const appOfRoot = (root: string, viteRoot: string | undefined) => {
 
 /**
  * Reads the Stack and writes `.space/` before Vite resolves anything, so a
- * plain `vite build` or `vitest` is current too. Gives the App's plan.
+ * plain `vite build` or `vitest` is current too. Gives the App's plan, and
+ * every App's `entry.ts` by name, for `testApp`.
  */
 const generate = async (root: string, mode: "dev" | "prod", name: string | undefined) => {
 	const exit = await Effect.runPromiseExit(
@@ -68,13 +71,27 @@ const generate = async (root: string, mode: "dev" | "prod", name: string | undef
 			const stack = yield* loadInfra(root);
 			const app = yield* pickApp(stack, stack.apps.length === 1 ? undefined : name);
 			const { plans } = yield* genPlan(root, mode, stack);
-			return plans.find((plan) => plan.name === app.name)!;
+			const entries = Object.fromEntries(
+				plans.map((plan) => [plan.name, join(root, plan.dir, "entry.ts")]),
+			);
+			return { ...plans.find((plan) => plan.name === app.name)!, entries };
 		}),
 	);
 	if (Exit.isSuccess(exit)) return exit.value;
 	const error = Cause.squash(exit.cause);
 	throw new Error(error instanceof SpaceError ? formatSpaceError(error) : String(error));
 };
+
+/** The Apps' entries, each imported when `testApp` asks for it. */
+export const entriesModule = (entries: Readonly<Record<string, string>>): string =>
+	[
+		"export const entries = {",
+		...Object.entries(entries).map(
+			([name, file]) => `\t${JSON.stringify(name)}: () => import(${JSON.stringify(file)}),`,
+		),
+		"};",
+		"",
+	].join("\n");
 
 /** What server code imports for the client's `<script>` and `<link>` tags. */
 export const ASSETS_ID = "spacefn/assets";
@@ -83,6 +100,10 @@ const RESOLVED_ASSETS_ID = "\0space:assets";
 /** What `entry.ts` imports for its Platform's Capabilities. */
 export const PLATFORM_ID = "spacefn/platform";
 const RESOLVED_PLATFORM_ID = "\0space:platform";
+
+/** What `testApp(App)` imports for the Apps' entries. */
+export const ENTRIES_ID = "spacefn/internal/entries";
+const RESOLVED_ENTRIES_ID = "\0space:entries";
 
 /** Packages with native code: left out of the Node server bundle and installed beside it. */
 const NATIVE = ["@libsql/client"];
@@ -271,6 +292,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			app.out = plan.out;
 			app.assets = plan.assets;
 			app.ui = plan.ui.length > 0;
+			app.entries = plan.entries;
 			const inputs = app.ui ? [...app.assets, uiClientEntry(app.out)] : app.assets;
 			return {
 				root,
@@ -314,13 +336,17 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 		resolveId: (id) => {
 			if (id === ASSETS_ID) return RESOLVED_ASSETS_ID;
 			if (id === PLATFORM_ID) return RESOLVED_PLATFORM_ID;
+			if (id === ENTRIES_ID) return RESOLVED_ENTRIES_ID;
 			if (id === `/${DEV_HEAD_URL}`) return RESOLVED_DEV_HEAD_ID;
 			return undefined;
 		},
 		load: async (id) => {
-			// The App's Platform, so entry.ts is the same file on every Platform.
+			// The App's Platform, so entry.ts is the same file on every Platform; in Vitest, the memory Platform.
+			if (id === RESOLVED_PLATFORM_ID && config.mode === "test")
+				return 'export { memoryPlatform as platform } from "spacefn/testing";\n';
 			if (id === RESOLVED_PLATFORM_ID)
 				return `export { platform } from ${JSON.stringify(`spacefn/${app.platform}/runtime`)};\n`;
+			if (id === RESOLVED_ENTRIES_ID) return entriesModule(app.entries);
 			if (id === RESOLVED_DEV_HEAD_ID) return server ? (await headOf(server)).code : "";
 			if (id !== RESOLVED_ASSETS_ID) return undefined;
 			const { manifest, tags } = await built();
@@ -525,6 +551,7 @@ export const space = (options: SpaceViteOptions = {}): Plugin[] => {
 		out: "",
 		assets: [],
 		ui: false,
+		entries: {},
 	};
 	return [core(options, app), node(app)];
 };

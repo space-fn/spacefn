@@ -29,7 +29,8 @@
 		".": "./src/index.ts",
 		"./datastar": "./src/datastar.ts",
 		"./ui": "./src/ui.ts",
-		"./testing": "./src/testing.ts",
+		"./testing": "./src/testing/index.ts",
+		"./internal/entries": "./src/entries.ts",
 		"./assets": "./src/assets.ts",
 		"./platform": "./src/platform.ts",
 		"./libsql": "./src/libsql.ts",
@@ -64,6 +65,10 @@
 			"./testing": {
 				"types": "./dist/testing.d.mts",
 				"import": "./dist/testing.mjs"
+			},
+			"./internal/entries": {
+				"types": "./dist/entries.d.mts",
+				"import": "./dist/entries.mjs"
 			},
 			"./assets": {
 				"types": "./dist/assets.d.mts",
