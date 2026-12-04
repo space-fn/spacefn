@@ -1,0 +1,180 @@
+/**
+ * Encryption at rest: AES-256-GCM with the App's key, `APP_KEY`. A Model
+ * field of `Crypt.encrypted(schema)` is stored encrypted and read back
+ * decrypted; `Crypt.encrypt` and `Crypt.decrypt` cover other values.
+ *
+ * ```ts
+ * // infra/app.ts: the key is a secret the App uses
+ * uses: [..., Crypt.Key, Crypt.PreviousKeys],
+ * // a Model
+ * api_token: Crypt.encrypted(Schema.String),
+ * ```
+ *
+ * To rotate, `space key:generate --rotate` makes a new `APP_KEY` and moves the
+ * old one to `APP_PREVIOUS_KEYS`, which still decrypt what it encrypted.
+ */
+import {
+	Context,
+	Effect,
+	Layer,
+	Option,
+	Redacted,
+	Schema,
+	SchemaIssue,
+	SchemaTransformation,
+} from "effect";
+import { Aead, SecureRandom } from "effect/crypto";
+import { Model as EffectModel } from "effect/schema";
+
+import { fromBase64Url, randomBytes, toBase64Url } from "../auth/encoding.ts";
+import { Env } from "../env.ts";
+import { SpaceError } from "../errors.ts";
+
+/** The App's key: 32 random bytes, base64url, as `space key:generate` writes it. */
+export const Key = Env.secret("APP_KEY");
+
+/** Keys that decrypt but no longer encrypt, comma-separated, newest first. */
+export const PreviousKeys = Env.secret("APP_PREVIOUS_KEYS", { optional: true });
+
+const KEY_BYTES = 32;
+const NONCE_BYTES = 12;
+const VERSION = "v1";
+
+/** What `Crypt.decrypt` fails with: text no key decrypts, or that isn't ciphertext. */
+export class DecryptError extends Schema.TaggedError<DecryptError>()("DecryptError", {
+	message: Schema.String,
+}) {}
+
+/** A new key for `APP_KEY`. */
+export const generateKey = (): string => toBase64Url(randomBytes(KEY_BYTES));
+
+const keyError = (message: string) =>
+	new SpaceError({
+		code: "CRYPT_KEY",
+		message,
+		file: "infra/app.ts",
+		hint: "Run space key:generate, and list Crypt.Key (and Crypt.PreviousKeys) in the App's uses.",
+	});
+
+let aead: Aead.Aead["Service"] | undefined;
+/** The WebCrypto Aead, built once: it caches each key's CryptoKey. */
+const aeadService = Effect.suspend(() =>
+	aead
+		? Effect.succeed(aead)
+		: Effect.map(
+				Effect.scoped(
+					Layer.build(Aead.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
+				),
+				(context) => (aead = Context.get(context, Aead.Aead)),
+			),
+);
+
+const keys = new Map<string, Aead.Key>();
+const keyOf = (text: string) =>
+	Effect.suspend(() => {
+		const known = keys.get(text);
+		if (known) return Effect.succeed(known);
+		const bytes = fromBase64Url(text);
+		if (!bytes || bytes.length !== KEY_BYTES)
+			return Effect.die(keyError("APP_KEY isn't a key: 32 bytes, base64url"));
+		return Aead.key(Aead.aes256Gcm, bytes).pipe(
+			Effect.orDie,
+			Effect.tap((key) => Effect.sync(() => keys.set(text, key))),
+		);
+	});
+
+/** The current key, then the previous ones. */
+const appKeys = Effect.gen(function* () {
+	const current = yield* Effect.serviceOption(Key);
+	if (Option.isNone(current)) return yield* Effect.die(keyError("This App has no APP_KEY"));
+	const previous = Option.getOrUndefined(yield* Effect.serviceOption(PreviousKeys));
+	const texts = [
+		Redacted.value(current.value),
+		...(previous ? Redacted.value(previous).split(",") : []),
+	]
+		.map((text) => text.trim())
+		.filter((text) => text !== "");
+	return yield* Effect.forEach(texts, keyOf);
+});
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/**
+ * Encrypts `plaintext` with `APP_KEY`: `v1.<nonce>.<ciphertext>`, base64url.
+ * Each call draws a fresh nonce, so equal values encrypt differently.
+ */
+export const encrypt = (plaintext: string): Effect.Effect<string> =>
+	Effect.gen(function* () {
+		const [key] = yield* appKeys;
+		const nonce = randomBytes(NONCE_BYTES);
+		const service = yield* aeadService;
+		const sealed = yield* service
+			.encrypt(key!, encoder.encode(plaintext), { nonce })
+			.pipe(Effect.orDie);
+		return `${VERSION}.${toBase64Url(nonce)}.${toBase64Url(sealed)}`;
+	});
+
+/** Decrypts what {@link encrypt} gave, with `APP_KEY` or one of `APP_PREVIOUS_KEYS`. */
+export const decrypt = (ciphertext: string): Effect.Effect<string, DecryptError> =>
+	Effect.gen(function* () {
+		const [version, nonceText, sealedText, ...rest] = ciphertext.split(".");
+		const nonce = fromBase64Url(nonceText ?? "");
+		const sealed = fromBase64Url(sealedText ?? "");
+		if (version !== VERSION || rest.length > 0 || !nonce || !sealed)
+			return yield* new DecryptError({ message: "Not a Crypt ciphertext" });
+		const service = yield* aeadService;
+		for (const key of yield* appKeys) {
+			const opened = yield* Effect.option(service.decrypt(key, sealed, { nonce }));
+			if (Option.isSome(opened)) return decoder.decode(opened.value);
+		}
+		return yield* new DecryptError({ message: "No key decrypts it: was APP_KEY rotated away?" });
+	});
+
+/** The encrypted form of a value of `schema`: its JSON, encrypted. */
+export const ciphertext = <S extends Schema.Top>(schema: S) =>
+	Schema.String.pipe(
+		Schema.decodeTo(
+			Schema.fromJsonString(schema),
+			SchemaTransformation.transformEffect({
+				decode: (text: string, options) =>
+					decrypt(text).pipe(
+						Effect.mapError(
+							(error) => new SchemaIssue.InvalidValue({ message: error.message }, text, options),
+						),
+					),
+				encode: (json: string) => encrypt(json),
+			}),
+		),
+	);
+
+/**
+ * A Model field stored encrypted with `APP_KEY`, and read back decrypted:
+ * handlers and the browser see the value. It can't be searched, since equal
+ * values encrypt differently.
+ *
+ * ```ts
+ * class Shop extends Model.Class<Shop>("Shop")({ ..., url: Crypt.encrypted(Schema.String) }, ...)
+ * ```
+ */
+export const encrypted = <S extends Schema.Top>(schema: S) => {
+	const stored = ciphertext(schema);
+	return EffectModel.Field({
+		select: stored,
+		insert: stored,
+		update: stored,
+		json: schema,
+		jsonCreate: schema,
+		jsonUpdate: schema,
+	});
+};
+
+/** Encryption with the App's key: `Crypt.encrypted` Model fields, `Crypt.encrypt` and `Crypt.decrypt`. */
+export const Crypt = {
+	encrypted,
+	encrypt,
+	decrypt,
+	generateKey,
+	Key,
+	PreviousKeys,
+} as const;
