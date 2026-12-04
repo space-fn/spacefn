@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import * as Alchemy from "alchemy";
 import { Effect, Layer, type Redacted } from "effect";
-import { SpaceError, type PlatformName, type PlatformRef } from "spacefn";
+import { SpaceError, type DbDriver, type PlatformName, type PlatformRef } from "spacefn";
 import {
 	APP,
 	INFRA,
@@ -16,13 +16,14 @@ import {
 } from "spacefn/internal/runtime";
 
 import { loadBackground } from "./load-entry.ts";
+import { neonProviders } from "./neon.ts";
 import { variables } from "./variables.ts";
 
 /** A database an App opens at startup, with its driver resolved for the App's Platform. */
 export interface DeployDatabase {
 	readonly name: string;
 	readonly binding: string;
-	readonly driver: "d1" | "durable-object" | "libsql";
+	readonly driver: DbDriver;
 }
 
 export interface DeployBinding {
@@ -111,7 +112,8 @@ const OTEL = [
 	{ name: "OTEL_EXPORTER_OTLP_HEADERS", secret: true },
 ];
 
-const defaultDriver = (platform: PlatformName) => (platform === "cloudflare" ? "d1" : "libsql");
+const defaultDriver = (platform: PlatformName, db: DatabaseInfo) =>
+	db.dialect === "postgres" ? "postgres" : platform === "cloudflare" ? "d1" : "libsql";
 
 const infos = (app: App) => app[APP].uses.map((resource) => resource[INFRA]);
 
@@ -145,14 +147,19 @@ const deployOf = (
 			.map((db) => ({
 				name: db.name,
 				binding: db.binding,
-				driver: db.driver ?? defaultDriver(platform.name),
+				driver: db.driver ?? defaultDriver(platform.name, db),
 			}));
-		const libsql = databases
-			.filter((db) => db.driver === "libsql")
-			.flatMap((db) => [
-				{ name: `${db.binding}_URL`, secret: false },
-				{ name: `${db.binding}_AUTH_TOKEN`, secret: true },
-			]);
+		// A Postgres URL carries its password, so it is a secret; a libSQL URL is not.
+		const libsql = databases.flatMap((db) =>
+			db.driver === "libsql"
+				? [
+						{ name: `${db.binding}_URL`, secret: false },
+						{ name: `${db.binding}_AUTH_TOKEN`, secret: true },
+					]
+				: db.driver === "postgres"
+					? [{ name: `${db.binding}_URL`, secret: true }]
+					: [],
+		);
 		const queue = (info: QueueInfo): DeployBinding => ({ name: info.name, binding: info.binding });
 		const queues = [
 			...new Map(
@@ -198,8 +205,14 @@ export const Stack = {
 	 */
 	make: (name: string, options: StackOptions) => {
 		const platforms = platformsOf(options);
+		const neon = options.apps.some((app) =>
+			infos(app).some(
+				(info) => info.kind === "database" && (info as DatabaseInfo).driver === "neon",
+			),
+		);
 		const providers = Layer.mergeAll(
 			...(platforms.map((platform) => platform.providers()) as [Layer.Layer<any, never, any>]),
+			...(neon ? [neonProviders()] : []),
 		);
 		const made = new Map<string, unknown>();
 		const shared = <A, E, R>(id: string, make: Effect.Effect<A, E, R>) =>

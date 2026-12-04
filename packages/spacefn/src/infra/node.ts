@@ -12,6 +12,7 @@ import * as Docker from "@alchemy.run/docker";
 import * as Alchemy from "alchemy";
 import { Effect } from "effect";
 
+import { neonProject } from "./neon.ts";
 import type { DeployApp, Platform } from "./stack.ts";
 
 const PORT = 3000;
@@ -35,6 +36,11 @@ const deploy = (options: NodeOptions) => (app: DeployApp) =>
 		});
 		// File databases, the state database and blobs.
 		const data = yield* Docker.Volume(app.id("Data"));
+		// A Neon project's URL, as DB_<NAME>_URL; a postgres database's comes from the deploy's env.
+		const environment: Record<string, any> = { ...app.variables };
+		for (const db of app.databases)
+			if (db.driver === "neon")
+				environment[`${db.binding}_URL`] = (yield* neonProject(app, db)).connectionUri;
 		// Several Apps take the ports after the first, in Stack order.
 		const port = (options.port ?? PORT) + app.index;
 		yield* Docker.Container(app.id("App"), {
@@ -44,7 +50,7 @@ const deploy = (options: NodeOptions) => (app: DeployApp) =>
 			ports: [{ external: port, internal: PORT }],
 			volumes: [{ hostPath: data.name, containerPath: "/data" }],
 			// Without DB_<NAME>_URL a database is a file in /data.
-			environment: app.variables as Record<string, any>,
+			environment,
 			// SIGTERM lets requests finish and hands queue messages back.
 			stopTimeout: "30 seconds",
 		});

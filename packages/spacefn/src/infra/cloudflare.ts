@@ -11,6 +11,7 @@ import * as CF from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import { Effect } from "effect";
 
+import { neonProject } from "./neon.ts";
 import type { DeployApp, Platform } from "./stack.ts";
 
 const deploy = (app: DeployApp) =>
@@ -29,6 +30,17 @@ const deploy = (app: DeployApp) =>
 		for (const db of app.databases)
 			if (db.driver === "d1")
 				bindings[db.binding] = yield* app.shared(db.binding, CF.D1.Database(db.binding));
+			else if (db.driver === "neon") {
+				// Neon behind Hyperdrive, which pools and caches the Worker's connections.
+				const project = yield* neonProject(app, db);
+				bindings[db.binding] = yield* app.shared(
+					`${db.binding}_HYPERDRIVE`,
+					CF.Hyperdrive.Connection(`${db.binding}_HYPERDRIVE`, {
+						origin: project.origin,
+						dev: project.pooledOrigin,
+					}),
+				);
+			}
 
 		// Queue names are unique per account, so they carry the Stack and stage.
 		const prefix = `${app.stack}-${stage}-`.toLowerCase();
