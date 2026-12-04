@@ -1,5 +1,6 @@
 #!/bin/bash
 # Lint, test and publish spacefn, spacefn-docs and create-spacefn to npm.
+# Runs locally (npm login) or in .github/workflows/release-pkg.yml (OIDC).
 # vscode-spacefn is published by .github/workflows/publish.yml.
 # Usage: pnpm run publish
 
@@ -13,7 +14,8 @@ pnpm lint "${packages[@]}"
 # examples.test.ts builds the examples, so it's left to pnpm test.
 pnpm -r --filter './packages/*' --filter '!vscode-spacefn' test --no-fsModuleCache --exclude '**/infra/examples.test.ts'
 
-npm whoami >/dev/null 2>&1 || npm login
+# CI authenticates through npm trusted publishing, with no token.
+[ -n "${CI:-}" ] || npm whoami >/dev/null 2>&1 || npm login
 
 tarballs=$(mktemp -d)
 trap 'rm -rf "$tarballs"' EXIT

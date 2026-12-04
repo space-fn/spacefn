@@ -1,0 +1,38 @@
+name: Publish npm packages
+
+# Tokenless publishing through npm trusted publishing (GitHub OIDC, npm >= 11.5.1).
+# spacefn, spacefn-docs and create-spacefn each need a trusted publisher on
+# npmjs.com for this repository, workflow release-pkg.yml and environment npm.
+
+on:
+  pull_request:
+    types:
+      - closed
+    branches:
+      - release/pkg
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26.13.0
+          cache: pnpm
+      # spacefn/bun runs its server end to end under Bun.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: pnpm install --frozen-lockfile
+      - run: npm --version
+      - run: pnpm run publish
