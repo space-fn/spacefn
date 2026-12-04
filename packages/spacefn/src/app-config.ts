@@ -18,10 +18,8 @@ export interface AppConfig {
 	readonly dir: string;
 	/** Its folder inside `.space/`: `""` for a Stack of one App, else its name. */
 	readonly out: string;
-	/** Its `uses`, then its `consumes`. */
+	/** Its `uses`. */
 	readonly uses: readonly UsedResource[];
-	/** The queues it consumes, by name. */
-	readonly consumes: readonly string[];
 }
 
 /** What codegen knows about the app besides `app/`: the Stack in `infra/app.ts` and `package.json`. */

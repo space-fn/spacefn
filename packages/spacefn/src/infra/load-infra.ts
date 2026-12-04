@@ -100,7 +100,7 @@ export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> 
 				);
 			names.add(meta.name);
 			const uses: UsedResource[] = [];
-			for (const resource of [...meta.uses, ...meta.consumes]) {
+			for (const resource of meta.uses) {
 				const info = resource[INFRA];
 				const at = exported.get(info.key);
 				if (!at)
@@ -118,7 +118,6 @@ export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> 
 				dir: meta.routes ?? (single ? "app" : `app/${meta.name}`),
 				out: single ? "" : meta.name,
 				uses,
-				consumes: meta.consumes.map((queue) => queue[INFRA].name),
 			});
 		}
 		return {

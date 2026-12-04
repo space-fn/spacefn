@@ -84,7 +84,7 @@ export interface AppPlan {
 	readonly mode: Mode;
 	/** The app's own code folders beside `app/`, from `package.json` `imports`. */
 	readonly folders: readonly string[];
-	/** The Resources it lists in `uses` and `consumes`, and where `infra/` exports them. */
+	/** The Resources it lists in `uses`, and where `infra/` exports them. */
 	readonly resources: readonly UsedResource[];
 	/** Files in `<dir>/routes/` served on the server (routes and Datastar pages), most specific first. */
 	readonly routes: readonly PlannedRoute[];

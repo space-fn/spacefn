@@ -4,7 +4,7 @@ import { Predicate } from "effect";
  * The kinds of **Resource** an `infra/` file declares. Each kind becomes
  * Alchemy resources through the App's Platform.
  */
-export type ResourceKind = "env" | "database" | "queue" | "cron";
+export type ResourceKind = "env" | "database" | "queue";
 
 /**
  * Type-level identity of a Resource's service: what an Effect that uses the

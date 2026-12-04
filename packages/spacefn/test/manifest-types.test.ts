@@ -3,11 +3,12 @@ import { expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 
 import { app } from "../src/app.ts";
+import { App, type RequirementsOf } from "../src/apps.ts";
 import { database } from "../src/db/database.ts";
 import { middleware } from "../src/http/middleware.ts";
 import { Endpoint } from "../src/http/route.ts";
-import { Cron, cron } from "../src/jobs/cron.ts";
-import { queue } from "../src/jobs/queue.ts";
+import { Class as JobClass } from "../src/jobs/job.ts";
+import { Schedule } from "../src/jobs/schedule.ts";
 import type { SpaceManifest } from "../src/manifest.ts";
 import { Queue } from "../src/services/queue.ts";
 
@@ -61,17 +62,38 @@ it("accepts a generated database class and rejects anything else", () => {
 	expect(db).toHaveLength(2);
 });
 
-it("takes only queue() consumers and cron() jobs in the entry", () => {
-	const Emails = Queue.make("emails");
-	const Nightly = Cron.make("nightly", "0 3 * * *");
+const Emails = Queue.make("emails");
+const Other = Queue.make("other");
+
+class SendEmail extends JobClass<SendEmail>("SendEmail")(
+	{ to: Schema.String },
+	{ queue: Emails },
+	() => Effect.void,
+) {}
+
+const entry = app({ ...base, routes: [], middleware: [] } as const satisfies SpaceManifest, {
+	jobs: [SendEmail],
+	schedule: [Schedule.daily().run(Effect.void)],
+});
+
+declare module "../src/apps.ts" {
+	interface AppRequirements {
+		"types-jobs": RequirementsOf<{ default: typeof entry }>;
+	}
+}
+
+it("takes only Jobs and scheduled tasks in the entry", () => {
 	const manifest = { ...base, routes: [], middleware: [] } as const satisfies SpaceManifest;
-	const ok = app(manifest, {
-		queues: [queue(Emails, { body: Schema.String, handler: () => Effect.void })],
-		crons: [cron(Nightly, Effect.void)],
-	});
-	// @ts-expect-error a queue consumer must come from queue()
-	const badQueue = app(manifest, { queues: [() => Effect.void] });
-	// @ts-expect-error a cron job must come from cron()
-	const badCron = app(manifest, { crons: [Effect.void] });
-	expect([ok, badQueue, badCron]).toHaveLength(3);
+	// @ts-expect-error jobs must be Job classes
+	const badJob = app(manifest, { jobs: [() => Effect.void] });
+	// @ts-expect-error a scheduled task must come from Schedule
+	const badSchedule = app(manifest, { schedule: [Effect.void] });
+	expect([entry, badJob, badSchedule]).toHaveLength(3);
+});
+
+it("fails App.make when the queue of a Job isn't in uses", () => {
+	const ok = App.make("types-jobs", { uses: [Emails] });
+	// @ts-expect-error the App runs SendEmail, so it uses queue "emails"
+	const missing = App.make("types-jobs", { uses: [Other] });
+	expect([ok, missing]).toHaveLength(2);
 });

@@ -44,7 +44,6 @@ export const appConfig = (parts: Partial<AppConfig> = {}): AppConfig => ({
 	dir: "app",
 	out: "",
 	uses: [],
-	consumes: [],
 	...parts,
 });
 

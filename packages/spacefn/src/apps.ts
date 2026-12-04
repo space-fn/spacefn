@@ -4,7 +4,6 @@ import type { SpaceApp } from "./app.ts";
 import type { ApiHandlers } from "./http/api.ts";
 import type { Endpoint } from "./http/route.ts";
 import { INFRA, type Resource, type ResourceId, type ResourceInfo } from "./resource.ts";
-import type { QueueInfo } from "./services/queue.ts";
 
 /** The Platforms spacefn ships. Each is a module: `spacefn/cloudflare`, `spacefn/node`. */
 export type PlatformName = "cloudflare" | "node";
@@ -51,33 +50,25 @@ type ListedKeys<U> = U extends readonly (infer X)[]
 		? I["key"]
 		: never
 	: never;
-type ConsumedKeys<C> = C extends readonly (infer X)[]
-	? X extends Resource<QueueInfo<infer N>>
-		? `consumer:${N}`
-		: never
-	: never;
-
-/** The Resources an App's code needs but its `uses` and `consumes` don't list. */
-export type MissingResources<Name extends string, U, C> = Name extends keyof AppRequirements
-	? Exclude<KeysOf<AppRequirements[Name]>, ListedKeys<U> | ConsumedKeys<C>>
+/** The Resources an App's code needs but its `uses` doesn't list. */
+export type MissingResources<Name extends string, U> = Name extends keyof AppRequirements
+	? Exclude<KeysOf<AppRequirements[Name]>, ListedKeys<U>>
 	: never;
 
 /** A type error naming the missing Resources, when there are any. */
 type Check<Missing> = [Missing] extends [never] ? unknown : { readonly "uses is missing": Missing };
 
-export interface AppDefinition<
-	U extends readonly Resource[] = readonly Resource[],
-	C extends readonly Resource<QueueInfo>[] = readonly Resource<QueueInfo>[],
-> {
+export interface AppDefinition<U extends readonly Resource[] = readonly Resource[]> {
 	/**
 	 * The App's folder: `app/<name>` with its own `routes/` and `entry.ts`.
 	 * Default `app` when the Stack has one App, else `app/<name>`.
 	 */
 	readonly routes?: string;
-	/** Every Resource the App's code may use: env variables, databases, queues, schedules. */
+	/**
+	 * Every Resource the App's code may use: env variables, databases, queues.
+	 * A Job's queue is used by whoever dispatches it and by the App that runs it.
+	 */
 	readonly uses: U;
-	/** The queues whose messages this App handles, with `queue(...)` consumers in its entry. */
-	readonly consumes?: C;
 	/** Overrides the Stack's Platform. */
 	readonly platform?: PlatformRef;
 }
@@ -88,13 +79,11 @@ export const APP = "~spacefn/app";
 export interface App<
 	Name extends string = string,
 	U extends readonly Resource[] = readonly Resource[],
-	C extends readonly Resource<QueueInfo>[] = readonly Resource<QueueInfo>[],
 > {
 	readonly [APP]: {
 		readonly name: Name;
 		readonly routes: string | undefined;
 		readonly uses: U;
-		readonly consumes: C;
 		readonly platform: PlatformRef | undefined;
 	};
 }
@@ -104,21 +93,17 @@ const NAME = /^[a-z][a-z0-9-]*$/;
 export const App = {
 	/**
 	 * Declares an App, in `infra/app.ts`. It fails to type-check when the App's
-	 * routes, `*.server.ts` files or entry need a Resource that `uses` (or
-	 * `consumes`, for a queue consumer) doesn't list.
+	 * routes, `*.server.ts` files or entry (its Jobs, schedule and listeners
+	 * included) need a Resource that `uses` doesn't list.
 	 *
 	 * ```ts
 	 * export const Web = App.make("web", { uses: [Main, Greeting, Emails] });
 	 * ```
 	 */
-	make: <
-		const Name extends string,
-		const U extends readonly Resource[],
-		const C extends readonly Resource<QueueInfo>[] = readonly [],
-	>(
+	make: <const Name extends string, const U extends readonly Resource[]>(
 		name: Name,
-		definition: AppDefinition<U, C> & Check<MissingResources<Name, U, C>>,
-	): App<Name, U, C> => {
+		definition: AppDefinition<U> & Check<MissingResources<Name, U>>,
+	): App<Name, U> => {
 		if (!NAME.test(name) || name === "db")
 			throw new Error(
 				`App "${name}" is not a valid name: use lowercase letters, digits and -, starting with a letter (and not "db").`,
@@ -128,7 +113,6 @@ export const App = {
 				name,
 				routes: definition.routes,
 				uses: definition.uses,
-				consumes: (definition.consumes ?? []) as unknown as C,
 				platform: definition.platform,
 			},
 		};

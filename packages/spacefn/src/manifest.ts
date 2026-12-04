@@ -101,7 +101,7 @@ export interface SpaceManifest {
 	readonly api?: readonly ManifestApi[];
 	/** Outer folders first. */
 	readonly middleware: readonly ManifestMiddleware[];
-	/** The Resources the App lists in `uses` and `consumes`, imported from `infra/`. */
+	/** The Resources the App lists in `uses`, imported from `infra/`. */
 	readonly resources: readonly Resource[];
 	/** The databases it lists, with their generated service classes. */
 	readonly db: readonly ManifestDb[];
