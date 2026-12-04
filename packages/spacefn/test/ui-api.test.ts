@@ -245,7 +245,14 @@ describe("Page", () => {
 			view: (h) => h.p("Even"),
 		});
 
+	const Found = Page.search("q").make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) => h.p(`Searching ${h.props.search.q ?? "nothing"}`),
+	});
+
 	const AppRoute = Route.union({
+		Find: Route.make("/find", { search: { q: Schema.optional(Schema.String) } }),
 		TodosId: Route.make("/todos/:id", { params: { id: Schema.String } }),
 		PrivateN: Route.make("/private/:n", { params: { n: Schema.String } }),
 		EvenN: Route.make("/even/:n", { params: { n: Schema.String } }),
@@ -260,6 +267,7 @@ describe("Page", () => {
 		update: ($) => $.model,
 		view: (h) =>
 			AppRoute.match(h.props.route, {
+				Find: (route) => pageView(h, Found, route, "find"),
 				TodosId: (route) => pageView(h, TodoPage, route, "todos"),
 				PrivateN: (route) => pageView(h, Private, route, "private"),
 				EvenN: (route) => pageView(h, Even, route, "even"),
@@ -273,6 +281,7 @@ describe("Page", () => {
 	});
 	const ui = {
 		pages: [
+			{ path: "/find" as const, params: [], file: "app/routes/find.ts", tag: "Find" },
 			page("/todos/:id", "TodosId"),
 			page("/private/:n", "PrivateN"),
 			page("/even/:n", "EvenN"),
@@ -281,7 +290,7 @@ describe("Page", () => {
 			App,
 			AppRoute,
 			tags: () => "",
-			pages: { TodosId: TodoPage, PrivateN: Private, EvenN: Even },
+			pages: { Find: Found, TodosId: TodoPage, PrivateN: Private, EvenN: Even },
 		},
 	};
 
@@ -307,5 +316,11 @@ describe("Page", () => {
 		expect(visitor.headers.get("location")).toBe("/login");
 		expect((await app.fetch("/even/2")).status).toBe(200);
 		expect((await app.fetch("/even/3")).status).toBe(403);
+	});
+
+	it("gives a Page the search params it names, from the URL", async () => {
+		await using app = serve({ ui, api }, Layer.mergeAll(store, users));
+		expect(await (await app.fetch("/find?q=tea")).text()).toContain("<p>Searching tea</p>");
+		expect(await (await app.fetch("/find")).text()).toContain("<p>Searching nothing</p>");
 	});
 });

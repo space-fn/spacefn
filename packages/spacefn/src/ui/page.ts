@@ -1,7 +1,8 @@
 /**
  * `Page`: the default export of a page route file. `.params` binds the path's
- * segments, `.access` says who may see it, and the rest is a plain Effect UI
- * `Html.component` whose props are `{ params }`, already loaded.
+ * segments, `.search` names the query string's params, `.access` says who may
+ * see it, and the rest is a plain Effect UI `Html.component` whose props are
+ * `{ params, search }`, already loaded.
  *
  * ```ts
  * // app/routes/users/[id].ts
@@ -37,6 +38,9 @@ export interface PageInfo {
 /** The path's segments as the URL has them. */
 export type RawParams = Readonly<Record<string, string | undefined>>;
 
+/** The query string's params a page names with `.search`, each there or not. */
+export type SearchParams = Readonly<Record<string, string | undefined>>;
+
 export const pageInfo = (value: unknown): PageInfo | undefined =>
 	Predicate.hasProperty(value, PageTypeId) ? (value[PageTypeId] as PageInfo) : undefined;
 
@@ -49,7 +53,10 @@ type QueryEntries<S, M> = {
 			: never;
 };
 
-type Props<P extends Bindings> = { readonly params: BoundParams<P> };
+type Props<P extends Bindings> = {
+	readonly params: BoundParams<P>;
+	readonly search: SearchParams;
+};
 
 /** `queries` of `Html.component`, for a page's props, Model and messages. */
 export type PageQueries<P extends Bindings, Model, Msg, S, M> = Component.DefineOptions<
@@ -88,6 +95,12 @@ interface State {
 export interface PageBuilder<P extends Bindings, Model, Msg, S, M> {
 	/** Who may see the page; anyone by default. An `"authenticated"` page sends visitors to `/login`. */
 	readonly access: (access: Access<RawParams>) => PageBuilder<P, Model, Msg, S, M>;
+	/**
+	 * The query string's params the page reads, as `$.props.search.<name>`: a
+	 * string, or undefined when the URL has none. Codegen reads the names from
+	 * this call, so give them as string literals.
+	 */
+	readonly search: (...names: readonly string[]) => PageBuilder<P, Model, Msg, S, M>;
 	/** The page's own queries, as in `Html.component`; `$.props.params` has the bound params. */
 	readonly queries: <S2 = {}, M2 = {}>(
 		queries: PageQueries<P, Model, Msg, S2, M2>,
@@ -127,7 +140,8 @@ const outer = (bindings: Bindings, page: unknown) => {
 		init: () => ({}),
 		update: ($) => $.model,
 		view: (h) => {
-			const raw = (h.props.route as { readonly params: RawParams }).params;
+			const route = h.props.route as { readonly params: RawParams; readonly search?: SearchParams };
+			const raw = route.params;
 			// `queries` is undefined when no param is a Query.
 			const results = ((h as unknown as { readonly queries?: unknown }).queries ?? {}) as Readonly<
 				Record<string, AsyncResult.AsyncResult<unknown, unknown>>
@@ -147,7 +161,7 @@ const outer = (bindings: Bindings, page: unknown) => {
 				params[name] = value.value;
 			}
 			if (loading) return h.p("Loading…") as never;
-			return Page(h, { key: "page", props: { params } }) as never;
+			return Page(h, { key: "page", props: { params, search: route.search ?? {} } }) as never;
 		},
 	});
 };
@@ -156,13 +170,15 @@ const builder = <P extends Bindings, Model, Msg, S, M>(
 	state: State,
 ): PageBuilder<P, Model, Msg, S, M> => ({
 	access: (access) => builder({ ...state, access }),
+	// The names are for codegen, which declares them on the page's route.
+	search: () => builder(state),
 	queries: (queries) => builder({ ...state, queries }),
 	model: (model) => builder({ ...state, model }),
 	message: (message) => builder({ ...state, message }),
 	make: ((implementation: unknown) => {
 		const page = Html.component({
 			name: "Page",
-			props: Schema.Struct({ params: Schema.Any }),
+			props: Schema.Struct({ params: Schema.Any, search: Schema.Any }),
 			model: state.model,
 			message: state.message,
 			...(state.queries === undefined ? {} : { queries: state.queries as never }),
@@ -186,6 +202,7 @@ const noParams = params({});
 export const Page = {
 	params,
 	access: noParams.access,
+	search: noParams.search,
 	queries: noParams.queries,
 	model: noParams.model,
 	message: noParams.message,
