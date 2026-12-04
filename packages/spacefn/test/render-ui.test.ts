@@ -74,6 +74,26 @@ describe("renderUi", () => {
 		expect(files["ui/routes.ts"]).toContain('\tDocsPath: Route.make("/docs/*"),');
 	});
 
+	it("declares the search params a page's Page.search names, as optional strings", () => {
+		const searching = `${page}\nexport default Page.search("search", 'hours').make({});`;
+		const routes = renderUi(plan({ "users/[id].ts": searching, "index.ts": searching }))[
+			"ui/routes.ts"
+		];
+		expect(routes).toContain(
+			'\tIndex: Route.make("/", { search: { search: Schema.optional(Schema.String), hours: Schema.optional(Schema.String) } }),',
+		);
+		expect(routes).toContain(
+			'\tUsersId: Route.make("/users/:id", { params: { id: Schema.String }, search: { search: Schema.optional(Schema.String), hours: Schema.optional(Schema.String) } }),',
+		);
+	});
+
+	it("ignores a .search call that names no params", () => {
+		const other = `${page}\nconst at = text.search(/x/);`;
+		expect(renderUi(plan({ "index.ts": other }))["ui/routes.ts"]).toContain(
+			'\tIndex: Route.make("/"),',
+		);
+	});
+
 	it("shows each page in the app, imported from app/routes/", () => {
 		const app = renderUi(plan({ "users/[id].ts": page }))["ui/app.ts"];
 		expect(app).toContain('import Page0 from "../../app/routes/users/[id].ts";');

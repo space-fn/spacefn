@@ -8,12 +8,23 @@ import { upFrom } from "./render-manifest.ts";
 /** Import specifier from a file in the App's `.space/ui/` to a file given from the app root. */
 const fromUi = (appFile: string, out: string): string => `../${upFrom(out)}${appFile}`;
 
-/** `Route.make(...)` for a page: its params are strings, and a catch-all is the `"*"` param. */
+/**
+ * `Route.make(...)` for a page: its params are strings, and a catch-all is the `"*"` param. Each
+ * search param its `Page.search` names is an optional string.
+ */
 const routeOf = (page: PlannedUiPage) => {
 	const params = page.params.filter((param) => param !== page.catchAll);
-	return params.length === 0
+	const fields = (names: readonly string[], schema: string) =>
+		`{ ${names.map((name) => `${name}: ${schema}`).join(", ")} }`;
+	const options = [
+		...(params.length ? [`params: ${fields(params, "Schema.String")}`] : []),
+		...(page.search.length
+			? [`search: ${fields(page.search, "Schema.optional(Schema.String)")}`]
+			: []),
+	];
+	return options.length === 0
 		? `Route.make(${str(page.path)})`
-		: `Route.make(${str(page.path)}, { params: { ${params.map((param) => `${param}: Schema.String`).join(", ")} } })`;
+		: `Route.make(${str(page.path)}, { ${options.join(", ")} })`;
 };
 
 const renderRoutes = (pages: readonly PlannedUiPage[]) =>

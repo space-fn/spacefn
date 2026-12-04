@@ -28,6 +28,8 @@ export interface PlannedRoute extends RoutePath {
 export interface PlannedUiPage extends PlannedRoute {
 	/** Its case in the generated `AppRoute` union, from its path: `users/[id].ts` is `UsersId`. */
 	readonly tag: string;
+	/** The query string's params its `Page.search(...)` names, in order. */
+	readonly search: readonly string[];
 }
 
 /** A `*.server.ts` file and the shared file beside it whose Query and Command services it implements. */
@@ -152,6 +154,15 @@ const planRoutes = Effect.fnUntraced(function* (tree: AppTree, dir: string, mode
 	return routes.sort(compareRoutePaths);
 });
 
+/** `.search("q", "page")`: the string literals a page's `Page.search` call names. */
+const SEARCH_CALL = /\.search\(\s*((?:(["'])[A-Za-z_$][\w$]*\2\s*,?\s*)+)\)/;
+
+/** The search params a page's source names with `.search(...)`. */
+export const searchNames = (source: string): string[] => {
+	const list = SEARCH_CALL.exec(source)?.[1] ?? "";
+	return [...new Set([...list.matchAll(/["']([\w$]+)["']/g)].map((m) => m[1]!))];
+};
+
 /** A file that imports Effect UI or `spacefn/ui` (where `Page` is) is a page of the app's Effect UI app. */
 const UI_IMPORT = /\bfrom\s*["'](?:effect|spacefn)\/ui(?:\/[^"']*)?["']/;
 
@@ -189,7 +200,7 @@ const planUi = Effect.fnUntraced(function* (
 			server.push(route);
 			continue;
 		}
-		const page = { ...route, tag: uiTag(route.file, dir) };
+		const page = { ...route, tag: uiTag(route.file, dir), search: searchNames(source) };
 		const existing = byTag.get(page.tag);
 		if (existing)
 			return yield* fail(
