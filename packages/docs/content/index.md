@@ -22,17 +22,17 @@ Start with [Getting started](1-getting-started.md) and [Conventions](2-conventio
 
 **Guides**
 
-| Page                                                | What it covers                                                         |
-| --------------------------------------------------- | ---------------------------------------------------------------------- |
-| [The entry](6-guides/1-entry.md)                    | `app/entry.ts`: services, middleware, extra routes, `onError`          |
-| [Routes and middleware](6-guides/2-routes.md)       | HTTP endpoints, reading input, errors, middleware, CSRF                |
-| [Pages](6-guides/3-pages.md)                        | Pages: params, access, Queries and Commands, Datastar pages            |
-| [Frontend](6-guides/4-frontend.md)                  | Effect UI pages, server queries and commands, the head, CSS            |
-| [Database](6-guides/5-database.md)                  | Migrations, typed SQL queries, drivers, a database per tenant          |
-| [Services](6-guides/6-services.md)                  | Kv, Blob, Queue, Bus and RateLimiter, and what backs them per Platform |
-| [Jobs, Events and the schedule](6-guides/7-jobs.md) | Background Jobs, Events, scheduled tasks and Mail                      |
-| [Auth](6-guides/8-auth.md)                          | Passwords, sessions, rate limiting, TOTP, signed tokens, OAuth         |
-| [Testing](6-guides/9-testing.md)                    | Testing modules, pages and routes in memory                            |
+| Page                                                | What it covers                                                            |
+| --------------------------------------------------- | ------------------------------------------------------------------------- |
+| [The entry](6-guides/1-entry.md)                    | `app/entry.ts`: services, middleware, extra routes, `onError`             |
+| [Routes and middleware](6-guides/2-routes.md)       | HTTP endpoints, reading input, errors, middleware, CSRF                   |
+| [Pages](6-guides/3-pages.md)                        | Pages: params, access, Queries and Commands, Datastar pages               |
+| [Frontend](6-guides/4-frontend.md)                  | Effect UI pages, server queries and commands, the head, CSS               |
+| [Database](6-guides/5-database.md)                  | Migrations, typed SQL queries, drivers, a database per tenant             |
+| [Services](6-guides/6-services.md)                  | Kv, Blob, Queue, Bus and RateLimiter, and what backs them per Platform    |
+| [Jobs, Events and the schedule](6-guides/7-jobs.md) | Background Jobs, Events, scheduled tasks and Mail                         |
+| [Auth](6-guides/8-auth.md)                          | make:auth, sessions, passwords, rate limiting, TOTP, signed tokens, OAuth |
+| [Testing](6-guides/9-testing.md)                    | Testing modules, pages and routes in memory                               |
 
 **Reference**
 

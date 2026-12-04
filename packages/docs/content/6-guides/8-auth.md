@@ -4,41 +4,87 @@ icon: lock
 
 # Auth
 
-spacefn gives building blocks, not a user system: your users and sessions live in your own tables, and you decide the flows. All of it runs on Workers and Node alike.
+`space make:auth` writes a users module into your app, on the Auth Capability: cookie sessions over your own tables. The module is yours to change, and the building blocks under it (passwords, rate limits, TOTP, signed tokens, OAuth) work on their own too. All of it runs on Workers and Node alike.
 
 ## Passwords
 
 ```ts
 const hash = yield * Password.hash(password); // fails with WeakPassword under 12 characters
-const { valid, needsRehash } = yield * Password.verify(password, user.passwordHash);
+const { valid, needsRehash } = yield * Password.verify(password, user.password);
 ```
 
 PBKDF2-SHA256 at 100,000 iterations, the most Workers allow. That is below OWASP's advice, so rate-limit sign-in (below). The stored hash records its parameters, so they can change later without breaking old hashes; `needsRehash` says when to store a new one. Both take a `pepper`, a secret from your env mixed in so a stolen database alone can't be brute-forced.
 
-## Sessions
+## Users and sessions
 
-`sessionAuth` gives cookie sessions over your own sessions table. Only a hash of each token is stored, so a leaked table signs nobody in.
+`space make:auth` writes a users module your app owns: the `User` Model and its migration (users and sessions), sign-up, sign-in, sign-out and password-reset Commands with their Pages, email verification through a Job and Mail, and a test. It never overwrites a file, and it prints what to add to the files that are yours:
 
-```ts [modules/accounts/sessions.ts]
-import { sessionAuth } from "spacefn";
+```ts [app/entry.ts]
+import { app, Auth, resources, Schedule } from "spacefn";
+import { platform } from "spacefn/platform";
 
-import MainDb from "#space/db/main.ts";
+import { SendPasswordReset, SendVerification } from "#modules/users/jobs.ts";
+import { User } from "#modules/users/models.ts";
+import { manifest } from "#space/manifest.ts";
 
-export const auth = sessionAuth({
-	lookup: (tokenHash) => MainDb.findSession({ tokenHash }),
-	touch: (tokenHash, lastSeenAt) => MainDb.touchSession({ tokenHash, lastSeenAt }),
-	policy: { absolute: "30 days", idle: "7 days" },
+export default app(manifest, {
+	services: [platform(manifest), resources(manifest), Auth.session({ user: User })],
+	jobs: [SendVerification, SendPasswordReset],
+	schedule: [Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)],
+	// ...
 });
 ```
 
-`lookup` returns `Option<{ user, expiresAt, lastSeenAt }>`. Then:
+Add `AuthSecret`, `AppUrl` and `AuthMail` from `infra/auth.ts` to the App's `uses`, set `AUTH_SECRET` in `.env` (`openssl rand -base64 32`), and run `space db migrate`. With several databases, pick one with `space make:auth --db main`.
 
-- `auth.user`: the signed-in user as an `Option`, looked up once per request.
-- `auth.requireUser`: the user, or a `401`.
-- `auth.create`: a new session. Store its `tokenHash` and `expiresAt`, then answer with `auth.signIn(response, session.token)`.
-- `auth.signOut(response)`: clears the cookie. Delete the row too.
+`Auth.session({ user })` is the Auth Capability. Sessions live in a `sessions` table of the user Model's database: `id`, `user_id`, `expires_at` and `last_seen_at`. Only a hash of each token is stored, so a leaked table signs nobody in. Its options:
 
-The cookie is HttpOnly, Secure and SameSite=Lax, named `session` unless you set `cookie`. Pass the name to `csrf({ cookie: "session" })` too. Set `secure: false` only for plain-http local dev.
+- `policy`: `{ absolute: "30 days", idle: "7 days" }` are the defaults.
+- `cookie`: the cookie's name, `session` unless set. The cookie is HttpOnly, Secure and SameSite=Lax; pass its name to `csrf({ cookie: "session" })` too.
+- `secure: false`: only for plain http that isn't `localhost`. Browsers accept a Secure cookie from `http://localhost`.
+- `table`: the sessions table, `sessions` unless set.
+
+Register the User so the signed-in user is typed everywhere; `make:auth` writes this beside the Model:
+
+```ts [modules/users/models.ts]
+declare module "spacefn/ui" {
+	interface Register {
+		user: User;
+	}
+}
+```
+
+Then, in any handler:
+
+- `Auth.user`: the signed-in user, or a `401`.
+- `Auth.userOption`: the signed-in user as an `Option`.
+- `Auth.login(user)`: a new session, and its cookie on the response.
+- `Auth.logout`: ends this session and expires the cookie.
+- `Auth.logoutAll(user)`: ends every session of the user, e.g. after a password reset.
+- `Auth.deleteExpiredSessions`: deletes the sessions past either timeout; run it from `schedule`.
+
+These read `Auth` from the context, so a handler that uses them needs `Auth.session` in the entry's `services`; nothing is global.
+
+### Who may call
+
+`access` on a Page, Command or Endpoint checks the user before the handler runs, and the handler gets them as `user`, typed by the access:
+
+```ts
+Endpoint.delete({ params, access: "authenticated" }); // a signed-in user, or 401
+Command.make("ArchiveShop", { payload, access: { authenticated: canEditShop } }); // and the policy allows, or 403
+```
+
+A Page with `"authenticated"` sends a visitor who isn't signed in to `/login` with a `303`. For a whole folder, put the `authenticated` middleware in its `_middleware.ts`; it redirects a `GET` to `/login` and answers anything else with `401`:
+
+```ts [app/routes/admin/_middleware.ts]
+import { authenticated } from "spacefn";
+
+export default authenticated;
+```
+
+### Verification and reset mail
+
+`make:auth`'s sign-up dispatches `SendVerification`, and its forgot-password Command dispatches `SendPasswordReset`. They are Jobs on the `auth-mail` queue that send Mailables, so a slow mail provider doesn't hold the request. The links are [signed tokens](#signed-tokens) under `APP_URL`. A reset link works once: its subject holds a digest of the current password hash, so it stops matching once the password changes. A reset also signs the user out of every other session.
 
 ## Rate limiting
 
@@ -65,21 +111,20 @@ For links in emails: verification, password reset, invites.
 
 ```ts
 const token =
-	yield * SignedToken.sign({ purpose: "reset", subject: user.id }, env.TOKEN_SECRET, "1 hour");
-const claims = yield * SignedToken.verify(token, env.TOKEN_SECRET, "reset"); // fails with InvalidToken
+	yield *
+	SignedToken.sign({ purpose: "reset", subject: String(user.id) }, yield * AuthSecret, "1 hour");
+const claims = yield * SignedToken.verify(token, yield * AuthSecret, "reset"); // fails with InvalidToken
 ```
 
 HMAC-signed, with a purpose, an expiry and a unique `jti` you can record to make a link single-use.
 
 ## Sign in with Google, GitHub or Facebook
 
-```ts [modules/accounts/google.ts]
+```ts [modules/users/google.ts]
 import { Effect } from "effect";
-import { OAuth, redirect } from "spacefn";
+import { Auth, OAuth, redirect } from "spacefn";
 
 import { GoogleClientId, GoogleClientSecret, Origin } from "#infra/env.ts";
-
-import { auth } from "./sessions.ts";
 
 const google = Effect.gen(function* () {
 	return OAuth.google({
@@ -94,16 +139,16 @@ export const signIn = Effect.gen(function* () {
 	const provider = yield* google;
 	if (!(yield* provider.isCallback)) return yield* provider.start;
 	const profile = yield* provider.finish; // { provider, id, email, emailVerified, name, avatarUrl }
-	// find or create the user by profile.provider + profile.id, then:
-	const session = yield* auth.create;
-	return provider.clear(auth.signIn(redirect("/"), session.token));
+	const user = yield* findOrCreateUser(profile); // by profile.provider + profile.id
+	yield* Auth.login(user);
+	return provider.clear(redirect("/"));
 });
 ```
 
 ```ts [app/routes/auth/google.ts]
 import { Endpoint } from "spacefn";
 
-import { signIn } from "#modules/accounts/google.ts";
+import { signIn } from "#modules/users/google.ts";
 
 export default Endpoint.get({ access: "anyone" }).handle(() => signIn);
 ```
