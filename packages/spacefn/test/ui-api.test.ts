@@ -4,8 +4,8 @@ import { HttpServerRequest } from "effect/http";
 import { Route } from "effect/ui";
 import { Html } from "effect/ui/html";
 
+import { Auth } from "../src/auth/auth.ts";
 import { Conflict, NotFound } from "../src/errors.ts";
-import { CurrentUser } from "../src/http/access.ts";
 import { Api } from "../src/http/api.ts";
 import { Endpoint } from "../src/http/route.ts";
 import { testApp } from "../src/testing.ts";
@@ -75,11 +75,16 @@ const store = Layer.effect(
 
 /** Signed in as whoever the `x-user` header names. */
 const users = Layer.succeed(
-	CurrentUser,
-	CurrentUser.of({
-		user: Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
-			Option.fromUndefinedOr(request.headers["x-user"]).pipe(Option.map((name) => ({ name }))),
+	Auth,
+	Auth.of({
+		current: Effect.map(Effect.serviceOption(HttpServerRequest.HttpServerRequest), (request) =>
+			Option.flatMap(request, (found) => Option.fromUndefinedOr(found.headers["x-user"])).pipe(
+				Option.map((name) => ({ name })),
+			),
 		),
+		login: () => Effect.void,
+		logout: Effect.void,
+		deleteExpiredSessions: Effect.void,
 	}),
 );
 

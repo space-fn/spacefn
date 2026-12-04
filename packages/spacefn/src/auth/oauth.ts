@@ -95,8 +95,9 @@ const getJson = <S extends Schema.Top>(url: string, accessToken: string, schema:
  *   Effect.gen(function* () {
  *     if (!(yield* google.isCallback)) return yield* google.start;
  *     const profile = yield* google.finish;
- *     // find or create the user by profile.provider + profile.id, then create a session
- *     return google.clear(auth.signIn(redirect("/"), session.token));
+ *     const user = yield* findOrCreateUser(profile); // by profile.provider + profile.id
+ *     yield* Auth.login(user);
+ *     return google.clear(redirect("/"));
  *   }),
  * );
  * ```

@@ -104,7 +104,7 @@ export {
 	type HandlerContext,
 	type HandlerOf,
 } from "./http/api.ts";
-export { CurrentUser } from "./http/access.ts";
+export { authenticated } from "./http/access.ts";
 export { escapeHtml, html, Html, once, raw, type HtmlValue } from "./html.ts";
 export { redirect } from "./http/respond.ts";
 export {
@@ -117,14 +117,12 @@ export {
 	type PasswordOptions,
 } from "./auth/password.ts";
 export {
-	hashSessionToken,
-	sessionAuth,
-	type NewSession,
-	type SessionAuth,
-	type SessionAuthOptions,
+	Auth,
+	type AuthService,
+	type SessionOptions,
 	type SessionPolicy,
-	type SessionRecord,
-} from "./auth/session.ts";
+	type UserModel,
+} from "./auth/auth.ts";
 export {
 	clientAddress,
 	rateLimit,

@@ -6,7 +6,7 @@ import { HtmlServer } from "effect/ui/html";
 import { SpaceError } from "../errors.ts";
 import type { ManifestUi, Unchecked } from "../manifest.ts";
 import { pageInfo, type RawParams } from "../ui/page.ts";
-import { checkAccess } from "./access.ts";
+import { checkAccess, LOGIN_PATH } from "./access.ts";
 import { bindRoute } from "./bind.ts";
 import { noMiddleware, type AroundRoute } from "./middleware.ts";
 import { handleErrors } from "./respond.ts";
@@ -46,9 +46,6 @@ const uiError = (message: string) =>
 		hint: "Run space gen: .space/ui/server.ts exports App, AppRoute, tags and pages.",
 		file: ".space/ui/server.ts",
 	});
-
-/** Where an `"authenticated"` page sends a visitor who isn't signed in. */
-export const LOGIN_PATH = "/login";
 
 /**
  * Checks a page's `access`, then binds its `.params`: a visitor who must sign

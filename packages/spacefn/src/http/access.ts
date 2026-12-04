@@ -1,35 +1,16 @@
-import { Context, Effect, Option } from "effect";
-import { HttpServerRequest } from "effect/http";
+import { Effect, Option } from "effect";
+import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
+import { Auth } from "../auth/auth.ts";
 import { Forbidden, Unauthorized } from "../errors.ts";
-import type { Access, User } from "../ui/access.ts";
+import type { Access, Policy, User } from "../ui/access.ts";
+import { middleware } from "./middleware.ts";
 
-/**
- * Who is signed in, for `access`. Provide it in the entry's `services`, e.g.
- * with `sessionAuth(...).layer`. Without it nobody is: `"authenticated"`
- * refuses every request.
- */
-export class CurrentUser extends Context.Service<
-	CurrentUser,
-	{
-		readonly user: Effect.Effect<
-			Option.Option<unknown>,
-			unknown,
-			HttpServerRequest.HttpServerRequest
-		>;
-	}
->()("spacefn/CurrentUser") {}
-
-/** The signed-in user of the request in context, if any. A failed lookup is a defect. */
+/** The signed-in user of the request in context, if any: nobody without `Auth`. */
 export const currentUser: Effect.Effect<User | undefined> = Effect.gen(function* () {
-	const current = yield* Effect.serviceOption(CurrentUser);
-	const request = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
-	if (Option.isNone(current) || Option.isNone(request)) return undefined;
-	const found = yield* current.value.user.pipe(
-		Effect.provideService(HttpServerRequest.HttpServerRequest, request.value),
-		Effect.orDie,
-	);
-	return Option.getOrUndefined(found) as User | undefined;
+	const auth = yield* Effect.serviceOption(Auth);
+	if (Option.isNone(auth)) return undefined;
+	return Option.getOrUndefined(yield* auth.value.current) as User | undefined;
 });
 
 /**
@@ -44,13 +25,38 @@ export const checkAccess = <P>(
 	Effect.gen(function* () {
 		const user = yield* currentUser;
 		if (access === "anyone") return user;
-		if (access === "authenticated") {
-			if (user === undefined) return yield* new Unauthorized({ message: "Sign in first" });
-			return user;
-		}
-		const allowed = yield* (access({ user, payload }) as Effect.Effect<boolean, unknown>).pipe(
+		if (typeof access !== "function" && user === undefined)
+			return yield* new Unauthorized({ message: "Sign in first" });
+		if (access === "authenticated") return user;
+		const policy = (typeof access === "function" ? access : access.authenticated) as Policy<
+			User | undefined,
+			P
+		>;
+		const allowed = yield* (policy({ user, payload }) as Effect.Effect<boolean, unknown>).pipe(
 			Effect.orDie,
 		);
 		if (!allowed) return yield* new Forbidden({});
 		return user;
 	});
+
+/** Where a visitor goes when a Page needs a signed-in user: `make:auth`'s login Page. */
+export const LOGIN_PATH = "/login";
+
+/**
+ * Middleware for a `_middleware.ts`: every route and Page in its folder needs
+ * a signed-in user. Nobody signed in is sent to {@link LOGIN_PATH} on a GET,
+ * as a Page would send them, and gets a 401 otherwise.
+ *
+ * ```ts
+ * // app/routes/admin/_middleware.ts
+ * export default authenticated;
+ * ```
+ */
+export const authenticated = middleware((next) =>
+	Effect.gen(function* () {
+		if ((yield* currentUser) !== undefined) return yield* next;
+		const request = yield* HttpServerRequest.HttpServerRequest;
+		if (request.method === "GET") return HttpServerResponse.redirect(LOGIN_PATH, { status: 303 });
+		return yield* new Unauthorized({ message: "Sign in first" });
+	}),
+);

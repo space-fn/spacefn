@@ -12,7 +12,8 @@ describe("public exports", () => {
 		for (const name of [
 			"Endpoint",
 			"Api",
-			"CurrentUser",
+			"Auth",
+			"authenticated",
 			"middleware",
 			"csrf",
 			"Input",
@@ -46,6 +47,11 @@ describe("public exports", () => {
 			"Unauthorized",
 		] as const)
 			expect(ui[name], name).toBeDefined();
+	});
+
+	it("gives auth through the Auth Capability only", () => {
+		for (const name of ["sessionAuth", "hashSessionToken", "CurrentUser"])
+			expect(spacefn, name).not.toHaveProperty(name);
 	});
 
 	it("gives targets and generated code the HTTP and database runtime", () => {

@@ -1,0 +1,219 @@
+import { describe, expect, expectTypeOf, it } from "@effect/vitest";
+import { Effect, Layer, Schema } from "effect";
+
+import { Auth, type SessionPolicy } from "../src/auth/auth.ts";
+import { database } from "../src/db/database.ts";
+import * as Model from "../src/db/model/index.ts";
+import { sqlFor } from "../src/db/model/query.ts";
+import { authenticated } from "../src/http/access.ts";
+import { Api, type HandlerContext } from "../src/http/api.ts";
+import { Endpoint } from "../src/http/route.ts";
+import { testApp, testDb } from "../src/testing.ts";
+import type { User as AnyUser } from "../src/ui/access.ts";
+import { RPC_PATH } from "../src/ui/api.ts";
+import { Command } from "../src/ui/define.ts";
+
+const migrations = [
+	{
+		id: "2026_01_01_000000_create_users",
+		sql: `CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL);
+CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE, expires_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL);`,
+	},
+] as const;
+
+interface Tables {
+	users: { id: "bigInteger"; email: "string"; name: "string" };
+}
+
+class UserDb extends database<UserDb, {}>()({ name: "users", migrations, queries: {} }) {
+	declare readonly "~spacefn/tables": Tables;
+}
+
+class User extends Model.Class<User>("User")(
+	{ id: Model.Id, email: Schema.String, name: Schema.String },
+	{ table: "users", db: UserDb },
+) {}
+
+const at = (path: `/${string}`, endpoint: Endpoint | readonly Endpoint[]) => ({
+	path,
+	params: [],
+	file: `app/routes${path}.ts`,
+	module: { default: endpoint },
+});
+
+const SignIn = Command.make("SignIn", { payload: { email: Schema.String }, access: "anyone" });
+const Rename = Command.make("Rename", {
+	payload: { name: Schema.String },
+	access: {
+		authenticated: ({ user, payload }) => Effect.succeed(payload.name !== (user as User).name),
+	},
+});
+const shared = { SignIn, Rename };
+
+const server = Api.handle({
+	SignIn: ({ email }: { readonly email: string }) =>
+		Effect.gen(function* () {
+			const user = yield* User.query().where(User.columns.email.eq(email)).firstOrFail();
+			yield* Auth.login(user);
+		}),
+	Rename: ({ name }: { readonly name: string }, { user }: { readonly user: unknown }) =>
+		Effect.asVoid((user as User).update({ name })),
+});
+
+const makeApp = (policy: SessionPolicy = {}) =>
+	testApp(
+		{
+			routes: [
+				at(
+					"/sign-in",
+					Endpoint.post({ access: "anyone" }).handle(() =>
+						Effect.gen(function* () {
+							const user = yield* User.create({ email: "ada@example.com", name: "Ada" });
+							yield* Auth.login(user);
+							// The rest of the request sees the new user.
+							return { name: ((yield* Auth.user) as User).name };
+						}),
+					),
+				),
+				at(
+					"/me",
+					Endpoint.get({ access: "authenticated" }).handle(({ user }) =>
+						Effect.succeed({ name: (user as User).name }),
+					),
+				),
+				at(
+					"/sign-out",
+					Endpoint.post({ access: "anyone" }).handle(() => Effect.as(Auth.logout, { ok: true })),
+				),
+				at(
+					"/sessions",
+					Endpoint.get({ access: "anyone" }).handle(() =>
+						Effect.gen(function* () {
+							const sql = yield* sqlFor(User);
+							const rows = yield* sql<{ n: number }>`SELECT COUNT(*) AS n FROM sessions`;
+							return rows[0]!.n;
+						}),
+					),
+				),
+				at("/admin/stats", [
+					Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed({ ok: true })),
+					Endpoint.post({ access: "anyone" }).handle(() => Effect.succeed({ ok: true })),
+				]),
+				at(
+					"/sweep",
+					Endpoint.post({ access: "anyone" }).handle(() =>
+						Effect.as(Auth.deleteExpiredSessions, { ok: true }),
+					),
+				),
+			],
+			api: [{ file: "app/api.server.ts", shared, server: { default: server } }],
+			middleware: [
+				{
+					folder: "app/routes/admin",
+					file: "app/routes/admin/_middleware.ts",
+					module: { default: authenticated },
+				},
+			],
+		},
+		Auth.session({ user: User, secure: false, policy }).pipe(Layer.provideMerge(testDb(UserDb))),
+	);
+
+const cookieOf = (response: Response) => {
+	const header = response.headers.get("set-cookie") ?? "";
+	return header.split(";")[0]!;
+};
+
+const rpc = (app: ReturnType<typeof makeApp>, tag: string, payload: unknown, cookie = "") =>
+	app.fetch(RPC_PATH, {
+		method: "POST",
+		headers: { origin: "http://app.test", "content-type": "application/ndjson", cookie },
+		body: `${JSON.stringify({ _tag: "Request", id: "1", tag, payload, headers: [] })}\n`,
+	});
+
+describe("Auth.session", () => {
+	it("signs a user in with a cookie, reads them back, and signs them out", async () => {
+		await using app = makeApp();
+		expect((await app.fetch("/me")).status).toBe(401);
+
+		const signIn = await app.fetch("/sign-in", { method: "POST" });
+		expect(await signIn.json()).toEqual({ name: "Ada" });
+		const header = signIn.headers.get("set-cookie") ?? "";
+		expect(header).toMatch(/^session=[\w-]{43};/);
+		expect(header).toContain("HttpOnly");
+		expect(header).toContain("SameSite=Lax");
+		const cookie = cookieOf(signIn);
+
+		const me = await app.fetch("/me", { headers: { cookie } });
+		expect(await me.json()).toEqual({ name: "Ada" });
+
+		const signOut = await app.fetch("/sign-out", { method: "POST", headers: { cookie } });
+		expect(signOut.headers.get("set-cookie")).toMatch(/^session=;.*Max-Age=0/);
+		expect((await app.fetch("/me", { headers: { cookie } })).status).toBe(401);
+	});
+
+	it("guards a folder with the authenticated middleware", async () => {
+		await using app = makeApp();
+		const visitor = await app.fetch("/admin/stats");
+		expect(visitor.status).toBe(303);
+		expect(visitor.headers.get("location")).toBe("/login");
+		expect((await app.fetch("/admin/stats", { method: "POST" })).status).toBe(401);
+		const cookie = cookieOf(await app.fetch("/sign-in", { method: "POST" }));
+		expect(await (await app.fetch("/admin/stats", { headers: { cookie } })).json()).toEqual({
+			ok: true,
+		});
+	});
+
+	it("ignores a cookie that isn't a session token", async () => {
+		await using app = makeApp();
+		expect((await app.fetch("/me", { headers: { cookie: "session=nope" } })).status).toBe(401);
+	});
+
+	it("lets a Command sign in over RPC, with the cookie on the RPC response", async () => {
+		await using app = makeApp();
+		const first = await app.fetch("/sign-in", { method: "POST" });
+		await app.fetch("/sign-out", { method: "POST", headers: { cookie: cookieOf(first) } });
+
+		const response = await rpc(app, "SignIn", { email: "ada@example.com" });
+		expect(await response.text()).toContain('"Success"');
+		const cookie = cookieOf(response);
+		expect(cookie).toMatch(/^session=/);
+		expect(await (await app.fetch("/me", { headers: { cookie } })).json()).toEqual({
+			name: "Ada",
+		});
+	});
+
+	it("runs an authenticated policy only for a signed-in user", async () => {
+		await using app = makeApp();
+		expect(await (await rpc(app, "Rename", { name: "Grace" })).text()).toContain("Unauthorized");
+		const cookie = cookieOf(await app.fetch("/sign-in", { method: "POST" }));
+		expect(await (await rpc(app, "Rename", { name: "Ada" }, cookie)).text()).toContain("Forbidden");
+		expect(await (await rpc(app, "Rename", { name: "Grace" }, cookie)).text()).toContain(
+			'"Success"',
+		);
+		expect(await (await app.fetch("/me", { headers: { cookie } })).json()).toEqual({
+			name: "Grace",
+		});
+	});
+
+	it("ends a session after its idle timeout, and sweeps it", async () => {
+		await using app = makeApp({ idle: "0 millis" });
+		const cookie = cookieOf(await app.fetch("/sign-in", { method: "POST" }));
+		expect((await app.fetch("/me", { headers: { cookie } })).status).toBe(401);
+		expect(await (await app.fetch("/sessions")).json()).toBe(1);
+		await app.fetch("/sweep", { method: "POST" });
+		expect(await (await app.fetch("/sessions")).json()).toBe(0);
+	});
+
+	it("types the handler's user by access", () => {
+		type UserOf<S> = HandlerContext<S extends { readonly access: infer A } ? A : unknown>["user"];
+		const Open = Command.make("Open", { access: "anyone" });
+		const Closed = Command.make("Closed", { access: "authenticated" });
+		expectTypeOf<UserOf<typeof Open>>().toEqualTypeOf<AnyUser | undefined>();
+		expectTypeOf<UserOf<typeof Closed>>().toEqualTypeOf<AnyUser>();
+		expectTypeOf<UserOf<typeof Rename>>().toEqualTypeOf<AnyUser>();
+		Endpoint.get({ access: "authenticated" }).handle(({ user }) => {
+			expectTypeOf(user).toEqualTypeOf<AnyUser>();
+			return Effect.void;
+		});
+	});
+});

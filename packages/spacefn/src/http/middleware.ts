@@ -27,7 +27,7 @@ export interface Middleware {
  * ```ts
  * // app/routes/admin/_middleware.ts
  * export default [
- *   requireUser,
+ *   authenticated,
  *   middleware((next) => Effect.map(next, HttpServerResponse.setHeader("x-frame-options", "DENY"))),
  * ];
  * ```
