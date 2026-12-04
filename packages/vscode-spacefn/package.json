@@ -34,13 +34,53 @@
 	"contributes": {
 		"commands": [
 			{
-				"command": "spacefn.check",
-				"title": "Check",
+				"command": "spacefn.make",
+				"title": "Make…",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.makeTheme",
+				"title": "Make Theme from a Link…",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.migrate",
+				"title": "Migrate",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.migratePretend",
+				"title": "Migrate (Pretend)",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.migrateSeed",
+				"title": "Migrate and Seed",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.migrateFresh",
+				"title": "Migrate Fresh…",
 				"category": "spacefn"
 			},
 			{
 				"command": "spacefn.dbStatus",
-				"title": "Database Status",
+				"title": "Migration Status",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.dbSeed",
+				"title": "Seed Database",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.routeList",
+				"title": "List Routes",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.check",
+				"title": "Check",
 				"category": "spacefn"
 			},
 			{
@@ -109,7 +149,7 @@
 		"onLanguage:javascript",
 		"onLanguage:sql",
 		"onLanguage:typescript",
-		"workspaceContains:configs/vite.ts"
+		"workspaceContains:**/infra/app.ts"
 	],
 	"icon": "./logo.png",
 	"engines": {
