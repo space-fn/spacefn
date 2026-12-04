@@ -32,6 +32,7 @@ import {
 	migrateFreshCommand,
 	migrateStatusCommand,
 } from "./commands/migrate.ts";
+import { newCommand } from "./commands/new.ts";
 import { routeListCommand } from "./commands/route-list.ts";
 import { consoleCommands, consoleFiles, formatList } from "./console.ts";
 import { devNode } from "./dev.ts";
@@ -268,6 +269,7 @@ const cleanCommand = Command.make("clean", {}, () =>
 ).pipe(Command.withDescription("Delete generated files and builds in .space/"));
 
 const builtins = [
+	newCommand,
 	devCommand,
 	buildCommand,
 	deployCommand,
