@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, Fiber, Option, Result, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
@@ -21,6 +18,18 @@ import {
 import { checkDevPort, runAlchemy } from "./alchemy.ts";
 import { build } from "./build.ts";
 import { clean, KEPT } from "./clean.ts";
+import {
+	appFlag,
+	dbFlag,
+	describeFailure,
+	exitCode,
+	exitWith,
+	fail,
+	loadDotEnv,
+	report,
+	stageFlag,
+	yesFlag,
+} from "./commands/kit.ts";
 import {
 	connectFor,
 	dbMigrate,
@@ -47,15 +56,6 @@ const summary = (result: WriteResult) => {
 	];
 	return changes.length === 0 ? "space gen: up to date" : ["space gen:", ...changes].join("\n");
 };
-
-const fail = (error: SpaceError) =>
-	Console.error(formatSpaceError(error)).pipe(
-		Effect.andThen(
-			Effect.sync(() => {
-				process.exitCode = 1;
-			}),
-		),
-	);
 
 const genCommand = Command.make(
 	"gen",
@@ -88,28 +88,6 @@ const genCommand = Command.make(
 		);
 	}),
 ).pipe(Command.withDescription(`Generate .space/ from app/, for the Apps in ${INFRA_FILE}`));
-
-const exitWith = (message: string) =>
-	Console.error(message).pipe(
-		Effect.andThen(
-			Effect.sync(() => {
-				process.exitCode = 1;
-			}),
-		),
-	);
-
-const describeFailure = (error: unknown): string =>
-	error instanceof Error ? error.message : String(error);
-
-const appFlag = Flag.String("app").pipe(
-	Flag.withDescription(`Which App of the Stack in ${INFRA_FILE}. Default: the only one`),
-	Flag.optional,
-);
-
-const dbFlag = Flag.String("db").pipe(
-	Flag.withDescription("Only this database (a folder name in database/)"),
-	Flag.optional,
-);
 
 const pretendFlag = Flag.Boolean("pretend").pipe(
 	Flag.withDescription("Print the SQL of pending migrations instead of running it"),
@@ -176,28 +154,6 @@ const dbCommand = Command.make("db").pipe(
 	]),
 );
 
-/** Loads `<root>/.env` into the environment, as Vite and Alchemy do for the app. */
-const loadDotEnv = (root: string) => {
-	const file = join(root, ".env");
-	if (existsSync(file)) process.loadEnvFile(file);
-};
-
-/** Ends with the exit code of a tool the CLI ran. */
-const exitCode = (code: number) =>
-	Effect.sync(() => {
-		if (code !== 0) process.exitCode = code;
-	});
-
-const stageFlag = Flag.String("stage").pipe(
-	Flag.withDescription("Deployment stage, e.g. prod or staging. Default: prod (dev: yours)"),
-	Flag.optional,
-);
-const yesFlag = Flag.Boolean("yes").pipe(
-	Flag.withAlias("y"),
-	Flag.withDescription("Don't ask for approval (for CI)"),
-	Flag.withDefault(false),
-);
-
 /** `gen`, printed, failing the command readably. Gives the Stack and its Apps' plans. */
 const generate = (root: string, mode: "dev" | "prod") =>
 	Effect.gen(function* () {
@@ -217,10 +173,6 @@ const devApp = (stack: StackConfig, name: Option.Option<string>) =>
 				app.platform === "node" ? app : undefined,
 			)
 		: Effect.succeed(undefined);
-
-/** Ends a command on its error: a SpaceError formatted, anything else by its message. */
-const report = (error: unknown) =>
-	error instanceof SpaceError ? fail(error) : exitWith(`space: ${describeFailure(error)}`);
 
 const devCommand = Command.make(
 	"dev",
