@@ -44,18 +44,38 @@ They share a libSQL **state database** behind `Kv`, `Queue`, `Bus` and `RateLimi
 | `PORT`, `HOST`    | `3000`, all                          | Where the web server listens                                      |
 | `SPACE_DATA_DIR`  | `.space/data` (`/data` in the image) | Local databases, the state database, blobs                        |
 | `SPACE_STATE_URL` | a file in the data dir               | The state database behind Kv, Queue, Bus and RateLimiter (libSQL) |
-| `DB_<NAME>_URL`   | a file in the data dir               | A libSQL database: `libsql://`, `https://` or `file:`             |
+| `DB_<NAME>_URL`   | a file in the data dir               | libSQL (`libsql://`, `https://`, `file:`) or `postgres://`        |
 | `SPACE_ROLE`      | unset: web, starting the others      | `web`, `jobs` or `schedule`: run one part per process             |
 
 ## On a server
 
 The Node Platform deploys to the Docker that `space deploy` runs beside, so run it on the server itself. A Docker context over SSH isn't an option of `Node.make` yet. Put a reverse proxy, such as Caddy, in front of it for HTTPS.
 
-The Stack keeps its deploy state in `.alchemy/`, on the machine that deployed. To deploy from CI or from more than one machine, pass `Stack.make` a shared store as `state`, such as `state()` from `@alchemy.run/cloudflare`; see [Infrastructure](3-infrastructure.md#state).
+The Stack keeps its deploy state in `.alchemy/`, on the machine that deployed. To deploy from CI or from more than one machine, pass `Stack.make` a shared store as `state`, such as `state()` from `@alchemy.run/cloudflare`; see [Infrastructure](4-infrastructure.md#state).
+
+## Other hosts
+
+`configs/Dockerfile` is a plain image: it builds the app from its source, listens on `PORT` (3000) and keeps its data in `/data`. Any host that runs a Dockerfile runs it, without `space deploy`; give it a volume on `/data`, or put every database, the state and the blobs elsewhere (below). Set the App's variables in the host's settings, as `.env.prod` isn't in the image.
+
+| Host                | How                                                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Fly.io              | `fly launch --dockerfile configs/Dockerfile`, then `fly volumes create data` and a `[mounts]` section with `destination = "/data"` in `fly.toml` |
+| Railway             | set `RAILWAY_DOCKERFILE_PATH=configs/Dockerfile` on the service, and add a volume mounted at `/data`                                             |
+| Hetzner, any server | `space deploy` on the server, or `docker build -f configs/Dockerfile -t app .` and `docker run -v data:/data -p 3000:3000 app`                   |
+| Kubernetes          | push the image to a registry, and run it as below                                                                                                |
+
+```sh
+docker build -f configs/Dockerfile -t registry.example.com/todo:1 .
+docker push registry.example.com/todo:1
+```
+
+One container is one machine: the state database and file databases are in its volume, so run one replica of it. To run more, see below.
 
 ## More than one machine
 
-Point `SPACE_STATE_URL` and the databases at a shared libSQL server (Turso or `sqld`), then run several `SPACE_ROLE=web` and `SPACE_ROLE=jobs` processes, and exactly one `SPACE_ROLE=schedule`. `Blob` is a local folder for now, so it needs a shared volume.
+Point `SPACE_STATE_URL` at a shared libSQL server (Turso or `sqld`) and the databases at it or at Postgres, then run several `SPACE_ROLE=web` and `SPACE_ROLE=jobs` processes, and exactly one `SPACE_ROLE=schedule`. `Blob` and buckets are local folders for now, so they need a shared volume.
+
+On Kubernetes that is three Deployments of the same image, differing only in `SPACE_ROLE`: `web` behind a Service with as many replicas as you like, `jobs` with as many, and `schedule` with `replicas: 1` and the `Recreate` strategy, so two never run at once.
 
 ## Without Docker
 
