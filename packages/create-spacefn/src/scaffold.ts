@@ -16,6 +16,7 @@ export const SPACEFN_VERSION = `^${(JSON.parse(readFileSync(resolve(own, "packag
 /** Everything else, at the versions this release was tested with. */
 const VERSIONS: Readonly<Record<string, string>> = {
 	effect: "^4.2.0",
+	"@effect/vitest": "^4.2.0",
 	vite: "^8.3.8",
 	typescript: "^7.0.2",
 	vitest: "^5.1.1",
@@ -34,6 +35,7 @@ const CATALOG = new Set([
 	"vitest",
 	"@alchemy.run/cloudflare",
 	"@alchemy.run/docker",
+	"@effect/vitest",
 ]);
 
 export interface ScaffoldOptions {
@@ -87,6 +89,8 @@ export const packageJson = ({ name, target, workspace, lint }: ScaffoldOptions) 
 			Object.fromEntries([
 				other("alchemy"),
 				other(target === "cloudflare" ? "@alchemy.run/cloudflare" : "@alchemy.run/docker"),
+				// testApp's tests are Effects: it.effect.
+				other("@effect/vitest"),
 				// The reader and spacefn's docs, at spacefn's version.
 				["spacefn-docs", workspace ? "workspace:*" : SPACEFN_VERSION],
 				...(lint ? [other("oxfmt"), other("oxlint")] : []),

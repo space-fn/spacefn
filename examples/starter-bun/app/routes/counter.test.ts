@@ -1,26 +1,20 @@
-import { Layer } from "effect";
-import { memoryServices, testApp, testDb, testEnv } from "spacefn/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { testApp } from "spacefn/testing";
 
-import { Greeting } from "#infra/env.ts";
-import MainDb from "#space/db/main.ts";
-import { manifest } from "#space/manifest.ts";
-
-const app = () =>
-	testApp(
-		manifest,
-		Layer.mergeAll(testDb(MainDb), memoryServices, Greeting.layer.pipe(Layer.provide(testEnv({})))),
-	);
+import { Web } from "#infra/app.ts";
 
 // An Effect UI page: rendered on the server, with the state the browser hydrates from.
 describe("counter", () => {
-	it("renders the page with its state and the browser entry", async () => {
-		await using page = app();
-		const response = await page.fetch("/counter");
-		expect(response.status).toBe(200);
-		const body = await response.text();
-		expect(body).toContain("<h1>Counter</h1>");
-		expect(body).toContain('id="space-state"');
-		expect(body).toContain(".space/ui/client.ts");
-	});
+	it.effect("renders the page with its state and the browser entry", () =>
+		Effect.gen(function* () {
+			const app = yield* testApp(Web);
+			const response = yield* app.fetch("/counter");
+			expect(response.status).toBe(200);
+			const body = yield* Effect.promise(() => response.text());
+			expect(body).toContain("<h1>Counter</h1>");
+			expect(body).toContain('id="space-state"');
+			expect(body).toContain(".space/ui/client.ts");
+		}),
+	);
 });
