@@ -164,13 +164,25 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 			const message = yield* renderMail(mail);
 			const driver = yield* Mail;
 			yield* driver.send(message);
-		}).pipe(Effect.withSpan("mail.send", { attributes: { "mail.mailable": infoOf(mail).tag } }));
+		}).pipe(
+			Effect.withSpan(`Mail ${infoOf(mail).tag}`, {
+				attributes: { "mail.mailable": infoOf(mail).tag },
+			}),
+		);
 
 	/** Logs each message instead of sending it: the Platforms' default, for development. */
 	static readonly log: Layer.Layer<Mail> = Layer.succeed(Mail, {
 		send: (message) =>
 			Effect.logInfo(`Mail to ${message.to.join(", ")}: ${message.subject}`).pipe(
 				Effect.annotateLogs({ mailable: message.mailable ?? "" }),
+				// Observe's Mail previews read these off the `Mail` span in `space dev`.
+				Effect.tap(() =>
+					Effect.annotateCurrentSpan({
+						"mail.to": message.to.join(", "),
+						"mail.subject": message.subject,
+						"mail.html": message.html,
+					}),
+				),
 			),
 	});
 
