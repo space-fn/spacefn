@@ -4,6 +4,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Head, UiSchema } from "effect/ui";
 import { Page } from "spacefn/ui";
+import { Ui } from "spacefn/ui/kit";
 
 import { AddTodo, Greeting, ListTodos, ToggleTodo } from "#modules/todos/api.ts";
 
@@ -41,31 +42,35 @@ export default Page.access("anyone")
 		},
 		head: () => [Head.title("Todos")],
 		view: (h, { title, untitled }) =>
-			h.main.children(
+			h.main.attr("class", "ui-stack").children(
 				h.h1.children(AsyncResult.getOrElse(h.queries.greeting, () => "Todos")),
-				h.form.on("submit", Message.SubmittedTodo()).children(
-					h.input
-						.attr("placeholder", "What needs doing?")
-						.value(title)
-						.on("input", ({ value }) => Message.UpdatedTitle({ value })),
-					h.button.attr("type", "submit").children("Add"),
-				),
-				untitled ? h.p.attr("role", "alert").children("Give the todo a title.") : null,
+				h.form
+					.attr("class", "ui-row")
+					.on("submit", Message.SubmittedTodo())
+					.children(
+						Ui.input(h, { name: "title", placeholder: "What needs doing?", invalid: untitled })
+							.value(title)
+							.on("input", ({ value }) => Message.UpdatedTitle({ value })),
+						Ui.button(h, { type: "submit" }).children("Add"),
+					),
+				untitled
+					? Ui.alert(h, { variant: "destructive" }).children("Give the todo a title.")
+					: null,
 				AsyncResult.match(h.queries.todos, {
-					onInitial: () => h.p.children("Loading…"),
-					onFailure: () => h.p.attr("role", "alert").children("Couldn't load the todos."),
+					onInitial: () => h.p.attr("class", "ui-muted").children("Loading…"),
+					onFailure: () =>
+						Ui.alert(h, { variant: "destructive" }).children("Couldn't load the todos."),
 					onSuccess: ({ value }) =>
-						h.ul.children(
+						h.ul.attr("id", "todos").children(
 							...value.map((todo) =>
-								h.li.children(
-									h.button
-										.attr("class", todo.done ? "done" : "")
+								h.li.attr("class", todo.done ? "done" : "").children(
+									Ui.button(h, { variant: "ghost" })
 										.on("click", Message.ClickedTodo({ id: todo.id }))
 										.children(todo.title),
 								),
 							),
 						),
 				}),
-				h.a.attr("href", "/counter").children("Counter"),
+				Ui.buttonLink(h, { href: "/counter", variant: "link" }).children("Counter"),
 			),
 	});
