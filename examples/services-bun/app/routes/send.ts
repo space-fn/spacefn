@@ -1,8 +1,8 @@
 import { Effect } from "effect";
-import { route } from "spacefn";
+import { Endpoint } from "spacefn";
 
 import * as Status from "#modules/status/status.ts";
 
-export default route({
-	POST: Effect.as(Status.sendJob("dev"), { queued: true }),
-});
+export default Endpoint.post({ access: "anyone" }).handle(() =>
+	Effect.as(Status.sendJob("dev"), { queued: true }),
+);
