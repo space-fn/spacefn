@@ -2,9 +2,17 @@
 icon: brand-docker
 ---
 
-# Bun
+# Node
 
-On Bun, the app is a Docker image built from its source, run as a container with a volume for its data. The scaffolded `configs/infra.ts` builds and runs it in your local Docker; point it at a server to deploy there.
+On the Node Platform, each App is a Docker image built from its source, run as a container with a volume for its data. The image runs the server with Bun; `spacefn/node/runtime` runs on Node too. `Node` from `spacefn/node`, in `infra/app.ts`, builds and runs it in your local Docker.
+
+```ts [infra/app.ts]
+import { Node } from "spacefn/node";
+
+export default Stack.make("todo", { platform: Node.make({ port: 8080 }), apps: [Web] });
+```
+
+`Node` alone listens on host port 3000; in a Stack of several Apps, each takes the next port, in Stack order.
 
 ```sh
 space deploy
@@ -16,8 +24,8 @@ The app runs as three kinds of process: the **web** server, the **queue** consum
 
 ```mermaid
 flowchart LR
-  web["web: pages and routes"] --> queues["queues: app/queues/"]
-  web --> crons["crons: app/crons/"]
+  web["web: pages and routes"] --> queues["queues: consumers in entry.ts"]
+  web --> crons["crons: jobs in entry.ts"]
   web --- state[("state database")]
   queues --- state
   crons --- state
@@ -41,18 +49,9 @@ They share a libSQL **state database** behind `Kv`, `Queue`, `Bus` and `RateLimi
 
 ## On a server
 
-Give the image, the volume and the container a Docker context that reaches the server over SSH:
+The Node Platform deploys to the Docker that `space deploy` runs beside, so run it on the server itself. A Docker context over SSH isn't an option of `Node.make` yet. Put a reverse proxy, such as Caddy, in front of it for HTTPS.
 
-```ts [configs/infra.ts]
-const context = yield * Docker.Context("Host", { docker: "host=ssh://deploy@server.example.com" });
-const image = yield * Docker.Image("Image", { context /* ... */ });
-const data = yield * Docker.Volume("Data", { context });
-yield * Docker.Container("App", { context /* ... */ });
-```
-
-Put a reverse proxy, such as Caddy, in front of it for HTTPS.
-
-The stack keeps its deploy state in `.alchemy/`, on the machine that deployed. To deploy from CI or from more than one machine, keep it in a shared store instead, such as `Cloudflare.state()` from `@alchemy.run/cloudflare`.
+The Stack keeps its deploy state in `.alchemy/`, on the machine that deployed. To deploy from CI or from more than one machine, pass `Stack.make` a shared store as `state`, such as `state()` from `@alchemy.run/cloudflare`; see [Infrastructure](3-infrastructure.md#state).
 
 ## More than one machine
 

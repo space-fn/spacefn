@@ -4,64 +4,41 @@ icon: building-factory-2
 
 # Infrastructure
 
-`configs/infra.ts` is what a deploy creates: a plain [Alchemy](https://alchemy.run) stack, scaffolded with the app and yours to change. It's exactly what `alchemy deploy` would run, so Alchemy's docs cover everything in it. spacefn adds two things.
+`infra/app.ts` is what a deploy creates. Its default export, `Stack.make(...)`, is an [Alchemy](https://alchemy.run) stack, so `space deploy` runs exactly `alchemy deploy infra/app.ts`. The file is yours: it lists the Apps, what each uses, and the Platform.
 
-## `#space/infra.ts`
+## From Resources to resources
 
-Generated from `app/` like the manifest, it holds what the file conventions ask for, as plain data:
+The Platform turns each App's `uses` into Alchemy resources:
 
-| Field                | From                                       |
-| -------------------- | ------------------------------------------ |
-| `app.name`           | `package.json`'s `name`                    |
-| `app.databases`      | `app/db/*/`, with their driver and binding |
-| `app.queues`         | `app/queues/*.ts`                          |
-| `app.crons`          | the schedules in `app/crons/*.ts`          |
-| `app.durableObjects` | `app/durable-objects/*.ts`                 |
-| `app.workflows`      | `app/workflows/*.ts`                       |
-| `app.folders`        | the app's code folders, for rebuilds       |
+| Resource        | Cloudflare                                    | Node                                          |
+| --------------- | --------------------------------------------- | --------------------------------------------- |
+| the App         | a Worker, with the client build as assets     | a Docker image and a container                |
+| `Database.make` | a D1 database (`d1`); nothing for `libsql`    | a file in the data volume, or `DB_<NAME>_URL` |
+| `Queue.make`    | a Cloudflare Queue; a consumer for `consumes` | a table in the state database                 |
+| `Cron.make`     | a Cron Trigger on the Worker                  | the cron process                              |
+| `Env.*`         | a var, or a Worker secret for `Env.secret`    | a container variable                          |
 
-The stack loops over these lists, so a new database folder or queue file gets its resource on the next deploy. It imports no app code.
+`Kv`, `Blob`, `Bus` and `RateLimiter` are Capabilities every App has: on Cloudflare a KV namespace, an R2 bucket and Durable Objects; on Node the state database and a local folder. `app/durable-objects/` and `app/workflows/` are bound to the Worker on Cloudflare.
 
-## `variables(...)`
+A Resource two Apps list, such as one database, is created once and shared.
 
-From `spacefn/infra`, it reads values from the environment for the deploy to pass on:
+## Variables
 
-```ts [configs/infra.ts]
-import { variables } from "spacefn/infra";
-
-import env from "#configs/env.ts";
-
-const bindings = {
-	...variables(env), // configs/env.ts's fields; Env.secret() ones as secrets
-	...variables({ OTEL_EXPORTER_OTLP_ENDPOINT: "plain", OTEL_EXPORTER_OTLP_HEADERS: "secret" }),
-};
-```
-
-Secrets become Worker secrets on Cloudflare. A variable that isn't set is left out.
-
-## Changing it
-
-Everything else is written out: the KV namespace, the R2 bucket, the Durable Objects behind `Bus` and `RateLimiter`, the Worker or the container. Remove what you don't use and add what you need beside it, such as a domain or Workers AI:
-
-```ts [configs/infra.ts]
-const worker =
-	yield *
-	Cloudflare.Website.Vite("Worker", {
-		// ...
-		domain: "todo.example.com",
-		env: { ...bindings, AI: yield * Cloudflare.Ai("AI") },
-	});
-```
-
-`space doctor` names any binding the conventions need that `configs/infra.ts` doesn't give, and a Worker missing one says which when it's used.
+Each App gets only the variables it lists in `uses`, read from `.env.<stage>` and the environment. Secrets become Worker secrets on Cloudflare. A variable that isn't set is left out, so the App's own check names it when it starts. libSQL databases add `DB_<NAME>_URL` and `DB_<NAME>_AUTH_TOKEN`, and every App gets `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`.
 
 ## State
 
 Alchemy records what each stage deployed, so the next deploy changes only what changed.
 
-| Target     | Where the state is                                                                  |
+| Platform   | Where the state is                                                                  |
 | ---------- | ----------------------------------------------------------------------------------- |
 | Cloudflare | in your account, with `Cloudflare.state()`; `space dev` uses `Alchemy.localState()` |
-| Bun        | `Alchemy.localState()`, in `.alchemy/` at the app root                              |
+| Node       | `Alchemy.localState()`, in `.alchemy/` at the app root                              |
 
-`.alchemy/` is in `.gitignore`. Deploy a Bun stage from one machine, or move its state to a shared store.
+`.alchemy/` is in `.gitignore`. Deploy a Node stage from one machine, or pass `Stack.make` a shared store as `state`:
+
+```ts [infra/app.ts]
+import * as CF from "@alchemy.run/cloudflare";
+
+export default Stack.make("todo", { platform: Node, apps: [Web], state: CF.state() });
+```

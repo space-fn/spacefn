@@ -4,7 +4,7 @@ icon: rocket
 
 # Deployment
 
-One command deploys the app, to the target in `configs/vite.ts`:
+One command deploys the app, to the Platform in `infra/app.ts`:
 
 ```sh
 space deploy                    # stage prod
@@ -12,12 +12,12 @@ space deploy --stage staging    # another copy, with its own resources
 space destroy --stage staging   # delete that copy, its data included
 ```
 
-`space deploy` generates `.space/` for production and runs `alchemy deploy configs/infra.ts --stage <stage>`. [Alchemy](https://alchemy.run) creates or updates what the stack declares and shows you the plan to approve; `--yes` skips the question, for CI.
+`space deploy` generates `.space/` for production and runs `alchemy deploy infra/app.ts --stage <stage>`. [Alchemy](https://alchemy.run) creates or updates what the stack declares and shows you the plan to approve; `--yes` skips the question, for CI.
 
 ```mermaid
 flowchart LR
   app["app/"] -->|space gen --prod| space[".space/"]
-  space --> infra["configs/infra.ts"]
+  space --> infra["infra/app.ts"]
   env[".env.stage"] --> infra
   infra -->|alchemy deploy| target["Worker, or container"]
 ```
@@ -30,12 +30,12 @@ Each stage reads its variables from `.env.<stage>` and from the environment, nev
 
 ## Where it runs
 
-| Target                        | What a deploy creates                                                                |
-| ----------------------------- | ------------------------------------------------------------------------------------ |
-| [Cloudflare](1-cloudflare.md) | A Worker with D1, KV, R2, Queues, Durable Objects and Cron Triggers, in your account |
-| [Bun](2-bun.md)               | A Docker image of the app, and a container running it with a volume for its data     |
+| Platform                      | What a deploy creates                                                         |
+| ----------------------------- | ----------------------------------------------------------------------------- |
+| [Cloudflare](1-cloudflare.md) | A Worker per App, with D1, KV, R2, Queues, Durable Objects and Cron Triggers  |
+| [Node](2-node.md)             | A Docker image per App, and a container running it with a volume for its data |
 
-What the stack creates, and how to change it, is in [Infrastructure](3-infrastructure.md). Deploying from GitHub, GitLab or Cloudflare's own builds is in [CI/CD](4-ci-cd.md).
+What the Stack creates from each App's Resources is in [Infrastructure](3-infrastructure.md). Deploying from GitHub, GitLab or Cloudflare's own builds is in [CI/CD](4-ci-cd.md).
 
 ## Telemetry
 
@@ -43,6 +43,6 @@ Traces, logs and metrics go over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set 
 
 ## Before the first deploy
 
-- `space doctor` checks the tools the target needs, the config, and that `configs/infra.ts` gives every binding `app/` asks for.
+- `space doctor` checks the tools the Platform needs and the config.
 - Create `.env.prod` with the production values, or set them in CI.
-- On Cloudflare, enable R2 on the account, or remove the bucket from `configs/infra.ts`.
+- On Cloudflare, enable R2 on the account.

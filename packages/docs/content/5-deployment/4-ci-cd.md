@@ -13,7 +13,7 @@ npm test
 npx space deploy --stage prod --yes
 ```
 
-`--yes` approves Alchemy's plan without asking. The app's variables come from the CI's environment, so no `.env.<stage>` file is needed: set each field of `configs/env.ts` as a CI variable, its secrets as CI secrets.
+`--yes` approves Alchemy's plan without asking. The app's variables come from the CI's environment, so no `.env.<stage>` file is needed: set each variable of `infra/env.ts` as a CI variable, its secrets as CI secrets.
 
 ## Cloudflare credentials
 
@@ -22,16 +22,15 @@ On your machine, the first deploy signs you in through the browser. CI can't, so
 1. In the Cloudflare dashboard, **My Profile → API Tokens → Create Token**, start from the **Edit Cloudflare Workers** template.
 2. Keep what the template has, and add:
 
-   | Permission                        | For                                                    |
-   | --------------------------------- | ------------------------------------------------------ |
-   | Account → **Secrets Store: Edit** | every app: the key to Alchemy's deploy state           |
-   | Account → **D1: Edit**            | D1 databases, as the scaffolded app has                |
-   | Account → **Queues: Edit**        | `app/queues/`                                          |
-   | Zone → **Zone: Read**             | a [domain](1-cloudflare.md#a-domain), to find its zone |
+   | Permission                        | For                                          |
+   | --------------------------------- | -------------------------------------------- |
+   | Account → **Secrets Store: Edit** | every app: the key to Alchemy's deploy state |
+   | Account → **D1: Edit**            | D1 databases, as the scaffolded app has      |
+   | Account → **Queues: Edit**        | `Queue.make` queues                          |
 
    Secrets Store needs **Edit** even to read the key: Alchemy reads it through a temporary Worker bound to it.
 
-3. Under **Account Resources** pick the account, and under **Zone Resources** its zones.
+3. Under **Account Resources** pick the account.
 4. Store the token as `CLOUDFLARE_API_TOKEN` in the CI's secrets, and your account's ID (on the **Workers & Pages** overview) as `CLOUDFLARE_ACCOUNT_ID`.
 
 Alchemy keeps the deploy state in the account too, so CI and your machine see the same deploys and either can deploy next.
@@ -62,7 +61,7 @@ Alchemy keeps the deploy state in the account too, so CI and your machine see th
 4. Under **Build variables and secrets**, add:
 
    - `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_API_TOKEN` as a secret, with the same token;
-   - what `.env.prod` has, as it isn't committed: the fields of `configs/env.ts`, and any `DB_<NAME>_*` and `OTEL_*` variables, with secrets as secrets.
+   - what `.env.prod` has, as it isn't committed: the variables of `infra/env.ts`, and any `DB_<NAME>_*` and `OTEL_*` variables, with secrets as secrets.
 
 5. Push to `main`. The build installs the dependencies, which runs `space gen`, then runs the two commands.
 
@@ -101,7 +100,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          # configs/env.ts's fields:
+          # infra/env.ts's variables:
           SITE_URL: ${{ vars.SITE_URL }}
           STRIPE_KEY: ${{ secrets.STRIPE_KEY }}
 ```
@@ -169,11 +168,8 @@ deploy:
 
 Set `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and the app's variables in **Settings → CI/CD → Variables**, masked and protected for the secrets. `resource_group` keeps two deploys of the stage from running at once.
 
-## A Bun app from CI
+## A Node app from CI
 
-A Bun deploy builds a Docker image and runs it, so CI needs Docker and a way to reach the server:
-
-- Give the stack a Docker context over SSH to the server, as in [Bun](2-bun.md#on-a-server), and give CI the SSH key.
-- Move the deploy state off the runner, which is thrown away after each job: use a shared store such as `Cloudflare.state()` in place of `Alchemy.localState()` in `configs/infra.ts`.
+A Node deploy builds a Docker image and runs it in the Docker it runs beside, so run the job on the server, such as on a self-hosted runner there (see [Node](2-node.md#on-a-server)). Keep the deploy state off the runner's workspace with a shared store, passed to `Stack.make` as `state` (see [Infrastructure](3-infrastructure.md#state)).
 
 Then the same `npx space deploy --stage prod --yes` runs from the job.

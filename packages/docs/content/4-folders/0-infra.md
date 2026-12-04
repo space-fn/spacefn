@@ -1,0 +1,113 @@
+---
+title: infra/
+icon: building-factory-2
+---
+
+# infra/
+
+What the app is made of: its **Resources** (variables, databases, queues, schedules), its **Apps** and the **Platform** they run on. Each file is plain TypeScript that declares things; nothing in it runs a request.
+
+```txt
+infra/
+├── app.ts       the Stack: its Apps, what each uses, and the Platform
+├── env.ts       the variables the Apps read
+├── db.ts        the databases
+└── queue.ts     the queues and the schedules
+```
+
+Only `app.ts` is required, as `space dev` and `space deploy` run it. The other names are a habit, not a rule: a Resource can be declared in any file `app.ts` imports.
+
+## `env.ts`
+
+One Resource per variable, with its type. `yield* Greeting` reads its value, checked when the App starts:
+
+```ts [infra/env.ts]
+import { Env } from "spacefn";
+
+export const Greeting = Env.string("GREETING", { default: "Hello" });
+export const MaxTodos = Env.int("MAX_TODOS", { default: 100 });
+export const SiteUrl = Env.url("SITE_URL");
+export const StripeKey = Env.secret("STRIPE_KEY");
+```
+
+| Helper                                | Value                                              |
+| ------------------------------------- | -------------------------------------------------- |
+| `Env.string`, `Env.int`, `Env.number` | a string or a number                               |
+| `Env.boolean`, `Env.url`              | `true`/`false`, a `URL`                            |
+| `Env.secret`                          | `Redacted`, so it never shows up in logs or errors |
+| `Env.schema(name, schema)`            | any Effect Schema that decodes from a string       |
+
+Each takes `{ default }` or `{ optional: true }` (the value is then `undefined` when unset). A missing or invalid value stops the App at start with an error naming the variable. The values come from `.env` files; see [`.env`](8-env.md).
+
+## `db.ts`
+
+One Resource per database. Its folder in `app/db/<name>/` holds the migrations and queries:
+
+```ts [infra/db.ts]
+import { Database } from "spacefn";
+
+export const Main = Database.make("main", { driver: "d1", migrateOn: "startup" });
+```
+
+| Option      | Values                                                                                                |
+| ----------- | ----------------------------------------------------------------------------------------------------- |
+| `driver`    | `d1` or `durable-object` (Cloudflare), `libsql` (both). Default: `d1` on Cloudflare, `libsql` on Node |
+| `migrateOn` | `startup` (the default): pending migrations run as the App starts. `call`: you run them               |
+| `open`      | `startup` (the default): the entry opens it. `manual`: your code does, for one per tenant             |
+
+## `queue.ts`
+
+A queue and a schedule are Resources too:
+
+```ts [infra/queue.ts]
+import { Cron, Queue } from "spacefn";
+
+export const Emails = Queue.make("emails");
+export const Nightly = Cron.make("nightly", "0 3 * * *");
+```
+
+Names are lowercase letters, digits and `-`, starting with a letter. Code sends with `Emails.send(body)`; the consumer and the job are in [`app/entry.ts`](1-app/1-entry.md). See [Queues and crons](../6-guides/7-jobs.md).
+
+## `app.ts`
+
+The **Stack**: its Apps, and where they run. Each App lists every Resource it uses, and gets only those: an App that doesn't list `StripeKey` never receives its value.
+
+```ts [infra/app.ts]
+import { App } from "spacefn";
+import { Cloudflare } from "spacefn/cloudflare";
+import { Stack } from "spacefn/infra";
+
+import { Main } from "./db.ts";
+import { Greeting, StripeKey } from "./env.ts";
+import { Emails, Nightly } from "./queue.ts";
+
+export const Web = App.make("web", {
+	uses: [Greeting, StripeKey, Main, Emails, Nightly],
+	consumes: [Emails],
+});
+
+export default Stack.make("todo", { platform: Cloudflare, apps: [Web] });
+```
+
+| Field      | What it holds                                         |
+| ---------- | ----------------------------------------------------- |
+| `uses`     | Every Resource the App's code reads, sends to or runs |
+| `consumes` | The queues whose consumer is in this App's `entry.ts` |
+| `platform` | A Platform for this App alone; the Stack's otherwise  |
+
+`uses` is checked by TypeScript: when the App's routes, `*.server.ts` files or entry yield a Resource it doesn't list, `App.make` is a type error naming what's missing. `space gen` writes `.space/apps.d.ts`, which tells TypeScript what each App's code needs.
+
+The Platform is `Cloudflare` from `spacefn/cloudflare` or `Node` from `spacefn/node` (`Node.make({ port })` for another port). The Stack is an Alchemy stack, so `space deploy` runs `alchemy deploy infra/app.ts`; see [Infrastructure](../5-deployment/3-infrastructure.md).
+
+## More than one App
+
+A Stack of several Apps keeps each one's code in `app/<name>/`, with its own `entry.ts`, `routes/` and `db/`:
+
+```ts [infra/app.ts]
+export const Web = App.make("web", { uses: [Main, Emails] });
+export const Worker = App.make("worker", { uses: [Main, Emails], consumes: [Emails] });
+
+export default Stack.make("shop", { platform: Node, apps: [Web, Worker] });
+```
+
+A Resource two Apps list, such as `Main`, is created once and shared.
