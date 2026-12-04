@@ -1,4 +1,4 @@
-// The app's Stack: one App on the Node Platform, a Docker container built by configs/Dockerfile.
+// The app's Stack: the shops App and Observe on the Node Platform, Docker containers built by configs/Dockerfile.
 import { App } from "spacefn";
 import { Stack } from "spacefn/infra";
 import { Node } from "spacefn/node";
@@ -14,6 +14,7 @@ import {
 	TursoGroupToken,
 	TursoOrg,
 } from "./env.ts";
+import { Dashboard } from "./observe.ts";
 import { Emails } from "./queue.ts";
 
 export const Shops = App.make("shops", {
@@ -31,7 +32,8 @@ export const Shops = App.make("shops", {
 		AuthMail,
 		AppKey,
 		AppPreviousKeys,
+		Dashboard,
 	],
 });
 
-export default Stack.make("mini-shopify", { platform: Node, apps: [Shops] });
+export default Stack.make("mini-shopify", { platform: Node, apps: [Shops, Dashboard] });
