@@ -4,14 +4,14 @@ A [spacefn](https://github.com/space-fn/spacefn) app: folders of convention file
 
 ## Commands
 
-| Command            | What it does                                                   |
-| ------------------ | -------------------------------------------------------------- |
-| `npm run dev`      | Runs the app locally, reloading on every change                |
-| `npm test`         | Runs the tests                                                 |
-| `npm run build`    | Builds for production (Node: `dist/`)                          |
-| `npm run deploy`   | Deploys (Cloudflare: your account; Node: Docker), stage `prod` |
-| `npm run docs`     | Shows `docs/` and spacefn's docs in the browser                |
-| `npx space doctor` | Checks what dev and deploy need                                |
+| Command           | What it does                                                   |
+| ----------------- | -------------------------------------------------------------- |
+| `npm run dev`     | Runs the app locally, reloading on every change                |
+| `npm test`        | Runs the tests                                                 |
+| `npm run build`   | Builds for production (Node: `dist/`)                          |
+| `npm run deploy`  | Deploys (Cloudflare: your account; Node: Docker), stage `prod` |
+| `npm run docs`    | Shows `docs/` and spacefn's docs in the browser                |
+| `npx space check` | Checks what dev and deploy need                                |
 
 Local settings go in `.env` (copy `.env.example`). A deploy reads `.env.<stage>`, e.g. `.env.prod`, or the environment.
 
@@ -34,6 +34,7 @@ my-app/
 │   └── main/               migrations/ in TypeScript, queries/ in SQL, seed.ts
 ├── modules/
 │   └── todos/              a feature: its Models, logic, queries, commands and tests
+├── console/                commands of its own: console/users/prune.ts is space users:prune
 ├── lib/
 │   └── ui/                 code features share: the base styles
 ├── public/                 files served as they are at /

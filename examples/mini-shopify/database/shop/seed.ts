@@ -1,4 +1,4 @@
-// `space db seed --db shop`, with DB_SHOP_URL set to the shop's database: a few products to try it with.
+// `space db:seed --db shop`, with DB_SHOP_URL set to the shop's database: a few products to try it with.
 import { Effect } from "effect";
 
 import { ProductFactory } from "#modules/catalog/models.ts";

@@ -7,4 +7,4 @@ This is a spacefn app, on Effect 4. spacefn's docs (`content/`) and example apps
 - A table is a Model (`Model.Class` from `spacefn`) in its feature's `models.ts`, on the database class from `#space/db/<name>.ts`. Change the schema with a new migration in `database/<name>/migrations/` (forward-only: never edit one that ran); `tsc` flags a Model that no longer matches. A query a Model can't say goes in `database/<name>/queries/*.sql`.
 - `.space/` is generated: never edit it. After adding, removing or renaming a file in `app/`, run `npx space gen` (`npm run dev` does it on its own).
 - `infra/` declares the Resources (env variables, databases, queues) and, in `infra/app.ts`, the Stack. An App gets only what its `uses` lists; `tsc` says what's missing. Deploys import `infra/`, so it imports only `spacefn` and `effect`.
-- Check your work with `npm run typecheck` and `npm test`; `npx space doctor` explains setup problems.
+- Check your work with `npm run typecheck` and `npm test`; `npx space check` explains setup problems.
