@@ -1,6 +1,6 @@
-# spacefn v2
+# spacefn v0.12.0
 
-spacefn v2 is an Effect-first full-stack TypeScript framework with Laravel's conventions. It deploys anywhere Alchemy does. This spec gathers what the design grill decided. Terms in **bold** are defined in [GLOSSARY.md](../../GLOSSARY.md). How each area compares with Laravel PHP, Go and Rust is in [laravel-matrix.md](laravel-matrix.md).
+spacefn v0.12.0 is an Effect-first full-stack TypeScript framework with Laravel's conventions. It deploys anywhere Alchemy does. It is the road to a stable v1. This spec gathers what the design grill decided. Terms in **bold** are defined in [GLOSSARY.md](../../GLOSSARY.md). How each area compares with Laravel PHP, Go and Rust is in [laravel-matrix.md](laravel-matrix.md).
 
 ## Principles
 
@@ -13,7 +13,7 @@ spacefn v2 is an Effect-first full-stack TypeScript framework with Laravel's con
   - a `.params` key that isn't a path segment
   - a Model that has drifted from its migrations
 - **Portable by default, locked in on purpose.** Resources, Models and migrations work on every **Platform** and dialect. A raw Alchemy resource, `schema.on("postgres", ...)` or a `.sql` query file is a visible, opt-in exception.
-- spacefn is v0, so breaking changes are fine. There are no compatibility shims or converters.
+- spacefn is still v0, so breaking changes are fine until v1. There are no compatibility shims or converters.
 
 ## Project layout
 
