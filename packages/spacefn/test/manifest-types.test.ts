@@ -2,16 +2,18 @@
 import { expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 
+import { app } from "../src/app.ts";
 import { database } from "../src/db/database.ts";
 import { html } from "../src/html.ts";
 import { middleware } from "../src/http/middleware.ts";
 import { route } from "../src/http/route.ts";
-import { cron } from "../src/jobs/cron.ts";
+import { Cron, cron } from "../src/jobs/cron.ts";
 import { queue } from "../src/jobs/queue.ts";
 import type { SpaceManifest } from "../src/manifest.ts";
 import { page } from "../src/pages/page.ts";
+import { Queue } from "../src/services/queue.ts";
 
-const base = { name: "todo", queues: [], crons: [], db: [] };
+const base = { name: "todo", resources: [], db: [] };
 const at = { path: "/x", params: [], file: "app/routes/x.ts" } as const;
 
 it("accepts route() and middleware() defaults", () => {
@@ -65,26 +67,17 @@ it("accepts page() for page files and rejects anything else", () => {
 	expect(routes).toHaveLength(2);
 });
 
-it("accepts queue(), cron() and a Layer, and rejects anything else", () => {
-	const queues = [
-		{
-			name: "a",
-			binding: "QUEUE_A",
-			file: "app/queues/a.ts",
-			module: { default: queue({ body: Schema.String, handler: () => Effect.void }) },
-		},
-		{
-			name: "b",
-			binding: "QUEUE_B",
-			file: "app/queues/b.ts",
-			// @ts-expect-error a queue file must default-export queue()
-			module: { default: () => Effect.void },
-		},
-	] as const satisfies SpaceManifest["queues"];
-	const crons = [
-		{ name: "a", file: "app/crons/a.ts", module: { default: cron("0 3 * * *", Effect.void) } },
-		// @ts-expect-error a cron file must default-export cron()
-		{ name: "b", file: "app/crons/b.ts", module: { default: Effect.void } },
-	] as const satisfies SpaceManifest["crons"];
-	expect([queues, crons]).toHaveLength(2);
+it("takes only queue() consumers and cron() jobs in the entry", () => {
+	const Emails = Queue.make("emails");
+	const Nightly = Cron.make("nightly", "0 3 * * *");
+	const manifest = { ...base, routes: [], middleware: [] } as const satisfies SpaceManifest;
+	const ok = app(manifest, {
+		queues: [queue(Emails, { body: Schema.String, handler: () => Effect.void })],
+		crons: [cron(Nightly, Effect.void)],
+	});
+	// @ts-expect-error a queue consumer must come from queue()
+	const badQueue = app(manifest, { queues: [() => Effect.void] });
+	// @ts-expect-error a cron job must come from cron()
+	const badCron = app(manifest, { crons: [Effect.void] });
+	expect([ok, badQueue, badCron]).toHaveLength(3);
 });

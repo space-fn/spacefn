@@ -4,31 +4,22 @@ import { Effect } from "effect";
 import { planApp } from "../src/codegen/plan.ts";
 import { renderManifest } from "../src/codegen/render-manifest.ts";
 import { renderUi } from "../src/codegen/render-ui.ts";
-import type { AppTree } from "../src/codegen/scan-app.ts";
+import { appConfig, stackConfig, tree } from "./codegen-fixtures.ts";
 
 const page = 'import { Html } from "effect/ui/html";';
 
 const plan = (routes: Record<string, string>, codeFiles: readonly string[] = [], head = false) =>
 	Effect.runSync(
 		planApp(
-			{
-				env: false,
-				entry: true,
+			tree({
 				head,
 				routes: Object.keys(routes),
-				queues: [],
-				crons: [],
-				cronSources: {},
 				routeSources: routes,
 				codeFiles,
-				durableObjects: [],
-				workflows: [],
-				assets: [],
-				public: [],
-				db: [],
 				gitignore: ".space/\n",
-			} satisfies AppTree,
-			{ target: "bun", name: "shop", folders: [] },
+			}),
+			appConfig({ name: "shop", platform: "node" }),
+			stackConfig([appConfig({ name: "shop", platform: "node" })]),
 			"dev",
 		),
 	);

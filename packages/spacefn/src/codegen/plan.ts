@@ -1,9 +1,10 @@
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 
-import { DbDriver, type AppConfig, type Target } from "../app-config.ts";
+import type { AppConfig, StackConfig, UsedResource } from "../app-config.ts";
+import type { PlatformName } from "../apps.ts";
 import { RESERVED_QUERY_NAMES, type DbOpen, type MigrateOn } from "../db/database.ts";
+import type { DatabaseInfo, DbDriver } from "../db/resource.ts";
 import { SpaceError } from "../errors.ts";
-import { isValidSchedule } from "../jobs/cron.ts";
 import type { AnalyzedQuery, Migration } from "../sql/index.ts";
 import { bindingName, pascalName, unitName } from "./names.ts";
 import {
@@ -53,33 +54,34 @@ export interface PlannedClass extends PlannedUnit {
 	readonly className: string;
 }
 
-export interface PlannedCron {
-	readonly name: string;
-	readonly file: string;
-	/** Read from the `cron("...")` literal, since the infra must know it without running the file. */
-	readonly schedule: string;
-}
-
 export interface PlannedDb {
 	readonly name: string;
 	readonly driver: DbDriver;
 	readonly migrateOn: MigrateOn;
-	/** `startup`: `databases(manifest)` opens it. `manual`: the app opens it, with `<Name>Db.layer(...)`. */
+	/** `startup`: `resources(manifest)` opens it. `manual`: the app opens it, with `<Name>Db.layer(...)`. */
 	readonly open: DbOpen;
 	readonly binding: string;
 	readonly migrations: readonly Migration[];
 	readonly queries: readonly AnalyzedQuery[];
 }
 
-/** Everything codegen needs, checked. Rendering it cannot fail. */
+/** Everything codegen needs for one App, checked. Rendering it cannot fail. */
 export interface AppPlan {
-	readonly target: Target;
+	readonly platform: PlatformName;
+	/** The App's name, from `App.make`. */
 	readonly name: string;
+	/** The Stack's name, from `Stack.make`. */
+	readonly stack: string;
+	/** The App's folder, e.g. `app` or `app/admin`. */
+	readonly dir: string;
+	/** Its folder in `.space/`: `""` for a Stack of one App, else its name. */
+	readonly out: string;
 	readonly mode: Mode;
 	/** The app's own code folders beside `app/`, from `package.json` `imports`. */
 	readonly folders: readonly string[];
-	readonly env: boolean;
-	/** Files in `app/routes/` served on the server (routes and Datastar pages), most specific first. */
+	/** The Resources it lists in `uses` and `consumes`, and where `infra/` exports them. */
+	readonly resources: readonly UsedResource[];
+	/** Files in `<dir>/routes/` served on the server (routes and Datastar pages), most specific first. */
 	readonly routes: readonly PlannedRoute[];
 	/** Effect UI pages in `app/routes/`, most specific first: one app, rendered on the server and hydrated. */
 	readonly ui: readonly PlannedUiPage[];
@@ -89,12 +91,11 @@ export interface AppPlan {
 	readonly api: readonly PlannedApi[];
 	/** `_middleware.ts` files in `app/routes/`, outer folders first. */
 	readonly middleware: readonly PlannedMiddleware[];
-	readonly queues: readonly PlannedUnit[];
-	readonly crons: readonly PlannedCron[];
 	readonly durableObjects: readonly PlannedClass[];
 	readonly workflows: readonly PlannedClass[];
-	/** Entry files in `app/assets/` (scripts and stylesheets). */
+	/** Entry files in `<dir>/assets/` (scripts and stylesheets). */
 	readonly assets: readonly string[];
+	/** The databases it lists in `uses`. */
 	readonly db: readonly PlannedDb[];
 }
 
@@ -111,7 +112,7 @@ const unitFiles = (files: readonly string[]) =>
 /** `/users/:id` and `/users/:userId` match the same requests. */
 const shape = (path: string) => path.replace(/:[^/]+/g, ":");
 
-const planRoutes = Effect.fnUntraced(function* (tree: AppTree, mode: Mode) {
+const planRoutes = Effect.fnUntraced(function* (tree: AppTree, dir: string, mode: Mode) {
 	const routes: PlannedRoute[] = [];
 	const byShape = new Map<string, PlannedRoute>();
 	for (const file of tree.routes) {
@@ -122,12 +123,12 @@ const planRoutes = Effect.fnUntraced(function* (tree: AppTree, mode: Mode) {
 						code: error.code,
 						message: error.message,
 						...(error.hint ? { hint: error.hint } : {}),
-						file: `app/routes/${file}`,
+						file: `${dir}/routes/${file}`,
 					}),
 			),
 		);
 		if (!parsed || (parsed.mode && parsed.mode !== mode)) continue;
-		const route: PlannedRoute = { ...parsed, file: `app/routes/${file}` };
+		const route: PlannedRoute = { ...parsed, file: `${dir}/routes/${file}` };
 		const existing = byShape.get(shape(route.path));
 		if (existing)
 			return yield* fail(
@@ -153,9 +154,8 @@ const pascal = (text: string) =>
 		.join("");
 
 /** `users/[id].ts` gives `UsersId`, `index.ts` gives `Index`, `(shop)/cart/index.ts` gives `Cart`. */
-export const uiTag = (file: string): string => {
-	const segments = file
-		.replace(/^app\/routes\//, "")
+export const uiTag = (file: string, dir = "app"): string => {
+	const segments = (file.startsWith(`${dir}/routes/`) ? file.slice(`${dir}/routes/`.length) : file)
 		.replace(CODE_FILE, "")
 		.replace(/\.(dev|prod)$/, "")
 		.split("/")
@@ -166,17 +166,21 @@ export const uiTag = (file: string): string => {
 };
 
 /** Splits the routes into server routes and Effect UI pages, by what each file imports. */
-const planUi = Effect.fnUntraced(function* (tree: AppTree, routes: readonly PlannedRoute[]) {
+const planUi = Effect.fnUntraced(function* (
+	tree: AppTree,
+	dir: string,
+	routes: readonly PlannedRoute[],
+) {
 	const server: PlannedRoute[] = [];
 	const ui: PlannedUiPage[] = [];
 	const byTag = new Map<string, PlannedUiPage>();
 	for (const route of routes) {
-		const source = tree.routeSources[route.file.slice("app/routes/".length)] ?? "";
+		const source = tree.routeSources[route.file.slice(`${dir}/routes/`.length)] ?? "";
 		if (!UI_IMPORT.test(source)) {
 			server.push(route);
 			continue;
 		}
-		const page = { ...route, tag: uiTag(route.file) };
+		const page = { ...route, tag: uiTag(route.file, dir) };
 		const existing = byTag.get(page.tag);
 		if (existing)
 			return yield* fail(
@@ -215,8 +219,8 @@ const planApi = Effect.fnUntraced(function* (files: readonly string[]) {
 
 const MIDDLEWARE_FILE = /^_middleware\.(?:[cm]?[jt]s|[jt]sx)$/;
 
-/** Every `_middleware.ts` in `app/routes/`, skipping private folders, outer folders first. */
-const planMiddleware = (files: readonly string[]): PlannedMiddleware[] =>
+/** Every `_middleware.ts` in `<dir>/routes/`, skipping private folders, outer folders first. */
+const planMiddleware = (dir: string, files: readonly string[]): PlannedMiddleware[] =>
 	files
 		.map((file) => ({ file, segments: file.split("/") }))
 		.filter(
@@ -226,21 +230,21 @@ const planMiddleware = (files: readonly string[]): PlannedMiddleware[] =>
 		)
 		.sort((a, b) => a.segments.length - b.segments.length || a.file.localeCompare(b.file))
 		.map(({ file, segments }) => ({
-			folder: ["app/routes", ...segments.slice(0, -1)].join("/"),
-			file: `app/routes/${file}`,
+			folder: [`${dir}/routes`, ...segments.slice(0, -1)].join("/"),
+			file: `${dir}/routes/${file}`,
 		}));
 
-const planUnits = (folder: string, files: readonly string[], prefix: string) =>
+const planUnits = (dir: string, folder: string, files: readonly string[], prefix: string) =>
 	Effect.forEach(unitFiles(files), (file) =>
 		Effect.map(unitName(folder, file), (name) => ({
 			name,
-			file: `app/${folder}/${file}`,
+			file: `${dir}/${folder}/${file}`,
 			binding: bindingName(prefix, name),
 		})),
 	);
 
-const planClasses = (folder: string, files: readonly string[], prefix: string) =>
-	Effect.map(planUnits(folder, files, prefix), (units) =>
+const planClasses = (dir: string, folder: string, files: readonly string[], prefix: string) =>
+	Effect.map(planUnits(dir, folder, files, prefix), (units) =>
 		units.map((unit) => ({ ...unit, className: pascalName(unit.name) })),
 	);
 
@@ -284,7 +288,7 @@ const checkPublic = Effect.fnUntraced(function* (
 		}
 });
 
-const planAssets = Effect.fnUntraced(function* (files: readonly string[]) {
+const planAssets = Effect.fnUntraced(function* (dir: string, files: readonly string[]) {
 	const entries = files.filter(
 		(file) =>
 			(CODE_FILE.test(file) || file.endsWith(".css")) &&
@@ -301,11 +305,11 @@ const planAssets = Effect.fnUntraced(function* (files: readonly string[]) {
 				"ASSETS_DUP_ENTRY",
 				`Entries ${previous} and ${file} share the name "${base}", so their bundles would collide`,
 				"Rename one, or import the stylesheet from the script.",
-				`app/assets/${file}`,
+				`${dir}/assets/${file}`,
 			);
 		seen.set(base, file);
 	}
-	return entries.map((file) => `app/assets/${file}`);
+	return entries.map((file) => `${dir}/assets/${file}`);
 });
 
 /** Types a query file may name in `@column` / `@param`, with `?` for nullable. */
@@ -340,64 +344,51 @@ const checkQueryNames = (db: AppTree["db"][number]) =>
 
 const CLOUDFLARE_ONLY_DRIVERS: ReadonlySet<DbDriver> = new Set(["d1", "durable-object"]);
 
-/** `app/db/<name>/config.json`. */
-const DbConfig = Schema.Struct({
-	$schema: Schema.optional(Schema.String),
-	driver: DbDriver,
-	migrateOn: Schema.Literals(["startup", "call"]),
-	open: Schema.optional(Schema.Literals(["startup", "manual"])),
-});
+/** The driver a database gets on a Platform when `Database.make` doesn't name one. */
+export const defaultDriver = (platform: PlatformName): DbDriver =>
+	platform === "cloudflare" ? "d1" : "libsql";
 
-const dbConfigOf = Effect.fnUntraced(function* (db: AppTree["db"][number], target: Target) {
-	const file = `app/db/${db.name}/config.json`;
-	const example = `{ "driver": "${target === "cloudflare" ? "d1" : "libsql"}", "migrateOn": "startup" }`;
-	if (db.config === undefined)
-		return yield* fail(
-			"DB_CONFIG_MISSING",
-			`app/db/${db.name}/ has no config.json`,
-			`Create it: ${example}`,
-			file,
-		);
-	const json = yield* Effect.try({
-		try: () => JSON.parse(db.config!) as unknown,
-		catch: (cause) =>
-			new SpaceError({ code: "DB_CONFIG_INVALID", message: `Not JSON: ${String(cause)}`, file }),
-	});
-	return yield* Schema.decodeUnknownEffect(DbConfig)(json, { onExcessProperty: "error" }).pipe(
-		Effect.mapError(
-			(error) =>
-				new SpaceError({
-					code: "DB_CONFIG_INVALID",
-					message: error.message,
-					hint: `driver is d1, durable-object or libsql; migrateOn is startup or call; open, if set, is startup or manual. E.g. ${example}`,
-					file,
-				}),
-		),
-	);
-});
-
-const planDb = Effect.fnUntraced(function* (tree: AppTree, target: Target) {
-	return yield* Effect.forEach(tree.db, (db) =>
+/** Every folder of `app/db/` is a database `infra/` declares. */
+const checkDbFolders = (tree: AppTree, declared: readonly DatabaseInfo[]) =>
+	Effect.forEach(tree.db, (db) =>
 		Effect.gen(function* () {
 			const name = yield* unitName("db", db.name);
+			if (!declared.some((info) => info.name === name))
+				return yield* fail(
+					"DB_UNDECLARED",
+					`app/db/${db.name}/ is not a database infra/ declares`,
+					`Declare it: export const ${pascalName(name)} = Database.make("${name}") in infra/db.ts, and list it in the App's uses.`,
+					`app/db/${db.name}`,
+				);
 			yield* checkParamTypes(db);
 			yield* checkQueryNames(db);
-			const { driver, migrateOn, open = "startup" } = yield* dbConfigOf(db, target);
-			if (target !== "cloudflare" && CLOUDFLARE_ONLY_DRIVERS.has(driver))
+		}),
+	);
+
+/** The databases the App lists, each with its folder of `app/db/`. */
+const planDb = Effect.fnUntraced(function* (tree: AppTree, app: AppConfig) {
+	const used = app.uses
+		.map((resource) => resource.info)
+		.filter((info): info is DatabaseInfo & typeof info => info.kind === "database");
+	return yield* Effect.forEach(used, (info) =>
+		Effect.gen(function* () {
+			const folder = tree.db.find((db) => db.name === info.name);
+			const driver = info.driver ?? defaultDriver(app.platform);
+			if (app.platform !== "cloudflare" && CLOUDFLARE_ONLY_DRIVERS.has(driver))
 				return yield* fail(
-					"TARGET_UNSUPPORTED",
-					`Database "${name}" uses the ${driver} driver, which only runs on Cloudflare`,
-					`Use "libsql" for target "${target}".`,
-					`app/db/${db.name}/config.json`,
+					"PLATFORM_UNSUPPORTED",
+					`Database "${info.name}" uses the ${driver} driver, which only runs on Cloudflare`,
+					`Use driver "libsql" in Database.make, or the Cloudflare Platform for App ${app.name}.`,
+					"infra/db.ts",
 				);
 			return {
-				name,
+				name: info.name,
 				driver,
-				migrateOn,
-				open,
-				binding: bindingName("DB", name),
-				migrations: db.migrations,
-				queries: db.queries,
+				migrateOn: info.migrateOn,
+				open: info.open,
+				binding: info.binding,
+				migrations: folder?.migrations ?? [],
+				queries: folder?.queries ?? [],
 			};
 		}),
 	);
@@ -416,85 +407,61 @@ const checkGitignore = (tree: AppTree) =>
 				".gitignore",
 			);
 
-const checkTarget = (target: Target, folder: string, units: readonly PlannedUnit[]) => {
+const checkPlatform = (app: AppConfig, folder: string, units: readonly PlannedUnit[]) => {
 	const first = units[0];
-	return target === "cloudflare" || first === undefined
+	return app.platform === "cloudflare" || first === undefined
 		? Effect.void
 		: fail(
-				"TARGET_UNSUPPORTED",
-				`app/${folder}/ only runs on Cloudflare, but the target is "${target}"`,
-				`Remove app/${folder}/, or set space({ target: "cloudflare" }) in configs/vite.ts.`,
+				"PLATFORM_UNSUPPORTED",
+				`${app.dir}/${folder}/ only runs on Cloudflare, but App ${app.name} runs on ${app.platform}`,
+				`Remove ${app.dir}/${folder}/, or give App ${app.name} the Cloudflare Platform in infra/app.ts.`,
 				first.file,
 			);
 };
 
-const CRON_LITERAL = /\bcron\(\s*(["'`])([^"'`$]*)\1\s*,/;
-
-/** Each cron with the schedule of its `cron("...", job)` call. */
-const planCrons = Effect.fnUntraced(function* (tree: AppTree) {
-	const crons: PlannedCron[] = [];
-	for (const { name, file } of yield* planUnits("crons", tree.crons, "CRON")) {
-		const source = tree.cronSources[file.slice("app/crons/".length)] ?? "";
-		const literal = CRON_LITERAL.exec(source)?.[2];
-		if (literal === undefined)
-			return yield* fail(
-				"CRON_SCHEDULE_LITERAL",
-				"The schedule must be a string literal",
-				'Write it in the file: export default cron("0 3 * * *", job). The infra reads it without running the file.',
-				file,
-			);
-		const schedule = literal.trim().split(/\s+/).join(" ");
-		if (!isValidSchedule(schedule))
-			return yield* fail(
-				"CRON_SCHEDULE",
-				`"${schedule}" is not a five-field cron expression`,
-				"Use minute hour day-of-month month day-of-week, e.g. 0 3 * * *",
-				file,
-			);
-		crons.push({ name, file, schedule });
-	}
-	return crons;
-});
-
-/** Checks the scanned app against the config and works out everything codegen emits. */
+/** Checks one App's scanned folder against the Stack and works out everything codegen emits. */
 export const planApp = Effect.fnUntraced(function* (
 	tree: AppTree,
-	config: AppConfig,
+	app: AppConfig,
+	stack: StackConfig,
 	mode: Mode,
 ): Effect.fn.Return<AppPlan, SpaceError> {
+	const { dir } = app;
 	yield* checkGitignore(tree);
 	if (!tree.entry)
 		return yield* fail(
 			"ENTRY_MISSING",
-			"app/entry.ts is missing",
-			'Every app has one: export default app(manifest, { services: [platform, ...] }), with manifest from "#space/manifest.ts" and platform from "spacefn/platform". See the docs on the entry.',
-			"app/entry.ts",
+			`${dir}/entry.ts is missing`,
+			'Every App has one: export default app(manifest, { services: [platform(manifest), resources(manifest)] }), with manifest from "#space/manifest.ts" and platform from "spacefn/platform". See the docs on the entry.',
+			`${dir}/entry.ts`,
 		);
-	const durableObjects = yield* planClasses("durable-objects", tree.durableObjects, "DO");
-	const workflows = yield* planClasses("workflows", tree.workflows, "WF");
-	yield* checkTarget(config.target, "durable-objects", durableObjects);
-	yield* checkTarget(config.target, "workflows", workflows);
+	const durableObjects = yield* planClasses(dir, "durable-objects", tree.durableObjects, "DO");
+	const workflows = yield* planClasses(dir, "workflows", tree.workflows, "WF");
+	yield* checkPlatform(app, "durable-objects", durableObjects);
+	yield* checkPlatform(app, "workflows", workflows);
+	yield* checkDbFolders(tree, stack.databases);
 
-	const all = yield* planRoutes(tree, mode);
+	const all = yield* planRoutes(tree, dir, mode);
 	yield* checkPublic(tree.public, all);
-	const { server: routes, ui } = yield* planUi(tree, all);
+	const { server: routes, ui } = yield* planUi(tree, dir, all);
 
 	return {
-		target: config.target,
-		name: config.name,
+		platform: app.platform,
+		name: app.name,
+		stack: stack.name,
+		dir,
+		out: app.out,
 		mode,
-		folders: config.folders,
-		env: tree.env,
+		folders: stack.folders,
+		resources: app.uses,
 		routes,
 		ui,
 		head: tree.head,
 		api: yield* planApi(tree.codeFiles),
-		middleware: planMiddleware(tree.routes),
-		queues: yield* planUnits("queues", tree.queues, "QUEUE"),
-		crons: yield* planCrons(tree),
+		middleware: planMiddleware(dir, tree.routes),
 		durableObjects,
 		workflows,
-		assets: yield* planAssets(tree.assets),
-		db: yield* planDb(tree, config.target),
+		assets: yield* planAssets(dir, tree.assets),
+		db: yield* planDb(tree, app),
 	};
 });

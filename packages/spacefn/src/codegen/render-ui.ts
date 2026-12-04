@@ -3,8 +3,10 @@ import { GENERATED } from "./render-manifest.ts";
 
 const str = JSON.stringify;
 
-/** Import specifier from a file in `.space/ui/` to a file given from the app root. */
-const fromUi = (appFile: string): string => `../../${appFile}`;
+import { upFrom } from "./render-manifest.ts";
+
+/** Import specifier from a file in the App's `.space/ui/` to a file given from the app root. */
+const fromUi = (appFile: string, out: string): string => `../${upFrom(out)}${appFile}`;
 
 /** `Route.make(...)` for a page: its params are strings, and a catch-all is the `"*"` param. */
 const routeOf = (page: PlannedUiPage) => {
@@ -28,7 +30,7 @@ const renderRoutes = (pages: readonly PlannedUiPage[]) =>
 		"",
 	].join("\n");
 
-const renderUiApp = (pages: readonly PlannedUiPage[], head: boolean) =>
+const renderUiApp = (pages: readonly PlannedUiPage[], head: string | undefined, out: string) =>
 	[
 		GENERATED,
 		'import { Schema } from "effect";',
@@ -36,8 +38,8 @@ const renderUiApp = (pages: readonly PlannedUiPage[], head: boolean) =>
 		'import { Html } from "effect/ui/html";',
 		'import { pageView } from "spacefn/ui";',
 		"",
-		...(head ? [`import head from ${str(fromUi("app/head.ts"))};`] : []),
-		...pages.map((page, i) => `import Page${i} from ${str(fromUi(page.file))};`),
+		...(head ? [`import head from ${str(fromUi(head, out))};`] : []),
+		...pages.map((page, i) => `import Page${i} from ${str(fromUi(page.file, out))};`),
 		'import { AppRoute } from "./routes.ts";',
 		"",
 		"const Message = UiSchema.TaggedEnum({ ChangedRoute: { route: AppRoute } });",
@@ -71,11 +73,11 @@ const renderUiApp = (pages: readonly PlannedUiPage[], head: boolean) =>
 		"",
 	].join("\n");
 
-const renderApi = (api: readonly PlannedApi[]) =>
+const renderApi = (api: readonly PlannedApi[], out: string) =>
 	[
 		GENERATED,
 		"// The shared files beside the *.server.ts files: their Query and Command services run on the server.",
-		...api.map((entry, i) => `import * as Shared${i} from ${str(fromUi(entry.shared))};`),
+		...api.map((entry, i) => `import * as Shared${i} from ${str(fromUi(entry.shared, out))};`),
 		"",
 		`export const api = [${api.map((_, i) => `Shared${i}`).join(", ")}];`,
 		"",
@@ -105,14 +107,14 @@ const renderClient = () =>
 		"",
 	].join("\n");
 
-const renderUiServer = (api: readonly PlannedApi[]) =>
+const renderUiServer = (api: readonly PlannedApi[], out: string) =>
 	[
 		GENERATED,
 		"// What the server renders with: the app, its routes, the browser entry's tags and the *.server.ts implementations.",
 		'import { Layer } from "effect";',
 		'import { uiTags } from "spacefn/assets";',
 		"",
-		...api.map((entry, i) => `import Server${i} from ${str(fromUi(entry.server))};`),
+		...api.map((entry, i) => `import Server${i} from ${str(fromUi(entry.server, out))};`),
 		"",
 		'export { api } from "./api.ts";',
 		'export { App } from "./app.ts";',
@@ -125,7 +127,8 @@ const renderUiServer = (api: readonly PlannedApi[]) =>
 	].join("\n");
 
 /** The browser entry of the Effect UI app, from the app root: a Vite input when the app has pages. */
-export const UI_CLIENT_ENTRY = ".space/ui/client.ts";
+export const uiClientEntry = (out: string): string =>
+	out ? `.space/${out}/ui/client.ts` : ".space/ui/client.ts";
 
 /** `.space/ui/`, when `app/routes/` has Effect UI pages. */
 export const renderUi = (plan: AppPlan): Record<string, string> =>
@@ -133,8 +136,8 @@ export const renderUi = (plan: AppPlan): Record<string, string> =>
 		? {}
 		: {
 				"ui/routes.ts": renderRoutes(plan.ui),
-				"ui/app.ts": renderUiApp(plan.ui, plan.head),
-				"ui/api.ts": renderApi(plan.api),
+				"ui/app.ts": renderUiApp(plan.ui, plan.head ? `${plan.dir}/head.ts` : undefined, plan.out),
+				"ui/api.ts": renderApi(plan.api, plan.out),
 				"ui/client.ts": renderClient(),
-				"ui/server.ts": renderUiServer(plan.api),
+				"ui/server.ts": renderUiServer(plan.api, plan.out),
 			};

@@ -4,49 +4,12 @@ import { Effect } from "effect";
 import type { AppConfig } from "../src/app-config.ts";
 import { planApp, uiTag } from "../src/codegen/plan.ts";
 import type { AppTree } from "../src/codegen/scan-app.ts";
+import { appConfig, dbFolder, stackConfig, tree, usedDb } from "./codegen-fixtures.ts";
 
-const tree = (parts: Partial<AppTree> = {}): AppTree => ({
-	env: false,
-	entry: true,
-	head: false,
-	routes: [],
-	queues: [],
-	crons: [],
-	cronSources: {},
-	routeSources: {},
-	codeFiles: [],
-	durableObjects: [],
-	workflows: [],
-	assets: [],
-	public: [],
-	db: [],
-	gitignore: "node_modules\n.space/\n",
-	...parts,
-});
-
-const config = (parts: Partial<AppConfig> = {}): AppConfig => ({
-	target: "cloudflare",
-	name: "todo",
-	folders: [],
-	...parts,
-});
-
-/** A database folder with its config.json: an object, raw text, or `null` for none. */
-const dbFolder = (
-	name: string,
-	config: object | string | null = { driver: "d1", migrateOn: "startup" },
-) => ({
-	name,
-	migrations: [],
-	queries: [],
-	config:
-		config === null ? undefined : typeof config === "string" ? config : JSON.stringify(config),
-});
-
-const plan = (t: AppTree, c = config(), mode: "dev" | "prod" = "dev") =>
-	Effect.runSync(planApp(t, c, mode));
-const planError = (t: AppTree, c = config(), mode: "dev" | "prod" = "dev") =>
-	Effect.runSync(Effect.flip(planApp(t, c, mode)));
+const plan = (t: AppTree, app: AppConfig = appConfig(), mode: "dev" | "prod" = "dev") =>
+	Effect.runSync(planApp(t, app, stackConfig([app]), mode));
+const planError = (t: AppTree, app: AppConfig = appConfig(), mode: "dev" | "prod" = "dev") =>
+	Effect.runSync(Effect.flip(planApp(t, app, stackConfig([app]), mode)));
 
 describe("planApp Effect UI pages", () => {
 	const page = 'import { Html } from "effect/ui/html";\nexport default Html.component({});';
@@ -123,8 +86,8 @@ describe("planApp routes", () => {
 
 	it("keeps only the current mode's files", () => {
 		const t = tree({ routes: ["debug.dev.ts", "metrics.prod.ts"] });
-		expect(plan(t, config(), "dev").routes.map((r) => r.path)).toEqual(["/debug"]);
-		expect(plan(t, config(), "prod").routes.map((r) => r.path)).toEqual(["/metrics"]);
+		expect(plan(t, appConfig(), "dev").routes.map((r) => r.path)).toEqual(["/debug"]);
+		expect(plan(t, appConfig(), "prod").routes.map((r) => r.path)).toEqual(["/metrics"]);
 	});
 
 	it("rejects two files that serve the same requests, even with different param names", () => {
@@ -166,22 +129,8 @@ describe("planApp units", () => {
 		expect(result.routes.map((r) => r.file)).toEqual(["app/routes/admin/index.ts"]);
 	});
 
-	it("names queues, crons, Durable Objects and workflows from their files", () => {
-		const result = plan(
-			tree({
-				queues: ["emails.ts", "notes.md"],
-				crons: ["nightly.ts"],
-				cronSources: { "nightly.ts": 'export default cron(\n\t"0  3 * * *",\n\tjob,\n);' },
-				durableObjects: ["chat-room.ts"],
-				workflows: ["order-flow.ts"],
-			}),
-		);
-		expect(result.queues).toEqual([
-			{ name: "emails", file: "app/queues/emails.ts", binding: "QUEUE_EMAILS" },
-		]);
-		expect(result.crons).toEqual([
-			{ name: "nightly", file: "app/crons/nightly.ts", schedule: "0 3 * * *" },
-		]);
+	it("names Durable Objects and workflows from their files", () => {
+		const result = plan(tree({ durableObjects: ["chat-room.ts"], workflows: ["order-flow.ts"] }));
 		expect(result.durableObjects).toEqual([
 			{
 				name: "chat-room",
@@ -214,71 +163,52 @@ describe("planApp units", () => {
 	});
 });
 
-describe("planApp target and config checks", () => {
+describe("planApp Platform and database checks", () => {
 	it("allows Durable Objects and workflows only on Cloudflare", () => {
-		const error = planError(tree({ durableObjects: ["room.ts"] }), config({ target: "bun" }));
-		expect(error).toMatchObject({
-			code: "TARGET_UNSUPPORTED",
+		const node = appConfig({ platform: "node" });
+		expect(planError(tree({ durableObjects: ["room.ts"] }), node)).toMatchObject({
+			code: "PLATFORM_UNSUPPORTED",
 			file: "app/durable-objects/room.ts",
 		});
-		expect(planError(tree({ workflows: ["flow.ts"] }), config({ target: "bun" })).code).toBe(
-			"TARGET_UNSUPPORTED",
-		);
+		expect(planError(tree({ workflows: ["flow.ts"] }), node).code).toBe("PLATFORM_UNSUPPORTED");
 	});
 
-	it("reads each database's driver and migrateOn from its config.json", () => {
-		const result = plan(
-			tree({
-				db: [
-					dbFolder("main"),
-					dbFolder("rooms", { $schema: "x.json", driver: "durable-object", migrateOn: "call" }),
-				],
-			}),
-		);
-		expect(result.db.map((d) => [d.name, d.driver, d.migrateOn, d.binding])).toEqual([
-			["main", "d1", "startup", "DB_MAIN"],
-			["rooms", "durable-object", "call", "DB_ROOMS"],
-		]);
-	});
-
-	it("opens a database at startup unless its config.json says manual", () => {
-		const result = plan(
-			tree({
-				db: [
-					dbFolder("main"),
-					dbFolder("tenant", { driver: "libsql", migrateOn: "startup", open: "manual" }),
-				],
-			}),
-		);
-		expect(result.db.map((d) => [d.name, d.open])).toEqual([
-			["main", "startup"],
-			["tenant", "manual"],
+	it("plans the databases the App uses, with their folder of app/db/", () => {
+		const app = appConfig({
+			uses: [
+				usedDb("main"),
+				usedDb("rooms", { driver: "durable-object", migrateOn: "call" }),
+				usedDb("tenant", { driver: "libsql", open: "manual" }),
+			],
+		});
+		const result = plan(tree({ db: [dbFolder("main"), dbFolder("rooms")] }), app);
+		expect(result.db.map((d) => [d.name, d.driver, d.migrateOn, d.open, d.binding])).toEqual([
+			["main", "d1", "startup", "startup", "DB_MAIN"],
+			["rooms", "durable-object", "call", "startup", "DB_ROOMS"],
+			["tenant", "libsql", "startup", "manual", "DB_TENANT"],
 		]);
 		expect(
-			planError(
-				tree({ db: [dbFolder("main", { driver: "d1", migrateOn: "startup", open: "later" })] }),
-			).code,
-		).toBe("DB_CONFIG_INVALID");
+			plan(tree(), appConfig({ platform: "node", uses: [usedDb("main")] })).db[0]?.driver,
+		).toBe("libsql");
 	});
 
-	it("requires a valid config.json, and a driver the target has", () => {
-		const error = (json: object | string | null, target: "cloudflare" | "bun" = "cloudflare") =>
-			planError(tree({ db: [dbFolder("main", json)] }), config({ target }));
-		expect(error(null)).toMatchObject({
-			code: "DB_CONFIG_MISSING",
-			file: "app/db/main/config.json",
-			hint: 'Create it: { "driver": "d1", "migrateOn": "startup" }',
-		});
-		expect(error("{ nope")).toMatchObject({ code: "DB_CONFIG_INVALID" });
-		expect(error({ driver: "postgres", migrateOn: "startup" }).code).toBe("DB_CONFIG_INVALID");
-		expect(error({ driver: "d1" }).code).toBe("DB_CONFIG_INVALID");
-		expect(error({ driver: "d1", "migrate-on": "startup", migrateOn: "startup" }).code).toBe(
-			"DB_CONFIG_INVALID",
+	it("leaves out the databases the App doesn't use", () => {
+		const other = appConfig({ name: "admin", uses: [usedDb("main")] });
+		const web = appConfig();
+		const result = Effect.runSync(
+			planApp(tree({ db: [dbFolder("main")] }), web, stackConfig([web, other]), "dev"),
 		);
-		expect(error({ driver: "d1", migrateOn: "startup" }, "bun")).toMatchObject({
-			code: "TARGET_UNSUPPORTED",
-			file: "app/db/main/config.json",
+		expect(result.db).toEqual([]);
+	});
+
+	it("rejects an app/db/ folder infra/ doesn't declare, and a driver the Platform lacks", () => {
+		expect(planError(tree({ db: [dbFolder("main")] }))).toMatchObject({
+			code: "DB_UNDECLARED",
+			file: "app/db/main",
 		});
+		expect(
+			planError(tree(), appConfig({ platform: "node", uses: [usedDb("main", { driver: "d1" })] })),
+		).toMatchObject({ code: "PLATFORM_UNSUPPORTED", file: "infra/db.ts" });
 	});
 
 	it("rejects a @param type the generated types cannot express", () => {
@@ -292,7 +222,10 @@ describe("planApp target and config checks", () => {
 			paramTypes: { id: "int" },
 			parts: [],
 		};
-		const error = planError(tree({ db: [{ ...dbFolder("main"), queries: [query] }] }));
+		const error = planError(
+			tree({ db: [dbFolder("main", { queries: [query] })] }),
+			appConfig({ uses: [usedDb("main")] }),
+		);
 		expect(error).toMatchObject({ code: "DB_PARAM_TYPE", file: "app/db/main/queries" });
 	});
 
@@ -308,29 +241,18 @@ describe("planApp target and config checks", () => {
 				paramTypes: {},
 				parts: [],
 			};
-			const error = planError(tree({ db: [{ ...dbFolder("main"), queries: [query] }] }));
+			const error = planError(
+				tree({ db: [dbFolder("main", { queries: [query] })] }),
+				appConfig({ uses: [usedDb("main")] }),
+			);
 			expect(error).toMatchObject({ code: "DB_QUERY_RESERVED", file: "app/db/main/queries" });
 		}
 	});
 
 	it("requires .space/ in .gitignore", () => {
 		for (const gitignore of [".space", "/.space/", "dist\n.space/\n"])
-			expect(plan(tree({ gitignore })).target, gitignore).toBe("cloudflare");
+			expect(plan(tree({ gitignore })).platform, gitignore).toBe("cloudflare");
 		for (const gitignore of [undefined, "dist\n", ".spaceship\n", "# .space\n"])
 			expect(planError(tree({ gitignore })).code, String(gitignore)).toBe("GITIGNORE_SPACE");
 	});
-
-	it.effect("needs each cron schedule as a valid string literal", () =>
-		Effect.gen(function* () {
-			const code = (source: string) =>
-				Effect.flip(
-					planApp(tree({ crons: ["x.ts"], cronSources: { "x.ts": source } }), config(), "dev"),
-				).pipe(Effect.map((error) => error.code));
-			expect(yield* code("export default cron(SCHEDULE, job);")).toBe("CRON_SCHEDULE_LITERAL");
-			expect(yield* code("export default cron(`${m} * * * *`, job);")).toBe(
-				"CRON_SCHEDULE_LITERAL",
-			);
-			expect(yield* code('export default cron("daily", job);')).toBe("CRON_SCHEDULE");
-		}),
-	);
 });

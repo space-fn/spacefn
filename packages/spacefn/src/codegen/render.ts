@@ -1,16 +1,35 @@
 import type { AppPlan } from "./plan.ts";
 import { renderDb } from "./render-db.ts";
+import {
+	renderAppRequirements,
+	renderAssetTypes,
+	renderEntries,
+	renderInfra,
+	renderViteConfig,
+} from "./render-entries.ts";
 import { renderManifest } from "./render-manifest.ts";
-import { renderAssetTypes, renderEntries, renderInfra, renderViteConfig } from "./render-target.ts";
 import { renderUi } from "./render-ui.ts";
 
-/** Every generated file, keyed by its path inside `.space/`. */
-export const renderApp = (plan: AppPlan): Record<string, string> => ({
+/** One App's generated files, keyed by their path inside its `.space/` folder. */
+const renderOne = (plan: AppPlan): Record<string, string> => ({
 	"manifest.ts": renderManifest(plan),
 	...Object.fromEntries(plan.db.map((db) => [`db/${db.name}.ts`, renderDb(db)])),
 	...renderUi(plan),
 	...renderEntries(plan),
-	"infra.ts": renderInfra(plan),
+	"infra.json": renderInfra(plan),
 	"assets.d.ts": renderAssetTypes(plan),
-	"vite.config.ts": renderViteConfig(),
+	"vite.config.ts": renderViteConfig(plan),
+});
+
+/** Every generated file of the Stack's Apps, keyed by its path inside `.space/`. */
+export const renderApp = (plans: readonly AppPlan[]): Record<string, string> => ({
+	...Object.fromEntries(
+		plans.flatMap((plan) =>
+			Object.entries(renderOne(plan)).map(([file, source]) => [
+				plan.out ? `${plan.out}/${file}` : file,
+				source,
+			]),
+		),
+	),
+	"apps.d.ts": renderAppRequirements(plans),
 });

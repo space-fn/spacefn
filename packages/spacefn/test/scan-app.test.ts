@@ -25,13 +25,9 @@ describe("scanApp", () => {
 	it.effect("gives empty listings for an empty app", () =>
 		Effect.gen(function* () {
 			expect(yield* scanApp(root)).toEqual({
-				env: false,
 				entry: false,
 				head: false,
 				routes: [],
-				queues: [],
-				crons: [],
-				cronSources: {},
 				routeSources: {},
 				codeFiles: [],
 				durableObjects: [],
@@ -47,7 +43,6 @@ describe("scanApp", () => {
 	it.effect("lists routes recursively and flat folders one level deep, sorted", () =>
 		Effect.gen(function* () {
 			yield* write({
-				"configs/env.ts": "",
 				"app/routes/index.ts": "",
 				"app/routes/users/[id].ts": "",
 				"app/routes/users/_shared/x.ts": "",
@@ -60,7 +55,6 @@ describe("scanApp", () => {
 				".gitignore": ".space\n",
 			});
 			const tree = yield* scanApp(root);
-			expect(tree.env).toBe(true);
 			expect(tree.entry).toBe(false);
 			expect(tree.routes).toEqual([
 				"_middleware.ts",
@@ -102,15 +96,6 @@ describe("scanApp", () => {
 			const error = yield* Effect.flip(scanApp(root));
 			expect(error.file).toBe("app/db/main/queries/bad.sql");
 			expect(error.code).toMatch(/^QUERY_/);
-		}),
-	);
-
-	it.effect("reads cron sources", () =>
-		Effect.gen(function* () {
-			yield* write({ "app/crons/nightly.ts": 'export default cron("0 3 * * *", job);' });
-			expect((yield* scanApp(root)).cronSources).toEqual({
-				"nightly.ts": 'export default cron("0 3 * * *", job);',
-			});
 		}),
 	);
 });

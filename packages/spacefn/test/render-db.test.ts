@@ -112,7 +112,10 @@ describe("renderDb", () => {
 				addTodo: { params: AddTodoParams; row: never; mode: "exec" };
 			}
 
-			export class MainDb extends database<MainDb, Queries>()({ name, migrations, queries, migrateOn }) {}
+			export class MainDb extends database<MainDb, Queries>()({ name, migrations, queries, migrateOn }) {
+				// The database Resource it is, so App.make can tell an App that uses it from its uses.
+				declare readonly "~spacefn/resource": "database:main";
+			}
 
 			export default MainDb;
 			"
