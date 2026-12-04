@@ -31,7 +31,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	// The CLI does the work; each command runs it in a terminal at the workspace root.
 	const commands: Record<string, string> = {
 		"spacefn.check": "space check",
-		"spacefn.dbStatus": "space db status",
+		"spacefn.dbStatus": "space migrate:status",
 		"spacefn.gen": "space gen",
 	};
 	for (const [id, command] of Object.entries(commands))

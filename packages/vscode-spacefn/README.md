@@ -34,7 +34,7 @@ pnpm space dev
 Each runs the CLI in a terminal:
 
 - **spacefn: Check** — `space check`
-- **spacefn: Database Status** — `space db status`
+- **spacefn: Database Status** — `space migrate:status`
 - **spacefn: Generate .space/** — `space gen`
 
 ## Activation
