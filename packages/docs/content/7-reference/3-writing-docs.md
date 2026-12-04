@@ -63,7 +63,7 @@ Comments mark lines too, and the comment is left out of the page: `// [!code ++]
 ```ts
 const limit = 10; // [!code --]
 const limit = 50; // [!code ++]
-const page = yield * Pages.list({ limit }); // [!code focus]
+const page = yield* Pages.list({ limit }); // [!code focus]
 ```
 
 ### Code groups

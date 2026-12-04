@@ -36,8 +36,8 @@ export class SendWelcome extends Job.Class<SendWelcome>("SendWelcome")(
 Code queues it with `dispatch`:
 
 ```ts
-yield * SendWelcome.dispatch({ user });
-yield * SendWelcome.dispatch({ user }, { delay: "10 minutes", tries: 1 });
+yield* SendWelcome.dispatch({ user });
+yield* SendWelcome.dispatch({ user }, { delay: "10 minutes", tries: 1 });
 ```
 
 The entry of the App that runs it lists it in `jobs`:
@@ -75,7 +75,7 @@ export class ShopCreated extends Event.Class<ShopCreated>("ShopCreated")({
 ```
 
 ```ts
-yield * ShopCreated.dispatch({ shop });
+yield* ShopCreated.dispatch({ shop });
 ```
 
 Its listeners are in the entry's `listen`:

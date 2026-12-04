@@ -23,9 +23,9 @@ On Node, the web server, the Jobs and the schedule run in separate processes, so
 ## Kv
 
 ```ts
-yield * Kv.set("greeting", "hi", { ttl: "10 minutes" });
-const greeting = yield * Kv.get("greeting"); // Option<string>
-yield * Kv.delete("greeting");
+yield* Kv.set("greeting", "hi", { ttl: "10 minutes" });
+const greeting = yield* Kv.get("greeting"); // Option<string>
+yield* Kv.delete("greeting");
 ```
 
 Workers KV is eventually consistent and keeps a value for at least 60 seconds, so shorter TTLs are raised to 60 there. Don't use it for counters; that's what `RateLimiter` is for.
@@ -34,11 +34,11 @@ Workers KV is eventually consistent and keeps a value for at least 60 seconds, s
 
 ```ts
 // An `Upload` from Input.body is a File.
-const bytes = new Uint8Array(yield * Effect.promise(() => upload.arrayBuffer()));
-yield * Blob.put(`avatars/${userId}.png`, bytes, { contentType: upload.type });
-const avatar = yield * Blob.get(`avatars/${userId}.png`); // Option<{ body, size, contentType, uploadedAt }>
-const keys = yield * Blob.list({ prefix: "avatars/", limit: 100 });
-yield * Blob.delete(`avatars/${userId}.png`);
+const bytes = new Uint8Array(yield* Effect.promise(() => upload.arrayBuffer()));
+yield* Blob.put(`avatars/${userId}.png`, bytes, { contentType: upload.type });
+const avatar = yield* Blob.get(`avatars/${userId}.png`); // Option<{ body, size, contentType, uploadedAt }>
+const keys = yield* Blob.list({ prefix: "avatars/", limit: 100 });
+yield* Blob.delete(`avatars/${userId}.png`);
 ```
 
 ## Buckets
@@ -52,8 +52,8 @@ export const Uploads = Bucket.make("uploads");
 ```
 
 ```ts
-yield * Uploads.put(`avatars/${user.id}.png`, bytes, { contentType: "image/png" });
-const avatar = yield * Uploads.get(`avatars/${user.id}.png`); // Option<{ body, size, contentType, uploadedAt }>
+yield* Uploads.put(`avatars/${user.id}.png`, bytes, { contentType: "image/png" });
+const avatar = yield* Uploads.get(`avatars/${user.id}.png`); // Option<{ body, size, contentType, uploadedAt }>
 ```
 
 It has `Blob`'s methods. A deploy makes it an R2 bucket on Cloudflare and an S3 bucket on AWS; on Node it's a folder, `.space/data/buckets/uploads`. In tests it's in memory.
@@ -104,8 +104,8 @@ Kv lists no keys, so the store can't be cleared at once; `invalidate` each key i
 `Http.client` is the Platform's `HttpClient`, with a circuit breaker per host when asked: after `failures` failed calls in a row, the host's calls fail at once, without a request, until `reset` has passed and one call probes it.
 
 ```ts
-const client = yield * Http.client({ breaker: { failures: 5, reset: "30 seconds" } });
-const response = yield * client.get("https://api.stripe.com/v1/charges");
+const client = yield* Http.client({ breaker: { failures: 5, reset: "30 seconds" } });
+const response = yield* client.get("https://api.stripe.com/v1/charges");
 ```
 
 Each breaker's state is the `http.breaker.state` gauge, with a `host` attribute: 0 closed, 1 half-open, 2 open. Tests fake the network with `Http.fake`; see [Testing](9-testing.md#the-network).
@@ -122,7 +122,7 @@ export const NewCheckout = Feature.make("new-checkout", {
 ```
 
 ```ts
-if (yield * Feature.active(NewCheckout, user)) return yield * newCheckout(cart);
+if (yield* Feature.active(NewCheckout, user)) return yield* newCheckout(cart);
 ```
 
 `resolve` decides a scope the first time it is checked, and the answer is stored, so it stays decided; without `resolve` a Feature is off. A scope's key is its `id`, or `key: (scope) => ...`. `Feature.activate(F, user)` and `Feature.deactivate(F, user)` set it for one scope, and without a scope for everyone, which overrides every scope's value; `Feature.forget` drops a stored value so `resolve` decides again. From a terminal: `space feature:activate new-checkout`, `--for <key>` for one scope.
@@ -145,7 +145,7 @@ List both in the App's `uses`. `space key:generate` writes a new `APP_KEY` to `.
 ## Queue
 
 ```ts
-yield * SendWelcome.dispatch({ user }, { delay: "5 minutes" });
+yield* SendWelcome.dispatch({ user }, { delay: "5 minutes" });
 ```
 
 A queue is a Resource, `export const Emails = Queue.make("emails")` in `infra/queue.ts`. Jobs run on it: an App dispatches to it when its `uses` lists it, and runs its Jobs when its entry lists them in `jobs`. See [Jobs, Events and the schedule](7-jobs.md).
@@ -153,7 +153,7 @@ A queue is a Resource, `export const Emails = Queue.make("emails")` in `infra/qu
 ## Bus
 
 ```ts
-yield * Bus.publish("todos", "changed");
+yield* Bus.publish("todos", "changed");
 ```
 
 Every subscriber to the topic gets the message; nothing is stored, so only those subscribed right now see it. `Bus.watch(topics, effect)` is a Stream of `effect`'s result, then again after each message on `topics`; it subscribes before the first run, so no change in between is missed. Datastar pages use it through `Datastar.watch` (see [Pages](3-pages.md#live-updates)), and Queries through `refreshOn` (see [Pages](3-pages.md#live-queries)); a dispatched Event is published on the topic `event:<Tag>`. On Node, subscribers in the same process get it at once and those in other processes within about a quarter of a second.
@@ -163,8 +163,8 @@ Every subscriber to the topic gets the message; nothing is stored, so only those
 Use it through `rateLimit`, which fails with `TooManyRequests` (a 429 with `Retry-After`) past the limit:
 
 ```ts
-yield * rateLimit(`sign-in:${email}`, { limit: 5, window: "15 minutes" });
-yield * rateLimit(`sign-in:${yield * clientAddress}`, { limit: 20, window: "15 minutes" });
+yield* rateLimit(`sign-in:${email}`, { limit: 5, window: "15 minutes" });
+yield* rateLimit(`sign-in:${yield* clientAddress}`, { limit: 20, window: "15 minutes" });
 ```
 
 Counts are fixed windows, and every process and instance agrees on them. `clientAddress` is Cloudflare's `cf-connecting-ip`, else the connection's address; trust it only behind a proxy that sets or strips that header.

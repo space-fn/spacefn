@@ -107,11 +107,11 @@ export class Product extends Model.Class<Product>("Product")(
 Read and write rows through the class. Each needs its database, like a query:
 
 ```ts
-const shop = yield * Shop.create({ slug: "acme", name: "Acme", open: true });
-const found = yield * Shop.query().where(Shop.slug.eq("acme")).firstOrFail();
-const open = yield * Shop.query().where(Shop.open.eq(true)).orderBy(Shop.id.desc()).limit(10).get();
-const renamed = yield * shop.update({ name: "Acme Inc." });
-yield * renamed.delete();
+const shop = yield* Shop.create({ slug: "acme", name: "Acme", open: true });
+const found = yield* Shop.query().where(Shop.slug.eq("acme")).firstOrFail();
+const open = yield* Shop.query().where(Shop.open.eq(true)).orderBy(Shop.id.desc()).limit(10).get();
+const renamed = yield* shop.update({ name: "Acme Inc." });
+yield* renamed.delete();
 ```
 
 - `find(key)` gives an `Option`; `findOrFail(key)` and `firstOrFail()` fail with `NotFound`. `count()` counts.
@@ -130,8 +130,8 @@ export const ShopFactory = Model.factory(Shop, {
 	states: { closed: { open: false } },
 });
 
-yield * ShopFactory.createMany(3);
-yield * ShopFactory.state("closed").create({ slug: "shut" });
+yield* ShopFactory.createMany(3);
+yield* ShopFactory.state("closed").create({ slug: "shut" });
 const unsaved = ShopFactory.make();
 ```
 
@@ -193,8 +193,8 @@ Import the generated class and call its queries on it:
 ```ts
 import MainDb from "#space/db/main.ts";
 
-const todos = yield * MainDb.searchTodos({ q: "ship" });
-yield * MainDb.toggleTodo({ id: 1 });
+const todos = yield* MainDb.searchTodos({ q: "ship" });
+yield* MainDb.toggleTodo({ id: 1 });
 ```
 
 `yield* MainDb` gives every query at once, as a service to pass around. Queries and Models fail with Effect's `SqlError`, which says why (a constraint, for example), so you can handle it. A row that doesn't match the generated types or the Model is a defect. For SQL that doesn't fit a query file, get Effect's `SqlClient` with `` sql`...` `` templates; the VS Code extension checks those too.
@@ -263,7 +263,7 @@ export const Shop = Database.make("shop", {
 import { libsql } from "spacefn/libsql";
 
 const acme = ShopDb.layer(libsql({ url: "libsql://shop-acme.turso.io", authToken }));
-yield * Product.query().get().pipe(Effect.provide(acme));
+yield* Product.query().get().pipe(Effect.provide(acme));
 ```
 
 `libsql` from `spacefn/libsql` talks to libSQL over HTTP (Turso, `sqld`, `turso dev`) with the fetch-only client, so it runs on every Platform, in Workers and Durable Objects too. A local `file:` database needs the native client, `libsqlDatabase` from `spacefn/node/runtime`. A Postgres database per tenant opens the same way, with `postgres({ url })` from `spacefn/postgres`.

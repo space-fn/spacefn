@@ -49,10 +49,10 @@ Each `testApp` builds the App once, in the test's scope: a new one is a new, emp
 `app.rpc` sends the call the page's button would, through the same RPC endpoint, and decodes the answer: an `Exit` with the success value or a declared error. A Command checks its payload first, as the browser does, so a bad one ends in `FieldErrors`:
 
 ```ts
-const exit = yield * app.rpc(CreateShop, { slug: "acme", name: "Acme" });
+const exit = yield* app.rpc(CreateShop, { slug: "acme", name: "Acme" });
 expect(exit).toEqual(Exit.succeed(shop));
 
-const taken = yield * app.rpc(CreateShop, { slug: "acme", name: "Again" });
+const taken = yield* app.rpc(CreateShop, { slug: "acme", name: "Again" });
 expect(Exit.isFailure(taken) && Cause.squash(taken.cause)).toBeInstanceOf(Conflict);
 ```
 
@@ -65,8 +65,8 @@ A defect, a refused `access` included, is a `Die` in the `Exit`, as the page see
 To test signing in itself, call the Commands: like a browser, the App keeps the cookies its responses set and sends them back, so after `app.rpc(SignIn, ...)` the next calls are the user's, until `app.rpc(SignOut)` expires the cookie. `make:auth`'s `modules/users/users.test.ts` does this.
 
 ```ts
-const user = yield * app.run(UserFactory.create());
-const exit = yield * app.actingAs(user).rpc(CreateShop, { slug: "acme", name: "Acme" });
+const user = yield* app.run(UserFactory.create());
+const exit = yield* app.actingAs(user).rpc(CreateShop, { slug: "acme", name: "Acme" });
 ```
 
 ### Factories and a module's code
@@ -74,9 +74,9 @@ const exit = yield * app.actingAs(user).rpc(CreateShop, { slug: "acme", name: "A
 `app.run` runs an Effect with the App's services, so a [factory](./5-database.md#factories) makes rows in the test's database, and a module's function runs without HTTP:
 
 ```ts
-const app = yield * testApp(Web);
-yield * app.run(ShopFactory.createMany(3));
-expect(yield * app.run(Shops.list)).toHaveLength(3);
+const app = yield* testApp(Web);
+yield* app.run(ShopFactory.createMany(3));
+expect(yield* app.run(Shops.list)).toHaveLength(3);
 ```
 
 ## Mail, Jobs and Events
@@ -88,7 +88,7 @@ expect(yield * app.run(Shops.list)).toHaveLength(3);
 - **Events** run their listeners, from the entry's `listen`, as in the app; `app.events.dispatched(ShopCreated)` lists each.
 
 ```ts
-yield * app.rpc(CreateShop, { slug: "acme", name: "Acme" });
+yield* app.rpc(CreateShop, { slug: "acme", name: "Acme" });
 expect(app.events.dispatched(ShopCreated)).toHaveLength(1);
 expect(app.mail.sent(ShopOpenedMail)).toMatchObject([{ subject: "New shop: Acme" }]);
 ```
@@ -116,13 +116,13 @@ app.http.assertSent((request) => request.url.pathname === "/v1/charges");
 A test reads no env variable from the machine: `infra/env.ts`'s Resources get their defaults, and `env` sets the rest.
 
 ```ts
-const app = yield * testApp(Shops, { env: { ADMIN_EMAIL: "ops@example.com" } });
+const app = yield* testApp(Shops, { env: { ADMIN_EMAIL: "ops@example.com" } });
 ```
 
 `services` is a Layer over the entry's own: a stand-in for one of its services, e.g. an API client that talks to the network.
 
 ```ts
-const app = yield * testApp(Shops, { services: Layer.succeed(Payments, fakePayments) });
+const app = yield* testApp(Shops, { services: Layer.succeed(Payments, fakePayments) });
 ```
 
 ## Without an App

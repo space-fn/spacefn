@@ -158,7 +158,7 @@ export const Stock = Query.make("Stock", {
 ```
 
 ```ts
-yield * ProductSold.dispatch({ product, quantity });
+yield* ProductSold.dispatch({ product, quantity });
 ```
 
 `refreshOn` lists Event classes or their tags; a tag keeps the Event's code out of the browser bundle, since `api.ts` is imported there. The server streams the Query's result over the [Bus](6-services.md#bus), and checks `access` again on each run, so a user who loses access stops getting updates. A live Query takes no `staleTime`: it's fresh while the page is open. On AWS it answers once and doesn't update; see [AWS](../5-deployment/3-aws.md#things-to-know).
@@ -240,7 +240,7 @@ html`<main data-init="@get(${js(props.live)})">${todoList({ todos })}</main>`;
 When the page loads, Datastar opens the Endpoint. `watch` subscribes to the `todos` topic on the [Bus](6-services.md), sends `todoList`'s HTML, and sends it again after each message, until the tab closes. Datastar swaps elements in by `id`, so give the rendered elements one. Anything that changes the todos publishes the topic:
 
 ```ts
-yield * Bus.publish("todos", "changed");
+yield* Bus.publish("todos", "changed");
 ```
 
 A burst of messages causes one re-render. How to name the ids and signals, and split the markup into components, is in [Frontend](4-frontend.md#datastar). For more control, `Datastar.sse(events)` sends your own events, built with `Datastar.patchElements`, `removeElements`, `patchSignals` and `executeScript`. `Datastar.signals(schema)` decodes the signals a request sent, and `Datastar.isRequest` tells a Datastar request from a plain one.

@@ -9,8 +9,8 @@ icon: lock
 ## Passwords
 
 ```ts
-const hash = yield * Password.hash(password); // fails with WeakPassword under 12 characters
-const { valid, needsRehash } = yield * Password.verify(password, user.password);
+const hash = yield* Password.hash(password); // fails with WeakPassword under 12 characters
+const { valid, needsRehash } = yield* Password.verify(password, user.password);
 ```
 
 PBKDF2-SHA256 at 100,000 iterations, the most Workers allow. That is below OWASP's advice, so rate-limit sign-in (below). The stored hash records its parameters, so they can change later without breaking old hashes; `needsRehash` says when to store a new one. Both take a `pepper`, a secret from your env mixed in so a stolen database alone can't be brute-forced.
@@ -91,7 +91,7 @@ export default authenticated;
 `Auth.session({ user: User, tokens: true })` lets a request carry an API token as `Authorization: Bearer <token>` instead of the cookie. `space make:auth` writes the migration of their table, `personal_access_tokens`.
 
 ```ts
-const token = yield * Auth.token({ user, abilities: ["shops:read"], name: "CI" });
+const token = yield* Auth.token({ user, abilities: ["shops:read"], name: "CI" });
 ```
 
 Give the token to the user then: only its hash is kept. An Endpoint, Query or Command with `access: Auth.can("shops:read")` takes a signed-in user whose request may do it: a token that lists the ability (or `"*"`), or a session, which may do everything. Nobody signed in is a 401; a token without the ability is a 403. Name the abilities once, and `Auth.token` and `Auth.can` check them:
@@ -107,8 +107,8 @@ declare module "spacefn/ui" {
 ## Rate limiting
 
 ```ts
-yield * rateLimit(`sign-in:${email}`, { limit: 5, window: "15 minutes" });
-yield * rateLimit(`sign-in:${yield * clientAddress}`, { limit: 20, window: "15 minutes" });
+yield* rateLimit(`sign-in:${email}`, { limit: 5, window: "15 minutes" });
+yield* rateLimit(`sign-in:${yield* clientAddress}`, { limit: 20, window: "15 minutes" });
 ```
 
 Past the limit it fails with `TooManyRequests`, a `429` with `Retry-After`. Limit by what you protect: the account and the address. See [Services](6-services.md).
@@ -118,7 +118,7 @@ Past the limit it fails with `TooManyRequests`, a `429` with `Retry-After`. Limi
 ```ts
 const secret = Totp.newSecret(); // store it as a secret
 const qr = Totp.uri({ secret, issuer: "Todo", account: user.email }); // show as a QR code
-const check = yield * Totp.verify(code, secret, { afterStep: user.lastTotpStep }); // { valid, step }
+const check = yield* Totp.verify(code, secret, { afterStep: user.lastTotpStep }); // { valid, step }
 ```
 
 Codes from authenticator apps (RFC 6238). `verify` accepts a step either side for clock drift and refuses steps at or before `afterStep`, so store the `step` it returns and a code can't be used twice.
@@ -130,8 +130,8 @@ For links in emails: verification, password reset, invites.
 ```ts
 const token =
 	yield *
-	SignedToken.sign({ purpose: "reset", subject: String(user.id) }, yield * AuthSecret, "1 hour");
-const claims = yield * SignedToken.verify(token, yield * AuthSecret, "reset"); // fails with InvalidToken
+	SignedToken.sign({ purpose: "reset", subject: String(user.id) }, yield* AuthSecret, "1 hour");
+const claims = yield* SignedToken.verify(token, yield* AuthSecret, "reset"); // fails with InvalidToken
 ```
 
 HMAC-signed, with a purpose, an expiry and a unique `jti` you can record to make a link single-use.

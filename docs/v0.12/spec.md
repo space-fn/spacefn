@@ -174,12 +174,12 @@ export class SendWelcome extends Job.Class<SendWelcome>("SendWelcome")(
 	{ queue: Emails },
 	({ user }) => Mail.send(new WelcomeMail({ user })),
 ) {}
-yield * SendWelcome.dispatch({ user }, { delay: "10 minutes" });
+yield* SendWelcome.dispatch({ user }, { delay: "10 minutes" });
 
 export class ShopCreated extends Event.Class<ShopCreated>("ShopCreated")({
 	shop: Model.ref(Shop),
 }) {}
-yield * ShopCreated.dispatch({ shop });
+yield* ShopCreated.dispatch({ shop });
 ```
 
 - Several Job types can share one queue.
@@ -198,9 +198,9 @@ yield * ShopCreated.dispatch({ shop });
 ## Testing
 
 ```ts
-const app = yield * testApp(Storefront); // the App from infra/app.ts, on the memory Platform
-const user = yield * UserFactory.create();
-const exit = yield * app.actingAs(user).rpc(CreateShop, { slug: "acme", name: "Acme" });
+const app = yield* testApp(Storefront); // the App from infra/app.ts, on the memory Platform
+const user = yield* UserFactory.create();
+const exit = yield* app.actingAs(user).rpc(CreateShop, { slug: "acme", name: "Acme" });
 expect(app.mail.sent(WelcomeMail)).toHaveLength(1);
 ```
 
