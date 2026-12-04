@@ -143,8 +143,8 @@ const planRoutes = Effect.fnUntraced(function* (tree: AppTree, dir: string, mode
 	return routes.sort(compareRoutePaths);
 });
 
-/** A file that imports Effect UI is a page of the app's Effect UI app. */
-const UI_IMPORT = /\bfrom\s*["']effect\/ui(?:\/[^"']*)?["']/;
+/** A file that imports Effect UI or `spacefn/ui` (where `Page` is) is a page of the app's Effect UI app. */
+const UI_IMPORT = /\bfrom\s*["'](?:effect|spacefn)\/ui(?:\/[^"']*)?["']/;
 
 const pascal = (text: string) =>
 	text

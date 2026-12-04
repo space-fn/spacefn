@@ -7,7 +7,7 @@ import {
 	renderInfra,
 	renderViteConfig,
 } from "./render-entries.ts";
-import { renderManifest } from "./render-manifest.ts";
+import { renderApiRegistry, renderManifest } from "./render-manifest.ts";
 import { renderUi } from "./render-ui.ts";
 
 /** One App's generated files, keyed by their path inside its `.space/` folder. */
@@ -32,4 +32,5 @@ export const renderApp = (plans: readonly AppPlan[]): Record<string, string> => 
 		),
 	),
 	"apps.d.ts": renderAppRequirements(plans),
+	"api.d.ts": renderApiRegistry(plans),
 });

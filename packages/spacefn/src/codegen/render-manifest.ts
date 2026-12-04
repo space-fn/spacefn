@@ -31,7 +31,11 @@ export const renderManifest = (plan: AppPlan): string => {
 	});
 	const middleware = plan.middleware.map(
 		({ folder, file }, i) =>
-			`\t\t{ folder: ${str(folder)}, file: ${str(file)}, module: ${use(`middleware${i}`, from(file))} },`,
+			`\t\t{ folder: ${str(folder)}, file: ${str(file)}, ${folder === `${plan.dir}/routes` ? "root: true, " : ""}module: ${use(`middleware${i}`, from(file))} },`,
+	);
+	const api = plan.api.map(
+		({ shared, server }, i) =>
+			`\t\t{ file: ${str(server)}, shared: ${use(`apiShared${i}`, from(shared))}, server: ${use(`apiServer${i}`, from(server))} },`,
 	);
 	// Each Resource from the infra/ file that exports it, one import per file.
 	const byFile = new Map<string, string[]>();
@@ -73,6 +77,7 @@ export const renderManifest = (plan: AppPlan): string => {
 		`\tname: ${str(plan.name)},`,
 		...list("routes", routes),
 		...ui,
+		...list("api", api),
 		...list("middleware", middleware),
 		...list("resources", resources),
 		...list("db", db),
@@ -85,11 +90,32 @@ export const renderManifest = (plan: AppPlan): string => {
 		'/// <reference path="./assets.d.ts" />',
 		// What each App's code needs, for App.make's check in infra/app.ts.
 		`/// <reference path="${plan.out ? "../" : "./"}apps.d.ts" />`,
+		// Every Query and Command by name, so Api.handle checks each handler.
+		`/// <reference path="${plan.out ? "../" : "./"}api.d.ts" />`,
 		'import type { SpaceManifest } from "spacefn";',
 		...resourceImports,
 		...imports,
 		"",
 		...body,
+		"",
+	].join("\n");
+};
+
+/**
+ * Source of `.space/api.d.ts`: adds the Queries and Commands of every
+ * `api.ts` to `ApiRegistry`, so `Api.handle` types each handler.
+ */
+export const renderApiRegistry = (plans: readonly AppPlan[]): string => {
+	const shared = [...new Set(plans.flatMap((plan) => plan.api.map((api) => api.shared)))];
+	return [
+		GENERATED,
+		'import type { ApiOf } from "spacefn";',
+		"",
+		'declare module "spacefn" {',
+		shared.length === 0
+			? "\tinterface ApiRegistry {}"
+			: `\tinterface ApiRegistry extends ${shared.map((file) => `ApiOf<typeof import(${str(fromSpace(file))})>`).join(", ")} {}`,
+		"}",
 		"",
 	].join("\n");
 };

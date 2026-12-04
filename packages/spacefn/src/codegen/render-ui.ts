@@ -76,7 +76,7 @@ const renderUiApp = (pages: readonly PlannedUiPage[], head: string | undefined, 
 const renderApi = (api: readonly PlannedApi[], out: string) =>
 	[
 		GENERATED,
-		"// The shared files beside the *.server.ts files: their Query and Command services run on the server.",
+		"// Every api.ts: the Queries and Commands the browser calls; their handlers stay on the server.",
 		...api.map((entry, i) => `import * as Shared${i} from ${str(fromUi(entry.shared, out))};`),
 		"",
 		`export const api = [${api.map((_, i) => `Shared${i}`).join(", ")}];`,
@@ -107,22 +107,19 @@ const renderClient = () =>
 		"",
 	].join("\n");
 
-const renderUiServer = (api: readonly PlannedApi[], out: string) =>
+const renderUiServer = (pages: readonly PlannedUiPage[], out: string) =>
 	[
 		GENERATED,
-		"// What the server renders with: the app, its routes, the browser entry's tags and the *.server.ts implementations.",
-		'import { Layer } from "effect";',
+		"// What the server renders with: the app, its routes, the browser entry's tags and each page by name.",
 		'import { uiTags } from "spacefn/assets";',
 		"",
-		...api.map((entry, i) => `import Server${i} from ${str(fromUi(entry.server, out))};`),
+		...pages.map((page, i) => `import Page${i} from ${str(fromUi(page.file, out))};`),
 		"",
-		'export { api } from "./api.ts";',
 		'export { App } from "./app.ts";',
 		'export { AppRoute } from "./routes.ts";',
 		"export const tags = uiTags;",
-		api.length === 0
-			? "export const apiLayer = Layer.empty;"
-			: `export const apiLayer = Layer.mergeAll(${api.map((_, i) => `Server${i}`).join(", ")});`,
+		"/** Each page by its route's name, so the server checks its `access` and `.params` first. */",
+		`export const pages = { ${pages.map((page, i) => `${page.tag}: Page${i}`).join(", ")} };`,
 		"",
 	].join("\n");
 
@@ -139,5 +136,5 @@ export const renderUi = (plan: AppPlan): Record<string, string> =>
 				"ui/app.ts": renderUiApp(plan.ui, plan.head ? `${plan.dir}/head.ts` : undefined, plan.out),
 				"ui/api.ts": renderApi(plan.api, plan.out),
 				"ui/client.ts": renderClient(),
-				"ui/server.ts": renderUiServer(plan.api, plan.out),
+				"ui/server.ts": renderUiServer(plan.ui, plan.out),
 			};
