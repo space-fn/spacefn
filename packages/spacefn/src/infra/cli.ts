@@ -2,15 +2,12 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, Fiber, Option, Result, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
-import { formatSpaceError, SpaceError } from "spacefn";
+import { formatSpaceError } from "spacefn";
 import {
 	gen,
 	genPlan,
-	loadPlan,
 	watchGen,
 	type AppConfig,
-	type AppPlan,
-	type PlannedDb,
 	type StackConfig,
 	type WriteResult,
 } from "spacefn/internal/codegen";
@@ -21,27 +18,20 @@ import { checkProject, formatChecks } from "./check.ts";
 import { clean, KEPT } from "./clean.ts";
 import {
 	appFlag,
-	dbFlag,
 	describeFailure,
 	exitCode,
 	exitWith,
 	fail,
-	loadDotEnv,
 	report,
 	stageFlag,
 	yesFlag,
 } from "./commands/kit.ts";
 import {
-	connectFor,
-	dbMigrate,
-	dbPretend,
-	dbSeed,
-	dbStatus,
-	formatReport,
-	isUnhealthy,
-	type Connect,
-	type DbReport,
-} from "./db.ts";
+	dbSeedCommand,
+	migrateCommand,
+	migrateFreshCommand,
+	migrateStatusCommand,
+} from "./commands/migrate.ts";
 import { devNode } from "./dev.ts";
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
 import { INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
@@ -88,71 +78,6 @@ const genCommand = Command.make(
 		);
 	}),
 ).pipe(Command.withDescription(`Generate .space/ from app/, for the Apps in ${INFRA_FILE}`));
-
-const pretendFlag = Flag.Boolean("pretend").pipe(
-	Flag.withDescription("Print the SQL of pending migrations instead of running it"),
-	Flag.withDefault(false),
-);
-
-/** Runs a db command on the selected databases and prints what happened. */
-const dbAction = (
-	name: Option.Option<string>,
-	run: (
-		dbs: readonly PlannedDb[],
-		connect: Connect,
-		root: string,
-	) => Effect.Effect<readonly DbReport[], unknown>,
-) =>
-	Effect.gen(function* () {
-		const root = process.cwd();
-		loadDotEnv(root);
-		const plans = yield* loadPlan(root, "dev", yield* loadInfra(root));
-		// Each database once, with the Platform of the first App that uses it.
-		const used = new Map<string, { db: PlannedDb; platform: AppPlan["platform"] }>();
-		for (const plan of plans)
-			for (const db of plan.db)
-				if (!used.has(db.name)) used.set(db.name, { db, platform: plan.platform });
-		const all = [...used.values()];
-		const selected = Option.match(name, {
-			// A `manual` database has no one URL to migrate; --db names one for DB_<NAME>_URL.
-			onNone: () => all.filter(({ db }) => db.open !== "manual"),
-			onSome: (n) => all.filter(({ db }) => db.name === n),
-		});
-		const dbs = selected.map(({ db }) => db);
-		if (dbs.length === 0)
-			return yield* exitWith(
-				Option.match(name, {
-					onNone: () =>
-						"No databases: declare one with Database.make in infra/db.ts and list it in uses",
-					onSome: (n) => `No App uses a database named ${n}`,
-				}),
-			);
-		const platform = selected[0]?.platform ?? "cloudflare";
-		const reports = yield* run(dbs, connectFor(platform, root), root);
-		yield* Console.log(reports.map(formatReport).join("\n"));
-		if (reports.some(isUnhealthy)) process.exitCode = 1;
-	}).pipe(
-		Effect.catch((error) =>
-			error instanceof SpaceError ? fail(error) : exitWith(`space db: ${describeFailure(error)}`),
-		),
-	);
-
-const dbCommand = Command.make("db").pipe(
-	Command.withDescription(
-		"Migrate libSQL databases. D1 and Durable Object databases migrate when the app starts",
-	),
-	Command.withSubcommands([
-		Command.make("status", { db: dbFlag }, ({ db }) =>
-			dbAction(db, (dbs, connect) => dbStatus(dbs, connect)),
-		).pipe(Command.withDescription("Compare migration files with each database's ledger")),
-		Command.make("migrate", { db: dbFlag, pretend: pretendFlag }, ({ db, pretend }) =>
-			dbAction(db, (dbs, connect) => (pretend ? dbPretend : dbMigrate)(dbs, connect)),
-		).pipe(Command.withDescription("Apply pending migrations")),
-		Command.make("seed", { db: dbFlag }, ({ db }) =>
-			dbAction(db, (dbs, connect, root) => dbSeed(dbs, connect, root)),
-		).pipe(Command.withDescription("Run database/<name>/seed.ts on each migrated database")),
-	]),
-);
 
 /** `gen`, printed, failing the command readably. Gives the Stack and its Apps' plans. */
 const generate = (root: string, mode: "dev" | "prod") =>
@@ -371,7 +296,10 @@ Command.make("space").pipe(
 		deployCommand,
 		destroyCommand,
 		genCommand,
-		dbCommand,
+		migrateCommand,
+		migrateStatusCommand,
+		migrateFreshCommand,
+		dbSeedCommand,
 		checkCommand,
 		upgradeCommand,
 		upgradeCodeCommand,
