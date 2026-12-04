@@ -1,56 +1,98 @@
-import { Context, Effect, Layer, Predicate } from "effect";
+import { Context, Effect, Layer, Predicate, Schema } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 
 import { SpaceError } from "../errors.ts";
 import type { ManifestRoute, Unchecked } from "../manifest.ts";
-import { noMiddleware, type AroundRoute, type HttpApp } from "./middleware.ts";
+import type { Access, User } from "../ui/access.ts";
+import type { RawParams } from "../ui/page.ts";
+import type { Bindings, BoundParams } from "../ui/params.ts";
+import { checkAccess } from "./access.ts";
+import { bindRoute } from "./bind.ts";
+import { Input, rawParams } from "./input.ts";
+import { noMiddleware, type AroundRoute } from "./middleware.ts";
+import type { UploadLimits } from "./multipart.ts";
 import { handleErrors, toResponse } from "./respond.ts";
 
 export const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
 export type Method = (typeof METHODS)[number];
 
-/** A handler: any Effect. Its value becomes the response (see `toResponse`). */
-export type Handler<A = unknown, E = unknown, R = any> = Effect.Effect<A, E, R>;
+const EndpointTypeId = "~spacefn/Endpoint";
 
-export type RouteMethods = { readonly [M in Method]?: Handler };
+type Codec = Schema.Codec<any, any, any>;
 
-const RouteTypeId = "~spacefn/Route";
+/** A decoded part of the request: `undefined` when the Endpoint declares no schema for it. */
+type Decoded<S> = [S] extends [never] ? undefined : S extends Schema.Top ? S["Type"] : undefined;
 
-/** Wraps each of a page's or route's requests, inside the folders' `_middleware.ts`: a {@link middleware}, or any function like one. */
-export type Handle = (next: HttpApp) => HttpApp;
-
-export interface Route<Methods extends RouteMethods = RouteMethods> {
-	readonly [RouteTypeId]: typeof RouteTypeId;
-	readonly methods: Methods;
-	readonly handle: Handle | undefined;
+export interface EndpointOptions<P extends Bindings, Q extends Codec, B extends Codec> {
+	/** The path's params, as a Page's: a Query loads the record, a Schema decodes the segment; either failing is a 404. */
+	readonly params?: P;
+	/** The search params; a bad one is a 400. */
+	readonly query?: Q;
+	/** The body: JSON, a form or multipart. A bad one is a 400. */
+	readonly body?: B;
+	readonly limits?: UploadLimits;
+	/** Who may call it, checked before anything is read: no user where one is required is a 401, a policy's `false` a 403. */
+	readonly access: Access<RawParams>;
 }
 
+/** What an Endpoint's handler gets. */
+export interface EndpointInput<P extends Bindings, Q, B> {
+	readonly params: BoundParams<P>;
+	readonly query: Decoded<Q>;
+	readonly body: Decoded<B>;
+	/** The signed-in user; set whenever `access` required one. */
+	readonly user: User | undefined;
+}
+
+/** One method of a route file. Its handler's value becomes the response (see `toResponse`). */
+export interface Endpoint<out R = any> {
+	/** What the handler needs, for `App.make`'s check of `uses`; only in the types. */
+	readonly "~requirements"?: R;
+	readonly [EndpointTypeId]: typeof EndpointTypeId;
+	readonly method: Method;
+	readonly options: EndpointOptions<Bindings, Codec, Codec>;
+	readonly handler: (
+		input: EndpointInput<Bindings, unknown, unknown>,
+	) => Effect.Effect<unknown, unknown, any>;
+}
+
+const verb =
+	(method: Method) =>
+	<const P extends Bindings = {}, Q extends Codec = never, B extends Codec = never>(
+		options: EndpointOptions<P, Q, B>,
+	) => ({
+		/** The handler: any Effect, its value the response. */
+		handle: <A, E, R>(
+			handler: (input: EndpointInput<P, Q, B>) => Effect.Effect<A, E, R>,
+		): Endpoint<R> => ({
+			[EndpointTypeId]: EndpointTypeId,
+			method,
+			options: options as unknown as Endpoint["options"],
+			handler: handler as unknown as Endpoint["handler"],
+		}),
+	});
+
 /**
- * Declares the handlers of a file in `app/routes/`, one Effect per HTTP method.
+ * A route file for webhooks and public APIs: its default export is one
+ * Endpoint, or an array of them for several methods.
  *
  * ```ts
- * export default route({
- *   GET: Effect.gen(function* () {
- *     const { id } = yield* Input.params(Schema.Struct({ id: Schema.FiniteFromString }));
- *     return yield* Todos.find(id);
- *   }),
- * });
+ * export default Endpoint.post({ body: StripeEvent, access: Stripe.signed }).handle(
+ *   ({ body }) => Billing.apply(body),
+ * );
  * ```
- *
- * `handle` wraps every method, e.g. a guard for the whole route:
- * `handle: (next) => Effect.andThen(requireAdmin, next)`.
  */
-export const route = <const Methods extends RouteMethods>({
-	handle,
-	...methods
-}: Methods & { readonly handle?: Handle }): Route<Methods> => ({
-	[RouteTypeId]: RouteTypeId,
-	methods: methods as unknown as Methods,
-	handle,
-});
+export const Endpoint = {
+	get: verb("GET"),
+	post: verb("POST"),
+	put: verb("PUT"),
+	patch: verb("PATCH"),
+	delete: verb("DELETE"),
+	options: verb("OPTIONS"),
+} as const;
 
-export const isRoute = (value: unknown): value is Route =>
-	Predicate.hasProperty(value, RouteTypeId);
+export const isEndpoint = (value: unknown): value is Endpoint =>
+	Predicate.hasProperty(value, EndpointTypeId);
 
 /** The convention file being served, so input accessors can name the catch-all parameter. */
 export class CurrentRoute extends Context.Service<
@@ -61,24 +103,49 @@ export class CurrentRoute extends Context.Service<
 const routeError = (entry: Unchecked<ManifestRoute>, message: string, hint: string) =>
 	new SpaceError({ code: "ROUTE_EXPORT", message, hint, file: entry.file });
 
-const definitionOf = (entry: Unchecked<ManifestRoute>): Effect.Effect<Route, SpaceError> => {
+const endpointsOf = (
+	entry: Unchecked<ManifestRoute>,
+): Effect.Effect<readonly Endpoint[], SpaceError> => {
 	const value = (entry.module as { default?: unknown }).default;
-	if (!isRoute(value))
+	const list: readonly unknown[] = Array.isArray(value) ? value : [value];
+	if (list.length === 0 || !list.every(isEndpoint))
 		return Effect.fail(
 			routeError(
 				entry,
-				"The default export is not a route or a page",
-				"Export one with: export default route({ GET: ... }), or export default page({ render: ... })",
+				"The default export is not an Endpoint or a Page",
+				'Export one with: export default Endpoint.get({ access: "anyone" }).handle(...), or a Page from spacefn/ui',
 			),
 		);
-	if (!METHODS.some((method) => value.methods[method] !== undefined))
-		return Effect.fail(
-			routeError(entry, "The route has no handlers", `Add at least one of ${METHODS.join(", ")}.`),
-		);
-	return Effect.succeed(value);
+	const seen = new Set<Method>();
+	for (const endpoint of list) {
+		if (seen.has(endpoint.method))
+			return Effect.fail(routeError(entry, `Two ${endpoint.method} Endpoints`, "Keep one."));
+		seen.add(endpoint.method);
+	}
+	return Effect.succeed(list);
 };
 
-export const noHandle: Handle = (next) => next;
+const decodeOr = <S extends Codec | undefined>(
+	schema: S,
+	read: (schema: Codec) => Effect.Effect<unknown, unknown, any>,
+) => (schema === undefined ? Effect.succeed(undefined) : read(schema));
+
+/** Runs one Endpoint: access, then the search params and body, then the params, then the handler. */
+const serve = (endpoint: Endpoint) =>
+	Effect.gen(function* () {
+		const { access, query, body, limits, params = {} } = endpoint.options;
+		const raw = (yield* rawParams) as RawParams;
+		const user = yield* checkAccess(access, raw);
+		const decodedQuery = yield* decodeOr(query, (schema) => Input.query(schema));
+		const decodedBody = yield* decodeOr(body, (schema) => Input.body(schema, limits));
+		const bound = yield* bindRoute(params, raw);
+		return yield* endpoint.handler({
+			params: bound as never,
+			query: decodedQuery as never,
+			body: decodedBody as never,
+			user,
+		});
+	});
 
 const methodNotAllowed = (allowed: readonly Method[]) =>
 	HttpServerResponse.jsonUnsafe(
@@ -87,14 +154,13 @@ const methodNotAllowed = (allowed: readonly Method[]) =>
 	);
 
 /**
- * Registers every route of the manifest on the router. Each handler's failures
+ * Registers every Endpoint of the manifest on the router. Each one's failures
  * are answered by `handleErrors`; a method a file does not handle is a 405
  * with an `Allow` header. A file without a valid default export fails the
  * layer, so a broken app stops at startup, not at the first request.
  *
  * Handler requirements are not tracked here: route modules are `unknown` to
- * the core, and the target provides the app's services (the entry's `services`, the
- * runtime Layers) around the whole router.
+ * the core, and the Platform provides the App's services around the router.
  */
 export const routesLayer = (
 	routes: readonly Unchecked<ManifestRoute>[],
@@ -104,25 +170,20 @@ export const routesLayer = (
 		Effect.gen(function* () {
 			const router = yield* HttpRouter.HttpRouter;
 			for (const entry of routes) {
-				const { methods, handle = noHandle } = yield* definitionOf(entry);
+				const endpoints = yield* endpointsOf(entry);
 				const current = CurrentRoute.of({ file: entry.file, catchAll: entry.catchAll });
-				const allowed = METHODS.filter((method) => methods[method] !== undefined);
-				for (const method of allowed) {
-					const handler = methods[method] as Handler<unknown, unknown, never>; // see the note above
+				for (const endpoint of endpoints)
 					yield* router.add(
-						method,
+						endpoint.method,
 						entry.path,
-						// `handle`, then the folders' middleware, wrap the handler; their failures are answered too.
+						// The folders' middleware wraps the Endpoint; their failures are answered too.
 						handleErrors(
-							around(
-								entry.file,
-								handleErrors(handle(handleErrors(Effect.flatMap(handler, toResponse)))),
-							),
+							around(entry.file, handleErrors(Effect.flatMap(serve(endpoint), toResponse))),
 						).pipe(
 							Effect.provideService(CurrentRoute, current),
 						) as Effect.Effect<HttpServerResponse.HttpServerResponse>, // see the note above
 					);
-				}
+				const allowed = endpoints.map((endpoint) => endpoint.method);
 				const notAllowed = methodNotAllowed(allowed);
 				for (const method of METHODS)
 					if (!allowed.includes(method))
