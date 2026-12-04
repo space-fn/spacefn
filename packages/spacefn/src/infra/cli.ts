@@ -17,6 +17,7 @@ import { build } from "./build.ts";
 import { checkProject, formatChecks } from "./check.ts";
 import { clean, KEPT } from "./clean.ts";
 import { featureActivateCommand, featureDeactivateCommand } from "./commands/feature.ts";
+import { keyGenerateCommand } from "./commands/key.ts";
 import {
 	appFlag,
 	describeFailure,
@@ -293,6 +294,7 @@ const builtins = [
 	routeListCommand,
 	featureActivateCommand,
 	featureDeactivateCommand,
+	keyGenerateCommand,
 	upgradeCommand,
 	upgradeCodeCommand,
 	docsCommand,
