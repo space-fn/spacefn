@@ -2,13 +2,15 @@ import type { Hover, Position } from "vscode-languageserver/node";
 
 import { resolveDbDir } from "../diagnostics/embedded";
 import { cssRegionAt } from "../lib/cssRegions";
+import { maskHoles } from "../lib/datastar";
 import { findHtmlTemplateRange, wordRangeAt } from "../lib/helpers";
 import { qualifierBefore, resolveSymbol, scopesAt, statementAt } from "../lib/sqlScope";
+import { datastarHover } from "./datastarHover";
 import type { LanguageCtx, LanguageDeps, SchemaInfo } from "./types";
 
 /** Hover for CSS/HTML/DataStar templates and SQL schema. */
 export async function hover(ctx: LanguageCtx, deps: LanguageDeps): Promise<Hover | null> {
-	const { cssLS, htmlLS, htmlService, getSchema, datastarDocs, datastarActionDocs } = deps;
+	const { cssLS, htmlLS, htmlService, getSchema, datastarActionDocs } = deps;
 	const text = ctx.text;
 	const offset = ctx.offset;
 	const filePath = ctx.filePath;
@@ -27,25 +29,10 @@ export async function hover(ctx: LanguageCtx, deps: LanguageDeps): Promise<Hover
 		return { ...found, range } as Hover;
 	}
 	if (tpl && offset >= tpl.contentStart && offset <= tpl.end) {
-		let htmlText = text.slice(tpl.contentStart, tpl.end);
-		let masked = "";
-		let i = 0;
-		while (i < htmlText.length) {
-			if (htmlText[i] === "$" && htmlText[i + 1] === "{") {
-				let d = 1;
-				let j = i + 2;
-				while (j < htmlText.length && d > 0) {
-					if (htmlText[j] === "{") d++;
-					else if (htmlText[j] === "}") d--;
-					j++;
-				}
-				masked += " ".repeat(j - i);
-				i = j;
-			} else {
-				masked += htmlText[i];
-				i++;
-			}
-		}
+		const htmlText = text.slice(tpl.contentStart, tpl.end);
+		const datastar = datastarHover(ctx.doc, htmlText, tpl.contentStart, offset);
+		if (datastar) return datastar;
+		const { masked } = maskHoles(htmlText);
 		const htmlDoc = htmlService.TextDocument.create("file:///embedded.html", "html", 1, masked);
 		const pos = htmlDoc.positionAt(offset - tpl.contentStart);
 		const htmlDocParsed = htmlLS.parseHTMLDocument(htmlDoc);
@@ -55,19 +42,6 @@ export async function hover(ctx: LanguageCtx, deps: LanguageDeps): Promise<Hover
 		const wordRange2 = wordRangeAt(ctx.doc, ctx.position, /[a-zA-Z0-9_@:.-]+/);
 		if (wordRange2) {
 			const word2 = ctx.doc.getText(wordRange2);
-			// check data-* attributes
-			for (const [attr, info] of Object.entries(datastarDocs)) {
-				if (word2.startsWith(attr)) {
-					const modList = info.modifiers.length ? info.modifiers.join(", ") : "none";
-					return {
-						contents: {
-							kind: "markdown",
-							value: `**${attr}**\n\n${info.description}\n\n**Syntax:** \`${info.syntax}\`\n\n**Modifiers:** ${modList}`,
-						},
-						range: wordRange2,
-					};
-				}
-			}
 			// check @actions
 			for (const [action, info] of Object.entries(datastarActionDocs)) {
 				if (word2.startsWith(action)) {
