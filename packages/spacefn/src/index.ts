@@ -1,3 +1,4 @@
+import { to as listenTo } from "./jobs/event.ts";
 export {
 	BadRequest,
 	Conflict,
@@ -25,13 +26,25 @@ export {
 	type RequirementsOf,
 } from "./apps.ts";
 export type { ManifestDb, ManifestModule, ManifestRoute, SpaceManifest } from "./manifest.ts";
-export { Cron, cron, type CronInfo, type CronJob, type CronResource } from "./jobs/cron.ts";
+export * as Job from "./jobs/job-ns.ts";
+export type { AnyJob } from "./jobs/job.ts";
+export * as Event from "./jobs/event-ns.ts";
+export { ListenerError, type AnyEvent, type Listening } from "./jobs/event.ts";
+/** Wires Events to listeners, for the `listen` of an App's `entry.ts`: `Listen.to(ShopCreated, [SendWelcome])`. */
+export const Listen = { to: listenTo } as const;
+export { Schedule, type Scheduled, type ScheduleBuilder } from "./jobs/schedule.ts";
 export {
-	queue,
-	type QueueConsumer,
-	type QueueConsumerDefinition,
-	type QueueMessage,
-} from "./jobs/queue.ts";
+	Mail,
+	Mailable,
+	MailError,
+	MailOutbox,
+	type MailableOptions,
+	type MailMessage,
+	type MailOutboxShape,
+	type MailShape,
+	type ResendOptions,
+	type SentMail,
+} from "./services/mail.ts";
 export {
 	Database,
 	type DatabaseInfo,

@@ -105,7 +105,7 @@ describe("worker in workerd", () => {
 		expect(mailed).toBe("ada");
 	});
 
-	it("runs crons on their schedule", async () => {
+	it("runs scheduled tasks when their cron fires", async () => {
 		const app = await mf.getWorker();
 		await app.scheduled({ cron: "0 3 * * *" });
 		const kv = await mf.getKVNamespace("KV");

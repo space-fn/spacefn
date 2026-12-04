@@ -5,14 +5,27 @@ export { DbConnector } from "./app-layer.ts";
 export { appServices } from "./app.ts";
 export { OnError } from "./http/respond.ts";
 export { StaticFiles } from "./http/static.ts";
-export { cronMatches, runSchedule } from "./jobs/cron.ts";
-export { consumeBatch, noConsumer, type Delivery } from "./jobs/queue.ts";
+export {
+	cronMatches,
+	isScheduled,
+	observesDst,
+	runSchedule,
+	scheduleCrons,
+} from "./jobs/schedule.ts";
+export {
+	consumeBatch,
+	isJob,
+	jobInfo,
+	jobsByQueue,
+	noConsumer,
+	type Delivery,
+} from "./jobs/job.ts";
+export type { SpaceApp } from "./app.ts";
 export { APP, appResources, STACK, type App, type StackInfo } from "./apps.ts";
 export { INFRA, isResource } from "./resource.ts";
 export type { DatabaseInfo } from "./db/resource.ts";
 export type { EnvInfo } from "./env.ts";
 export type { QueueInfo } from "./services/queue.ts";
-export type { CronInfo } from "./jobs/cron.ts";
 export type { Unchecked } from "./manifest.ts";
 export { transactional, type DbConnection, type SqlStatement } from "./db/connection.ts";
 export {

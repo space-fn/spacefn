@@ -4,13 +4,12 @@ import {
 	app,
 	Blob,
 	Bus,
-	Cron,
-	cron,
 	Input,
+	Job,
 	Kv,
 	Queue,
-	queue,
 	rateLimit,
+	Schedule,
 	resources,
 	Endpoint,
 	type SpaceManifest,
@@ -25,7 +24,12 @@ import {
 } from "../../../src/cloudflare/index.ts";
 
 const Emails = Queue.make("emails");
-const Nightly = Cron.make("nightly", "0 3 * * *");
+
+class SendEmail extends Job.Class<SendEmail>("SendEmail")(
+	{ to: Schema.String },
+	{ queue: Emails },
+	({ to }) => Kv.set("mailed", to),
+) {}
 
 interface NotesQueries {
 	addNote: { params: { readonly text: string }; row: never; mode: "exec" };
@@ -180,7 +184,7 @@ const manifest = {
 				default: [
 					Endpoint.post({ access: "anyone" }).handle(() =>
 						Effect.gen(function* () {
-							yield* Emails.send({ to: "ada" });
+							yield* SendEmail.dispatch({ to: "ada" });
 							return { queued: true };
 						}),
 					),
@@ -194,29 +198,14 @@ const manifest = {
 		},
 	],
 	middleware: [],
-	resources: [Emails, Nightly],
+	resources: [Emails],
 	db: [{ name: "notes", driver: "d1", binding: "DB_NOTES", module: { default: NotesDb } }],
 } as const satisfies SpaceManifest;
-
-const SendEmails = queue(Emails, {
-	body: Schema.Struct({ to: Schema.String }),
-	handler: ({ to }) =>
-		Effect.gen(function* () {
-			yield* Kv.set("mailed", to);
-		}),
-});
 
 export default worker(
 	app(manifest, {
 		services: [platform(manifest), resources(manifest)],
-		queues: [SendEmails],
-		crons: [
-			cron(
-				Nightly,
-				Effect.gen(function* () {
-					yield* Kv.set("cron", "ran");
-				}),
-			),
-		],
+		jobs: [SendEmail],
+		schedule: [Schedule.dailyAt("03:00").run(Kv.set("cron", "ran"))],
 	}),
 );

@@ -1,12 +1,13 @@
 import { ConfigProvider, Duration, Effect, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
 import { OtlpExporter } from "effect/observability";
-import { formatSpaceError, SpaceError, type SpaceApp, type SpaceManifest } from "spacefn";
+import { formatSpaceError, Mail, SpaceError, type SpaceApp, type SpaceManifest } from "spacefn";
 import {
 	appServices,
 	consumeBatch,
 	DbConnector,
 	httpLayer,
+	jobsByQueue,
 	noConsumer,
 	runSchedule,
 	type Delivery,
@@ -29,7 +30,7 @@ export const QUEUE_PREFIX_VAR = "SPACE_QUEUE_PREFIX";
 /**
  * The Cloudflare Platform's Capabilities, for the entry's `services` (through
  * `spacefn/platform`): Kv, Blob, Queue, Bus and RateLimiter on the Worker's
- * bindings, an `HttpClient`, how databases connect (D1 or libSQL), and the
+ * bindings, Mail that logs (put a real driver after it), an `HttpClient`, how databases connect (D1 or libSQL), and the
  * Worker's vars and secrets as config. It reads the bindings from
  * `CloudflareEnv`, which the Worker provides.
  */
@@ -43,6 +44,7 @@ export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
 				queueLayer(env),
 				busLayer(env),
 				rateLimiterLayer(env),
+				Mail.log,
 				FetchHttpClient.layer,
 				Layer.succeed(DbConnector, connectFor(env)),
 			).pipe(Layer.provideMerge(ConfigProvider.layer(configProvider(env))));
@@ -82,7 +84,8 @@ const makeApp = (space: SpaceApp, env: WorkerEnv) => {
 				)
 				.catch(() => {}),
 		);
-	return { runtime, http, queueName, flush };
+	const jobs = jobsByQueue(space.options.jobs ?? []);
+	return { runtime, http, queueName, jobs, flush };
 };
 
 const logError = (error: unknown) =>
@@ -105,7 +108,7 @@ const delivery = (message: Message): Delivery => ({
  * Runs an App's `entry.ts` as a Worker: what `.space/entry.ts` default-exports. The
  * app (its services, migrated databases and routes) is built once per
  * isolate, on the first event, and shared by requests, queue batches and
- * crons. Telemetry is flushed with `waitUntil` after each, so it doesn't delay
+ * scheduled tasks. Telemetry is flushed with `waitUntil` after each, so it doesn't delay
  * the response. The entry's `cloudflare.handlers` are added as they are.
  */
 export const worker = (space: SpaceApp): ExportedHandler<WorkerEnv> => {
@@ -136,9 +139,9 @@ export const worker = (space: SpaceApp): ExportedHandler<WorkerEnv> => {
 			try {
 				await app.runtime.runPromise(
 					Effect.gen(function* () {
-						const consumer = space.options.queues?.find((queue) => queue.name === name);
-						if (!consumer) return yield* noConsumer(name);
-						yield* consumeBatch(name, consumer, batch.messages.map(delivery));
+						const jobs = app.jobs.get(name);
+						if (!jobs) return yield* noConsumer(name);
+						yield* consumeBatch(name, jobs, batch.messages.map(delivery));
 					}),
 				);
 			} catch (error) {
@@ -153,9 +156,9 @@ export const worker = (space: SpaceApp): ExportedHandler<WorkerEnv> => {
 		async scheduled(controller, env, ctx) {
 			const app = appFor(env);
 			try {
-				await app.runtime.runPromise(runSchedule(space.options.crons ?? [], controller.cron));
+				await app.runtime.runPromise(runSchedule(space.options.schedule ?? [], controller.cron));
 			} catch (error) {
-				// Logged readably, then rethrown so the platform retries the batch or records the failure.
+				// Logged readably, then rethrown so the platform records the failure.
 				logError(error);
 				throw error;
 			} finally {

@@ -2,14 +2,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
 import {
 	app,
-	Cron,
-	cron,
+	Endpoint,
 	Env,
+	Job,
 	Kv,
 	Queue,
-	queue,
 	resources,
-	Endpoint,
+	Schedule,
 	type SpaceManifest,
 } from "spacefn";
 
@@ -19,13 +18,22 @@ import { fakeContext, fakeKv, fakeMessage, fakeQueue } from "./fakes.ts";
 
 const logged = captureLogs(
 	REQUEST_LOG,
-	/ERROR .*Queue emails: message 2 failed, retrying[^]*smtp down/,
+	/Job SendEmail failed, retrying[^]*smtp down/,
 	/QUEUE_NO_CONSUMER.*"other"/,
 );
 
 const Greeting = Env.string("GREETING");
 const Emails = Queue.make("emails");
-const Nightly = Cron.make("nightly", "0 3 * * *");
+
+class SendEmail extends Job.Class<SendEmail>("SendEmail")(
+	{ to: Schema.String },
+	{ queue: Emails, backoff: "1 minute" },
+	({ to }) =>
+		Effect.gen(function* () {
+			if (to === "bad") return yield* Effect.fail("smtp down");
+			yield* (yield* Kv).set("last", `mailed ${to}`);
+		}),
+) {}
 
 const at = (path: `/${string}`) => ({ path, params: [], file: `app/routes${path}.ts` }) as const;
 
@@ -45,7 +53,7 @@ const manifest = {
 					),
 					Endpoint.post({ access: "anyone" }).handle(() =>
 						Effect.gen(function* () {
-							yield* Emails.send({ to: "ada" }, { delay: "90 seconds" });
+							yield* SendEmail.dispatch({ to: "ada" }, { delay: "90 seconds" });
 							return { queued: true };
 						}),
 					),
@@ -54,19 +62,9 @@ const manifest = {
 		},
 	],
 	middleware: [],
-	resources: [Greeting, Emails, Nightly],
+	resources: [Greeting, Emails],
 	db: [],
 } as const satisfies SpaceManifest;
-
-const SendEmails = queue(Emails, {
-	body: Schema.Struct({ to: Schema.String }),
-	handler: ({ to }) =>
-		Effect.gen(function* () {
-			if (to === "bad") return yield* Effect.fail("smtp down");
-			yield* (yield* Kv).set("last", `mailed ${to}`);
-		}),
-	retryDelay: "1 minute",
-});
 
 const setup = (vars: Record<string, string> = { GREETING: "hi" }) => {
 	const { kv, values } = fakeKv();
@@ -75,15 +73,8 @@ const setup = (vars: Record<string, string> = { GREETING: "hi" }) => {
 	// As the scaffolded app/entry.ts runs it, without telemetry.
 	const entry = app(manifest, {
 		services: [platform(manifest), resources(manifest)],
-		queues: [SendEmails],
-		crons: [
-			cron(
-				Nightly,
-				Effect.gen(function* () {
-					yield* (yield* Kv).set("last", "nightly ran");
-				}),
-			),
-		],
+		jobs: [SendEmail],
+		schedule: [Schedule.dailyAt("03:00").run(Kv.set("last", "nightly ran"))],
 	});
 	return { app: worker(entry), env, values, sent };
 };
@@ -100,13 +91,24 @@ describe("worker", () => {
 		const { app, env, sent } = setup();
 		expect(await (await get(app, env)).json()).toEqual({ greeting: "hi", last: null });
 		expect(await (await get(app, env, { method: "POST" })).json()).toEqual({ queued: true });
-		expect(sent).toEqual([{ body: { to: "ada" }, options: { delaySeconds: 90 } }]);
+		expect(sent).toEqual([
+			{
+				body: { job: "SendEmail", payload: { to: "ada" }, tries: 3, backoff: [60_000] },
+				options: { delaySeconds: 90 },
+			},
+		]);
 	});
 
-	it("hands each queue message to its consumer, through the deployed name", async () => {
+	it("runs each queued Job, through the queue's deployed name", async () => {
 		const { app, env, values } = setup();
-		const ok = fakeMessage("1", { to: "ada" });
-		const bad = fakeMessage("2", { to: "bad" });
+		const envelope = (to: string) => ({
+			job: "SendEmail",
+			payload: { to },
+			tries: 3,
+			backoff: [60_000],
+		});
+		const ok = fakeMessage("1", envelope("ada"));
+		const bad = fakeMessage("2", envelope("bad"));
 		const { ctx, settle } = fakeContext();
 		await app.queue!(
 			{ queue: "todo-prod-emails", messages: [ok.message, bad.message] } as any,
@@ -116,19 +118,19 @@ describe("worker", () => {
 		await settle();
 		expect(values.get("last")?.value).toBe("mailed ada");
 		expect([ok.settled, bad.settled]).toEqual([["ack"], ["retry 60s"]]);
-		expect(logged).toEqual([expect.stringContaining("message 2 failed, retrying")]);
+		expect(logged).toEqual([expect.stringContaining("Job SendEmail failed, retrying")]);
 	});
 
-	it("rejects a batch for a queue without a consumer, so it is redelivered", async () => {
+	it("rejects a batch for a queue no Job runs on, so it is redelivered", async () => {
 		const { app, env } = setup();
 		const { ctx } = fakeContext();
 		await expect(app.queue!({ queue: "other", messages: [] } as any, env, ctx)).rejects.toThrow(
-			/No consumer for queue "other"/,
+			/No Job of this App runs on queue "other"/,
 		);
-		expect(logged).toEqual([expect.stringContaining("in the queues of the entry.ts")]);
+		expect(logged).toEqual([expect.stringContaining("in the jobs of the entry.ts")]);
 	});
 
-	it("runs the crons on the schedule that fired", async () => {
+	it("runs the scheduled tasks whose cron fired", async () => {
 		const { app, env, values } = setup();
 		const { ctx } = fakeContext();
 		await app.scheduled!({ cron: "*/5 * * * *", scheduledTime: 0, noRetry() {} }, env, ctx);

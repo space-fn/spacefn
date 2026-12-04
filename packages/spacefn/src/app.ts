@@ -2,8 +2,14 @@ import { Layer } from "effect";
 
 import type { Middleware } from "./http/middleware.ts";
 import { OnError, type ErrorHandler } from "./http/respond.ts";
-import type { CronJob } from "./jobs/cron.ts";
-import type { QueueConsumer } from "./jobs/queue.ts";
+import {
+	EventListeners,
+	listenersByEvent,
+	type Listening,
+	type ListeningRequirements,
+} from "./jobs/event.ts";
+import type { AnyJob, JobRequirements } from "./jobs/job.ts";
+import type { Scheduled, ScheduledRequirements } from "./jobs/schedule.ts";
 import type { SpaceManifest } from "./manifest.ts";
 
 /** Options only the Node Platform reads. */
@@ -28,14 +34,20 @@ export interface CloudflareOptions {
 export interface AppOptions {
 	/**
 	 * The App's services, in order: each layer can use the ones before it, and
-	 * routes, pages, queues and crons can use them all. Start with the Platform's
-	 * `platform(manifest)`, then `resources(manifest)`, telemetry and your own.
+	 * routes, pages, Jobs, schedules and listeners can use them all. Start with
+	 * the Platform's `platform(manifest)`, then `resources(manifest)`,
+	 * telemetry and your own.
 	 */
 	readonly services?: readonly Layer.Any[];
-	/** The consumers of the queues the App `consumes` in `infra/app.ts`. */
-	readonly queues?: readonly QueueConsumer[];
-	/** The jobs of the schedules the App `uses` in `infra/app.ts`. */
-	readonly crons?: readonly CronJob[];
+	/**
+	 * The Jobs this App runs: it consumes their queues. A queue's Jobs all run
+	 * in one App; other Apps can still dispatch them.
+	 */
+	readonly jobs?: readonly AnyJob[];
+	/** What runs on a schedule: `Schedule.dailyAt("03:00").run(...)`. */
+	readonly schedule?: readonly Scheduled[];
+	/** Each Event's listeners: `Listen.to(ShopCreated, [SendWelcome])`. */
+	readonly listen?: readonly Listening[];
 	/** Middleware around every request, outside `app/routes/_middleware.ts`: `staticFiles()`, ... */
 	readonly before?: readonly Middleware[];
 	/** Effect `HttpRouter` layers beside the file routes, e.g. an `HttpApi`. */
@@ -47,12 +59,10 @@ export interface AppOptions {
 }
 
 type ServicesIn<L> = L extends Layer.Layer<any, any, infer R> ? R : never;
-type QueuesIn<C> = C extends QueueConsumer<any, any, infer R> ? R : never;
-type CronsIn<J> = J extends CronJob<any, infer R> ? R : never;
 
 /**
  * The App as its `entry.ts` describes it, for a Platform to run. `R` is what
- * its services, consumers and jobs need, for the check in `App.make`.
+ * its services, Jobs, schedule and listeners need, for the check in `App.make`.
  */
 export interface SpaceApp<R = any> {
 	readonly manifest: SpaceManifest;
@@ -67,34 +77,44 @@ export interface SpaceApp<R = any> {
  * ```ts
  * export default app(manifest, {
  *   services: [platform(manifest), resources(manifest), telemetry(manifest.name)],
- *   queues: [SendEmails],
- *   crons: [cron(Nightly, Sessions.deleteExpired)],
+ *   jobs: [SendWelcome],
+ *   schedule: [Schedule.dailyAt("03:00").run(Sessions.deleteExpired)],
+ *   listen: [Listen.to(ShopCreated, [SendWelcome])],
  *   before: [staticFiles()],
  * });
  * ```
  */
 export const app = <
 	L extends Layer.Any = never,
-	Q extends QueueConsumer = never,
-	C extends CronJob = never,
+	J extends AnyJob = never,
+	S extends Scheduled = never,
+	E extends Listening = never,
 >(
 	manifest: SpaceManifest,
-	options?: Omit<AppOptions, "services" | "queues" | "crons"> & {
+	options?: Omit<AppOptions, "services" | "jobs" | "schedule" | "listen"> & {
 		readonly services?: readonly L[];
-		readonly queues?: readonly Q[];
-		readonly crons?: readonly C[];
+		readonly jobs?: readonly J[];
+		readonly schedule?: readonly S[];
+		readonly listen?: readonly E[];
 	},
-): SpaceApp<ServicesIn<L> | QueuesIn<Q> | CronsIn<C>> => ({
+): SpaceApp<
+	ServicesIn<L> | JobRequirements<J> | ScheduledRequirements<S> | ListeningRequirements<E>
+> => ({
 	manifest,
 	options: options ?? {},
 });
 
-/** The app's services as one layer, each with the ones before it, and its `onError`. */
+/** The app's services as one layer, each with the ones before it, its `onError` and its listeners. */
 export const appServices = (app: SpaceApp): Layer.Layer<any, unknown, any> => {
 	let services = Layer.empty as Layer.Any as Layer.Layer<any, unknown, any>;
 	for (const layer of app.options.services ?? [])
 		services = Layer.provideMerge(layer as Layer.Layer<any, unknown, any>, services);
-	return app.options.onError
-		? Layer.merge(services, Layer.succeed(OnError, app.options.onError))
-		: services;
+	if (app.options.onError)
+		services = Layer.merge(services, Layer.succeed(OnError, app.options.onError));
+	if (app.options.listen?.length)
+		services = Layer.merge(
+			services,
+			Layer.succeed(EventListeners, listenersByEvent(app.options.listen)),
+		);
+	return services;
 };
