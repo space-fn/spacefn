@@ -1,0 +1,49 @@
+@layer ui.components {
+	.ui-input-group {
+		display: flex;
+		align-items: center;
+		inline-size: 100%;
+		block-size: calc(var(--spacing) * 9);
+		border: 1px solid var(--input);
+		border-radius: var(--radius-md);
+		box-shadow: var(--shadow-sm);
+		&:has(:focus-visible) {
+			border-color: var(--ring);
+			box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+		}
+		&:has(:user-invalid, [aria-invalid="true"]) {
+			border-color: var(--destructive);
+		}
+		& > .ui-input {
+			flex: 1;
+			block-size: 100%;
+			border: 0;
+			box-shadow: none;
+			background: transparent;
+			&:focus-visible {
+				box-shadow: none;
+			}
+		}
+	}
+	.ui-input-group-addon {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
+		padding-inline-start: calc(var(--spacing) * 3);
+		color: var(--muted-foreground);
+		cursor: text;
+		&[data-align="inline-end"] {
+			order: 1;
+			padding-inline: 0 calc(var(--spacing) * 3);
+		}
+		& > .ui-icon {
+			inline-size: 1rem;
+			block-size: 1rem;
+		}
+		& > .ui-button {
+			block-size: calc(var(--spacing) * 6);
+			padding-inline: calc(var(--spacing) * 2);
+			box-shadow: none;
+		}
+	}
+}

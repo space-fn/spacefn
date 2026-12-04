@@ -1,0 +1,104 @@
+@layer ui.components {
+	.ui-input,
+	.ui-textarea,
+	.ui-select {
+		inline-size: 100%;
+		min-inline-size: 0;
+		border: 1px solid var(--input);
+		border-radius: var(--radius-md);
+		background: transparent;
+		box-shadow: var(--shadow-sm);
+		transition:
+			border-color 0.15s,
+			box-shadow 0.15s;
+		&::placeholder {
+			color: var(--muted-foreground);
+		}
+		&:focus-visible {
+			outline: none;
+			border-color: var(--ring);
+			box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+		}
+		&:disabled {
+			opacity: 0.5;
+			cursor: not-allowed;
+		}
+		&:user-invalid,
+		&[aria-invalid="true"] {
+			border-color: var(--destructive);
+			&:focus-visible {
+				box-shadow: 0 0 0 3px color-mix(in oklch, var(--destructive) 20%, transparent);
+			}
+		}
+	}
+	.ui-input {
+		block-size: calc(var(--spacing) * 9);
+		padding: calc(var(--spacing) * 1) calc(var(--spacing) * 3);
+		&[type="file"] {
+			padding-block: calc(var(--spacing) * 1.5);
+			&::file-selector-button {
+				border: 0;
+				background: transparent;
+				font-weight: 500;
+				color: var(--foreground);
+			}
+		}
+	}
+	.ui-textarea {
+		min-block-size: calc(var(--spacing) * 16);
+		padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
+		field-sizing: content;
+		resize: vertical;
+	}
+	.ui-label,
+	.ui-field-label {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
+		font-weight: 500;
+		line-height: 1;
+		user-select: none;
+	}
+	.ui-field {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--spacing) * 2);
+		inline-size: 100%;
+		&[data-orientation="horizontal"] {
+			flex-direction: row;
+			align-items: center;
+			& > .ui-field-label {
+				flex: 1;
+			}
+		}
+	}
+	.ui-field-description {
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+	}
+	.ui-field-error {
+		display: none;
+		color: var(--destructive);
+		font-size: 0.875rem;
+	}
+	/* The server's error shows at once; the browser's once the user has left the control. */
+	.ui-field[data-invalid] > .ui-field-error:not(:empty),
+	.ui-field:has(:user-invalid) > .ui-field-error:not(:empty) {
+		display: block;
+	}
+	.ui-field[data-invalid] > .ui-field-label {
+		color: var(--destructive);
+	}
+	.ui-field-set {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--spacing) * 6);
+		min-inline-size: 0;
+		padding: 0;
+	}
+	.ui-field-legend {
+		margin-block-end: calc(var(--spacing) * 3);
+		font-size: 1rem;
+		font-weight: 500;
+	}
+}

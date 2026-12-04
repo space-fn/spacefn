@@ -1,0 +1,38 @@
+@layer ui.components {
+	.ui-toggle {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: calc(var(--spacing) * 2);
+		min-inline-size: calc(var(--spacing) * 9);
+		block-size: calc(var(--spacing) * 9);
+		padding-inline: calc(var(--spacing) * 2);
+		border-radius: var(--radius-md);
+		font-weight: 500;
+		transition: background-color 0.15s;
+		&:hover {
+			background: var(--muted);
+			color: var(--muted-foreground);
+		}
+		&[aria-pressed="true"] {
+			background: var(--accent);
+			color: var(--accent-foreground);
+		}
+		&[data-variant="outline"] {
+			border: 1px solid var(--input);
+			box-shadow: var(--shadow-sm);
+		}
+		&[data-size="sm"] {
+			min-inline-size: calc(var(--spacing) * 8);
+			block-size: calc(var(--spacing) * 8);
+		}
+		&[data-size="lg"] {
+			min-inline-size: calc(var(--spacing) * 10);
+			block-size: calc(var(--spacing) * 10);
+		}
+		& > .ui-icon {
+			inline-size: 1rem;
+			block-size: 1rem;
+		}
+	}
+}

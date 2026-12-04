@@ -1,0 +1,104 @@
+@layer ui.components {
+	.ui-checkbox,
+	.ui-radio {
+		appearance: none;
+		display: inline-grid;
+		place-content: center;
+		flex-shrink: 0;
+		inline-size: 1rem;
+		block-size: 1rem;
+		border: 1px solid var(--input);
+		border-radius: 4px;
+		background: var(--background);
+		box-shadow: var(--shadow-sm);
+		cursor: pointer;
+		&::before {
+			content: "";
+			inline-size: 0.625rem;
+			block-size: 0.625rem;
+			background: var(--primary-foreground);
+			mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+				center / contain no-repeat;
+			scale: 0;
+			transition: scale 0.1s;
+		}
+		&:checked {
+			border-color: var(--primary);
+			background: var(--primary);
+			&::before {
+				scale: 1;
+			}
+		}
+		&:indeterminate::before {
+			mask: linear-gradient(black, black) center / 70% 2px no-repeat;
+			scale: 1;
+		}
+		&:indeterminate {
+			border-color: var(--primary);
+			background: var(--primary);
+		}
+		&:disabled {
+			opacity: 0.5;
+			cursor: not-allowed;
+		}
+		&:user-invalid {
+			border-color: var(--destructive);
+		}
+	}
+	.ui-radio {
+		border-radius: 999px;
+		&::before {
+			inline-size: 0.5rem;
+			block-size: 0.5rem;
+			border-radius: 999px;
+			background: var(--primary);
+			mask: none;
+		}
+		&:checked {
+			background: var(--background);
+		}
+	}
+	.ui-radio-group {
+		display: grid;
+		gap: calc(var(--spacing) * 3);
+	}
+	.ui-radio-group-item {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
+		cursor: pointer;
+	}
+	.ui-switch {
+		appearance: none;
+		display: inline-flex;
+		align-items: center;
+		flex-shrink: 0;
+		inline-size: 2rem;
+		block-size: 1.15rem;
+		padding: 1px;
+		border-radius: 999px;
+		background: var(--input);
+		box-shadow: var(--shadow-sm);
+		cursor: pointer;
+		transition: background-color 0.15s;
+		&::before {
+			content: "";
+			inline-size: 1rem;
+			block-size: 1rem;
+			border-radius: 999px;
+			background: light-dark(var(--background), var(--foreground));
+			transition: translate 0.15s;
+		}
+		&:checked {
+			background: var(--primary);
+			&::before {
+				translate: calc(2rem - 1rem - 2px) 0;
+				background: light-dark(var(--background), var(--primary-foreground));
+			}
+		}
+		&:disabled {
+			opacity: 0.5;
+			cursor: not-allowed;
+		}
+	}
+}

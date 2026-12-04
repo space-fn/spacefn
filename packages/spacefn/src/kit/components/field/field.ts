@@ -1,0 +1,79 @@
+import { el, type Node } from "../../core/node.ts";
+
+export interface InputOptions {
+	readonly type?: string;
+	readonly name?: string;
+	readonly id?: string;
+	readonly value?: string;
+	readonly placeholder?: string;
+	readonly required?: boolean;
+	readonly invalid?: boolean;
+}
+
+/** A text input. `:user-invalid` marks it once the user has left it invalid. */
+export const inputNode = (o: InputOptions = {}): Node =>
+	el("input", {
+		class: "ui-input",
+		type: o.type ?? "text",
+		name: o.name,
+		id: o.id,
+		value: o.value,
+		placeholder: o.placeholder,
+		required: o.required,
+		"aria-invalid": o.invalid ? "true" : undefined,
+	});
+
+export interface TextareaOptions {
+	readonly name?: string;
+	readonly id?: string;
+	readonly placeholder?: string;
+	readonly rows?: number;
+	readonly required?: boolean;
+	readonly invalid?: boolean;
+}
+
+/** A text area that grows with its content where the browser can. */
+export const textareaNode = (o: TextareaOptions = {}): Node =>
+	el("textarea", {
+		class: "ui-textarea",
+		name: o.name,
+		id: o.id,
+		placeholder: o.placeholder,
+		rows: o.rows,
+		required: o.required,
+		"aria-invalid": o.invalid ? "true" : undefined,
+	});
+
+export interface LabelOptions {
+	/** The control's id. */
+	readonly for?: string;
+}
+
+export const labelNode = (o: LabelOptions = {}): Node =>
+	el("label", { class: "ui-label", for: o.for });
+
+export interface FieldOptions {
+	readonly orientation?: "vertical" | "horizontal";
+	readonly invalid?: boolean;
+}
+
+/**
+ * A label, its control, a description and an error, stacked. A field shows its
+ * error when it's `invalid`, or once its control is `:user-invalid`.
+ */
+export const fieldNode = (o: FieldOptions = {}): Node =>
+	el("div", {
+		class: "ui-field",
+		role: "group",
+		"data-orientation": o.orientation === "horizontal" ? "horizontal" : undefined,
+		"data-invalid": o.invalid,
+	});
+export const fieldLabelNode = (o: LabelOptions = {}): Node =>
+	el("label", { class: "ui-field-label", for: o.for });
+export const fieldDescriptionNode = (o: { readonly id?: string } = {}): Node =>
+	el("p", { class: "ui-field-description", id: o.id });
+export const fieldErrorNode = (o: { readonly id?: string } = {}): Node =>
+	el("p", { class: "ui-field-error", id: o.id, role: "alert" });
+/** Fields under one legend. */
+export const fieldSetNode = (): Node => el("fieldset", { class: "ui-field-set" });
+export const fieldLegendNode = (): Node => el("legend", { class: "ui-field-legend" });
