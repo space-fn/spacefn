@@ -136,12 +136,16 @@ export const Shell = {
 	 * The Page's step for a new shell state: `next`, and the scheme pinned
 	 * when the theme toggle changed it.
 	 */
-	update: <S extends { run: (command: ReturnType<typeof ApplyScheme.make>) => S }>(
+	update: <S extends { readonly run: (command: never) => unknown }>(
 		previous: ShellState,
 		next: ShellState,
 		step: S,
 	): S =>
-		previous.scheme === next.scheme ? step : step.run(ApplyScheme.make({ scheme: next.scheme })),
+		previous.scheme === next.scheme
+			? step
+			: (step as unknown as { readonly run: (command: unknown) => S }).run(
+					ApplyScheme.make({ scheme: next.scheme }),
+				),
 } as const;
 
 const sidebarView = <M>(h: H<M>, o: ShellOptions<M>) => {
