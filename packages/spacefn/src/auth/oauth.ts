@@ -91,14 +91,14 @@ const getJson = <S extends Schema.Top>(url: string, accessToken: string, schema:
  * ```ts
  * const google = OAuth.google({ clientId, clientSecret, redirectUri: "https://app.example/auth/google" });
  * // app/routes/auth/google.ts
- * export default route({
- *   GET: Effect.gen(function* () {
+ * export default Endpoint.get({ access: "anyone" }).handle(() =>
+ *   Effect.gen(function* () {
  *     if (!(yield* google.isCallback)) return yield* google.start;
  *     const profile = yield* google.finish;
  *     // find or create the user by profile.provider + profile.id, then create a session
  *     return google.clear(auth.signIn(redirect("/"), session.token));
  *   }),
- * });
+ * );
  * ```
  */
 export const oauthProvider = (spec: OAuthProviderSpec, client: OAuthClient) => {

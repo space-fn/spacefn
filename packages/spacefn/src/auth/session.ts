@@ -1,7 +1,8 @@
-import { Clock, Duration, Effect, Option } from "effect";
+import { Clock, Context, Duration, Effect, Layer, Option } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { Unauthorized } from "../errors.ts";
+import { CurrentUser } from "../http/access.ts";
 import { fromBase64Url, randomBytes, toBase64Url } from "./encoding.ts";
 
 const TOKEN_BYTES = 32;
@@ -162,7 +163,30 @@ export const sessionAuth = <User, E = never, R = never>(
 		return token ? yield* hashSessionToken(token) : undefined;
 	});
 
-	return { user, requireUser, create, signIn, signOut, currentTokenHash } as const;
+	/**
+	 * Provides `CurrentUser`, so a Page's, Query's, Command's or Endpoint's
+	 * `access` knows who is signed in. Requires what `lookup` requires.
+	 */
+	const layer: Layer.Layer<
+		CurrentUser,
+		never,
+		Exclude<R, HttpServerRequest.HttpServerRequest>
+	> = Layer.effect(
+		CurrentUser,
+		Effect.map(Effect.context<Exclude<R, HttpServerRequest.HttpServerRequest>>(), (context) =>
+			CurrentUser.of({
+				user: user.pipe(
+					// The request's own context, with what `lookup` needs from where the Layer was built.
+					Effect.updateContext(
+						(own: Context.Context<never>) =>
+							Context.merge(context as Context.Context<never>, own) as Context.Context<any>,
+					),
+				) as Effect.Effect<Option.Option<unknown>, unknown, HttpServerRequest.HttpServerRequest>,
+			}),
+		),
+	);
+
+	return { user, requireUser, create, signIn, signOut, currentTokenHash, layer } as const;
 };
 
 export type SessionAuth<User, E = never, R = never> = ReturnType<typeof sessionAuth<User, E, R>>;
