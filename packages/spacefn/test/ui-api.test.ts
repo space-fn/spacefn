@@ -1,154 +1,302 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Context, Effect, Layer, Ref, Schema, Stream } from "effect";
-import { FetchHttpClient } from "effect/http";
-import { AsyncResult } from "effect/reactivity";
-import { RpcClient, RpcSerialization } from "effect/rpc";
-import { Command, Query, Route } from "effect/ui";
+import { Context, Effect, Layer, Option, Ref, Schema } from "effect";
+import { HttpServerRequest } from "effect/http";
+import { Route } from "effect/ui";
 import { Html } from "effect/ui/html";
 
+import { Conflict, NotFound } from "../src/errors.ts";
+import { CurrentUser } from "../src/http/access.ts";
+import { Api } from "../src/http/api.ts";
+import { Endpoint } from "../src/http/route.ts";
 import { testApp } from "../src/testing.ts";
-import { apiGroup, apiServices, RPC_PATH } from "../src/ui/api.ts";
+import { pageView } from "../src/ui.ts";
+import { apiServices, RPC_PATH } from "../src/ui/api.ts";
+import { Command, FieldErrors, Query } from "../src/ui/define.ts";
+import { Page } from "../src/ui/page.ts";
 
-// A shared file: what the browser and the server both see.
-class GetCount extends Query.Service<GetCount>()("counter/GetCount", {
-	success: Schema.Number,
+// The shared api.ts: what the browser and the server both see.
+const Todo = Schema.Struct({ id: Schema.Number, title: Schema.String });
+
+const ListTodos = Query.make("ListTodos", {
+	success: Schema.Array(Todo),
+	access: "anyone",
 	staleTime: "1 second",
-}) {}
+});
 
-// Sends the count, then stays open for later counts.
-class LiveCount extends Query.StreamService<LiveCount>()("counter/LiveCount", {
-	success: Schema.Number,
-}) {}
+const FindTodo = Query.make("FindTodo", {
+	payload: { id: Schema.FiniteFromString },
+	success: Todo,
+	errors: [NotFound],
+	access: "anyone",
+	staleTime: "1 second",
+});
 
-class AddToCount extends Command.Service<AddToCount>()("counter/AddToCount", {
-	args: { by: Schema.Number },
-	success: Schema.Number,
-}) {}
+const AddTodo = Command.make("AddTodo", {
+	payload: { title: Schema.NonEmptyString },
+	success: Todo,
+	errors: [Conflict],
+	access: "authenticated",
+});
 
-class Reset extends Command.Service<Reset>()("counter/Reset") {}
+const Explode = Command.make("Explode", { access: "anyone" });
 
-const shared = { GetCount, LiveCount, AddToCount, Reset, notAService: 1 };
+const shared = { ListTodos, FindTodo, AddTodo, Explode, notAService: 1 };
 
 // The app's own service, which only the server has.
-class Store extends Context.Service<Store, Ref.Ref<number>>()("test/Store") {}
+class Store extends Context.Service<Store, Ref.Ref<ReadonlyArray<typeof Todo.Type>>>()(
+	"test/Store",
+) {}
 
-// The *.server.ts file: the implementations, using the app's services.
-const serverLayer = Layer.mergeAll(
-	GetCount.toLayer(Effect.map(Store, (store) => () => Ref.get(store))),
-	AddToCount.toLayer(
-		Effect.map(
-			Store,
-			(store) =>
-				({ by }) =>
-					Ref.updateAndGet(store, (n) => n + by),
+// The api.server.ts beside it.
+const server = Api.handle({
+	ListTodos: () => Effect.flatMap(Store, Ref.get),
+	FindTodo: ({ id }: { readonly id: number }) =>
+		Effect.flatMap(Store, Ref.get).pipe(
+			Effect.flatMap((todos) => {
+				const todo = todos.find((t) => t.id === id);
+				return todo ? Effect.succeed(todo) : Effect.fail(new NotFound({ message: "No todo" }));
+			}),
 		),
-	),
-	Reset.toLayer(Effect.map(Store, (store) => () => Ref.set(store, 0))),
-	LiveCount.toLayer(
-		Effect.map(
-			Store,
-			(store) => () =>
-				Stream.fromEffect(Ref.get(store)).pipe(
-					Stream.concat(Stream.make(-1)),
-					Stream.concat(Stream.never),
-				),
-		),
-	),
+	AddTodo: ({ title }: { readonly title: string }) =>
+		Effect.gen(function* () {
+			const store = yield* Store;
+			if (title === "taken") return yield* new Conflict({ message: "Taken" });
+			const todo = { id: (yield* Ref.get(store)).length + 1, title };
+			yield* Ref.update(store, (todos) => [...todos, todo]);
+			return todo;
+		}),
+	Explode: () => Effect.fail(new Error("boom")),
+});
+
+const store = Layer.effect(
+	Store,
+	Ref.make<ReadonlyArray<typeof Todo.Type>>([{ id: 1, title: "Write" }]),
 );
 
-const AppRoute = Route.union({ Index: Route.make("/") });
+/** Signed in as whoever the `x-user` header names. */
+const users = Layer.succeed(
+	CurrentUser,
+	CurrentUser.of({
+		user: Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
+			Option.fromUndefinedOr(request.headers["x-user"]).pipe(Option.map((name) => ({ name }))),
+		),
+	}),
+);
 
-const App = Html.component({
-	name: "App",
-	props: Schema.Struct({ route: AppRoute }),
-	model: Schema.Struct({}),
-	message: Schema.Never,
-	queries: {
-		count: { query: GetCount, args: () => ({}) },
-		live: { query: LiveCount, args: () => ({}) },
-	},
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		AsyncResult.match(h.queries.count, {
-			onInitial: () => h.p("Loading"),
-			onFailure: () => h.p("Failed"),
-			onSuccess: ({ value }) =>
-				h.div([
-					h.p(`Count ${value}`),
-					h.p(`Live ${AsyncResult.getOrElse(h.queries.live, () => "none")}`),
-				]),
-		}),
-});
+const api = [{ file: "app/api.server.ts", shared, server: { default: server } }];
 
-const manifest = (apiLayer: unknown = serverLayer) => ({
-	ui: {
-		pages: [{ path: "/" as const, params: [], file: "app/routes/index.ts", tag: "Index" }],
-		module: { App, AppRoute, tags: () => "", api: [shared], apiLayer },
-	},
-});
+/** One RPC call, as the browser sends it, with the request's headers. */
+const call = async (
+	app: ReturnType<typeof testApp>,
+	key: string,
+	payload: unknown,
+	headers: Record<string, string> = {},
+) => {
+	const response = await app.fetch(RPC_PATH, {
+		method: "POST",
+		headers: { origin: "http://app.test", "content-type": "application/ndjson", ...headers },
+		body: `${JSON.stringify({ _tag: "Request", id: "1", tag: key, payload, headers: [] })}\n`,
+	});
+	return JSON.parse((await response.text()).trim().split("\n")[0]!) as {
+		/** `Defect` when the call died. */
+		readonly _tag: string;
+		readonly exit?: {
+			readonly _tag: string;
+			readonly value?: unknown;
+			readonly cause?: ReadonlyArray<{ readonly _tag: string; readonly error?: unknown }>;
+		};
+	};
+};
 
-const store = Layer.effect(Store, Ref.make(3));
-
-describe("server queries and commands", () => {
-	it("declares one RPC per Query and Command service a shared file exports", () => {
-		expect(apiServices([shared, { GetCount }]).map((service) => service.key)).toEqual([
-			"counter/AddToCount",
-			"counter/GetCount",
-			"counter/LiveCount",
-			"counter/Reset",
+describe("Query and Command", () => {
+	it("declares one RPC per Query and Command a shared file exports", () => {
+		expect(apiServices([shared, { ListTodos }]).map((service) => service.key)).toEqual([
+			"AddTodo",
+			"Explode",
+			"FindTodo",
+			"ListTodos",
 		]);
 	});
 
-	it("runs a page's queries on the server, with the app's services", async () => {
-		await using app = testApp(manifest(), store);
-		const html = await (await app.fetch("/")).text();
-		expect(html).toContain("<p>Count 3</p>");
-		// A stream query renders its first element.
-		expect(html).toContain("<p>Live 3</p>");
-	});
-
-	it("serves the queries and commands to the browser over RPC", async () => {
-		await using app = testApp(manifest(), store);
-		const call = Effect.gen(function* () {
-			const client = (yield* RpcClient.make(apiGroup(apiServices([shared])), {
-				flatten: true,
-			})) as unknown as (tag: string, payload: unknown) => Effect.Effect<unknown>;
-			const live = (client as unknown as (tag: string, payload: unknown) => Stream.Stream<unknown>)(
-				"counter/LiveCount",
-				{},
-			);
-			const streamed = yield* Stream.runCollect(Stream.take(live, 2));
-			const added = yield* client("counter/AddToCount", { by: 2 });
-			const count = yield* client("counter/GetCount", {});
-			yield* client("counter/Reset", {});
-			return [streamed, added, count, yield* client("counter/GetCount", {})];
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(
-				RpcClient.layerProtocolHttp({ url: `http://app.test${RPC_PATH}` }).pipe(
-					Layer.provide([RpcSerialization.layerNdjson, FetchHttpClient.layer]),
-					Layer.provide(
-						Layer.succeed(FetchHttpClient.Fetch, ((input: RequestInfo | URL, init?: RequestInit) =>
-							app.fetch(new Request(input, init))) as typeof fetch),
-					),
-				),
-			),
+	it("answers Queries and runs Commands over RPC, as the signed-in user", async () => {
+		await using app = testApp({ api }, Layer.mergeAll(store, users));
+		expect((await call(app, "ListTodos", {})).exit).toMatchObject({
+			_tag: "Success",
+			value: [{ id: 1, title: "Write" }],
+		});
+		expect((await call(app, "AddTodo", { title: "Ship" }, { "x-user": "ada" })).exit).toMatchObject(
+			{
+				_tag: "Success",
+				value: { id: 2, title: "Ship" },
+			},
 		);
-		expect(await Effect.runPromise(call)).toEqual([[3, -1], 5, 5, 0]);
+		expect((await call(app, "FindTodo", { id: "2" })).exit).toMatchObject({
+			_tag: "Success",
+			value: { title: "Ship" },
+		});
 	});
 
-	it("lets a test call a query or command as the browser does", async () => {
-		await using app = testApp(manifest(), store);
-		expect(await (await app.rpc(AddToCount, { by: 2 })).text()).toContain('"Success"');
-		expect(await (await app.rpc(GetCount)).text()).toContain('"value":5');
+	it("gives the page declared errors and field errors, and makes the rest defects", async () => {
+		await using app = testApp({ api }, Layer.mergeAll(store, users));
+		const failure = async (key: string, payload: unknown, headers?: Record<string, string>) => {
+			const answer = await call(app, key, payload, headers);
+			return answer.exit?.cause?.[0] ?? answer;
+		};
+		expect(await failure("FindTodo", { id: "9" })).toMatchObject({
+			_tag: "Fail",
+			error: { _tag: "NotFound" },
+		});
+		expect(await failure("AddTodo", { title: "taken" }, { "x-user": "ada" })).toMatchObject({
+			_tag: "Fail",
+			error: { _tag: "Conflict" },
+		});
+		expect(await failure("AddTodo", { title: "" }, { "x-user": "ada" })).toMatchObject({
+			_tag: "Fail",
+			error: { _tag: "FieldErrors", fields: { title: [expect.any(String)] } },
+		});
+		// Not signed in: access is not a declared error, so the page sees a defect.
+		expect(await failure("AddTodo", { title: "Ship" })).toMatchObject({ _tag: "Defect" });
+		expect(await failure("Explode", {})).toMatchObject({ _tag: "Defect" });
 	});
 
-	it("fails to start when a declared service has no implementation", async () => {
-		await using app = testApp(manifest(Layer.empty), store);
+	it("makes field errors from a payload's schema", () => {
+		const error = Schema.decodeUnknownExit(Schema.Struct({ title: Schema.NonEmptyString }))({
+			title: "",
+		});
+		expect(error._tag).toBe("Failure");
+		expect(new FieldErrors({ fields: { title: ["x"] } }).fields).toEqual({ title: ["x"] });
+	});
+
+	it("fails to start when a declared Query or Command has no handler", async () => {
+		await using app = testApp(
+			{ api: [{ file: "app/api.server.ts", shared, server: { default: Api.handle({}) } }] },
+			store,
+		);
 		await expect(app.fetch("/")).rejects.toThrow(
-			"No *.server.ts implements counter/AddToCount, counter/GetCount, counter/LiveCount, counter/Reset",
+			"No api.server.ts handles AddTodo, Explode, FindTodo, ListTodos",
 		);
+	});
+
+	it("fails to start on a handler for something undeclared, or a wrong default export", async () => {
+		for (const [server, message] of [
+			[Api.handle({ Nope: () => Effect.void } as never), "Nope is not a Query or Command"],
+			[{}, "not Api.handle"],
+		] as const) {
+			await using app = testApp({
+				api: [{ file: "app/x.server.ts", shared: {}, server: { default: server as never } }],
+			});
+			await expect(app.fetch("/")).rejects.toThrow(message);
+		}
+	});
+});
+
+describe("Endpoint params", () => {
+	it("loads a Query param with the App's handler, and 404s when it names nothing", async () => {
+		const show = Endpoint.get({ params: { id: FindTodo }, access: "anyone" }).handle(({ params }) =>
+			Effect.succeed(params.id.title),
+		);
+		await using app = testApp(
+			{
+				api,
+				routes: [
+					{
+						path: "/todos/:id",
+						params: ["id"],
+						file: "app/routes/todos/[id].ts",
+						module: { default: show },
+					},
+				],
+			},
+			Layer.mergeAll(store, users),
+		);
+		expect(await (await app.fetch("/todos/1")).text()).toBe("Write");
+		expect((await app.fetch("/todos/9")).status).toBe(404);
+		expect((await app.fetch("/todos/x")).status).toBe(404);
+	});
+});
+
+describe("Page", () => {
+	const TodoPage = Page.params({ id: FindTodo }).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) => h.h1(`Todo ${h.props.params.id.title}`),
+	});
+	const Private = Page.params({ n: Schema.FiniteFromString })
+		.access("authenticated")
+		.make({
+			init: () => ({}),
+			update: ($) => $.model,
+			view: (h) => h.p(`Number ${h.props.params.n}`),
+		});
+	const Even = Page.params({ n: Schema.FiniteFromString })
+		.access(({ payload }) => Effect.succeed(Number(payload.n) % 2 === 0))
+		.make({
+			init: () => ({}),
+			update: ($) => $.model,
+			view: (h) => h.p("Even"),
+		});
+
+	const AppRoute = Route.union({
+		TodosId: Route.make("/todos/:id", { params: { id: Schema.String } }),
+		PrivateN: Route.make("/private/:n", { params: { n: Schema.String } }),
+		EvenN: Route.make("/even/:n", { params: { n: Schema.String } }),
+	});
+	const App = Html.component({
+		name: "App",
+		props: Schema.Struct({ route: AppRoute }),
+		model: Schema.Struct({}),
+		message: Schema.Never,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			AppRoute.match(h.props.route, {
+				TodosId: (route) => pageView(h, TodoPage, route, "todos"),
+				PrivateN: (route) => pageView(h, Private, route, "private"),
+				EvenN: (route) => pageView(h, Even, route, "even"),
+			}),
+	});
+	const page = (path: `/${string}`, tag: string) => ({
+		path,
+		params: [path.split(":")[1]!],
+		file: `app/routes${path}.ts`,
+		tag,
+	});
+	const ui = {
+		pages: [
+			page("/todos/:id", "TodosId"),
+			page("/private/:n", "PrivateN"),
+			page("/even/:n", "EvenN"),
+		],
+		module: {
+			App,
+			AppRoute,
+			tags: () => "",
+			pages: { TodosId: TodoPage, PrivateN: Private, EvenN: Even },
+		},
+	};
+
+	it("renders a Page with its Query param loaded, and 404s when it names nothing", async () => {
+		await using app = testApp({ ui, api }, Layer.mergeAll(store, users));
+		const response = await app.fetch("/todos/1");
+		expect(response.status).toBe(200);
+		expect(await response.text()).toContain("<h1>Todo Write</h1>");
+		expect((await app.fetch("/todos/9")).status).toBe(404);
+	});
+
+	it("decodes a Schema param, and 404s when it doesn't", async () => {
+		await using app = testApp({ ui, api }, Layer.mergeAll(store, users));
+		const response = await app.fetch("/private/7", { headers: { "x-user": "ada" } });
+		expect(await response.text()).toContain("<p>Number 7</p>");
+		expect((await app.fetch("/private/x", { headers: { "x-user": "ada" } })).status).toBe(404);
+	});
+
+	it("sends a visitor to /login, and answers a refused one with 403", async () => {
+		await using app = testApp({ ui, api }, Layer.mergeAll(store, users));
+		const visitor = await app.fetch("/private/7", { redirect: "manual" });
+		expect(visitor.status).toBe(303);
+		expect(visitor.headers.get("location")).toBe("/login");
+		expect((await app.fetch("/even/2")).status).toBe(200);
+		expect((await app.fetch("/even/3")).status).toBe(403);
 	});
 });

@@ -5,10 +5,20 @@ import * as spacefn from "../src/index.ts";
 import * as libsqlEntry from "../src/libsql.ts";
 import * as runtime from "../src/runtime.ts";
 import * as testing from "../src/testing.ts";
+import * as ui from "../src/ui.ts";
 
 describe("public exports", () => {
 	it("gives app code the HTTP API", () => {
-		for (const name of ["route", "middleware", "csrf", "Input", "Upload", "redirect"] as const)
+		for (const name of [
+			"Endpoint",
+			"Api",
+			"CurrentUser",
+			"middleware",
+			"csrf",
+			"Input",
+			"Upload",
+			"redirect",
+		] as const)
 			expect(spacefn[name], name).toBeDefined();
 	});
 
@@ -16,11 +26,26 @@ describe("public exports", () => {
 		for (const name of ["html", "raw", "once"] as const) expect(spacefn[name], name).toBeDefined();
 	});
 
-	it("gives Datastar pages their own entry", () => {
-		for (const name of ["page", "action", "html", "raw", "js", "Datastar", "redirect"] as const)
+	it("gives Datastar Endpoints their own entry", () => {
+		for (const name of ["html", "raw", "js", "Datastar", "redirect"] as const)
 			expect(datastar[name], name).toBeDefined();
-		for (const name of ["page", "action", "js", "Datastar"])
-			expect(spacefn, name).not.toHaveProperty(name);
+		for (const name of ["js", "Datastar"]) expect(spacefn, name).not.toHaveProperty(name);
+	});
+
+	it("gives pages Page, Query, Command and their errors from spacefn/ui", () => {
+		for (const name of [
+			"Page",
+			"Query",
+			"Command",
+			"FieldErrors",
+			"apiClient",
+			"BadRequest",
+			"Conflict",
+			"Forbidden",
+			"NotFound",
+			"Unauthorized",
+		] as const)
+			expect(ui[name], name).toBeDefined();
 	});
 
 	it("gives targets and generated code the HTTP and database runtime", () => {
