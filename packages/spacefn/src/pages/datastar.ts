@@ -149,23 +149,7 @@ const watch = <E, R>(
 	topics: readonly string[],
 	render: Effect.Effect<WatchOutput, E, R>,
 ): Effect.Effect<HttpServerResponse.HttpServerResponse, never, Bus | R> =>
-	Effect.gen(function* () {
-		const bus = yield* Bus;
-		const events = Stream.unwrap(
-			Effect.gen(function* () {
-				const changes = yield* Effect.forEach(topics, (topic) => bus.subscribe(topic));
-				const notices = Stream.mergeAll(changes, { concurrency: "unbounded" }).pipe(
-					Stream.buffer({ capacity: 1, strategy: "sliding" }),
-				);
-				const once = Stream.fromIterableEffect(Effect.map(render, toEvents));
-				return Stream.concat(
-					once,
-					Stream.flatMap(notices, () => once),
-				);
-			}),
-		);
-		return yield* sse(events);
-	});
+	sse(Stream.flattenIterable(Bus.watch(topics, Effect.map(render, toEvents))));
 
 /** Whether the request came from a Datastar action (`@get`, `@post`, ...). */
 const isRequest: Effect.Effect<boolean, never, HttpServerRequest.HttpServerRequest> = Effect.gen(

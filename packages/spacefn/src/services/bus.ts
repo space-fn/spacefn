@@ -32,6 +32,30 @@ export class Bus extends Context.Service<Bus, BusShape>()("spacefn/Bus") {
 	): Effect.Effect<Stream.Stream<string, BusError>, BusError, Bus | Scope.Scope> =>
 		Bus.use((bus) => bus.subscribe(topic));
 
+	/**
+	 * `effect`'s result, then again after each message on `topics`, for as long
+	 * as the stream is read. It subscribes before the first run, so no update in
+	 * between is missed, and a burst of messages causes one rerun. Backs a live
+	 * `Query.StreamService` or a Datastar `watch`.
+	 */
+	static readonly watch = <A, E, R>(
+		topics: readonly string[],
+		effect: Effect.Effect<A, E, R>,
+	): Stream.Stream<A, E | BusError, Bus | R> =>
+		Stream.unwrap(
+			Effect.gen(function* () {
+				const changes = yield* Effect.forEach(topics, (topic) => Bus.subscribe(topic));
+				const notices = Stream.mergeAll(changes, { concurrency: "unbounded" }).pipe(
+					Stream.buffer({ capacity: 1, strategy: "sliding" }),
+				);
+				const once = Stream.fromEffect(effect);
+				return Stream.concat(
+					once,
+					Stream.flatMap(notices, () => once),
+				);
+			}),
+		);
+
 	static readonly memory: Layer.Layer<Bus> = Layer.sync(Bus, () => {
 		const topics = new Map<string, PubSub.PubSub<string>>();
 		const topicOf = (topic: string) =>

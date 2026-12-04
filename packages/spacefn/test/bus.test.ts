@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Fiber, Stream } from "effect";
+import { Effect, Fiber, Ref, Stream } from "effect";
 
 import { Bus } from "../src/services/bus.ts";
 
@@ -39,5 +39,21 @@ describe("Bus.memory", () => {
 			yield* bus.publish("nobody", "y");
 			expect(yield* Stream.runCollect(Stream.take(stream, 1))).toEqual(["y"]);
 		}).pipe(Effect.scoped, Effect.provide(Bus.memory)),
+	);
+
+	it.effect("watch reruns an effect after each message on its topics", () =>
+		Effect.gen(function* () {
+			const runs = yield* Ref.make(0);
+			const seen = yield* Bus.watch(
+				["a", "b"],
+				Ref.updateAndGet(runs, (n) => n + 1),
+			).pipe(
+				// Each result triggers the next message, alternating topics.
+				Stream.tap((n) => Bus.publish(n % 2 === 1 ? "a" : "b", "changed")),
+				Stream.take(3),
+				Stream.runCollect,
+			);
+			expect(seen).toEqual([1, 2, 3]);
+		}).pipe(Effect.provide(Bus.memory)),
 	);
 });
