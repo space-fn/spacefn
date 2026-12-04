@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 
 import { createClient } from "@libsql/client";
 import { Config, Effect, Option, Redacted, type Scope } from "effect";
+import type { PlatformName } from "spacefn";
 import { dbClassName, type PlannedDb } from "spacefn/internal/codegen";
 import {
 	applyMigrations,
@@ -25,16 +26,16 @@ export type Connect = (
 /**
  * libSQL from `<BINDING>_URL` and `<BINDING>_AUTH_TOKEN`. The CLI runs on Node,
  * so it uses the full client, which also opens local `file:` databases. On
- * Bun the URL defaults to the file the app opens, `<SPACE_DATA_DIR>/<name>.db`
+ * Node the URL defaults to the file the app opens, `<SPACE_DATA_DIR>/<name>.db`
  * (`.space/data` unless set), in WAL mode like the app's.
  */
 export const connectFor =
-	(target: "cloudflare" | "bun", root: string): Connect =>
+	(platform: PlatformName, root: string): Connect =>
 	(db) => {
 		if (db.driver !== "libsql") return undefined;
 		return Effect.gen(function* () {
 			const fallback =
-				target === "bun"
+				platform === "node"
 					? `file:${join(process.env.SPACE_DATA_DIR ?? join(root, ".space", "data"), `${db.name}.db`)}`
 					: undefined;
 			const url = yield* Config.String(`${db.binding}_URL`).pipe(
@@ -68,7 +69,7 @@ export const connectFor =
 		});
 	};
 
-/** libSQL from the environment only, with no local default (the Cloudflare target's rules). */
+/** libSQL from the environment only, with no local default (the Cloudflare Platform's rules). */
 export const connectFromEnv: Connect = connectFor("cloudflare", process.cwd());
 
 export type DbReport =

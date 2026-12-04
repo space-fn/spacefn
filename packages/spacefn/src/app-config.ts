@@ -1,24 +1,35 @@
-import { Schema } from "effect";
+import type { PlatformName } from "./apps.ts";
+import type { DatabaseInfo } from "./db/resource.ts";
+import type { ResourceInfo } from "./resource.ts";
 
-/**
- * Where the app runs: the `target` of the spacefn plugin in `configs/vite.ts`.
- * Decides the generated entry, the db drivers allowed and the infra.
- */
-export const Target = Schema.Literals(["cloudflare", "bun"]);
-export type Target = typeof Target.Type;
+/** A Resource an App lists, and where `infra/` exports it, so generated code can import it. */
+export interface UsedResource {
+	readonly info: ResourceInfo & Readonly<Record<string, unknown>>;
+	/** From the app root, e.g. `infra/env.ts`. */
+	readonly file: string;
+	readonly exportName: string;
+}
 
-/**
- * How a database in `app/db/<name>/` is reached, from its `config.json`.
- * `durable-object` is SQLite inside each Durable Object instance (Cloudflare only).
- */
-export const DbDriver = Schema.Literals(["d1", "durable-object", "libsql"]);
-export type DbDriver = typeof DbDriver.Type;
-
-/** What codegen knows about the app besides `app/`: its target and what `package.json` says. */
+/** One App of the Stack, as codegen needs it: plain data read from `infra/app.ts`. */
 export interface AppConfig {
-	readonly target: Target;
-	/** `package.json` `name` without its scope; names the Worker, the container and the deploy. */
 	readonly name: string;
+	readonly platform: PlatformName;
+	/** Its folder: `app` for a Stack of one App, else `app/<name>` (or `App.make`'s `routes`). */
+	readonly dir: string;
+	/** Its folder inside `.space/`: `""` for a Stack of one App, else its name. */
+	readonly out: string;
+	/** Its `uses`, then its `consumes`. */
+	readonly uses: readonly UsedResource[];
+	/** The queues it consumes, by name. */
+	readonly consumes: readonly string[];
+}
+
+/** What codegen knows about the app besides `app/`: the Stack in `infra/app.ts` and `package.json`. */
+export interface StackConfig {
+	readonly name: string;
+	readonly apps: readonly AppConfig[];
+	/** Every database `infra/` declares, used or not, to tell an undeclared `app/db/<name>/`. */
+	readonly databases: readonly DatabaseInfo[];
 	/**
 	 * Folders `package.json` `imports` maps, e.g. `lib` for `"#lib/*": "./lib/*"`
 	 * (`.space` aside). Read with `app/` where all the app's code is wanted.

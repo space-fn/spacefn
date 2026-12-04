@@ -1,0 +1,228 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import * as Alchemy from "alchemy";
+import { Effect, Layer, type Redacted } from "effect";
+import { SpaceError, type PlatformName, type PlatformRef } from "spacefn";
+import {
+	APP,
+	INFRA,
+	STACK,
+	type App,
+	type CronInfo,
+	type DatabaseInfo,
+	type EnvInfo,
+	type QueueInfo,
+	type StackInfo,
+} from "spacefn/internal/runtime";
+
+import { variables } from "./variables.ts";
+
+/** A database an App opens at startup, with its driver resolved for the App's Platform. */
+export interface DeployDatabase {
+	readonly name: string;
+	readonly binding: string;
+	readonly driver: "d1" | "durable-object" | "libsql";
+}
+
+export interface DeployBinding {
+	readonly name: string;
+	readonly binding: string;
+}
+
+export interface DeployClass {
+	readonly className: string;
+	readonly binding: string;
+}
+
+/** One App, as its Platform deploys it: what `infra/app.ts` lists and `space gen` found in its folder. */
+export interface DeployApp {
+	readonly stack: string;
+	readonly name: string;
+	/** Its folder in `.space/`: `""` for a Stack of one App, else its name. */
+	readonly out: string;
+	/** Its place in the Stack's `apps`, from 0. */
+	readonly index: number;
+	/** `package.json` `imports` folders, which a deploy hashes with `app/`. */
+	readonly folders: readonly string[];
+	/** Its env variables, the libSQL ones of its databases and OpenTelemetry's; secrets `Redacted`. */
+	readonly variables: Readonly<Record<string, string | Redacted.Redacted<string>>>;
+	readonly databases: readonly DeployDatabase[];
+	/** The queues it sends to or consumes. */
+	readonly queues: readonly DeployBinding[];
+	readonly consumes: readonly DeployBinding[];
+	/** Its schedules, five-field cron expressions. */
+	readonly crons: readonly string[];
+	readonly durableObjects: readonly DeployClass[];
+	readonly workflows: readonly DeployClass[];
+	/** `space dev`'s port for this App, when set. */
+	readonly devPort: number | undefined;
+	/** A logical id unique in the Stack: `id("Worker")` is `Worker` alone, `web-Worker` among several. */
+	readonly id: (name: string) => string;
+	/** Makes a resource the Stack's Apps share (a queue, a database) once, by logical id. */
+	readonly shared: <A, E, R>(id: string, make: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+}
+
+/**
+ * A **Platform**: where Apps run. `spacefn/cloudflare` and `spacefn/node`
+ * export one each. It brings its Alchemy providers and default state store,
+ * and turns an App's Resources into Alchemy resources.
+ */
+export interface Platform extends PlatformRef {
+	readonly providers: () => Layer.Layer<any, never, any>;
+	readonly state: () => Layer.Layer<any, never, any>;
+	readonly deploy: (app: DeployApp) => Effect.Effect<{ readonly url: unknown }, any, any>;
+}
+
+export interface StackOptions {
+	/** The default Platform of its Apps; `App.make`'s `platform` overrides it. */
+	readonly platform: Platform;
+	readonly apps: readonly App[];
+	/** Where deploy state is kept. Default: the Platform's. */
+	readonly state?: Layer.Layer<any, never, any>;
+}
+
+/** What `space gen` writes to `.space/<app>/infra.json` for the deploy. */
+interface GeneratedInfra {
+	readonly folders: readonly string[];
+	readonly durableObjects: readonly DeployClass[];
+	readonly workflows: readonly DeployClass[];
+}
+
+const readGenerated = (out: string) =>
+	Effect.try({
+		try: () =>
+			JSON.parse(
+				readFileSync(join(process.cwd(), ".space", out, "infra.json"), "utf8"),
+			) as GeneratedInfra,
+		catch: () =>
+			new SpaceError({
+				code: "INFRA_GENERATED",
+				message: `.space/${out ? `${out}/` : ""}infra.json is missing or unreadable`,
+				hint: "Run space gen (space deploy and space dev run it).",
+			}),
+	});
+
+const OTEL = [
+	{ name: "OTEL_EXPORTER_OTLP_ENDPOINT", secret: false },
+	{ name: "OTEL_EXPORTER_OTLP_HEADERS", secret: true },
+];
+
+const defaultDriver = (platform: PlatformName) => (platform === "cloudflare" ? "d1" : "libsql");
+
+const infos = (app: App) =>
+	[...app[APP].uses, ...app[APP].consumes].map((resource) => resource[INFRA]);
+
+/** The Platforms of the Stack's Apps, once each. */
+const platformsOf = (options: StackOptions): Platform[] => {
+	const found = new Map<string, Platform>([[options.platform.name, options.platform]]);
+	for (const app of options.apps) {
+		const platform = app[APP].platform as Platform | undefined;
+		if (platform && !found.has(platform.name)) found.set(platform.name, platform);
+	}
+	return [...found.values()];
+};
+
+const deployOf = (
+	stack: string,
+	app: App,
+	index: number,
+	single: boolean,
+	platform: Platform,
+	shared: DeployApp["shared"],
+) =>
+	Effect.gen(function* () {
+		const { name } = app[APP];
+		const out = single ? "" : name;
+		const generated = yield* readGenerated(out);
+		const used = infos(app);
+		const env = used.filter((info): info is EnvInfo => info.kind === "env");
+		const databases: DeployDatabase[] = used
+			.filter((info): info is DatabaseInfo => info.kind === "database")
+			.filter((db) => db.open !== "manual")
+			.map((db) => ({
+				name: db.name,
+				binding: db.binding,
+				driver: db.driver ?? defaultDriver(platform.name),
+			}));
+		const libsql = databases
+			.filter((db) => db.driver === "libsql")
+			.flatMap((db) => [
+				{ name: `${db.binding}_URL`, secret: false },
+				{ name: `${db.binding}_AUTH_TOKEN`, secret: true },
+			]);
+		const queue = (info: QueueInfo): DeployBinding => ({ name: info.name, binding: info.binding });
+		const queues = [
+			...new Map(
+				used
+					.filter((info): info is QueueInfo => info.kind === "queue")
+					.map((info) => [info.name, queue(info)]),
+			).values(),
+		];
+		const consumes = app[APP].consumes.map((resource) => queue(resource[INFRA] as QueueInfo));
+		const crons = [
+			...new Set(
+				used.filter((info): info is CronInfo => info.kind === "cron").map((info) => info.schedule),
+			),
+		];
+		const devPort = process.env.SPACE_DEV_PORT;
+		return {
+			stack,
+			name,
+			out,
+			index,
+			folders: generated.folders,
+			variables: variables([...env, ...libsql, ...OTEL]),
+			databases,
+			queues,
+			consumes,
+			crons,
+			durableObjects: generated.durableObjects,
+			workflows: generated.workflows,
+			devPort: devPort ? Number(devPort) + index : undefined,
+			id: (id: string) => (single ? id : `${name}-${id}`),
+			shared,
+		} satisfies DeployApp;
+	});
+
+export const Stack = {
+	/**
+	 * The app's **Stack**, the default export of `infra/app.ts`: its Apps and
+	 * where they run. It is an Alchemy stack, so `alchemy deploy infra/app.ts`
+	 * deploys it; `space deploy` and `space dev` run that.
+	 *
+	 * ```ts
+	 * import { Cloudflare } from "spacefn/cloudflare";
+	 * export const Web = App.make("web", { uses: [Main, Greeting] });
+	 * export default Stack.make("shop", { platform: Cloudflare, apps: [Web] });
+	 * ```
+	 */
+	make: (name: string, options: StackOptions) => {
+		const platforms = platformsOf(options);
+		const providers = Layer.mergeAll(
+			...(platforms.map((platform) => platform.providers()) as [Layer.Layer<any, never, any>]),
+		);
+		const made = new Map<string, unknown>();
+		const shared = <A, E, R>(id: string, make: Effect.Effect<A, E, R>) =>
+			made.has(id)
+				? Effect.succeed(made.get(id) as A)
+				: Effect.tap(make, (value) => Effect.sync(() => made.set(id, value)));
+		const single = options.apps.length === 1;
+		const stack = Alchemy.Stack(
+			name,
+			{ providers, state: options.state ?? options.platform.state() } as any,
+			Effect.gen(function* () {
+				const urls: Record<string, unknown> = {};
+				for (const [index, app] of options.apps.entries()) {
+					const platform = (app[APP].platform as Platform | undefined) ?? options.platform;
+					const deploy = yield* deployOf(name, app, index, single, platform, shared);
+					const { url } = yield* platform.deploy(deploy);
+					urls[single ? "url" : app[APP].name] = url;
+				}
+				return urls;
+			}) as Effect.Effect<Record<string, unknown>, any, any>,
+		);
+		const info: StackInfo = { name, platform: { name: options.platform.name }, apps: options.apps };
+		return Object.assign(stack, { [STACK]: info });
+	},
+} as const;
