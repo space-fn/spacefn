@@ -61,15 +61,29 @@ const loadMiddleware = (
 
 /**
  * Headers every response gets unless it sets its own: no MIME sniffing, so a
- * stored file is never run as a script or page, and no framing by other sites.
+ * stored file is never run as a script or page, no framing by other sites,
+ * and no path or query (a reset token, say) in the `Referer` other sites get.
+ * There is no default `Content-Security-Policy`: it depends on what the App
+ * loads, so set one in `_middleware.ts`.
  */
 export const SECURITY_HEADERS = {
 	"x-content-type-options": "nosniff",
 	"x-frame-options": "SAMEORIGIN",
+	"referrer-policy": "strict-origin-when-cross-origin",
 } as const;
 
-const withSecurityHeaders = (response: HttpServerResponse.HttpServerResponse) =>
-	Object.entries(SECURITY_HEADERS).reduce(
+/** Over https, also sent: browsers keep to https for this host for a year. */
+export const HSTS = { "strict-transport-security": "max-age=31536000" } as const;
+
+const isHttps = (request: HttpServerRequest.HttpServerRequest) =>
+	request.originalUrl.startsWith("https:") ||
+	request.headers["x-forwarded-proto"]?.split(",")[0]?.trim() === "https";
+
+const withSecurityHeaders = (
+	response: HttpServerResponse.HttpServerResponse,
+	request: HttpServerRequest.HttpServerRequest,
+) =>
+	Object.entries(isHttps(request) ? { ...SECURITY_HEADERS, ...HSTS } : SECURITY_HEADERS).reduce(
 		(out, [name, value]) =>
 			out.headers[name] === undefined ? HttpServerResponse.setHeader(out, name, value) : out,
 		response,
@@ -101,13 +115,11 @@ export const middlewareLayer = (
 			return HttpRouter.middleware(
 				(app) =>
 					Effect.provideContext(
-						Effect.map(
-							handleErrors(
-								Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
-									request.url.split("?")[0] === UP_PATH ? app : apply(app),
-								),
+						Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+							Effect.map(
+								handleErrors(request.url.split("?")[0] === UP_PATH ? app : apply(app)),
+								(response) => withSecurityHeaders(response, request),
 							),
-							withSecurityHeaders,
 						),
 						services,
 					) as never,

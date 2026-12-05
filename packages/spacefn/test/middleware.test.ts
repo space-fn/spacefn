@@ -152,7 +152,11 @@ describe("middleware", () => {
 			const { headers } = await fetch(path);
 			expect(headers.get("x-content-type-options")).toBe("nosniff");
 			expect(headers.get("x-frame-options")).toBe("SAMEORIGIN");
+			expect(headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+			expect(headers.get("strict-transport-security")).toBeNull();
 		}
+		const secure = await fetch("/hello", { "x-forwarded-proto": "https" });
+		expect(secure.headers.get("strict-transport-security")).toBe("max-age=31536000");
 		expect((await fetch("/embed/widget")).headers.get("x-frame-options")).toBe("DENY");
 	});
 
