@@ -4,5 +4,6 @@
  */
 export { ICON_SPRITE } from "./core/node.ts";
 export { showcase } from "./showcase/page.ts";
+export { SPACE_PATH, spaceHome, type SpaceTool } from "./showcase/home.ts";
 export { THEME_TOKENS } from "./showcase/tokens.ts";
 export { THEME_PATH } from "./showcase/editor.ts";

@@ -90,6 +90,8 @@ body { margin: 0; }
 	background: color-mix(in oklch, var(--background) 85%, transparent); backdrop-filter: blur(8px); }
 .sc-brand { display: flex; align-items: baseline; gap: 0.5rem; margin-inline-end: auto; }
 .sc-brand strong { font-size: 0.9375rem; }
+.sc-brand a { font-size: 0.9375rem; color: var(--muted-foreground); text-decoration: none; }
+.sc-brand a:hover { color: var(--foreground); }
 .sc-brand span { font-size: 0.8125rem; color: var(--muted-foreground); }
 .sc-nav { position: sticky; inset-block-start: 3.25rem; block-size: calc(100dvh - 3.25rem); overflow-y: auto; scrollbar-width: thin;
 	display: flex; flex-direction: column; gap: 1.25rem; padding: 1rem 0.75rem 2rem; border-inline-end: 1px solid var(--border); }

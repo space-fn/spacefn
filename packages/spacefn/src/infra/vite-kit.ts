@@ -12,6 +12,7 @@ import { dirname, join, relative } from "node:path";
 import * as Kit from "spacefn/internal/kit";
 import { isRunnableDevEnvironment, type Plugin, type ViteDevServer } from "vite";
 
+import { DOCS_BASE, installDocs, loadDocs } from "./docs.ts";
 import { iconNamesUsed, iconSprite } from "./icons/sprite.ts";
 import { setTokens, themeTokens } from "./theme-tokens.ts";
 
@@ -52,15 +53,53 @@ const kitNow = async (dev: ViteDevServer, resolve: (id: string) => string): Prom
 		: Kit;
 };
 
-const showcasePage = async (dev: ViteDevServer, root: string, out: string) => {
+/** The Kit as it is now, and the URLs its pages load the stylesheets and client script from. */
+const kitPage = async (dev: ViteDevServer, root: string, out: string) => {
 	const resolve = createRequire(join(root, "package.json")).resolve;
 	const theme = themeOf(root, out);
-	return (await kitNow(dev, resolve))
-		.showcase({
-			css: [fsUrl(resolve("spacefn/ui/kit.css")), ...(theme ? [fsUrl(theme)] : [])],
-			client: fsUrl(resolve("spacefn/ui/client")),
-		})
-		.toString();
+	const urls = {
+		css: [fsUrl(resolve("spacefn/ui/kit.css")), ...(theme ? [fsUrl(theme)] : [])],
+		client: fsUrl(resolve("spacefn/ui/client")),
+	};
+	return { kit: await kitNow(dev, resolve), urls };
+};
+
+const showcasePage = async (dev: ViteDevServer, root: string, out: string) => {
+	const { kit, urls } = await kitPage(dev, root, out);
+	return kit.showcase(urls).toString();
+};
+
+/** The tools `space dev` serves under `/__space`; a new one goes here too. */
+const spaceTools = async (root: string): Promise<ReadonlyArray<Kit.SpaceTool>> => [
+	{
+		title: "Kit",
+		description: "Every component in your theme, with a panel to change the theme.",
+		icon: "swatch-book",
+		path: SHOWCASE_PATH,
+	},
+	(await loadDocs(root))
+		? {
+				title: "Docs",
+				description: "The spacefn docs for the version this App runs.",
+				icon: "book-open",
+				path: DOCS_BASE,
+			}
+		: {
+				title: "Docs",
+				description: "The spacefn docs for the version this App runs.",
+				icon: "book-open",
+				hint: `Not installed. Add them with ${installDocs(root)}`,
+			},
+];
+
+const spacePage = async (dev: ViteDevServer, root: string, out: string) => {
+	const { kit, urls } = await kitPage(dev, root, out);
+	return kit.spaceHome(urls, await spaceTools(root)).toString();
+};
+
+const sendHtml = (res: ServerResponse, body: string) => {
+	res.setHeader("content-type", "text/html; charset=utf-8");
+	res.end(body);
 };
 
 const LIMIT = 64 * 1024;
@@ -130,6 +169,7 @@ const serve = (dev: ViteDevServer, root: () => string, out: () => string) => {
 				iconSprite([
 					...(await iconNamesUsed(join(root(), "app"))),
 					...iconsDrawn(await showcasePage(dev, root(), out())),
+					...iconsDrawn(await spacePage(dev, root(), out())),
 				]);
 			void sprite().then((svg) => {
 				res.setHeader("content-type", "image/svg+xml");
@@ -142,13 +182,16 @@ const serve = (dev: ViteDevServer, root: () => string, out: () => string) => {
 			void saveTheme(req, res, root(), out()).catch(next);
 			return;
 		}
+		if (path === Kit.SPACE_PATH || path === `${Kit.SPACE_PATH}/`) {
+			void spacePage(dev, root(), out())
+				.then((page) => dev.transformIndexHtml(Kit.SPACE_PATH, page))
+				.then((body) => sendHtml(res, body), next);
+			return;
+		}
 		if (path !== SHOWCASE_PATH) return next();
 		void showcasePage(dev, root(), out())
 			.then((page) => dev.transformIndexHtml(SHOWCASE_PATH, page))
-			.then((body) => {
-				res.setHeader("content-type", "text/html; charset=utf-8");
-				res.end(body);
-			}, next);
+			.then((body) => sendHtml(res, body), next);
 	});
 };
 

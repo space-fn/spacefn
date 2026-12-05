@@ -12,6 +12,7 @@ import { EDITOR_SCRIPT, EDITOR_STYLE, themeEditor, themeEditorButton } from "./e
 import { formSections } from "./forms.ts";
 import { actionSections, foundations } from "./foundations.ts";
 import { type Category, navHtml, sectionHtml, STYLE } from "./frame.ts";
+import { SPACE_PATH } from "./home.ts";
 import { layoutSections, navigationSections } from "./navigation.ts";
 import { feedbackSections, overlaySections } from "./overlays.ts";
 
@@ -128,6 +129,7 @@ export const showcase = (urls: {
 				<div class="sc">
 					<header class="sc-top">
 						<div class="sc-brand">
+							<a href="${SPACE_PATH}">Space</a> <span aria-hidden="true">/</span>
 							<strong>Kit</strong>
 							<span>Every component, in your theme</span>
 						</div>
