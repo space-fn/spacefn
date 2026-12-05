@@ -30,6 +30,7 @@ describe("scanApp", () => {
 				head: false,
 				routes: [],
 				routeSources: {},
+				lang: {},
 				codeFiles: [],
 				durableObjects: [],
 				workflows: [],
@@ -53,6 +54,7 @@ describe("scanApp", () => {
 				"app/assets/style.css": "",
 				"public/favicon.ico": "",
 				"public/images/logo.svg": "",
+				"app/lang/en/common.json": '{"hi":"Hi"}',
 				".gitignore": ".space\n",
 			});
 			const tree = yield* scanApp(root);
@@ -66,6 +68,7 @@ describe("scanApp", () => {
 			expect(tree.durableObjects).toEqual(["chat-room.ts"]);
 			expect(tree.assets).toEqual(["main.ts", "style.css"]);
 			expect(tree.public).toEqual(["favicon.ico", "images/logo.svg"]);
+			expect(tree.lang).toEqual({ "en/common.json": '{"hi":"Hi"}' });
 			expect(tree.gitignore).toBe(".space\n");
 		}),
 	);

@@ -9,6 +9,7 @@ export const tree = (parts: Partial<AppTree> = {}): AppTree => ({
 	head: false,
 	routes: [],
 	routeSources: {},
+	lang: {},
 	codeFiles: [],
 	durableObjects: [],
 	workflows: [],

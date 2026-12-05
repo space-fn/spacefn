@@ -50,6 +50,8 @@ export interface AppTree {
 	readonly routeSources: Readonly<Record<string, string>>;
 	/** The `.ts` files in the app's code folders, from the app root: where `*.server.ts` files are. */
 	readonly codeFiles: readonly string[];
+	/** Each file under `<dir>/lang/` (`<locale>/<namespace>.json`), with its source. */
+	readonly lang: Readonly<Record<string, string>>;
 	/** The root `.gitignore`, for the check that generated folders are ignored. */
 	readonly gitignore: string | undefined;
 }
@@ -142,6 +144,10 @@ export const scanApp = Effect.fnUntraced(function* (
 	for (const file of routes)
 		if (CODE_FILE.test(file)) routeSources[file] = yield* readText(join(app, "routes", file));
 
+	const lang: Record<string, string> = {};
+	for (const file of yield* listFiles(join(app, "lang"), true))
+		lang[file] = yield* readText(join(app, "lang", file));
+
 	return {
 		entry: yield* exists(join(app, "entry.ts")),
 		head: yield* exists(join(app, "head.ts")),
@@ -154,6 +160,7 @@ export const scanApp = Effect.fnUntraced(function* (
 			scanDb(join(root, "database", name), name, importModule),
 		),
 		routeSources,
+		lang,
 		codeFiles: yield* Effect.map(
 			Effect.forEach(folders, (folder) =>
 				Effect.map(listFiles(join(root, folder), true), (files) =>

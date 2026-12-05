@@ -169,6 +169,7 @@ export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> 
 				dir: meta.routes ?? (single ? "app" : `app/${meta.name}`),
 				out: single ? "" : meta.name,
 				uses,
+				...(meta.lang ? { lang: meta.lang } : {}),
 			});
 		}
 		return {

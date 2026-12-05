@@ -74,6 +74,13 @@ export interface AppDefinition<U extends readonly Resource[] = readonly Resource
 	readonly uses: U;
 	/** Overrides the Stack's Platform. */
 	readonly platform?: PlatformRef;
+	/** Translations: `default` is the Locale whose Lang files give the keys and their types. Default `en`. */
+	readonly lang?: LangDefinition;
+}
+
+/** An App's Translation settings, from `App.make`. */
+export interface LangDefinition {
+	readonly default?: string;
 }
 
 export const APP = "~spacefn/app";
@@ -88,6 +95,7 @@ export interface App<
 		readonly routes: string | undefined;
 		readonly uses: U;
 		readonly platform: PlatformRef | undefined;
+		readonly lang?: LangDefinition;
 	};
 }
 
@@ -117,6 +125,7 @@ export const App = {
 				routes: definition.routes,
 				uses: definition.uses,
 				platform: definition.platform,
+				...(definition.lang ? { lang: definition.lang } : {}),
 			},
 		};
 	},

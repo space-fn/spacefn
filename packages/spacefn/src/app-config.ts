@@ -1,4 +1,4 @@
-import type { PlatformName } from "./apps.ts";
+import type { LangDefinition, PlatformName } from "./apps.ts";
 import type { DatabaseInfo } from "./db/resource.ts";
 import type { ResourceInfo } from "./resource.ts";
 
@@ -24,6 +24,8 @@ export interface AppConfig {
 	readonly entry?: string;
 	/** Set on the Observe App: what codegen writes for it. */
 	readonly observe?: ObserveConfig;
+	/** From `App.make`'s `lang`. */
+	readonly lang?: LangDefinition;
 }
 
 /** The Observe App's generated parts: its entry, unless the app writes one, and its Database. */
