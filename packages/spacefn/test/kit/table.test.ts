@@ -1,9 +1,11 @@
 import { Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html as EffectHtml, HtmlServer } from "effect/ui/html";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { describe, expect, it } from "vitest";
 
-import { Table, table } from "../../src/kit/blocks/table.ts";
+import { Table, TableArgs, table } from "../../src/kit/blocks/table.ts";
 
 interface Shop {
 	readonly id: string;
@@ -80,5 +82,142 @@ describe("Ui.table", () => {
 			sort: "name",
 			page: 1,
 		});
+	});
+});
+
+// A Page that keeps the table's state, the selection and the hidden columns,
+// and shows the last message it got.
+const Orders = EffectHtml.component({
+	name: "Orders",
+	model: Schema.Struct({
+		last: Schema.String,
+		table: TableArgs,
+		selected: Schema.Array(Schema.String),
+		hidden: Schema.Array(Schema.String),
+	}),
+	message: Schema.String,
+}).make({
+	init: () => ({ last: "", table: {}, selected: [], hidden: [] }),
+	update: ($, message) => ({ ...$.model, ...JSON.parse(message), last: message }),
+	view: (h, model) =>
+		h.div.children(
+			h.output.children(model.last),
+			table(h, AsyncResult.success(shops), {
+				columns: { name: "Name", plan: { header: "Plan", hideable: false } },
+				state: model.table,
+				onChange: (table) => JSON.stringify({ table }),
+				facets: {
+					plan: { label: "Plan", options: [{ value: "pro" }, { value: "free", count: 1 }] },
+				},
+				select: {
+					selected: model.selected,
+					onSelect: (selected) => JSON.stringify({ selected }),
+					actions: (keys) =>
+						h.button.on("click", JSON.stringify({ deleted: keys })).children("Delete"),
+				},
+				rowActions: (shop) => [
+					{ label: "Archive", onSelect: JSON.stringify({ archived: shop.id }) },
+				],
+				hidden: model.hidden,
+				onHide: (hidden) => JSON.stringify({ hidden }),
+				density: "compact",
+				height: "20rem",
+			}),
+		),
+});
+
+const row = (id: string) => Locator.and(Locator.tag("input"), Locator.attr("value", id));
+const out = HtmlLocator.role("status");
+// Menu items sit in closed popovers, which role locators skip.
+const item = (name: string, exact = true) =>
+	Locator.and(Locator.className("ui-menu-item"), Locator.text(name, { exact }));
+const scene = (f: (s: HtmlScene.Steps<typeof Orders>) => unknown) =>
+	Effect.gen(function* () {
+		f(yield* HtmlScene.make(Orders, {}));
+	}).pipe(Effect.scoped, Effect.runSync);
+
+describe("Ui.table selection, menus and columns", () => {
+	it("selects rows one by one and all at once, and clears them from the bulk bar", () =>
+		scene((s) =>
+			s
+				.expect(Locator.className("ui-table-bulk"))
+				.toBeAbsent()
+				.click(row("b"))
+				.expect(out)
+				.toHaveText('{"selected":["b"]}')
+				.expect(Locator.className("ui-table-bulk-count"))
+				.toHaveText("1 selected")
+				.expect(HtmlLocator.role("checkbox", { name: "Select all rows" }))
+				.toBeChecked(false)
+				.click(HtmlLocator.role("checkbox", { name: "Select all rows" }))
+				.expect(out)
+				.toHaveText('{"selected":["a","b"]}')
+				.click(HtmlLocator.role("button", { name: "Delete" }))
+				.expect(out)
+				.toHaveText('{"deleted":["a","b"]}')
+				.click(HtmlLocator.role("button", { name: "Clear" }))
+				.expect(out)
+				.toHaveText('{"selected":[]}')
+				.expect(Locator.className("ui-table-bulk"))
+				.toBeAbsent(),
+		));
+
+	it("sends a row action's message from the row's menu", () =>
+		scene((s) =>
+			s
+				.click(Locator.inside(Locator.attr("id", "table-row-b"), item("Archive")))
+				.expect(out)
+				.toHaveText('{"archived":"b"}'),
+		));
+
+	it("filters by a facet from page 1, and clears or resets it", () =>
+		scene((s) =>
+			s
+				.click(item("free", false))
+				.expect(out)
+				.toHaveText('{"table":{"filters":{"plan":["free"]},"page":1}}')
+				.expect(item("free", false))
+				.toHaveAttribute("aria-checked", "true")
+				.expect(Locator.className("ui-table-facet-picked"))
+				.toHaveText("free")
+				.click(item("Clear filter"))
+				.expect(out)
+				.toHaveText('{"table":{"page":1}}')
+				.click(item("pro"))
+				.click(HtmlLocator.role("button", { name: "Reset" }))
+				.expect(out)
+				.toHaveText('{"table":{"page":1}}'),
+		));
+
+	it("hides and shows columns from the columns menu", () =>
+		scene((s) =>
+			s
+				.expect(item("Plan"))
+				.toBeAbsent()
+				.click(item("Name"))
+				.expect(out)
+				.toHaveText('{"hidden":["name"]}')
+				.expect(HtmlLocator.role("columnheader", { name: "Name" }))
+				.toBeAbsent()
+				.click(item("Name"))
+				.expect(out)
+				.toHaveText('{"hidden":[]}'),
+		));
+
+	it("draws its density and a scrolling height", () =>
+		scene((s) =>
+			s
+				.expect(Locator.className("ui-table"))
+				.toHaveAttribute("data-density", "compact")
+				.expect(Locator.className("ui-table-container"))
+				.toHaveAttribute("style", "max-block-size: 20rem"),
+		));
+
+	it("decodes facet filters in the Query's args", () => {
+		expect(Schema.decodeUnknownSync(TableArgs)({ filters: { plan: ["pro"] }, page: 1 })).toEqual({
+			filters: { plan: ["pro"] },
+			page: 1,
+		});
+		expect(() => Schema.decodeUnknownSync(TableArgs)({ filters: { plan: "pro" } })).toThrow();
 	});
 });

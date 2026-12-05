@@ -1,8 +1,9 @@
 /**
  * `Ui.table(h, h.queries.<name>, { columns })`: a Query's rows as a table.
- * Its columns are typed from the Query's result, and sorting, filtering and
- * paging are messages for the Page, which puts them in the Query's payload,
- * so the server does them. A `refreshOn` Query re-runs when its Events are
+ * Its columns are typed from the Query's result, and sorting, searching,
+ * filtering and paging are messages for the Page, which puts them in the
+ * Query's payload, so the server does them. Rows can be selected for bulk
+ * actions, each row can have a menu, and columns can be hidden. A `refreshOn` Query re-runs when its Events are
  * dispatched, and the table draws the new rows, keeping the old ones while
  * it waits.
  *
@@ -28,12 +29,15 @@ import type { View } from "effect/ui";
 
 import * as Ui from "../builders.ts";
 import type { H } from "../core/effect.ts";
+import type { IconName } from "../icons/names.ts";
 
-/** What the table asks the server for: a sort, a filter and a page. */
+/** What the table asks the server for: a sort, a search, filters and a page. */
 export const TableArgs = Schema.Struct({
 	sort: Schema.optionalKey(Schema.String),
 	desc: Schema.optionalKey(Schema.Boolean),
 	q: Schema.optionalKey(Schema.String),
+	/** The values each faceted column keeps, by its key. */
+	filters: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 	page: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
 });
 export type TableArgs = typeof TableArgs.Type;
@@ -61,6 +65,10 @@ export interface TableColumn<Row, M> {
 	/** A header button that asks the server to sort by this column. */
 	readonly sortable?: boolean;
 	readonly align?: "start" | "end";
+	/** Whether the columns menu can hide it. Default true. */
+	readonly hideable?: boolean;
+	/** Stays in view as the table scrolls sideways. For the first column. */
+	readonly sticky?: boolean;
 }
 
 export type TableColumns<Row, M> = {
@@ -70,18 +78,64 @@ export type TableColumns<Row, M> = {
 		| TableColumn<Row, M>;
 };
 
+/** An item in a row's menu. */
+export interface TableRowAction<M> {
+	readonly label: string;
+	readonly onSelect: M;
+	readonly icon?: IconName;
+	readonly variant?: "default" | "destructive";
+	readonly disabled?: boolean;
+	/** A line above it. */
+	readonly separated?: boolean;
+}
+
+/** A filter over one column: the values it can keep, which the server applies. */
+export interface TableFacet {
+	readonly label: string;
+	readonly options: ReadonlyArray<{
+		readonly value: string;
+		readonly label?: string;
+		/** How many rows have it, shown beside it. */
+		readonly count?: number;
+	}>;
+}
+
+/** Rows picked by their key, for bulk actions. */
+export interface TableSelection<M> {
+	readonly selected: ReadonlyArray<string>;
+	readonly onSelect: (keys: ReadonlyArray<string>) => M;
+	/** What can be done with them, in the bar that shows while any are. */
+	readonly actions?: (keys: ReadonlyArray<string>) => View.Content<M>;
+}
+
 export interface TableBlockOptions<Row, M> {
 	readonly columns: TableColumns<Row, M>;
-	/** The sort, filter and page the Page keeps and passes to the Query. */
+	/** The sort, search, filters and page the Page keeps and passes to the Query. */
 	readonly state?: TableArgs;
-	/** The new sort, filter or page, for the Page to keep. Without it the table only shows. */
+	/** The new sort, search, filters or page, for the Page to keep. Without it the table only shows. */
 	readonly onChange?: (state: TableArgs) => M;
 	/** The rows a page holds, for the pager. Default 20. */
 	readonly pageSize?: number;
 	/** A search box over the rows, with this placeholder. */
 	readonly filter?: string;
-	/** Tells a row apart, for the renderer. Default the row's `id`, else its index. */
+	/** Filters by column, each a button and a menu of values, kept in `state.filters`. */
+	readonly facets?: { readonly [K in keyof Row & string]?: TableFacet };
+	/** Tells a row apart, for the renderer and the selection. Default the row's `id`, else its index. */
 	readonly key?: (row: Row) => string;
+	/** A box on each row and one in the header, and a bar of bulk actions. */
+	readonly select?: TableSelection<M>;
+	/** A "…" menu at each row's end. */
+	readonly rowActions?: (row: Row) => ReadonlyArray<TableRowAction<M>>;
+	/** The keys of the columns hidden. */
+	readonly hidden?: ReadonlyArray<string>;
+	/** A columns menu that shows and hides them; the Page keeps `hidden`. */
+	readonly onHide?: (hidden: ReadonlyArray<string>) => M;
+	/** How tightly the rows sit. */
+	readonly density?: "compact" | "default" | "comfortable";
+	/** The table's most height, such as `"24rem"`; past it the rows scroll under a header that stays. */
+	readonly height?: string;
+	/** Names its menus apart when a Page has two tables. Default `"table"`. */
+	readonly id?: string;
 	/** What an empty result says. */
 	readonly empty?: string;
 	readonly caption?: string;
@@ -113,6 +167,12 @@ const columnsOf = <Row, M>(columns: TableColumns<Row, M>): ReadonlyArray<Column<
 				],
 	);
 
+/** An id from a key, without the spaces an id can't hold. */
+const idOf = (...parts: ReadonlyArray<string>) => parts.join("-").replace(/\s+/g, "_");
+
+const without = <A>(list: ReadonlyArray<A>, drop: ReadonlyArray<A>) =>
+	list.filter((item) => !drop.includes(item));
+
 /** A table of a Query's rows: an array, or a {@link TablePage} when it pages. */
 export const table = <Row, E, M>(
 	h: H<M>,
@@ -120,7 +180,10 @@ export const table = <Row, E, M>(
 	o: TableBlockOptions<Row, M>,
 ) => {
 	const state = o.state ?? {};
-	const columns = columnsOf(o.columns);
+	const id = o.id ?? "table";
+	const all = columnsOf(o.columns);
+	const hidden = o.hidden ?? [];
+	const columns = all.filter((column) => !hidden.includes(column.key));
 	const loaded = Option.getOrUndefined(AsyncResult.value(result));
 	const rows = loaded === undefined ? undefined : "rows" in loaded ? loaded.rows : loaded;
 	const total = loaded !== undefined && "total" in loaded ? loaded.total : undefined;
@@ -128,39 +191,89 @@ export const table = <Row, E, M>(
 	const page = state.page ?? 1;
 	const pages = total === undefined ? 1 : Math.max(1, Math.ceil(total / pageSize));
 	const change = o.onChange;
+	const select = o.select;
+	const keyOf = (row: Row, index: number) => {
+		const own = (row as { id?: unknown }).id;
+		return o.key?.(row) ?? (own === undefined || own === null ? String(index) : text(own));
+	};
+	const keys = rows?.map(keyOf) ?? [];
+	const picked = select ? keys.filter((key) => select.selected.includes(key)) : [];
+	const align = (column: Column<Row, M>) => ({
+		"data-align": column.align === "end" ? "end" : undefined,
+		"data-sticky": column.sticky ? "" : undefined,
+	});
+
+	const sortHeader = (column: Column<Row, M>) => {
+		const sorted = state.sort === column.key;
+		const th = Ui.tableHead(h).attrs({
+			...align(column),
+			"aria-sort": sorted ? (state.desc ? "descending" : "ascending") : undefined,
+		});
+		if (!column.sortable || !change) return th.children(column.header);
+		const next: TableArgs = {
+			...state,
+			sort: column.key,
+			desc: sorted ? !state.desc : false,
+			page: 1,
+		};
+		return th.children(
+			h.button
+				.class("ui-table-sort")
+				.attrs({ type: "button" })
+				.on("click", change(next))
+				.children(
+					column.header,
+					Ui.icon(h, sorted ? (state.desc ? "arrow-down" : "arrow-up") : "chevrons-up-down"),
+				),
+		);
+	};
+
+	const selectAll = select
+		? Ui.tableSelectCell(h, { head: true }).children(
+				Ui.tableSelect(h, { all: true })
+					.attrs({ disabled: keys.length === 0 ? "" : undefined })
+					.checked(keys.length > 0 && picked.length === keys.length)
+					.prop("indeterminate", picked.length > 0 && picked.length < keys.length)
+					.on("change", ({ checked }) =>
+						select.onSelect(
+							checked
+								? [...without(select.selected, keys), ...keys]
+								: without(select.selected, keys),
+						),
+					),
+			)
+		: null;
 
 	const head = Ui.tableHeader(h).children(
 		Ui.tableRow(h).children(
-			...columns.map((column) => {
-				const sorted = state.sort === column.key;
-				const th = Ui.tableHead(h).attrs({
-					scope: "col",
-					"data-align": column.align === "end" ? "end" : undefined,
-					"aria-sort": sorted ? (state.desc ? "descending" : "ascending") : undefined,
-				});
-				if (!column.sortable || !change) return th.children(column.header);
-				const next: TableArgs = {
-					...state,
-					sort: column.key,
-					desc: sorted ? !state.desc : false,
-					page: 1,
-				};
-				return th.children(
-					h.button
-						.class("ui-table-sort")
-						.attrs({ type: "button" })
-						.on("click", change(next))
-						.children(
-							column.header,
-							Ui.icon(h, sorted ? (state.desc ? "arrow-down" : "arrow-up") : "chevrons-up-down", {
-								"aria-hidden": "true",
-							}),
-						),
-				);
-			}),
+			selectAll,
+			...columns.map(sortHeader),
+			o.rowActions ? Ui.tableHead(h).attrs({ "aria-label": "Actions" }) : null,
 		),
 	);
 
+	const rowMenu = (row: Row, key: string) => {
+		const actions = o.rowActions?.(row) ?? [];
+		const menu = idOf(id, "row", key);
+		return Ui.tableCell(h)
+			.attrs({ "data-align": "end" })
+			.children(
+				Ui.tableRowActions(h, { id: menu }),
+				Ui.dropdown(h, { id: menu, label: "Row actions" }).children(
+					...actions.flatMap((action) => [
+						action.separated ? Ui.menuSeparator(h) : null,
+						Ui.menuItem(h, {
+							...(action.variant ? { variant: action.variant } : {}),
+							...(action.disabled ? { disabled: true } : {}),
+						})
+							.on("click", action.onSelect)
+							.children(action.icon ? Ui.icon(h, action.icon) : null, action.label),
+					]),
+				),
+			);
+	};
+
+	const width = columns.length + (select ? 1 : 0) + (o.rowActions ? 1 : 0);
 	const body =
 		rows === undefined
 			? AsyncResult.isFailure(result)
@@ -168,54 +281,176 @@ export const table = <Row, E, M>(
 				: Ui.tableBody(h).children(
 						...[0, 1, 2].map(() =>
 							Ui.tableRow(h).children(
-								...columns.map(() => Ui.tableCell(h).children(Ui.skeleton(h))),
+								...Array.from({ length: width }, () => Ui.tableCell(h).children(Ui.skeleton(h))),
 							),
 						),
 					)
 			: Ui.tableBody(h).children(
-					...rows.map((row, index) =>
-						Ui.tableRow(h)
-							.key(o.key?.(row) ?? text((row as { id?: unknown }).id) ?? String(index))
+					...rows.map((row, index) => {
+						const key = keys[index]!;
+						const on = select?.selected.includes(key) ?? false;
+						return Ui.tableRow(h)
+							.key(key)
+							.attrs({ "aria-selected": select ? (on ? "true" : "false") : undefined })
 							.children(
+								select
+									? Ui.tableSelectCell(h).children(
+											Ui.tableSelect(h, { value: key })
+												.checked(on)
+												.on("change", ({ checked }) =>
+													select.onSelect(
+														checked
+															? [...without(select.selected, [key]), key]
+															: without(select.selected, [key]),
+													),
+												),
+										)
+									: null,
 								...columns.map((column) =>
 									Ui.tableCell(h)
-										.attrs({ "data-align": column.align === "end" ? "end" : undefined })
+										.attrs(align(column))
 										.children(
 											column.cell
 												? column.cell(row)
 												: text((row as Record<string, unknown>)[column.key]),
 										),
 								),
-							),
-					),
+								o.rowActions ? rowMenu(row, key) : null,
+							);
+					}),
 				);
 
-	return h.div
-		.class("ui-table-block")
+	const filters = state.filters ?? {};
+	const facet = (key: string, f: TableFacet) => {
+		const kept = filters[key] ?? [];
+		const menu = idOf(id, "facet", key);
+		const keep = (values: ReadonlyArray<string>): TableArgs => {
+			const { [key]: _, ...rest } = filters;
+			const next = values.length === 0 ? rest : { ...rest, [key]: values };
+			const { filters: _f, ...others } = state;
+			return { ...others, ...(Object.keys(next).length > 0 ? { filters: next } : {}), page: 1 };
+		};
+		return [
+			Ui.tableFacet(h, {
+				id: menu,
+				label: f.label,
+				selected: f.options
+					.filter((option) => kept.includes(option.value))
+					.map((option) => option.label ?? option.value),
+			}),
+			Ui.dropdown(h, { id: menu, label: f.label }).children(
+				...f.options.map((option) => {
+					const on = kept.includes(option.value);
+					return Ui.menuItem(h, { checked: on })
+						.on(
+							"click",
+							change!(keep(on ? without(kept, [option.value]) : [...kept, option.value])),
+						)
+						.children(
+							option.label ?? option.value,
+							option.count === undefined ? null : Ui.menuShortcut(h).children(String(option.count)),
+						);
+				}),
+				...(kept.length > 0
+					? [
+							Ui.menuSeparator(h),
+							Ui.menuItem(h)
+								.on("click", change!(keep([])))
+								.children("Clear filter"),
+						]
+					: []),
+			),
+		];
+	};
+	const facets = change
+		? Object.entries(o.facets ?? {}).flatMap(([key, f]) =>
+				f === undefined ? [] : facet(key, f as TableFacet),
+			)
+		: [];
+	const filtered = (state.q ?? "") !== "" || Object.keys(filters).length > 0;
+	const reset = () => {
+		const { q: _q, filters: _f, ...rest } = state;
+		return { ...rest, page: 1 };
+	};
+
+	const columnsMenu = o.onHide
+		? (() => {
+				const onHide = o.onHide;
+				const menu = idOf(id, "columns");
+				return [
+					Ui.tableColumns(h, { id: menu }),
+					Ui.dropdown(h, { id: menu, label: "Columns" }).children(
+						...all
+							.filter((column) => column.hideable !== false)
+							.map((column) => {
+								const shown = !hidden.includes(column.key);
+								return Ui.menuItem(h, { checked: shown })
+									.on(
+										"click",
+										onHide(shown ? [...hidden, column.key] : without(hidden, [column.key])),
+									)
+									.children(column.header);
+							}),
+					),
+				];
+			})()
+		: [];
+
+	const search =
+		o.filter !== undefined && change
+			? h.input
+					.class("ui-input", "ui-table-filter")
+					.attrs({ type: "search", placeholder: o.filter, "aria-label": o.filter })
+					.value(state.q ?? "")
+					.on("input", ({ value }) => change({ ...state, q: value, page: 1 }))
+			: null;
+	const toolbar =
+		search || facets.length > 0 || columnsMenu.length > 0
+			? Ui.tableToolbar(h).children(
+					search,
+					...facets,
+					filtered && change && facets.length > 0
+						? Ui.button(h, { variant: "ghost", size: "sm" })
+								.on("click", change(reset()))
+								.children("Reset", Ui.icon(h, "x"))
+						: null,
+					...columnsMenu,
+				)
+			: null;
+
+	const selected = select?.selected ?? [];
+	const bulk =
+		select && selected.length > 0
+			? Ui.tableBulk(h, { count: selected.length }).children(
+					select.actions?.(selected) ?? null,
+					Ui.button(h, { variant: "ghost", size: "sm" })
+						.on("click", select.onSelect([]))
+						.children("Clear"),
+				)
+			: null;
+
+	return Ui.tableBlock(h)
 		.attrs({ "aria-busy": AsyncResult.isWaiting(result) ? "true" : undefined })
 		.children(
-			o.filter !== undefined && change
-				? h.input
-						.class("ui-input", "ui-table-filter")
-						.attrs({ type: "search", placeholder: o.filter, "aria-label": o.filter })
-						.value(state.q ?? "")
-						.on("input", ({ value }) => change({ ...state, q: value, page: 1 }))
-				: null,
+			toolbar,
+			bulk,
 			AsyncResult.isFailure(result)
 				? Ui.alert(h, { variant: "destructive" })
 						.attrs({ role: "alert" })
 						.children(Ui.alertDescription(h).children("The rows didn't load."))
 				: null,
-			Ui.tableContainer(h).children(
-				Ui.tableRoot(h).children(
-					o.caption ? Ui.tableCaption(h).children(o.caption) : null,
-					head,
-					body,
+			Ui.tableContainer(h)
+				.attrs({ style: o.height ? `max-block-size: ${o.height}` : undefined })
+				.children(
+					Ui.tableRoot(h)
+						.attrs({
+							"data-density": o.density && o.density !== "default" ? o.density : undefined,
+						})
+						.children(o.caption ? Ui.tableCaption(h).children(o.caption) : null, head, body),
 				),
-			),
 			rows !== undefined && rows.length === 0
 				? Ui.empty(h).children(
-						Ui.emptyTitle(h).children(o.empty ?? (state.q ? "No matches" : "Nothing here yet")),
+						Ui.emptyTitle(h).children(o.empty ?? (filtered ? "No matches" : "Nothing here yet")),
 					)
 				: null,
 			total !== undefined && pages > 1 && change
