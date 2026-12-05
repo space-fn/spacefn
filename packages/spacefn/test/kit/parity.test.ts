@@ -101,6 +101,8 @@ const OPTIONS: Record<string, object> = {
 	progress: { value: 40 },
 	rail: { items: [{ href: "/", label: "Home", icon: "house", current: true }] },
 	resizable: { direction: "horizontal" },
+	resizableHandle: { withHandle: true },
+	resizablePanel: { size: 2 },
 	scrollArea: {},
 	select: { name: "s", options: [{ value: "a", label: "A" }], value: "a" },
 	separator: {},
@@ -133,6 +135,7 @@ const CHILDLESS = new Set([
 	"textarea",
 	"progress",
 	"menuCheck",
+	"resizableHandle",
 ]);
 const takesChildren = (name: string) => !CHILDLESS.has(name);
 

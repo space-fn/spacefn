@@ -32,6 +32,7 @@ describe("renderUi", () => {
 		expect(files["ui/api.ts"]).toContain('import * as Shared0 from "../../modules/todos/api.ts";');
 		expect(files["ui/api.ts"]).toContain("export const api = [Shared0];");
 		expect(files["ui/client.ts"]).toContain("apiClient(api)");
+		expect(files["ui/client.ts"]).toContain("defineGestures();");
 		for (const file of ["ui/api.ts", "ui/client.ts", "ui/app.ts"])
 			expect(files[file]).not.toContain(".server.ts");
 	});

@@ -71,7 +71,11 @@ import { otpNode } from "./components/otp/otp.ts";
 import { paginationNode } from "./components/pagination/pagination.ts";
 import { hoverCardNode, popoverNode, tooltipNode } from "./components/popover/popover.ts";
 import { progressNode } from "./components/progress/progress.ts";
-import { resizableNode, resizablePanelNode } from "./components/resizable/resizable.ts";
+import {
+	resizableHandleNode,
+	resizableNode,
+	resizablePanelNode,
+} from "./components/resizable/resizable.ts";
 import { scrollAreaNode } from "./components/scroll-area/scroll-area.ts";
 import { selectNode } from "./components/select/select.ts";
 import { separatorNode } from "./components/separator/separator.ts";
@@ -213,7 +217,8 @@ export const prose = plain(proseNode);
 export const progress = helper(progressNode, ["value", "max", "label"]);
 export const rail = helper(railNode, ["items", "label"]);
 export const resizable = helper(resizableNode, ["direction"]);
-export const resizablePanel = plain(resizablePanelNode);
+export const resizablePanel = helper(resizablePanelNode, ["size"]);
+export const resizableHandle = helper(resizableHandleNode, ["withHandle"]);
 export const scrollArea = helper(scrollAreaNode, ["label"]);
 export const select = helper(selectNode, [
 	"name",

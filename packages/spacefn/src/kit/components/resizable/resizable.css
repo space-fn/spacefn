@@ -9,26 +9,58 @@
 		}
 	}
 	.ui-resizable-panel {
-		flex: 1;
+		flex: 1 1 0;
 		min-inline-size: 0;
 		min-block-size: 0;
 		overflow: auto;
-		&:first-child:not(:last-child) {
-			flex: none;
-			inline-size: 50%;
-			min-inline-size: 10%;
-			max-inline-size: 90%;
-			resize: horizontal;
-			border-inline-end: 1px solid var(--border);
-			.ui-resizable[data-direction="vertical"] > & {
-				inline-size: auto;
-				max-inline-size: none;
-				block-size: 50%;
-				min-block-size: 10%;
-				resize: vertical;
-				border-inline-end: 0;
-				border-block-end: 1px solid var(--border);
+	}
+	.ui-resizable-handle {
+		position: relative;
+		display: grid;
+		flex: none;
+		place-items: center;
+		inline-size: 1px;
+		background: var(--border);
+		cursor: col-resize;
+		touch-action: none;
+		/* A wider strip to grab than the line it draws. */
+		&::after {
+			content: "";
+			position: absolute;
+			inset: 0 -4px;
+		}
+		&:focus-visible {
+			outline: 2px solid var(--ring);
+			outline-offset: 1px;
+		}
+		.ui-resizable[data-direction="vertical"] > & {
+			inline-size: auto;
+			block-size: 1px;
+			cursor: row-resize;
+			&::after {
+				inset: -4px 0;
 			}
+			& .ui-icon {
+				rotate: 90deg;
+			}
+		}
+	}
+	.ui-resizable-grip {
+		z-index: 1;
+		display: grid;
+		place-items: center;
+		inline-size: calc(var(--spacing) * 3);
+		block-size: calc(var(--spacing) * 4);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		background: var(--border);
+		& > .ui-icon {
+			inline-size: 0.625rem;
+			block-size: 0.625rem;
+		}
+		.ui-resizable[data-direction="vertical"] > .ui-resizable-handle > & {
+			inline-size: calc(var(--spacing) * 4);
+			block-size: calc(var(--spacing) * 3);
 		}
 	}
 }

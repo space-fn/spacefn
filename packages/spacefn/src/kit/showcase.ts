@@ -375,7 +375,7 @@ const display = (id: (name: string) => string) =>
 		}),
 		Ui.resizable(
 			{ direction: "horizontal", style: "block-size: 6rem" },
-			html`${Ui.resizablePanel({}, "One")}${Ui.resizablePanel({}, "Two")}`,
+			html`${Ui.resizablePanel({ size: 2 }, "One")}${Ui.resizableHandle({ withHandle: true })}${Ui.resizablePanel({}, "Two")}`,
 		),
 		Ui.scrollArea(
 			{ label: "Tags", style: "max-block-size: 6rem" },

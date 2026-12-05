@@ -122,8 +122,11 @@ import {
 import { progressNode, type ProgressOptions } from "./components/progress/progress.ts";
 import {
 	resizableNode,
+	resizableHandleNode,
 	resizablePanelNode,
+	type ResizableHandleOptions,
 	type ResizableOptions,
+	type ResizablePanelOptions,
 } from "./components/resizable/resizable.ts";
 import { scrollAreaNode, type ScrollAreaOptions } from "./components/scroll-area/scroll-area.ts";
 import { selectNode, type SelectOptions } from "./components/select/select.ts";
@@ -280,7 +283,10 @@ export const rail = <M>(
 ) => apply(h, h.nav, railNode(o));
 export const resizable = <M>(h: H<M>, o: ResizableOptions = {}) =>
 	apply(h, h.div, resizableNode(o));
-export const resizablePanel = <M>(h: H<M>) => apply(h, h.div, resizablePanelNode());
+export const resizablePanel = <M>(h: H<M>, o: ResizablePanelOptions = {}) =>
+	apply(h, h.div, resizablePanelNode(o));
+export const resizableHandle = <M>(h: H<M>, o: ResizableHandleOptions = {}) =>
+	apply(h, h.div, resizableHandleNode(o));
 export const scrollArea = <M>(h: H<M>, o: ScrollAreaOptions = {}) =>
 	apply(h, h.div, scrollAreaNode(o));
 export const select = <M>(h: H<M>, o: SelectOptions) => apply(h, h.select, selectNode(o));

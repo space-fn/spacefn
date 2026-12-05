@@ -18,6 +18,12 @@ import {
 } from "./components/command/command.client.ts";
 import { onContextMenu } from "./components/context-menu/context-menu.client.ts";
 import { onMenuKey, onMenuPick, onMenuToggle } from "./components/menu/menu.client.ts";
+import {
+	onResizeFocus,
+	onResizeKey,
+	onResizePointerDown,
+} from "./components/resizable/resizable.client.ts";
+import { onDrawerPointerDown } from "./components/sheet/drawer.client.ts";
 import { onTabClick, onTabKey } from "./components/tabs/tabs.client.ts";
 import { onThemeToggle, syncThemeToggles } from "./components/theme-toggle/theme-toggle.client.ts";
 import { onToastClose, showServerToasts } from "./components/toast/toast.client.ts";
@@ -29,6 +35,23 @@ export { applyScheme, type Scheme } from "./components/theme-toggle/theme-toggle
 export { toast, type ToastInput } from "./components/toast/toast.client.ts";
 
 let defined = false;
+let gestures = false;
+
+/**
+ * Lets a drawer be dragged down to close and a resizable handle move. `defineUi()`
+ * calls it; a Page's generated browser entry calls it too, as these are the
+ * behaviours a Page's Model can't hold. Calling it again does nothing.
+ */
+export const defineGestures = (): void => {
+	if (gestures) return;
+	gestures = true;
+	document.addEventListener("pointerdown", (event) => {
+		onDrawerPointerDown(event);
+		onResizePointerDown(event);
+	});
+	document.addEventListener("keydown", onResizeKey);
+	document.addEventListener("focusin", onResizeFocus);
+};
 
 /** Starts the Kit's behaviour on this page. Calling it again does nothing. */
 export const defineUi = async (): Promise<void> => {
@@ -45,6 +68,7 @@ export const defineUi = async (): Promise<void> => {
 	});
 	document.addEventListener("input", onCommandInput);
 	document.addEventListener("contextmenu", onContextMenu);
+	defineGestures();
 	// `toggle` doesn't bubble: listen while it's captured.
 	document.addEventListener("toggle", onMenuToggle, true);
 	syncThemeToggles();
