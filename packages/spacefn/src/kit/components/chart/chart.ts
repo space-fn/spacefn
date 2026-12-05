@@ -1,4 +1,5 @@
 import { el, type Node } from "../../core/node.ts";
+import { chartFrame, round, seriesColor } from "./frame.ts";
 
 export interface ChartSeries {
 	readonly name: string;
@@ -13,6 +14,8 @@ export interface ChartOptions {
 	readonly categories: ReadonlyArray<string>;
 	/** Up to five series, coloured `--chart-1` to `--chart-5`. */
 	readonly series: ReadonlyArray<ChartSeries>;
+	/** Bars only: stacks the series on each other; otherwise they stand side by side. */
+	readonly stacked?: boolean;
 	/** How a value reads, such as `(n) => "$" + n`. */
 	readonly format?: (value: number) => string;
 }
@@ -29,15 +32,27 @@ export const niceMax = (max: number): number => {
 	return step * power;
 };
 
-const round = (n: number) => Math.round(n * 100) / 100;
+/** Each category's sum of the series, the height a stacked bar reaches. */
+export const stackTotals = (
+	categories: ReadonlyArray<string>,
+	series: ReadonlyArray<ChartSeries>,
+): ReadonlyArray<number> =>
+	categories.map((_, i) => series.reduce((sum, s) => sum + Math.max(0, s.values[i] ?? 0), 0));
 
 /**
- * A bar, line or area chart, drawn as SVG on the Theme's chart colours, with a
- * legend and the same numbers in a table only screen readers see.
+ * A bar, line or area chart, drawn as SVG on the Theme's chart colours. Bars
+ * of several series stand side by side, or on each other when `stacked`. The
+ * legend hides a series when pressed, unless the bars are stacked, and hovering
+ * a category shows its values in a tooltip.
  */
 export const chartNode = (o: ChartOptions): Node => {
 	const format = o.format ?? ((n: number) => n.toLocaleString("en"));
-	const max = niceMax(Math.max(0, ...o.series.flatMap((s) => s.values)));
+	const stacked = o.type === "bar" && o.stacked === true;
+	const max = niceMax(
+		stacked
+			? Math.max(0, ...stackTotals(o.categories, o.series))
+			: Math.max(0, ...o.series.flatMap((s) => s.values)),
+	);
 	const plotW = W - PAD.left - PAD.right;
 	const plotH = H - PAD.top - PAD.bottom;
 	const band = plotW / Math.max(1, o.categories.length);
@@ -63,90 +78,102 @@ export const chartNode = (o: ChartOptions): Node => {
 		o.categories.map((c, i) => el("text", { x: x(i), y: H - 8, "text-anchor": "middle" }, c)),
 	);
 
-	const marks =
-		o.type === "bar"
-			? o.series.map((s, si) => {
-					const inner = (band * 0.7) / o.series.length;
-					return el(
-						"g",
-						{ class: "ui-chart-series", "data-series": si + 1 },
-						s.values.map((v, i) =>
-							el(
-								"rect",
-								{
-									x: round(PAD.left + band * i + band * 0.15 + inner * si),
-									y: y(v),
-									width: round(Math.max(1, inner - 2)),
-									height: round(PAD.top + plotH - y(v)),
-									rx: 3,
-								},
-								el("title", {}, `${s.name}, ${o.categories[i] ?? ""}: ${format(v)}`),
-							),
-						),
-					);
-				})
-			: o.series.map((s, si) => {
-					const points = s.values.map((v, i) => `${x(i)},${y(v)}`);
-					const line = `M${points.join("L")}`;
-					return el(
-						"g",
-						{ class: "ui-chart-series", "data-series": si + 1 },
-						o.type === "area" &&
-							el("path", {
-								class: "ui-chart-area",
-								d: `${line}L${x(s.values.length - 1)},${y(0)}L${x(0)},${y(0)}Z`,
-							}),
-						el("path", { class: "ui-chart-line", d: line }),
-						s.values.map((v, i) =>
-							el(
-								"circle",
-								{ cx: x(i), cy: y(v), r: 3 },
-								el("title", {}, `${s.name}, ${o.categories[i] ?? ""}: ${format(v)}`),
-							),
-						),
-					);
-				});
-
-	return el(
-		"figure",
-		{ class: "ui-chart", "data-type": o.type },
-		el(
-			"svg",
-			{ class: "ui-chart-svg", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label },
-			grid,
-			marks,
-		),
-		el(
-			"figcaption",
-			{ class: "ui-chart-legend" },
-			o.series.map((s, si) => el("span", { class: "ui-chart-key", "data-series": si + 1 }, s.name)),
-		),
-		el(
-			"table",
-			{ class: "ui-sr-only" },
-			el("caption", {}, o.label),
-			el(
-				"thead",
-				{},
-				el(
-					"tr",
-					{},
-					el("th", {}, ""),
-					o.series.map((s) => el("th", { scope: "col" }, s.name)),
-				),
-			),
-			el(
-				"tbody",
-				{},
-				o.categories.map((c, i) =>
-					el(
-						"tr",
-						{},
-						el("th", { scope: "row" }, c),
-						o.series.map((s) => el("td", {}, format(s.values[i] ?? 0))),
-					),
-				),
-			),
+	const hits = el(
+		"g",
+		{ class: "ui-chart-hits" },
+		o.categories.map((_, i) =>
+			el("rect", {
+				class: "ui-chart-hit",
+				"data-index": i,
+				x: round(PAD.left + band * i),
+				y: PAD.top,
+				width: round(band),
+				height: plotH,
+			}),
 		),
 	);
+
+	const group = (si: number, ...children: ReadonlyArray<Node | false | ReadonlyArray<Node>>) =>
+		el(
+			"g",
+			{
+				class: "ui-chart-series",
+				"data-series": seriesColor(si),
+				"data-key": stacked ? undefined : si + 1,
+			},
+			...children,
+		);
+
+	const bars = (s: ChartSeries, si: number) => {
+		const inner = (band * 0.7) / o.series.length;
+		return group(
+			si,
+			s.values.map((v, i) => {
+				if (!stacked)
+					return el("rect", {
+						x: round(PAD.left + band * i + band * 0.15 + inner * si),
+						y: y(v),
+						width: round(Math.max(1, inner - 2)),
+						height: round(PAD.top + plotH - y(v)),
+						rx: 3,
+					});
+				const base = o.series
+					.slice(0, si)
+					.reduce((sum, below) => sum + Math.max(0, below.values[i] ?? 0), 0);
+				const top = base + Math.max(0, v);
+				return el("rect", {
+					x: round(PAD.left + band * i + band * 0.2),
+					y: y(top),
+					width: round(Math.max(1, band * 0.6)),
+					height: round(y(base) - y(top)),
+				});
+			}),
+		);
+	};
+
+	const lines = (s: ChartSeries, si: number) => {
+		const points = s.values.map((v, i) => `${x(i)},${y(v)}`);
+		const line = `M${points.join("L")}`;
+		return group(
+			si,
+			o.type === "area" &&
+				el("path", {
+					class: "ui-chart-area",
+					d: `${line}L${x(s.values.length - 1)},${y(0)}L${x(0)},${y(0)}Z`,
+				}),
+			el("path", { class: "ui-chart-line", d: line }),
+			s.values.map((v, i) => el("circle", { cx: x(i), cy: y(v), r: 3 })),
+		);
+	};
+
+	return chartFrame({
+		type: o.type,
+		label: o.label,
+		svg: el(
+			"svg",
+			{
+				class: "ui-chart-svg",
+				viewBox: `0 0 ${W} ${H}`,
+				role: "img",
+				"aria-label": o.label,
+			},
+			grid,
+			hits,
+			o.series.map(o.type === "bar" ? bars : lines),
+		),
+		legend: o.series.map((s, si) =>
+			stacked
+				? { name: s.name, series: seriesColor(si) }
+				: { name: s.name, series: seriesColor(si), key: si + 1 },
+		),
+		head: o.series.map((s) => s.name),
+		rows: o.categories.map((c, i) => ({
+			name: c,
+			cells: o.series.map((s, si) =>
+				stacked
+					? { text: format(s.values[i] ?? 0), series: seriesColor(si) }
+					: { text: format(s.values[i] ?? 0), series: seriesColor(si), key: si + 1 },
+			),
+		})),
+	});
 };
