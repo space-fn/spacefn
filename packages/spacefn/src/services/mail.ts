@@ -153,9 +153,34 @@ export interface ResendOptions<E, R> {
 }
 
 /**
+ * A driver that sends nothing. `preview` keeps the message's HTML on the
+ * `Mail` span for Observe's previews: it holds reset and verify links, so only
+ * in `space dev`. `warn` says each time that the mail went nowhere.
+ */
+const unsent = (options: { readonly preview: boolean; readonly warn: boolean }): MailShape => ({
+	send: (message) =>
+		(options.warn
+			? Effect.logWarning(
+					`Mail to ${message.to.join(", ")} wasn't sent: the App has no Mail driver. Put one, such as Mail.resend(...), after platform(manifest) in the entry's services`,
+				)
+			: Effect.logInfo(`Mail to ${message.to.join(", ")}: ${message.subject}`)
+		).pipe(
+			Effect.annotateLogs({ mailable: message.mailable ?? "" }),
+			Effect.tap(() =>
+				Effect.annotateCurrentSpan({
+					"mail.to": message.to.join(", "),
+					"mail.subject": message.subject,
+					...(options.preview ? { "mail.html": message.html } : {}),
+				}),
+			),
+		),
+});
+
+/**
  * The Mail Capability: renders Mailables and hands them to a driver. The
- * Platforms provide `Mail.log`; put a real driver such as `Mail.resend(...)`
- * after `platform(manifest)` in the entry's `services` to send for real.
+ * Platforms send nothing on their own (see `Mail.platform`); put a real driver
+ * such as `Mail.resend(...)` after `platform(manifest)` in the entry's
+ * `services` to send for real.
  */
 export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 	/** Renders `mail` and sends it now. To send it later, send it from a Job. */
@@ -170,21 +195,26 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 			}),
 		);
 
-	/** Logs each message instead of sending it: the Platforms' default, for development. */
-	static readonly log: Layer.Layer<Mail> = Layer.succeed(Mail, {
-		send: (message) =>
-			Effect.logInfo(`Mail to ${message.to.join(", ")}: ${message.subject}`).pipe(
-				Effect.annotateLogs({ mailable: message.mailable ?? "" }),
-				// Observe's Mail previews read these off the `Mail` span in `space dev`.
-				Effect.tap(() =>
-					Effect.annotateCurrentSpan({
-						"mail.to": message.to.join(", "),
-						"mail.subject": message.subject,
-						"mail.html": message.html,
-					}),
-				),
+	/** Logs each message's recipients and subject instead of sending it. */
+	static readonly log: Layer.Layer<Mail> = Layer.succeed(
+		Mail,
+		unsent({ preview: false, warn: false }),
+	);
+
+	/**
+	 * What the Platforms provide until a real driver follows. In `space dev` it
+	 * logs each message and keeps it for Observe's Mail previews; deployed, it
+	 * warns that the mail wasn't sent and keeps its body out of telemetry.
+	 */
+	static readonly platform = (manifest: {
+		readonly dev?: boolean | undefined;
+	}): Layer.Layer<Mail> =>
+		Layer.succeed(
+			Mail,
+			unsent(
+				manifest.dev === true ? { preview: true, warn: false } : { preview: false, warn: true },
 			),
-	});
+		);
 
 	/** Records each message in {@link MailOutbox} instead of sending it. */
 	static readonly memory: Layer.Layer<Mail | MailOutbox> = Layer.effectContext(

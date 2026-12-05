@@ -288,7 +288,7 @@ export const runs = ({
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** The Mail spans `Mail.log` left its message on: `space dev`'s Mail previews. */
+/** The Mail spans the Platform's Mail left its message on: `space dev`'s Mail previews. */
 export const mails = Effect.gen(function* () {
 	const { store, dev } = yield* ObserveRuntime;
 	if (!dev) return [];

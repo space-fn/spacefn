@@ -18,8 +18,8 @@ import { SpaceState } from "./state.ts";
  * database and files, Mail that logs (put a real driver after it), an `HttpClient`, and how databases connect (libSQL).
  * Config comes from the environment (Bun loads `.env`).
  */
-export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
-	Layer.mergeAll(kvLayer, rateLimiterLayer, queueLayer, busLayer, Mail.log).pipe(
+export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
+	Layer.mergeAll(kvLayer, rateLimiterLayer, queueLayer, busLayer, Mail.platform(manifest)).pipe(
 		// Kept in the app's context too: the queue consumers claim from it.
 		Layer.provideMerge(SpaceState.layer),
 		Layer.merge(blobLayer()),

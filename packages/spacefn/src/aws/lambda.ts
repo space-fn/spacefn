@@ -84,11 +84,11 @@ const connect = (db: Unchecked<ManifestDb>): Effect.Effect<DbConnection, unknown
  * an `HttpClient`, and how databases connect. Names and URLs come from the
  * Function's environment, which the deploy sets.
  */
-export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
+export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 	Layer.mergeAll(kvLayer, rateLimiterLayer, blobLayer, bucketLayer, queueLayer).pipe(
 		Layer.provideMerge(clients),
 		Layer.merge(onceBus),
-		Layer.merge(Mail.log),
+		Layer.merge(Mail.platform(manifest)),
 		Layer.merge(Layer.succeed(DbConnector, connect)),
 	);
 

@@ -77,6 +77,23 @@ describe("Mail", () => {
 		),
 	);
 
+	it.effect("keeps the mail's body off the span unless the App runs in space dev", () =>
+		Effect.gen(function* () {
+			const attributesWith = (layer: Layer.Layer<Mail>) =>
+				Effect.gen(function* () {
+					const span = yield* Effect.currentSpan;
+					const mail = yield* Mail;
+					yield* mail.send({ to: ["ada@example.com"], subject: "Hi", html: "<a>secret</a>" });
+					return Object.fromEntries(span.attributes);
+				}).pipe(Effect.withSpan("Mail Test"), Effect.provide(layer));
+			expect((yield* attributesWith(Mail.platform({ dev: true })))["mail.html"]).toBe(
+				"<a>secret</a>",
+			);
+			expect((yield* attributesWith(Mail.platform({})))["mail.html"]).toBeUndefined();
+			expect((yield* attributesWith(Mail.log))["mail.html"]).toBeUndefined();
+		}),
+	);
+
 	describe("resend", () => {
 		const requests: { url: string; auth: string | undefined; body: unknown }[] = [];
 		const client = (status: number) =>

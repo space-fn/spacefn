@@ -174,7 +174,7 @@ export const Mail = Schema.Struct({
 	traceId: Schema.NullOr(Schema.String),
 });
 
-/** The mail `Mail.log` printed: `space dev` only. */
+/** The mail the Platform's Mail kept: `space dev` only. */
 export const Mails = Query.make("Mails", {
 	success: Schema.Array(Mail),
 	access: "anyone",

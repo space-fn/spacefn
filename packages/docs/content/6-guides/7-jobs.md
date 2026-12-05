@@ -138,7 +138,7 @@ export class WelcomeMail extends Mailable.Class<WelcomeMail>("WelcomeMail")(
 
 `Mail.send(new WelcomeMail({ ... }))` renders it and sends it now. The recipients are its `to` field unless the options give `to`; the sender is the driver's `from` unless they give `from`. To send it later, send it from a Job, as `SendWelcome` above does.
 
-The Platforms provide `Mail.log`, which logs each message instead of sending it. Add a driver after `platform(manifest)` in the entry's `services` to send for real:
+Until you add a driver, the Platforms send nothing: in `space dev` each message is logged and shown on Observe's Mail screen, and a deployed App logs a warning for each mail it didn't send. Add a driver after `platform(manifest)` in the entry's `services` to send for real:
 
 ```ts [app/entry.ts]
 import { Layer } from "effect";

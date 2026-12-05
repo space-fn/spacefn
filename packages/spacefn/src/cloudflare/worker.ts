@@ -36,7 +36,7 @@ export const QUEUE_PREFIX_VAR = "SPACE_QUEUE_PREFIX";
  * Worker's vars and secrets as config. It reads the bindings from
  * `CloudflareEnv`, which the Worker provides.
  */
-export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
+export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 	Layer.unwrap(
 		Effect.gen(function* () {
 			const env = yield* CloudflareEnv;
@@ -47,7 +47,7 @@ export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
 				queueLayer(env),
 				busLayer(env),
 				rateLimiterLayer(env),
-				Mail.log,
+				Mail.platform(manifest),
 				FetchHttpClient.layer,
 				Layer.succeed(DbConnector, connectFor(env)),
 				// Observe's Basin store writes through these.

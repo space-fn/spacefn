@@ -1,4 +1,4 @@
-// Mail: in `space dev`, the mail the Apps sent through `Mail.log`, as it
+// Mail: in `space dev`, the mail the Apps sent without a Mail driver, as it
 // would arrive. Absent once deployed.
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -34,7 +34,11 @@ export default Page.access("anyone")
 			return frame(
 				h,
 				{ path: "/mail", dev },
-				heading(h, "Mail", "What `Mail.log` sent in `space dev`, newest first."),
+				heading(
+					h,
+					"Mail",
+					"What the Apps sent without a Mail driver in `space dev`, newest first.",
+				),
 				AsyncResult.match(h.queries.mails, {
 					onInitial: () => h.p.attr("class", "empty").children("Loading…"),
 					onFailure: () => h.p.attr("role", "alert").children("Couldn't load the mail."),
