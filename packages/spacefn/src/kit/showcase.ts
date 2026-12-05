@@ -28,6 +28,12 @@ const forms = (id: (name: string) => string) =>
 			${Ui.input({ id: id("name"), value: "x", invalid: true })}
 			${Ui.fieldError({}, "Use at least 2 characters.")}`,
 		),
+		Ui.field(
+			{},
+			html`${Ui.fieldLabel({ for: id("password") }, "Password")}
+			${Ui.password({ id: id("password"), name: "password", value: "correct horse" })}`,
+		),
+		Ui.search({ name: "q", label: "Search products", placeholder: "Search products…" }),
 		Ui.inputGroup(
 			{},
 			html`${Ui.inputGroupAddon({}, Ui.icon("search"))}
@@ -67,7 +73,7 @@ const forms = (id: (name: string) => string) =>
 		Ui.field(
 			{},
 			html`${Ui.fieldLabel({ for: id("seats") }, "Seats")}
-			${Ui.input({ id: id("seats"), type: "number", value: "3" })}`,
+			${Ui.numberField({ id: id("seats"), name: "seats", value: "3", min: 1, max: 20 })}`,
 		),
 		Ui.field(
 			{},
