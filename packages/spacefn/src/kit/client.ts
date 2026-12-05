@@ -7,14 +7,6 @@ import {
 	onDatePickerKey,
 	onDatePickerToggle,
 } from "./components/calendar/calendar.client.ts";
-import {
-	onComboboxClick,
-	onComboboxFocusOut,
-	onComboboxInput,
-	onComboboxKey,
-	onComboboxMouseDown,
-	onComboboxScroll,
-} from "./components/combobox/combobox.client.ts";
 /**
  * `spacefn/ui/client`: the browser script for pages drawn with
  * `spacefn/ui/html`. Call `defineUi()` once from the page's script: it loads
@@ -27,6 +19,18 @@ import {
  * defineUi();
  * ```
  */
+import {
+	onCheckboxGroupChange,
+	syncCheckboxGroups,
+} from "./components/checkbox/checkbox-group.client.ts";
+import {
+	onComboboxClick,
+	onComboboxFocusOut,
+	onComboboxInput,
+	onComboboxKey,
+	onComboboxMouseDown,
+	onComboboxScroll,
+} from "./components/combobox/combobox.client.ts";
 import {
 	onCommandInput,
 	onCommandKey,
@@ -129,6 +133,7 @@ export const defineUi = async (): Promise<void> => {
 	// Before the field's own listeners, so they see the date written back.
 	document.addEventListener("change", onDatePickerChange, true);
 	document.addEventListener("change", onTableSelect);
+	document.addEventListener("change", onCheckboxGroupChange);
 	document.addEventListener("mousedown", onComboboxMouseDown);
 	document.addEventListener("focusout", onComboboxFocusOut);
 	// `scroll` doesn't bubble either.
@@ -140,6 +145,7 @@ export const defineUi = async (): Promise<void> => {
 	// `toggle` doesn't bubble: listen while it's captured.
 	document.addEventListener("toggle", onDatePickerToggle, true);
 	syncThemeToggles();
+	syncCheckboxGroups();
 	await polyfills();
 	showServerToasts();
 };
