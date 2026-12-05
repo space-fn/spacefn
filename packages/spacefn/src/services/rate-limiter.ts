@@ -20,6 +20,28 @@ export interface RateLimiterShape {
 	readonly hit: (key: string, windowMillis: number) => Effect.Effect<RateHit, RateLimiterError>;
 }
 
+/** In-process counters on the Effect Clock. Ended windows are swept at most once a minute. */
+const memoryLimiter = (): RateLimiterShape => {
+	const windows = new Map<string, RateHit>();
+	let lastSweep = Number.NEGATIVE_INFINITY;
+	return {
+		hit: (key, windowMillis) =>
+			Effect.map(Clock.currentTimeMillis, (now) => {
+				if (now - lastSweep >= 60_000) {
+					for (const [name, window] of windows) if (now >= window.resetAt) windows.delete(name);
+					lastSweep = now;
+				}
+				const current = windows.get(key);
+				const next =
+					current && now < current.resetAt
+						? { count: current.count + 1, resetAt: current.resetAt }
+						: { count: 1, resetAt: now + windowMillis };
+				windows.set(key, next);
+				return next;
+			}),
+	};
+};
+
 /**
  * Fixed-window counters. Counts must agree across every request, so it needs
  * one source of truth: a Durable Object on Cloudflare (KV is eventually
@@ -35,26 +57,7 @@ export class RateLimiter extends Context.Service<RateLimiter, RateLimiterShape>(
 		RateLimiter.use((limiter) => limiter.hit(key, windowMillis));
 
 	/** In-process counters on the Effect Clock. Ended windows are swept at most once a minute. */
-	static readonly memory: Layer.Layer<RateLimiter> = Layer.sync(RateLimiter, () => {
-		const windows = new Map<string, RateHit>();
-		let lastSweep = Number.NEGATIVE_INFINITY;
-		return {
-			hit: (key, windowMillis) =>
-				Effect.map(Clock.currentTimeMillis, (now) => {
-					if (now - lastSweep >= 60_000) {
-						for (const [name, window] of windows) if (now >= window.resetAt) windows.delete(name);
-						lastSweep = now;
-					}
-					const current = windows.get(key);
-					const next =
-						current && now < current.resetAt
-							? { count: current.count + 1, resetAt: current.resetAt }
-							: { count: 1, resetAt: now + windowMillis };
-					windows.set(key, next);
-					return next;
-				}),
-		};
-	});
+	static readonly memory: Layer.Layer<RateLimiter> = Layer.sync(RateLimiter, memoryLimiter);
 }
 
 export interface RateLimitOptions {
@@ -98,19 +101,28 @@ export const clientAddress: Effect.Effect<string, never, HttpServerRequest.HttpS
 /**
  * Counts a hit for `action` from the client's address and says whether it is
  * past `options`. For routes that work with or without a RateLimiter: without
- * one, or when it fails, the answer is no.
+ * one, or when it fails, this process counts on its own, so the limit still
+ * holds per instance instead of not at all.
  */
+let local: RateLimiterShape | undefined;
+
 export const addressOverLimit = (
 	action: string,
 	options: RateLimitOptions,
 ): Effect.Effect<boolean, never, HttpServerRequest.HttpServerRequest> =>
 	Effect.gen(function* () {
 		const limiter = yield* Effect.serviceOption(RateLimiter);
-		if (Option.isNone(limiter)) return false;
-		return yield* rateLimit(`${action}:${yield* clientAddress}`, options).pipe(
-			Effect.provideService(RateLimiter, limiter.value),
-			Effect.as(false),
-			Effect.catchTag("TooManyRequests", () => Effect.succeed(true)),
+		const key = `${action}:${yield* clientAddress}`;
+		const overWith = (shape: RateLimiterShape) =>
+			rateLimit(key, options).pipe(
+				Effect.provideService(RateLimiter, shape),
+				Effect.as(false),
+				Effect.catchTag("TooManyRequests", () => Effect.succeed(true)),
+			);
+		const overHere = Effect.suspend(() => overWith((local ??= memoryLimiter()))).pipe(
 			Effect.catchTag("RateLimiterError", () => Effect.succeed(false)),
 		);
+		return yield* Option.isNone(limiter)
+			? overHere
+			: overWith(limiter.value).pipe(Effect.catchTag("RateLimiterError", () => overHere));
 	});

@@ -1,10 +1,41 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
+import { HttpServerRequest } from "effect/http";
 import { TestClock } from "effect/testing";
 
 import { Endpoint } from "../src/http/route.ts";
-import { clientAddress, rateLimit, RateLimiter } from "../src/services/rate-limiter.ts";
+import {
+	addressOverLimit,
+	clientAddress,
+	rateLimit,
+	RateLimiter,
+	RateLimiterError,
+} from "../src/services/rate-limiter.ts";
 import { serve } from "./serve.ts";
+
+describe("addressOverLimit", () => {
+	const from = (address: string) =>
+		Effect.provideService(HttpServerRequest.HttpServerRequest, {
+			remoteAddress: Option.some(address),
+		} as HttpServerRequest.HttpServerRequest);
+	const tries = (action: string) => addressOverLimit(action, { limit: 2, window: "1 minute" });
+
+	it.effect("still limits without a RateLimiter, and when it fails", () =>
+		Effect.gen(function* () {
+			const none = tries("no-limiter").pipe(from("203.0.113.1"));
+			expect([yield* none, yield* none, yield* none]).toEqual([false, false, true]);
+			expect(yield* tries("no-limiter").pipe(from("203.0.113.2"))).toBe(false);
+
+			const broken = tries("broken-limiter").pipe(
+				from("203.0.113.1"),
+				Effect.provideService(RateLimiter, {
+					hit: (key) => Effect.fail(new RateLimiterError({ key })),
+				}),
+			);
+			expect([yield* broken, yield* broken, yield* broken]).toEqual([false, false, true]);
+		}),
+	);
+});
 
 describe("rateLimit", () => {
 	it.effect("allows the limit per window, then fails with a retry delay", () =>
