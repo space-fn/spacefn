@@ -11,6 +11,7 @@ import {
 	password,
 	search,
 	select,
+	tagsInput,
 	textarea,
 } from "../../src/kit/html.ts";
 
@@ -31,7 +32,7 @@ const Fields = EffectHtml.component({
 		),
 });
 
-const scene = <C extends typeof Fields | typeof Tags>(
+const scene = <C extends typeof Fields | typeof Tags | typeof Labels>(
 	component: C,
 	f: (s: HtmlScene.Steps<C>) => unknown,
 ) =>
@@ -63,6 +64,28 @@ const Tags = EffectHtml.component({
 				options: TAG_OPTIONS,
 				value: model,
 				onChange: (value) => value,
+			}),
+		),
+});
+
+const TagsState = Schema.Struct({ value: Schema.Array(Schema.String), draft: Schema.String });
+
+/** A Page keeping a tags input's state, its tags shown joined. */
+const Labels = EffectHtml.component({
+	name: "Labels",
+	model: TagsState,
+	message: TagsState,
+}).make({
+	init: () => ({ value: ["red"], draft: "" }),
+	update: (_, message) => message,
+	view: (h, model) =>
+		h.div.children(
+			h.output.children(model.value.join(",") || "none"),
+			Ui.tagsInput(h, {
+				name: "labels",
+				label: "Labels",
+				state: model,
+				onChange: (state) => state,
 			}),
 		),
 });
@@ -155,4 +178,38 @@ describe("the fields", () => {
 		expect(dateField({ name: "on", value: "2026-12-24" }).toString()).toContain('type="date"');
 		expect(dateField({ time: true }).toString()).toContain('type="datetime-local"');
 	});
+
+	it("draw tags with a hidden field each and the suggestions in a list", () => {
+		const markup = tagsInput({
+			name: "labels",
+			id: "labels",
+			value: ["red", "blue"],
+			suggestions: ["green"],
+			only: true,
+		}).toString();
+		expect(markup).toContain('<input type="hidden" name="labels" value="red">');
+		expect(markup).toContain('aria-label="Remove blue"');
+		expect(markup).toContain('list="labels-suggestions"');
+		expect(markup).toContain('<datalist id="labels-suggestions"><option value="green">');
+		expect(markup).toContain("data-only");
+	});
+
+	it("add a Page's tags on Enter or a comma, and take them out", () =>
+		scene(Labels, (s) =>
+			s
+				.type(HtmlLocator.label("Labels"), "blue")
+				.keydown(HtmlLocator.label("Labels"), "Enter")
+				.expect(HtmlLocator.role("status"))
+				.toHaveText("red,blue")
+				.type(HtmlLocator.label("Labels"), " red , green,gr")
+				.expect(HtmlLocator.role("status"))
+				.toHaveText("red,blue,green")
+				.click(HtmlLocator.label("Remove red"))
+				.expect(HtmlLocator.role("status"))
+				.toHaveText("blue,green")
+				.type(HtmlLocator.label("Labels"), "")
+				.keydown(HtmlLocator.label("Labels"), "Backspace")
+				.expect(HtmlLocator.role("status"))
+				.toHaveText("blue"),
+		));
 });

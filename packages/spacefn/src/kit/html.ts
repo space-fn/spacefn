@@ -137,6 +137,7 @@ import {
 	tableToolbarNode,
 } from "./components/table/table.ts";
 import { pageTabsNode, tabsNode } from "./components/tabs/tabs.ts";
+import { tagsInputNode } from "./components/tags-input/tags-input.ts";
 import { themeScript, themeToggleNode } from "./components/theme-toggle/theme-toggle.ts";
 import { dateFieldNode, timePickerNode } from "./components/time-picker/time-picker.ts";
 import { toasterNode, toastNode } from "./components/toast/toast.ts";
@@ -418,6 +419,18 @@ export const dateField = helper(dateFieldNode, [
 	"max",
 	"time",
 	"required",
+	"invalid",
+	"label",
+]);
+export const tagsInput = helper(tagsInputNode, [
+	"name",
+	"id",
+	"value",
+	"draft",
+	"placeholder",
+	"suggestions",
+	"only",
+	"disabled",
 	"invalid",
 	"label",
 ]);

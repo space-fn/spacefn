@@ -194,6 +194,13 @@ import {
 	type TableSelectOptions,
 } from "./components/table/table.ts";
 import { pageTabsNode, type PageTab } from "./components/tabs/tabs.ts";
+import {
+	tagRemoveNode,
+	tagsInputNode,
+	tagsTextNode,
+	type TagsInputOptions,
+} from "./components/tags-input/tags-input.ts";
+import { addTags } from "./components/tags-input/tags.ts";
 import { themeToggleNode, type Scheme } from "./components/theme-toggle/theme-toggle.ts";
 import {
 	dateFieldNode,
@@ -389,6 +396,58 @@ export const otp = <M>(h: H<M>, o: OtpPageOptions<M> = {}) => {
 /** A time of day, `HH:mm`: the browser's own time input. */
 export const timePicker = <M>(h: H<M>, o: TimePickerOptions = {}) =>
 	apply(h, h.input, timePickerNode(o));
+/** A tags input's tags and the text not yet added. */
+export interface TagsState {
+	readonly value: ReadonlyArray<string>;
+	readonly draft: string;
+}
+export interface TagsInputPageOptions<M> extends Omit<TagsInputOptions, "value" | "draft"> {
+	readonly state: TagsState;
+	readonly onChange: (state: TagsState) => M;
+}
+/**
+ * Tags typed into one field, kept in the Model: Enter or a comma adds the
+ * draft, Backspace in an empty field takes the last back, a tag's × takes it out.
+ */
+export const tagsInput = <M>(h: H<M>, o: TagsInputPageOptions<M>) => {
+	const { value, draft } = o.state;
+	const only = o.only ? o.suggestions : undefined;
+	const add = (text: string, rest = "") => {
+		const next = addTags(value, text, only);
+		return next.length === value.length ? undefined : o.onChange({ value: next, draft: rest });
+	};
+	const text = apply(h, h.input, tagsTextNode(o))
+		.value(draft)
+		.on("input", ({ value: typed, inputType }) => {
+			const cut = typed.lastIndexOf(",");
+			const picked = inputType !== "insertText" && o.suggestions?.includes(typed);
+			return (
+				(picked
+					? add(typed)
+					: cut >= 0
+						? add(typed.slice(0, cut), typed.slice(cut + 1))
+						: undefined) ?? o.onChange({ value, draft: typed })
+			);
+		})
+		.on(
+			"keydown",
+			({ key, composing }) => {
+				if (composing) return undefined;
+				if (key === "Enter" && draft.trim()) return add(draft) ?? o.onChange({ value, draft });
+				if (key === "Backspace" && draft === "" && value.length > 0)
+					return o.onChange({ value: value.slice(0, -1), draft });
+				return undefined;
+			},
+			{ preventDefault: true },
+		);
+	const remove = (tag: string) =>
+		slot(
+			apply(h, h.button, tagRemoveNode(tag, o.disabled)).on("click", () =>
+				o.onChange({ value: value.filter((v) => v !== tag), draft }),
+			),
+		);
+	return apply(h, h.div, tagsInputNode({ ...o, value }, slot(text), remove));
+};
 /** A day, `YYYY-MM-DD`, typed a part at a time: the browser's own date input. */
 export const dateField = <M>(h: H<M>, o: DateFieldOptions = {}) =>
 	apply(h, h.input, dateFieldNode(o));

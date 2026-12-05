@@ -145,6 +145,19 @@ const OPTIONS: Record<string, object> = {
 	password: { name: "pw", value: "x", autocomplete: "new-password", label: "Password" },
 	search: { name: "q", value: "tea", label: "Search" },
 	numberField: { name: "n", value: "2", min: 0, max: 9, step: 1, label: "Seats" },
+	tagsInput: {
+		name: "t",
+		id: "t",
+		value: ["a", "b"],
+		draft: "c",
+		suggestions: ["c"],
+		label: "Tags",
+	},
+};
+
+/** Options only a Page's builder takes, such as the state it keeps in its Model. */
+const PAGE_ONLY: Record<string, object> = {
+	tagsInput: { state: { value: ["a", "b"], draft: "c" }, onChange: () => undefined },
 };
 
 const CHILDLESS = new Set([
@@ -159,6 +172,7 @@ const CHILDLESS = new Set([
 	"resizableHandle",
 	"tableSelect",
 	"dateField",
+	"tagsInput",
 ]);
 const takesChildren = (name: string) => !CHILDLESS.has(name);
 
@@ -185,7 +199,7 @@ describe("the Kit's renderers", () => {
 					string,
 					(h: unknown, o: object) => { children?: (...c: unknown[]) => unknown }
 				>
-			)[name]!(h, options);
+			)[name]!(h, { ...options, ...PAGE_ONLY[name] });
 			return built.children && takesChildren(name) ? built.children("child") : built;
 		});
 		const helper = (

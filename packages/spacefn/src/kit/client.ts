@@ -61,6 +61,12 @@ import {
 import { onDrawerPointerDown } from "./components/sheet/drawer.client.ts";
 import { onTableSelect } from "./components/table/table.client.ts";
 import { onTabClick, onTabKey } from "./components/tabs/tabs.client.ts";
+import {
+	onTagsClick,
+	onTagsInput,
+	onTagsKey,
+	onTagsPointerDown,
+} from "./components/tags-input/tags-input.client.ts";
 import { onThemeToggle, syncThemeToggles } from "./components/theme-toggle/theme-toggle.client.ts";
 import { onToastClose, showServerToasts } from "./components/toast/toast.client.ts";
 import { onToggleClick } from "./components/toggle/toggle.client.ts";
@@ -88,6 +94,7 @@ export const defineGestures = (): void => {
 		onResizePointerDown(event);
 		onSelectPointerDown(event);
 		onOtpPointerDown(event);
+		onTagsPointerDown(event);
 	});
 	// Before the field's own listeners, so they see only the characters a code takes.
 	document.addEventListener("input", onOtpInput, true);
@@ -122,6 +129,7 @@ export const defineUi = async (): Promise<void> => {
 	});
 	document.addEventListener("keydown", (event) => {
 		onDatePickerKey(event);
+		onTagsKey(event);
 		for (const handle of [onCommandShortcut, onCommandKey, onComboboxKey, onTabKey])
 			if (handle(event)) return;
 	});
@@ -129,11 +137,13 @@ export const defineUi = async (): Promise<void> => {
 		onCommandInput(event);
 		onComboboxInput(event);
 		onDatePickerInput(event);
+		onTagsInput(event);
 	});
 	// Before the field's own listeners, so they see the date written back.
 	document.addEventListener("change", onDatePickerChange, true);
 	document.addEventListener("change", onTableSelect);
 	document.addEventListener("change", onCheckboxGroupChange);
+	document.addEventListener("click", onTagsClick);
 	document.addEventListener("mousedown", onComboboxMouseDown);
 	document.addEventListener("focusout", onComboboxFocusOut);
 	// `scroll` doesn't bubble either.

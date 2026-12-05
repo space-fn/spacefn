@@ -48,6 +48,7 @@
 @import "./components/spinner/spinner.css";
 @import "./components/table/table.css";
 @import "./components/tabs/tabs.css";
+@import "./components/tags-input/tags-input.css";
 @import "./components/theme-toggle/theme-toggle.css";
 @import "./components/time-picker/time-picker.css";
 @import "./components/toast/toast.css";
