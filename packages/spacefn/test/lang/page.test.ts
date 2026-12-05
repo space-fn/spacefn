@@ -93,5 +93,6 @@ describe("a Page's Translations", () => {
 		expect(await overrides.json()).toEqual({ "cart.items": "{n} au panier" });
 		expect(overrides.headers.get("cache-control")).toBe("public, max-age=30");
 		expect((await app.fetch("/__space/lang/xx")).status).toBe(404);
+		expect((await app.fetch("/__space/lang/%E0")).status).toBe(404);
 	});
 });
