@@ -63,6 +63,8 @@ export interface SourceView {
 	readonly version: string | null;
 	/** The logo's URL, if the folder has one. */
 	readonly logo: string | null;
+	/** Pages at URLs without `.md`, and folders without a trailing `/`, as a website has them. */
+	readonly clean?: boolean;
 }
 
 export interface PageInput {
@@ -79,12 +81,23 @@ export interface PageInput {
 	readonly rel: string;
 	/** The site's name in the top bar and the tab title. */
 	readonly name: string;
+	/** More markup for `<head>`, such as a description and canonical link. Not escaped. */
+	readonly head?: string;
+	/** Whether the page reloads when a docs file changes; true unless set. */
+	readonly live?: boolean;
 }
 
-export const pageHref = (source: SourceView, rel: string): string =>
-	source.href + urlPath(rel).split("/").map(encodeURIComponent).join("/");
+export const pageHref = (source: SourceView, rel: string): string => {
+	const path = urlPath(rel).split("/").map(encodeURIComponent).join("/");
+	if (!source.clean) return source.href + path;
+	return (source.href + path.replace(/(^|\/)(index|README)\.md$/, "").replace(/\.md$/, "")).replace(
+		/(.)\/$/,
+		"$1",
+	);
+};
 
-const dirHref = (source: SourceView, rel: string) => `${pageHref(source, rel)}/`;
+const dirHref = (source: SourceView, rel: string) =>
+	source.clean ? pageHref(source, rel) : `${pageHref(source, rel)}/`;
 
 const active = (on: boolean) => (on ? ' class="active" aria-current="page"' : "");
 
@@ -205,16 +218,18 @@ export const renderPage = (input: PageInput): string => {
 	// The site's logo: the first doc set's (the app's), else the open one's.
 	const logoUrl = input.sources[0]?.logo ?? source.logo;
 	const logo = logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="" width="28" height="28">` : "";
+	const icon = logoUrl ? `<link rel="icon" href="${escapeHtml(logoUrl)}">` : "";
 	const next = pager(input);
 	const foot = next ? `<footer class="page-foot">${next}</footer>` : "";
 	const pageTitle = [name, `${name} docs`].includes(title)
 		? `${name} docs`
 		: `${title} · ${name} docs`;
-	const config = JSON.stringify({ base, mermaid: input.mermaid ? MERMAID_URL : null }).replace(
-		/</g,
-		"\\u003c",
-	);
-	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(pageTitle)}</title><script>${THEME_BOOT}</script><link rel="stylesheet" href="${base}${ASSETS}reader.css"></head><body>
+	const config = JSON.stringify({
+		base,
+		mermaid: input.mermaid ? MERMAID_URL : null,
+		live: input.live ?? true,
+	}).replace(/</g, "\\u003c");
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(pageTitle)}</title>${icon}${input.head ?? ""}<script>${THEME_BOOT}</script><link rel="stylesheet" href="${base}${ASSETS}reader.css"></head><body>
 <header class="topbar">
 <button class="icon-btn menu-btn" type="button" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="false">${ICONS.menu}</button>
 <a class="brand" href="${input.sources[0]?.href ?? source.href}">${logo}<span>${escapeHtml(name)}</span><span class="brand-tag">docs</span></a>

@@ -8,6 +8,13 @@ import { createReader, type DocsSource, type Reader } from "./reader.ts";
 
 export { createReader, type DocsSource, type Reader, type ReaderOptions } from "./reader.ts";
 export { renderMarkdown, type Rendered, type TocEntry } from "./markdown.ts";
+export {
+	renderSite,
+	type SearchEntry,
+	type Site,
+	type SiteOptions,
+	type SitePage,
+} from "./site.ts";
 
 /** spacefn's own docs, as installed. */
 export const contentDir: string = fileURLToPath(new URL("../content/", import.meta.url));
