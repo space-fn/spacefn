@@ -19,6 +19,11 @@ import {
 	aspectRatioNode,
 	type AspectRatioOptions,
 } from "./components/aspect-ratio/aspect-ratio.ts";
+import {
+	attachmentGroupNode,
+	attachmentNode,
+	type AttachmentOptions,
+} from "./components/attachment/attachment.ts";
 import { avatarNode, type AvatarOptions } from "./components/avatar/avatar.ts";
 import { badgeNode, type BadgeOptions } from "./components/badge/badge.ts";
 import { breadcrumbNode, type Crumb } from "./components/breadcrumb/breadcrumb.ts";
@@ -63,6 +68,12 @@ import {
 	type AlertDialogOptions,
 	type DialogOptions,
 } from "./components/dialog/dialog.ts";
+import { takenFiles } from "./components/dropzone/accepts.ts";
+import {
+	dropzoneInputNode,
+	dropzoneNode,
+	type DropzoneOptions,
+} from "./components/dropzone/dropzone.ts";
 import {
 	emptyContentNode,
 	emptyDescriptionNode,
@@ -307,9 +318,38 @@ export const codeBlock = <M>(h: H<M>, o: CodeBlockOptions) => apply(h, h.figure,
 export const command = <M>(h: H<M>, o: CommandOptions) => apply(h, h.dialog, commandNode(o));
 export const alertDialog = <M>(h: H<M>, o: AlertDialogOptions) =>
 	apply(h, h.dialog, alertDialogNode(o));
+/** A file attached or on its way; buttons given as children sit at its end. */
+export const attachment = <M>(h: H<M>, o: AttachmentOptions) => apply(h, h.div, attachmentNode(o));
+export const attachmentGroup = <M>(h: H<M>) => apply(h, h.div, attachmentGroupNode());
 export const aspectRatio = <M>(h: H<M>, o: AspectRatioOptions = {}) =>
 	apply(h, h.div, aspectRatioNode(o));
 export const dialog = <M>(h: H<M>, o: DialogOptions) => apply(h, h.dialog, dialogNode(o));
+export interface DropzonePageOptions<M> extends DropzoneOptions {
+	/** The files picked or dropped, those `accept` takes, one unless `multiple`. */
+	readonly onFiles?: ((files: ReadonlyArray<File>) => M) | undefined;
+}
+/**
+ * A zone that takes files dropped on it or picked with its button. Send the
+ * files to a Command, and keep only their names and sizes in the Model.
+ */
+export const dropzone = <M>(h: H<M>, o: DropzonePageOptions<M> = {}) => {
+	const onFiles = o.onFiles;
+	if (!onFiles) return apply(h, h.label, dropzoneNode(o));
+	const take = (files: ReadonlyArray<File>) => {
+		const taken = takenFiles(files, o.accept, o.multiple);
+		return taken.length > 0 ? onFiles(taken) : undefined;
+	};
+	// `.value("")` empties the input once it's read, so the same file can be picked again.
+	const input = apply(h, h.input, dropzoneInputNode(o))
+		.value("")
+		.on("change", ({ files }) => take(files));
+	const zone = apply(h, h.label, dropzoneNode(o, slot(input)));
+	return o.disabled
+		? zone
+		: zone
+				.dropTarget({ accepts: ["Files"], dropEffect: "copy" })
+				.on("drop", ({ files }) => take(files));
+};
 export const drawer = <M>(h: H<M>, o: DrawerOptions) => apply(h, h.dialog, drawerNode(o));
 export const dialogFooter = <M>(h: H<M>) => apply(h, h.div, dialogFooterNode());
 export const dropdown = <M>(h: H<M>, o: MenuOptions) => apply(h, h.div, dropdownNode(o));

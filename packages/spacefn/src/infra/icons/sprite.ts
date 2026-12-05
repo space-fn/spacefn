@@ -46,6 +46,7 @@ export const KIT_ICONS: ReadonlyArray<string> = [
 	"settings-2",
 	"sun",
 	"sun-moon",
+	"upload",
 	"x",
 ];
 

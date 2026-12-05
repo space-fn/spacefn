@@ -4,8 +4,12 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { describe, expect, it } from "vitest";
 
 import * as Ui from "../../src/kit/builders.ts";
+import { formatBytes } from "../../src/kit/components/attachment/attachment.ts";
+import { accepts } from "../../src/kit/components/dropzone/accepts.ts";
 import {
+	attachment,
 	checkboxGroup,
+	dropzone,
 	dateField,
 	numberField,
 	password,
@@ -32,7 +36,7 @@ const Fields = EffectHtml.component({
 		),
 });
 
-const scene = <C extends typeof Fields | typeof Tags | typeof Labels>(
+const scene = <C extends typeof Fields | typeof Tags | typeof Labels | typeof Uploads>(
 	component: C,
 	f: (s: HtmlScene.Steps<C>) => unknown,
 ) =>
@@ -89,6 +93,29 @@ const Labels = EffectHtml.component({
 			}),
 		),
 });
+
+/** A Page showing the names of the files it was last given. */
+const Uploads = EffectHtml.component({
+	name: "Uploads",
+	model: Schema.String,
+	message: Schema.String,
+}).make({
+	init: () => "none",
+	update: (_, message) => message,
+	view: (h, model) =>
+		h.div.children(
+			h.output.children(model),
+			Ui.dropzone(h, {
+				id: "docs",
+				accept: ".pdf",
+				multiple: true,
+				onFiles: (files) => files.map((file) => file.name).join(","),
+			}),
+			h.label.attr("for", "docs").children("Documents"),
+		),
+});
+
+const pdf = (name: string) => new File(["x"], name, { type: "application/pdf" });
 
 describe("the fields", () => {
 	it("let a select's search field be forced on or off", () => {
@@ -211,5 +238,41 @@ describe("the fields", () => {
 				.keydown(HtmlLocator.label("Labels"), "Backspace")
 				.expect(HtmlLocator.role("status"))
 				.toHaveText("blue"),
+		));
+
+	it("take the files an accept list names", () => {
+		const png = { name: "a.PNG", type: "image/png" };
+		expect(accepts(png, "")).toBe(true);
+		expect(accepts(png, ".png")).toBe(true);
+		expect(accepts(png, "image/*")).toBe(true);
+		expect(accepts(png, "application/pdf, .jpg")).toBe(false);
+	});
+
+	it("draw a dropzone around a file input, and attachments with their size or progress", () => {
+		const zone = dropzone({ name: "docs", accept: "image/*", multiple: true }).toString();
+		expect(zone).toMatch(/^<label class="ui-dropzone">/);
+		expect(zone).toContain('type="file" name="docs" accept="image/*" multiple');
+		expect(formatBytes(512)).toBe("512 B");
+		expect(formatBytes(2_400_000)).toBe("2.4 MB");
+		expect(attachment({ name: "a.pdf", size: 2400 }).toString()).toContain("2.4 KB");
+		const sending = attachment({ name: "a.pdf", state: "uploading", progress: 40 }).toString();
+		expect(sending).toContain("Uploading… 40%");
+		expect(sending).toContain('<progress class="ui-progress ui-attachment-progress" value="40"');
+		expect(attachment({ name: "a.pdf", state: "error", error: "Too big" }).toString()).toContain(
+			"Too big",
+		);
+	});
+
+	it("send a Page the files picked or dropped that the zone takes", () =>
+		scene(Uploads, (s) =>
+			s
+				.change(HtmlLocator.label("Documents"), { files: [pdf("a.pdf"), pdf("b.pdf")] })
+				.expect(HtmlLocator.role("status"))
+				.toHaveText("a.pdf,b.pdf")
+				.drop(HtmlLocator.label("Documents"), {
+					files: [new File(["x"], "c.png", { type: "image/png" }), pdf("d.pdf")],
+				})
+				.expect(HtmlLocator.role("status"))
+				.toHaveText("d.pdf"),
 		));
 });

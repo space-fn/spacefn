@@ -153,6 +153,14 @@ const OPTIONS: Record<string, object> = {
 		suggestions: ["c"],
 		label: "Tags",
 	},
+	dropzone: {
+		name: "docs",
+		accept: ".pdf,image/*",
+		multiple: true,
+		title: "Drop invoices",
+		description: "PDF or images",
+	},
+	attachment: { name: "a.pdf", size: 2400, state: "uploading", progress: 40, href: "/a.pdf" },
 };
 
 /** Options only a Page's builder takes, such as the state it keeps in its Model. */

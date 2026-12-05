@@ -8,6 +8,7 @@ import { html, raw, type Html, type HtmlValue } from "../html.ts";
 import { accordionNode, collapsibleNode } from "./components/accordion/accordion.ts";
 import { alertDescriptionNode, alertNode, alertTitleNode } from "./components/alert/alert.ts";
 import { aspectRatioNode } from "./components/aspect-ratio/aspect-ratio.ts";
+import { attachmentGroupNode, attachmentNode } from "./components/attachment/attachment.ts";
 import { avatarNode } from "./components/avatar/avatar.ts";
 import { badgeNode } from "./components/badge/badge.ts";
 import { breadcrumbNode } from "./components/breadcrumb/breadcrumb.ts";
@@ -40,6 +41,7 @@ import { comboboxNode } from "./components/combobox/combobox.ts";
 import { commandNode } from "./components/command/command.ts";
 import { contextMenuNode } from "./components/context-menu/context-menu.ts";
 import { alertDialogNode, dialogFooterNode, dialogNode } from "./components/dialog/dialog.ts";
+import { dropzoneNode } from "./components/dropzone/dropzone.ts";
 import {
 	emptyContentNode,
 	emptyDescriptionNode,
@@ -202,6 +204,17 @@ export const codeBlock = helper(codeBlockNode, ["code", "language", "title"]);
 export const command = helper(commandNode, ["id", "placeholder", "groups", "empty"]);
 export const alertDialog = helper(alertDialogNode, ["id", "title", "description", "size"]);
 export const aspectRatio = helper(aspectRatioNode, ["ratio"]);
+export const attachment = helper(attachmentNode, [
+	"name",
+	"size",
+	"state",
+	"progress",
+	"error",
+	"preview",
+	"href",
+	"compact",
+]);
+export const attachmentGroup = plain(attachmentGroupNode);
 export const calendar = helper(calendarNode, [
 	"name",
 	"value",
@@ -258,6 +271,18 @@ export const dateRangePicker = helper(dateRangePickerNode, [
 	"locale",
 ]);
 export const dialog = helper(dialogNode, ["id", "title", "description", "closedby", "size"]);
+export const dropzone = helper(dropzoneNode, [
+	"name",
+	"id",
+	"accept",
+	"multiple",
+	"required",
+	"disabled",
+	"invalid",
+	"title",
+	"description",
+	"browse",
+]);
 export const drawer = helper(drawerNode, ["id", "title", "description"]);
 export const dialogFooter = plain(dialogFooterNode);
 export const dropdown = helper(dropdownNode, ["id", "label"]);

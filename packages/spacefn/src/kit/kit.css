@@ -12,6 +12,7 @@
 @import "./components/accordion/accordion.css";
 @import "./components/alert/alert.css";
 @import "./components/aspect-ratio/aspect-ratio.css";
+@import "./components/attachment/attachment.css";
 @import "./components/avatar/avatar.css";
 @import "./components/badge/badge.css";
 @import "./components/breadcrumb/breadcrumb.css";
@@ -26,6 +27,7 @@
 @import "./components/command/command.css";
 @import "./components/context-menu/context-menu.css";
 @import "./components/dialog/dialog.css";
+@import "./components/dropzone/dropzone.css";
 @import "./components/empty/empty.css";
 @import "./components/field/field.css";
 @import "./components/input-group/input-group.css";

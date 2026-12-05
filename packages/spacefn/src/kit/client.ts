@@ -37,6 +37,11 @@ import {
 	onCommandShortcut,
 } from "./components/command/command.client.ts";
 import { onContextMenu } from "./components/context-menu/context-menu.client.ts";
+import {
+	onDropzoneDrag,
+	onDropzoneDragOver,
+	onDropzoneDrop,
+} from "./components/dropzone/dropzone.client.ts";
 import { growTextareas } from "./components/field/textarea.client.ts";
 import { onFieldButton } from "./components/input-group/input-group.client.ts";
 import { onMenuKey, onMenuPick, onMenuToggle } from "./components/menu/menu.client.ts";
@@ -109,6 +114,8 @@ export const defineGestures = (): void => {
 	});
 	document.addEventListener("click", onMenuPick);
 	document.addEventListener("click", onFieldButton);
+	for (const type of ["dragenter", "dragleave", "drop"] as const)
+		document.addEventListener(type, onDropzoneDrag);
 	// `toggle` doesn't bubble: listen while it's captured.
 	document.addEventListener("toggle", onMenuToggle, true);
 	document.addEventListener("focusin", onResizeFocus);
@@ -144,6 +151,8 @@ export const defineUi = async (): Promise<void> => {
 	document.addEventListener("change", onTableSelect);
 	document.addEventListener("change", onCheckboxGroupChange);
 	document.addEventListener("click", onTagsClick);
+	document.addEventListener("dragover", onDropzoneDragOver);
+	document.addEventListener("drop", onDropzoneDrop);
 	document.addEventListener("mousedown", onComboboxMouseDown);
 	document.addEventListener("focusout", onComboboxFocusOut);
 	// `scroll` doesn't bubble either.

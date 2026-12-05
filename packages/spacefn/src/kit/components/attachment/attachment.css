@@ -1,0 +1,91 @@
+@layer ui.components {
+	.ui-attachment {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-auto-flow: column;
+		grid-auto-columns: auto;
+		align-items: center;
+		column-gap: calc(var(--spacing) * 3);
+		row-gap: calc(var(--spacing) * 2);
+		padding: calc(var(--spacing) * 2.5) calc(var(--spacing) * 3);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		background: var(--card);
+		color: var(--card-foreground);
+		font-size: 0.875rem;
+		&[data-state="error"] {
+			border-color: color-mix(in oklch, var(--destructive) 50%, transparent);
+			& .ui-attachment-media {
+				background: color-mix(in oklch, var(--destructive) 10%, transparent);
+				color: var(--destructive);
+			}
+			& .ui-attachment-description {
+				color: var(--destructive);
+			}
+		}
+		&[data-size="sm"] {
+			padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
+			& .ui-attachment-media {
+				inline-size: calc(var(--spacing) * 7);
+				block-size: calc(var(--spacing) * 7);
+			}
+		}
+		/* Buttons given as children sit at the end, compact. */
+		& > :is(button, a):not(.ui-attachment-title) {
+			grid-row: 1;
+		}
+	}
+	.ui-attachment-media {
+		display: grid;
+		place-items: center;
+		grid-row: 1;
+		inline-size: calc(var(--spacing) * 10);
+		block-size: calc(var(--spacing) * 10);
+		overflow: hidden;
+		border-radius: var(--radius-md);
+		background: var(--muted);
+		color: var(--muted-foreground);
+		& > .ui-icon {
+			inline-size: calc(var(--spacing) * 5);
+			block-size: calc(var(--spacing) * 5);
+		}
+		& > img {
+			inline-size: 100%;
+			block-size: 100%;
+			object-fit: cover;
+		}
+	}
+	.ui-attachment-content {
+		display: grid;
+		grid-row: 1;
+		min-inline-size: 0;
+	}
+	.ui-attachment-title {
+		overflow: hidden;
+		color: inherit;
+		font-weight: 500;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	a.ui-attachment-title {
+		text-decoration: none;
+		&:hover {
+			text-decoration: underline;
+		}
+	}
+	.ui-attachment-description {
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		font-variant-numeric: tabular-nums;
+	}
+	/* Under the name and its buttons, across the card; above .ui-progress, loaded later. */
+	.ui-attachment > .ui-attachment-progress {
+		grid-row: 2;
+		grid-column: 1 / -1;
+		block-size: calc(var(--spacing) * 1);
+	}
+	.ui-attachment-group {
+		display: grid;
+		gap: calc(var(--spacing) * 2);
+	}
+}
