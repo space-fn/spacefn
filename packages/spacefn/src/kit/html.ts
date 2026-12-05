@@ -9,7 +9,7 @@ import { accordionNode, collapsibleNode } from "./components/accordion/accordion
 import { alertDescriptionNode, alertNode, alertTitleNode } from "./components/alert/alert.ts";
 import { aspectRatioNode } from "./components/aspect-ratio/aspect-ratio.ts";
 import { attachmentGroupNode, attachmentNode } from "./components/attachment/attachment.ts";
-import { avatarNode } from "./components/avatar/avatar.ts";
+import { avatarGroupNode, avatarNode } from "./components/avatar/avatar.ts";
 import { badgeNode } from "./components/badge/badge.ts";
 import { breadcrumbNode } from "./components/breadcrumb/breadcrumb.ts";
 import { buttonGroupNode, buttonLinkNode, buttonNode } from "./components/button/button.ts";
@@ -40,7 +40,9 @@ import { codeBlockNode } from "./components/code-block/code-block.ts";
 import { comboboxNode } from "./components/combobox/combobox.ts";
 import { commandNode } from "./components/command/command.ts";
 import { contextMenuNode } from "./components/context-menu/context-menu.ts";
+import { copyButtonNode } from "./components/copy-button/copy-button.ts";
 import { dateFieldNode, timePickerNode } from "./components/date-field/date-field.ts";
+import { descriptionListNode } from "./components/description-list/description-list.ts";
 import { alertDialogNode, dialogFooterNode, dialogNode } from "./components/dialog/dialog.ts";
 import { dropzoneNode } from "./components/dropzone/dropzone.ts";
 import {
@@ -92,11 +94,13 @@ import {
 	menuSeparatorNode,
 	menuShortcutNode,
 } from "./components/menu/menu.ts";
+import { meterNode } from "./components/meter/meter.ts";
 import { navigationMenuNode } from "./components/navigation-menu/navigation-menu.ts";
 import { otpNode } from "./components/otp/otp.ts";
 import { paginationNode } from "./components/pagination/pagination.ts";
 import { hoverCardNode, popoverNode, tooltipNode } from "./components/popover/popover.ts";
 import { progressNode } from "./components/progress/progress.ts";
+import { relativeTimeNode } from "./components/relative-time/relative-time.ts";
 import {
 	resizableHandleNode,
 	resizableNode,
@@ -120,6 +124,9 @@ import {
 import { skeletonNode } from "./components/skeleton/skeleton.ts";
 import { sliderNode } from "./components/slider/slider.ts";
 import { spinnerNode } from "./components/spinner/spinner.ts";
+import { sparklineNode } from "./components/stat/sparkline.ts";
+import { statGroupNode, statNode } from "./components/stat/stat.ts";
+import { statusNode } from "./components/status/status.ts";
 import {
 	tableBlockNode,
 	tableBodyNode,
@@ -142,6 +149,7 @@ import {
 import { pageTabsNode, tabsNode } from "./components/tabs/tabs.ts";
 import { tagsInputNode } from "./components/tags-input/tags-input.ts";
 import { themeScript, themeToggleNode } from "./components/theme-toggle/theme-toggle.ts";
+import { timelineNode } from "./components/timeline/timeline.ts";
 import { toasterNode, toastNode } from "./components/toast/toast.ts";
 import { toggleGroupNode } from "./components/toggle/toggle-group.ts";
 import { toggleNode } from "./components/toggle/toggle.ts";
@@ -179,6 +187,7 @@ export const alert = helper(alertNode, ["variant"]);
 export const alertTitle = plain(alertTitleNode);
 export const alertDescription = plain(alertDescriptionNode);
 export const avatar = helper(avatarNode, ["src", "alt", "fallback", "size"]);
+export const avatarGroup = helper(avatarGroupNode, ["items", "max", "size", "label"]);
 export const badge = helper(badgeNode, ["variant"]);
 export const breadcrumb = helper(breadcrumbNode, ["items"]);
 export const button = helper(buttonNode, ["variant", "size", "type"]);
@@ -246,6 +255,8 @@ export const combobox = helper(comboboxNode, [
 	"empty",
 ]);
 export const contextMenu = helper(contextMenuNode, ["id", "label"]);
+export const copyButton = helper(copyButtonNode, ["value", "label", "variant", "size"]);
+export const descriptionList = helper(descriptionListNode, ["items", "orientation"]);
 export const datePicker = helper(datePickerNode, [
 	"id",
 	"name",
@@ -355,6 +366,16 @@ export const itemGroup = plain(itemGroupNode);
 export const kbd = plain(kbdNode);
 export const label = helper(labelNode, ["for"]);
 export const menubar = helper(menubarNode, ["label"]);
+export const meter = helper(meterNode, [
+	"value",
+	"min",
+	"max",
+	"label",
+	"valueText",
+	"warn",
+	"danger",
+	"id",
+]);
 export const menuItem = helper(menuItemNode, ["href", "variant", "disabled", "checked"]);
 export const menuLabel = plain(menuLabelNode);
 export const menuSeparator = plain(menuSeparatorNode);
@@ -367,6 +388,7 @@ export const pagination = helper(paginationNode, ["page", "pages", "href"]);
 export const popover = helper(popoverNode, ["id", "label"]);
 export const prose = plain(proseNode);
 export const progress = helper(progressNode, ["value", "max", "label"]);
+export const relativeTime = helper(relativeTimeNode, ["date", "now", "locale"]);
 export const rail = helper(railNode, ["items", "label"]);
 export const resizable = helper(resizableNode, ["direction"]);
 export const resizablePanel = helper(resizablePanelNode, ["size"]);
@@ -394,7 +416,20 @@ export const sidebarTrigger = helper(sidebarTriggerNode, ["sidebar"]);
 export const sheet = helper(sheetNode, ["id", "title", "description", "side", "closedby"]);
 export const skeleton = plain(skeletonNode);
 export const slider = helper(sliderNode, ["name", "id", "value", "min", "max", "step", "label"]);
+export const sparkline = helper(sparklineNode, ["values", "label", "type"]);
 export const spinner = helper(spinnerNode, ["label"]);
+export const stat = helper(statNode, [
+	"label",
+	"value",
+	"change",
+	"changeLabel",
+	"invert",
+	"icon",
+	"trend",
+	"trendType",
+]);
+export const statGroup = plain(statGroupNode);
+export const status = helper(statusNode, ["tone", "pulse"]);
 export const table = plain(tableRootNode);
 export const tableContainer = plain(tableContainerNode);
 export const tableCaption = plain(tableCaptionNode);
@@ -465,6 +500,7 @@ export const tagsInput = helper(tagsInputNode, [
 	"invalid",
 	"label",
 ]);
+export const timeline = helper(timelineNode, ["items", "label", "now"]);
 export const toast = helper(toastNode, ["title", "description", "variant"]);
 export const toaster = plain(toasterNode);
 export const toggle = helper(toggleNode, ["pressed", "variant", "size"]);

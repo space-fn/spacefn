@@ -24,7 +24,12 @@ import {
 	attachmentNode,
 	type AttachmentOptions,
 } from "./components/attachment/attachment.ts";
-import { avatarNode, type AvatarOptions } from "./components/avatar/avatar.ts";
+import {
+	avatarGroupNode,
+	avatarNode,
+	type AvatarGroupOptions,
+	type AvatarOptions,
+} from "./components/avatar/avatar.ts";
 import { badgeNode, type BadgeOptions } from "./components/badge/badge.ts";
 import { breadcrumbNode, type Crumb } from "./components/breadcrumb/breadcrumb.ts";
 import {
@@ -61,6 +66,7 @@ import {
 } from "./components/checkbox/checkbox.ts";
 import { codeBlockNode, type CodeBlockOptions } from "./components/code-block/code-block.ts";
 import { commandNode, type CommandOptions } from "./components/command/command.ts";
+import { copyButtonNode, type CopyButtonOptions } from "./components/copy-button/copy-button.ts";
 import {
 	dateFieldNode,
 	segmentedInputNode,
@@ -68,6 +74,10 @@ import {
 	type DateFieldOptions,
 	type TimePickerOptions,
 } from "./components/date-field/date-field.ts";
+import {
+	descriptionListNode,
+	type DescriptionListOptions,
+} from "./components/description-list/description-list.ts";
 import {
 	alertDialogNode,
 	dialogFooterNode,
@@ -141,6 +151,7 @@ import {
 	type MenuItemOptions,
 	type MenuOptions,
 } from "./components/menu/menu.ts";
+import { meterNode, type MeterOptions } from "./components/meter/meter.ts";
 import {
 	navigationMenuNode,
 	type NavigationEntry,
@@ -155,6 +166,10 @@ import {
 	type TooltipOptions,
 } from "./components/popover/popover.ts";
 import { progressNode, type ProgressOptions } from "./components/progress/progress.ts";
+import {
+	relativeTimeNode,
+	type RelativeTimeOptions,
+} from "./components/relative-time/relative-time.ts";
 import {
 	resizableNode,
 	resizableHandleNode,
@@ -189,6 +204,9 @@ import {
 import { skeletonNode } from "./components/skeleton/skeleton.ts";
 import { sliderNode, type SliderOptions } from "./components/slider/slider.ts";
 import { spinnerNode, type SpinnerOptions } from "./components/spinner/spinner.ts";
+import { sparklineNode, type SparklineOptions } from "./components/stat/sparkline.ts";
+import { statGroupNode, statNode, type StatOptions } from "./components/stat/stat.ts";
+import { statusNode, type StatusOptions } from "./components/status/status.ts";
 import {
 	tableBlockNode,
 	tableBodyNode,
@@ -220,6 +238,7 @@ import {
 } from "./components/tags-input/tags-input.ts";
 import { addTags } from "./components/tags-input/tags.ts";
 import { themeToggleNode, type Scheme } from "./components/theme-toggle/theme-toggle.ts";
+import { timelineNode, type TimelineOptions } from "./components/timeline/timeline.ts";
 import { toasterNode, toastNode, type ToastOptions } from "./components/toast/toast.ts";
 import { toggleGroupNode, type ToggleGroupOptions } from "./components/toggle/toggle-group.ts";
 import { toggleNode, type ToggleOptions } from "./components/toggle/toggle.ts";
@@ -245,6 +264,8 @@ export const alert = <M>(h: H<M>, o: AlertOptions = {}) => apply(h, h.div, alert
 export const alertTitle = <M>(h: H<M>) => apply(h, h.div, alertTitleNode());
 export const alertDescription = <M>(h: H<M>) => apply(h, h.div, alertDescriptionNode());
 export const avatar = <M>(h: H<M>, o: AvatarOptions = {}) => apply(h, h.span, avatarNode(o));
+export const avatarGroup = <M>(h: H<M>, o: AvatarGroupOptions) =>
+	apply(h, h.div, avatarGroupNode(o));
 export const badge = <M>(h: H<M>, o: BadgeOptions = {}) => apply(h, h.span, badgeNode(o));
 export const breadcrumb = <M>(h: H<M>, o: { readonly items: ReadonlyArray<Crumb> }) =>
 	apply(h, h.nav, breadcrumbNode(o));
@@ -403,7 +424,12 @@ export const itemTitle = <M>(h: H<M>) => apply(h, h.div, itemTitleNode());
 export const itemDescription = <M>(h: H<M>) => apply(h, h.p, itemDescriptionNode());
 export const itemActions = <M>(h: H<M>) => apply(h, h.div, itemActionsNode());
 export const itemGroup = <M>(h: H<M>) => apply(h, h.div, itemGroupNode());
+export const copyButton = <M>(h: H<M>, o: CopyButtonOptions) =>
+	apply(h, h.button, copyButtonNode(o));
+export const descriptionList = <M>(h: H<M>, o: DescriptionListOptions) =>
+	apply(h, h.dl, descriptionListNode(o));
 export const kbd = <M>(h: H<M>) => apply(h, h.kbd, kbdNode());
+export const meter = <M>(h: H<M>, o: MeterOptions) => apply(h, h.div, meterNode(o));
 export const label = <M>(h: H<M>, o: LabelOptions = {}) => apply(h, h.label, labelNode(o));
 export const menubar = <M>(h: H<M>, o: { readonly label?: string } = {}) =>
 	apply(h, h.div, menubarNode(o));
@@ -543,7 +569,14 @@ export const sidebarTrigger = <M>(h: H<M>, o: { readonly sidebar: string }) =>
 export const sheet = <M>(h: H<M>, o: SheetOptions) => apply(h, h.dialog, sheetNode(o));
 export const skeleton = <M>(h: H<M>) => apply(h, h.div, skeletonNode());
 export const slider = <M>(h: H<M>, o: SliderOptions = {}) => apply(h, h.input, sliderNode(o));
+export const relativeTime = <M>(h: H<M>, o: RelativeTimeOptions) =>
+	apply(h, h.time, relativeTimeNode(o));
+export const sparkline = <M>(h: H<M>, o: SparklineOptions) => apply(h, h.svg, sparklineNode(o));
 export const spinner = <M>(h: H<M>, o: SpinnerOptions = {}) => apply(h, h.span, spinnerNode(o));
+export const stat = <M>(h: H<M>, o: StatOptions) => apply(h, h.div, statNode(o));
+export const statGroup = <M>(h: H<M>) => apply(h, h.div, statGroupNode());
+export const status = <M>(h: H<M>, o: StatusOptions = {}) => apply(h, h.span, statusNode(o));
+export const timeline = <M>(h: H<M>, o: TimelineOptions) => apply(h, h.ol, timelineNode(o));
 /** A plain table; `Ui.table` is the Schema block that draws a Query's rows. */
 export const tableRoot = <M>(h: H<M>) => apply(h, h.table, tableRootNode());
 export const tableContainer = <M>(h: H<M>) => apply(h, h.div, tableContainerNode());

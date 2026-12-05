@@ -161,6 +161,33 @@ const OPTIONS: Record<string, object> = {
 		description: "PDF or images",
 	},
 	attachment: { name: "a.pdf", size: 2400, state: "uploading", progress: 40, href: "/a.pdf" },
+	stat: {
+		label: "Revenue",
+		value: "$48,210",
+		change: 12.5,
+		changeLabel: "vs last month",
+		icon: "clock",
+		trend: [3, 5, 4, 8],
+	},
+	sparkline: { values: [1, 3, 2, 5], type: "bar", label: "Orders" },
+	descriptionList: { items: [{ term: "Status", detail: "Paid" }], orientation: "vertical" },
+	timeline: {
+		label: "History",
+		now: 1_800_000_000_000,
+		items: [
+			{ title: "Placed", time: "Mar 3", icon: "clock", tone: "success" },
+			{ title: "Shipped", description: "By DHL", at: 1_799_990_000_000 },
+		],
+	},
+	status: { tone: "success", pulse: true },
+	meter: { value: 12, max: 16, label: "Storage", valueText: "12 of 16 GB", warn: 10, id: "m" },
+	avatarGroup: {
+		items: [{ fallback: "AL" }, { fallback: "GH", alt: "Grace" }],
+		max: 1,
+		size: "sm",
+	},
+	copyButton: { value: "sk_123", label: "Copy key" },
+	relativeTime: { date: "2026-12-01T10:00:00Z", now: Date.parse("2026-12-05T10:00:00Z") },
 };
 
 /** Options only a Page's builder takes, such as the state it keeps in its Model. */
@@ -181,6 +208,8 @@ const CHILDLESS = new Set([
 	"tableSelect",
 	"dateField",
 	"tagsInput",
+	"sparkline",
+	"relativeTime",
 ]);
 const takesChildren = (name: string) => !CHILDLESS.has(name);
 

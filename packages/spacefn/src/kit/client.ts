@@ -37,6 +37,7 @@ import {
 	onCommandShortcut,
 } from "./components/command/command.client.ts";
 import { onContextMenu } from "./components/context-menu/context-menu.client.ts";
+import { onCopyClick } from "./components/copy-button/copy-button.client.ts";
 import {
 	onDateFieldBlur,
 	onDateFieldKey,
@@ -59,6 +60,7 @@ import {
 	onOtpPointerDown,
 	onOtpSelection,
 } from "./components/otp/otp.client.ts";
+import { refreshRelativeTimes } from "./components/relative-time/relative-time.client.ts";
 import {
 	onResizeFocus,
 	onResizeKey,
@@ -95,7 +97,7 @@ let gestures = false;
 /**
  * Lets a drawer be dragged down to close, a resizable handle move, a select
  * open the Kit's list, a textarea grow with its text, a one-time code's
- * boxes show what's typed, a date field's boxes take digits and a native menu's items take the arrow keys. `defineUi()`
+ * boxes show what's typed, a date field's boxes take digits, a copy button copy, relative times stay current and a native menu's items take the arrow keys. `defineUi()`
  * calls it; a Page's generated browser entry calls it too, as these are the
  * behaviours a Page's Model can't hold. Calling it again does nothing.
  */
@@ -126,6 +128,7 @@ export const defineGestures = (): void => {
 	document.addEventListener("click", onMenuPick);
 	document.addEventListener("click", onFieldButton);
 	document.addEventListener("click", onTimeOptionClick);
+	document.addEventListener("click", onCopyClick);
 	document.addEventListener("focusout", onDateFieldBlur);
 	for (const type of ["dragenter", "dragleave", "drop"] as const)
 		document.addEventListener(type, onDropzoneDrag);
@@ -137,6 +140,8 @@ export const defineGestures = (): void => {
 	document.addEventListener("scroll", onSelectReflow, true);
 	addEventListener("resize", onSelectReflow);
 	growTextareas();
+	refreshRelativeTimes();
+	setInterval(refreshRelativeTimes, 60_000);
 };
 
 /** Starts the Kit's behaviour on this page. Calling it again does nothing. */
