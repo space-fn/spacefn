@@ -343,7 +343,14 @@ const makeSession = <M extends UserModel>(
 					),
 				);
 				const found = yield* request;
-				if (Option.isSome(found)) resolved.set(found.value, NOBODY);
+				if (Option.isNone(found)) return;
+				// Only when the request's own session was one of them: an admin signing someone else out stays in.
+				const tokenHash = yield* tokenHashOf(found.value);
+				if (!tokenHash || Option.isSome(yield* lookup(tokenHash))) return;
+				resolved.set(found.value, NOBODY);
+				yield* onResponse((response) =>
+					HttpServerResponse.expireCookieUnsafe(response, name, cookie as never),
+				);
 			});
 
 		const deleteExpiredSessions = Effect.gen(function* () {

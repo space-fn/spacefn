@@ -188,7 +188,11 @@ describe("Auth.session", () => {
 		const first = cookieOf(await app.fetch("/sign-in", { method: "POST" }));
 		const second = cookieOf(await rpc(app, "SignIn", { email: "ada@example.com" }));
 		expect(first).not.toBe(second);
-		await app.fetch("/sign-out-everywhere", { method: "POST", headers: { cookie: second } });
+		const out = await app.fetch("/sign-out-everywhere", {
+			method: "POST",
+			headers: { cookie: second },
+		});
+		expect(out.headers.get("set-cookie")).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/);
 		expect((await app.fetch("/me", { headers: { cookie: first } })).status).toBe(401);
 		expect((await app.fetch("/me", { headers: { cookie: second } })).status).toBe(401);
 	});
