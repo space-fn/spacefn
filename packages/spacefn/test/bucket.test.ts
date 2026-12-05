@@ -6,6 +6,7 @@ import { Effect, Layer, Option } from "effect";
 import { App, type RequirementsOf } from "../src/apps.ts";
 import { bucketLayer } from "../src/node/blob.ts";
 import { Bucket } from "../src/services/bucket.ts";
+import { Queue } from "../src/services/queue.ts";
 import { dir } from "./node/helpers.ts";
 
 const Uploads = Bucket.make("uploads");
@@ -69,4 +70,11 @@ describe("Bucket", () => {
 			),
 		),
 	);
+});
+
+describe("Queue.make", () => {
+	it("takes lowercase names only, so two can't share a binding", () => {
+		expect(() => Queue.make("Emails")).toThrow(/lowercase/);
+		expect(() => Queue.make("emails_2")).toThrow(/lowercase/);
+	});
 });

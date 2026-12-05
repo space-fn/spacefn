@@ -72,6 +72,8 @@ export class Queue extends Context.Service<Queue, QueueShape>()("spacefn/Queue")
 	 * ```
 	 */
 	static readonly make = <const Name extends string>(name: Name): QueueResource<Name> => {
+		if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
+			throw new Error(`Queue name ${JSON.stringify(name)}: use lowercase letters, digits and -`);
 		const service = Context.Service<ResourceId<`queue:${Name}`>, QueueHandle>(
 			`spacefn/queue/${name}`,
 		);
