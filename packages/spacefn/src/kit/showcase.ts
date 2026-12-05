@@ -96,6 +96,18 @@ const forms = (id: (name: string) => string) =>
 				],
 			})}`,
 		),
+		Ui.field(
+			{},
+			html`${Ui.fieldLabel({ for: id("currency") }, "Currency")}
+			${Ui.combobox({
+				id: id("currency"),
+				name: "currency",
+				label: "Currency",
+				placeholder: "Pick a currency…",
+				items: Intl.supportedValuesOf("currency").map((code) => ({ value: code, label: code })),
+				value: "MMK",
+			})}`,
+		),
 		Ui.calendar({ name: "day", value: "2026-12-05", label: "Day" }),
 		Ui.otp({ name: "code", length: 6 }),
 		html`<div class="ui-row">

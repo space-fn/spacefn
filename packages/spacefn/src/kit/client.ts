@@ -10,6 +10,7 @@ import {
 	onComboboxInput,
 	onComboboxKey,
 	onComboboxMouseDown,
+	onComboboxScroll,
 } from "./components/combobox/combobox.client.ts";
 /**
  * `spacefn/ui/client`: the browser script for pages drawn with
@@ -109,6 +110,8 @@ export const defineUi = async (): Promise<void> => {
 	});
 	document.addEventListener("mousedown", onComboboxMouseDown);
 	document.addEventListener("focusout", onComboboxFocusOut);
+	// `scroll` doesn't bubble either.
+	document.addEventListener("scroll", onComboboxScroll, true);
 	document.addEventListener("calendarpick", onCalendarPick);
 	defineCalendar();
 	document.addEventListener("contextmenu", onContextMenu);
