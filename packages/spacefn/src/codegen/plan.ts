@@ -9,6 +9,7 @@ import { SpaceError } from "../errors.ts";
 import type { AnalyzedQuery } from "../sql/index.ts";
 import { compileScript, replay, type SchemaSnapshot } from "../sql/schema/index.ts";
 import { bindingName, pascalName, unitName } from "./names.ts";
+import { planLang, type PlannedLang } from "./plan-lang.ts";
 import {
 	CODE_FILE,
 	compareRoutePaths,
@@ -108,6 +109,8 @@ export interface AppPlan {
 	readonly assets: readonly string[];
 	/** The databases it lists in `uses`. */
 	readonly db: readonly PlannedDb[];
+	/** Its Lang files, when it has any. */
+	readonly lang?: PlannedLang;
 }
 
 const fail = (code: string, message: string, hint: string, file?: string) =>
@@ -483,6 +486,7 @@ export const planApp = Effect.fnUntraced(function* (
 	const all = yield* planRoutes(tree, dir, mode);
 	yield* checkPublic(tree.public, all);
 	const { server: routes, ui } = yield* planUi(tree, dir, all);
+	const lang = yield* planLang(dir, tree.lang, app.lang?.default);
 
 	return {
 		platform: app.platform,
@@ -504,5 +508,6 @@ export const planApp = Effect.fnUntraced(function* (
 		workflows,
 		assets: yield* planAssets(dir, tree.assets),
 		db: yield* planDb(tree, app),
+		...(lang ? { lang } : {}),
 	};
 });

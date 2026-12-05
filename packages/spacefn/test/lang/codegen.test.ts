@@ -1,0 +1,53 @@
+import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+
+import { planApp } from "../../src/codegen/plan.ts";
+import { renderApp } from "../../src/codegen/render.ts";
+import { appConfig, stackConfig, tree } from "../codegen-fixtures.ts";
+
+const plan = (lang: Record<string, string>, app = appConfig()) =>
+	Effect.runSync(planApp(tree({ lang }), app, stackConfig([app]), "dev"));
+const errorOf = (lang: Record<string, string>, app = appConfig()) =>
+	Effect.runSync(Effect.flip(planApp(tree({ lang }), app, stackConfig([app]), "dev")));
+
+describe("Lang codegen", () => {
+	const files = {
+		"en/common.json":
+			'{"title":"Shop","cart":{"items":"{n, plural, one {# item} other {# items}}"}}',
+		"en/checkout.json": '{"hello":"Hi {name}, {role, select, admin {boss} other {friend}}"}',
+		"fr/common.json": '{"title":"Boutique"}',
+	};
+
+	it("compiles each Lang file to a module and types keys from the default Locale", () => {
+		const out = renderApp([plan(files)]);
+		expect(out["lang/en/common.ts"]).toContain('"cart.items": "{n, plural');
+		expect(out["lang/fr/common.ts"]).toContain('"title": "Boutique"');
+		const index = out["lang/index.ts"]!;
+		expect(index).toContain('export const locales = ["en","fr"] as const;');
+		expect(index).toContain('"fr": { "common": () => import("./fr/common.ts") },');
+		expect(index).toContain('"cart.items": { "n": number };');
+		expect(index).toContain('"hello": { "name": string | number; "role": string };');
+		expect(index).toContain('"title": {};');
+	});
+
+	it("writes nothing for an App without Lang files", () => {
+		expect(Object.keys(renderApp([plan({})])).some((file) => file.startsWith("lang/"))).toBe(false);
+	});
+
+	it("uses the default Locale from App.make", () => {
+		const result = plan(files, appConfig({ lang: { default: "fr" } }));
+		expect(result.lang?.locales).toEqual(["fr", "en"]);
+		expect(errorOf(files, appConfig({ lang: { default: "de" } })).code).toBe("LANG_DEFAULT");
+	});
+
+	it("rejects a misplaced file, bad JSON, a non-text value and a malformed Translation", () => {
+		expect(errorOf({ "en.json": "{}" }).code).toBe("LANG_PATH");
+		expect(errorOf({ "en/Cart.json": "{}" }).code).toBe("LANG_PATH");
+		expect(errorOf({ "en/cart.json": "{" }).code).toBe("LANG_JSON");
+		expect(errorOf({ "en/cart.json": '{"n": 1}' }).message).toContain('"n" is not a Translation');
+		expect(errorOf({ "en/cart.json": "[]" }).code).toBe("LANG_VALUE");
+		const syntax = errorOf({ "en/cart.json": '{"n":"{n, plural, one {x}}"}' });
+		expect(syntax.code).toBe("LANG_SYNTAX");
+		expect(syntax.file).toBe("app/lang/en/cart.json");
+	});
+});
