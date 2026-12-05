@@ -165,7 +165,7 @@ const NAMES: Record<string, string> = {
 
 const both = ([light, dark]: Pair) => `light-dark(${light}, ${dark})`;
 
-const group = (title: string, hint: string, body: HtmlValue) =>
+const group = (title: string, hint: string, ...body: ReadonlyArray<HtmlValue>) =>
 	html`<section class="sc-editor-group" aria-label="${title}">
 		<div class="sc-editor-heading">
 			<h3>${title}</h3>
@@ -204,14 +204,21 @@ const slider = (part: string, label: string, max: number, step: number) =>
 		<output data-out="${part}"></output>
 	</label>`;
 
+/** The sliders a group's Custom choice opens. */
+const custom = (kind: string, body: HtmlValue) =>
+	html`<div class="sc-editor-custom" data-custom="${kind}" hidden>${body}</div>`;
+
+const customChoice = (kind: string) => choice(kind, "custom", html`${Ui.icon("pipette")} Custom`);
+
+const cssField = html`<label class="sc-editor-slider">
+	<span>Any CSS colour</span>
+	${Ui.input({ "data-part": "css", spellcheck: "false", autocomplete: "off" })}
+</label>`;
+
 /** The picker that opens under the token being fine-tuned. */
 const picker = html`<div class="sc-editor-picker" hidden>
 	${slider("l", "Lightness", 1, 0.005)} ${slider("c", "Colourfulness", 0.37, 0.005)}
-	${slider("h", "Hue", 360, 1)}
-	<label class="sc-editor-slider">
-		<span>Any CSS colour</span>
-		${Ui.input({ "data-part": "css", spellcheck: "false", autocomplete: "off" })}
-	</label>
+	${slider("h", "Hue", 360, 1)} ${cssField}
 	<p class="sc-editor-note" data-scheme-note></p>
 </div>`;
 
@@ -260,17 +267,25 @@ export const themeEditor = () =>
 				"Main buttons, links and focus rings.",
 				choices(
 					"Colour",
-					Object.entries(COLOURS).map(([name, tokens]) =>
-						choice(
-							"colour",
-							name,
-							html`<span
-									class="sc-editor-dot"
-									style="background: ${tokens.primary ? both(tokens.primary) : "light-dark(oklch(0.205 0 0), oklch(0.922 0 0))"}"
-								></span
-								>${name}`,
-						),
-					),
+					Object.entries(COLOURS)
+						.map(([name, tokens]) =>
+							choice(
+								"colour",
+								name,
+								html`<span
+										class="sc-editor-dot"
+										style="background: ${tokens.primary ? both(tokens.primary) : "light-dark(oklch(0.205 0 0), oklch(0.922 0 0))"}"
+									></span
+									>${name}`,
+							),
+						)
+						.concat(customChoice("colour")),
+				),
+				custom(
+					"colour",
+					html`${slider("h", "Hue", 360, 1)} ${slider("c", "Colourfulness", 0.3, 0.005)}
+						${slider("l", "Lightness", 1, 0.005)} ${cssField}
+						<p class="sc-editor-note">Dark mode takes a slightly lighter shade.</p>`,
 				),
 			)}
 			${group(
@@ -278,18 +293,25 @@ export const themeEditor = () =>
 				"The greys of pages, cards, borders and quiet text.",
 				choices(
 					"Background tone",
-					Object.entries(TONES).map(([name, tokens]) =>
-						choice(
-							"tone",
-							name,
-							html`<span class="sc-editor-stripes" aria-hidden="true"
-									><i style="background: ${both(tokens.background!)}"></i
-									><i style="background: ${both(tokens.muted!)}"></i
-									><i style="background: ${both(tokens["muted-foreground"]!)}"></i
-									><i style="background: ${both(tokens.foreground!)}"></i></span
-								>${name}`,
-						),
-					),
+					Object.entries(TONES)
+						.map(([name, tokens]) =>
+							choice(
+								"tone",
+								name,
+								html`<span class="sc-editor-stripes" aria-hidden="true"
+										><i style="background: ${both(tokens.background!)}"></i
+										><i style="background: ${both(tokens.muted!)}"></i
+										><i style="background: ${both(tokens["muted-foreground"]!)}"></i
+										><i style="background: ${both(tokens.foreground!)}"></i></span
+									>${name}`,
+							),
+						)
+						.concat(customChoice("tone")),
+				),
+				custom(
+					"tone",
+					html`${slider("h", "Hue", 360, 1)} ${slider("c", "Tint", 0.05, 0.001)}
+						<p class="sc-editor-note">A little tint goes a long way; dark mode keeps it too.</p>`,
 				),
 			)}
 			${group(
@@ -307,8 +329,9 @@ export const themeEditor = () =>
 								></span
 								>${name}`,
 						),
-					),
+					).concat(customChoice("radius")),
 				),
+				custom("radius", slider("r", "Roundness", 2, 0.025)),
 			)}
 			${group(
 				"Fonts",
@@ -406,13 +429,14 @@ export const EDITOR_STYLE = `
 .sc-editor-token:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .sc-editor-token code { font-size: 0.6875rem; color: var(--muted-foreground); }
 .sc-editor-swatch { inline-size: 1.25rem; block-size: 1.25rem; border-radius: 0.25rem; box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--foreground) 20%, transparent); }
-.sc-editor-picker { display: grid; gap: 0.625rem; margin: 0.25rem 0 0.75rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); }
-.sc-editor-picker[hidden] { display: none; }
-.sc-editor-picker .ui-slider::-webkit-slider-runnable-track { background: var(--track, var(--muted)); block-size: 0.625rem; }
-.sc-editor-picker .ui-slider::-webkit-slider-thumb { margin-block-start: calc((0.625rem - var(--thumb)) / 2); }
-.sc-editor-picker .ui-slider::-moz-range-track { background: var(--track, var(--muted)); block-size: 0.625rem; }
-.sc-editor-picker .ui-slider::-moz-range-progress { background: transparent; }
-.sc-editor-picker .ui-input { font-family: var(--font-mono); font-size: 0.75rem; }
+.sc-editor-picker, .sc-editor-custom { display: grid; gap: 0.625rem; margin: 0.25rem 0 0.75rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.sc-editor-custom { margin: 0; }
+:is(.sc-editor-picker, .sc-editor-custom)[hidden] { display: none; }
+:is(.sc-editor-picker, .sc-editor-custom) .ui-slider[style*="--track"]::-webkit-slider-runnable-track { background: var(--track); block-size: 0.625rem; }
+:is(.sc-editor-picker, .sc-editor-custom) .ui-slider[style*="--track"]::-webkit-slider-thumb { margin-block-start: calc((0.625rem - var(--thumb)) / 2); }
+:is(.sc-editor-picker, .sc-editor-custom) .ui-slider[style*="--track"]::-moz-range-track { background: var(--track); block-size: 0.625rem; }
+:is(.sc-editor-picker, .sc-editor-custom) .ui-slider[style*="--track"]::-moz-range-progress { background: transparent; }
+:is(.sc-editor-picker, .sc-editor-custom) .ui-input { font-family: var(--font-mono); font-size: 0.75rem; }
 .sc-editor-foot { display: grid; gap: 0.5rem; padding: 0.75rem 1.25rem; border-block-start: 1px solid var(--border); }
 .sc-editor-status { margin: 0; font-size: 0.8125rem; color: var(--muted-foreground); }
 .sc-editor-actions { display: flex; gap: 0.5rem; }
@@ -425,7 +449,8 @@ export const EDITOR_STYLE = `
 
 /** The editor's client side: reads the tokens as the page has them, previews, copies and saves. */
 export const EDITOR_SCRIPT = `
-const PRESETS = ${JSON.stringify({ tones: TONES, colours: COLOURS })};
+const RADII = ${JSON.stringify(RADII.map(([r]) => r))};
+const PRESETS = ${JSON.stringify({ tones: TONES, colours: COLOURS, lightness: LIGHTNESS })};
 const editor = document.getElementById(${JSON.stringify(EDITOR_ID)});
 const opener = document.querySelector('[data-editor="toggle"]');
 const frame = document.querySelector(".sc");
@@ -460,6 +485,8 @@ const scheme = () => {
 	const pinned = document.querySelector('meta[name="color-scheme"]')?.content;
 	return pinned === "light" || pinned === "dark" ? pinned : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 };
+const box = (kind) => editor.querySelector('[data-custom="' + kind + '"]');
+const pressed = (kind) => editor.querySelector("[data-" + kind + '][aria-pressed="true"]')?.dataset[kind];
 const press = (kind, value) => {
 	for (const b of editor.querySelectorAll("[data-" + kind + "]")) b.setAttribute("aria-pressed", String(b.dataset[kind] === value));
 };
@@ -473,11 +500,11 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncScheme
 // Which presets the values match, so the panel shows where the theme stands.
 const matches = (preset) => Object.entries(preset).every(([n, p]) => squash(values[n]) === squash(both(p)));
 const syncPresets = () => {
-	press("radius", values.radius);
+	press("radius", RADII.includes(values.radius) ? values.radius : "custom");
 	const colour = Object.entries(PRESETS.colours).find(([, p]) => Object.keys(p).length && matches(p));
 	const t = Object.entries(PRESETS.tones).find(([, p]) => matches(Object.fromEntries(Object.entries(p).filter(([n]) => !(n in PRESETS.colours.Blue)))));
-	press("tone", t?.[0] ?? tone);
-	press("colour", colour?.[0] ?? (Object.values(PRESETS.tones).some((p) => squash(values.primary) === squash(both(p.primary))) ? "Black & white" : null));
+	press("tone", t?.[0] ?? "custom");
+	press("colour", colour?.[0] ?? (Object.values(PRESETS.tones).some((p) => squash(values.primary) === squash(both(p.primary))) ? "Black & white" : "custom"));
 	for (const select of editor.querySelectorAll("[data-font]")) {
 		const name = select.dataset.font;
 		select.value = [...select.options].some((o) => o.value === values[name]) ? values[name] : "";
@@ -536,14 +563,18 @@ const toOklch = (css) => {
 const round = (v, d) => +v.toFixed(d);
 const fromOklch = ({ l, c, h, a }) => "oklch(" + round(l, 3) + " " + round(c, 3) + " " + round(h, 1) + (a ? " / " + a : "") + ")";
 const part = (name) => pick.querySelector('[data-part="' + name + '"]');
-const paintTracks = ({ l, c, h }) => {
-	const hues = Array.from({ length: 13 }, (_, i) => "oklch(" + l + " " + c + " " + i * 30 + ")").join(", ");
-	part("l").style.setProperty("--track", "linear-gradient(to right, oklch(0 " + c + " " + h + "), oklch(1 " + c + " " + h + "))");
-	part("c").style.setProperty("--track", "linear-gradient(to right, oklch(" + l + " 0 " + h + "), oklch(" + l + " 0.37 " + h + "))");
-	part("h").style.setProperty("--track", "linear-gradient(to right, " + hues + ")");
-	for (const [k, v] of Object.entries({ l: round(l, 3), c: round(c, 3), h: Math.round(h) }))
-		pick.querySelector('[data-out="' + k + '"]').textContent = v;
+// Paints each slider's track in \`at\` with the colours it runs through, and shows the values.
+const paintTracks = (at, { l, c, h }, top = 0.37) => {
+	const hues = Array.from({ length: 13 }, (_, i) => "oklch(" + l + " " + Math.max(c, 0.04) + " " + i * 30 + ")").join(", ");
+	const track = (p, value) => at.querySelector('[data-part="' + p + '"]')?.style.setProperty("--track", "linear-gradient(to right, " + value + ")");
+	track("l", "oklch(0 " + c + " " + h + "), oklch(1 " + c + " " + h + ")");
+	track("c", "oklch(" + l + " 0 " + h + "), oklch(" + l + " " + top + " " + h + ")");
+	track("h", hues);
 };
+const show = (at, outs) => {
+	for (const [k, v] of Object.entries(outs)) at.querySelector('[data-out="' + k + '"]').textContent = v;
+};
+const showLch = (at, o) => show(at, { l: round(o.l, 3), c: round(o.c, 3), h: Math.round(o.h) });
 const half = () => (scheme() === "light" ? 0 : 1);
 const openPicker = (button) => {
 	current = button;
@@ -558,7 +589,8 @@ const openPicker = (button) => {
 	part("css").value = colour;
 	part("css").removeAttribute("aria-invalid");
 	pick.querySelector("[data-scheme-note]").textContent = "Changes the " + scheme() + " colour. Switch Preview to change the other.";
-	paintTracks(o);
+	paintTracks(pick, o);
+	showLch(pick, o);
 };
 const closePicker = () => {
 	current?.setAttribute("aria-expanded", "false");
@@ -571,6 +603,89 @@ const setHalf = (colour) => {
 	p[half()] = colour;
 	set(name, both(p));
 	syncPresets();
+	update();
+};
+
+// Custom colour, tone and corners, made from their sliders as the presets are.
+const okc = (l, c, h, alpha) =>
+	"oklch(" + l + " " + (l === 1 || alpha ? 0 : c) + " " + (l === 1 || alpha ? 0 : h) + (alpha ? " / " + alpha : "") + ")";
+const toneOf = (c, h) =>
+	Object.fromEntries(Object.entries(PRESETS.lightness).map(([name, [light, dark]]) =>
+		[name, [okc(light, c, h), typeof dark === "string" ? okc(1, 0, 0, dark) : okc(dark, c, h)]]));
+const brandOf = (l, c, h) => {
+	const dark = round(Math.min(l + 0.1, 0.92), 3);
+	const on = (lightness) => (lightness >= 0.72 ? "oklch(0.2 0.05 " + h + ")" : "oklch(0.985 0 0)");
+	const primary = [okc(l, c, h), okc(dark, round(c * 0.95, 3), h)];
+	const fg = [on(l), on(dark)];
+	return { primary, "primary-foreground": fg, ring: primary, "sidebar-primary": primary, "sidebar-primary-foreground": fg, "sidebar-ring": primary };
+};
+const slid = (kind, p) => +box(kind).querySelector('[data-part="' + p + '"]').value;
+const customColour = () => brandOf(slid("colour", "l"), slid("colour", "c"), slid("colour", "h"));
+const customTone = () => toneOf(slid("tone", "c"), slid("tone", "h"));
+const toneTokens = () => (tone === "custom" ? customTone() : PRESETS.tones[tone]);
+const paintBox = (kind) => {
+	const at = box(kind);
+	if (kind === "colour") {
+		const o = { l: slid(kind, "l"), c: slid(kind, "c"), h: slid(kind, "h") };
+		paintTracks(at, o, 0.3);
+		showLch(at, o);
+	} else if (kind === "tone") {
+		const [c, h] = [slid(kind, "c"), slid(kind, "h")];
+		paintTracks(at, { l: 0.7, c: Math.max(c * 3, 0.04), h }, 0.15);
+		show(at, { c: round(c, 3), h: Math.round(h) });
+	} else show(at, { r: slid(kind, "r") + "rem" });
+};
+// Sets a box's sliders from the value the page has now.
+const fillBox = (kind) => {
+	const at = box(kind);
+	const put = (p, v) => (at.querySelector('[data-part="' + p + '"]').value = v);
+	if (kind === "colour") {
+		const light = pair(values.primary)[0];
+		// A grey primary has no hue to turn, so start from a colourful one.
+		const grey = toOklch(light);
+		const o = grey.c < 0.02 ? { l: 0.55, c: 0.2, h: grey.h || 262 } : grey;
+		for (const k of ["l", "c", "h"]) put(k, o[k]);
+		put("css", o === grey ? light : okc(o.l, o.c, o.h));
+	} else if (kind === "tone") {
+		const o = toOklch(pair(values.muted)[0]);
+		put("h", o.h);
+		put("c", o.c);
+	} else {
+		const m = /^([\\d.]+)(rem|px)?$/.exec(values.radius);
+		put("r", m ? +m[1] / (m[2] === "px" ? 16 : 1) : 0.625);
+	}
+	paintBox(kind);
+};
+const applyColour = (colour) => {
+	if (colour === "custom") apply(customColour());
+	else if (Object.keys(PRESETS.colours[colour]).length) apply(PRESETS.colours[colour]);
+	else for (const name of Object.keys(PRESETS.colours.Blue)) set(name, tone ? both(toneTokens()[name]) : saved[name]);
+};
+const onCustom = (kind, field) => {
+	const at = box(kind);
+	if (field.dataset.part === "css") {
+		const valid = CSS.supports("color", field.value.trim());
+		field.setAttribute("aria-invalid", String(!valid));
+		if (!valid) return;
+		const o = toOklch(field.value.trim());
+		for (const k of ["l", "c", "h"]) at.querySelector('[data-part="' + k + '"]').value = o[k];
+	} else if (kind === "colour") {
+		const css = at.querySelector('[data-part="css"]');
+		css.value = okc(slid(kind, "l"), slid(kind, "c"), slid(kind, "h"));
+		css.removeAttribute("aria-invalid");
+	}
+	paintBox(kind);
+	if (kind === "radius") set("radius", slid(kind, "r") + "rem");
+	else if (kind === "colour") apply(customColour());
+	else {
+		tone = "custom";
+		apply(customTone());
+		const colour = pressed("colour");
+		if (colour) applyColour(colour);
+	}
+	syncPresets();
+	press(kind, "custom");
+	if (current) openPicker(current);
 	update();
 };
 
@@ -587,22 +702,25 @@ editor.addEventListener("click", (event) => {
 	if (!t || t.disabled) return;
 	if (t.dataset.preview) return applyScheme(t.dataset.preview);
 	if (t.dataset.token) return current === t ? closePicker() : openPicker(t);
+	const kind = ["colour", "tone", "radius"].find((k) => t.dataset[k]);
+	if (kind) box(kind).hidden = t.dataset[kind] !== "custom";
+	if (kind && t.dataset[kind] === "custom") {
+		fillBox(kind);
+		return press(kind, "custom");
+	}
 	if (t.dataset.tone) {
 		tone = t.dataset.tone;
-		const colour = editor.querySelector('[data-colour][aria-pressed="true"]')?.dataset.colour;
+		const colour = pressed("colour");
 		apply(PRESETS.tones[tone]);
-		if (colour) apply(PRESETS.colours[colour]);
-	} else if (t.dataset.colour) {
-		const preset = PRESETS.colours[t.dataset.colour];
-		if (Object.keys(preset).length) apply(preset);
-		else for (const name of Object.keys(PRESETS.colours.Blue)) set(name, tone ? both(PRESETS.tones[tone][name]) : saved[name]);
-		press("colour", t.dataset.colour);
-	} else if (t.dataset.radius) set("radius", t.dataset.radius);
+		if (colour) applyColour(colour);
+	} else if (t.dataset.colour) applyColour(t.dataset.colour);
+	else if (t.dataset.radius) set("radius", t.dataset.radius);
 	else if (t.dataset.editor === "close") {
 		open(false);
 		return opener.focus();
 	} else if (t.dataset.editor === "discard") {
 		for (const name of names) set(name, saved[name]);
+		for (const b of editor.querySelectorAll("[data-custom]")) b.hidden = true;
 		tone = null;
 	} else if (t.dataset.editor === "copy") return copy();
 	else if (t.dataset.editor === "save") return save(t);
@@ -613,6 +731,8 @@ editor.addEventListener("click", (event) => {
 });
 editor.addEventListener("input", (event) => {
 	const field = event.target;
+	const custom = field.closest("[data-custom]");
+	if (custom) return onCustom(custom.dataset.custom, field);
 	if (!current || !pick.contains(field)) return;
 	if (field.dataset.part === "css") {
 		const valid = CSS.supports("color", field.value.trim());
@@ -621,14 +741,16 @@ editor.addEventListener("input", (event) => {
 		setHalf(field.value.trim());
 		const o = toOklch(field.value.trim());
 		for (const k of ["l", "c", "h"]) part(k).value = o[k];
-		return paintTracks(o);
+		paintTracks(pick, o);
+		return showLch(pick, o);
 	}
 	const old = toOklch(pair(values[current.dataset.token])[half()]);
 	const o = { l: +part("l").value, c: +part("c").value, h: +part("h").value, a: old.a };
 	const colour = fromOklch(o);
 	part("css").value = colour;
 	part("css").removeAttribute("aria-invalid");
-	paintTracks(o);
+	paintTracks(pick, o);
+	showLch(pick, o);
 	setHalf(colour);
 });
 editor.addEventListener("change", (event) => {
