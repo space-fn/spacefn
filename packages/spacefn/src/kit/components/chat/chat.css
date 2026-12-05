@@ -202,6 +202,8 @@
 		order: 1;
 		position: sticky;
 		inset-block-end: 0;
+		/* Above the messages, which are positioned and come later in the markup. */
+		z-index: 1;
 		align-self: center;
 		/* Takes no room: it floats over the last message. */
 		margin-block-start: calc(var(--spacing) * -9 - var(--spacing) * 4);
