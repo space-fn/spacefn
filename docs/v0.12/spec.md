@@ -306,10 +306,10 @@ view: (h, model) =>
   - The scheme follows the system, and `themeToggle` pins it with `<meta name="color-scheme">`.
   - `space make:theme --from <tweakcn url>` rewrites an App's file. The Kit's built-in default is shadcn's neutral theme, so an App with no tokens of its own still looks finished.
 - **Components.**
-  - Forms: field, input group, OTP, select, combobox, checkbox, radio group, switch, slider, toggle, calendar and date picker.
-  - Overlays: dialog, popover, hover card, tooltip, menu, dropdown, menubar and command.
+  - Forms: field, input group, OTP, select, combobox, checkbox, radio group, switch, slider, toggle, toggle group, calendar and date picker.
+  - Overlays: dialog, alert dialog, sheet, drawer, popover, hover card, tooltip, menu, dropdown, context menu, menubar and command.
   - Navigation: sidebar, rail, breadcrumb, tabs, page tabs, navigation menu and pagination.
-  - Display: card, item, table, badge, alert, avatar, empty, skeleton, spinner, progress, kbd, separator, accordion, collapsible, carousel, tree, resizable, scroll area, code block and toast.
+  - Display: card, item, table, badge, alert, avatar, empty, skeleton, spinner, progress, kbd, separator, accordion, collapsible, carousel, tree, resizable, scroll area, aspect ratio, prose (typography), code block and toast.
   - Data: `chart` (bar, line and area as SVG on `--chart-1..5`, with a data table for screen readers) and `trace` (a span waterfall).
 - **Schema blocks.**
   - `Ui.form(h, Command)` draws fields from the payload Schema, shows typed field errors and runs `precheck` on blur. Any field can be overridden.
