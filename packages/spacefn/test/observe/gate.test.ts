@@ -8,6 +8,7 @@ import { Observe } from "../../src/observe/resource.ts";
 import { backTo, digest, mayReport, mayView, signIn } from "../../src/observe/runtime.ts";
 import { ObserveRuntime } from "../../src/observe/service.ts";
 import { INFRA } from "../../src/resource.ts";
+import { RateLimiter } from "../../src/services/rate-limiter.ts";
 
 const withToken = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
 const withAccess = Observe.make({ access: () => true });
@@ -78,6 +79,20 @@ describe("Observe's gate", () => {
 				expect(backTo(to)).toBe("/");
 			expect(backTo("/exceptions?app=shops")).toBe("/exceptions?app=shops");
 		}),
+	);
+});
+
+describe("Observe's sign-in", () => {
+	it.effect("stops guessing the token after a few tries from one address", () =>
+		Effect.gen(function* () {
+			const statuses: number[] = [];
+			for (let i = 0; i < 11; i++)
+				statuses.push((yield* run(signIn({ token: "nope" }), { token: "secret" })).status);
+			expect(statuses.slice(0, 10).every((status) => status === 303)).toBe(true);
+			expect(statuses[10]).toBe(429);
+			// Even the right token waits.
+			expect((yield* run(signIn({ token: "secret" }), { token: "secret" })).status).toBe(429);
+		}).pipe(Effect.provide(RateLimiter.memory)),
 	);
 });
 

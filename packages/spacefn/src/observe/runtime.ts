@@ -13,6 +13,7 @@ import { middleware } from "../http/middleware.ts";
 import { Schedule } from "../jobs/schedule.ts";
 import type { SpaceManifest } from "../manifest.ts";
 import { INFRA } from "../resource.ts";
+import { addressOverLimit } from "../services/rate-limiter.ts";
 import { clickhouseStore } from "./clickhouse.ts";
 import { ObserveDb, observeConnection } from "./db.ts";
 import { clientOccurrence, expire, ingest, recordExceptions } from "./ingest.ts";
@@ -243,11 +244,18 @@ export const signInPage = (input: { readonly to?: string | undefined; readonly w
 <style>body{font:14px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0}form{display:grid;gap:.75rem;width:min(22rem,90vw)}h1{font-size:1.1rem;margin:0}input,button{font:inherit;padding:.5rem .6rem;border-radius:6px;border:1px solid #8886}button{cursor:pointer}p{margin:0;opacity:.75}[role=alert]{color:#d33;opacity:1}</style>
 <form method="post" action="/login"><h1>Observe</h1><p>Paste the token in OBSERVE_TOKEN.</p>${input.wrong ? `<p role="alert">That token is not the one.</p>` : ""}<input type="hidden" name="to" value="${escape(backTo(input.to))}"><input type="password" name="token" aria-label="Token" autocomplete="current-password" autofocus required><button>Sign in</button></form></html>`);
 
+/** Sign-in tries one address gets: guessing the token online stays slow. */
+const SIGN_IN_TRIES = { limit: 10, window: "15 minutes" } as const;
+
 /** Checks the token and, when it matches, keeps a signed token that expires in the dashboard's cookie. */
 export const signIn = (input: { readonly token: string; readonly to?: string | undefined }) =>
 	Effect.gen(function* () {
 		const runtime = yield* ObserveRuntime;
 		const to = backTo(input.to);
+		if (yield* addressOverLimit("observe-sign-in", SIGN_IN_TRIES))
+			return HttpServerResponse.text("Too many tries. Wait a few minutes and try again.", {
+				status: 429,
+			});
 		if (!runtime.token || !(yield* isToken(input.token, runtime.token)))
 			return HttpServerResponse.redirect(`/login?wrong=1&to=${encodeURIComponent(to)}`, {
 				status: 303,
