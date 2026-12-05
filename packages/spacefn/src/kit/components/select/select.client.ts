@@ -221,6 +221,9 @@ const isSearchable = (select: HTMLSelectElement) =>
 
 const open = (select: HTMLSelectElement, query = "") => {
 	const list = popupOf();
+	// Inside an open popover or dialog the list belongs to it, so a click in the list is no click outside.
+	const host = select.closest(":popover-open, dialog[open], .ui-popover") ?? document.body;
+	if (list.parentElement !== host) host.append(list);
 	owner = select;
 	all = rowsOf(select);
 	const searchable = isSearchable(select);
