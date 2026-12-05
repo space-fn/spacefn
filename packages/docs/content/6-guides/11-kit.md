@@ -365,3 +365,5 @@ view: (h, model) =>
 ## The showcase
 
 `space dev` serves every Kit component at `/ui`, drawn with your `theme.css`. Open it while you edit the Theme.
+
+The sidebar groups the components into sections (foundations, forms, data, overlays and so on); the box above it filters them by name or helper, such as `combobox`. Each card names the `spacefn/ui/html` helpers it uses. The toggle in the top bar switches between light and dark.
