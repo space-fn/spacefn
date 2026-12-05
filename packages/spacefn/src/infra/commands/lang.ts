@@ -1,6 +1,6 @@
 // `space lang:add` copies the default Locale's Lang files into a new Locale;
 // `space lang:set` sets an Override on the App's Kv, the way console commands run.
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Console, Effect, Option } from "effect";
@@ -18,11 +18,29 @@ const localeArgument = Argument.String("locale").pipe(
 	Argument.withDescription("A Locale, e.g. fr or pt-BR"),
 );
 
+/** Flat `a.b` keys as the nested JSON a Lang file holds. */
+const nest = (flat: Readonly<Record<string, string>>): Record<string, unknown> => {
+	const root: Record<string, unknown> = {};
+	for (const [key, text] of Object.entries(flat)) {
+		const path = key.split(".");
+		let at = root;
+		for (const part of path.slice(0, -1)) at = (at[part] ??= {}) as Record<string, unknown>;
+		at[path.at(-1)!] = text;
+	}
+	return root;
+};
+
 /**
  * Copies each Lang file of `from` into `to` under `langDir`, keeping any `to`
- * has already. The names of the files it copied.
+ * has already, and writes the Kit's English words as `to`'s `kit.json` when
+ * `from` has none. The names of the files it wrote.
  */
-export const addLocale = (langDir: string, from: string, to: string): string[] => {
+export const addLocale = (
+	langDir: string,
+	from: string,
+	to: string,
+	kit: Readonly<Record<string, string>> = {},
+): string[] => {
 	const source = join(langDir, from);
 	if (!existsSync(source)) return [];
 	const target = join(langDir, to);
@@ -34,6 +52,10 @@ export const addLocale = (langDir: string, from: string, to: string): string[] =
 		if (existsSync(join(target, file))) continue;
 		copyFileSync(join(source, file), join(target, file));
 		copied.push(file);
+	}
+	if (Object.keys(kit).length > 0 && !existsSync(join(target, "kit.json"))) {
+		writeFileSync(join(target, "kit.json"), `${JSON.stringify(nest(kit), null, "\t")}\n`);
+		copied.push("kit.json");
 	}
 	return copied;
 };
