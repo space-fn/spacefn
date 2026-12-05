@@ -134,22 +134,27 @@ export const runInApp = (
 	input: Readonly<Record<string, unknown>>,
 ) =>
 	Effect.gen(function* () {
-		const module = yield* runnerModule<{
-			readonly run: (input: Readonly<Record<string, unknown>>) => Promise<ConsoleExit>;
-		}>(
+		// It runs while the module loads: Vite closes the runner after, and the
+		// command may still import modules, e.g. an App's Lang files.
+		(globalThis as Record<string, unknown>)[INPUT] = input;
+		const module = yield* runnerModule<{ readonly exit: ConsoleExit }>(
 			root,
 			file,
 			[
 				'import { runConsoleCommand } from "spacefn/internal/runtime";',
 				load,
 				`import entry from ${importOf(root, entry)};`,
-				"export const run = (input) => runConsoleCommand(command, entry, input);",
+				`export const exit = await runConsoleCommand(command, entry, globalThis[${JSON.stringify(INPUT)}]);`,
 			].join("\n"),
 			// workerd's modules stay stubbed: a Cloudflare App's entry may import them.
 			[nodePlatform, stubs],
+		).pipe(
+			Effect.ensuring(Effect.sync(() => delete (globalThis as Record<string, unknown>)[INPUT])),
 		);
-		return yield* Effect.promise(() => module.run(input));
+		return module.exit;
 	});
+
+const INPUT = "__spacefnConsoleInput";
 
 const flagOf = (flag: ConsoleInfo["flags"][number]) => {
 	const base: Flag.Flag<unknown> =
