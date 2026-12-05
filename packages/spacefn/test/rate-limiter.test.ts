@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 
 import { Endpoint } from "../src/http/route.ts";
@@ -23,35 +23,42 @@ describe("rateLimit", () => {
 	);
 
 	it("answers 429 with Retry-After from a route, keyed by the client address", async () => {
-		const app = serve(
-			{
-				routes: [
-					{
-						path: "/sign-in",
-						params: [],
-						file: "app/routes/sign-in.ts",
-						module: {
-							default: Endpoint.post({ access: "anyone" }).handle(() =>
-								Effect.gen(function* () {
-									yield* rateLimit(`sign-in:${yield* clientAddress}`, {
-										limit: 1,
-										window: "1 hour",
-									});
-									return "ok";
-								}),
-							),
-						},
+		// One limiter, two clients: the address is the server's, never a header.
+		const limiter = Layer.succeedContext(
+			Effect.runSync(Effect.scoped(Layer.build(RateLimiter.memory))),
+		);
+		const manifest: Parameters<typeof serve>[0] = {
+			routes: [
+				{
+					path: "/sign-in",
+					params: [],
+					file: "app/routes/sign-in.ts",
+					module: {
+						default: Endpoint.post({ access: "anyone" }).handle(() =>
+							Effect.gen(function* () {
+								yield* rateLimit(`sign-in:${yield* clientAddress}`, {
+									limit: 1,
+									window: "1 hour",
+								});
+								return "ok";
+							}),
+						),
 					},
-				],
-			},
-			RateLimiter.memory,
+				},
+			],
+		};
+		const apps = new Map(
+			["1.1.1.1", "2.2.2.2"].map((ip) => [ip, serve(manifest, limiter, ip)] as const),
 		);
 		const from = (ip: string) =>
-			app.fetch("/sign-in", { method: "POST", headers: { "cf-connecting-ip": ip } });
+			apps.get(ip)!.fetch("/sign-in", {
+				method: "POST",
+				headers: { "cf-connecting-ip": "9.9.9.9" },
+			});
 		expect((await from("1.1.1.1")).status).toBe(200);
 		const limited = await from("1.1.1.1");
 		expect([limited.status, limited.headers.get("retry-after")]).toEqual([429, "3600"]);
 		expect((await from("2.2.2.2")).status).toBe(200);
-		await app.dispose();
+		for (const app of apps.values()) await app.dispose();
 	});
 });
