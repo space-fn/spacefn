@@ -90,6 +90,15 @@ Codegen reads the names from the call, so give them as string literals. `AppRout
 - **`"anyone"`**, the default.
 - **`"authenticated"`**: a visitor who isn't signed in is sent to `/login` with a `303`.
 - **A policy**, `({ user, payload }) => Effect<boolean>`, where `payload` is the raw params as strings. `false` is a `403`.
+- **`{ authenticated: policy }`**: signed in, or `/login`, and then the policy, whose `user` is never undefined. `Auth.can("shops:read")` is one of these, so a page takes the same [abilities](8-auth.md) as an Endpoint.
+
+These are the forms an Endpoint, Query and Command take, so each page can have its own rule:
+
+```ts
+export default Page.access({
+	authenticated: ({ user, payload }) => Effect.succeed(user.id === payload.userId),
+}).make(/* ... */);
+```
 
 The server checks it on the request that renders the page. Going from page to page in the browser doesn't ask again, so keep what must stay private behind the access of the Queries and Commands the page calls: the server checks theirs on every call.
 
