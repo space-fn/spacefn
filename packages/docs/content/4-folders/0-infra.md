@@ -90,6 +90,8 @@ export default Stack.make("todo", { platform: Cloudflare, apps: [Web] });
 | ---------- | ------------------------------------------------------------------ |
 | `uses`     | Every Resource the App's code reads, dispatches to or runs Jobs on |
 | `platform` | A Platform for this App alone; the Stack's otherwise               |
+| `lang`     | The default Locale and where a request's Locale comes from         |
+| `routes`   | The App's folder: `app`, or `app/<name>` among several             |
 
 `uses` is checked by TypeScript: when the App's routes, `*.server.ts` files or entry yield a Resource it doesn't list, or its entry's `jobs` run on a queue it doesn't list, `App.make` is a type error naming what's missing. `space gen` writes `.space/apps.d.ts`, which tells TypeScript what each App's code needs.
 
@@ -97,7 +99,7 @@ The Platform is `Cloudflare` from `spacefn/cloudflare`, `Node` from `spacefn/nod
 
 ## More than one App
 
-A Stack of several Apps keeps each one's code in `app/<name>/`, with its own `entry.ts`, `routes/` and `db/`:
+A Stack of several Apps keeps each one's code in `app/<name>/`, with its own `entry.ts`, `routes/` and `lang/`:
 
 ```ts [infra/app.ts]
 export const Web = App.make("web", { uses: [Main, Emails] });
@@ -106,4 +108,4 @@ export const Worker = App.make("worker", { uses: [Main, Emails] });
 export default Stack.make("shop", { platform: Node, apps: [Web, Worker] });
 ```
 
-A Resource two Apps list, such as `Main`, is created once and shared.
+A Resource two Apps list, such as `Main`, is created once and shared. See [Several Apps](../6-guides/14-apps.md).

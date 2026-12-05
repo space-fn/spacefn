@@ -21,5 +21,6 @@ How to build each part of an app, with the code in `modules/` and `lib/` and the
 | [Kit](11-kit.md)                           | The Kit's components, the Theme, forms, tables and the Shell              |
 | [Editor](12-editor.md)                     | The VS Code extension: Datastar, the Kit, tokens, navigation and commands |
 | [I18n](13-i18n.md)                         | Lang files, choosing the Locale, Overrides, Translated columns            |
+| [Several Apps](14-apps.md)                 | A Stack of several Apps: folders, `infra/`, `--app`, deploys              |
 
 Each guide's code is taken from an app in `examples/`, which ships with these docs in `node_modules/spacefn-docs/examples/`.
