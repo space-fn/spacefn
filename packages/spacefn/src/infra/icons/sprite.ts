@@ -48,6 +48,7 @@ export const KIT_ICONS: ReadonlyArray<string> = [
 	"panel-left",
 	"plus",
 	"search",
+	"send",
 	"settings-2",
 	"sun",
 	"sun-moon",
