@@ -1,6 +1,15 @@
 // The users module's server side: what api.server.ts and the verify-email route run.
 import { Effect, Option } from "effect";
-import { Auth, BadRequest, Conflict, Password, SignedToken, Unauthorized } from "spacefn";
+import {
+	Auth,
+	BadRequest,
+	clientAddress,
+	Conflict,
+	Password,
+	rateLimit,
+	SignedToken,
+	Unauthorized,
+} from "spacefn";
 
 import { AuthSecret } from "#infra/auth.ts";
 
@@ -19,6 +28,17 @@ const byEmail = (email: string) =>
 		.where(User.columns.email.eq(normalize(email)))
 		.first();
 
+/**
+ * Counts a try per email and per client address, failing with TooManyRequests
+ * past `limit` of either. Password hashing can't stop guessing online on its own.
+ */
+const limitTries = (action: string, email: string, limit: number) =>
+	Effect.gen(function* () {
+		const window = "15 minutes";
+		yield* rateLimit(`${action}:${normalize(email)}`, { limit, window });
+		yield* rateLimit(`${action}:${yield* clientAddress}`, { limit: limit * 4, window });
+	}).pipe(Effect.catchTag("RateLimiterError", Effect.die));
+
 /** The signed-in user's name and email, or `null`. */
 export const current = Effect.map(Auth.userOption, (user) =>
 	Option.match(user, {
@@ -35,6 +55,7 @@ export const signIn = ({
 	readonly password: string;
 }) =>
 	Effect.gen(function* () {
+		yield* limitTries("sign-in", email, 5);
 		const found = yield* byEmail(email);
 		const stored = Option.match(found, {
 			onNone: () => NO_ACCOUNT,
@@ -83,6 +104,7 @@ export const signOut = Auth.logout;
 
 export const forgotPassword = ({ email }: { readonly email: string }) =>
 	Effect.gen(function* () {
+		yield* limitTries("forgot-password", email, 3);
 		const found = yield* byEmail(email);
 		if (Option.isSome(found))
 			yield* SendPasswordReset.dispatch({ user: found.value }).pipe(Effect.orDie);

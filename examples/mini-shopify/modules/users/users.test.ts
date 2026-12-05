@@ -106,4 +106,19 @@ describe("users", () => {
 			);
 		}),
 	);
+
+	it.effect("stops guessing passwords and asking for reset mail after a few tries", () =>
+		Effect.gen(function* () {
+			const app = yield* users;
+			const guess = { email: "ada@example.com", password: "wrong password!" };
+			for (let i = 0; i < 5; i++)
+				expect(failure(yield* app.rpc(SignIn, guess))).toBe("Unauthorized");
+			expect(failure(yield* app.rpc(SignIn, guess))).toBe("TooManyRequests");
+
+			const ask = { email: "ada@example.com" };
+			for (let i = 0; i < 3; i++)
+				expect(Exit.isSuccess(yield* app.rpc(ForgotPassword, ask))).toBe(true);
+			expect(failure(yield* app.rpc(ForgotPassword, ask))).toBe("TooManyRequests");
+		}),
+	);
 });

@@ -38,7 +38,12 @@ export default Page.model(
 					sending: false,
 					notice: "If that email has an account, a link to reset its password is on its way.",
 				}),
-			Failed: ($) => $.set({ ...$.model, sending: false, notice: "Couldn't send it. Try again." }),
+			Failed: ($) =>
+				$.set({
+					...$.model,
+					sending: false,
+					notice: "Couldn't send it. Try again in a few minutes.",
+				}),
 		},
 		view: (h, { email, sending, notice }) =>
 			h.main.children(

@@ -41,7 +41,12 @@ export default Page.model(
 								Command.match({
 									onSuccess: () => Message.SignedIn(),
 									onFailure: (error) =>
-										Message.Refused({ message: error.message ?? "Couldn't sign in" }),
+										Message.Refused({
+											message:
+												error._tag === "TooManyRequests"
+													? "Too many tries. Wait a few minutes and try again."
+													: (error.message ?? "Couldn't sign in"),
+										}),
 								}),
 							),
 						),

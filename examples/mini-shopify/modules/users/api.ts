@@ -1,7 +1,7 @@
 // Signing up, in and out, and resetting a password, as the pages see them. The browser
 // imports this file too, so it only declares them: api.server.ts beside it implements them.
 import { Schema } from "effect";
-import { BadRequest, Command, Conflict, Query, Unauthorized } from "spacefn/ui";
+import { BadRequest, Command, Conflict, Query, TooManyRequests, Unauthorized } from "spacefn/ui";
 
 const Email = Schema.String.pipe(
 	Schema.check(Schema.isPattern(/^[^\s@]+@[^\s@]+$/, { message: "Enter an email address" })),
@@ -14,10 +14,13 @@ export const CurrentUser = Query.make("CurrentUser", {
 	staleTime: "1 minute",
 });
 
-/** Signs in with an email and password. A wrong pair is Unauthorized, without saying which. */
+/**
+ * Signs in with an email and password. A wrong pair is Unauthorized, without
+ * saying which; too many tries for the email or from the address is TooManyRequests.
+ */
 export const SignIn = Command.make("SignIn", {
 	payload: { email: Schema.String, password: Schema.String },
-	errors: [Unauthorized],
+	errors: [Unauthorized, TooManyRequests],
 	access: "anyone",
 	invalidates: () => [CurrentUser],
 });
@@ -45,9 +48,13 @@ export const SignOut = Command.make("SignOut", {
 	invalidates: () => [CurrentUser],
 });
 
-/** Mails a password-reset link, if the email has an account. It succeeds either way. */
+/**
+ * Mails a password-reset link, if the email has an account. It succeeds
+ * either way, unless the email or address asked too often: TooManyRequests.
+ */
 export const ForgotPassword = Command.make("ForgotPassword", {
 	payload: { email: Schema.String },
+	errors: [TooManyRequests],
 	access: "anyone",
 });
 
