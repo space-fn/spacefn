@@ -23,11 +23,15 @@
  */
 import type { Component, View } from "effect/ui";
 
+import type { PageLang } from "./ui/page.ts";
+
 export { apiClient, RPC_PATH, type ApiModule } from "./ui/api.ts";
 export type { Ability, Access, Policy, Register, User } from "./ui/access.ts";
 export { Command, FieldErrors, Query } from "./ui/define.ts";
 export { Form, type FormOptions } from "./ui/form.ts";
-export { Page, type PageBuilder } from "./ui/page.ts";
+export { Page, type PageBuilder, type PageLang } from "./ui/page.ts";
+export { Lang, type Translate } from "./lang/lang.ts";
+export { langLayer } from "./ui/lang.ts";
 /** The errors a Query or Command can declare: browser-safe, so `api.ts` imports them from here. */
 export { BadRequest, Conflict, Forbidden, NotFound, Unauthorized } from "./errors.ts";
 
@@ -48,8 +52,10 @@ export const pageView = <Msg, R>(
 	page: UiPage<R>,
 	route: unknown,
 	key: string,
+	/** The Locale and the Namespaces the page loads, when the App has Lang files. */
+	lang?: PageLang,
 ): View.Child<Msg, R> =>
 	(page as unknown as (h: unknown, options: unknown) => View.Child<Msg, R>)(h, {
 		key,
-		props: takesRoute(page) ? { route } : {},
+		props: takesRoute(page) ? { route, ...(lang ? { lang } : {}) } : {},
 	});

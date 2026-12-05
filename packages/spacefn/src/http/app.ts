@@ -17,6 +17,7 @@ import type {
 import { CLIENT_ERRORS_PATH, clientErrors } from "../observe/client.ts";
 import type { Resource } from "../resource.ts";
 import { RPC_PATH } from "../ui/api.ts";
+import { langLayer } from "../ui/lang.ts";
 import { buildApi, serveRpc } from "./api.ts";
 import { healthRoute, pingsOf } from "./health.ts";
 import {
@@ -138,9 +139,15 @@ export const httpLayer = <E = never>(
 			);
 			// The Queries' implementations beside the App's services: Pages and Endpoints bind params with them.
 			const lang = manifest.lang;
-			const context = Context.merge(
+			// The Pages' Translations load through a Query, as in the browser.
+			const translations =
+				lang && manifest.ui
+					? yield* Layer.build(langLayer(lang.module))
+					: (Context.empty() as Context.Context<any>);
+			const context = Context.mergeAll(
 				lang ? Context.add(built, LangModules, lang.module) : built,
 				api.context,
+				translations,
 			) as Context.Context<any>;
 			const provided = HttpRouter.provideRequest(Layer.succeedContext(context));
 			const root = manifest.middleware.filter(isRoot);
@@ -148,7 +155,7 @@ export const httpLayer = <E = never>(
 			const errors = clientErrors({ name: manifest.name ?? "", resources: manifest.resources });
 			return Layer.mergeAll(
 				routesLayer(manifest.routes, around).pipe(provided),
-				uiLayer(manifest.ui, around, errors?.script).pipe(provided),
+				uiLayer(manifest.ui, around, errors?.script, lang !== undefined).pipe(provided),
 				...(errors ? [errors.routes.pipe(provided)] : []),
 				Layer.effectDiscard(serveRpc(api)).pipe(provided),
 				Layer.effectDiscard(healthRoute(pingsOf(manifest, built))),

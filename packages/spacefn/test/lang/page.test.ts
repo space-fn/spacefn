@@ -1,0 +1,82 @@
+import { describe, expect, it } from "@effect/vitest";
+import { Schema } from "effect";
+import { Route } from "effect/ui";
+import { Html } from "effect/ui/html";
+
+import { Lang, type LangModule } from "../../src/lang/lang.ts";
+import { pageView } from "../../src/ui.ts";
+import { Page } from "../../src/ui/page.ts";
+import { serve } from "../serve.ts";
+
+const module: LangModule = {
+	locales: ["en", "fr"],
+	defaultLocale: "en",
+	namespaces: {
+		en: {
+			common: async () => ({ default: { title: "Shop" } }),
+			cart: async () => ({ default: { items: "{n, plural, one {# item} other {# items}}" } }),
+		},
+		fr: {
+			common: async () => ({ default: { title: "Boutique" } }),
+			cart: async () => ({ default: { items: "{n, plural, one {# article} other {# articles}}" } }),
+		},
+	},
+};
+
+const t = Lang.load("cart");
+
+const Badge = Html.component({
+	name: "Badge",
+	props: Schema.Struct({}),
+	model: Schema.Struct({}),
+	message: Schema.Never,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => h.span(t("common.title")),
+});
+
+const Cart = Page.make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => h.div(h.p(t("cart.items", { n: 2 })), Badge(h, {})),
+});
+
+const AppRoute = Route.union({ Cart: Route.make("/cart") });
+const App = Html.component({
+	name: "App",
+	props: Schema.Struct({ route: AppRoute, locale: Schema.String }),
+	model: Schema.Struct({}),
+	message: Schema.Never,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		AppRoute.match(h.props.route, {
+			Cart: (route) =>
+				pageView(h, Cart, route, "cart", {
+					locale: h.props.locale,
+					namespaces: ["common", "kit", "cart"],
+				}),
+		}),
+});
+
+const ui = {
+	pages: [{ path: "/cart" as const, params: [], file: "app/routes/cart.ts", tag: "Cart" }],
+	module: { App, AppRoute, tags: () => "", pages: { Cart } },
+};
+
+describe("a Page's Translations", () => {
+	it("draws the Page and its components in the request's Locale", async () => {
+		await using app = serve({ ui, lang: { module } });
+		const fr = await (await app.fetch("/cart", { headers: { cookie: "lang=fr" } })).text();
+		expect(fr).toContain('<html lang="fr" dir="ltr"');
+		expect(fr).toContain("<p>2 articles</p>");
+		expect(fr).toContain("<span>Boutique</span>");
+		// The browser hydrates from the same Translations.
+		expect(fr).toContain("# article");
+		const en = await (await app.fetch("/cart")).text();
+		expect(en).toContain('<html lang="en" dir="ltr"');
+		expect(en).toContain("<p>2 items</p>");
+	});
+});

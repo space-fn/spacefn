@@ -18,7 +18,9 @@ import { AsyncResult } from "effect/reactivity";
 import type { Component, Query as UiQuery } from "effect/ui";
 import { Html } from "effect/ui/html";
 
+import { setActiveLang, type LoadedLang } from "../lang/lang.ts";
 import type { Access } from "./access.ts";
+import { LangQuery } from "./lang.ts";
 import {
 	decodeSegment,
 	queryBinding,
@@ -117,10 +119,20 @@ export interface PageBuilder<P extends Bindings, Model, Msg, S, M> {
 const notFound = (h: { readonly p: (...children: never[]) => unknown }) =>
 	h.p("Not found" as never);
 
+/** The Page's Locale and the Namespaces its `Lang.load` names, from the generated app. */
+export interface PageLang {
+	readonly locale: string;
+	readonly namespaces: readonly string[];
+}
+
+/** The key of the Lang Query among the Page's; not an identifier, so no param takes it. */
+const LANG = "~lang";
+
 /**
  * The component the route renders: it loads each Query param and decodes each
- * Schema param from `{ route }`, then renders the page with `{ params }`. A
- * param that names nothing renders not found; the server answers 404 first.
+ * Schema param from `{ route }`, and loads the Page's Translations when the App
+ * has Lang files, then renders the page with `{ params }`. A param that names
+ * nothing renders not found; the server answers 404 first.
  */
 const outer = (bindings: Bindings, page: unknown) => {
 	const queries: Record<string, unknown> = {};
@@ -133,10 +145,14 @@ const outer = (bindings: Bindings, page: unknown) => {
 					Option.getOrUndefined(queryPayload(query, $.props.route.params[name])),
 			};
 	}
+	queries[LANG] = {
+		query: LangQuery,
+		args: ($: { readonly props: { readonly lang?: PageLang } }) => $.props.lang,
+	};
 	const Page = page as (h: unknown, options: unknown) => unknown;
 	return Html.component({
 		name: "PageParams",
-		props: Schema.Struct({ route: Schema.Any }),
+		props: Schema.Struct({ route: Schema.Any, lang: Schema.optional(Schema.Any) }),
 		model: Schema.Struct({}),
 		message: Schema.Never,
 		queries: queries as never,
@@ -146,10 +162,16 @@ const outer = (bindings: Bindings, page: unknown) => {
 		view: (h) => {
 			const route = h.props.route as { readonly params: RawParams; readonly search?: SearchParams };
 			const raw = route.params;
-			// `queries` is undefined when no param is a Query.
-			const results = ((h as unknown as { readonly queries?: unknown }).queries ?? {}) as Readonly<
+			const results = (h as unknown as { readonly queries: unknown }).queries as Readonly<
 				Record<string, AsyncResult.AsyncResult<unknown, unknown>>
 			>;
+			const translations = results[LANG]!;
+			let lang: LoadedLang | undefined;
+			if (h.props.lang) {
+				if (!AsyncResult.isSuccess(translations)) return h.p("Loading…") as never;
+				lang = translations.value as LoadedLang;
+				setActiveLang(lang);
+			}
 			const params: Record<string, unknown> = {};
 			let loading = false;
 			for (const [name, binding] of Object.entries(bindings)) {
@@ -165,7 +187,10 @@ const outer = (bindings: Bindings, page: unknown) => {
 				params[name] = value.value;
 			}
 			if (loading) return h.p("Loading…") as never;
-			return Page(h, { key: "page", props: { params, search: route.search ?? {} } }) as never;
+			return Page(h, {
+				key: "page",
+				props: { params, search: route.search ?? {}, ...(lang ? { lang } : {}) },
+			}) as never;
 		},
 	});
 };
@@ -179,14 +204,25 @@ const builder = <P extends Bindings, Model, Msg, S, M>(
 	queries: (queries) => builder({ ...state, queries }),
 	model: (model) => builder({ ...state, model }),
 	message: (message) => builder({ ...state, message }),
-	make: ((implementation: unknown) => {
+	make: ((implementation: { readonly view: (h: never, ...rest: never[]) => unknown }) => {
 		const page = Html.component({
 			name: "Page",
-			props: Schema.Struct({ params: Schema.Any, search: Schema.Any }),
+			props: Schema.Struct({
+				params: Schema.Any,
+				search: Schema.Any,
+				lang: Schema.optional(Schema.Any),
+			}),
 			model: state.model,
 			message: state.message,
 			...(state.queries === undefined ? {} : { queries: state.queries as never }),
-		}).make(implementation as never);
+		}).make({
+			...implementation,
+			// The Page's Translations, for `t` from `Lang.load`, whenever it draws on its own.
+			view: (h: { readonly props: { readonly lang?: LoadedLang } }, ...rest: never[]) => {
+				if (h.props.lang) setActiveLang(h.props.lang);
+				return implementation.view(h as never, ...rest);
+			},
+		} as never);
 		const info: PageInfo = { bindings: state.bindings, access: state.access };
 		return Object.assign(outer(state.bindings, page), { [PageTypeId]: info });
 	}) as unknown as Make<P, Model, Msg, S, M>,

@@ -4,6 +4,8 @@ import { Router } from "effect/ui";
 import { HtmlServer } from "effect/ui/html";
 
 import { SpaceError } from "../errors.ts";
+import { Lang } from "../lang/lang.ts";
+import { directionOf } from "../lang/locale.ts";
 import type { ManifestUi, Unchecked } from "../manifest.ts";
 import { pageInfo, type RawParams } from "../ui/page.ts";
 import { checkPolicy, checkSignedIn, LOGIN_PATH } from "./access.ts";
@@ -17,10 +19,21 @@ const BUDGET = "500 millis";
 
 const attributes = (text: string) => (text.trim() === "" ? "" : ` ${text.trim()}`);
 
+/** `lang` and `dir` for `locale`, unless the page's head sets `lang` itself. */
+const localeAttributes = (htmlAttributes: string, locale: string | undefined) =>
+	locale === undefined || /(^|\s)lang=/.test(htmlAttributes)
+		? htmlAttributes
+		: `lang="${locale}" dir="${directionOf(locale)}" ${htmlAttributes}`;
+
 /** The page around the rendered app: its head, the state the browser adopts and the browser entry. */
-export const uiDocument = (rendered: HtmlServer.Rendered<unknown>, tags: string): string =>
+export const uiDocument = (
+	rendered: HtmlServer.Rendered<unknown>,
+	tags: string,
+	/** The request's Locale, when the App has Lang files: `<html lang>`, which the browser reads. */
+	locale?: string,
+): string =>
 	`<!doctype html>
-<html${attributes(rendered.htmlAttributes)}>
+<html${attributes(localeAttributes(rendered.htmlAttributes, locale))}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -81,6 +94,8 @@ export const uiLayer = (
 	around: AroundRoute = noMiddleware,
 	/** More tags for every page's head: the browser-exception reporter, when the App uses Observe. */
 	extraTags = "",
+	/** Whether the App has Lang files: the app then takes the request's Locale as a prop. */
+	lang = false,
 ): Layer.Layer<never, SpaceError, HttpRouter.HttpRouter> =>
 	Layer.effectDiscard(
 		Effect.gen(function* () {
@@ -90,7 +105,12 @@ export const uiLayer = (
 			if (!App || !isRoutes(AppRoute) || typeof tags !== "function" || !Predicate.isObject(pages))
 				return yield* uiError("The generated Effect UI app is incomplete");
 			const router = yield* HttpRouter.HttpRouter;
-			const render = HtmlServer.renderToHtml(App as never, Router.props(AppRoute), {
+			const props = lang
+				? Effect.all([Router.props(AppRoute), Lang.locale]).pipe(
+						Effect.map(([props, locale]) => ({ ...props, locale })),
+					)
+				: Router.props(AppRoute);
+			const render = HtmlServer.renderToHtml(App as never, props, {
 				budget: BUDGET,
 			}) as Effect.Effect<HtmlServer.Rendered<unknown>>; // the app's requirements are the services provided around the router
 			const respond = Effect.gen(function* () {
@@ -108,8 +128,9 @@ export const uiLayer = (
 				const rendered = yield* render.pipe(
 					Effect.provide(Router.static({ routes: AppRoute, url: request.url })),
 				);
+				const locale = lang ? ((yield* Lang.locale) as string) : undefined;
 				return HttpServerResponse.text(
-					uiDocument(rendered, extraTags ? `${extraTags}\n${tags()}` : tags()),
+					uiDocument(rendered, extraTags ? `${extraTags}\n${tags()}` : tags(), locale),
 					{
 						contentType: "text/html; charset=utf-8",
 						status: notFound ? 404 : 200,

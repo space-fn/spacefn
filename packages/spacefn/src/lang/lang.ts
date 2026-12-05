@@ -7,7 +7,7 @@
 import { Context, Effect, Option } from "effect";
 
 import { format, type Values } from "./format.ts";
-import { fallbackChain } from "./locale.ts";
+import { fallbackChain, LANG_COOKIE } from "./locale.ts";
 
 /** `.space/lang/index.ts`: the App's Locales and a loader per Locale and Namespace. */
 export interface LangModule {
@@ -129,6 +129,30 @@ const noLang = () =>
 
 const ALWAYS = ["common", "kit"];
 
+/** A Locale and its loaded Translations, as a Page draws with them. */
+export interface LoadedLang {
+	readonly locale: string;
+	readonly messages: Messages;
+}
+
+/**
+ * The Translations the Page being drawn loaded: the Page sets them before its
+ * view runs, so a module's `t` from `Lang.load` reads them. Views draw
+ * synchronously, so a render never sees another's.
+ */
+let active: LoadedLang = { locale: "", messages: {} };
+const translators = new WeakMap<LoadedLang, Translate>();
+
+export const setActiveLang = (lang: LoadedLang): void => {
+	active = lang;
+};
+
+const activeTranslator = (): Translate => {
+	let t = translators.get(active);
+	if (!t) translators.set(active, (t = translator(active.messages, active.locale)));
+	return t;
+};
+
 export const Lang = {
 	/** The Locale this request chose, else the App's default (in a Job or schedule). */
 	locale: Effect.gen(function* () {
@@ -164,5 +188,28 @@ export const Lang = {
 		return Object.assign(load(Lang.locale), {
 			in: (locale: LocaleName) => load(Effect.succeed(locale)),
 		});
+	},
+	/**
+	 * `t` for a Page, at the top of its file: the Page loads `namespaces`, plus
+	 * `common` and `kit`, before it draws, in the request's Locale. Codegen
+	 * reads the names from this call, so give them as string literals. A
+	 * component the Page draws can use them too.
+	 *
+	 * ```ts
+	 * const t = Lang.load("cart");
+	 * export default Page.make({ ..., view: (h) => h.h1(t("cart.title")) });
+	 * ```
+	 */
+	load: <const N extends keyof Registered>(..._namespaces: readonly N[]): Translate<N | Always> =>
+		Object.defineProperty(
+			(key: string, values?: Values) =>
+				(activeTranslator() as (k: string, v?: Values) => string)(key, values),
+			"locale",
+			{ get: () => active.locale },
+		) as unknown as Translate<N | Always>,
+	/** In the browser: makes `locale` stick, in the `lang` cookie, and reloads the page in it. */
+	switch: (locale: LocaleName): void => {
+		document.cookie = `${LANG_COOKIE}=${encodeURIComponent(locale as string)}; path=/; max-age=31536000; samesite=lax`;
+		location.reload();
 	},
 } as const;
