@@ -181,9 +181,10 @@ describe("OAuth", () => {
 		const app = serve(OAuth.google(client), layer);
 		expect((await signIn(app, (state) => `${state}x`)).back).toEqual({ error: "state" });
 		expect(await (await app.fetch("/auth/cb?code=c&state=s")).json()).toEqual({ error: "state" });
-		expect(await (await app.fetch("/auth/cb?error=access_denied")).json()).toEqual({
-			error: "denied",
-		});
+		const denied = await app.fetch("/auth/cb?error=access_denied&error_description=Call+us");
+		// The state cookie is spent, and the link's own text is not shown.
+		expect(denied.headers.get("set-cookie")).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/);
+		expect(await denied.json()).toEqual({ error: "denied" });
 		await app.dispose();
 
 		const refusing = serve(OAuth.google(client), fakeProvider({}, 400).layer);

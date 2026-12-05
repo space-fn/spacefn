@@ -3,6 +3,7 @@ import {
 	HttpClient,
 	HttpClientRequest,
 	HttpClientResponse,
+	HttpEffect,
 	HttpServerRequest,
 	HttpServerResponse,
 } from "effect/http";
@@ -160,8 +161,16 @@ export const oauthProvider = (spec: OAuthProviderSpec, client: OAuthClient) => {
 	> = Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest;
 		const query = new URL(request.originalUrl, "http://x").searchParams;
-		if (query.get("error"))
-			return yield* fail("denied", query.get("error_description") ?? "The sign-in was cancelled");
+		// The state is good for one callback, whether it succeeds or not.
+		yield* Effect.withFiber((fiber) =>
+			Effect.sync(() =>
+				HttpEffect.appendPreResponseHandlerUnsafe(fiber.context, (_, response) =>
+					Effect.succeed(clear(response)),
+				),
+			),
+		);
+		// The query's error_description is whatever the link's author wrote, so it is not shown.
+		if (query.get("error")) return yield* fail("denied", "The sign-in was cancelled");
 		const [expectedState, verifier] = (request.cookies[cookie] ?? "").split(".");
 		const state = query.get("state") ?? "";
 		const code = query.get("code");
@@ -202,7 +211,7 @@ export const oauthProvider = (spec: OAuthProviderSpec, client: OAuthClient) => {
 		return { provider: spec.name, ...profile };
 	});
 
-	/** Removes the state cookie; call it on the response that ends the sign-in. */
+	/** Removes the state cookie. `finish` does it on the request's response; call it on a response built elsewhere. */
 	const clear = (response: HttpServerResponse.HttpServerResponse) =>
 		HttpServerResponse.expireCookieUnsafe(response, cookie, {
 			path: "/",
