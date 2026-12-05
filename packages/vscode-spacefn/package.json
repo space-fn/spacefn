@@ -25,11 +25,11 @@
 	"devDependencies": {
 		"@types/node": "^26.6.5",
 		"@types/vscode": "^1.63.0",
+		"@vscode/vsce": "^4.1.1",
 		"esbuild": "^0.28.2",
 		"spacefn": "workspace:*",
 		"tsrs": "catalog:",
-		"vitest": "catalog:",
-		"vsce": "^2.15.0"
+		"vitest": "catalog:"
 	},
 	"contributes": {
 		"commands": [
