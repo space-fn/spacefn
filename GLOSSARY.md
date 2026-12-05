@@ -79,3 +79,29 @@ _Avoid_: skin, palette, design tokens file
 **Shell**:
 The **Kit**'s frame around signed-in **Pages**: sidebar, top bar, breadcrumbs, account menu, a ⌘K palette of the App's **Pages**, and toasts.
 _Avoid_: layout, chrome, app frame
+
+### Translation
+
+**Locale**:
+The language (and optional region) a request is served in, such as `en` or `fr-CA`, picked per request by the sources its route names, in order: a URL prefix, a query parameter, a header, a cookie or the App's own function.
+_Avoid_: language, lang, culture
+
+**Translation**:
+The text one key (an id such as `cart.total`) has in one **Locale**, written in a subset of ICU MessageFormat; keys are typed from the default **Locale**'s **Lang file**.
+_Avoid_: message, string, copy
+
+**Lang file**:
+An **App**'s JSON file that holds one **Namespace**'s **Translations** in one **Locale**, the source of truth that ships with the code.
+_Avoid_: locale file, dictionary, resource bundle
+
+**Namespace**:
+A named group of **Translations**, such as `cart` or `kit`, the unit a **Page** loads with `t.load`; the **Kit**'s own **Translations** are the `kit` **Namespace**.
+_Avoid_: domain, bundle, section
+
+**Override**:
+A **Translation** changed at runtime, without a deploy, that takes the place of the **Lang file**'s value for the same key and **Locale**.
+_Avoid_: custom translation, patch
+
+**Translated column**:
+A **Model** field declared with `Model.Translated`, stored as one JSON column that maps each **Locale** to its value, where the default **Locale**'s value is required.
+_Avoid_: translatable attribute, i18n field
