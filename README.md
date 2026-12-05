@@ -1,4 +1,9 @@
-<p align="center"><img src="packages/docs/content/logo.svg" alt="spacefn" width="96" /></p>
+<p align="center">
+	<picture>
+		<source media="(prefers-color-scheme: dark)" srcset="docs/brand/spacefn-mark.svg" />
+		<img src="docs/brand/spacefn-mark-on-light.svg" alt="spacefn" width="112" />
+	</picture>
+</p>
 
 # spacefn
 
