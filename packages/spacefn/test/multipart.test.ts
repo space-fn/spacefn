@@ -58,6 +58,14 @@ describe("multipart bodies", () => {
 		});
 	});
 
+	it("does not keep a claimed type the bytes should prove and don't", async () => {
+		const send = serve({});
+		const types = [];
+		for (const type of ["image/png", "text/csv"])
+			types.push((await send(formWith(new File(["<script>"], "x", { type })))).body.type);
+		expect(types).toEqual(["application/octet-stream", "text/csv"]);
+	});
+
 	it("refuses a file whose bytes are not an accepted type with 415", async () => {
 		const send = serve({ types: ["image/png"] });
 		const result = await send(formWith(new File(["<svg/>"], "me.png", { type: "image/png" })));

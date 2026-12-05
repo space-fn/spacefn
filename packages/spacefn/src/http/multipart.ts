@@ -12,7 +12,9 @@ export interface UploadLimits extends BodyLimits {
 	/**
 	 * Accepted file types, checked against the file's first bytes, not the
 	 * client's claim. Known: image/png, image/jpeg, image/gif, image/webp,
-	 * application/pdf, application/zip. Default: any type.
+	 * application/pdf, application/zip. Default: any type, and then a file of
+	 * another type keeps the type the client claimed (`text/html`, say): set
+	 * your own `Content-Type` when you serve uploads back.
 	 */
 	readonly types?: readonly string[];
 }
@@ -37,6 +39,9 @@ export const sniffType = (head: Uint8Array): string | undefined => {
 	return undefined;
 };
 
+/** Types a file's first bytes can prove. */
+const PROVABLE = new Set([...SIGNATURES.map((sig) => sig.type), "image/webp"]);
+
 type Field = string | File;
 
 const checkFile = (file: File, limits: Required<Omit<UploadLimits, "types">> & UploadLimits) =>
@@ -49,8 +54,9 @@ const checkFile = (file: File, limits: Required<Omit<UploadLimits, "types">> & U
 			return yield* new UnsupportedMediaType({
 				message: `"${file.name}" is ${sniffed ?? "of an unknown type"}; accepted: ${limits.types.join(", ")}`,
 			});
-		// Trust the bytes over the client's claim when they prove a type.
-		return sniffed && sniffed !== file.type ? new File([file], file.name, { type: sniffed }) : file;
+		// Trust the bytes over the client's claim: the type they prove, and never a provable type they don't.
+		const type = sniffed ?? (PROVABLE.has(file.type) ? "application/octet-stream" : file.type);
+		return type === file.type ? file : new File([file], file.name, { type });
 	});
 
 /**
