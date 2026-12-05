@@ -56,7 +56,7 @@ A dialog, alert dialog, sheet or drawer is a native `<dialog>`: a button carryin
 
 A drawer also closes when dragged down by its handle or header. `Ui.resizable` holds `Ui.resizablePanel`s, each with an optional `size` share, and a `Ui.resizableHandle` between each two: drag it, or focus it and use the arrow keys, Home and End, to share the space. `Ui.select` keeps a `<select>`, so `.on("change", ...)` and forms see a plain one, but it opens the Kit's own list in place of the browser's picker. From ten options the list has a search field (`searchable` turns it on or off), and from 150 it draws only the rows in view, so thousands open at once; a calendar's heading, in `Ui.calendar` and `Ui.datePicker`, has lists to jump to a month and a year; and a `Ui.textarea` with `autoGrow` grows and shrinks with its text, from its `rows` up to its `maxRows` (or a `max-block-size` you set), then scrolls. `Ui.otp` draws a box per character over one unseen input, as shadcn's InputOTP does, so paste, autofill from SMS and forms work as on any input: give it `value` and `onInput` to keep the code in the Model. These are the behaviours a Model can't hold, so the Page's generated browser entry wires them; `defineUi()` does it on a Datastar page.
 
-**Dates and times.** `Ui.calendar` and `Ui.datePicker` pick a day; `Ui.rangeCalendar` and `Ui.dateRangePicker` pick a range, as shadcn's date range picker does: the first press is its first day, the range follows the pointer or the arrow keys, and the second press ends it, in either order (Escape lets go of the first). The range picker is a button that shows the range and opens two months side by side; give it `startName` and `endName` and a form sends both ends as `YYYY-MM-DD`. `Ui.timePicker` is the browser's `<input type="time">` in the Kit's look, with `stepMinutes` (or `seconds`) for its step; put it next to a date picker for a date and a time. `Ui.dateField` is the browser's date input, typed a part at a time, for a date someone knows by heart such as a birthday; `time: true` takes a time too.
+**Dates and times.** `Ui.calendar` and `Ui.datePicker` pick a day; `Ui.rangeCalendar` and `Ui.dateRangePicker` pick a range, as shadcn's date range picker does: the first press is its first day, the range follows the pointer or the arrow keys, and the second press ends it, in either order (Escape lets go of the first). The range picker is a button that shows the range and opens two months side by side; give it `startName` and `endName` and a form sends both ends as `YYYY-MM-DD`. `Ui.timePicker` takes a time a part at a time, hour, minute and AM/PM each in its own box: digits fill a box and move to the next, the arrow keys step it, and its clock button lists times to pick from. `stepMinutes` sets the step for both, and `seconds` adds a box; put it next to a date picker for a date and a time. `Ui.dateField` takes a day the same way, in the `locale`'s order, for a date someone knows by heart such as a birthday; `time: true` takes a time too. Neither is the browser's own date or time input, so they look the same everywhere; each keeps its value, `HH:mm` or `YYYY-MM-DD`, in a hidden field a form sends, and calls `onInput` once every box is filled.
 
 ```ts
 Ui.field(h).children(
@@ -74,7 +74,7 @@ Ui.field(h).children(
 		onOpenChange: (open) => Message.ToggledStay({ open }),
 	}),
 ),
-Ui.timePicker(h, { name: "at", value: "09:30", stepMinutes: 15 }),
+Ui.timePicker(h, { id: "at", name: "at", value: "09:30", stepMinutes: 15 }),
 ```
 
 **Fields.** `Ui.password` has a button that shows and hides what's typed, `Ui.search` a button that clears it, and `Ui.numberField` a minus and a plus that step between `min` and `max`; each takes `value` and `onInput`. `Ui.checkboxGroup` picks several of its `options`, and `all` adds a box above them that picks all or none, with a dash while only some are picked. `Ui.tagsInput` takes tags typed into one field: Enter or a comma adds one, Backspace in the empty field takes the last back, and each tag's × takes it out. Its `suggestions` are offered as you type, and with `only` it takes nothing else, a multi-select you type into. Keep its tags and the text not yet added in the Model:
@@ -118,7 +118,7 @@ card(
 );
 ```
 
-The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers, the combobox, the field buttons, checkbox groups, tags inputs and dropzones) get it from `defineUi()`. The pickers hold their value in a field a form sends:
+The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers, the combobox, the time list, the field buttons, checkbox groups, tags inputs and dropzones) get it from `defineUi()`. The pickers hold their value in a field a form sends:
 
 ```ts
 datePicker({ id: "ship", name: "ship", value: "2026-12-24", label: "Ship on" });
