@@ -41,6 +41,10 @@ interface App {
 	platform: PlatformName;
 	/** Its folder in `.space/`: `""` for a Stack of one App, else its name. */
 	out: string;
+	/** Its folder, e.g. `app` or `app/admin`. */
+	dir: string;
+	/** Its default Locale, whose Lang files give the keys. */
+	defaultLocale: string;
 	/** The browser's entries, e.g. `app/assets/main.ts`, relative to the root. */
 	assets: readonly string[];
 	/** Whether its routes have Effect UI pages, so `.space/[<app>/]ui/client.ts` is a browser entry too. */
@@ -303,6 +307,8 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			const plan = await generate(root, env.command === "build" ? "prod" : "dev", name);
 			app.platform = plan.platform;
 			app.out = plan.out;
+			app.dir = plan.dir;
+			app.defaultLocale = plan.lang?.default ?? "en";
 			app.assets = plan.assets;
 			app.ui = plan.ui.length > 0;
 			app.entries = plan.entries;
@@ -592,6 +598,8 @@ export const space = (options: SpaceViteOptions = {}): Plugin[] => {
 		root: options.root ?? process.cwd(),
 		platform: "cloudflare",
 		out: "",
+		dir: "app",
+		defaultLocale: "en",
 		assets: [],
 		ui: false,
 		entries: {},

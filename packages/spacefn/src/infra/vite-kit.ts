@@ -1,7 +1,7 @@
 /**
  * The Kit's part of the Vite plugin: the icon sprite at `/__space/icons.svg`,
- * holding only the icons the App's source names, and the `/__space/ui`
- * showcase in dev (ADR 0014).
+ * holding only the icons the App's source names, and in dev the `/__space/ui`
+ * showcase (ADR 0014) and the `/__space/i18n` Translations page.
  */
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -14,6 +14,7 @@ import { isRunnableDevEnvironment, type Plugin, type ViteDevServer } from "vite"
 
 import { DOCS_BASE, installDocs, loadDocs } from "./docs.ts";
 import { iconNamesUsed, iconSprite } from "./icons/sprite.ts";
+import { langEdit, langGaps, setTranslation } from "./lang-files.ts";
 import { setTokens, themeTokens } from "./theme-tokens.ts";
 
 /** Where `space dev` shows every Kit component: under `/__space`, clear of the App's routes. */
@@ -76,6 +77,12 @@ const spaceTools = async (root: string): Promise<ReadonlyArray<Kit.SpaceTool>> =
 		description: "Every component in your theme, with a panel to change the theme.",
 		icon: "swatch-book",
 		path: SHOWCASE_PATH,
+	},
+	{
+		title: "Translations",
+		description: "The keys each Locale lacks, to translate in place.",
+		icon: "languages",
+		path: Kit.I18N_PATH,
 	},
 	(await loadDocs(root))
 		? {
@@ -161,7 +168,43 @@ const saveTheme = async (req: IncomingMessage, res: ServerResponse, root: string
 	json(res, 200, { file: relative(root, file), created: !existing });
 };
 
-const serve = (dev: ViteDevServer, root: () => string, out: () => string) => {
+/** What the Kit's dev pages need to know about the App, read when each request comes. */
+interface KitApp {
+	readonly root: string;
+	readonly out: string;
+	readonly dir: string;
+	readonly defaultLocale: string;
+}
+
+const langDirOf = (app: KitApp) => join(app.root, app.dir, "lang");
+
+const i18nPage = async (dev: ViteDevServer, app: KitApp) => {
+	const { kit, urls } = await kitPage(dev, app.root, app.out);
+	const found = langGaps(langDirOf(app), app.defaultLocale, kit.KIT_MESSAGES);
+	return kit
+		.i18nPage(urls, found && { dir: `${app.dir}/lang`, defaultLocale: app.defaultLocale, ...found })
+		.toString();
+};
+
+/** Writes one Translation from the `/__space/i18n` page into the App's Lang file. */
+const saveTranslation = async (req: IncomingMessage, res: ServerResponse, app: KitApp) => {
+	if (!fromShowcase(req))
+		return json(res, 403, { error: "Only the Translations page can save a Translation." });
+	let edit: ReturnType<typeof langEdit>;
+	try {
+		edit = langEdit(JSON.parse(await bodyOf(req)));
+	} catch {
+		edit = undefined;
+	}
+	if (!edit) return json(res, 400, { error: "That isn't a Locale, Namespace, key and text." });
+	if (!(await setTranslation(langDirOf(app), edit)))
+		return json(res, 409, { error: `Part of ${edit.key} already holds text.` });
+	json(res, 200, { file: `${app.dir}/lang/${edit.locale}/${edit.namespace}.json` });
+};
+
+const serve = (dev: ViteDevServer, app: KitApp) => {
+	const root = () => app.root;
+	const out = () => app.out;
 	dev.middlewares.use((req, res, next) => {
 		const path = (req.url ?? "").split("?")[0];
 		if (path === Kit.ICON_SPRITE) {
@@ -170,6 +213,7 @@ const serve = (dev: ViteDevServer, root: () => string, out: () => string) => {
 					...(await iconNamesUsed(join(root(), "app"))),
 					...iconsDrawn(await showcasePage(dev, root(), out())),
 					...iconsDrawn(await spacePage(dev, root(), out())),
+					...iconsDrawn(await i18nPage(dev, app)),
 				]);
 			void sprite().then((svg) => {
 				res.setHeader("content-type", "image/svg+xml");
@@ -188,6 +232,14 @@ const serve = (dev: ViteDevServer, root: () => string, out: () => string) => {
 				.then((body) => sendHtml(res, body), next);
 			return;
 		}
+		if (path === Kit.I18N_PATH) {
+			if (req.method === "POST") void saveTranslation(req, res, app).catch(next);
+			else
+				void i18nPage(dev, app)
+					.then((page) => dev.transformIndexHtml(Kit.I18N_PATH, page))
+					.then((body) => sendHtml(res, body), next);
+			return;
+		}
 		if (path !== SHOWCASE_PATH) return next();
 		void showcasePage(dev, root(), out())
 			.then((page) => dev.transformIndexHtml(SHOWCASE_PATH, page))
@@ -196,15 +248,10 @@ const serve = (dev: ViteDevServer, root: () => string, out: () => string) => {
 };
 
 /** Serves the sprite and the showcase in dev, and writes the sprite into the client build. */
-export const kit = (app: { readonly root: string; readonly out: string }): Plugin => ({
+export const kit = (app: KitApp): Plugin => ({
 	name: "spacefn:kit",
 	configureServer: (dev) => {
-		if (dev.config.mode !== "test")
-			serve(
-				dev,
-				() => app.root,
-				() => app.out,
-			);
+		if (dev.config.mode !== "test") serve(dev, app);
 	},
 	generateBundle: async function () {
 		if (this.environment.name !== "client") return;

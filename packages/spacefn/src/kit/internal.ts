@@ -8,3 +8,4 @@ export { SPACE_PATH, spaceHome, type SpaceTool } from "./showcase/home.ts";
 export { THEME_TOKENS } from "./showcase/tokens.ts";
 export { THEME_PATH } from "./showcase/editor.ts";
 export { KIT_MESSAGES } from "./lang.ts";
+export { I18N_PATH, i18nPage, type I18nPageData, type LangGap } from "./showcase/i18n.ts";
