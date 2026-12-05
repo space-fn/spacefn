@@ -33,7 +33,14 @@ export { Page, type PageBuilder, type PageLang } from "./ui/page.ts";
 export { Lang, type Translate } from "./lang/lang.ts";
 export { langLayer } from "./ui/lang.ts";
 /** The errors a Query or Command can declare: browser-safe, so `api.ts` imports them from here. */
-export { BadRequest, Conflict, Forbidden, NotFound, Unauthorized } from "./errors.ts";
+export {
+	BadRequest,
+	Conflict,
+	Forbidden,
+	NotFound,
+	TooManyRequests,
+	Unauthorized,
+} from "./errors.ts";
 
 /** A page: any component; its requirements surface in the app's. */
 export type UiPage<R = any> = Component.Mountable<any, any, R>;
