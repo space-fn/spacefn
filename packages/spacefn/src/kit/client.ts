@@ -75,6 +75,11 @@ import {
 	onSelectReflow,
 } from "./components/select/select.client.ts";
 import { onDrawerPointerDown } from "./components/sheet/drawer.client.ts";
+import {
+	onSortableFocusOut,
+	onSortableKey,
+	onSortablePointerDown,
+} from "./components/sortable/sortable.client.ts";
 import { onTableSelect } from "./components/table/table.client.ts";
 import { onTabClick, onTabKey } from "./components/tabs/tabs.client.ts";
 import {
@@ -98,7 +103,7 @@ let gestures = false;
 /**
  * Lets a drawer be dragged down to close, a resizable handle move, a select
  * open the Kit's list, a textarea grow with its text, a one-time code's
- * boxes show what's typed, a date field's boxes take digits, a copy button copy, a chart show its tooltip and hide a series, relative times stay current and a native menu's items take the arrow keys. `defineUi()`
+ * boxes show what's typed, a date field's boxes take digits, a copy button copy, a chart show its tooltip and hide a series, relative times stay current, sortable lists and kanban cards move and a native menu's items take the arrow keys. `defineUi()`
  * calls it; a Page's generated browser entry calls it too, as these are the
  * behaviours a Page's Model can't hold. Calling it again does nothing.
  */
@@ -113,6 +118,7 @@ export const defineGestures = (): void => {
 		onTagsPointerDown(event);
 		onDateFieldPointerDown(event);
 		onChartPointer(event);
+		onSortablePointerDown(event);
 	});
 	document.addEventListener("pointermove", onChartPointer);
 	document.addEventListener("pointerout", onChartPointer);
@@ -128,6 +134,7 @@ export const defineGestures = (): void => {
 		onMenuKey(event);
 		onDateFieldKey(event);
 		onTimeListKey(event);
+		onSortableKey(event);
 	});
 	document.addEventListener("click", onMenuPick);
 	document.addEventListener("click", onFieldButton);
@@ -135,6 +142,7 @@ export const defineGestures = (): void => {
 	document.addEventListener("click", onCopyClick);
 	document.addEventListener("click", onChartLegendClick);
 	document.addEventListener("focusout", onDateFieldBlur);
+	document.addEventListener("focusout", onSortableFocusOut);
 	for (const type of ["dragenter", "dragleave", "drop"] as const)
 		document.addEventListener(type, onDropzoneDrag);
 	// `toggle` doesn't bubble: listen while it's captured.
