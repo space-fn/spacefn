@@ -56,6 +56,23 @@ const OPTIONS: Record<string, object> = {
 		categories: ["Mon", "Tue"],
 		series: [{ name: "Orders", values: [3, 5] }],
 	},
+	pieChart: {
+		label: "Browsers",
+		slices: [
+			{ name: "Chrome", value: 60 },
+			{ name: "Safari", value: 40 },
+		],
+		donut: true,
+	},
+	radialChart: {
+		label: "Goals",
+		items: [
+			{ name: "Steps", value: 7200, max: 10000 },
+			{ name: "Sleep", value: 6 },
+		],
+		max: 8,
+		gauge: true,
+	},
 	checkbox: { name: "agree", checked: true },
 	switchInput: { name: "on" },
 	radioGroup: {

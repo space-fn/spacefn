@@ -30,6 +30,8 @@ import {
 } from "./components/card/card.ts";
 import { carouselNode } from "./components/carousel/carousel.ts";
 import { chartNode } from "./components/chart/chart.ts";
+import { pieChartNode } from "./components/chart/pie.ts";
+import { radialChartNode } from "./components/chart/radial.ts";
 import {
 	checkboxGroupNode,
 	checkboxNode,
@@ -201,7 +203,23 @@ export const cardAction = plain(cardActionNode);
 export const cardContent = plain(cardContentNode);
 export const cardFooter = plain(cardFooterNode);
 export const carousel = helper(carouselNode, ["label", "items"]);
-export const chart = helper(chartNode, ["type", "label", "categories", "series", "format"]);
+export const chart = helper(chartNode, [
+	"type",
+	"label",
+	"categories",
+	"series",
+	"stacked",
+	"format",
+]);
+export const pieChart = helper(pieChartNode, ["label", "slices", "donut", "center", "format"]);
+export const radialChart = helper(radialChartNode, [
+	"label",
+	"items",
+	"max",
+	"gauge",
+	"center",
+	"format",
+]);
 export const checkbox = helper(checkboxNode, ["name", "id", "value", "checked", "required"]);
 export const checkboxGroup = helper(
 	(o: Parameters<typeof checkboxGroupNode>[0]) => checkboxGroupNode(o),

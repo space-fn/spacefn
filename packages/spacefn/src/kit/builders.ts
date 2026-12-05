@@ -51,6 +51,8 @@ import {
 } from "./components/card/card.ts";
 import { carouselNode, type CarouselOptions } from "./components/carousel/carousel.ts";
 import { chartNode, type ChartOptions } from "./components/chart/chart.ts";
+import { pieChartNode, type PieChartOptions } from "./components/chart/pie.ts";
+import { radialChartNode, type RadialChartOptions } from "./components/chart/radial.ts";
 import {
 	checkboxGroupAllNode,
 	checkboxGroupBoxNode,
@@ -282,6 +284,9 @@ export const cardContent = <M>(h: H<M>) => apply(h, h.div, cardContentNode());
 export const cardFooter = <M>(h: H<M>) => apply(h, h.div, cardFooterNode());
 export const carousel = <M>(h: H<M>, o: CarouselOptions) => apply(h, h.div, carouselNode(o));
 export const chart = <M>(h: H<M>, o: ChartOptions) => apply(h, h.figure, chartNode(o));
+export const pieChart = <M>(h: H<M>, o: PieChartOptions) => apply(h, h.figure, pieChartNode(o));
+export const radialChart = <M>(h: H<M>, o: RadialChartOptions) =>
+	apply(h, h.figure, radialChartNode(o));
 export const checkbox = <M>(h: H<M>, o: CheckboxOptions = {}) => apply(h, h.input, checkboxNode(o));
 export interface CheckboxGroupPageOptions<M> extends CheckboxGroupOptions {
 	/** The picked values after a box is pressed, in the options' order. */
