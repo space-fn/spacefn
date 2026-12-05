@@ -906,12 +906,89 @@ const feedback = (id: (name: string) => string) => {
 	);
 };
 
+const layoutNav = (id: (name: string) => string) => {
+	const steps = [
+		{ title: "Cart", description: "3 items" },
+		{ title: "Shipping", description: "Where it goes" },
+		{ title: "Payment" },
+		{ title: "Review" },
+	];
+	return section(
+		"Layout and navigation",
+		Ui.pageHeader(
+			{
+				title: "Orders",
+				description: "Every order across your stores.",
+				breadcrumbs: Ui.breadcrumb({
+					items: [{ label: "Home", href: "#" }, { label: "Orders" }],
+				}),
+				actions: html`${Ui.button({ variant: "outline" }, "Export")}
+				${Ui.button({}, html`${Ui.icon("plus")} New order`)}`,
+			},
+			Ui.pageTabs({
+				items: [
+					{ href: "#", label: "Open", count: 12, current: true },
+					{ href: "#", label: "Fulfilled", count: 1284 },
+					{ href: "#", label: "Archived" },
+				],
+			}),
+		),
+		Ui.toolbar({
+			label: "Filter orders",
+			filters: html`${Ui.search({ placeholder: "Filter orders…", label: "Filter orders" })}
+			${Ui.button({ variant: "outline", size: "sm" }, html`${Ui.icon("circle-plus")} Status`)}`,
+			actions: html`${Ui.button({ variant: "outline", size: "sm" }, "View")}
+			${Ui.button({ size: "sm" }, "Export")}`,
+		}),
+		Ui.stepper({ label: "Checkout", steps, current: 2 }),
+		Ui.cluster(
+			{ gap: 8, align: "start" },
+			html`${Ui.stepper({ label: "Setup", steps, current: 1, orientation: "vertical" })}
+			${Ui.switcher({
+				id: id("workspace"),
+				name: "workspace",
+				label: "Workspace",
+				value: "acme",
+				items: [
+					{ value: "acme", label: "Acme Inc.", description: "Pro · 12 members" },
+					{ value: "beta", label: "Beta Labs", description: "Free · 3 members" },
+					{ value: "orbit", label: "Orbit", mark: "OR", description: "Team · 40 members" },
+				],
+				footer: Ui.menuItem({}, html`${Ui.icon("plus")} Create workspace`),
+				style: "inline-size: 16rem",
+			})}`,
+		),
+		Ui.tabs({
+			id: id("count-tabs"),
+			value: "open",
+			label: "Tickets",
+			items: [
+				{ value: "open", label: "Open", count: 8, content: "Eight tickets need a reply." },
+				{ value: "pending", label: "Pending", count: 3, content: "Three wait on a customer." },
+				{ value: "closed", label: "Closed", content: "Closed this week." },
+			],
+		}),
+		Ui.splitView({
+			label: "Resize the list",
+			size: 35,
+			withHandle: true,
+			start: Ui.stack(
+				{ gap: 2, style: "padding: 1rem" },
+				html`<strong>Inbox</strong>
+					<span class="ui-muted">Ada Lovelace</span>
+					<span class="ui-muted">Grace Hopper</span>`,
+			),
+			end: html`<div style="padding: 1rem">Pick a message to read it here.</div>`,
+		}),
+	);
+};
+
 const column = (scheme: "light" | "dark") => {
 	const id = (name: string) => `${name}-${scheme}`;
 	return html`<div class="ui-showcase-column" style="color-scheme: ${scheme}">
 		<h1>${scheme === "light" ? "Light" : "Dark"}</h1>
 		${buttons()} ${forms(id)} ${overlays(id)} ${navigation(id)} ${display(id)} ${dataDisplay()}
-		${sortable()} ${chat(id)} ${feedback(id)} ${typography()} ${shell(id)}
+		${sortable()} ${chat(id)} ${feedback(id)} ${layoutNav(id)} ${typography()} ${shell(id)}
 	</div>`;
 };
 
