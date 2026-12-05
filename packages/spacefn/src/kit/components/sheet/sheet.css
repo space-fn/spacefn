@@ -68,6 +68,10 @@
 		border-start-end-radius: var(--radius-lg);
 		padding-block-start: calc(var(--spacing) * 4);
 	}
+	.ui-drawer > :is(.ui-drawer-handle, .ui-dialog-header) {
+		touch-action: none;
+		cursor: grab;
+	}
 	.ui-drawer-handle {
 		align-self: center;
 		inline-size: 6rem;

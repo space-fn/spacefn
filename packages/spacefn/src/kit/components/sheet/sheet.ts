@@ -40,7 +40,7 @@ export interface DrawerOptions {
 
 /**
  * A sheet from the bottom edge with a handle, for phones. Escape, a click
- * outside or its own buttons close it; it doesn't follow a drag.
+ * outside, its own buttons or a drag down by its handle or header close it.
  */
 export const drawerNode = (o: DrawerOptions): Node => {
 	const { labels, header } = modalLabels(o);
