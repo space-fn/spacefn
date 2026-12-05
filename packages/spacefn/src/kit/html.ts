@@ -125,6 +125,8 @@ import {
 } from "./components/sidebar/sidebar.ts";
 import { skeletonNode } from "./components/skeleton/skeleton.ts";
 import { sliderNode } from "./components/slider/slider.ts";
+import { kanbanNode } from "./components/sortable/kanban.ts";
+import { sortableListNode } from "./components/sortable/sortable.ts";
 import { spinnerNode } from "./components/spinner/spinner.ts";
 import { sparklineNode } from "./components/stat/sparkline.ts";
 import { statGroupNode, statNode } from "./components/stat/stat.ts";
@@ -435,6 +437,8 @@ export const sheet = helper(sheetNode, ["id", "title", "description", "side", "c
 export const skeleton = plain(skeletonNode);
 export const slider = helper(sliderNode, ["name", "id", "value", "min", "max", "step", "label"]);
 export const sparkline = helper(sparklineNode, ["values", "label", "type"]);
+export const sortableList = helper(sortableListNode, ["items", "label", "handle", "name"]);
+export const kanban = helper(kanbanNode, ["columns", "label", "handle"]);
 export const spinner = helper(spinnerNode, ["label"]);
 export const stat = helper(statNode, [
 	"label",

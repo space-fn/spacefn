@@ -205,6 +205,22 @@ const OPTIONS: Record<string, object> = {
 	},
 	copyButton: { value: "sk_123", label: "Copy key" },
 	relativeTime: { date: "2026-12-01T10:00:00Z", now: Date.parse("2026-12-05T10:00:00Z") },
+	sortableList: {
+		label: "Priorities",
+		handle: true,
+		name: "order",
+		items: [
+			{ id: "a", content: "Alpha", label: "Alpha" },
+			{ id: "b", content: "Beta" },
+		],
+	},
+	kanban: {
+		label: "Tasks",
+		columns: [
+			{ id: "todo", title: "To do", cards: [{ id: "a", content: "Alpha" }], add: "Add" },
+			{ id: "done", title: "Done", cards: [] },
+		],
+	},
 };
 
 /** Options only a Page's builder takes, such as the state it keeps in its Model. */
@@ -227,6 +243,8 @@ const CHILDLESS = new Set([
 	"tagsInput",
 	"sparkline",
 	"relativeTime",
+	"sortableList",
+	"kanban",
 ]);
 const takesChildren = (name: string) => !CHILDLESS.has(name);
 

@@ -205,6 +205,13 @@ import {
 } from "./components/sidebar/sidebar.ts";
 import { skeletonNode } from "./components/skeleton/skeleton.ts";
 import { sliderNode, type SliderOptions } from "./components/slider/slider.ts";
+import { kanbanNode, type KanbanOptions } from "./components/sortable/kanban.ts";
+import {
+	sortableListNode,
+	sortableOrder,
+	sortableValueNode,
+	type SortableListOptions,
+} from "./components/sortable/sortable.ts";
 import { spinnerNode, type SpinnerOptions } from "./components/spinner/spinner.ts";
 import { sparklineNode, type SparklineOptions } from "./components/stat/sparkline.ts";
 import { statGroupNode, statNode, type StatOptions } from "./components/stat/stat.ts";
@@ -577,6 +584,45 @@ export const slider = <M>(h: H<M>, o: SliderOptions = {}) => apply(h, h.input, s
 export const relativeTime = <M>(h: H<M>, o: RelativeTimeOptions) =>
 	apply(h, h.time, relativeTimeNode(o));
 export const sparkline = <M>(h: H<M>, o: SparklineOptions) => apply(h, h.svg, sparklineNode(o));
+export interface SortableListPageOptions<M> extends SortableListOptions {
+	/** The items' ids in their new order, after one is dropped somewhere new. */
+	readonly onReorder?: ((order: ReadonlyArray<string>) => M) | undefined;
+}
+/**
+ * A list whose items are dragged, or moved with Space and the arrow keys, into
+ * a new order. With `onReorder` the Model keeps the order: draw `items` in it.
+ */
+export const sortableList = <M>(h: H<M>, o: SortableListPageOptions<M>) => {
+	const onReorder = o.onReorder;
+	if (!onReorder) return apply(h, h.div, sortableListNode(o));
+	const input = apply(h, h.input, sortableValueNode(o, sortableOrder(o.items))).on(
+		"change",
+		({ value }) => onReorder(value.split(",").filter(Boolean)),
+	);
+	return apply(h, h.div, sortableListNode(o, slot(input)));
+};
+/** A card moved on a kanban board: from one column to another, or within one. */
+export interface KanbanMove {
+	readonly id: string;
+	readonly from: string;
+	readonly to: string;
+	/** Its place in the `to` column, from 0. */
+	readonly index: number;
+}
+export interface KanbanPageOptions<M> extends KanbanOptions {
+	/** A card dropped somewhere new. The Model keeps the cards: move it there. */
+	readonly onMove?: ((move: KanbanMove) => M) | undefined;
+}
+/** Columns of cards that are dragged, or moved with Space and the arrow keys, within and across columns. */
+export const kanban = <M>(h: H<M>, o: KanbanPageOptions<M>) => {
+	const onMove = o.onMove;
+	if (!onMove) return apply(h, h.div, kanbanNode(o));
+	const input = apply(h, h.input, sortableValueNode({}, "")).on("change", ({ value }) => {
+		const move = JSON.parse(value) as KanbanMove;
+		return onMove(move);
+	});
+	return apply(h, h.div, kanbanNode(o, slot(input)));
+};
 export const spinner = <M>(h: H<M>, o: SpinnerOptions = {}) => apply(h, h.span, spinnerNode(o));
 export const stat = <M>(h: H<M>, o: StatOptions) => apply(h, h.div, statNode(o));
 export const statGroup = <M>(h: H<M>) => apply(h, h.div, statGroupNode());
