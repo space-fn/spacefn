@@ -163,6 +163,17 @@ const forms = (id: (name: string) => string) =>
 				{ value: "reviews", label: "Reviews" },
 			],
 		}),
+		Ui.field(
+			{},
+			html`${Ui.fieldLabel({ for: id("labels") }, "Labels")}
+			${Ui.tagsInput({
+				id: id("labels"),
+				name: "labels",
+				value: ["urgent", "wholesale"],
+				placeholder: "Add a label…",
+				suggestions: ["gift", "pre-order", "urgent", "wholesale"],
+			})}`,
+		),
 		Ui.slider({ label: "Volume", value: 40 }),
 		html`<div class="ui-row">
 			${Ui.toggle({ pressed: true, "aria-label": "Underline" }, Ui.icon("underline"))}
