@@ -4,9 +4,13 @@ const TRANSACTION_ERROR =
 	"Transaction statements (BEGIN, COMMIT, ROLLBACK, END) are not allowed in migrations: " +
 	"each statement runs in its own transaction.";
 
+/** The opening of a Postgres dollar quote: `$$` or `$tag$`. */
+const DOLLAR_TAG = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/;
+
 /**
  * Splits a SQL script into single statements. Respects single and double quotes,
- * `--` and `/* *\/` comments, and `BEGIN ... END` trigger bodies, so triggers stay
+ * `--` and `/* *\/` comments, Postgres's dollar quotes (`$$ ... $$`, `$body$ ... $body$`,
+ * so functions and `DO` blocks stay whole), and `BEGIN ... END` trigger bodies, so triggers stay
  * whole. `CASE ... END` is counted on its own, so it cannot close a trigger body.
  * Transaction statements (`BEGIN`, `COMMIT`, `ROLLBACK`, `END`) are refused:
  * the runner wraps every statement in its own transaction.
@@ -53,6 +57,18 @@ export function splitStatements(script: string): string[] {
 		if (char === "/" && script[i + 1] === "*") {
 			const end = script.indexOf("*/", i + 2);
 			const stop = end === -1 ? script.length : end + 2;
+			current += script.slice(i, stop);
+			i = stop;
+			continue;
+		}
+		// A dollar quote: everything up to the same tag is one string, keywords and semicolons included.
+		const tag =
+			char === "$" && !/[A-Za-z0-9_$]/.test(script[i - 1] ?? "")
+				? DOLLAR_TAG.exec(script.slice(i, i + 64))?.[0]
+				: undefined;
+		if (tag) {
+			const end = script.indexOf(tag, i + tag.length);
+			const stop = end === -1 ? script.length : end + tag.length;
 			current += script.slice(i, stop);
 			i = stop;
 			continue;

@@ -88,3 +88,16 @@ test("block comments hide their contents", () => {
 		"SELECT 2",
 	]);
 });
+
+test("keeps a Postgres dollar-quoted body whole", () => {
+	const fn = [
+		"CREATE FUNCTION touch() RETURNS trigger AS $$",
+		"BEGIN",
+		"  NEW.updated_at = now(); -- it's ; fine",
+		"  RETURN NEW;",
+		"END;",
+		"$$ LANGUAGE plpgsql",
+	].join("\n");
+	const block = "DO $body$ BEGIN PERFORM 1; COMMIT; END $body$";
+	expect(splitStatements(`${fn};\n${block};\nSELECT $1`)).toEqual([fn, block, "SELECT $1"]);
+});
