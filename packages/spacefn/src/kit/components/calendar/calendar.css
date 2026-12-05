@@ -89,6 +89,17 @@
 	.ui-date-picker {
 		position: relative;
 		inline-size: 100%;
+		anchor-scope: --ui-date-picker;
+		& > .ui-input-group {
+			anchor-name: --ui-date-picker;
+		}
+		/* A Datastar date picker's popover opens under the whole field, not its button. */
+		& > .ui-date-picker-popup[popover] {
+			position-anchor: --ui-date-picker;
+		}
+	}
+	ui-calendar {
+		display: inline-flex;
 	}
 	.ui-date-picker-popup {
 		padding: 0;
