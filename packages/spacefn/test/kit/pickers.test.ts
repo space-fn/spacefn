@@ -63,11 +63,32 @@ describe("the Datastar pickers", () => {
 		expect(markup).toMatch(/data-empty[^>]*>Any dates</);
 	});
 
-	it("draw a time picker stepping in whole minutes", () => {
-		expect(timePicker({ name: "at", value: "09:30", stepMinutes: 15 }).toString()).toBe(
-			'<input class="ui-input ui-time-picker" type="time" name="at" value="09:30" step="900">',
+	it("draw a time picker as a box per part, with a list of times", () => {
+		const markup = timePicker({ id: "at", name: "at", value: "09:30", stepMinutes: 15 }).toString();
+		expect(markup).toContain(
+			'<input class="ui-date-field-value" type="hidden" name="at" value="09:30">',
 		);
-		expect(timePicker({ name: "at", seconds: true }).toString()).toContain('step="1"');
+		expect(markup).toMatch(/data-segment="hour" data-value="9"[^>]*>09</);
+		expect(markup).toMatch(/data-segment="dayPeriod" data-value="0"[^>]*>AM</);
+		expect(markup).toContain('data-step="15"');
+		expect(markup).toContain('popovertarget="at-times"');
+		expect(markup).toContain('data-value="09:30" aria-selected="true">9:30 AM<');
+		expect(markup.match(/class="ui-time-option"/g)).toHaveLength(96);
+		expect(markup).not.toContain('type="time"');
+	});
+
+	it("draw a 24-hour time picker with seconds, listing times between min and max", () => {
+		const markup = timePicker({
+			name: "at",
+			seconds: true,
+			hour12: false,
+			min: "09:00",
+			max: "11:00",
+		}).toString();
+		expect(markup).toMatch(/data-segment="hour"[^>]*aria-valuemin="0" aria-valuemax="23"/);
+		expect(markup).toContain('data-segment="second"');
+		expect(markup).not.toContain("dayPeriod");
+		expect(markup.match(/class="ui-time-option"/g)).toHaveLength(5);
 	});
 
 	it("draw a combobox showing the picked item's label", () => {

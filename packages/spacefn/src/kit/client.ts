@@ -38,6 +38,14 @@ import {
 } from "./components/command/command.client.ts";
 import { onContextMenu } from "./components/context-menu/context-menu.client.ts";
 import {
+	onDateFieldBlur,
+	onDateFieldKey,
+	onDateFieldPointerDown,
+	onTimeListKey,
+	onTimeListToggle,
+	onTimeOptionClick,
+} from "./components/date-field/date-field.client.ts";
+import {
 	onDropzoneDrag,
 	onDropzoneDragOver,
 	onDropzoneDrop,
@@ -87,7 +95,7 @@ let gestures = false;
 /**
  * Lets a drawer be dragged down to close, a resizable handle move, a select
  * open the Kit's list, a textarea grow with its text, a one-time code's
- * boxes show what's typed and a native menu's items take the arrow keys. `defineUi()`
+ * boxes show what's typed, a date field's boxes take digits and a native menu's items take the arrow keys. `defineUi()`
  * calls it; a Page's generated browser entry calls it too, as these are the
  * behaviours a Page's Model can't hold. Calling it again does nothing.
  */
@@ -100,6 +108,7 @@ export const defineGestures = (): void => {
 		onSelectPointerDown(event);
 		onOtpPointerDown(event);
 		onTagsPointerDown(event);
+		onDateFieldPointerDown(event);
 	});
 	// Before the field's own listeners, so they see only the characters a code takes.
 	document.addEventListener("input", onOtpInput, true);
@@ -111,13 +120,18 @@ export const defineGestures = (): void => {
 		onResizeKey(event);
 		onSelectKey(event);
 		onMenuKey(event);
+		onDateFieldKey(event);
+		onTimeListKey(event);
 	});
 	document.addEventListener("click", onMenuPick);
 	document.addEventListener("click", onFieldButton);
+	document.addEventListener("click", onTimeOptionClick);
+	document.addEventListener("focusout", onDateFieldBlur);
 	for (const type of ["dragenter", "dragleave", "drop"] as const)
 		document.addEventListener(type, onDropzoneDrag);
 	// `toggle` doesn't bubble: listen while it's captured.
 	document.addEventListener("toggle", onMenuToggle, true);
+	document.addEventListener("toggle", onTimeListToggle, true);
 	document.addEventListener("focusin", onResizeFocus);
 	document.addEventListener("focusout", onSelectFocusOut);
 	document.addEventListener("scroll", onSelectReflow, true);

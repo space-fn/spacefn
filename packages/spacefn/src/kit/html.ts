@@ -40,6 +40,7 @@ import { codeBlockNode } from "./components/code-block/code-block.ts";
 import { comboboxNode } from "./components/combobox/combobox.ts";
 import { commandNode } from "./components/command/command.ts";
 import { contextMenuNode } from "./components/context-menu/context-menu.ts";
+import { dateFieldNode, timePickerNode } from "./components/date-field/date-field.ts";
 import { alertDialogNode, dialogFooterNode, dialogNode } from "./components/dialog/dialog.ts";
 import { dropzoneNode } from "./components/dropzone/dropzone.ts";
 import {
@@ -141,7 +142,6 @@ import {
 import { pageTabsNode, tabsNode } from "./components/tabs/tabs.ts";
 import { tagsInputNode } from "./components/tags-input/tags-input.ts";
 import { themeScript, themeToggleNode } from "./components/theme-toggle/theme-toggle.ts";
-import { dateFieldNode, timePickerNode } from "./components/time-picker/time-picker.ts";
 import { toasterNode, toastNode } from "./components/toast/toast.ts";
 import { toggleGroupNode } from "./components/toggle/toggle-group.ts";
 import { toggleNode } from "./components/toggle/toggle.ts";
@@ -435,6 +435,9 @@ export const timePicker = helper(timePickerNode, [
 	"required",
 	"invalid",
 	"label",
+	"disabled",
+	"locale",
+	"hour12",
 ]);
 export const dateField = helper(dateFieldNode, [
 	"name",
@@ -446,6 +449,9 @@ export const dateField = helper(dateFieldNode, [
 	"required",
 	"invalid",
 	"label",
+	"disabled",
+	"locale",
+	"hour12",
 ]);
 export const tagsInput = helper(tagsInputNode, [
 	"name",

@@ -32,6 +32,7 @@ export const KIT_ICONS: ReadonlyArray<string> = [
 	"circle-check",
 	"circle-exclamation-point",
 	"circle-plus",
+	"clock",
 	"ellipsis",
 	"eye",
 	"eye-off",

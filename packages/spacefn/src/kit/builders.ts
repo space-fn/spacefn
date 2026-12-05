@@ -62,6 +62,13 @@ import {
 import { codeBlockNode, type CodeBlockOptions } from "./components/code-block/code-block.ts";
 import { commandNode, type CommandOptions } from "./components/command/command.ts";
 import {
+	dateFieldNode,
+	segmentedInputNode,
+	timePickerNode,
+	type DateFieldOptions,
+	type TimePickerOptions,
+} from "./components/date-field/date-field.ts";
+import {
 	alertDialogNode,
 	dialogFooterNode,
 	dialogNode,
@@ -213,12 +220,6 @@ import {
 } from "./components/tags-input/tags-input.ts";
 import { addTags } from "./components/tags-input/tags.ts";
 import { themeToggleNode, type Scheme } from "./components/theme-toggle/theme-toggle.ts";
-import {
-	dateFieldNode,
-	timePickerNode,
-	type DateFieldOptions,
-	type TimePickerOptions,
-} from "./components/time-picker/time-picker.ts";
 import { toasterNode, toastNode, type ToastOptions } from "./components/toast/toast.ts";
 import { toggleGroupNode, type ToggleGroupOptions } from "./components/toggle/toggle-group.ts";
 import { toggleNode, type ToggleOptions } from "./components/toggle/toggle.ts";
@@ -433,9 +434,22 @@ export const otp = <M>(h: H<M>, o: OtpPageOptions<M> = {}) => {
 	if (onInput) input = input.on("input", (event) => onInput(event.value));
 	return apply(h, h.div, otpNode(o, slot(input)));
 };
-/** A time of day, `HH:mm`: the browser's own time input. */
-export const timePicker = <M>(h: H<M>, o: TimePickerOptions = {}) =>
-	apply(h, h.input, timePickerNode(o));
+/** The hidden input a date field or time picker keeps its value in, on `h.input`. */
+const segmentedInput = <M>(
+	h: H<M>,
+	o: { readonly name?: string; readonly value?: string } & FieldInput<M>,
+) => {
+	let input = apply(h, h.input, segmentedInputNode(o));
+	if (o.value !== undefined) input = input.value(o.value);
+	if (o.onInput) {
+		const onInput = o.onInput;
+		input = input.on("input", (event) => onInput(event.value));
+	}
+	return slot(input);
+};
+/** A time of day, `HH:mm`, typed a part at a time or picked from its list; `onInput` sees each whole time. */
+export const timePicker = <M>(h: H<M>, o: TimePickerOptions & FieldInput<M> = {}) =>
+	apply(h, h.div, timePickerNode(o, segmentedInput(h, o)));
 /** A tags input's tags and the text not yet added. */
 export interface TagsState {
 	readonly value: ReadonlyArray<string>;
@@ -488,9 +502,9 @@ export const tagsInput = <M>(h: H<M>, o: TagsInputPageOptions<M>) => {
 		);
 	return apply(h, h.div, tagsInputNode({ ...o, value }, slot(text), remove));
 };
-/** A day, `YYYY-MM-DD`, typed a part at a time: the browser's own date input. */
-export const dateField = <M>(h: H<M>, o: DateFieldOptions = {}) =>
-	apply(h, h.input, dateFieldNode(o));
+/** A day, `YYYY-MM-DD`, typed a part at a time; `onInput` sees each whole date. */
+export const dateField = <M>(h: H<M>, o: DateFieldOptions & FieldInput<M> = {}) =>
+	apply(h, h.div, dateFieldNode(o, segmentedInput(h, o)));
 export const pageTabs = <M>(
 	h: H<M>,
 	o: { readonly items: ReadonlyArray<PageTab>; readonly label?: string },

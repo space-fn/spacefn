@@ -202,8 +202,22 @@ describe("the fields", () => {
 		));
 
 	it("draw a date field, with a time when asked", () => {
-		expect(dateField({ name: "on", value: "2026-12-24" }).toString()).toContain('type="date"');
-		expect(dateField({ time: true }).toString()).toContain('type="datetime-local"');
+		const day = dateField({ name: "on", value: "2026-12-24" }).toString();
+		expect([...day.matchAll(/data-segment="(\w+)"/g)].map((m) => m[1])).toEqual([
+			"month",
+			"day",
+			"year",
+		]);
+		expect(day).toContain('type="hidden" name="on" value="2026-12-24"');
+		const gb = dateField({ locale: "en-GB", time: true }).toString();
+		expect([...gb.matchAll(/data-segment="(\w+)"/g)].map((m) => m[1])).toEqual([
+			"day",
+			"month",
+			"year",
+			"hour",
+			"minute",
+		]);
+		expect(gb).toMatch(/data-segment="day"[^>]*data-empty[^>]*>dd</);
 	});
 
 	it("draw tags with a hidden field each and the suggestions in a list", () => {

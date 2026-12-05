@@ -26,6 +26,7 @@
 @import "./components/combobox/combobox.css";
 @import "./components/command/command.css";
 @import "./components/context-menu/context-menu.css";
+@import "./components/date-field/date-field.css";
 @import "./components/dialog/dialog.css";
 @import "./components/dropzone/dropzone.css";
 @import "./components/empty/empty.css";
@@ -52,7 +53,6 @@
 @import "./components/tabs/tabs.css";
 @import "./components/tags-input/tags-input.css";
 @import "./components/theme-toggle/theme-toggle.css";
-@import "./components/time-picker/time-picker.css";
 @import "./components/toast/toast.css";
 @import "./components/toggle/toggle.css";
 @import "./components/trace/trace.css";
