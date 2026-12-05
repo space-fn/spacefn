@@ -1,6 +1,7 @@
 import { html } from "../../html.ts";
 import * as Ui from "../html.ts";
 import { type Section, specimen } from "./frame.ts";
+import { COLOUR_GROUPS } from "./tokens.ts";
 
 const swatches = (names: ReadonlyArray<string>) =>
 	html`<div class="sc-swatches">
@@ -18,42 +19,7 @@ const colours: Section = {
 	title: "Colours",
 	description:
 		"The Theme's colour tokens. Each is a light-dark() pair, so it follows the scheme; set any of them in theme.css.",
-	specimens: [
-		specimen(
-			"Surfaces",
-			[],
-			swatches(["background", "foreground", "card", "popover", "muted", "muted-foreground"]),
-			true,
-		),
-		specimen(
-			"Brand and state",
-			[],
-			swatches([
-				"primary",
-				"primary-foreground",
-				"secondary",
-				"accent",
-				"destructive",
-				"border",
-				"input",
-				"ring",
-			]),
-			true,
-		),
-		specimen("Charts", [], swatches(["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"]), true),
-		specimen(
-			"Sidebar",
-			[],
-			swatches([
-				"sidebar",
-				"sidebar-foreground",
-				"sidebar-primary",
-				"sidebar-accent",
-				"sidebar-border",
-			]),
-			true,
-		),
-	],
+	specimens: COLOUR_GROUPS.map((group) => specimen(group.title, [], swatches(group.tokens), true)),
 };
 
 const typography: Section = {
