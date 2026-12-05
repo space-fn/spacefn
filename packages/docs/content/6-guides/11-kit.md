@@ -148,6 +148,27 @@ Ui.radialChart(h, {
 }),
 ```
 
+**Sortable lists and boards.** `Ui.sortableList` lets its items be dragged into a new order, or moved with the keys: Space picks up the focused item, the arrows move it, Space drops it and Escape puts it back, and a screen reader hears each step. With `handle`, each item has a grip to drag it by, so the rest of it stays free for buttons and text; without one, the whole item is dragged. `onReorder` gets the ids in their new order. `Ui.kanban` is a board of columns: its cards move within a column and, with Left and Right or a drag, across columns. Each column's header shows its count and an `add` slot, such as a button for a new card. `onMove` gets `{ id, from, to, index }`, with the column ids and the card's place in its new column. Neither keeps an order of its own: draw it from the Model, as the update sets it.
+
+```ts
+Ui.sortableList(h, {
+	label: "Priorities",
+	handle: true,
+	items: model.priorities.map((p) => ({ id: p.id, content: p.title, label: p.title })),
+	onReorder: (ids) => Reordered({ ids }),
+}),
+Ui.kanban(h, {
+	label: "Tasks",
+	columns: STAGES.map((stage) => ({
+		id: stage.id,
+		title: stage.title,
+		cards: model.tasks.filter((t) => t.stage === stage.id).map((t) => ({ id: t.id, content: t.title })),
+		add: Ui.button(h, { variant: "ghost", size: "sm" }).on("click", AddTask({ stage: stage.id })).children("Add"),
+	})),
+	onMove: (move) => Moved(move),
+}),
+```
+
 Every part is drawn by the Kit, so it looks the same in Chrome, Firefox and Safari and follows the theme: number spinners, search clear buttons and the textarea grip are gone (a textarea without `autoGrow` stays `rows` high and scrolls), the file button and autofilled fields take the theme's colours, and scrollbars are thin and themed. A control you write yourself, like an `<input type="date">`, stays the browser's.
 
 **Icons.** `Ui.icon(h, "package")` draws a Lucide icon. The name is typed, so a typo is a type error. Only the icons your `app/` source names are served, in one sprite at `/__space/icons.svg`.
@@ -165,7 +186,7 @@ card(
 );
 ```
 
-The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers, the combobox, the time list, the field buttons, checkbox groups, tags inputs, dropzones, copy buttons, relative times and the charts' tooltips and legends) get it from `defineUi()`. The pickers hold their value in a field a form sends:
+The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers, the combobox, the time list, the field buttons, checkbox groups, tags inputs, dropzones, copy buttons, relative times, the charts' tooltips and legends, sortable lists and boards) get it from `defineUi()`. The pickers hold their value in a field a form sends:
 
 ```ts
 datePicker({ id: "ship", name: "ship", value: "2026-12-24", label: "Ship on" });
@@ -176,9 +197,10 @@ rangeCalendar({ startName: "out", endName: "back", months: 2 });
 timePicker({ name: "at", value: "09:30", stepMinutes: 15 });
 tagsInput({ id: "labels", name: "labels", value: ["urgent"], suggestions: ["gift", "wholesale"] });
 dropzone({ name: "invoices", accept: ".pdf,image/*", multiple: true });
+sortableList({ name: "order", items: [{ id: "a", content: "Alpha" }, { id: "b", content: "Beta" }] });
 ```
 
-Typing in a combobox filters its items, and from 150 matches it draws only the rows in view, like `Ui.select`. A date picker's field takes a date written loosely, like `24 Dec 2026`, `dec 2026` or `12/24/2026` in the browser's order: its calendar opens and follows as you type, and on leaving the field the date is written back as `YYYY-MM-DD`, the form every picker holds. A pick fires `input` and `change` on the field (both of a range's fields, once its second day is picked), so `data-bind` sees it. A tags input sends a hidden field per tag under its `name`, and fires `input` and `change` on its group as tags come and go; a dropzone puts the files dropped on it in its file input, as picking them does, and fires the same two. Call `defineUi()` once from the page's script:
+Typing in a combobox filters its items, and from 150 matches it draws only the rows in view, like `Ui.select`. A date picker's field takes a date written loosely, like `24 Dec 2026`, `dec 2026` or `12/24/2026` in the browser's order: its calendar opens and follows as you type, and on leaving the field the date is written back as `YYYY-MM-DD`, the form every picker holds. A pick fires `input` and `change` on the field (both of a range's fields, once its second day is picked), so `data-bind` sees it. A tags input sends a hidden field per tag under its `name`, and fires `input` and `change` on its group as tags come and go; a dropzone puts the files dropped on it in its file input, as picking them does, and fires the same two. A sortable list keeps its ids in order, joined with commas, in a hidden field under its `name`, and fires `reorder` with `{ id, from, to, order }`; a board fires `move` with `{ id, from, to, index }`, so `data-on:move` can post it. Call `defineUi()` once from the page's script:
 
 ```ts
 import { defineUi } from "spacefn/ui/client";
