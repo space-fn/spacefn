@@ -46,7 +46,7 @@ Every App answers `GET /up` with 200 while it serves requests, for a load balanc
 { "status": "down", "checks": { "database:main": "up", "bucket:uploads": "down" } }
 ```
 
-No middleware runs around `/up`, so it needs no session. On Node, the Dockerfile's `HEALTHCHECK` asks `/up`, and Docker marks the container unhealthy while it doesn't answer. Cloudflare and Lambda have no health checks of their own; point an uptime check at `/up?deep`.
+No middleware runs around `/up`, so it needs no session. The pings run at most once every 5 seconds; requests in between get the last answer, so asking often doesn't load the databases. On Node, the Dockerfile's `HEALTHCHECK` asks `/up`, and Docker marks the container unhealthy while it doesn't answer. Cloudflare and Lambda have no health checks of their own; point an uptime check at `/up?deep`.
 
 ## Telemetry
 

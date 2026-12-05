@@ -35,6 +35,23 @@ describe("GET /up", () => {
 		expect((await fetch("/elsewhere")).status).toBe(401);
 	});
 
+	it("pings the Resources once for ?deep requests that come close together", async () => {
+		let pinged = 0;
+		const fetch = handler(
+			Layer.effectDiscard(
+				healthRoute([{ key: "database:main", ping: Effect.sync(() => pinged++) }]),
+			),
+		);
+		const answers = await Promise.all(Array.from({ length: 20 }, () => fetch("/up?deep")));
+		answers.push(await fetch("/up?deep"));
+		for (const answer of answers)
+			expect(answer).toEqual({
+				status: 200,
+				body: { status: "up", checks: { "database:main": "up" } },
+			});
+		expect(pinged).toBe(1);
+	});
+
 	it("answers 503 with ?deep when a Resource doesn't answer", async () => {
 		const fetch = handler(
 			Layer.effectDiscard(

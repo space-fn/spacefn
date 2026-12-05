@@ -3,7 +3,9 @@
  * requests. `GET /up?deep` also pings each Resource the App started with
  * (each database with `select 1`, each bucket by listing a key) and answers
  * 503 when one fails. No middleware runs around it, so a load balancer needs
- * no session or sign-in to ask.
+ * no session or sign-in to ask; so that anyone asking can't load the
+ * Resources, the pings run at most once every few seconds, and requests in
+ * between get the last answer.
  */
 import { Context, Duration, Effect, Option, Predicate } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -17,6 +19,9 @@ export const UP_PATH = "/up";
 
 /** How long one Resource may take to answer before it counts as down. */
 const PING_TIMEOUT = Duration.seconds(5);
+
+/** How long a `?deep` answer is reused: the most often the Resources are pinged. */
+export const DEEP_TTL = Duration.seconds(5);
 
 interface Ping {
 	readonly key: string;
@@ -75,6 +80,11 @@ const check = ({ key, ping }: Ping) =>
 export const healthRoute = (pings: readonly Ping[]) =>
 	Effect.gen(function* () {
 		const router = yield* HttpRouter.HttpRouter;
+		// One run at a time, shared by the requests that ask meanwhile.
+		const deep = yield* Effect.cachedWithTTL(
+			Effect.map(Effect.all(pings.map(check), { concurrency: "unbounded" }), Object.fromEntries),
+			DEEP_TTL,
+		);
 		yield* router.add(
 			"GET",
 			UP_PATH,
@@ -82,9 +92,7 @@ export const healthRoute = (pings: readonly Ping[]) =>
 				const request = yield* HttpServerRequest.HttpServerRequest;
 				if (!new URL(request.url, "http://localhost").searchParams.has("deep"))
 					return HttpServerResponse.jsonUnsafe({ status: "up" });
-				const checks = Object.fromEntries(
-					yield* Effect.all(pings.map(check), { concurrency: "unbounded" }),
-				);
+				const checks: Record<string, "up" | "down"> = yield* deep;
 				const up = Object.values(checks).every((status) => status === "up");
 				return HttpServerResponse.jsonUnsafe(
 					{ status: up ? "up" : "down", checks },
