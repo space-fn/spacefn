@@ -37,3 +37,39 @@ export const timePickerNode = (o: TimePickerOptions = {}): Node =>
 		"aria-invalid": o.invalid ? "true" : undefined,
 		"aria-label": o.label,
 	});
+
+export interface DateFieldOptions {
+	readonly name?: string;
+	readonly id?: string;
+	/** The day, `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` with `time`. */
+	readonly value?: string;
+	/** The earliest and latest it takes, written as `value` is. */
+	readonly min?: string;
+	readonly max?: string;
+	/** Takes a time of day as well. */
+	readonly time?: boolean;
+	readonly required?: boolean;
+	readonly invalid?: boolean;
+	/** The input's accessible name, when no `<label>` points at it. */
+	readonly label?: string;
+}
+
+/**
+ * A day typed in place, a part at a time in the locale's order, as
+ * `Ui.timePicker` takes a time: the browser's own date input, with `time`
+ * its date-and-time one. Its icon opens the browser's picker; use
+ * `Ui.datePicker` for the Kit's calendar.
+ */
+export const dateFieldNode = (o: DateFieldOptions = {}): Node =>
+	el("input", {
+		class: "ui-input ui-date-field",
+		type: o.time ? "datetime-local" : "date",
+		name: o.name,
+		id: o.id,
+		value: o.value,
+		min: o.min,
+		max: o.max,
+		required: o.required,
+		"aria-invalid": o.invalid ? "true" : undefined,
+		"aria-label": o.label,
+	});

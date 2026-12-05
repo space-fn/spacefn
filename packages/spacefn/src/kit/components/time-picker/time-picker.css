@@ -1,11 +1,12 @@
 @layer ui.components {
-	/* Its digits line up as they change, and it's as wide as its time, not the row. */
-	.ui-time-picker {
+	/* Its digits line up as they change, and it's as wide as its value, not the row. */
+	.ui-time-picker,
+	.ui-date-field {
 		inline-size: auto;
 		min-inline-size: calc(var(--spacing) * 28);
 		font-variant-numeric: tabular-nums;
 	}
-	.ui-field > .ui-time-picker {
+	.ui-field > :is(.ui-time-picker, .ui-date-field) {
 		align-self: flex-start;
 	}
 }
