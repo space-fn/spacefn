@@ -577,12 +577,96 @@ const typography = () =>
 		</div>`,
 	);
 
+const HOUR = 3_600_000;
+
+const dataDisplay = () => {
+	const now = Date.now();
+	return section(
+		"Data display",
+		Ui.statGroup(
+			{},
+			html`${Ui.stat({
+				label: "Revenue",
+				value: "$48,210",
+				change: 12.5,
+				changeLabel: "vs last month",
+				icon: "dollar-sign",
+				trend: [32, 35, 31, 38, 42, 40, 48],
+			})}
+			${Ui.stat({
+				label: "Churn",
+				value: "2.1%",
+				change: -0.4,
+				changeLabel: "vs last month",
+				invert: true,
+				trend: [2.8, 2.6, 2.7, 2.4, 2.3, 2.1],
+				trendType: "line",
+			})}`,
+		),
+		html`<div class="ui-row">
+			${Ui.status({ tone: "success", pulse: true }, "Online")}
+			${Ui.status({ tone: "warning" }, "Degraded")} ${Ui.status({ tone: "destructive" }, "Down")}
+			${Ui.status({ tone: "info" }, "Deploying")} ${Ui.status({}, "Paused")}
+		</div>`,
+		Ui.meter({
+			label: "Storage",
+			value: 12.4,
+			max: 16,
+			valueText: "12.4 of 16 GB",
+			warn: 12,
+			danger: 15,
+		}),
+		Ui.meter({ label: "API calls", value: 41_200, max: 100_000, valueText: "41,200 of 100,000" }),
+		Ui.descriptionList({
+			items: [
+				{ term: "Order", detail: "#1042" },
+				{ term: "Status", detail: Ui.badge({ variant: "secondary" }, "Shipped") },
+				{
+					term: "Tracking",
+					detail: html`<code>1Z999AA10123456784</code>
+						${Ui.copyButton({ value: "1Z999AA10123456784", label: "Copy tracking number" })}`,
+				},
+				{ term: "Placed", detail: Ui.relativeTime({ date: now - 26 * HOUR }) },
+			],
+		}),
+		Ui.timeline({
+			label: "Order history",
+			items: [
+				{ title: "Delivered", at: now - 2 * HOUR, icon: "check", tone: "success" },
+				{
+					title: "Out for delivery",
+					description: "With DHL Express",
+					at: now - 9 * HOUR,
+					icon: "truck",
+				},
+				{ title: "Payment failed, then retried", at: now - 30 * HOUR, tone: "warning" },
+				{ title: "Order placed", description: "By Ada Lovelace", time: "Dec 3, 10:42" },
+			],
+		}),
+		html`<div class="ui-row">
+			${Ui.avatarGroup({
+				label: "Assignees",
+				max: 3,
+				items: [
+					{ fallback: "AL", alt: "Ada Lovelace" },
+					{ fallback: "GH", alt: "Grace Hopper" },
+					{ fallback: "AT", alt: "Alan Turing" },
+					{ fallback: "KJ", alt: "Katherine Johnson" },
+					{ fallback: "LT", alt: "Linus Torvalds" },
+				],
+			})}
+			${Ui.copyButton({ value: "sk_live_8f2c", variant: "outline", size: "sm", label: "Copy key" }, "Copy key")}
+			${Ui.sparkline({ values: [4, 6, 3, 8, 7, 9, 12], type: "bar", label: "Orders this week", style: "inline-size: 6rem" })}
+		</div>`,
+	);
+};
+
 const column = (scheme: "light" | "dark") => {
 	const id = (name: string) => `${name}-${scheme}`;
 	return html`<div class="ui-showcase-column" style="color-scheme: ${scheme}">
 		<h1>${scheme === "light" ? "Light" : "Dark"}</h1>
-		${buttons()} ${forms(id)} ${overlays(id)} ${navigation(id)} ${display(id)} ${typography()}
-		${shell(id)}
+		${buttons()} ${forms(id)} ${overlays(id)} ${navigation(id)} ${display(id)} ${dataDisplay()}
+		${typography()} ${shell(id)}
 	</div>`;
 };
 
