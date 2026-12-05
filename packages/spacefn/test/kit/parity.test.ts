@@ -235,11 +235,33 @@ const OPTIONS: Record<string, object> = {
 			{ id: "done", title: "Done", cards: [] },
 		],
 	},
+	banner: { tone: "warning", action: "Upgrade", dismissible: true, dismissLabel: "Hide" },
+	notifications: {
+		id: "inbox",
+		now: Date.parse("2026-12-05T10:00:00Z"),
+		items: [
+			{ id: "a", title: "Paid", body: "Order #1", at: "2026-12-05T09:00:00Z" },
+			{ id: "b", title: "Shipped", at: "2026-12-04T09:00:00Z", read: true, href: "/o/1" },
+			{ id: "c", title: "Ada", at: "2026-12-03T09:00:00Z", avatar: { fallback: "AL" } },
+		],
+	},
+	errorPage: { status: 404, actions: "Go home" },
+	login: {
+		action: "/login",
+		email: "a@b.c",
+		error: "Wrong",
+		providers: "G",
+		footer: "Join",
+		forgotHref: "/f",
+	},
+	signup: { confirm: true, terms: "I agree", footer: "Sign in" },
 };
 
 /** Options only a Page's builder takes, such as the state it keeps in its Model. */
 const PAGE_ONLY: Record<string, object> = {
 	tagsInput: { state: { value: ["a", "b"], draft: "c" }, onChange: () => undefined },
+	banner: { onDismiss: () => undefined },
+	notifications: { onRead: () => undefined, onReadAll: () => undefined },
 };
 
 const CHILDLESS = new Set([
@@ -259,6 +281,7 @@ const CHILDLESS = new Set([
 	"relativeTime",
 	"sortableList",
 	"kanban",
+	"notifications",
 ]);
 const takesChildren = (name: string) => !CHILDLESS.has(name);
 

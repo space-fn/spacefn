@@ -9,8 +9,10 @@ import { accordionNode, collapsibleNode } from "./components/accordion/accordion
 import { alertDescriptionNode, alertNode, alertTitleNode } from "./components/alert/alert.ts";
 import { aspectRatioNode } from "./components/aspect-ratio/aspect-ratio.ts";
 import { attachmentGroupNode, attachmentNode } from "./components/attachment/attachment.ts";
+import { loginNode, signupNode } from "./components/auth/auth.ts";
 import { avatarGroupNode, avatarNode } from "./components/avatar/avatar.ts";
 import { badgeNode } from "./components/badge/badge.ts";
+import { bannerNode } from "./components/banner/banner.ts";
 import { breadcrumbNode } from "./components/breadcrumb/breadcrumb.ts";
 import { buttonGroupNode, buttonLinkNode, buttonNode } from "./components/button/button.ts";
 import {
@@ -57,6 +59,7 @@ import {
 	emptyNode,
 	emptyTitleNode,
 } from "./components/empty/empty.ts";
+import { errorPageNode } from "./components/error-page/error-page.ts";
 import {
 	fieldDescriptionNode,
 	fieldErrorNode,
@@ -101,6 +104,7 @@ import {
 } from "./components/menu/menu.ts";
 import { meterNode } from "./components/meter/meter.ts";
 import { navigationMenuNode } from "./components/navigation-menu/navigation-menu.ts";
+import { notificationsNode } from "./components/notifications/notifications.ts";
 import { otpNode } from "./components/otp/otp.ts";
 import { paginationNode } from "./components/pagination/pagination.ts";
 import { hoverCardNode, popoverNode, tooltipNode } from "./components/popover/popover.ts";
@@ -356,6 +360,29 @@ export const emptyMedia = plain(emptyMediaNode);
 export const emptyTitle = plain(emptyTitleNode);
 export const emptyDescription = plain(emptyDescriptionNode);
 export const emptyContent = plain(emptyContentNode);
+export const banner = helper(bannerNode, ["tone", "icon", "action", "dismissible", "dismissLabel"]);
+export const notifications = helper(notificationsNode, [
+	"id",
+	"items",
+	"now",
+	"locale",
+	"label",
+	"empty",
+]);
+export const errorPage = helper(errorPageNode, ["status", "title", "message", "actions"]);
+const AUTH = [
+	"id",
+	"action",
+	"title",
+	"description",
+	"email",
+	"error",
+	"providers",
+	"footer",
+	"submit",
+] as const;
+export const login = helper(loginNode, [...AUTH, "remember", "forgotHref"]);
+export const signup = helper(signupNode, [...AUTH, "askName", "confirm", "terms"]);
 export const field = helper(fieldNode, ["orientation", "invalid"]);
 export const fieldLabel = helper(fieldLabelNode, ["for"]);
 export const fieldDescription = helper(fieldDescriptionNode, ["id"]);
@@ -369,6 +396,7 @@ export const input = helper(inputNode, [
 	"id",
 	"value",
 	"placeholder",
+	"autocomplete",
 	"required",
 	"invalid",
 ]);

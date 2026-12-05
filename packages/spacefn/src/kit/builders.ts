@@ -25,12 +25,19 @@ import {
 	type AttachmentOptions,
 } from "./components/attachment/attachment.ts";
 import {
+	loginNode,
+	signupNode,
+	type LoginOptions,
+	type SignupOptions,
+} from "./components/auth/auth.ts";
+import {
 	avatarGroupNode,
 	avatarNode,
 	type AvatarGroupOptions,
 	type AvatarOptions,
 } from "./components/avatar/avatar.ts";
 import { badgeNode, type BadgeOptions } from "./components/badge/badge.ts";
+import { bannerDismissNode, bannerNode, type BannerOptions } from "./components/banner/banner.ts";
 import { breadcrumbNode, type Crumb } from "./components/breadcrumb/breadcrumb.ts";
 import {
 	buttonGroupNode,
@@ -120,6 +127,7 @@ import {
 	emptyNode,
 	emptyTitleNode,
 } from "./components/empty/empty.ts";
+import { errorPageNode, type ErrorPageOptions } from "./components/error-page/error-page.ts";
 import {
 	fieldDescriptionNode,
 	fieldErrorNode,
@@ -178,6 +186,10 @@ import {
 	navigationMenuNode,
 	type NavigationEntry,
 } from "./components/navigation-menu/navigation-menu.ts";
+import {
+	notificationsNode,
+	type NotificationsOptions,
+} from "./components/notifications/notifications.ts";
 import { otpInputNode, otpNode, type OtpOptions } from "./components/otp/otp.ts";
 import { paginationNode, type PaginationOptions } from "./components/pagination/pagination.ts";
 import {
@@ -456,6 +468,54 @@ export const emptyMedia = <M>(h: H<M>) => apply(h, h.div, emptyMediaNode());
 export const emptyTitle = <M>(h: H<M>) => apply(h, h.h3, emptyTitleNode());
 export const emptyDescription = <M>(h: H<M>) => apply(h, h.p, emptyDescriptionNode());
 export const emptyContent = <M>(h: H<M>) => apply(h, h.div, emptyContentNode());
+export interface BannerPageOptions<M> extends BannerOptions {
+	/** Its dismiss button was pressed; the Kit's script hides it either way. */
+	readonly onDismiss?: () => M;
+}
+/** A full-width announcement bar; the message is its children. */
+export const banner = <M>(h: H<M>, o: BannerPageOptions<M> = {}) => {
+	const { onDismiss, ...rest } = o;
+	const dismiss =
+		onDismiss && slot(apply(h, h.button, bannerDismissNode(rest)).on("click", () => onDismiss()));
+	return apply(h, h.div, bannerNode(rest, dismiss));
+};
+export interface NotificationsPageOptions<M> extends NotificationsOptions {
+	/** An unread notification was clicked: mark it read in the Model. */
+	readonly onRead?: (id: string) => M;
+	/** `Mark all read` was pressed. */
+	readonly onReadAll?: () => M;
+}
+/** A bell with the unread count that opens the notifications, read state kept in the Model. */
+export const notifications = <M>(h: H<M>, o: NotificationsPageOptions<M>) => {
+	const { onRead, onReadAll, ...rest } = o;
+	return apply(
+		h,
+		h.div,
+		notificationsNode(rest, {
+			...(onRead && {
+				item: (n, node) =>
+					n.read
+						? node
+						: slot(
+								apply(
+									h,
+									n.href === undefined ? h.button : (h.a as unknown as typeof h.button),
+									node,
+								).on("click", () => onRead(n.id)),
+							),
+			}),
+			...(onReadAll && {
+				readAll: (node) => slot(apply(h, h.button, node).on("click", () => onReadAll())),
+			}),
+		}),
+	);
+};
+/** A whole page's error, such as a 404, with its actions. */
+export const errorPage = <M>(h: H<M>, o: ErrorPageOptions) => apply(h, h.section, errorPageNode(o));
+/** A sign-in card posting `email`, `password` and `remember`; markup only. */
+export const login = <M>(h: H<M>, o: LoginOptions = {}) => apply(h, h.form, loginNode(o));
+/** A sign-up card posting `name`, `email`, `password` and the rest asked; markup only. */
+export const signup = <M>(h: H<M>, o: SignupOptions = {}) => apply(h, h.form, signupNode(o));
 export const field = <M>(h: H<M>, o: FieldOptions = {}) => apply(h, h.div, fieldNode(o));
 export const fieldLabel = <M>(h: H<M>, o: LabelOptions = {}) =>
 	apply(h, h.label, fieldLabelNode(o));

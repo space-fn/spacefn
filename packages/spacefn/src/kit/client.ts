@@ -1,4 +1,5 @@
 import { polyfills } from "./client/polyfills.ts";
+import { onBannerDismiss } from "./components/banner/banner.client.ts";
 import {
 	defineCalendar,
 	onCalendarPick,
@@ -57,6 +58,7 @@ import {
 import { growTextareas } from "./components/field/textarea.client.ts";
 import { onFieldButton } from "./components/input-group/input-group.client.ts";
 import { onMenuKey, onMenuPick, onMenuToggle } from "./components/menu/menu.client.ts";
+import { onNotificationClick } from "./components/notifications/notifications.client.ts";
 import {
 	onOtpFocus,
 	onOtpInput,
@@ -105,7 +107,7 @@ let gestures = false;
 /**
  * Lets a drawer be dragged down to close, a resizable handle move, a select
  * open the Kit's list, a textarea grow with its text, a one-time code's
- * boxes show what's typed, a date field's boxes take digits, a copy button copy, a chart show its tooltip and hide a series, relative times stay current, sortable lists and kanban cards move, a message scroller follow new messages, a composer send on Enter and a native menu's items take the arrow keys. `defineUi()`
+ * boxes show what's typed, a date field's boxes take digits, a copy button copy, a chart show its tooltip and hide a series, a banner's dismiss button hide it, relative times stay current, sortable lists and kanban cards move, a message scroller follow new messages, a composer send on Enter and a native menu's items take the arrow keys. `defineUi()`
  * calls it; a Page's generated browser entry calls it too, as these are the
  * behaviours a Page's Model can't hold. Calling it again does nothing.
  */
@@ -144,6 +146,7 @@ export const defineGestures = (): void => {
 	document.addEventListener("click", onTimeOptionClick);
 	document.addEventListener("click", onCopyClick);
 	document.addEventListener("click", onChartLegendClick);
+	document.addEventListener("click", onBannerDismiss);
 	document.addEventListener("focusout", onDateFieldBlur);
 	document.addEventListener("focusout", onSortableFocusOut);
 	for (const type of ["dragenter", "dragleave", "drop"] as const)
@@ -187,6 +190,7 @@ export const defineUi = async (): Promise<void> => {
 	document.addEventListener("change", onTableSelect);
 	document.addEventListener("change", onCheckboxGroupChange);
 	document.addEventListener("click", onTagsClick);
+	document.addEventListener("click", onNotificationClick);
 	document.addEventListener("dragover", onDropzoneDragOver);
 	document.addEventListener("drop", onDropzoneDrop);
 	document.addEventListener("mousedown", onComboboxMouseDown);
