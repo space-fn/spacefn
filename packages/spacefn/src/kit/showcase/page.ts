@@ -1,13 +1,14 @@
 /**
- * The `/ui` showcase that `space dev` serves: every Kit component, drawn with
+ * The `/__space/ui` showcase that `space dev` serves: every Kit component, drawn with
  * `spacefn/ui/html`, in sections with a sidebar to find them. The scheme
- * toggle in the top bar switches light and dark; the App's `theme.css` comes
- * after the Kit's, as on its Pages.
+ * toggle in the top bar switches light and dark, and Customize opens the
+ * theme editor; the App's `theme.css` comes after the Kit's, as on its Pages.
  */
 import { html, raw, type Html } from "../../html.ts";
 import * as Ui from "../html.ts";
 import { blockSections } from "./blocks.ts";
 import { dataSections } from "./data.ts";
+import { EDITOR_SCRIPT, EDITOR_STYLE, themeEditor } from "./editor.ts";
 import { formSections } from "./forms.ts";
 import { actionSections, foundations } from "./foundations.ts";
 import { type Category, navHtml, sectionHtml, STYLE } from "./frame.ts";
@@ -115,12 +116,12 @@ export const showcase = (urls: {
 				<title>The Kit</title>
 				${Ui.themeHead()} ${urls.css.map((href) => html`<link rel="stylesheet" href="${href}" />`)}
 				<style>
-					${raw(STYLE)}
+					${raw(STYLE + EDITOR_STYLE)}
 				</style>
 				<script type="module">
 					import { defineUi, toast } from ${raw(JSON.stringify(urls.client))};
 					defineUi();
-					${raw(SCRIPT)}
+					${raw(SCRIPT + EDITOR_SCRIPT)}
 				</script>
 			</head>
 			<body>
@@ -130,7 +131,7 @@ export const showcase = (urls: {
 							<strong>Kit</strong>
 							<span>Every component, in your theme</span>
 						</div>
-						${Ui.themeToggle({})}
+						<div class="ui-row">${themeEditor()} ${Ui.themeToggle({})}</div>
 					</header>
 					${navHtml(all)}
 					<main class="sc-main">

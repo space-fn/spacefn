@@ -4,3 +4,5 @@
  */
 export { ICON_SPRITE } from "./core/node.ts";
 export { showcase } from "./showcase/page.ts";
+export { THEME_TOKENS } from "./showcase/tokens.ts";
+export { THEME_PATH } from "./showcase/editor.ts";
