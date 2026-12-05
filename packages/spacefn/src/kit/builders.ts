@@ -110,7 +110,7 @@ import {
 	navigationMenuNode,
 	type NavigationEntry,
 } from "./components/navigation-menu/navigation-menu.ts";
-import { otpNode, type OtpOptions } from "./components/otp/otp.ts";
+import { otpInputNode, otpNode, type OtpOptions } from "./components/otp/otp.ts";
 import { paginationNode, type PaginationOptions } from "./components/pagination/pagination.ts";
 import {
 	hoverCardNode,
@@ -174,7 +174,7 @@ import { traceNode, type TraceSpan } from "./components/trace/trace.ts";
 import { treeNode, type TreeItem } from "./components/tree/tree.ts";
 import { proseNode } from "./components/typography/typography.ts";
 import { apply, type H } from "./core/effect.ts";
-import { iconNode, type Attrs } from "./core/node.ts";
+import { iconNode, slot, type Attrs } from "./core/node.ts";
 import type { IconName } from "./icons/names.ts";
 
 export { closeDialog, openDialog } from "./components/dialog/dialog.ts";
@@ -267,7 +267,18 @@ export const navigationMenu = <M>(
 		readonly label?: string;
 	},
 ) => apply(h, h.nav, navigationMenuNode(o));
-export const otp = <M>(h: H<M>, o: OtpOptions = {}) => apply(h, h.input, otpNode(o));
+export interface OtpPageOptions<M> extends OtpOptions {
+	/** The code as it's typed, already rid of characters it doesn't take. */
+	readonly onInput?: (value: string) => M;
+}
+/** A one-time code: a box per character over one input; `value` keeps it in the Model. */
+export const otp = <M>(h: H<M>, o: OtpPageOptions<M> = {}) => {
+	const { value, onInput, ...rest } = o;
+	let input = apply(h, h.input, otpInputNode(rest));
+	if (value !== undefined) input = input.value(value);
+	if (onInput) input = input.on("input", (event) => onInput(event.value));
+	return apply(h, h.div, otpNode(o, slot(input)));
+};
 export const pageTabs = <M>(
 	h: H<M>,
 	o: { readonly items: ReadonlyArray<PageTab>; readonly label?: string },

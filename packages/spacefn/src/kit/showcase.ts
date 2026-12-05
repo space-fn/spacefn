@@ -109,7 +109,7 @@ const forms = (id: (name: string) => string) =>
 			})}`,
 		),
 		Ui.calendar({ name: "day", value: "2026-12-05", label: "Day" }),
-		Ui.otp({ name: "code", length: 6 }),
+		Ui.otp({ name: "code", length: 6, label: "Verification code" }),
 		html`<div class="ui-row">
 			<label class="ui-row">${Ui.checkbox({ name: "a", checked: true })} Remember me</label>
 			<label class="ui-row">${Ui.switchInput({ name: "b", checked: true })} Notifications</label>

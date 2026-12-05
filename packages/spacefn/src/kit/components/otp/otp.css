@@ -1,61 +1,87 @@
 @layer ui.components {
 	/*
-	 * One input; a box per character drawn behind it, the characters spaced to sit in
-	 * the middle of them. The last character's spacing and the caret run past the last
-	 * box, so the input is wider than its boxes by that much, clipped away: otherwise
-	 * it scrolls once full and every character slides off its box.
+	 * A box per character, and over them one input that holds the code: its text,
+	 * caret and selection unseen, so the boxes show the characters, and the one the
+	 * caret is in, themselves.
 	 */
 	.ui-otp {
-		--cell: calc(var(--spacing) * 9);
-		--gap: calc(var(--spacing) * 2);
-		--pad: calc(var(--cell) / 2 - 0.5ch);
-		--boxes: calc(var(--length) * (var(--cell) + var(--gap)) - var(--gap));
-		--edge: transparent;
-		--room: calc(var(--pad) + var(--gap) + 2px);
-		inline-size: calc(var(--boxes) + var(--room));
-		block-size: var(--cell);
-		margin-inline-end: calc(-1 * var(--room));
-		padding: 0 0 0 var(--pad);
+		position: relative;
+		display: inline-flex;
+		inline-size: fit-content;
+		max-inline-size: 100%;
+	}
+	.ui-otp-input {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		inline-size: 100%;
+		block-size: 100%;
+		padding: 0;
 		border: 0;
-		border-radius: 0;
-		background:
-			repeating-linear-gradient(
-					90deg,
-					var(--edge) 0 var(--cell),
-					transparent 0 calc(var(--cell) + var(--gap))
-				)
-				0 0 / var(--boxes) 2px no-repeat,
-			repeating-linear-gradient(
-					90deg,
-					var(--edge) 0 var(--cell),
-					transparent 0 calc(var(--cell) + var(--gap))
-				)
-				0 100% / var(--boxes) 2px no-repeat,
-			repeating-linear-gradient(
-					90deg,
-					var(--edge) 0 2px,
-					transparent 0 calc(var(--cell) - 2px),
-					var(--edge) 0 var(--cell),
-					transparent 0 calc(var(--cell) + var(--gap))
-				)
-				0 0 / var(--boxes) 100% no-repeat,
-			repeating-linear-gradient(
-					90deg,
-					var(--muted) 0 var(--cell),
-					transparent 0 calc(var(--cell) + var(--gap))
-				)
-				0 0 / var(--boxes) 100% no-repeat;
+		outline: none;
+		background: transparent;
+		color: transparent;
+		caret-color: transparent;
+		font-size: 1rem;
+		cursor: text;
+		&::selection {
+			background: transparent;
+		}
+		&:autofill {
+			-webkit-text-fill-color: transparent;
+			box-shadow: none;
+		}
+		&:disabled {
+			cursor: not-allowed;
+		}
+	}
+	.ui-otp-slots {
+		display: flex;
+		gap: calc(var(--spacing) * 2);
+	}
+	.ui-otp-slot {
+		display: grid;
+		place-items: center;
+		inline-size: calc(var(--spacing) * 9);
+		block-size: calc(var(--spacing) * 9);
+		border: 1px solid var(--input);
+		border-radius: var(--radius-md);
+		box-shadow: var(--shadow-sm);
 		font-family: var(--font-mono);
 		font-size: 1rem;
-		letter-spacing: calc(var(--cell) + var(--gap) - 1ch);
-		clip-path: inset(0 var(--room) 0 0 round var(--radius-md));
-		/* The clip hides an outline: the ring is drawn round each box instead. */
-		&:focus-visible {
-			outline: none;
-			--edge: var(--ring);
+		transition:
+			border-color 0.15s,
+			box-shadow 0.15s;
+		&::before {
+			content: attr(data-char);
 		}
-		&:user-invalid {
-			--edge: var(--destructive);
+	}
+	/* The box the caret is in, ringed as a focused input is, with a caret while empty. */
+	.ui-otp:has(.ui-otp-input:focus) .ui-otp-slot[data-active] {
+		border-color: var(--ring);
+		box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+		&:not([data-char])::after {
+			content: "";
+			inline-size: 1px;
+			block-size: 1rem;
+			background: var(--foreground);
+			animation: ui-otp-caret 1s step-end infinite;
+		}
+	}
+	.ui-otp:has(.ui-otp-input:is(:user-invalid, [aria-invalid="true"])) .ui-otp-slot {
+		border-color: var(--destructive);
+	}
+	.ui-otp:has(.ui-otp-input:disabled) {
+		opacity: 0.5;
+	}
+	@keyframes ui-otp-caret {
+		50% {
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ui-otp-slot::after {
+			animation: none;
 		}
 	}
 }

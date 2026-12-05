@@ -36,6 +36,12 @@ import { onContextMenu } from "./components/context-menu/context-menu.client.ts"
 import { growTextareas } from "./components/field/textarea.client.ts";
 import { onMenuKey, onMenuPick, onMenuToggle } from "./components/menu/menu.client.ts";
 import {
+	onOtpFocus,
+	onOtpInput,
+	onOtpPointerDown,
+	onOtpSelection,
+} from "./components/otp/otp.client.ts";
+import {
 	onResizeFocus,
 	onResizeKey,
 	onResizePointerDown,
@@ -63,7 +69,8 @@ let gestures = false;
 
 /**
  * Lets a drawer be dragged down to close, a resizable handle move, a select
- * open the Kit's list and a textarea grow with its text. `defineUi()`
+ * open the Kit's list, a textarea grow with its text and a one-time code's
+ * boxes show what's typed. `defineUi()`
  * calls it; a Page's generated browser entry calls it too, as these are the
  * behaviours a Page's Model can't hold. Calling it again does nothing.
  */
@@ -74,7 +81,13 @@ export const defineGestures = (): void => {
 		onDrawerPointerDown(event);
 		onResizePointerDown(event);
 		onSelectPointerDown(event);
+		onOtpPointerDown(event);
 	});
+	// Before the field's own listeners, so they see only the characters a code takes.
+	document.addEventListener("input", onOtpInput, true);
+	document.addEventListener("selectionchange", onOtpSelection);
+	document.addEventListener("focusin", onOtpFocus);
+	document.addEventListener("focusout", onOtpFocus);
 	document.addEventListener("mousedown", onSelectMouseDown);
 	document.addEventListener("keydown", (event) => {
 		onResizeKey(event);
