@@ -67,6 +67,11 @@ const OPTIONS: Record<string, object> = {
 		],
 		value: "a",
 	},
+	alertDialog: { id: "ad", title: "Delete?", description: "It can't be undone." },
+	aspectRatio: { ratio: "16 / 9" },
+	drawer: { id: "dr", title: "Filters" },
+	sheet: { id: "sh", title: "Edit", side: "left" },
+	toggleGroup: { type: "single", label: "Align" },
 	codeBlock: { code: "const a = 1;", language: "ts" },
 	command: {
 		id: "cmd",

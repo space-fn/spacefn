@@ -7,6 +7,7 @@
 import { html, raw, type Html } from "../html.ts";
 import { accordionNode, collapsibleNode } from "./components/accordion/accordion.ts";
 import { alertDescriptionNode, alertNode, alertTitleNode } from "./components/alert/alert.ts";
+import { aspectRatioNode } from "./components/aspect-ratio/aspect-ratio.ts";
 import { avatarNode } from "./components/avatar/avatar.ts";
 import { badgeNode } from "./components/badge/badge.ts";
 import { breadcrumbNode } from "./components/breadcrumb/breadcrumb.ts";
@@ -25,7 +26,8 @@ import { chartNode } from "./components/chart/chart.ts";
 import { checkboxNode, radioGroupNode, switchNode } from "./components/checkbox/checkbox.ts";
 import { codeBlockNode } from "./components/code-block/code-block.ts";
 import { commandNode } from "./components/command/command.ts";
-import { dialogFooterNode, dialogNode } from "./components/dialog/dialog.ts";
+import { contextMenuNode } from "./components/context-menu/context-menu.ts";
+import { alertDialogNode, dialogFooterNode, dialogNode } from "./components/dialog/dialog.ts";
 import {
 	emptyContentNode,
 	emptyDescriptionNode,
@@ -73,6 +75,7 @@ import { resizableNode, resizablePanelNode } from "./components/resizable/resiza
 import { scrollAreaNode } from "./components/scroll-area/scroll-area.ts";
 import { selectNode } from "./components/select/select.ts";
 import { separatorNode } from "./components/separator/separator.ts";
+import { drawerNode, sheetNode } from "./components/sheet/sheet.ts";
 import {
 	railNode,
 	sidebarContentNode,
@@ -101,14 +104,17 @@ import {
 import { pageTabsNode, tabsNode } from "./components/tabs/tabs.ts";
 import { themeScript, themeToggleNode } from "./components/theme-toggle/theme-toggle.ts";
 import { toasterNode, toastNode } from "./components/toast/toast.ts";
+import { toggleGroupNode } from "./components/toggle/toggle-group.ts";
 import { toggleNode } from "./components/toggle/toggle.ts";
 import { traceNode } from "./components/trace/trace.ts";
 import { treeNode } from "./components/tree/tree.ts";
+import { proseNode } from "./components/typography/typography.ts";
 import { helper, render } from "./core/html.ts";
 import { iconNode, type Attrs, type Node } from "./core/node.ts";
 import type { IconName } from "./icons/names.ts";
 
 export type { Props } from "./core/html.ts";
+export { contextMenuFor } from "./components/context-menu/context-menu.ts";
 export { closeDialog, openDialog } from "./components/dialog/dialog.ts";
 export { openMenu } from "./components/menu/menu.ts";
 export { hoverCardFor, openPopover, tooltipFor } from "./components/popover/popover.ts";
@@ -153,7 +159,11 @@ export const switchInput = helper(switchNode, ["name", "id", "value", "checked",
 export const radioGroup = helper(radioGroupNode, ["name", "options", "value", "label", "required"]);
 export const codeBlock = helper(codeBlockNode, ["code", "language", "title"]);
 export const command = helper(commandNode, ["id", "placeholder", "groups", "empty"]);
+export const alertDialog = helper(alertDialogNode, ["id", "title", "description", "size"]);
+export const aspectRatio = helper(aspectRatioNode, ["ratio"]);
+export const contextMenu = helper(contextMenuNode, ["id", "label"]);
 export const dialog = helper(dialogNode, ["id", "title", "description", "closedby", "size"]);
+export const drawer = helper(drawerNode, ["id", "title", "description"]);
 export const dialogFooter = plain(dialogFooterNode);
 export const dropdown = helper(dropdownNode, ["id", "label"]);
 export const empty = plain(emptyNode);
@@ -199,6 +209,7 @@ export const otp = helper(otpNode, ["name", "id", "length", "pattern"]);
 export const pageTabs = helper(pageTabsNode, ["items", "label"]);
 export const pagination = helper(paginationNode, ["page", "pages", "href"]);
 export const popover = helper(popoverNode, ["id", "label"]);
+export const prose = plain(proseNode);
 export const progress = helper(progressNode, ["value", "max", "label"]);
 export const rail = helper(railNode, ["items", "label"]);
 export const resizable = helper(resizableNode, ["direction"]);
@@ -222,6 +233,7 @@ export const sidebarGroup = helper(sidebarGroupNode, ["label"]);
 export const sidebarMenu = plain(sidebarMenuNode);
 export const sidebarLink = helper(sidebarLinkNode, ["href", "label", "icon", "current", "badge"]);
 export const sidebarTrigger = helper(sidebarTriggerNode, ["sidebar"]);
+export const sheet = helper(sheetNode, ["id", "title", "description", "side", "closedby"]);
 export const skeleton = plain(skeletonNode);
 export const slider = helper(sliderNode, ["name", "id", "value", "min", "max", "step", "label"]);
 export const spinner = helper(spinnerNode, ["label"]);
@@ -247,6 +259,7 @@ export const themeToggle = helper(themeToggleNode, ["scheme"]);
 export const toast = helper(toastNode, ["title", "description", "variant"]);
 export const toaster = plain(toasterNode);
 export const toggle = helper(toggleNode, ["pressed", "variant", "size"]);
+export const toggleGroup = helper(toggleGroupNode, ["type", "label"]);
 export const tooltip = helper(tooltipNode, ["id"]);
 export const trace = helper(traceNode, ["spans", "label"]);
 export const tree = helper(treeNode, ["items", "label"]);

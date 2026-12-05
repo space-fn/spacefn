@@ -11,6 +11,7 @@
 @import "./styles/base.css";
 @import "./components/accordion/accordion.css";
 @import "./components/alert/alert.css";
+@import "./components/aspect-ratio/aspect-ratio.css";
 @import "./components/avatar/avatar.css";
 @import "./components/badge/badge.css";
 @import "./components/breadcrumb/breadcrumb.css";
@@ -23,6 +24,7 @@
 @import "./components/code-block/code-block.css";
 @import "./components/combobox/combobox.css";
 @import "./components/command/command.css";
+@import "./components/context-menu/context-menu.css";
 @import "./components/dialog/dialog.css";
 @import "./components/empty/empty.css";
 @import "./components/field/field.css";
@@ -39,6 +41,7 @@
 @import "./components/scroll-area/scroll-area.css";
 @import "./components/select/select.css";
 @import "./components/separator/separator.css";
+@import "./components/sheet/sheet.css";
 @import "./components/sidebar/sidebar.css";
 @import "./components/skeleton/skeleton.css";
 @import "./components/slider/slider.css";
@@ -50,5 +53,6 @@
 @import "./components/toggle/toggle.css";
 @import "./components/trace/trace.css";
 @import "./components/tree/tree.css";
+@import "./components/typography/typography.css";
 @import "./blocks/blocks.css";
 @import "./styles/utilities.css";

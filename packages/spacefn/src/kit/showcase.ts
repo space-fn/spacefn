@@ -78,6 +78,12 @@ const forms = (id: (name: string) => string) =>
 			${Ui.toggle({ pressed: true, "aria-label": "Underline" }, Ui.icon("underline"))}
 			${Ui.toggle({ variant: "outline", "aria-label": "Italic" }, Ui.icon("italic"))}
 		</div>`,
+		Ui.toggleGroup(
+			{ type: "single", label: "Alignment" },
+			html`${Ui.toggle({ variant: "outline", pressed: true, "aria-label": "Left" }, Ui.icon("align-start-vertical"))}
+			${Ui.toggle({ variant: "outline", "aria-label": "Center" }, Ui.icon("align-center-vertical"))}
+			${Ui.toggle({ variant: "outline", "aria-label": "Right" }, Ui.icon("align-end-vertical"))}`,
+		),
 	);
 
 const buttons = () =>
@@ -124,6 +130,36 @@ const overlays = (id: (name: string) => string) =>
 					${Ui.button({ ...Ui.closeDialog(id("dialog")) }, "Save")}`,
 				)}`,
 			)}
+			${Ui.button({ variant: "destructive", ...Ui.openDialog(id("confirm")) }, "Delete product")}
+			${Ui.alertDialog(
+				{
+					id: id("confirm"),
+					title: "Delete this product?",
+					description: "Its orders stay, but it can't be sold again.",
+				},
+				Ui.dialogFooter(
+					{},
+					html`${Ui.button({ variant: "outline", ...Ui.closeDialog(id("confirm")) }, "Cancel")}
+					${Ui.button({ variant: "destructive", ...Ui.closeDialog(id("confirm")) }, "Delete")}`,
+				),
+			)}
+			${Ui.button({ variant: "outline", ...Ui.openDialog(id("sheet")) }, "Open sheet")}
+			${Ui.sheet(
+				{ id: id("sheet"), title: "Edit profile", description: "Changes save when you're done." },
+				html`${Ui.field(
+					{},
+					html`${Ui.fieldLabel({ for: id("handle") }, "Handle")}${Ui.input({
+						id: id("handle"),
+						value: "@linen",
+					})}`,
+				)}
+				${Ui.dialogFooter({}, Ui.button({ ...Ui.closeDialog(id("sheet")) }, "Save"))}`,
+			)}
+			${Ui.button({ variant: "outline", ...Ui.openDialog(id("drawer")) }, "Open drawer")}
+			${Ui.drawer(
+				{ id: id("drawer"), title: "Filters", description: "Narrow the orders down." },
+				Ui.dialogFooter({}, Ui.button({ ...Ui.closeDialog(id("drawer")) }, "Apply")),
+			)}
 			${Ui.button({ variant: "outline", ...Ui.openMenu(id("menu")) }, "Actions", Ui.icon("chevron-down"))}
 			${Ui.dropdown(
 				{ id: id("menu"), label: "Actions" },
@@ -151,6 +187,18 @@ const overlays = (id: (name: string) => string) =>
 				],
 			})}
 		</div>`,
+		html`<div
+			data-context-menu="${id("context")}"
+			style="display: grid; place-items: center; block-size: 6rem; border: 1px dashed var(--border); border-radius: var(--radius-md); color: var(--muted-foreground)"
+		>
+			Right-click here
+		</div>`,
+		Ui.contextMenu(
+			{ id: id("context"), label: "Order" },
+			html`${Ui.menuItem({}, Ui.icon("eye"), "Open")}
+			${Ui.menuItem({}, Ui.icon("copy"), "Copy link")} ${Ui.menuSeparator({})}
+			${Ui.menuItem({ variant: "destructive" }, Ui.icon("trash"), "Delete")}`,
+		),
 		Ui.menubar(
 			{ label: "Editor" },
 			html`<button>File</button><button>Edit</button><button>View</button>`,
@@ -382,11 +430,38 @@ const shell = (id: (name: string) => string) =>
 		</div>`,
 	);
 
+const typography = () =>
+	section(
+		"Typography",
+		Ui.prose(
+			{},
+			html`<h3>Shipping policy</h3>
+				<p class="lead">Orders leave the warehouse within two days.</p>
+				<p>We ship with <code>tracked</code> post, and send the number when it leaves.</p>
+				<ul>
+					<li>Free over $50</li>
+					<li>Returns within 30 days</li>
+				</ul>
+				<blockquote>“Arrived in a day, beautifully packed.”</blockquote>`,
+		),
+		html`<div style="max-inline-size: 20rem">
+			${Ui.aspectRatio(
+				{ ratio: "16 / 9" },
+				html`<div
+					style="position: absolute; inset: 0; display: grid; place-items: center; background: var(--muted); color: var(--muted-foreground)"
+				>
+					16 / 9
+				</div>`,
+			)}
+		</div>`,
+	);
+
 const column = (scheme: "light" | "dark") => {
 	const id = (name: string) => `${name}-${scheme}`;
 	return html`<div class="ui-showcase-column" style="color-scheme: ${scheme}">
 		<h1>${scheme === "light" ? "Light" : "Dark"}</h1>
-		${buttons()} ${forms(id)} ${overlays(id)} ${navigation(id)} ${display(id)} ${shell(id)}
+		${buttons()} ${forms(id)} ${overlays(id)} ${navigation(id)} ${display(id)} ${typography()}
+		${shell(id)}
 	</div>`;
 };
 

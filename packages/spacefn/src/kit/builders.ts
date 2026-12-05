@@ -15,6 +15,10 @@ import {
 	alertTitleNode,
 	type AlertOptions,
 } from "./components/alert/alert.ts";
+import {
+	aspectRatioNode,
+	type AspectRatioOptions,
+} from "./components/aspect-ratio/aspect-ratio.ts";
 import { avatarNode, type AvatarOptions } from "./components/avatar/avatar.ts";
 import { badgeNode, type BadgeOptions } from "./components/badge/badge.ts";
 import { breadcrumbNode, type Crumb } from "./components/breadcrumb/breadcrumb.ts";
@@ -46,7 +50,13 @@ import {
 } from "./components/checkbox/checkbox.ts";
 import { codeBlockNode, type CodeBlockOptions } from "./components/code-block/code-block.ts";
 import { commandNode, type CommandOptions } from "./components/command/command.ts";
-import { dialogFooterNode, dialogNode, type DialogOptions } from "./components/dialog/dialog.ts";
+import {
+	alertDialogNode,
+	dialogFooterNode,
+	dialogNode,
+	type AlertDialogOptions,
+	type DialogOptions,
+} from "./components/dialog/dialog.ts";
 import {
 	emptyContentNode,
 	emptyDescriptionNode,
@@ -119,6 +129,12 @@ import { scrollAreaNode, type ScrollAreaOptions } from "./components/scroll-area
 import { selectNode, type SelectOptions } from "./components/select/select.ts";
 import { separatorNode, type SeparatorOptions } from "./components/separator/separator.ts";
 import {
+	drawerNode,
+	sheetNode,
+	type DrawerOptions,
+	type SheetOptions,
+} from "./components/sheet/sheet.ts";
+import {
 	railNode,
 	sidebarContentNode,
 	sidebarFooterNode,
@@ -149,9 +165,11 @@ import {
 import { pageTabsNode, type PageTab } from "./components/tabs/tabs.ts";
 import { themeToggleNode, type Scheme } from "./components/theme-toggle/theme-toggle.ts";
 import { toasterNode, toastNode, type ToastOptions } from "./components/toast/toast.ts";
+import { toggleGroupNode, type ToggleGroupOptions } from "./components/toggle/toggle-group.ts";
 import { toggleNode, type ToggleOptions } from "./components/toggle/toggle.ts";
 import { traceNode, type TraceSpan } from "./components/trace/trace.ts";
 import { treeNode, type TreeItem } from "./components/tree/tree.ts";
+import { proseNode } from "./components/typography/typography.ts";
 import { apply, type H } from "./core/effect.ts";
 import { iconNode, type Attrs } from "./core/node.ts";
 import type { IconName } from "./icons/names.ts";
@@ -193,7 +211,12 @@ export const switchInput = <M>(h: H<M>, o: CheckboxOptions = {}) =>
 export const radioGroup = <M>(h: H<M>, o: RadioGroupOptions) => apply(h, h.div, radioGroupNode(o));
 export const codeBlock = <M>(h: H<M>, o: CodeBlockOptions) => apply(h, h.figure, codeBlockNode(o));
 export const command = <M>(h: H<M>, o: CommandOptions) => apply(h, h.dialog, commandNode(o));
+export const alertDialog = <M>(h: H<M>, o: AlertDialogOptions) =>
+	apply(h, h.dialog, alertDialogNode(o));
+export const aspectRatio = <M>(h: H<M>, o: AspectRatioOptions = {}) =>
+	apply(h, h.div, aspectRatioNode(o));
 export const dialog = <M>(h: H<M>, o: DialogOptions) => apply(h, h.dialog, dialogNode(o));
+export const drawer = <M>(h: H<M>, o: DrawerOptions) => apply(h, h.dialog, drawerNode(o));
 export const dialogFooter = <M>(h: H<M>) => apply(h, h.div, dialogFooterNode());
 export const dropdown = <M>(h: H<M>, o: MenuOptions) => apply(h, h.div, dropdownNode(o));
 export const empty = <M>(h: H<M>) => apply(h, h.div, emptyNode());
@@ -248,6 +271,7 @@ export const pageTabs = <M>(
 ) => apply(h, h.nav, pageTabsNode(o));
 export const pagination = <M>(h: H<M>, o: PaginationOptions) => apply(h, h.nav, paginationNode(o));
 export const popover = <M>(h: H<M>, o: PopoverOptions) => apply(h, h.div, popoverNode(o));
+export const prose = <M>(h: H<M>) => apply(h, h.div, proseNode());
 export const progress = <M>(h: H<M>, o: ProgressOptions = {}) =>
 	apply(h, h.progress, progressNode(o));
 export const rail = <M>(
@@ -273,6 +297,7 @@ export const sidebarLink = <M>(h: H<M>, o: SidebarLinkOptions) =>
 	apply(h, h.li, sidebarLinkNode(o));
 export const sidebarTrigger = <M>(h: H<M>, o: { readonly sidebar: string }) =>
 	apply(h, h.button, sidebarTriggerNode(o));
+export const sheet = <M>(h: H<M>, o: SheetOptions) => apply(h, h.dialog, sheetNode(o));
 export const skeleton = <M>(h: H<M>) => apply(h, h.div, skeletonNode());
 export const slider = <M>(h: H<M>, o: SliderOptions = {}) => apply(h, h.input, sliderNode(o));
 export const spinner = <M>(h: H<M>, o: SpinnerOptions = {}) => apply(h, h.span, spinnerNode(o));
@@ -291,6 +316,8 @@ export const textarea = <M>(h: H<M>, o: TextareaOptions = {}) =>
 export const toast = <M>(h: H<M>, o: ToastOptions) => apply(h, h.div, toastNode(o));
 export const toaster = <M>(h: H<M>) => apply(h, h.section, toasterNode());
 export const toggle = <M>(h: H<M>, o: ToggleOptions = {}) => apply(h, h.button, toggleNode(o));
+export const toggleGroup = <M>(h: H<M>, o: ToggleGroupOptions = {}) =>
+	apply(h, h.div, toggleGroupNode(o));
 export const tooltip = <M>(h: H<M>, o: TooltipOptions) => apply(h, h.div, tooltipNode(o));
 export const trace = <M>(
 	h: H<M>,
