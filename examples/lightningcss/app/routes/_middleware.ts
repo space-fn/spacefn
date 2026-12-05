@@ -1,4 +1,4 @@
 import { csrf } from "spacefn";
 
 // Refuses cross-site posts.
-export default csrf();
+export default csrf({ cookie: "session" });
