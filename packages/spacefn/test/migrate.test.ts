@@ -37,6 +37,26 @@ describe("applyMigrations", () => {
 		}).pipe(Effect.provide(Sqlite)),
 	);
 
+	it.effect("goes on when another instance applied a migration first", () =>
+		Effect.gen(function* () {
+			const db = yield* connect;
+			// The other instance wins each race just before this one's statements run.
+			const racing: DbConnection = {
+				...db,
+				atomic: (list) =>
+					list.some((s) => s.sql.startsWith(`INSERT INTO ${LEDGER}`))
+						? Effect.andThen(db.atomic(list), db.atomic(list))
+						: db.atomic(list),
+			};
+			expect(yield* applyMigrations(racing, [todos, notes])).toEqual([]);
+			expect(yield* applyMigrations(db, [todos, notes])).toEqual([]);
+			const broken = { id: "0003_broken", sql: "CREATE TABLE todos (id INTEGER);" };
+			expect((yield* Effect.flip(applyMigrations(db, [todos, notes, broken])))._tag).toBe(
+				"SqlError",
+			);
+		}).pipe(Effect.provide(Sqlite)),
+	);
+
 	it.effect("refuses a migration edited after it was applied", () =>
 		Effect.gen(function* () {
 			const db = yield* connect;

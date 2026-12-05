@@ -106,14 +106,24 @@ const applyOnce = Effect.fnUntraced(function* (
 				});
 			continue;
 		}
-		yield* db.atomic([
-			...statements(migration.sql),
-			{
-				sql: `INSERT INTO ${LEDGER} (id, checksum, applied_at) VALUES (?, ?, ?)`,
-				params: [migration.id, sum, new Date().toISOString()],
-			},
-		]);
-		ran.push(migration.id);
+		const mine = yield* db
+			.atomic([
+				...statements(migration.sql),
+				{
+					sql: `INSERT INTO ${LEDGER} (id, checksum, applied_at) VALUES (?, ?, ?)`,
+					params: [migration.id, sum, new Date().toISOString()],
+				},
+			])
+			.pipe(
+				Effect.as(true),
+				// Another instance may have applied it meanwhile: then its ledger row is there, and this one goes on.
+				Effect.catchTag("SqlError", (error) =>
+					Effect.flatMap(readLedger(db), (now) =>
+						now.get(migration.id) === sum ? Effect.succeed(false) : Effect.fail(error),
+					),
+				),
+			);
+		if (mine) ran.push(migration.id);
 	}
 	return ran;
 });
@@ -121,8 +131,9 @@ const applyOnce = Effect.fnUntraced(function* (
 /**
  * Applies pending migrations in order, each atomically with its ledger row,
  * and returns the ids it applied. A migration edited after it was applied is
- * refused. A SQL failure is retried once: two isolates starting cold can race
- * to the same migration, and the loser's retry finds the winner's ledger rows.
+ * refused. Instances starting together can race to the same migration: the
+ * ledger row lets one win, and the others see it and go on to the next, however
+ * many are pending. Any other SQL failure is retried once.
  */
 export const applyMigrations = (
 	db: DbConnection,
