@@ -88,9 +88,16 @@
 	.ui-textarea {
 		min-block-size: calc(var(--spacing) * 16);
 		padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
-		/* It grows with its text (a script does it where `field-sizing` is missing), so no grip. */
-		field-sizing: content;
+		/* No grip, which every browser draws its own way: set `rows`, or `autoGrow`. */
 		resize: none;
+		/* It fits its text, down to `rows` lines; a script does it where `field-sizing` is missing. */
+		&[data-auto-grow] {
+			field-sizing: content;
+			overflow: hidden;
+			&[rows] {
+				min-block-size: calc(var(--ui-rows) * 1lh + calc(var(--spacing) * 4) + 2px);
+			}
+		}
 	}
 	.ui-label,
 	.ui-field-label {

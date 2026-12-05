@@ -53,7 +53,7 @@ const forms = (id: (name: string) => string) =>
 		Ui.field(
 			{},
 			html`${Ui.fieldLabel({ for: id("note") }, "Note")}
-			${Ui.textarea({ id: id("note"), placeholder: "Anything else?" })}`,
+			${Ui.textarea({ id: id("note"), placeholder: "Anything else?", rows: 2, autoGrow: true })}`,
 		),
 		Ui.field(
 			{},

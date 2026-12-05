@@ -27,12 +27,15 @@ export interface TextareaOptions {
 	readonly name?: string;
 	readonly id?: string;
 	readonly placeholder?: string | undefined;
+	/** Its height in lines; the least it shrinks to with `autoGrow`. */
 	readonly rows?: number | undefined;
+	/** Grows and shrinks with its text, from `rows` up, in place of scrolling. */
+	readonly autoGrow?: boolean | undefined;
 	readonly required?: boolean;
 	readonly invalid?: boolean;
 }
 
-/** A text area that grows with its content where the browser can. */
+/** A text area: a fixed `rows` high that scrolls, or one that fits its text with `autoGrow`. */
 export const textareaNode = (o: TextareaOptions = {}): Node =>
 	el("textarea", {
 		class: "ui-textarea",
@@ -40,6 +43,8 @@ export const textareaNode = (o: TextareaOptions = {}): Node =>
 		id: o.id,
 		placeholder: o.placeholder,
 		rows: o.rows,
+		"data-auto-grow": o.autoGrow,
+		style: o.autoGrow && o.rows !== undefined ? `--ui-rows: ${o.rows}` : undefined,
 		required: o.required,
 		"aria-invalid": o.invalid ? "true" : undefined,
 	});

@@ -1,5 +1,5 @@
 /**
- * A `.ui-textarea` grows with its text. CSS does it where the browser has
+ * A `.ui-textarea[data-auto-grow]` grows and shrinks with its text. CSS does it where the browser has
  * `field-sizing`; elsewhere this sizes it on each input and as one arrives.
  */
 const grow = (area: HTMLTextAreaElement) => {
@@ -10,11 +10,16 @@ const grow = (area: HTMLTextAreaElement) => {
 export const growTextareas = (): void => {
 	if (CSS.supports("field-sizing", "content")) return;
 	const sizeAll = (root: ParentNode) => {
-		for (const area of root.querySelectorAll<HTMLTextAreaElement>("textarea.ui-textarea"))
+		for (const area of root.querySelectorAll<HTMLTextAreaElement>(
+			"textarea.ui-textarea[data-auto-grow]",
+		))
 			grow(area);
 	};
 	document.addEventListener("input", (event) => {
-		if (event.target instanceof HTMLTextAreaElement && event.target.matches(".ui-textarea"))
+		if (
+			event.target instanceof HTMLTextAreaElement &&
+			event.target.matches(".ui-textarea[data-auto-grow]")
+		)
 			grow(event.target);
 	});
 	sizeAll(document);

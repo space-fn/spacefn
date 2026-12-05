@@ -287,6 +287,7 @@ export const textarea = helper(textareaNode, [
 	"id",
 	"placeholder",
 	"rows",
+	"autoGrow",
 	"required",
 	"invalid",
 ]);
