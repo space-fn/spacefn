@@ -101,6 +101,29 @@ Ui.attachmentGroup(h).children(
 
 `Ui.dropzone` takes files dropped on it or picked with its button, only those its `accept` names, and one unless `multiple`. Send them to a Command, as [Frontend](4-frontend.md) does with a file input, and keep only their names and sizes in the Model. `Ui.attachment` shows a file: its size, `Uploading… 62%` with a bar while `state` is `"uploading"`, or its `error`; a `preview` URL takes the place of the icon, and buttons given as children, such as one that takes it out, sit at its end.
 
+**Data display.** `Ui.stat` is a dashboard's key figure: its `label`, `value`, the `change` in percent (green for a rise, red for a fall, the other way round with `invert` for something like churn) and a sparkline of its `trend`. Put several in `Ui.statGroup`, which wraps them onto rows as the page narrows; `Ui.sparkline` draws one on its own, in a table cell say. `Ui.meter` shows a measurement in a known range, such as storage or a plan's quota, with the ARIA of Effect UI's `Meter`; it turns amber from `warn` and red from `danger`. `Ui.descriptionList` lays out a record's facts, terms beside their details, or above them on a narrow screen. `Ui.timeline` lists events with a marker each, an icon and a `tone` if given, and `Ui.status` is a coloured dot beside a word, with a ripple when it `pulse`s. `Ui.avatarGroup` overlaps users' pictures and counts those past `max`, `Ui.copyButton` copies its `value` and shows a tick, and `Ui.relativeTime` says `3 hours ago` with the full date on hover; the Kit's script keeps it current each minute.
+
+```ts
+Ui.statGroup(h).children(
+	Ui.stat(h, { label: "Revenue", value: "$48,210", change: 12.5, changeLabel: "vs last month", trend: model.revenue }),
+	Ui.stat(h, { label: "Churn", value: "2.1%", change: -0.4, invert: true }),
+),
+Ui.meter(h, { label: "Storage", value: 12.4, max: 16, valueText: "12.4 of 16 GB", warn: 12, danger: 15 }),
+Ui.descriptionList(h, {
+	items: [
+		{ term: "Status", detail: Ui.status(h, { tone: "success" }).children("Paid") },
+		{ term: "Placed", detail: Ui.relativeTime(h, { date: order.placedAt }) },
+	],
+}),
+Ui.timeline(h, {
+	label: "Order history",
+	items: [
+		{ title: "Delivered", at: order.deliveredAt, icon: "check", tone: "success" },
+		{ title: "Order placed", description: "By Ada Lovelace", at: order.placedAt },
+	],
+}),
+```
+
 Every part is drawn by the Kit, so it looks the same in Chrome, Firefox and Safari and follows the theme: number spinners, search clear buttons and the textarea grip are gone (a textarea without `autoGrow` stays `rows` high and scrolls), the file button and autofilled fields take the theme's colours, and scrollbars are thin and themed. A control you write yourself, like an `<input type="date">`, stays the browser's.
 
 **Icons.** `Ui.icon(h, "package")` draws a Lucide icon. The name is typed, so a typo is a type error. Only the icons your `app/` source names are served, in one sprite at `/__space/icons.svg`.
@@ -118,7 +141,7 @@ card(
 );
 ```
 
-The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers, the combobox, the time list, the field buttons, checkbox groups, tags inputs and dropzones) get it from `defineUi()`. The pickers hold their value in a field a form sends:
+The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers, the combobox, the time list, the field buttons, checkbox groups, tags inputs, dropzones, copy buttons and relative times) get it from `defineUi()`. The pickers hold their value in a field a form sends:
 
 ```ts
 datePicker({ id: "ship", name: "ship", value: "2026-12-24", label: "Ship on" });
