@@ -81,7 +81,7 @@ combobox({ id: "country", name: "country", items: [{ value: "mm", label: "Myanma
 calendar({ name: "day", min: "2026-01-01" });
 ```
 
-Dates are `YYYY-MM-DD`. A pick fires `input` and `change` on the field, so `data-bind` sees it. Call `defineUi()` once from the page's script:
+Typing in a combobox filters its items, and from 150 matches it draws only the rows in view, like `Ui.select`. Dates are `YYYY-MM-DD`. A pick fires `input` and `change` on the field, so `data-bind` sees it. Call `defineUi()` once from the page's script:
 
 ```ts
 import { defineUi } from "spacefn/ui/client";
