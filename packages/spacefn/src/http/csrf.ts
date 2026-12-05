@@ -13,9 +13,9 @@ export interface CsrfOptions {
 	readonly cookie?: string;
 }
 
-const hostOf = (origin: string) => {
+const parse = (origin: string) => {
 	try {
-		return new URL(origin).host;
+		return new URL(origin);
 	} catch {
 		return undefined;
 	}
@@ -23,7 +23,8 @@ const hostOf = (origin: string) => {
 
 /**
  * Whether a state-changing request's browser signals show it came from an allowed origin.
- * The app's own origin matches by host, so a proxy that ends TLS (the app sees `http:`) still matches.
+ * The app's own origin matches by host, so a proxy that ends TLS (the app sees `http:`) still matches;
+ * an `http:` Origin never matches an app served over `https:`, where a network attacker could have forged the page.
  */
 export const isSameSite = (
 	headers: { readonly origin?: string | undefined; readonly secFetchSite?: string | undefined },
@@ -32,8 +33,10 @@ export const isSameSite = (
 ): boolean => {
 	if (headers.origin) {
 		if (allowed.includes(headers.origin)) return true;
-		const host = hostOf(headers.origin);
-		return host !== undefined && host === hostOf(ownOrigin);
+		const from = parse(headers.origin);
+		const own = parse(ownOrigin);
+		if (!from || !own || from.host !== own.host) return false;
+		return !(own.protocol === "https:" && from.protocol === "http:");
 	}
 	return headers.secFetchSite === "same-origin" || headers.secFetchSite === "none";
 };

@@ -77,4 +77,10 @@ describe("isSameSite", () => {
 		).toBe(false);
 		expect(isSameSite({ secFetchSite: "none" }, "https://b.test", [])).toBe(true);
 	});
+
+	it("matches the own host behind a TLS proxy, but not a downgraded origin", () => {
+		expect(isSameSite({ origin: "https://b.test" }, "http://b.test", [])).toBe(true);
+		expect(isSameSite({ origin: "http://b.test" }, "https://b.test", [])).toBe(false);
+		expect(isSameSite({ origin: "http://b.test" }, "https://b.test", ["http://b.test"])).toBe(true);
+	});
 });
