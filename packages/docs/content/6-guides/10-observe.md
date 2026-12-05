@@ -40,7 +40,7 @@ Give it one or both of these:
 
 Spans and metrics are named after what they are: `Page /products/:id`, `Endpoint POST /webhooks/stripe`, `Query FindShop`, `Command CreateShop`, `Job NotifyAdmin`, `Schedule prune`, `Mail ShopOpenedMail`, and `SQL main` for each statement on the `main` database. Each carries the App, the Platform and the signed-in `user.id`. Every concept span also records a duration histogram of the same name, for the Metrics screen. Add spans of your own with `Effect.withSpan`.
 
-Exceptions are grouped by type, message (with ids and numbers taken out) and the first frame of your own code. Resolve a group when it is fixed, or ignore it; a resolved group that happens again opens again. Errors in the browser are reported too, from Pages of an App that uses Observe, to its `/_space/client-errors` Endpoint.
+Exceptions are grouped by type, message (with ids and numbers taken out) and the first frame of your own code. Resolve a group when it is fixed, or ignore it; a resolved group that happens again opens again. Errors in the browser are reported too, from Pages of an App that uses Observe, to its `/__space/client-errors` Endpoint.
 
 ## Options
 

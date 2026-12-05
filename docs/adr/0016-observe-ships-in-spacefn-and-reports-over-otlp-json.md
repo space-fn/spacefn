@@ -14,7 +14,7 @@ ADR 0013 made **Observe** an App of the user's own Stack. This records how phase
 - **Exception groups.** The fingerprint is a hash of the App, the error's type, its message with quoted strings and numbers replaced, and the first stack frame of the App's own code without line and column. A failure marks every span it passes through, so only the innermost one counts.
 - **Metrics.** Besides what the App records with `Metric`, `telemetry(manifest)` records a duration histogram for each concept span, named as the span is (`Query FindShop`), so the Metrics screen needs no setup.
 - **Access.** With `token`, the dashboard asks for the token once and keeps it in an `httpOnly` cookie; in `space dev` it opens without one while the token isn't set. With `access`, Observe's Queries and Pages ask `access(user)` of the signed-in user. `token` may sit beside `access`: it then gates only the telemetry, which outside `space dev` Observe never takes without one.
-- **Browser exceptions.** A Page of an App that uses Observe reports `error` and `unhandledrejection` to its own App at `POST /_space/client-errors`, at most 10 a page load. The App forwards each, with its token, to `POST /v1/client` on Observe, the `client` Endpoint. A browser can't keep a secret, so it never holds the token, and Observe never takes reports from just any origin.
+- **Browser exceptions.** A Page of an App that uses Observe reports `error` and `unhandledrejection` to its own App at `POST /__space/client-errors`, at most 10 a page load. The App forwards each, with its token, to `POST /v1/client` on Observe, the `client` Endpoint. A browser can't keep a secret, so it never holds the token, and Observe never takes reports from just any origin.
 
 ## Considered options
 

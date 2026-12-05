@@ -248,7 +248,7 @@ describe("rollups", () => {
 
 	it("tells requests from background work", () => {
 		expect(isRequest("Page /s/:shop")).toBe(true);
-		expect(isRequest("Endpoint POST /_space/client-errors")).toBe(true);
+		expect(isRequest("Endpoint POST /__space/client-errors")).toBe(true);
 		expect(isRequest("RPC")).toBe(true);
 		expect(isRequest("GET *")).toBe(true);
 		expect(isRequest("Job NotifyAdmin")).toBe(false);
@@ -288,8 +288,8 @@ describe("request span names", () => {
 	it("names the browser-errors Endpoint", () => {
 		const name = requestSpanName({ routes: [] });
 		expect(
-			name({ url: "/_space/client-errors", method: "POST" } as Parameters<typeof name>[0]),
-		).toBe("Endpoint POST /_space/client-errors");
+			name({ url: "/__space/client-errors", method: "POST" } as Parameters<typeof name>[0]),
+		).toBe("Endpoint POST /__space/client-errors");
 	});
 });
 
