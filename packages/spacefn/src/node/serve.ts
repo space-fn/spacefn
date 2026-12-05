@@ -96,6 +96,8 @@ const staticFile = async (
 	} catch {
 		return undefined;
 	}
+	// A dotfile in the client build (.env, .git, .DS_Store) is not for the public; /.well-known/ is.
+	if (/\/\.(?!well-known\/)/.test(pathname)) return undefined;
 	const path = resolve(root, `.${pathname}`);
 	if (!path.startsWith(root + sep)) return undefined;
 	const info = await stat(path).catch(() => undefined);
