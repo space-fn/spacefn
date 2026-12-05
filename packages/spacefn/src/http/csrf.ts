@@ -30,11 +30,11 @@ export const isSameSite = (
 	ownOrigin: string,
 	allowed: readonly string[],
 ): boolean => {
-	if (headers.origin)
-		return (
-			allowed.includes(headers.origin) ||
-			(hostOf(headers.origin) !== undefined && hostOf(headers.origin) === hostOf(ownOrigin))
-		);
+	if (headers.origin) {
+		if (allowed.includes(headers.origin)) return true;
+		const host = hostOf(headers.origin);
+		return host !== undefined && host === hostOf(ownOrigin);
+	}
 	return headers.secFetchSite === "same-origin" || headers.secFetchSite === "none";
 };
 
