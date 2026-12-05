@@ -6,6 +6,8 @@ export interface InputOptions {
 	readonly id?: string;
 	readonly value?: string;
 	readonly placeholder?: string | undefined;
+	/** What the browser may fill it with, such as `email` or `name`. */
+	readonly autocomplete?: string;
 	readonly required?: boolean;
 	readonly invalid?: boolean;
 }
@@ -19,6 +21,7 @@ export const inputNode = (o: InputOptions = {}): Node =>
 		id: o.id,
 		value: o.value,
 		placeholder: o.placeholder,
+		autocomplete: o.autocomplete,
 		required: o.required,
 		"aria-invalid": o.invalid ? "true" : undefined,
 	});
