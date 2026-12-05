@@ -26,6 +26,7 @@ import type { Form, FormFields } from "../../ui/form.ts";
 import * as Ui from "../builders.ts";
 import type { SelectOption } from "../components/select/select.ts";
 import type { H } from "../core/effect.ts";
+import { kitText } from "../lang.ts";
 
 type Fields = Schema.Struct.Fields;
 type Values<In extends Fields> = Validation.Validation.Values<FormFields<In>>;
@@ -276,6 +277,6 @@ export const form = <In extends Fields, Pre extends Name<In>, M>(
 			...drawn,
 			Ui.button(h, { type: "submit" })
 				.attrs({ disabled: o.sending ? "" : undefined })
-				.children(o.sending ? Ui.spinner(h) : null, o.submit ?? "Save"),
+				.children(o.sending ? Ui.spinner(h) : null, o.submit ?? kitText("form.save")),
 		);
 };

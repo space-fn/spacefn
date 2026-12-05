@@ -1,4 +1,5 @@
 import { el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface PaginationOptions {
 	/** The current page, from 1. */
@@ -43,7 +44,12 @@ export const paginationNode = (o: PaginationOptions): Node =>
 			el(
 				"li",
 				{},
-				step("Previous", "chevron-left", o.page > 1 ? o.href(o.page - 1) : undefined, "prev"),
+				step(
+					kitText("pagination.previous"),
+					"chevron-left",
+					o.page > 1 ? o.href(o.page - 1) : undefined,
+					"prev",
+				),
 			),
 			pageWindow(o.page, o.pages).map((n) =>
 				el(
@@ -65,7 +71,12 @@ export const paginationNode = (o: PaginationOptions): Node =>
 			el(
 				"li",
 				{},
-				step("Next", "chevron-right", o.page < o.pages ? o.href(o.page + 1) : undefined, "next"),
+				step(
+					kitText("pagination.next"),
+					"chevron-right",
+					o.page < o.pages ? o.href(o.page + 1) : undefined,
+					"next",
+				),
 			),
 		),
 	);

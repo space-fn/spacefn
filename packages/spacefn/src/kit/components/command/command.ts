@@ -1,4 +1,5 @@
 import { el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface CommandItem {
 	readonly label: string;
@@ -66,7 +67,7 @@ export const commandPanelNode = (
 				"aria-controls": `${o.id}-list`,
 				"aria-autocomplete": "list",
 				autocomplete: "off",
-				placeholder: o.placeholder ?? "Search…",
+				placeholder: o.placeholder ?? kitText("search.placeholder"),
 				value: o.query,
 			}),
 		),
@@ -85,7 +86,7 @@ export const commandPanelNode = (
 					}),
 				),
 			),
-			el("p", { class: "ui-command-empty" }, o.empty ?? "No results."),
+			el("p", { class: "ui-command-empty" }, o.empty ?? kitText("results.none")),
 		),
 	);
 };
@@ -102,7 +103,7 @@ export const commandNode = (o: CommandOptions): Node =>
 			class: "ui-dialog ui-command-dialog",
 			id: o.id,
 			closedby: "any",
-			"aria-label": o.placeholder ?? "Search",
+			"aria-label": o.placeholder ?? kitText("search.label"),
 		},
 		commandPanelNode(o),
 	);

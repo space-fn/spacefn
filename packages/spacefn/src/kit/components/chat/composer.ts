@@ -1,4 +1,5 @@
 import { cx, el, iconNode, slot, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 import { textareaNode } from "../field/field.ts";
 
 export interface ComposerOptions {
@@ -23,7 +24,7 @@ export const composerInputNode = (o: ComposerOptions = {}): Node => {
 	const area = textareaNode({
 		name: o.name ?? "message",
 		...(o.id === undefined ? {} : { id: o.id }),
-		placeholder: o.placeholder ?? "Write a message…",
+		placeholder: o.placeholder ?? kitText("chat.placeholder"),
 		rows: 1,
 		autoGrow: true,
 		maxRows: o.maxRows ?? 6,
@@ -33,7 +34,7 @@ export const composerInputNode = (o: ComposerOptions = {}): Node => {
 		attrs: {
 			...area.attrs,
 			class: cx(area.attrs.class as string, "ui-composer-input"),
-			"aria-label": o.label ?? "Message",
+			"aria-label": o.label ?? kitText("chat.message"),
 			enterkeyhint: "send",
 			disabled: o.disabled,
 		},
@@ -58,7 +59,7 @@ export const composerNode = (o: ComposerOptions = {}, input?: unknown): Node =>
 				type: "submit",
 				class: "ui-button ui-composer-send",
 				"data-size": "icon",
-				"aria-label": o.sendLabel ?? "Send",
+				"aria-label": o.sendLabel ?? kitText("chat.send"),
 				disabled: o.disabled,
 			},
 			iconNode("send"),

@@ -24,6 +24,7 @@ import { tabCountNode } from "./components/tabs/tabs.ts";
 import { apply, type H } from "./core/effect.ts";
 import { iconNode } from "./core/node.ts";
 import type { IconName } from "./icons/names.ts";
+import { kitText } from "./lang.ts";
 
 const icon = <M>(h: H<M>, name: IconName) => apply(h, h.svg, iconNode(name));
 
@@ -221,7 +222,9 @@ export const combobox = <M>(h: H<M>, o: ComboboxOptions<M>) =>
 						parts
 							.popup(h.div.class("ui-menu ui-combobox-popup"))
 							.children(
-								parts.empty(h.div.class("ui-combobox-empty")).children(o.empty ?? "No results."),
+								parts
+									.empty(h.div.class("ui-combobox-empty"))
+									.children(o.empty ?? kitText("results.none")),
 								parts
 									.list(h.div.class("ui-combobox-list"))
 									.children(
@@ -418,11 +421,13 @@ const calendarNav = <M>(
 		.children(
 			(
 				parts.previous(
-					h.button.class("ui-calendar-step").attr("aria-label", "Previous month"),
+					h.button.class("ui-calendar-step").attr("aria-label", kitText("calendar.previousMonth")),
 				) as Chain
 			).children(icon(h, "chevron-left")) as View.Input<M>,
 			(
-				parts.next(h.button.class("ui-calendar-step").attr("aria-label", "Next month")) as Chain
+				parts.next(
+					h.button.class("ui-calendar-step").attr("aria-label", kitText("calendar.nextMonth")),
+				) as Chain
 			).children(icon(h, "chevron-right")) as View.Input<M>,
 		);
 
@@ -626,7 +631,11 @@ export const dateRangePicker = <M>(h: H<M>, o: DateRangePickerOptions<M>) => {
 						h.span
 							.class("ui-date-range-picker-value")
 							.attrs({ "data-empty": o.value ? undefined : "" })
-							.children(o.value ? rangeText(o.value, o.locale) : (o.placeholder ?? "Pick a range")),
+							.children(
+								o.value
+									? rangeText(o.value, o.locale)
+									: (o.placeholder ?? kitText("calendar.pickRange")),
+							),
 					),
 				parts.portal(h.div)?.children(
 					parts.positioner(h.div.class("ui-positioner")).children(

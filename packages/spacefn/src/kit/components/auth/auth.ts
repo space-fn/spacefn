@@ -1,4 +1,5 @@
 import { el, slot, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 import { checkboxNode } from "../checkbox/checkbox.ts";
 import { fieldLabelNode, fieldNode, inputNode } from "../field/field.ts";
 import { passwordNode } from "../input-group/fields.ts";
@@ -68,7 +69,11 @@ const form = (
 		),
 		o.providers !== undefined && [
 			el("div", { class: "ui-auth-providers" }, slot(o.providers)),
-			el("div", { class: "ui-auth-divider", role: "separator" }, el("span", {}, "or")),
+			el(
+				"div",
+				{ class: "ui-auth-divider", role: "separator" },
+				el("span", {}, kitText("auth.or")),
+			),
 		],
 		o.error !== undefined && el("p", { class: "ui-auth-error", role: "alert" }, o.error),
 		el("div", { class: "ui-auth-fields" }, fields),
@@ -83,7 +88,7 @@ const form = (
 const emailField = (id: string, o: AuthOptions) =>
 	field(
 		`${id}-email`,
-		"Email",
+		kitText("auth.email"),
 		inputNode({
 			type: "email",
 			name: "email",
@@ -103,17 +108,20 @@ const emailField = (id: string, o: AuthOptions) =>
  */
 export const loginNode = (o: LoginOptions = {}): Node => {
 	const id = o.id ?? "login";
-	return form("login", o, { title: "Sign in", submit: "Sign in" }, [
+	return form("login", o, { title: kitText("auth.signIn"), submit: kitText("auth.signIn") }, [
 		emailField(id, o),
 		field(
 			`${id}-password`,
-			"Password",
+			kitText("auth.password"),
 			passwordNode({ name: "password", id: `${id}-password`, required: true }),
 			o.forgotHref !== undefined &&
-				el("a", { class: "ui-auth-link", href: o.forgotHref }, "Forgot password?"),
+				el("a", { class: "ui-auth-link", href: o.forgotHref }, kitText("auth.forgotPassword")),
 		),
 		o.remember !== false &&
-			check(checkboxNode({ name: "remember", id: `${id}-remember`, value: "1" }), "Remember me"),
+			check(
+				checkboxNode({ name: "remember", id: `${id}-remember`, value: "1" }),
+				kitText("auth.rememberMe"),
+			),
 	]);
 };
 
@@ -124,39 +132,44 @@ export const loginNode = (o: LoginOptions = {}): Node => {
  */
 export const signupNode = (o: SignupOptions = {}): Node => {
 	const id = o.id ?? "signup";
-	return form("signup", o, { title: "Create an account", submit: "Create account" }, [
-		o.askName !== false &&
+	return form(
+		"signup",
+		o,
+		{ title: kitText("auth.createAnAccount"), submit: kitText("auth.createAccount") },
+		[
+			o.askName !== false &&
+				field(
+					`${id}-name`,
+					kitText("auth.name"),
+					inputNode({ name: "name", id: `${id}-name`, autocomplete: "name", required: true }),
+				),
+			emailField(id, o),
 			field(
-				`${id}-name`,
-				"Name",
-				inputNode({ name: "name", id: `${id}-name`, autocomplete: "name", required: true }),
-			),
-		emailField(id, o),
-		field(
-			`${id}-password`,
-			"Password",
-			passwordNode({
-				name: "password",
-				id: `${id}-password`,
-				autocomplete: "new-password",
-				required: true,
-			}),
-		),
-		o.confirm === true &&
-			field(
-				`${id}-confirm`,
-				"Confirm password",
+				`${id}-password`,
+				kitText("auth.password"),
 				passwordNode({
-					name: "password_confirmation",
-					id: `${id}-confirm`,
+					name: "password",
+					id: `${id}-password`,
 					autocomplete: "new-password",
 					required: true,
 				}),
 			),
-		o.terms !== undefined &&
-			check(
-				checkboxNode({ name: "terms", id: `${id}-terms`, value: "1", required: true }),
-				o.terms,
-			),
-	]);
+			o.confirm === true &&
+				field(
+					`${id}-confirm`,
+					kitText("auth.confirmPassword"),
+					passwordNode({
+						name: "password_confirmation",
+						id: `${id}-confirm`,
+						autocomplete: "new-password",
+						required: true,
+					}),
+				),
+			o.terms !== undefined &&
+				check(
+					checkboxNode({ name: "terms", id: `${id}-terms`, value: "1", required: true }),
+					o.terms,
+				),
+		],
+	);
 };

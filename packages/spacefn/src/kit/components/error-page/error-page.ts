@@ -1,4 +1,5 @@
 import { el, iconNode, slot, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface ErrorPageOptions {
 	/** The HTTP status: 404, 403 and 500 have their own words and icon. */
@@ -10,30 +11,23 @@ export interface ErrorPageOptions {
 	readonly actions?: unknown;
 }
 
-const WORDS: Record<number, { title: string; message: string; icon: string }> = {
-	403: {
-		title: "Access denied",
-		message: "You don't have permission to view this page.",
-		icon: "lock",
-	},
-	404: {
-		title: "Page not found",
-		message: "The page you're looking for doesn't exist or has moved.",
-		icon: "file-question-mark",
-	},
-	500: {
-		title: "Something went wrong",
-		message: "An unexpected error stopped this page. Try again in a moment.",
-		icon: "server-crash",
-	},
+const STATUS: Record<number, { key: "forbidden" | "notFound" | "server"; icon: string }> = {
+	403: { key: "forbidden", icon: "lock" },
+	404: { key: "notFound", icon: "file-question-mark" },
+	500: { key: "server", icon: "server-crash" },
 };
 
 /** The words a status shows, a server error's for any 5xx without its own. */
-export const errorWords = (status: number) =>
-	WORDS[status] ??
-	(status >= 500
-		? WORDS[500]!
-		: { title: "Something's not right", message: "", icon: "circle-exclamation-point" });
+export const errorWords = (status: number) => {
+	const known = STATUS[status] ?? (status >= 500 ? STATUS[500] : undefined);
+	if (!known)
+		return { title: kitText("error.other.title"), message: "", icon: "circle-exclamation-point" };
+	return {
+		title: kitText(`error.${known.key}.title`),
+		message: kitText(`error.${known.key}.message`),
+		icon: known.icon,
+	};
+};
 
 /** A whole page's error: the status, what went wrong and what to do next. */
 export const errorPageNode = (o: ErrorPageOptions): Node => {

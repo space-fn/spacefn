@@ -1,4 +1,5 @@
 import { el, iconNode, variant, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface DialogOptions {
 	readonly id: string;
@@ -42,7 +43,7 @@ export const closeButtonNode = (id: string): Node =>
 			type: "button",
 			commandfor: id,
 			command: "close",
-			"aria-label": "Close",
+			"aria-label": kitText("dialog.close"),
 		},
 		iconNode("x"),
 	);

@@ -9,7 +9,7 @@ export const onCopyClick = (event: MouseEvent): void => {
 		const label = button.dataset.label ?? button.getAttribute("aria-label") ?? "Copy";
 		button.dataset.label = label;
 		button.setAttribute("data-copied", "");
-		button.setAttribute("aria-label", "Copied");
+		button.setAttribute("aria-label", button.dataset.copiedLabel ?? "Copied");
 		clearTimeout(timers.get(button));
 		timers.set(
 			button,

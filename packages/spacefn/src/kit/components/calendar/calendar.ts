@@ -1,4 +1,5 @@
 import { type Attrs, type ChildInput, el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface CalendarOptions {
 	/** Sends the picked date, as `YYYY-MM-DD`, with a form. */
@@ -19,7 +20,13 @@ export interface CalendarOptions {
 const calendarElement = (attrs: Attrs, ...inputs: ReadonlyArray<ChildInput>) =>
 	el(
 		"ui-calendar",
-		{ class: "ui-calendar", role: "group", ...attrs },
+		{
+			class: "ui-calendar",
+			role: "group",
+			"data-month-label": kitText("calendar.month"),
+			"data-year-label": kitText("calendar.year"),
+			...attrs,
+		},
 		el(
 			"div",
 			{ class: "ui-calendar-nav" },
@@ -29,13 +36,18 @@ const calendarElement = (attrs: Attrs, ...inputs: ReadonlyArray<ChildInput>) =>
 					type: "button",
 					class: "ui-calendar-step",
 					"data-step": "-1",
-					"aria-label": "Previous month",
+					"aria-label": kitText("calendar.previousMonth"),
 				},
 				iconNode("chevron-left"),
 			),
 			el(
 				"button",
-				{ type: "button", class: "ui-calendar-step", "data-step": "1", "aria-label": "Next month" },
+				{
+					type: "button",
+					class: "ui-calendar-step",
+					"data-step": "1",
+					"aria-label": kitText("calendar.nextMonth"),
+				},
 				iconNode("chevron-right"),
 			),
 		),
@@ -148,7 +160,7 @@ export const datePickerNode = (o: DatePickerOptions): Node =>
 					type: "button",
 					class: "ui-input-group-button",
 					popovertarget: `${o.id}-calendar`,
-					"aria-label": "Choose date",
+					"aria-label": kitText("calendar.chooseDate"),
 				},
 				iconNode("calendar"),
 			),
@@ -202,11 +214,11 @@ export const dateRangePickerNode = (o: DateRangePickerOptions): Node => {
 				"span",
 				{
 					class: "ui-date-range-picker-value",
-					"data-placeholder": placeholder ?? "Pick a range",
+					"data-placeholder": placeholder ?? kitText("calendar.pickRange"),
 					"data-empty": !(o.start && o.end),
 					"data-ignore-morph": "",
 				},
-				o.start && o.end ? `${o.start} – ${o.end}` : (placeholder ?? "Pick a range"),
+				o.start && o.end ? `${o.start} – ${o.end}` : (placeholder ?? kitText("calendar.pickRange")),
 			),
 		),
 		el(

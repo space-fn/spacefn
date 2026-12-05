@@ -238,13 +238,13 @@ const defineElement = () =>
 				}
 				return select;
 			};
-			const monthList = list("month", "Month", months, shown.month);
+			const monthList = list("month", this.dataset.monthLabel ?? "Month", months, shown.month);
 			monthList.dataset.searchable = "false";
 			return [
 				monthList,
 				list(
 					"year",
-					"Year",
+					this.dataset.yearLabel ?? "Year",
 					years.map((year) => ({ value: year, label: String(year) })),
 					shown.year,
 				),

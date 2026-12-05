@@ -1,4 +1,5 @@
 import { el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export type AttachmentState = "idle" | "uploading" | "error" | "done";
 
@@ -33,10 +34,12 @@ export const formatBytes = (bytes: number): string => {
 };
 
 const describe = (o: AttachmentOptions) => {
-	if (o.state === "error") return o.error ?? "Couldn't upload";
+	if (o.state === "error") return o.error ?? kitText("attachment.failed");
 	const size = o.size === undefined ? undefined : formatBytes(o.size);
 	if (o.state === "uploading")
-		return o.progress === undefined ? "Uploading…" : `Uploading… ${Math.round(o.progress)}%`;
+		return o.progress === undefined
+			? kitText("attachment.uploading")
+			: `${kitText("attachment.uploading")} ${Math.round(o.progress)}%`;
 	return size;
 };
 

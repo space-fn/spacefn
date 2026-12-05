@@ -1,4 +1,5 @@
 import { el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface NavigationLink {
 	readonly href: string;
@@ -25,7 +26,7 @@ export const navigationMenuNode = (o: {
 }): Node =>
 	el(
 		"nav",
-		{ class: "ui-navigation-menu", "aria-label": o.label ?? "Main" },
+		{ class: "ui-navigation-menu", "aria-label": o.label ?? kitText("nav.main") },
 		el(
 			"ul",
 			{ class: "ui-navigation-menu-list" },

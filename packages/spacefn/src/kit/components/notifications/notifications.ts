@@ -1,4 +1,5 @@
 import { type Child, el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 import { avatarNode, type AvatarOptions } from "../avatar/avatar.ts";
 import { relativeTimeNode } from "../relative-time/relative-time.ts";
 
@@ -40,7 +41,7 @@ export const unreadLabel = (count: number): string => (count > 99 ? "99+" : Stri
 
 /** The bell's accessible name, with the unread count. */
 export const bellLabel = (label: string, count: number): string =>
-	count === 0 ? label : `${label}, ${count} unread`;
+	count === 0 ? label : kitText("notifications.unread", { label, count });
 
 export const notificationNode = (n: Notification, o: NotificationsOptions): Node =>
 	el(
@@ -79,7 +80,7 @@ export const notificationsReadAllNode = (unread: number): Node =>
 			"data-size": "sm",
 			disabled: unread === 0,
 		},
-		"Mark all read",
+		kitText("notifications.markAllRead"),
 	);
 
 /**
@@ -93,7 +94,7 @@ export const notificationsNode = (
 	o: NotificationsOptions,
 	parts: NotificationsParts = {},
 ): Node => {
-	const label = o.label ?? "Notifications";
+	const label = o.label ?? kitText("notifications.label");
 	const unread = o.items.filter((n) => !n.read).length;
 	const readAll = notificationsReadAllNode(unread);
 	return el(
@@ -127,7 +128,7 @@ export const notificationsNode = (
 				parts.readAll ? parts.readAll(readAll) : readAll,
 			),
 			o.items.length === 0
-				? el("p", { class: "ui-notifications-empty" }, o.empty ?? "You're all caught up.")
+				? el("p", { class: "ui-notifications-empty" }, o.empty ?? kitText("notifications.empty"))
 				: el(
 						"ul",
 						{ class: "ui-notifications-list" },

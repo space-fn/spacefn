@@ -1,4 +1,5 @@
 import { el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface CopyButtonOptions {
 	/** The text it copies. */
@@ -24,7 +25,8 @@ export const copyButtonNode = (o: CopyButtonOptions): Node =>
 			"data-variant": o.variant ?? "ghost",
 			"data-size": o.size === "default" ? undefined : (o.size ?? "icon"),
 			"data-copy": o.value,
-			"aria-label": o.label ?? "Copy",
+			"aria-label": o.label ?? kitText("copy.copy"),
+			"data-copied-label": kitText("copy.copied"),
 		},
 		iconNode("copy", { class: "ui-copy-idle" }),
 		iconNode("check", { class: "ui-copy-done" }),

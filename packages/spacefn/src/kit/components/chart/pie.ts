@@ -1,4 +1,5 @@
 import { el, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 import { chartFrame, polar, seriesColor } from "./frame.ts";
 
 export interface PieSlice {
@@ -91,7 +92,7 @@ export const pieChartNode = (o: PieChartOptions): Node => {
 				),
 		),
 		legend: o.slices.map((s, i) => ({ name: s.name, series: seriesColor(i) })),
-		head: ["Value", "Share"],
+		head: [kitText("chart.value"), kitText("chart.share")],
 		rows: o.slices.map((s, i) => ({
 			name: s.name,
 			cells: [{ text: format(s.value), series: seriesColor(i) }, { text: share(s.value) }],

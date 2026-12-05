@@ -1,4 +1,5 @@
 import { el, slot, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 import { resizableHandleNode } from "../resizable/resizable.ts";
 
 export interface SplitOptions {
@@ -33,7 +34,7 @@ export const splitNode = (o: SplitOptions): Node => {
 			...handle,
 			attrs: {
 				...handle.attrs,
-				"aria-label": o.label ?? "Resize",
+				"aria-label": o.label ?? kitText("split.resize"),
 				"aria-orientation": vertical ? "horizontal" : "vertical",
 				"aria-valuemin": "0",
 				"aria-valuemax": "100",

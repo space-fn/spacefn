@@ -1,4 +1,5 @@
 import { el, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 import { niceMax } from "./chart.ts";
 import { chartFrame, polar, round, seriesColor } from "./frame.ts";
 
@@ -99,7 +100,7 @@ export const radialChartNode = (o: RadialChartOptions): Node => {
 				),
 		),
 		legend: o.items.map((item, i) => ({ name: item.name, series: seriesColor(i), key: i + 1 })),
-		head: ["Value", "Of"],
+		head: [kitText("chart.value"), kitText("chart.of")],
 		rows: o.items.map((item, i) => ({
 			name: item.name,
 			cells: [

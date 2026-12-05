@@ -1,4 +1,5 @@
 import { type Child, el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 /** What the password, search and number fields share. */
 interface ControlOptions {
@@ -52,7 +53,11 @@ export const passwordNode = (o: PasswordOptions = {}, input: Child = passwordInp
 		{ class: "ui-input-group ui-password", role: "group" },
 		input,
 		button(
-			{ class: "ui-password-toggle", "aria-label": "Show password", "aria-pressed": "false" },
+			{
+				class: "ui-password-toggle",
+				"aria-label": kitText("password.show"),
+				"aria-pressed": "false",
+			},
 			"eye",
 			"eye-off",
 		),
@@ -62,7 +67,7 @@ export type SearchOptions = ControlOptions;
 
 export const searchInputNode = (o: SearchOptions = {}): Node =>
 	control(
-		{ ...o, placeholder: o.placeholder ?? "Search…" },
+		{ ...o, placeholder: o.placeholder ?? kitText("search.placeholder") },
 		{ type: "search", autocomplete: "off" },
 	);
 
@@ -76,7 +81,7 @@ export const searchNode = (o: SearchOptions = {}, input: Child = searchInputNode
 		{ class: "ui-input-group ui-search", role: "group" },
 		el("div", { class: "ui-input-group-addon" }, iconNode("search")),
 		input,
-		button({ class: "ui-search-clear", "aria-label": "Clear" }, "x"),
+		button({ class: "ui-search-clear", "aria-label": kitText("search.clear") }, "x"),
 	);
 
 export interface NumberFieldOptions extends ControlOptions {
@@ -108,12 +113,22 @@ export const numberFieldNode = (
 		"div",
 		{ class: "ui-input-group ui-number-field", role: "group" },
 		button(
-			{ class: "ui-number-step", "data-step": "down", "aria-label": "Decrease", tabindex: "-1" },
+			{
+				class: "ui-number-step",
+				"data-step": "down",
+				"aria-label": kitText("number.decrease"),
+				tabindex: "-1",
+			},
 			"minus",
 		),
 		input,
 		button(
-			{ class: "ui-number-step", "data-step": "up", "aria-label": "Increase", tabindex: "-1" },
+			{
+				class: "ui-number-step",
+				"data-step": "up",
+				"aria-label": kitText("number.increase"),
+				tabindex: "-1",
+			},
 			"plus",
 		),
 	);

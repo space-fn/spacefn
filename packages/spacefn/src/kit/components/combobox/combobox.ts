@@ -1,4 +1,5 @@
 import { el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface ComboboxItem {
 	readonly value: string;
@@ -60,7 +61,7 @@ export const comboboxNode = (o: ComboboxOptions): Node => {
 		el(
 			"div",
 			{ class: "ui-menu ui-combobox-popup", popover: "manual" },
-			el("div", { class: "ui-combobox-empty", hidden: true }, o.empty ?? "No results."),
+			el("div", { class: "ui-combobox-empty", hidden: true }, o.empty ?? kitText("results.none")),
 			el(
 				"div",
 				{ class: "ui-combobox-list", id: `${o.id}-list`, role: "listbox", "aria-label": o.label },

@@ -1,4 +1,5 @@
 import { type Child, el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 import {
 	type Fields,
 	type Part,
@@ -44,15 +45,7 @@ export interface DateFieldOptions extends SegmentedOptions {
 	readonly time?: boolean;
 }
 
-const LABEL: Record<Part, string> = {
-	year: "Year",
-	month: "Month",
-	day: "Day",
-	hour: "Hour",
-	minute: "Minute",
-	second: "Second",
-	dayPeriod: "AM/PM",
-};
+const label = (part: Part) => kitText(`dateField.${part}`);
 
 /** The hidden input that holds the value a form sends and a Page's `onInput` reads. */
 export const segmentedInputNode = (o: { readonly name?: string; readonly value?: string }): Node =>
@@ -83,11 +76,12 @@ const segmentsNode = (o: SegmentedOptions & { readonly value?: string }, s: Shap
 					"data-empty": n === undefined ? "" : undefined,
 					"data-periods": p.part === "dayPeriod" ? labels.join("|") : undefined,
 					"data-placeholder": p.part === "dayPeriod" ? labels[0] : PLACEHOLDER[p.part],
-					"aria-label": LABEL[p.part],
+					"aria-label": label(p.part),
 					"aria-valuemin": String(min),
 					"aria-valuemax": String(max),
 					"aria-valuenow": n === undefined ? undefined : String(n),
-					"aria-valuetext": n === undefined ? "Empty" : text(p.part, n, labels),
+					"aria-valuetext": n === undefined ? kitText("dateField.empty") : text(p.part, n, labels),
+					"data-empty-text": kitText("dateField.empty"),
 					"aria-disabled": o.disabled ? "true" : undefined,
 				},
 				n === undefined
@@ -165,7 +159,7 @@ export const timePickerNode = (
 				class: "ui-input-group-button",
 				popovertarget: listId,
 				disabled: o.disabled,
-				"aria-label": "Choose time",
+				"aria-label": kitText("dateField.chooseTime"),
 			},
 			iconNode("clock"),
 		),
@@ -176,7 +170,7 @@ export const timePickerNode = (
 				id: listId,
 				popover: "auto",
 				role: "listbox",
-				"aria-label": o.label ?? "Times",
+				"aria-label": o.label ?? kitText("dateField.times"),
 			},
 			...timeOptions(o).map((time) =>
 				el(

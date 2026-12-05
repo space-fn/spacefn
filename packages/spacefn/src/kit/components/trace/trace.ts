@@ -1,4 +1,5 @@
 import { el, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface TraceSpan {
 	readonly id: string;
@@ -46,7 +47,7 @@ export const traceNode = (o: {
 	const end = Math.max(1, ...o.spans.map((s) => s.start + s.duration));
 	return el(
 		"ol",
-		{ class: "ui-trace", "aria-label": o.label ?? "Trace" },
+		{ class: "ui-trace", "aria-label": o.label ?? kitText("trace.label") },
 		traceRows(o.spans).map(({ span, depth }) =>
 			el(
 				"li",

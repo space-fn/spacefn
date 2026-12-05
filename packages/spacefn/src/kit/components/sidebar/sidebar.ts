@@ -1,4 +1,5 @@
 import { el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface SidebarOptions {
 	readonly id: string;
@@ -10,7 +11,12 @@ export interface SidebarOptions {
  * a phone it's a native popover that `sidebarTrigger` opens and Escape closes.
  */
 export const sidebarNode = (o: SidebarOptions): Node =>
-	el("nav", { class: "ui-sidebar", id: o.id, popover: "auto", "aria-label": o.label ?? "Main" });
+	el("nav", {
+		class: "ui-sidebar",
+		id: o.id,
+		popover: "auto",
+		"aria-label": o.label ?? kitText("nav.main"),
+	});
 export const sidebarHeaderNode = (): Node => el("div", { class: "ui-sidebar-header" });
 export const sidebarContentNode = (): Node => el("div", { class: "ui-sidebar-content" });
 export const sidebarFooterNode = (): Node => el("div", { class: "ui-sidebar-footer" });
@@ -57,7 +63,7 @@ export const sidebarTriggerNode = (o: { readonly sidebar: string }): Node =>
 			"data-variant": "ghost",
 			"data-size": "icon",
 			popovertarget: o.sidebar,
-			"aria-label": "Open navigation",
+			"aria-label": kitText("nav.open"),
 		},
 		iconNode("panel-left"),
 	);
@@ -76,7 +82,7 @@ export const railNode = (o: {
 }): Node =>
 	el(
 		"nav",
-		{ class: "ui-rail", "aria-label": o.label ?? "Main" },
+		{ class: "ui-rail", "aria-label": o.label ?? kitText("nav.main") },
 		el(
 			"ul",
 			{},

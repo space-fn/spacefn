@@ -35,7 +35,7 @@ const show = (box: Box, n: number | undefined, typed?: string) => {
 	if (n === undefined) {
 		delete box.dataset.value;
 		box.removeAttribute("aria-valuenow");
-		box.setAttribute("aria-valuetext", "Empty");
+		box.setAttribute("aria-valuetext", box.dataset.emptyText ?? "Empty");
 	} else {
 		box.dataset.value = String(n);
 		box.setAttribute("aria-valuenow", String(n));

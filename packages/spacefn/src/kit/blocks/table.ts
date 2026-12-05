@@ -30,6 +30,7 @@ import type { View } from "effect/ui";
 import * as Ui from "../builders.ts";
 import type { H } from "../core/effect.ts";
 import type { IconName } from "../icons/names.ts";
+import { kitText } from "../lang.ts";
 
 /** What the table asks the server for: a sort, a search, filters and a page. */
 export const TableArgs = Schema.Struct({
@@ -259,7 +260,7 @@ export const table = <Row, E, M>(
 			.attrs({ "data-align": "end" })
 			.children(
 				Ui.tableRowActions(h, { id: menu }),
-				Ui.dropdown(h, { id: menu, label: "Row actions" }).children(
+				Ui.dropdown(h, { id: menu, label: kitText("table.rowActions") }).children(
 					...actions.flatMap((action) => [
 						action.separated ? Ui.menuSeparator(h) : null,
 						Ui.menuItem(h, {
@@ -356,7 +357,7 @@ export const table = <Row, E, M>(
 							Ui.menuSeparator(h),
 							Ui.menuItem(h)
 								.on("click", change!(keep([])))
-								.children("Clear filter"),
+								.children(kitText("table.clearFilter")),
 						]
 					: []),
 			),
@@ -379,7 +380,7 @@ export const table = <Row, E, M>(
 				const menu = idOf(id, "columns");
 				return [
 					Ui.tableColumns(h, { id: menu }),
-					Ui.dropdown(h, { id: menu, label: "Columns" }).children(
+					Ui.dropdown(h, { id: menu, label: kitText("table.columns") }).children(
 						...all
 							.filter((column) => column.hideable !== false)
 							.map((column) => {
@@ -425,7 +426,7 @@ export const table = <Row, E, M>(
 					select.actions?.(selected) ?? null,
 					Ui.button(h, { variant: "ghost", size: "sm" })
 						.on("click", select.onSelect([]))
-						.children("Clear"),
+						.children(kitText("table.clear")),
 				)
 			: null;
 
@@ -462,11 +463,11 @@ export const table = <Row, E, M>(
 							Ui.button(h, { variant: "outline", size: "sm" })
 								.attrs({ disabled: page <= 1 ? "" : undefined })
 								.on("click", change({ ...state, page: page - 1 }))
-								.children("Previous"),
+								.children(kitText("pagination.previous")),
 							Ui.button(h, { variant: "outline", size: "sm" })
 								.attrs({ disabled: page >= pages ? "" : undefined })
 								.on("click", change({ ...state, page: page + 1 }))
-								.children("Next"),
+								.children(kitText("pagination.next")),
 						)
 				: null,
 		);

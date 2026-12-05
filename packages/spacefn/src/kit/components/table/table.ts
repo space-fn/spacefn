@@ -1,4 +1,5 @@
 import { el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 /** A box that scrolls sideways on a narrow screen, around a table. */
 export const tableContainerNode = (): Node => el("div", { class: "ui-table-container" });
@@ -72,7 +73,7 @@ export const tableRowActionsNode = (o: { readonly id: string; readonly label?: s
 			type: "button",
 			popovertarget: o.id,
 			"aria-haspopup": "menu",
-			"aria-label": o.label ?? "Row actions",
+			"aria-label": o.label ?? kitText("table.rowActions"),
 		},
 		iconNode("ellipsis"),
 	);
@@ -135,5 +136,5 @@ export const tableColumnsNode = (o: { readonly id: string; readonly label?: stri
 			"aria-haspopup": "menu",
 		},
 		iconNode("settings-2"),
-		o.label ?? "Columns",
+		o.label ?? kitText("table.columns"),
 	);

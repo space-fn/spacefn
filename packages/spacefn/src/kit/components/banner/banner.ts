@@ -1,4 +1,5 @@
 import { type Child, el, iconNode, slot, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 import type { Tone } from "../status/status.ts";
 
 export interface BannerOptions {
@@ -24,7 +25,11 @@ const ICONS: Partial<Record<Tone, string>> = {
 export const bannerDismissNode = (o: BannerOptions = {}): Node =>
 	el(
 		"button",
-		{ type: "button", class: "ui-banner-dismiss", "aria-label": o.dismissLabel ?? "Dismiss" },
+		{
+			type: "button",
+			class: "ui-banner-dismiss",
+			"aria-label": o.dismissLabel ?? kitText("banner.dismiss"),
+		},
 		iconNode("x"),
 	);
 

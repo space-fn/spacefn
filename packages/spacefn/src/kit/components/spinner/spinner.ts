@@ -1,4 +1,5 @@
 import { el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface SpinnerOptions {
 	/** What is loading, for screen readers. */
@@ -9,6 +10,6 @@ export interface SpinnerOptions {
 export const spinnerNode = (o: SpinnerOptions = {}): Node =>
 	el(
 		"span",
-		{ class: "ui-spinner", role: "status", "aria-label": o.label ?? "Loading" },
+		{ class: "ui-spinner", role: "status", "aria-label": o.label ?? kitText("spinner.loading") },
 		iconNode("loader-circle"),
 	);

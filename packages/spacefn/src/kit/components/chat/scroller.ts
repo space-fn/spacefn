@@ -1,4 +1,5 @@
 import { el, iconNode, slot, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface MessageScrollerOptions {
 	/** What the conversation is, for screen readers: `Chat with Ada`. `Messages` by default. */
@@ -25,7 +26,7 @@ export const olderButtonNode = (o: MessageScrollerOptions): Node =>
 			"aria-busy": o.loading ? "true" : undefined,
 		},
 		o.loading && iconNode("loader-circle", { class: "ui-message-scroller-spin" }),
-		o.olderLabel ?? "Load older messages",
+		o.olderLabel ?? kitText("chat.loadOlder"),
 	);
 
 /**
@@ -42,7 +43,7 @@ export const messageScrollerNode = (o: MessageScrollerOptions = {}, older?: unkn
 			class: "ui-message-scroller",
 			id: o.id,
 			role: "log",
-			"aria-label": o.label ?? "Messages",
+			"aria-label": o.label ?? kitText("chat.messages"),
 			tabindex: 0,
 		},
 		el(
@@ -57,9 +58,9 @@ export const messageScrollerNode = (o: MessageScrollerOptions = {}, older?: unkn
 				class: "ui-button ui-message-scroller-latest",
 				"data-variant": "outline",
 				"data-size": "sm",
-				"aria-label": "Jump to latest",
+				"aria-label": kitText("chat.jumpToLatest"),
 			},
 			iconNode("arrow-down"),
-			"Latest",
+			kitText("chat.latest"),
 		),
 	);

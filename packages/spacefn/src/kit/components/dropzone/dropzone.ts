@@ -1,4 +1,5 @@
 import { type Child, el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface DropzoneOptions {
 	readonly name?: string;
@@ -44,7 +45,7 @@ export const dropzoneNode = (o: DropzoneOptions = {}, input: Child = dropzoneInp
 		el(
 			"span",
 			{ class: "ui-dropzone-text" },
-			el("span", { class: "ui-dropzone-title" }, o.title ?? "Drop files here"),
+			el("span", { class: "ui-dropzone-title" }, o.title ?? kitText("dropzone.title")),
 			o.description === undefined
 				? undefined
 				: el("span", { class: "ui-dropzone-description" }, o.description),
@@ -52,6 +53,6 @@ export const dropzoneNode = (o: DropzoneOptions = {}, input: Child = dropzoneInp
 		el(
 			"span",
 			{ class: "ui-button", "data-variant": "outline", "data-size": "sm", "aria-hidden": "true" },
-			o.browse ?? "Browse",
+			o.browse ?? kitText("dropzone.browse"),
 		),
 	);
