@@ -405,6 +405,67 @@ const display = (id: (name: string) => string) =>
 			categories: ["Jan", "Feb", "Mar", "Apr", "May"],
 			series: [{ name: "Visitors", values: [400, 520, 480, 610, 700] }],
 		}),
+		Ui.chart({
+			type: "bar",
+			label: "Sales by channel",
+			categories: ["Q1", "Q2", "Q3", "Q4"],
+			series: [
+				{ name: "Online", values: [42, 51, 60, 72] },
+				{ name: "Retail", values: [30, 28, 35, 33] },
+				{ name: "Partners", values: [12, 18, 15, 22] },
+			],
+		}),
+		Ui.chart({
+			type: "bar",
+			label: "Sales by channel, stacked",
+			categories: ["Q1", "Q2", "Q3", "Q4"],
+			stacked: true,
+			series: [
+				{ name: "Online", values: [42, 51, 60, 72] },
+				{ name: "Retail", values: [30, 28, 35, 33] },
+				{ name: "Partners", values: [12, 18, 15, 22] },
+			],
+		}),
+		html`<div
+			style="display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1.5rem"
+		>
+			${Ui.pieChart({
+				label: "Visitors by browser",
+				slices: [
+					{ name: "Chrome", value: 275 },
+					{ name: "Safari", value: 200 },
+					{ name: "Firefox", value: 187 },
+					{ name: "Edge", value: 173 },
+					{ name: "Other", value: 90 },
+				],
+			})}
+			${Ui.pieChart({
+				label: "Visitors by browser",
+				donut: true,
+				slices: [
+					{ name: "Chrome", value: 275 },
+					{ name: "Safari", value: 200 },
+					{ name: "Firefox", value: 187 },
+				],
+			})}
+			${Ui.radialChart({
+				label: "Today's goals",
+				max: 100,
+				format: (n: number) => `${n}%`,
+				items: [
+					{ name: "Move", value: 82 },
+					{ name: "Exercise", value: 64 },
+					{ name: "Stand", value: 45 },
+				],
+			})}
+			${Ui.radialChart({
+				label: "Uptime",
+				gauge: true,
+				max: 100,
+				format: (n: number) => `${n}%`,
+				items: [{ name: "Uptime", value: 99.2 }],
+			})}
+		</div>`,
 		Ui.alert(
 			{},
 			html`${Ui.icon("info")}${Ui.alertTitle({}, "Heads up")}${Ui.alertDescription({}, "Prices change on Monday.")}`,
