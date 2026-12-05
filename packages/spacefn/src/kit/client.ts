@@ -2,6 +2,9 @@ import { polyfills } from "./client/polyfills.ts";
 import {
 	defineCalendar,
 	onCalendarPick,
+	onDatePickerChange,
+	onDatePickerInput,
+	onDatePickerKey,
 	onDatePickerToggle,
 } from "./components/calendar/calendar.client.ts";
 import {
@@ -101,13 +104,17 @@ export const defineUi = async (): Promise<void> => {
 			if (handle(event)) return;
 	});
 	document.addEventListener("keydown", (event) => {
+		onDatePickerKey(event);
 		for (const handle of [onCommandShortcut, onCommandKey, onComboboxKey, onMenuKey, onTabKey])
 			if (handle(event)) return;
 	});
 	document.addEventListener("input", (event) => {
 		onCommandInput(event);
 		onComboboxInput(event);
+		onDatePickerInput(event);
 	});
+	// Before the field's own listeners, so they see the date written back.
+	document.addEventListener("change", onDatePickerChange, true);
 	document.addEventListener("mousedown", onComboboxMouseDown);
 	document.addEventListener("focusout", onComboboxFocusOut);
 	// `scroll` doesn't bubble either.

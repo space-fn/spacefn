@@ -1,3 +1,5 @@
+import { caption, clampMonth, parseTyped, type YearMonth } from "./dates.ts";
+
 /** Dates are days at midnight UTC, so no time zone moves one across a day. */
 const DAY = 86_400_000;
 
@@ -20,6 +22,12 @@ const addMonths = (date: number, months: number) => {
 	const target = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1);
 	const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months + 1, 0)).getUTCDate();
 	return target + (Math.min(d.getUTCDate(), last) - 1) * DAY;
+};
+
+const yearMonth = (date: number | undefined): YearMonth | undefined => {
+	if (date === undefined) return undefined;
+	const d = new Date(date);
+	return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1 };
 };
 
 const monthStart = (date: number) => {
@@ -49,12 +57,16 @@ const defineElement = () =>
 		connectedCallback() {
 			this.addEventListener("click", this.#onClick);
 			this.addEventListener("keydown", this.#onKey);
+			this.addEventListener("input", this.#onCaption);
+			this.addEventListener("change", this.#onCaption);
 			this.#draw();
 		}
 
 		disconnectedCallback() {
 			this.removeEventListener("click", this.#onClick);
 			this.removeEventListener("keydown", this.#onKey);
+			this.removeEventListener("input", this.#onCaption);
+			this.removeEventListener("change", this.#onCaption);
 		}
 
 		attributeChangedCallback() {
@@ -94,6 +106,67 @@ const defineElement = () =>
 			const date = parse(day?.dataset.date);
 			if (day && !day.disabled && date !== undefined) this.#pick(date);
 		};
+
+		/** Picking a month or a year in the heading shows it; the pick stays inside the calendar. */
+		#onCaption = (event: Event) => {
+			const select = (event.target as Element).closest?.<HTMLSelectElement>(".ui-calendar-select");
+			if (!select) return;
+			event.stopPropagation();
+			if (event.type !== "change") return;
+			const shown = yearMonth(this.#month)!;
+			const part = select.dataset.part;
+			const to = clampMonth(
+				{
+					year: part === "year" ? Number(select.value) : shown.year,
+					month: part === "month" ? Number(select.value) : shown.month,
+				},
+				yearMonth(parse(this.dataset.min)),
+				yearMonth(parse(this.dataset.max)),
+			);
+			this.#focus = undefined;
+			this.#show(Date.UTC(to.year, to.month - 1, 1));
+			this.querySelector<HTMLElement>(`.ui-calendar-select[data-part="${part}"]`)?.focus();
+		};
+
+		/** The month and year lists of the heading, for the month on show. */
+		#caption(month: number, locale: string) {
+			const shown = yearMonth(month)!;
+			const { months, years } = caption(
+				shown,
+				new Date(today()).getUTCFullYear(),
+				locale,
+				yearMonth(parse(this.dataset.min)),
+				yearMonth(parse(this.dataset.max)),
+			);
+			const list = (
+				part: string,
+				label: string,
+				items: ReadonlyArray<{ value: number; label: string; disabled?: boolean }>,
+				value: number,
+			) => {
+				const select = document.createElement("select");
+				select.className = "ui-select ui-calendar-select";
+				select.dataset.part = part;
+				select.setAttribute("aria-label", label);
+				for (const item of items) {
+					const option = new Option(item.label, String(item.value), false, item.value === value);
+					option.disabled = item.disabled === true;
+					select.append(option);
+				}
+				return select;
+			};
+			const monthList = list("month", "Month", months, shown.month);
+			monthList.dataset.searchable = "false";
+			return [
+				monthList,
+				list(
+					"year",
+					"Year",
+					years.map((year) => ({ value: year, label: String(year) })),
+					shown.year,
+				),
+			];
+		}
 
 		#onKey = (event: KeyboardEvent) => {
 			const day = (event.target as Element).closest<HTMLElement>(".ui-calendar-day");
@@ -159,15 +232,18 @@ const defineElement = () =>
 							: month;
 			const format = (options: Intl.DateTimeFormatOptions) =>
 				new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
+			const heard = document.createElement("span");
+			heard.className = "ui-sr-only";
+			heard.setAttribute("aria-live", "polite");
+			heard.textContent = format({ month: "long", year: "numeric" }).format(month);
 			const title = document.createElement("div");
 			title.className = "ui-calendar-title";
-			title.setAttribute("aria-live", "polite");
-			title.textContent = format({ month: "long", year: "numeric" }).format(month);
+			title.append(heard, ...this.#caption(month, locale));
 
 			const grid = document.createElement("table");
 			grid.className = "ui-calendar-grid";
 			grid.setAttribute("role", "grid");
-			grid.setAttribute("aria-label", title.textContent);
+			grid.setAttribute("aria-label", heard.textContent);
 			const head = grid.createTHead().insertRow();
 			const weekday = format({ weekday: "short" });
 			const weekdayLong = format({ weekday: "long" });
@@ -218,22 +294,85 @@ export const defineCalendar = (): void => {
 	if (!customElements.get("ui-calendar")) customElements.define("ui-calendar", defineElement());
 };
 
-/** A date picker's calendar, as it opens, shows the date typed in its field. */
+interface PickerParts {
+	readonly field: HTMLInputElement;
+	readonly popup: HTMLElement;
+	readonly calendar: HTMLElement;
+}
+
+const pickerOf = (from: Element | null): PickerParts | undefined => {
+	const picker = from?.closest?.(".ui-date-picker");
+	const field = picker?.querySelector<HTMLInputElement>(
+		":scope > .ui-input-group > .ui-input-group-control",
+	);
+	const popup = picker?.querySelector<HTMLElement>(":scope > .ui-date-picker-popup");
+	const calendar = popup?.querySelector<HTMLElement>(".ui-calendar");
+	return field && popup && calendar ? { field, popup, calendar } : undefined;
+};
+
+/** What the field holds, read loosely: a day, a month to show, or nothing. */
+const typedIn = ({ field, calendar }: PickerParts) =>
+	parseTyped(
+		field.value,
+		calendar.dataset.locale || navigator.language,
+		new Date(today()).getUTCFullYear(),
+		yearMonth(parse(`${calendar.dataset.month}-01`))?.month,
+	);
+
+const dayOf = (typed: ReturnType<typeof parseTyped>) =>
+	typed?.day === undefined ? undefined : Date.UTC(typed.year, typed.month - 1, typed.day);
+
+/** Shows what the field holds in the calendar: its day picked, or its month on show. */
+const follow = (parts: PickerParts) => {
+	const typed = typedIn(parts);
+	if (!typed) return false;
+	const day = dayOf(typed);
+	if (day !== undefined) parts.calendar.dataset.value = iso(day);
+	else delete parts.calendar.dataset.value;
+	parts.calendar.dataset.month = iso(Date.UTC(typed.year, typed.month - 1, 1)).slice(0, 7);
+	return true;
+};
+
+/**
+ * A date picker's calendar, as it opens, shows what's typed in its field, and
+ * takes focus unless the field keeps it for typing.
+ */
 export const onDatePickerToggle = (event: Event): void => {
 	const popup = event.target as HTMLElement;
 	if (!popup.classList?.contains("ui-date-picker-popup")) return;
 	if ((event as ToggleEvent).newState !== "open") return;
-	const field = popup.parentElement?.querySelector<HTMLInputElement>(".ui-input-group-control");
-	const calendar = popup.querySelector<HTMLElement>(".ui-calendar");
-	if (!field || !calendar) return;
-	const date = parse(field.value.trim());
-	if (date !== undefined) {
-		calendar.dataset.value = iso(date);
-		calendar.dataset.month = iso(date).slice(0, 7);
-	} else {
-		delete calendar.dataset.value;
-	}
-	calendar.querySelector<HTMLElement>('.ui-calendar-day[tabindex="0"]')?.focus();
+	const parts = pickerOf(popup);
+	if (!parts) return;
+	if (!follow(parts)) delete parts.calendar.dataset.value;
+	if (document.activeElement !== parts.field)
+		parts.calendar.querySelector<HTMLElement>('.ui-calendar-day[tabindex="0"]')?.focus();
+};
+
+/** Typing in a date picker opens its calendar on what's typed: "24 Dec", "dec 2026", "12/24". */
+export const onDatePickerInput = (event: Event): void => {
+	const parts = pickerOf(event.target as Element);
+	if (!parts || event.target !== parts.field || !follow(parts)) return;
+	if (!parts.popup.matches(":popover-open")) parts.popup.showPopover();
+};
+
+/** In a date picker's field, Arrow Down moves into the calendar and Enter closes it. */
+export const onDatePickerKey = (event: KeyboardEvent): void => {
+	const parts = pickerOf(event.target as Element);
+	if (!parts || event.target !== parts.field) return;
+	const open = parts.popup.matches(":popover-open");
+	if (event.key === "ArrowDown") {
+		event.preventDefault();
+		if (!open) parts.popup.showPopover();
+		parts.calendar.querySelector<HTMLElement>('.ui-calendar-day[tabindex="0"]')?.focus();
+	} else if (event.key === "Enter" && open) parts.popup.hidePopover();
+};
+
+/** A date typed loosely is written back as `YYYY-MM-DD` before anyone sees the change. */
+export const onDatePickerChange = (event: Event): void => {
+	const parts = pickerOf(event.target as Element);
+	if (!parts || event.target !== parts.field) return;
+	const day = dayOf(typedIn(parts));
+	if (day !== undefined && parts.field.value !== iso(day)) parts.field.value = iso(day);
 };
 
 /** A pick in a date picker's calendar fills its field and closes the popover. */

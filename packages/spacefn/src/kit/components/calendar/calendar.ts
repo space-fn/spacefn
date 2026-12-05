@@ -70,8 +70,9 @@ export interface DatePickerOptions {
 }
 
 /**
- * A date field with a calendar in a popover, for a Datastar page: type the date
- * as `YYYY-MM-DD` or pick it, and `defineUi()` fills the field. A Page uses
+ * A date field with a calendar in a popover, for a Datastar page: pick the date,
+ * or type it the way people write one ("24 Dec 2026", "12/24", "dec 2026") and
+ * the calendar follows; `defineUi()` writes it back as `YYYY-MM-DD`. A Page uses
  * `Ui.datePicker`, on `effect/ui/kit`.
  */
 export const datePickerNode = (o: DatePickerOptions): Node =>
@@ -89,7 +90,6 @@ export const datePickerNode = (o: DatePickerOptions): Node =>
 				value: o.value,
 				placeholder: o.placeholder ?? "YYYY-MM-DD",
 				pattern: "\\d{4}-\\d{2}-\\d{2}",
-				inputmode: "numeric",
 				autocomplete: "off",
 				"aria-label": o.label,
 			}),
