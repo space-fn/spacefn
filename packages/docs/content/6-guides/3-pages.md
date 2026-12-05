@@ -85,20 +85,23 @@ Codegen reads the names from the call, so give them as string literals. `AppRout
 
 ## Access
 
-`.access` says who may see the page, and runs before its params' Queries and its queries:
+`.access` says who may see the page:
 
 - **`"anyone"`**, the default.
 - **`"authenticated"`**: a visitor who isn't signed in is sent to `/login` with a `303`.
-- **A policy**, `({ user, payload }) => Effect<boolean>`, where `payload` is the raw params as strings. `false` is a `403`.
+- **A policy**, `({ user, payload, params }) => Effect<boolean>`. `false` is a `403`.
 - **`{ authenticated: policy }`**: signed in, or `/login`, and then the policy, whose `user` is never undefined. `Auth.can("shops:read")` is one of these, so a page takes the same [abilities](8-auth.md) as an Endpoint.
 
-These are the forms an Endpoint, Query and Command take, so each page can have its own rule:
+These are the forms an Endpoint, Query and Command take, so each page can have its own rule. The server checks the sign-in first, then loads the params (one that names nothing is a `404`), then runs the policy. It gets `params` as loaded, a Query param's record and all, and `payload`, the raw params as strings:
 
 ```ts
-export default Page.access({
-	authenticated: ({ user, payload }) => Effect.succeed(user.id === payload.userId),
-}).make(/* ... */);
+// app/routes/shops/[shop]/edit.ts
+export default Page.params({ shop: FindShop })
+	.access({ authenticated: ({ user, params }) => Effect.succeed(params.shop.ownerId === user.id) })
+	.make(/* ... */);
 ```
+
+A visitor who isn't signed in is turned away before anything loads. A signed-in one can tell a missing record (`404`) from one they may not see (`403`); when that matters, give the param's Query its own `access`.
 
 The server checks it on the request that renders the page. Going from page to page in the browser doesn't ask again, so keep what must stay private behind the access of the Queries and Commands the page calls: the server checks theirs on every call.
 

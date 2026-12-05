@@ -68,11 +68,22 @@ Use `Schema.FiniteFromString` for numbers in params and forms. `Input.params`, `
 
 ## Access
 
-Every Endpoint says who may call it, and spacefn checks it before reading anything else:
+Every Endpoint says who may call it:
 
 - `"anyone"`: no check.
 - `"authenticated"`: a signed-in user, or `401`. The handler gets them as `user`.
-- a policy, `({ user, payload }) => Effect<boolean>`, given the raw path params as `payload`: `false` is a `403`.
+- a policy, `({ user, payload, params }) => Effect<boolean>`: `false` is a `403`.
+- `{ authenticated: policy }`, such as `Auth.can("shops:write")`: signed in, or `401`, and then the policy.
+
+spacefn checks the sign-in before reading anything, then loads the params (one that names nothing is a `404`), then runs the policy, and only then reads the search params and body. The policy gets the params as loaded, a Query param's record and all, and `payload`, the raw path params as strings:
+
+```ts
+Endpoint.post({
+	params: { shop: FindShop },
+	body: Shops.Rename,
+	access: { authenticated: ({ user, params }) => Effect.succeed(params.shop.ownerId === user.id) },
+}).handle(({ params, body }) => Shops.rename(params.shop, body.name));
+```
 
 ```ts
 Endpoint.delete({
