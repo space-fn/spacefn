@@ -12,8 +12,8 @@
 		"lint": "oxlint -c configs/oxlint.json --deny-warnings --ignore-pattern 'packages/create-spacefn/template/**'",
 		"prepare": "git config core.hooksPath configs/hooks",
 		"publish": "./scripts/publish.sh",
-		"typecheck": "pnpm -r --filter './packages/*' --filter './examples/*' typecheck",
-		"test": "pnpm -r --no-bail --filter './packages/*' --filter './examples/*' test --no-fsModuleCache"
+		"typecheck": "pnpm -r --filter './packages/*' --filter './examples/*' --filter './site' typecheck",
+		"test": "pnpm -r --no-bail --filter './packages/*' --filter './examples/*' --filter './site' test --no-fsModuleCache"
 	},
 	"devDependencies": {
 		"oxfmt": "0.79.0",

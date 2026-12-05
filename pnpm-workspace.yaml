@@ -2,6 +2,8 @@ packages:
   - "packages/*"
   # Example apps; the starters are copies of the create-spacefn template.
   - "examples/*"
+  # The docs website, served by spacefn itself.
+  - "site"
 allowBuilds:
   esbuild: true
   keytar: true
