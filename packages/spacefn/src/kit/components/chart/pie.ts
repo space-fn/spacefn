@@ -1,5 +1,5 @@
 import { el, type Node } from "../../core/node.ts";
-import { kitText } from "../../lang.ts";
+import { kitLocale, kitText } from "../../lang.ts";
 import { chartFrame, polar, seriesColor } from "./frame.ts";
 
 export interface PieSlice {
@@ -52,7 +52,7 @@ const slicePath = (a0: number, a1: number, hole: number) => {
  * and share in a tooltip; a donut shows the total in its middle.
  */
 export const pieChartNode = (o: PieChartOptions): Node => {
-	const format = o.format ?? ((n: number) => n.toLocaleString("en"));
+	const format = o.format ?? ((n: number) => n.toLocaleString(kitLocale("en")));
 	const total = o.slices.reduce((sum, s) => sum + Math.max(0, s.value), 0);
 	const share = (v: number) => `${total > 0 ? Math.round((Math.max(0, v) / total) * 100) : 0}%`;
 	const hole = o.donut === true ? HOLE : 0;

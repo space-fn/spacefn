@@ -1,11 +1,12 @@
 import { el, slot, type Node } from "../../core/node.ts";
+import { kitLocale } from "../../lang.ts";
 
 /** A count after a tab's label, such as how many rows it holds. */
 export const tabCountNode = (count: number | string): Node =>
 	el(
 		"span",
 		{ class: "ui-tabs-count" },
-		typeof count === "number" ? count.toLocaleString("en") : count,
+		typeof count === "number" ? count.toLocaleString(kitLocale("en")) : count,
 	);
 
 export interface TabItem {

@@ -95,5 +95,8 @@ export const kitText = (
 		: text;
 };
 
-/** The Page's Locale, for the Kit's dates and numbers; `fallback` outside a translated Page. */
-export const kitLocale = (fallback = "en-US"): string => activeLang().locale || fallback;
+/** The Page's Locale, for the Kit's dates and numbers; undefined outside a translated Page. */
+export const pageLocale = (): string | undefined => activeLang().locale || undefined;
+
+/** The Page's Locale, or `fallback` outside a translated Page. */
+export const kitLocale = (fallback = "en-US"): string => pageLocale() ?? fallback;

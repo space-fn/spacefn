@@ -1,4 +1,5 @@
 import { el, type Node } from "../../core/node.ts";
+import { kitLocale } from "../../lang.ts";
 import { chartFrame, round, seriesColor } from "./frame.ts";
 
 export interface ChartSeries {
@@ -46,7 +47,7 @@ export const stackTotals = (
  * a category shows its values in a tooltip.
  */
 export const chartNode = (o: ChartOptions): Node => {
-	const format = o.format ?? ((n: number) => n.toLocaleString("en"));
+	const format = o.format ?? ((n: number) => n.toLocaleString(kitLocale("en")));
 	const stacked = o.type === "bar" && o.stacked === true;
 	const max = niceMax(
 		stacked

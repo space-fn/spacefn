@@ -1,5 +1,5 @@
 import { type Attrs, type ChildInput, el, iconNode, type Node } from "../../core/node.ts";
-import { kitText } from "../../lang.ts";
+import { kitText, pageLocale } from "../../lang.ts";
 
 export interface CalendarOptions {
 	/** Sends the picked date, as `YYYY-MM-DD`, with a form. */
@@ -69,7 +69,7 @@ export const calendarNode = (o: CalendarOptions = {}): Node =>
 			"data-month": o.month,
 			"data-min": o.min,
 			"data-max": o.max,
-			"data-locale": o.locale,
+			"data-locale": o.locale ?? pageLocale(),
 		},
 		o.name !== undefined && el("input", { type: "hidden", name: o.name, value: o.value ?? "" }),
 	);
@@ -110,7 +110,7 @@ export const rangeCalendarNode = (o: RangeCalendarOptions = {}): Node =>
 			"data-months": o.months && o.months > 1 ? o.months : undefined,
 			"data-min": o.min,
 			"data-max": o.max,
-			"data-locale": o.locale,
+			"data-locale": o.locale ?? pageLocale(),
 		},
 		o.startName !== undefined &&
 			el("input", { type: "hidden", name: o.startName, value: o.start ?? "", "data-end": "start" }),
@@ -177,7 +177,7 @@ export const datePickerNode = (o: DatePickerOptions): Node =>
 				value: o.value,
 				min: o.min,
 				max: o.max,
-				locale: o.locale,
+				locale: o.locale ?? pageLocale(),
 				label: o.label,
 			} as CalendarOptions),
 		),

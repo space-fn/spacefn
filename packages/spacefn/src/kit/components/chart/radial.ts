@@ -1,5 +1,5 @@
 import { el, type Node } from "../../core/node.ts";
-import { kitText } from "../../lang.ts";
+import { kitLocale, kitText } from "../../lang.ts";
 import { niceMax } from "./chart.ts";
 import { chartFrame, polar, round, seriesColor } from "./frame.ts";
 
@@ -44,7 +44,7 @@ const arc = (r: number, a0: number, a1: number) =>
  * hovering one shows its value in a tooltip.
  */
 export const radialChartNode = (o: RadialChartOptions): Node => {
-	const format = o.format ?? ((n: number) => n.toLocaleString("en"));
+	const format = o.format ?? ((n: number) => n.toLocaleString(kitLocale("en")));
 	const gauge = o.gauge === true;
 	const max = o.max ?? niceMax(Math.max(0, ...o.items.map((item) => item.value)));
 	const start = gauge ? -Math.PI / 2 : 0;

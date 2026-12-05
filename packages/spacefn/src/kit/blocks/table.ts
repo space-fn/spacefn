@@ -30,7 +30,7 @@ import type { View } from "effect/ui";
 import * as Ui from "../builders.ts";
 import type { H } from "../core/effect.ts";
 import type { IconName } from "../icons/names.ts";
-import { kitText } from "../lang.ts";
+import { kitText, pageLocale } from "../lang.ts";
 
 /** What the table asks the server for: a sort, a search, filters and a page. */
 export const TableArgs = Schema.Struct({
@@ -150,7 +150,7 @@ const text = (value: unknown) =>
 			: typeof value === "number" || typeof value === "boolean" || typeof value === "bigint"
 				? String(value)
 				: value instanceof Date
-					? value.toLocaleDateString()
+					? value.toLocaleDateString(pageLocale())
 					: JSON.stringify(value);
 
 type Column<Row, M> = TableColumn<Row, M> & { readonly key: string };

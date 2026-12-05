@@ -1,4 +1,5 @@
 import { el, type Node } from "../../core/node.ts";
+import { kitLocale, pageLocale } from "../../lang.ts";
 import { fullLabel, relativeLabel } from "./relative.ts";
 
 export interface RelativeTimeOptions {
@@ -20,14 +21,14 @@ const time = (d: Date | number | string) =>
  */
 export const relativeTimeNode = (o: RelativeTimeOptions): Node => {
 	const at = time(o.date);
-	const locale = o.locale ?? "en-US";
+	const locale = o.locale ?? kitLocale();
 	return el(
 		"time",
 		{
 			class: "ui-relative-time",
 			datetime: new Date(at).toISOString(),
 			title: fullLabel(at, locale),
-			lang: o.locale,
+			lang: o.locale ?? pageLocale(),
 		},
 		relativeLabel(at, o.now === undefined ? Date.now() : time(o.now), locale),
 	);

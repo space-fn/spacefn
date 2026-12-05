@@ -1,5 +1,6 @@
 import { el, iconNode, type Node } from "../../core/node.ts";
 import type { IconName } from "../../icons/names.ts";
+import { kitLocale } from "../../lang.ts";
 import { sparklineNode, type SparklineOptions } from "./sparkline.ts";
 
 export interface StatOptions {
@@ -20,7 +21,7 @@ export interface StatOptions {
 }
 
 const changeText = (n: number) =>
-	`${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("en", { maximumFractionDigits: 1 })}%`;
+	`${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toLocaleString(kitLocale("en"), { maximumFractionDigits: 1 })}%`;
 
 /**
  * A key figure on a dashboard: its label, value, how much it moved, green

@@ -1,5 +1,5 @@
 import { type Child, el, iconNode, type Node } from "../../core/node.ts";
-import { kitText } from "../../lang.ts";
+import { kitLocale, kitText } from "../../lang.ts";
 import {
 	type Fields,
 	type Part,
@@ -52,7 +52,7 @@ export const segmentedInputNode = (o: { readonly name?: string; readonly value?:
 	el("input", { type: "hidden", class: "ui-date-field-value", name: o.name, value: o.value });
 
 const segmentsNode = (o: SegmentedOptions & { readonly value?: string }, s: Shape): Node => {
-	const locale = o.locale ?? "en-US";
+	const locale = o.locale ?? kitLocale();
 	const hour12 = usesHour12(locale, s);
 	const labels = periods(locale);
 	const fields: Fields = parse(o.value, s, hour12);
@@ -182,7 +182,7 @@ export const timePickerNode = (
 						"data-value": time,
 						"aria-selected": time === selected ? "true" : "false",
 					},
-					timeLabel(time, o.locale ?? "en-US", o.hour12),
+					timeLabel(time, o.locale ?? kitLocale(), o.hour12),
 				),
 			),
 		),

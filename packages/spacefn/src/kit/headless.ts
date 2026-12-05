@@ -24,7 +24,7 @@ import { tabCountNode } from "./components/tabs/tabs.ts";
 import { apply, type H } from "./core/effect.ts";
 import { iconNode } from "./core/node.ts";
 import type { IconName } from "./icons/names.ts";
-import { kitText } from "./lang.ts";
+import { kitText, pageLocale } from "./lang.ts";
 
 const icon = <M>(h: H<M>, name: IconName) => apply(h, h.svg, iconNode(name));
 
@@ -333,7 +333,13 @@ const captionView = <M>(
 	const shown = yearMonthOf(month.month)!;
 	const min = yearMonthOf(o.min);
 	const max = yearMonthOf(o.max);
-	const lists = caption(shown, DateTime.getPartUtc(o.today, "year"), o.locale, min, max);
+	const lists = caption(
+		shown,
+		DateTime.getPartUtc(o.today, "year"),
+		o.locale ?? pageLocale(),
+		min,
+		max,
+	);
 	const show = (to: YearMonth) => {
 		const first = clampMonth(to, min, max);
 		// A later month's lists move the first month as far.
@@ -455,7 +461,7 @@ export const calendar = <M>(h: H<M>, o: CalendarOptions<M>) =>
 			month: o.month,
 			months: o.months,
 			today: o.today,
-			locale: o.locale,
+			locale: o.locale ?? pageLocale(),
 			min: o.min,
 			max: o.max,
 		},
@@ -495,7 +501,7 @@ export const datePicker = <M>(h: H<M>, o: DatePickerOptions<M>) =>
 			open: o.open,
 			month: o.month,
 			today: o.today,
-			locale: o.locale,
+			locale: o.locale ?? pageLocale(),
 			name: o.name,
 		},
 		onEmit: {
@@ -558,7 +564,7 @@ export const rangeCalendar = <M>(h: H<M>, o: RangeCalendarOptions<M>) =>
 			month: o.month,
 			months: o.months,
 			today: o.today,
-			locale: o.locale,
+			locale: o.locale ?? pageLocale(),
 			min: o.min,
 			max: o.max,
 		},
@@ -633,7 +639,7 @@ export const dateRangePicker = <M>(h: H<M>, o: DateRangePickerOptions<M>) => {
 							.attrs({ "data-empty": o.value ? undefined : "" })
 							.children(
 								o.value
-									? rangeText(o.value, o.locale)
+									? rangeText(o.value, o.locale ?? pageLocale())
 									: (o.placeholder ?? kitText("calendar.pickRange")),
 							),
 					),
