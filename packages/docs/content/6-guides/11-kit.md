@@ -124,6 +124,30 @@ Ui.timeline(h, {
 }),
 ```
 
+**Charts.** `Ui.chart` draws bars, lines or areas over `categories`, one colour per series from the theme's `--chart-1` to `--chart-5`. Bars of several series stand side by side, or on each other with `stacked`. `Ui.pieChart` shows parts of a whole as `slices`, with the total in the middle of a `donut` or your own `center`. `Ui.radialChart` fills a ring per item to its share of `max` (or the item's own `max`), and draws half rings with `gauge`, the first item's value in the middle. Hovering a category, slice or ring shows its values in a tooltip, and pressing a legend key hides its series, except for slices and stacked bars, whose shares would no longer add up. The same numbers sit in a table only screen readers see.
+
+```ts
+Ui.chart(h, {
+	type: "bar",
+	stacked: true,
+	label: "Sales by channel",
+	categories: ["Q1", "Q2", "Q3", "Q4"],
+	series: [
+		{ name: "Online", values: model.online },
+		{ name: "Retail", values: model.retail },
+	],
+	format: (n) => `$${n}k`,
+}),
+Ui.pieChart(h, { label: "Visitors by browser", donut: true, slices: model.browsers }),
+Ui.radialChart(h, {
+	label: "Uptime",
+	gauge: true,
+	max: 100,
+	items: [{ name: "Uptime", value: 99.2 }],
+	format: (n) => `${n}%`,
+}),
+```
+
 Every part is drawn by the Kit, so it looks the same in Chrome, Firefox and Safari and follows the theme: number spinners, search clear buttons and the textarea grip are gone (a textarea without `autoGrow` stays `rows` high and scrolls), the file button and autofilled fields take the theme's colours, and scrollbars are thin and themed. A control you write yourself, like an `<input type="date">`, stays the browser's.
 
 **Icons.** `Ui.icon(h, "package")` draws a Lucide icon. The name is typed, so a typo is a type error. Only the icons your `app/` source names are served, in one sprite at `/__space/icons.svg`.
@@ -141,7 +165,7 @@ card(
 );
 ```
 
-The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers, the combobox, the time list, the field buttons, checkbox groups, tags inputs, dropzones, copy buttons and relative times) get it from `defineUi()`. The pickers hold their value in a field a form sends:
+The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers, the combobox, the time list, the field buttons, checkbox groups, tags inputs, dropzones, copy buttons, relative times and the charts' tooltips and legends) get it from `defineUi()`. The pickers hold their value in a field a form sends:
 
 ```ts
 datePicker({ id: "ship", name: "ship", value: "2026-12-24", label: "Ship on" });
