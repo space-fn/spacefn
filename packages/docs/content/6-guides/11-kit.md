@@ -56,7 +56,7 @@ A dialog, alert dialog, sheet or drawer is a native `<dialog>`: a button carryin
 
 A drawer also closes when dragged down by its handle or header. `Ui.resizable` holds `Ui.resizablePanel`s, each with an optional `size` share, and a `Ui.resizableHandle` between each two: drag it, or focus it and use the arrow keys, Home and End, to share the space. `Ui.select` keeps a `<select>`, so `.on("change", ...)` and forms see a plain one, but it opens the Kit's own list in place of the browser's picker. From ten options the list has a search field (`searchable` turns it on or off), and from 150 it draws only the rows in view, so thousands open at once; a calendar's heading, in `Ui.calendar` and `Ui.datePicker`, has lists to jump to a month and a year; and a `Ui.textarea` with `autoGrow` grows and shrinks with its text, from its `rows` up to its `maxRows` (or a `max-block-size` you set), then scrolls. `Ui.otp` draws a box per character over one unseen input, as shadcn's InputOTP does, so paste, autofill from SMS and forms work as on any input: give it `value` and `onInput` to keep the code in the Model. These are the behaviours a Model can't hold, so the Page's generated browser entry wires them; `defineUi()` does it on a Datastar page.
 
-**Dates and times.** `Ui.calendar` and `Ui.datePicker` pick a day; `Ui.rangeCalendar` and `Ui.dateRangePicker` pick a range, as shadcn's date range picker does: the first press is its first day, the range follows the pointer or the arrow keys, and the second press ends it, in either order (Escape lets go of the first). The range picker is a button that shows the range and opens two months side by side; give it `startName` and `endName` and a form sends both ends as `YYYY-MM-DD`. `Ui.timePicker` is the browser's `<input type="time">` in the Kit's look, with `stepMinutes` (or `seconds`) for its step; put it next to a date picker for a date and a time:
+**Dates and times.** `Ui.calendar` and `Ui.datePicker` pick a day; `Ui.rangeCalendar` and `Ui.dateRangePicker` pick a range, as shadcn's date range picker does: the first press is its first day, the range follows the pointer or the arrow keys, and the second press ends it, in either order (Escape lets go of the first). The range picker is a button that shows the range and opens two months side by side; give it `startName` and `endName` and a form sends both ends as `YYYY-MM-DD`. `Ui.timePicker` is the browser's `<input type="time">` in the Kit's look, with `stepMinutes` (or `seconds`) for its step; put it next to a date picker for a date and a time. `Ui.dateField` is the browser's date input, typed a part at a time, for a date someone knows by heart such as a birthday; `time: true` takes a time too.
 
 ```ts
 Ui.field(h).children(
@@ -77,6 +77,30 @@ Ui.field(h).children(
 Ui.timePicker(h, { name: "at", value: "09:30", stepMinutes: 15 }),
 ```
 
+**Fields.** `Ui.password` has a button that shows and hides what's typed, `Ui.search` a button that clears it, and `Ui.numberField` a minus and a plus that step between `min` and `max`; each takes `value` and `onInput`. `Ui.checkboxGroup` picks several of its `options`, and `all` adds a box above them that picks all or none, with a dash while only some are picked. `Ui.tagsInput` takes tags typed into one field: Enter or a comma adds one, Backspace in the empty field takes the last back, and each tag's × takes it out. Its `suggestions` are offered as you type, and with `only` it takes nothing else, a multi-select you type into. Keep its tags and the text not yet added in the Model:
+
+```ts
+Ui.tagsInput(h, {
+	name: "labels",
+	state: model.labels, // { value: ["urgent"], draft: "" }
+	suggestions: ["gift", "urgent", "wholesale"],
+	onChange: (labels) => Message.Labelled({ labels }),
+}),
+Ui.dropzone(h, {
+	accept: ".pdf,image/*",
+	multiple: true,
+	description: "PDF or images, up to 10 MB each",
+	onFiles: (files) => Message.Dropped({ files }),
+}),
+Ui.attachmentGroup(h).children(
+	...model.uploads.map((file) =>
+		Ui.attachment(h, { name: file.name, size: file.size, state: file.state, progress: file.progress }),
+	),
+),
+```
+
+`Ui.dropzone` takes files dropped on it or picked with its button, only those its `accept` names, and one unless `multiple`. Send them to a Command, as [Frontend](4-frontend.md) does with a file input, and keep only their names and sizes in the Model. `Ui.attachment` shows a file: its size, `Uploading… 62%` with a bar while `state` is `"uploading"`, or its `error`; a `preview` URL takes the place of the icon, and buttons given as children, such as one that takes it out, sit at its end.
+
 Every part is drawn by the Kit, so it looks the same in Chrome, Firefox and Safari and follows the theme: number spinners, search clear buttons and the textarea grip are gone (a textarea without `autoGrow` stays `rows` high and scrolls), the file button and autofilled fields take the theme's colours, and scrollbars are thin and themed. A control you write yourself, like an `<input type="date">`, stays the browser's.
 
 **Icons.** `Ui.icon(h, "package")` draws a Lucide icon. The name is typed, so a typo is a type error. Only the icons your `app/` source names are served, in one sprite at `/__space/icons.svg`.
@@ -94,7 +118,7 @@ card(
 );
 ```
 
-The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers and the combobox) get it from `defineUi()`. The pickers hold their value in a field a form sends:
+The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers, the combobox, the field buttons, checkbox groups, tags inputs and dropzones) get it from `defineUi()`. The pickers hold their value in a field a form sends:
 
 ```ts
 datePicker({ id: "ship", name: "ship", value: "2026-12-24", label: "Ship on" });
@@ -103,9 +127,11 @@ calendar({ name: "day", min: "2026-01-01" });
 dateRangePicker({ id: "stay", startName: "from", endName: "to", label: "Stay" });
 rangeCalendar({ startName: "out", endName: "back", months: 2 });
 timePicker({ name: "at", value: "09:30", stepMinutes: 15 });
+tagsInput({ id: "labels", name: "labels", value: ["urgent"], suggestions: ["gift", "wholesale"] });
+dropzone({ name: "invoices", accept: ".pdf,image/*", multiple: true });
 ```
 
-Typing in a combobox filters its items, and from 150 matches it draws only the rows in view, like `Ui.select`. A date picker's field takes a date written loosely, like `24 Dec 2026`, `dec 2026` or `12/24/2026` in the browser's order: its calendar opens and follows as you type, and on leaving the field the date is written back as `YYYY-MM-DD`, the form every picker holds. A pick fires `input` and `change` on the field (both of a range's fields, once its second day is picked), so `data-bind` sees it. Call `defineUi()` once from the page's script:
+Typing in a combobox filters its items, and from 150 matches it draws only the rows in view, like `Ui.select`. A date picker's field takes a date written loosely, like `24 Dec 2026`, `dec 2026` or `12/24/2026` in the browser's order: its calendar opens and follows as you type, and on leaving the field the date is written back as `YYYY-MM-DD`, the form every picker holds. A pick fires `input` and `change` on the field (both of a range's fields, once its second day is picked), so `data-bind` sees it. A tags input sends a hidden field per tag under its `name`, and fires `input` and `change` on its group as tags come and go; a dropzone puts the files dropped on it in its file input, as picking them does, and fires the same two. Call `defineUi()` once from the page's script:
 
 ```ts
 import { defineUi } from "spacefn/ui/client";
