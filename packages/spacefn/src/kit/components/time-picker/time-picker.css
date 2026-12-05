@@ -1,0 +1,11 @@
+@layer ui.components {
+	/* Its digits line up as they change, and it's as wide as its time, not the row. */
+	.ui-time-picker {
+		inline-size: auto;
+		min-inline-size: calc(var(--spacing) * 28);
+		font-variant-numeric: tabular-nums;
+	}
+	.ui-field > .ui-time-picker {
+		align-self: flex-start;
+	}
+}

@@ -167,6 +167,7 @@ import {
 } from "./components/table/table.ts";
 import { pageTabsNode, type PageTab } from "./components/tabs/tabs.ts";
 import { themeToggleNode, type Scheme } from "./components/theme-toggle/theme-toggle.ts";
+import { timePickerNode, type TimePickerOptions } from "./components/time-picker/time-picker.ts";
 import { toasterNode, toastNode, type ToastOptions } from "./components/toast/toast.ts";
 import { toggleGroupNode, type ToggleGroupOptions } from "./components/toggle/toggle-group.ts";
 import { toggleNode, type ToggleOptions } from "./components/toggle/toggle.ts";
@@ -279,6 +280,9 @@ export const otp = <M>(h: H<M>, o: OtpPageOptions<M> = {}) => {
 	if (onInput) input = input.on("input", (event) => onInput(event.value));
 	return apply(h, h.div, otpNode(o, slot(input)));
 };
+/** A time of day, `HH:mm`: the browser's own time input. */
+export const timePicker = <M>(h: H<M>, o: TimePickerOptions = {}) =>
+	apply(h, h.input, timePickerNode(o));
 export const pageTabs = <M>(
 	h: H<M>,
 	o: { readonly items: ReadonlyArray<PageTab>; readonly label?: string },

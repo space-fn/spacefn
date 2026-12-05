@@ -49,6 +49,7 @@
 @import "./components/table/table.css";
 @import "./components/tabs/tabs.css";
 @import "./components/theme-toggle/theme-toggle.css";
+@import "./components/time-picker/time-picker.css";
 @import "./components/toast/toast.css";
 @import "./components/toggle/toggle.css";
 @import "./components/trace/trace.css";
