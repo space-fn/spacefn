@@ -52,6 +52,11 @@
 		transition:
 			border-color 0.15s,
 			box-shadow 0.15s;
+		/* The character and the caret share the one cell, so each sits in the middle. */
+		&::before,
+		&::after {
+			grid-area: 1 / 1;
+		}
 		&::before {
 			content: attr(data-char);
 		}
