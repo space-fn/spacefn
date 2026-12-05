@@ -60,6 +60,8 @@ export interface FormFieldOptions<In extends Fields, M> {
 	readonly rows?: number;
 	/** The textarea grows and shrinks with its text, from `rows` up. */
 	readonly autoGrow?: boolean;
+	/** With `autoGrow`, the most lines the textarea grows to before it scrolls. */
+	readonly maxRows?: number;
 	/** A select's options, over the schema's literals. */
 	readonly options?: ReadonlyArray<SelectOption>;
 	/** Draws the field yourself. */
@@ -182,6 +184,7 @@ const draw = <M>(
 							name: field.name,
 							rows: o.rows,
 							autoGrow: o.autoGrow,
+							maxRows: o.maxRows,
 							placeholder: o.placeholder,
 							invalid,
 						})

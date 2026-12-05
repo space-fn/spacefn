@@ -288,6 +288,7 @@ export const textarea = helper(textareaNode, [
 	"placeholder",
 	"rows",
 	"autoGrow",
+	"maxRows",
 	"required",
 	"invalid",
 ]);

@@ -31,9 +31,16 @@ export interface TextareaOptions {
 	readonly rows?: number | undefined;
 	/** Grows and shrinks with its text, from `rows` up, in place of scrolling. */
 	readonly autoGrow?: boolean | undefined;
+	/** With `autoGrow`, the most lines it grows to before it scrolls. */
+	readonly maxRows?: number | undefined;
 	readonly required?: boolean;
 	readonly invalid?: boolean;
 }
+
+const rowsStyle = (rows?: number, maxRows?: number) =>
+	[rows !== undefined && `--ui-rows: ${rows}`, maxRows !== undefined && `--ui-max-rows: ${maxRows}`]
+		.filter(Boolean)
+		.join("; ") || undefined;
 
 /** A text area: a fixed `rows` high that scrolls, or one that fits its text with `autoGrow`. */
 export const textareaNode = (o: TextareaOptions = {}): Node =>
@@ -44,7 +51,7 @@ export const textareaNode = (o: TextareaOptions = {}): Node =>
 		placeholder: o.placeholder,
 		rows: o.rows,
 		"data-auto-grow": o.autoGrow,
-		style: o.autoGrow && o.rows !== undefined ? `--ui-rows: ${o.rows}` : undefined,
+		style: o.autoGrow ? rowsStyle(o.rows, o.maxRows) : undefined,
 		required: o.required,
 		"aria-invalid": o.invalid ? "true" : undefined,
 	});

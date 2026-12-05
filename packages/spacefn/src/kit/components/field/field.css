@@ -90,10 +90,14 @@
 		padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
 		/* No grip, which every browser draws its own way: set `rows`, or `autoGrow`. */
 		resize: none;
-		/* It fits its text, down to `rows` lines; a script does it where `field-sizing` is missing. */
+		/*
+		 * It fits its text, from `rows` lines up to `maxRows` or a `max-block-size`, then scrolls;
+		 * a script does it where `field-sizing` is missing. Without `--ui-max-rows` there's no cap.
+		 */
 		&[data-auto-grow] {
 			field-sizing: content;
-			overflow: hidden;
+			overflow-y: auto;
+			max-block-size: calc(var(--ui-max-rows) * 1lh + calc(var(--spacing) * 4) + 2px);
 			&[rows] {
 				min-block-size: calc(var(--ui-rows) * 1lh + calc(var(--spacing) * 4) + 2px);
 			}
