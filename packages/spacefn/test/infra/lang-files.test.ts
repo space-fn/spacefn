@@ -49,6 +49,7 @@ describe("the /__space/i18n page", () => {
 		expect(await save("cart.empty", "Rien ici")).toBe(true);
 		expect(await save("a.b", "plat")).toBe(true);
 		expect(await save("title.x", "no")).toBe(false);
+		expect(await save("cart", "no")).toBe(false);
 		expect(JSON.parse(readFileSync(join(dir, "fr", "common.json"), "utf8"))).toEqual({
 			title: "Boutique",
 			"a.b": "plat",

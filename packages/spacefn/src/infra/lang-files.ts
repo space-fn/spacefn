@@ -108,16 +108,23 @@ export const setTranslation = async (langDir: string, edit: LangEdit): Promise<b
 	const root = (
 		typeof existing === "object" && existing !== null && !Array.isArray(existing) ? existing : {}
 	) as Record<string, unknown>;
-	if (Object.hasOwn(root, edit.key)) root[edit.key] = edit.text;
-	else {
+	// Only a missing key or a string is replaced: a nested group of keys stays as it is.
+	const settable = (at: Record<string, unknown>, key: string) =>
+		!Object.hasOwn(at, key) || typeof at[key] === "string";
+	if (Object.hasOwn(root, edit.key)) {
+		if (!settable(root, edit.key)) return false;
+		root[edit.key] = edit.text;
+	} else {
 		const parts = edit.key.split(".");
+		const last = parts.at(-1)!;
 		let at = root;
 		for (const part of parts.slice(0, -1)) {
 			const next = Object.hasOwn(at, part) ? at[part] : (at[part] = {});
 			if (typeof next !== "object" || next === null || Array.isArray(next)) return false;
 			at = next as Record<string, unknown>;
 		}
-		at[parts.at(-1)!] = edit.text;
+		if (!settable(at, last)) return false;
+		at[last] = edit.text;
 	}
 	await mkdir(dirname(file), { recursive: true });
 	await writeFile(file, `${JSON.stringify(root, null, "\t")}\n`);
