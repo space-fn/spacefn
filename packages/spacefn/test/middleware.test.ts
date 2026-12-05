@@ -136,6 +136,26 @@ describe("middleware", () => {
 		expect(JSON.parse(response.body)).toMatchObject({ error: "NotFound" });
 	});
 
+	it("sends nosniff and same-origin framing on every response, unless a middleware sets its own", async () => {
+		const fetch = serve(
+			[
+				use(
+					"app/routes/embed",
+					middleware((next) =>
+						Effect.map(next, HttpServerResponse.setHeader("x-frame-options", "DENY")),
+					),
+				),
+			],
+			[hello, at("/embed/widget", "app/routes/embed/widget.ts")],
+		);
+		for (const path of ["/hello", "/nope"]) {
+			const { headers } = await fetch(path);
+			expect(headers.get("x-content-type-options")).toBe("nosniff");
+			expect(headers.get("x-frame-options")).toBe("SAMEORIGIN");
+		}
+		expect((await fetch("/embed/widget")).headers.get("x-frame-options")).toBe("DENY");
+	});
+
 	it.effect("fails at startup when a file does not export middleware, at any depth", () =>
 		Effect.gen(function* () {
 			for (const [folder, value] of [

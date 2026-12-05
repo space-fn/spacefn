@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Predicate } from "effect";
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from "effect/http";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { SpaceError } from "../errors.ts";
 import type { ManifestMiddleware, Unchecked } from "../manifest.ts";
@@ -59,14 +59,30 @@ const loadMiddleware = (
 			);
 };
 
+/**
+ * Headers every response gets unless it sets its own: no MIME sniffing, so a
+ * stored file is never run as a script or page, and no framing by other sites.
+ */
+export const SECURITY_HEADERS = {
+	"x-content-type-options": "nosniff",
+	"x-frame-options": "SAMEORIGIN",
+} as const;
+
+const withSecurityHeaders = (response: HttpServerResponse.HttpServerResponse) =>
+	Object.entries(SECURITY_HEADERS).reduce(
+		(out, [name, value]) =>
+			out.headers[name] === undefined ? HttpServerResponse.setHeader(out, name, value) : out,
+		response,
+	);
+
 const chainOf =
 	(chain: readonly Middleware[]) =>
 	(app: HttpApp): HttpApp =>
 		chain.reduceRight((next, middleware) => middleware(next), app);
 
 /**
- * Applies `before` (the entry's), then `app/routes/_middleware.ts`, to every request, with error handling
- * outermost: a failure in middleware, a handler or the router itself (no
+ * Applies `before` (the entry's), then `app/routes/_middleware.ts`, to every request, with
+ * {@link SECURITY_HEADERS} and error handling outermost: a failure in middleware, a handler or the router itself (no
  * matching route) becomes a proper response. `GET /up` skips the chain, so a
  * health check needs no session. `services` is provided to the
  * middleware (the routes get the same context from `httpLayer`).
@@ -85,10 +101,13 @@ export const middlewareLayer = (
 			return HttpRouter.middleware(
 				(app) =>
 					Effect.provideContext(
-						handleErrors(
-							Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
-								request.url.split("?")[0] === UP_PATH ? app : apply(app),
+						Effect.map(
+							handleErrors(
+								Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+									request.url.split("?")[0] === UP_PATH ? app : apply(app),
+								),
 							),
+							withSecurityHeaders,
 						),
 						services,
 					) as never,
