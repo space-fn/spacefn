@@ -143,19 +143,19 @@ export const decrypt = (
 		return yield* new DecryptError({ message: "No key decrypts it: was APP_KEY rotated away?" });
 	});
 
-/** The encrypted form of a value of `schema`: its JSON, encrypted. */
-export const ciphertext = <S extends Schema.Top>(schema: S) =>
+/** The encrypted form of a value of `schema`: its JSON, encrypted, bound to `context` when given. */
+export const ciphertext = <S extends Schema.Top>(schema: S, context?: string) =>
 	Schema.String.pipe(
 		Schema.decodeTo(
 			Schema.fromJsonString(schema),
 			SchemaTransformation.transformEffect({
 				decode: (text: string, options) =>
-					decrypt(text).pipe(
+					decrypt(text, context).pipe(
 						Effect.mapError(
 							(error) => new SchemaIssue.InvalidValue({ message: error.message }, text, options),
 						),
 					),
-				encode: (json: string) => encrypt(json),
+				encode: (json: string) => encrypt(json, context),
 			}),
 		),
 	);
@@ -165,12 +165,17 @@ export const ciphertext = <S extends Schema.Top>(schema: S) =>
  * handlers and the browser see the value. It can't be searched, since equal
  * values encrypt differently.
  *
+ * A `context`, such as `"shops.url"`, binds the stored text to the column: it
+ * decrypts nowhere else, so whoever can write the database can't move one
+ * encrypted column's value into another. Choose it when you add the field:
+ * values stored without it, or with another, no longer decrypt.
+ *
  * ```ts
- * class Shop extends Model.Class<Shop>("Shop")({ ..., url: Crypt.encrypted(Schema.String) }, ...)
+ * class Shop extends Model.Class<Shop>("Shop")({ ..., url: Crypt.encrypted(Schema.String, "shops.url") }, ...)
  * ```
  */
-export const encrypted = <S extends Schema.Top>(schema: S) => {
-	const stored = ciphertext(schema);
+export const encrypted = <S extends Schema.Top>(schema: S, context?: string) => {
+	const stored = ciphertext(schema, context);
 	return EffectModel.Field({
 		select: stored,
 		insert: stored,

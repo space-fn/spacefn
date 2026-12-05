@@ -4,7 +4,7 @@ import { Cause, Effect, Exit, Layer, Redacted, Schema } from "effect";
 import { database } from "../src/db/database.ts";
 import * as Model from "../src/db/model/index.ts";
 import { sqlFor } from "../src/db/model/query.ts";
-import { Crypt, DecryptError } from "../src/services/crypt.ts";
+import { ciphertext, Crypt, DecryptError } from "../src/services/crypt.ts";
 import { memoryDatabase } from "../src/testing/index.ts";
 
 const keys = (current: string, previous?: string) =>
@@ -51,6 +51,16 @@ describe("Crypt", () => {
 			expect(yield* Crypt.decrypt(sealed, "accounts.api_token:1")).toBe("sk_live_1");
 			for (const context of ["accounts.api_token:2", undefined])
 				expect(yield* Effect.flip(Crypt.decrypt(sealed, context))).toBeInstanceOf(DecryptError);
+		}).pipe(Effect.provide(keys(first))),
+	);
+
+	it.effect("binds a field with a context to its column", () =>
+		Effect.gen(function* () {
+			const token = Schema.toCodecJson(ciphertext(Schema.String, "accounts.api_token"));
+			const other = Schema.toCodecJson(ciphertext(Schema.String, "accounts.webhook_secret"));
+			const stored = yield* Schema.encodeEffect(token)("sk_live_1");
+			expect(yield* Schema.decodeEffect(token)(stored)).toBe("sk_live_1");
+			expect((yield* Effect.flip(Schema.decodeEffect(other)(stored)))._tag).toBe("SchemaError");
 		}).pipe(Effect.provide(keys(first))),
 	);
 

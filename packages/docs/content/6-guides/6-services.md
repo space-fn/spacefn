@@ -135,6 +135,8 @@ if (yield* Feature.active(NewCheckout, user)) return yield* newCheckout(cart);
 class Shop extends Model.Class<Shop>("Shop")({ ..., url: Crypt.encrypted(Schema.String) }, ...) {}
 ```
 
+A second argument binds the stored text to its column: `Crypt.encrypted(Schema.String, "shops.url")` decrypts nowhere else, so someone who can write the database can't copy one encrypted column into another. Choose it when you add the field, since values stored without it no longer decrypt.
+
 ```ts [infra/env.ts]
 export const AppKey = Crypt.Key;
 export const AppPreviousKeys = Crypt.PreviousKeys;
