@@ -3,9 +3,12 @@ import { HttpMiddleware, HttpRouter, HttpServer, HttpServerRequest } from "effec
 
 import type { SpaceApp } from "../app.ts";
 import type { SpaceError } from "../errors.ts";
+import { CurrentLocale, LangModules } from "../lang/lang.ts";
+import { DEFAULT_SOURCES, resolveLocale } from "../lang/locale.ts";
 import type {
 	ManifestApi,
 	ManifestDb,
+	ManifestLang,
 	ManifestMiddleware,
 	ManifestRoute,
 	ManifestUi,
@@ -16,7 +19,13 @@ import type { Resource } from "../resource.ts";
 import { RPC_PATH } from "../ui/api.ts";
 import { buildApi, serveRpc } from "./api.ts";
 import { healthRoute, pingsOf } from "./health.ts";
-import { middlewareLayer, ROUTES_FOLDER, scopedMiddleware, type Middleware } from "./middleware.ts";
+import {
+	middleware,
+	middlewareLayer,
+	ROUTES_FOLDER,
+	scopedMiddleware,
+	type Middleware,
+} from "./middleware.ts";
 import { routesLayer } from "./route.ts";
 import { uiLayer } from "./ui.ts";
 
@@ -67,6 +76,23 @@ export const requestSpanName = (manifest: {
 	};
 };
 
+/** Chooses each request's Locale from the App's sources and provides it as `CurrentLocale`. */
+export const localeMiddleware = (lang: ManifestLang): Middleware =>
+	middleware((next) =>
+		Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+			Effect.provideService(
+				next,
+				CurrentLocale,
+				resolveLocale(
+					{ url: request.url, headers: request.headers, cookies: request.cookies },
+					lang.from ?? DEFAULT_SOURCES,
+					lang.module.locales,
+					lang.module.defaultLocale,
+				),
+			),
+		),
+	);
+
 const isRoot = (entry: Unchecked<ManifestMiddleware>) =>
 	entry.root ?? entry.folder === ROUTES_FOLDER;
 
@@ -86,6 +112,7 @@ export const httpLayer = <E = never>(
 		readonly db?: readonly Unchecked<ManifestDb>[] | undefined;
 		readonly name?: string;
 		readonly resources?: readonly Resource[] | undefined;
+		readonly lang?: ManifestLang | undefined;
 	},
 	services?: Layer.Layer<any, E>,
 	extra: {
@@ -110,7 +137,11 @@ export const httpLayer = <E = never>(
 				built,
 			);
 			// The Queries' implementations beside the App's services: Pages and Endpoints bind params with them.
-			const context = Context.merge(built, api.context) as Context.Context<any>;
+			const lang = manifest.lang;
+			const context = Context.merge(
+				lang ? Context.add(built, LangModules, lang.module) : built,
+				api.context,
+			) as Context.Context<any>;
 			const provided = HttpRouter.provideRequest(Layer.succeedContext(context));
 			const root = manifest.middleware.filter(isRoot);
 			const around = yield* scopedMiddleware(manifest.middleware.filter((entry) => !isRoot(entry)));
@@ -121,7 +152,10 @@ export const httpLayer = <E = never>(
 				...(errors ? [errors.routes.pipe(provided)] : []),
 				Layer.effectDiscard(serveRpc(api)).pipe(provided),
 				Layer.effectDiscard(healthRoute(pingsOf(manifest, built))),
-				middlewareLayer(root, context, extra.before),
+				middlewareLayer(root, context, [
+					...(lang ? [localeMiddleware(lang)] : []),
+					...(extra.before ?? []),
+				]),
 				...(extra.routes ?? []).map((routes) =>
 					(routes as Layer.Layer<never, never, HttpRouter.HttpRouter>).pipe(provided),
 				),

@@ -11,6 +11,7 @@ import {
 } from "./jobs/event.ts";
 import type { AnyJob, JobRequirements } from "./jobs/job.ts";
 import type { Scheduled, ScheduledRequirements } from "./jobs/schedule.ts";
+import { LangModules } from "./lang/lang.ts";
 import type { SpaceManifest } from "./manifest.ts";
 
 /** Options only the Node Platform reads. */
@@ -119,6 +120,8 @@ export const appServices = (app: SpaceApp): Layer.Layer<any, unknown, any> => {
 		services = Layer.provideMerge(layer as Layer.Layer<any, unknown, any>, services);
 	if (app.options.onError)
 		services = Layer.merge(services, Layer.succeed(OnError, app.options.onError));
+	if (app.manifest.lang)
+		services = Layer.merge(services, Layer.succeed(LangModules, app.manifest.lang.module));
 	if (app.options.listen?.length)
 		services = Layer.merge(
 			services,

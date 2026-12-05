@@ -6,6 +6,7 @@ import { HttpRouter, HttpServer } from "effect/http";
 import { httpLayer, routerConfig } from "../src/http/app.ts";
 import type {
 	ManifestApi,
+	ManifestLang,
 	ManifestMiddleware,
 	ManifestRoute,
 	ManifestUi,
@@ -29,6 +30,7 @@ export const serve = <A, E>(
 		readonly ui?: Unchecked<ManifestUi> | undefined;
 		readonly api?: readonly ManifestApi[];
 		readonly middleware?: readonly Unchecked<ManifestMiddleware>[];
+		readonly lang?: ManifestLang;
 	},
 	services?: Layer.Layer<A, E>,
 ): Served => {
@@ -39,6 +41,7 @@ export const serve = <A, E>(
 				ui: manifest.ui,
 				api: manifest.api ?? [],
 				middleware: manifest.middleware ?? [],
+				lang: manifest.lang,
 			},
 			services,
 		).pipe(Layer.provide(HttpServer.layerServices)),

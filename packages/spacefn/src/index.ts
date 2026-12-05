@@ -118,6 +118,15 @@ export {
 	type HandlerOf,
 } from "./http/api.ts";
 export { authenticated } from "./http/access.ts";
+export {
+	CurrentLocale,
+	Lang,
+	type KeyOf,
+	type LangRegistry,
+	type LocaleName,
+	type Translate,
+} from "./lang/lang.ts";
+export { Locale, type LocaleSource } from "./lang/locale.ts";
 export { escapeHtml, html, Html, once, raw, type HtmlValue } from "./html.ts";
 export { redirect } from "./http/respond.ts";
 export {

@@ -10,6 +10,8 @@ import type { DbDriver } from "./db/resource.ts";
 import type { ApiHandlers } from "./http/api.ts";
 import type { Middleware } from "./http/middleware.ts";
 import type { Endpoint } from "./http/route.ts";
+import type { LangModule } from "./lang/lang.ts";
+import type { LocaleSource } from "./lang/locale.ts";
 import type { Resource } from "./resource.ts";
 
 interface ManifestRouteBase {
@@ -109,4 +111,12 @@ export interface SpaceManifest {
 	readonly resources: readonly Resource[];
 	/** The databases it lists, with their generated service classes. */
 	readonly db: readonly ManifestDb[];
+	/** Set when `app/lang/` has Lang files. */
+	readonly lang?: ManifestLang;
+}
+
+/** The generated `.space/lang/index.ts` and where a request's Locale comes from. */
+export interface ManifestLang {
+	readonly from?: readonly LocaleSource[];
+	readonly module: LangModule;
 }
