@@ -101,23 +101,32 @@ const appKeys = Effect.gen(function* () {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+/** `context` as associated data: authenticated with the ciphertext, not stored in it. */
+const aadOf = (context: string | undefined) =>
+	context === undefined ? undefined : encoder.encode(context);
+
 /**
  * Encrypts `plaintext` with `APP_KEY`: `v1.<nonce>.<ciphertext>`, base64url.
- * Each call draws a fresh nonce, so equal values encrypt differently.
+ * Each call draws a fresh nonce, so equal values encrypt differently. A
+ * `context`, such as `users.api_token:42`, binds the ciphertext to where it
+ * belongs: it decrypts only with the same `context`, so it can't be moved.
  */
-export const encrypt = (plaintext: string): Effect.Effect<string> =>
+export const encrypt = (plaintext: string, context?: string): Effect.Effect<string> =>
 	Effect.gen(function* () {
 		const [key] = yield* appKeys;
 		const nonce = randomBytes(NONCE_BYTES);
 		const service = yield* aeadService;
 		const sealed = yield* service
-			.encrypt(key!, encoder.encode(plaintext), { nonce })
+			.encrypt(key!, encoder.encode(plaintext), { nonce, aad: aadOf(context) })
 			.pipe(Effect.orDie);
 		return `${VERSION}.${toBase64Url(nonce)}.${toBase64Url(sealed)}`;
 	});
 
-/** Decrypts what {@link encrypt} gave, with `APP_KEY` or one of `APP_PREVIOUS_KEYS`. */
-export const decrypt = (ciphertext: string): Effect.Effect<string, DecryptError> =>
+/** Decrypts what {@link encrypt} gave, with `APP_KEY` or one of `APP_PREVIOUS_KEYS`, and the same `context`. */
+export const decrypt = (
+	ciphertext: string,
+	context?: string,
+): Effect.Effect<string, DecryptError> =>
 	Effect.gen(function* () {
 		const [version, nonceText, sealedText, ...rest] = ciphertext.split(".");
 		const nonce = fromBase64Url(nonceText ?? "");
@@ -126,7 +135,9 @@ export const decrypt = (ciphertext: string): Effect.Effect<string, DecryptError>
 			return yield* new DecryptError({ message: "Not a Crypt ciphertext" });
 		const service = yield* aeadService;
 		for (const key of yield* appKeys) {
-			const opened = yield* Effect.option(service.decrypt(key, sealed, { nonce }));
+			const opened = yield* Effect.option(
+				service.decrypt(key, sealed, { nonce, aad: aadOf(context) }),
+			);
 			if (Option.isSome(opened)) return decoder.decode(opened.value);
 		}
 		return yield* new DecryptError({ message: "No key decrypts it: was APP_KEY rotated away?" });

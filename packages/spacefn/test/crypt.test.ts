@@ -45,6 +45,15 @@ describe("Crypt", () => {
 		}).pipe(Effect.provide(keys(first))),
 	);
 
+	it.effect("decrypts only in the context it was encrypted in", () =>
+		Effect.gen(function* () {
+			const sealed = yield* Crypt.encrypt("sk_live_1", "accounts.api_token:1");
+			expect(yield* Crypt.decrypt(sealed, "accounts.api_token:1")).toBe("sk_live_1");
+			for (const context of ["accounts.api_token:2", undefined])
+				expect(yield* Effect.flip(Crypt.decrypt(sealed, context))).toBeInstanceOf(DecryptError);
+		}).pipe(Effect.provide(keys(first))),
+	);
+
 	it.effect("decrypts with APP_PREVIOUS_KEYS after a rotation", () =>
 		Effect.gen(function* () {
 			const old = yield* Effect.provide(Crypt.encrypt("hello"), keys(first));
