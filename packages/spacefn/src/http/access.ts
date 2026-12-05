@@ -3,7 +3,7 @@ import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { Auth } from "../auth/auth.ts";
 import { Forbidden, Unauthorized } from "../errors.ts";
-import type { Access, Policy, User } from "../ui/access.ts";
+import type { Access, User } from "../ui/access.ts";
 import { middleware } from "./middleware.ts";
 
 /** The signed-in user of the request in context, if any: nobody without `Auth`. */
@@ -31,6 +31,35 @@ const annotateUser = (id: string) =>
 	});
 
 /**
+ * The first half of `access`: the signed-in user, or `Unauthorized` where one
+ * is required. Pages and Endpoints load their params between this and
+ * {@link checkPolicy}.
+ */
+export const checkSignedIn = (
+	access: Access<unknown, unknown>,
+): Effect.Effect<User | undefined, Unauthorized> =>
+	Effect.gen(function* () {
+		const user = yield* currentUser;
+		if (access !== "anyone" && typeof access !== "function" && user === undefined)
+			return yield* new Unauthorized({ message: "Sign in first" });
+		return user;
+	});
+
+/** The second half of `access`: its policy, if any; `false` is `Forbidden`, a failure a defect. */
+export const checkPolicy = (
+	access: Access<unknown, unknown>,
+	input: { readonly user: User | undefined; readonly payload: unknown; readonly params?: unknown },
+): Effect.Effect<void, Forbidden> =>
+	Effect.gen(function* () {
+		if (access === "anyone" || access === "authenticated") return;
+		const policy = (typeof access === "function" ? access : access.authenticated) as (
+			input: unknown,
+		) => Effect.Effect<boolean, unknown>;
+		const allowed = yield* policy(input).pipe(Effect.orDie);
+		if (!allowed) return yield* new Forbidden({});
+	});
+
+/**
  * Checks `access` for a payload and gives the signed-in user: no user where
  * one is required is `Unauthorized`, a policy that answers `false` is
  * `Forbidden`. A policy that fails is a defect.
@@ -40,19 +69,9 @@ export const checkAccess = <P>(
 	payload: P,
 ): Effect.Effect<User | undefined, Unauthorized | Forbidden> =>
 	Effect.gen(function* () {
-		const user = yield* currentUser;
-		if (access === "anyone") return user;
-		if (typeof access !== "function" && user === undefined)
-			return yield* new Unauthorized({ message: "Sign in first" });
-		if (access === "authenticated") return user;
-		const policy = (typeof access === "function" ? access : access.authenticated) as Policy<
-			User | undefined,
-			P
-		>;
-		const allowed = yield* (policy({ user, payload }) as Effect.Effect<boolean, unknown>).pipe(
-			Effect.orDie,
-		);
-		if (!allowed) return yield* new Forbidden({});
+		const loose = access as Access<unknown, unknown>;
+		const user = yield* checkSignedIn(loose);
+		yield* checkPolicy(loose, { user, payload });
 		return user;
 	});
 

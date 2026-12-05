@@ -6,7 +6,7 @@ import { HtmlServer } from "effect/ui/html";
 import { SpaceError } from "../errors.ts";
 import type { ManifestUi, Unchecked } from "../manifest.ts";
 import { pageInfo, type RawParams } from "../ui/page.ts";
-import { checkAccess, LOGIN_PATH } from "./access.ts";
+import { checkPolicy, checkSignedIn, LOGIN_PATH } from "./access.ts";
 import { bindRoute } from "./bind.ts";
 import { noMiddleware, type AroundRoute } from "./middleware.ts";
 import { handleErrors } from "./respond.ts";
@@ -48,16 +48,19 @@ const uiError = (message: string) =>
 	});
 
 /**
- * Checks a page's `access`, then binds its `.params`: a visitor who must sign
- * in goes to {@link LOGIN_PATH}, a refused one gets a 403, a param that names
- * nothing a 404. Only then does the page render.
+ * Checks a page's sign-in, binds its `.params`, then runs its policy with
+ * them: a visitor who must sign in goes to {@link LOGIN_PATH}, a param that
+ * names nothing gets a 404, a refused one a 403. Only then does the page render.
  */
 const admit = (page: unknown, raw: RawParams) =>
 	Effect.gen(function* () {
 		const info = pageInfo(page);
 		if (!info) return undefined;
-		const refused = yield* checkAccess(info.access, raw).pipe(
-			Effect.andThen(bindRoute(info.bindings, raw)),
+		const refused = yield* Effect.gen(function* () {
+			const user = yield* checkSignedIn(info.access);
+			const params = yield* bindRoute(info.bindings, raw);
+			yield* checkPolicy(info.access, { user, payload: raw, params });
+		}).pipe(
 			Effect.as(undefined),
 			Effect.catchTag("Unauthorized", () =>
 				Effect.succeed(HttpServerResponse.redirect(LOGIN_PATH, { status: 303 })),

@@ -222,6 +222,36 @@ describe("Endpoint params", () => {
 		expect((await app.fetch("/todos/9")).status).toBe(404);
 		expect((await app.fetch("/todos/x")).status).toBe(404);
 	});
+
+	it("checks the sign-in, loads the params, then runs the policy with them", async () => {
+		const show = Endpoint.get({
+			params: { id: FindTodo },
+			access: {
+				authenticated: ({ user, params }) =>
+					Effect.succeed((user as { name: string }).name === "ada" && params.id.title === "Write"),
+			},
+		}).handle(({ params }) => Effect.succeed(params.id.title));
+		await using app = serve(
+			{
+				api,
+				routes: [
+					{
+						path: "/todos/:id",
+						params: ["id"],
+						file: "app/routes/todos/[id].ts",
+						module: { default: show },
+					},
+				],
+			},
+			Layer.mergeAll(store, users),
+		);
+		const as = (user: string) => ({ headers: { "x-user": user } });
+		expect(await (await app.fetch("/todos/1", as("ada"))).text()).toBe("Write");
+		expect((await app.fetch("/todos/1", as("bob"))).status).toBe(403);
+		expect((await app.fetch("/todos/9", as("ada"))).status).toBe(404);
+		// Nobody signed in is turned away before anything is loaded.
+		expect((await app.fetch("/todos/9")).status).toBe(401);
+	});
 });
 
 describe("Page", () => {
@@ -245,6 +275,17 @@ describe("Page", () => {
 			view: (h) => h.p("Even"),
 		});
 
+	const Owned = Page.params({ id: FindTodo })
+		.access({
+			authenticated: ({ user, params }) =>
+				Effect.succeed((user as { name: string }).name === "ada" && params.id.title === "Write"),
+		})
+		.make({
+			init: () => ({}),
+			update: ($) => $.model,
+			view: (h) => h.p(`Owned ${h.props.params.id.title}`),
+		});
+
 	const Found = Page.search("q").make({
 		init: () => ({}),
 		update: ($) => $.model,
@@ -256,6 +297,7 @@ describe("Page", () => {
 		TodosId: Route.make("/todos/:id", { params: { id: Schema.String } }),
 		PrivateN: Route.make("/private/:n", { params: { n: Schema.String } }),
 		EvenN: Route.make("/even/:n", { params: { n: Schema.String } }),
+		OwnedId: Route.make("/owned/:id", { params: { id: Schema.String } }),
 	});
 	const App = Html.component({
 		name: "App",
@@ -271,6 +313,7 @@ describe("Page", () => {
 				TodosId: (route) => pageView(h, TodoPage, route, "todos"),
 				PrivateN: (route) => pageView(h, Private, route, "private"),
 				EvenN: (route) => pageView(h, Even, route, "even"),
+				OwnedId: (route) => pageView(h, Owned, route, "owned"),
 			}),
 	});
 	const page = (path: `/${string}`, tag: string) => ({
@@ -285,12 +328,13 @@ describe("Page", () => {
 			page("/todos/:id", "TodosId"),
 			page("/private/:n", "PrivateN"),
 			page("/even/:n", "EvenN"),
+			page("/owned/:id", "OwnedId"),
 		],
 		module: {
 			App,
 			AppRoute,
 			tags: () => "",
-			pages: { Find: Found, TodosId: TodoPage, PrivateN: Private, EvenN: Even },
+			pages: { Find: Found, TodosId: TodoPage, PrivateN: Private, EvenN: Even, OwnedId: Owned },
 		},
 	};
 
@@ -316,6 +360,16 @@ describe("Page", () => {
 		expect(visitor.headers.get("location")).toBe("/login");
 		expect((await app.fetch("/even/2")).status).toBe(200);
 		expect((await app.fetch("/even/3")).status).toBe(403);
+	});
+
+	it("runs a Page's policy with its params loaded, after the sign-in", async () => {
+		await using app = serve({ ui, api }, Layer.mergeAll(store, users));
+		const as = (user: string) => ({ headers: { "x-user": user }, redirect: "manual" as const });
+		expect(await (await app.fetch("/owned/1", as("ada"))).text()).toContain("<p>Owned Write</p>");
+		expect((await app.fetch("/owned/1", as("bob"))).status).toBe(403);
+		expect((await app.fetch("/owned/9", as("ada"))).status).toBe(404);
+		// Nobody signed in goes to /login before anything is loaded.
+		expect((await app.fetch("/owned/9", { redirect: "manual" })).status).toBe(303);
 	});
 
 	it("gives a Page the search params it names, from the URL", async () => {

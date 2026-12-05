@@ -32,9 +32,11 @@ export type User = Register extends { readonly user: infer U } ? U : object;
 export type Ability = Register extends { readonly abilities: infer A extends string } ? A : string;
 
 /** A policy: decides from the user and the input. Policies are plain functions beside the Model. */
-export type Policy<U, Input> = (input: {
+export type Policy<U, Input, Params = unknown> = (input: {
 	readonly user: U;
 	readonly payload: Input;
+	/** On a Page or Endpoint, the path's params as loaded, a Query param's record and all; nothing elsewhere. */
+	readonly params: Params;
 }) => Effect.Effect<boolean, unknown, any>;
 
 /**
@@ -48,15 +50,19 @@ export type Policy<U, Input> = (input: {
  * Nobody signed in where a user is required is a 401, or a Page's redirect to
  * `/login`; a policy's `false` is a 403. Policies run on the server only.
  *
+ * On a Page or Endpoint, the sign-in is checked first, then the path's params
+ * are loaded (one that names nothing is a 404), and then the policy runs with
+ * them as `params`, beside the raw strings as `payload`:
+ *
  * ```ts
- * access: { authenticated: ({ user, payload }) => Shop.canEdit(user, payload.shop) },
+ * access: { authenticated: ({ user, params }) => Shop.canEdit(user, params.shop) },
  * ```
  */
-export type Access<Input> =
+export type Access<Input, Params = unknown> =
 	| "anyone"
 	| "authenticated"
-	| { readonly authenticated: Policy<User, Input> }
-	| Policy<User | undefined, Input>;
+	| { readonly authenticated: Policy<User, Input, Params> }
+	| Policy<User | undefined, Input, Params>;
 
 /** The user a handler gets for its `access`: always set when one was required. */
 export type UserFor<A> = A extends "authenticated" | { readonly authenticated: unknown }

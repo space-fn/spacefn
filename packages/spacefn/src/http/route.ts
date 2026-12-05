@@ -6,7 +6,7 @@ import type { ManifestRoute, Unchecked } from "../manifest.ts";
 import type { Access, UserFor } from "../ui/access.ts";
 import type { RawParams } from "../ui/page.ts";
 import type { Bindings, BoundParams } from "../ui/params.ts";
-import { checkAccess } from "./access.ts";
+import { checkPolicy, checkSignedIn } from "./access.ts";
 import { bindRoute } from "./bind.ts";
 import { Input, rawParams } from "./input.ts";
 import { noMiddleware, type AroundRoute } from "./middleware.ts";
@@ -27,7 +27,7 @@ export interface EndpointOptions<
 	P extends Bindings,
 	Q extends Codec,
 	B extends Codec,
-	A extends Access<RawParams> = Access<RawParams>,
+	A extends Access<RawParams, BoundParams<P>> = Access<RawParams, BoundParams<P>>,
 > {
 	/** The path's params, as a Page's: a Query loads the record, a Schema decodes the segment; either failing is a 404. */
 	readonly params?: P;
@@ -36,7 +36,11 @@ export interface EndpointOptions<
 	/** The body: JSON, a form or multipart. A bad one is a 400. */
 	readonly body?: B;
 	readonly limits?: UploadLimits;
-	/** Who may call it, checked before anything is read: no user where one is required is a 401, a policy's `false` a 403. */
+	/**
+	 * Who may call it. No user where one is required is a 401, checked before
+	 * anything is read; then the params are loaded, and a policy's `false`,
+	 * with them as `params`, is a 403, before the search params and body are read.
+	 */
 	readonly access: A;
 }
 
@@ -67,7 +71,7 @@ const verb =
 		const P extends Bindings = {},
 		Q extends Codec = never,
 		B extends Codec = never,
-		const Ac extends Access<RawParams> = Access<RawParams>,
+		const Ac extends Access<RawParams, BoundParams<P>> = Access<RawParams, BoundParams<P>>,
 	>(
 		options: EndpointOptions<P, Q, B, Ac>,
 	) => ({
@@ -140,15 +144,17 @@ const decodeOr = <S extends Codec | undefined>(
 	read: (schema: Codec) => Effect.Effect<unknown, unknown, any>,
 ) => (schema === undefined ? Effect.succeed(undefined) : read(schema));
 
-/** Runs one Endpoint: access, then the search params and body, then the params, then the handler. */
+/** Runs one Endpoint: the sign-in, the params, the policy, the search params and body, then the handler. */
 const serve = (endpoint: Endpoint) =>
 	Effect.gen(function* () {
-		const { access, query, body, limits, params = {} } = endpoint.options;
+		const { query, body, limits, params = {} } = endpoint.options;
+		const access = endpoint.options.access as Access<unknown, unknown>;
 		const raw = (yield* rawParams) as RawParams;
-		const user = yield* checkAccess(access, raw);
+		const user = yield* checkSignedIn(access);
+		const bound = yield* bindRoute(params, raw);
+		yield* checkPolicy(access, { user, payload: raw, params: bound });
 		const decodedQuery = yield* decodeOr(query, (schema) => Input.query(schema));
 		const decodedBody = yield* decodeOr(body, (schema) => Input.body(schema, limits));
-		const bound = yield* bindRoute(params, raw);
 		return yield* endpoint.handler({
 			params: bound as never,
 			query: decodedQuery as never,

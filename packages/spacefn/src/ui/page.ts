@@ -32,7 +32,7 @@ export const PageTypeId = "~spacefn/Page";
 /** What the server checks before it renders a page. */
 export interface PageInfo {
 	readonly bindings: Bindings;
-	readonly access: Access<RawParams>;
+	readonly access: Access<unknown, unknown>;
 }
 
 /** The path's segments as the URL has them. */
@@ -85,7 +85,7 @@ type AnyCodec = Schema.Codec<any, any>;
 
 interface State {
 	readonly bindings: Bindings;
-	readonly access: Access<RawParams>;
+	readonly access: Access<unknown, unknown>;
 	readonly queries?: unknown;
 	readonly model: AnyCodec;
 	readonly message: AnyCodec;
@@ -93,8 +93,12 @@ interface State {
 
 /** A page being built; `make` ends it in an `Html.component`. */
 export interface PageBuilder<P extends Bindings, Model, Msg, S, M> {
-	/** Who may see the page; anyone by default. An `"authenticated"` page sends visitors to `/login`. */
-	readonly access: (access: Access<RawParams>) => PageBuilder<P, Model, Msg, S, M>;
+	/**
+	 * Who may see the page; anyone by default. An `"authenticated"` page sends
+	 * visitors to `/login`. A policy runs after the params load, and gets them
+	 * as `params`.
+	 */
+	readonly access: (access: Access<RawParams, BoundParams<P>>) => PageBuilder<P, Model, Msg, S, M>;
 	/**
 	 * The query string's params the page reads, as `$.props.search.<name>`: a
 	 * string, or undefined when the URL has none. Codegen reads the names from
@@ -169,7 +173,7 @@ const outer = (bindings: Bindings, page: unknown) => {
 const builder = <P extends Bindings, Model, Msg, S, M>(
 	state: State,
 ): PageBuilder<P, Model, Msg, S, M> => ({
-	access: (access) => builder({ ...state, access }),
+	access: (access) => builder({ ...state, access: access as Access<unknown, unknown> }),
 	// The names are for codegen, which declares them on the page's route.
 	search: () => builder(state),
 	queries: (queries) => builder({ ...state, queries }),
