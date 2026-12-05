@@ -364,6 +364,8 @@ view: (h, model) =>
 
 ## The showcase
 
-`space dev` serves every Kit component at `/ui`, drawn with your `theme.css`. Open it while you edit the Theme.
+`space dev` serves every Kit component at `/__space/ui`, drawn with your `theme.css`. Open it while you edit the Theme.
 
 The sidebar groups the components into sections (foundations, forms, data, overlays and so on); the box above it filters them by name or helper, such as `combobox`. Each card names the `spacefn/ui/html` helpers it uses. The toggle in the top bar switches between light and dark.
+
+**Customize** opens the theme editor. Pick a base grey, an accent colour and a radius, set the fonts, or edit any colour token's light and dark value; the page shows each change at once. **Save to theme.css** writes the changed tokens into your `theme.css`, replacing each one's declaration in its first `:root` block or adding it there, and leaves comments and other rules alone. It makes the file if your App has none. **Copy CSS** puts the changes on the clipboard instead. Only the showcase page itself can save: the dev server refuses requests from other origins and values that aren't plain token values.

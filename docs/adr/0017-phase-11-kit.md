@@ -20,7 +20,7 @@ Phase 11 of the v0.12.0 spec added the Kit: `spacefn/ui/kit.css`, the Effect UI 
 ## Icons and the showcase
 
 - The sprite at `/__space/icons.svg` holds the icons the App's `app/` source names, found by scanning it, plus the Kit's own. Its path is fixed and ignores Vite's `base`.
-- In dev the sprite also holds the showcase's icons, so `/ui` draws them all. `/ui` is served by `space dev` only.
+- In dev the sprite also holds the showcase's icons, so `/ui` draws them all. `/ui` is served by `space dev` only. It later moved to `/__space/ui`, beside the sprite, so it can't clash with an App's own routes.
 
 ## Blocks
 
