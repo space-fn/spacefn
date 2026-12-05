@@ -18,6 +18,8 @@ import type { SpaceApp } from "./app.ts";
 import { appServices } from "./app.ts";
 import { APP, type App, type UnlistedResources } from "./apps.ts";
 import { SpaceError, formatSpaceError } from "./errors.ts";
+import { LangModules, loadMessages } from "./lang/lang.ts";
+import { setOverride } from "./lang/overrides.ts";
 import { setByName } from "./services/feature.ts";
 
 export const CONSOLE = "~spacefn/console";
@@ -75,6 +77,43 @@ export const featureCommand = command({
 		active: Schema.Boolean,
 	}),
 	run: ({ name, for: scope, active }) => setByName(name, scope, active),
+});
+
+/** `space lang:set`: sets or drops an Override on the App's Kv, for a Locale and key its Lang files have. */
+export const langSetCommand = command({
+	args: Schema.Struct({
+		locale: Schema.String,
+		key: Schema.String,
+		text: Schema.optional(Schema.String),
+	}),
+	run: ({ locale, key, text }) =>
+		Effect.gen(function* () {
+			const lang = yield* Effect.serviceOption(LangModules);
+			if (Option.isNone(lang))
+				return yield* new SpaceError({
+					code: "LANG_OVERRIDE",
+					message: "This App has no Lang files",
+					hint: "Add app/lang/<locale>/<namespace>.json, e.g. app/lang/en/common.json, and run space gen.",
+				});
+			const module = lang.value;
+			if (!module.locales.includes(locale))
+				return yield* new SpaceError({
+					code: "LANG_OVERRIDE",
+					message: `${locale} is not a Locale of this App`,
+					hint: `Its Locales are ${module.locales.join(", ")}. Add one with space lang:add ${locale}.`,
+				});
+			const namespace = key.slice(0, key.indexOf("."));
+			const known = yield* Effect.promise(() =>
+				loadMessages(module, module.defaultLocale, [namespace]),
+			);
+			if (!(key in known))
+				return yield* new SpaceError({
+					code: "LANG_OVERRIDE",
+					message: `${key} is not a key of the ${module.defaultLocale} Lang files`,
+					hint: "Give the Namespace and key, e.g. cart.title, as t takes them.",
+				});
+			yield* setOverride(locale, key, text);
+		}),
 });
 
 export const isConsoleCommand = (value: unknown): value is ConsoleCommand =>

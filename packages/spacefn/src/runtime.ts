@@ -66,6 +66,7 @@ export { telemetry } from "./telemetry.ts";
 export {
 	describeConsoleCommand,
 	featureCommand,
+	langSetCommand,
 	runConsoleCommand,
 	type ConsoleExit,
 	type ConsoleFlag,

@@ -28,6 +28,7 @@ import {
 	stageFlag,
 	yesFlag,
 } from "./commands/kit.ts";
+import { langAddCommand, langSetCommand } from "./commands/lang.ts";
 import {
 	dbSeedCommand,
 	migrateCommand,
@@ -299,6 +300,8 @@ const builtins = [
 	routeListCommand,
 	featureActivateCommand,
 	featureDeactivateCommand,
+	langAddCommand,
+	langSetCommand,
 	keyGenerateCommand,
 	upgradeCommand,
 	upgradeCodeCommand,
