@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { serialize } from "node:v8";
 
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
@@ -10,6 +11,7 @@ import {
 	type FunctionUrlEvent,
 	lambda,
 	platform,
+	sqsBody,
 	staticFile,
 	toRequest,
 	toResult,
@@ -128,5 +130,13 @@ describe("the client build's files", () => {
 		expect(await staticFile(root, "GET", "/assets")).toBeUndefined();
 		expect(await staticFile(root, "GET", "/%2e%2e/%2e%2e/etc/passwd")).toBeUndefined();
 		expect(await staticFile(root, "GET", "/%E0%A4%A")).toBeUndefined();
+	});
+});
+
+describe("SQS messages", () => {
+	it("read their body, and one that can't be read as nothing", () => {
+		const body = serialize({ _tag: "SendEmail", payload: { to: "a@b.c" } }).toString("base64");
+		expect(sqsBody({ body })).toEqual({ _tag: "SendEmail", payload: { to: "a@b.c" } });
+		expect(sqsBody({ body: "not v8" })).toBeUndefined();
 	});
 });

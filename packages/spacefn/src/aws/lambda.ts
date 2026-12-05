@@ -232,6 +232,15 @@ export const toResult = async (response: Response): Promise<FunctionUrlResult> =
 	};
 };
 
+/** An SQS message's body; one that can't be read is undefined, which isn't a Job, so it is dropped. */
+export const sqsBody = (record: Pick<SqsRecord, "body">): unknown => {
+	try {
+		return deserialize(Buffer.from(record.body, "base64"));
+	} catch {
+		return undefined;
+	}
+};
+
 const logError = (error: unknown) =>
 	console.error(error instanceof SpaceError ? formatSpaceError(error) : error);
 
@@ -298,7 +307,7 @@ export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 					jobs,
 					batch.map((record): Delivery => ({
 						id: record.messageId,
-						body: deserialize(Buffer.from(record.body, "base64")),
+						body: sqsBody(record),
 						attempts: Number(record.attributes.ApproximateReceiveCount),
 						// A message not reported as failed is deleted by Lambda.
 						ack: Effect.void,
