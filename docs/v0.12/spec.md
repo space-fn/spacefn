@@ -299,7 +299,7 @@ view: (h, model) =>
   - A test holds both renderers to the same markup.
 - **Behaviour.** The platform comes first: `<dialog>`, `popover`, invoker commands, `interestfor`, `<select>` and `:user-invalid`. So a dialog, popover or tooltip needs no Model state.
   - Where the platform has nothing (combobox, calendar, date picker, menus, carousel, sortable), Pages use `effect/ui/kit`.
-  - The Datastar renderer uses delegated client scripts; a Page's browser entry uses only `defineGestures()`, for a drawer's drag, resizable handles, the select's list and `autoGrow` textareas.
+  - The Datastar renderer uses delegated client scripts; a Page's browser entry uses only `defineGestures()`, for a drawer's drag, resizable handles, the select's list (searchable from 10 options, virtual from 150) and `autoGrow` textareas.
   - A component takes `open` and a message when a Page needs control.
 - **Theme.**
   - Each App has its own user-owned `theme.css` (`app/theme.css`, or `app/<app>/theme.css` in a Stack of several Apps), holding only tokens: `light-dark()` pairs with shadcn names, radius, fonts and `--spacing`.
