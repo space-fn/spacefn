@@ -6,6 +6,7 @@
  */
 import { Context, Effect, Option } from "effect";
 
+import type { Translations } from "../db/model/translated.ts";
 import type { Kv, KvError } from "../services/kv.ts";
 import { format, type Values } from "./format.ts";
 import { fallbackChain, LANG_COOKIE } from "./locale.ts";
@@ -178,14 +179,35 @@ const activeTranslator = (): Translate => {
 	return t;
 };
 
+/** The App's default Locale: `en` when it has no Lang files. */
+export const defaultLocale: Effect.Effect<string> = Effect.map(
+	Effect.serviceOption(LangModules),
+	Option.match({ onNone: () => "en", onSome: (module) => module.defaultLocale }),
+);
+
 export const Lang = {
 	/** The Locale this request chose, else the App's default (in a Job or schedule). */
 	locale: Effect.gen(function* () {
 		const current = yield* Effect.serviceOption(CurrentLocale);
 		if (Option.isSome(current)) return current.value as LocaleName;
-		const module = yield* Effect.serviceOption(LangModules);
-		return (Option.isSome(module) ? module.value.defaultLocale : "en") as LocaleName;
+		return (yield* defaultLocale) as LocaleName;
 	}),
+	/**
+	 * A Translated column's value in this request's Locale, else the Locale it
+	 * falls back to, else the default Locale's.
+	 *
+	 * ```ts
+	 * const name = yield* Lang.pick(product.name);
+	 * ```
+	 */
+	pick: <A>(translations: Translations<A>): Effect.Effect<A> =>
+		Effect.gen(function* () {
+			const values = translations as Readonly<Record<string, A | undefined>>;
+			const locale = (yield* Lang.locale) as string;
+			for (const each of fallbackChain(locale, yield* defaultLocale))
+				if (values[each] !== undefined) return values[each];
+			return Object.values(values)[0] as A;
+		}),
 	/**
 	 * `t` for server code (Endpoints, Datastar pages, mail, Jobs), in this
 	 * request's Locale or `locale`: loads `namespaces`, plus `common` and `kit`.
