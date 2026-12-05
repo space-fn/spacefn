@@ -841,12 +841,77 @@ const chat = (id: (name: string) => string) => {
 	);
 };
 
+const feedback = (id: (name: string) => string) => {
+	const now = Date.now();
+	const github = Ui.button({ variant: "outline" }, "Continue with GitHub");
+	return section(
+		"Feedback and pages",
+		Ui.banner(
+			{
+				tone: "info",
+				dismissible: true,
+				action: Ui.button({ size: "sm", variant: "outline" }, "Details"),
+			},
+			"Scheduled maintenance on Sunday, 02:00–04:00 UTC.",
+		),
+		Ui.banner({ tone: "warning", dismissible: true }, "Your trial ends in 3 days."),
+		Ui.banner(
+			{ tone: "destructive" },
+			"Your last payment failed. Update your card to keep your plan.",
+		),
+		Ui.banner({ tone: "success", dismissible: true }, "Your domain is verified."),
+		html`<div class="ui-row">
+			${Ui.notifications({
+				id: id("inbox"),
+				items: [
+					{
+						id: "n1",
+						title: "Ada Lovelace commented",
+						body: "Looks good, ship it.",
+						at: now - 0.2 * HOUR,
+						avatar: { fallback: "AL", alt: "Ada Lovelace" },
+					},
+					{
+						id: "n2",
+						title: "Order #1048 was paid",
+						body: "$84.00 by card",
+						at: now - 3 * HOUR,
+						icon: "credit-card",
+					},
+					{ id: "n3", title: "Deploy finished", at: now - 26 * HOUR, icon: "rocket", read: true },
+				],
+			})}
+			${Ui.notifications({ id: id("inbox-empty"), items: [], label: "Alerts" })}
+		</div>`,
+		Ui.errorPage({
+			status: 404,
+			actions: html`${Ui.buttonLink({ href: "#" }, "Go home")}
+			${Ui.buttonLink({ href: "#", variant: "outline" }, "Contact support")}`,
+		}),
+		Ui.errorPage({ status: 500, actions: Ui.button({ variant: "outline" }, "Try again") }),
+		Ui.login({
+			id: id("login"),
+			description: "Welcome back to Acme.",
+			forgotHref: "#",
+			providers: github,
+			footer: html`No account? <a href="#">Sign up</a>`,
+		}),
+		Ui.signup({
+			id: id("signup"),
+			confirm: true,
+			providers: github,
+			terms: html`I agree to the <a href="#">terms</a>`,
+			footer: html`Have an account? <a href="#">Sign in</a>`,
+		}),
+	);
+};
+
 const column = (scheme: "light" | "dark") => {
 	const id = (name: string) => `${name}-${scheme}`;
 	return html`<div class="ui-showcase-column" style="color-scheme: ${scheme}">
 		<h1>${scheme === "light" ? "Light" : "Dark"}</h1>
 		${buttons()} ${forms(id)} ${overlays(id)} ${navigation(id)} ${display(id)} ${dataDisplay()}
-		${sortable()} ${chat(id)} ${typography()} ${shell(id)}
+		${sortable()} ${chat(id)} ${feedback(id)} ${typography()} ${shell(id)}
 	</div>`;
 };
 
