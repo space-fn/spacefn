@@ -169,6 +169,13 @@ const dialogs: Section = {
 	],
 };
 
+/** The Menubar specimen's menus: each trigger opens its own with `openMenu`. */
+const barMenus = [
+	{ name: "File", items: ["New", "Open…", "Save"] },
+	{ name: "Edit", items: ["Undo", "Redo", "Find…"] },
+	{ name: "View", items: ["Zoom in", "Zoom out"] },
+] as const;
+
 const menus: Section = {
 	id: "menus",
 	title: "Menus and popovers",
@@ -208,10 +215,17 @@ const menus: Section = {
 		),
 		specimen(
 			"Menubar",
-			["menubar"],
+			["menubar", "openMenu"],
 			Ui.menubar(
 				{ label: "Editor" },
-				html`<button>File</button><button>Edit</button><button>View</button>`,
+				barMenus.map(
+					({ name, items }) =>
+						html`${Ui.button({ variant: "ghost", size: "sm", role: "menuitem", ...Ui.openMenu(`menubar-${name}`) }, name)}
+						${Ui.dropdown(
+							{ id: `menubar-${name}`, label: name },
+							html`${items.map((item) => Ui.menuItem({}, item))}`,
+						)}`,
+				),
 			),
 		),
 	],
