@@ -4,7 +4,15 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { describe, expect, it } from "vitest";
 
 import * as Ui from "../../src/kit/builders.ts";
-import { numberField, password, search, select, textarea } from "../../src/kit/html.ts";
+import {
+	checkboxGroup,
+	dateField,
+	numberField,
+	password,
+	search,
+	select,
+	textarea,
+} from "../../src/kit/html.ts";
 
 /** A Page holding each field's text, showing the last one typed. */
 const Fields = EffectHtml.component({
@@ -23,10 +31,41 @@ const Fields = EffectHtml.component({
 		),
 });
 
-const scene = (f: (s: HtmlScene.Steps<typeof Fields>) => unknown) =>
+const scene = <C extends typeof Fields | typeof Tags>(
+	component: C,
+	f: (s: HtmlScene.Steps<C>) => unknown,
+) =>
 	Effect.gen(function* () {
-		f(yield* HtmlScene.make(Fields, {}));
+		f(yield* HtmlScene.make(component, {} as never));
 	}).pipe(Effect.scoped, Effect.runSync);
+
+const TAG_OPTIONS = [
+	{ value: "a", label: "Alpha" },
+	{ value: "b", label: "Beta" },
+	{ value: "c", label: "Gamma", disabled: true },
+];
+
+/** A Page keeping a checkbox group's picked values, shown joined. */
+const Tags = EffectHtml.component({
+	name: "Tags",
+	model: Schema.Array(Schema.String),
+	message: Schema.Array(Schema.String),
+}).make({
+	init: () => ["a"],
+	update: (_, message) => message,
+	view: (h, model) =>
+		h.div.children(
+			h.output.children(model.join(",") || "none"),
+			Ui.checkboxGroup(h, {
+				name: "tags",
+				label: "Tags",
+				all: "Every tag",
+				options: TAG_OPTIONS,
+				value: model,
+				onChange: (value) => value,
+			}),
+		),
+});
 
 describe("the fields", () => {
 	it("let a select's search field be forced on or off", () => {
@@ -64,7 +103,7 @@ describe("the fields", () => {
 	});
 
 	it("send a Page what's typed in each", () =>
-		scene((s) =>
+		scene(Fields, (s) =>
 			s
 				.type(HtmlLocator.label("Password"), "hunter2")
 				.expect(HtmlLocator.role("status"))
@@ -76,4 +115,44 @@ describe("the fields", () => {
 				.expect(HtmlLocator.role("status"))
 				.toHaveText("seats:4"),
 		));
+
+	it("draw a checkbox group whose all box shows a dash while some are picked", () => {
+		const some = checkboxGroup({
+			name: "t",
+			all: "All",
+			options: TAG_OPTIONS,
+			value: ["a"],
+		}).toString();
+		expect(some).toMatch(
+			/<input class="ui-checkbox ui-checkbox-group-all" type="checkbox" data-mixed>/,
+		);
+		expect(some).toMatch(/name="t" value="a" checked>/);
+		const every = checkboxGroup({ name: "t", all: "All", options: TAG_OPTIONS, value: ["a", "b"] });
+		expect(every.toString()).toMatch(/ui-checkbox-group-all" type="checkbox" checked>/);
+		expect(checkboxGroup({ name: "t", options: TAG_OPTIONS }).toString()).not.toContain(
+			"ui-checkbox-group-all",
+		);
+	});
+
+	it("send a Page the picked values, all or none from the all box", () =>
+		scene(Tags, (s) =>
+			s
+				.click(HtmlLocator.label("Beta"))
+				.expect(HtmlLocator.role("status"))
+				.toHaveText("a,b")
+				.click(HtmlLocator.label("Alpha"))
+				.expect(HtmlLocator.role("status"))
+				.toHaveText("b")
+				.click(HtmlLocator.label("Every tag"))
+				.expect(HtmlLocator.role("status"))
+				.toHaveText("a,b")
+				.click(HtmlLocator.label("Every tag"))
+				.expect(HtmlLocator.role("status"))
+				.toHaveText("none"),
+		));
+
+	it("draw a date field, with a time when asked", () => {
+		expect(dateField({ name: "on", value: "2026-12-24" }).toString()).toContain('type="date"');
+		expect(dateField({ time: true }).toString()).toContain('type="datetime-local"');
+	});
 });

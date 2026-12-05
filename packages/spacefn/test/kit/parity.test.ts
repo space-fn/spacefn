@@ -130,6 +130,18 @@ const OPTIONS: Record<string, object> = {
 	},
 	tree: { items: [{ label: "src", open: true, children: [{ label: "a.ts", href: "/a" }] }] },
 	themeToggleButton: { scheme: "dark" },
+	checkboxGroup: {
+		name: "tags",
+		label: "Tags",
+		all: "All tags",
+		value: ["a"],
+		options: [
+			{ value: "a", label: "A" },
+			{ value: "b", label: "B", description: "Second" },
+			{ value: "c", label: "C", disabled: true },
+		],
+	},
+	dateField: { name: "on", value: "2026-12-24T09:30", time: true, min: "2026-01-01T00:00" },
 	password: { name: "pw", value: "x", autocomplete: "new-password", label: "Password" },
 	search: { name: "q", value: "tea", label: "Search" },
 	numberField: { name: "n", value: "2", min: 0, max: 9, step: 1, label: "Seats" },
@@ -146,6 +158,7 @@ const CHILDLESS = new Set([
 	"menuCheck",
 	"resizableHandle",
 	"tableSelect",
+	"dateField",
 ]);
 const takesChildren = (name: string) => !CHILDLESS.has(name);
 

@@ -42,9 +42,15 @@ import {
 import { carouselNode, type CarouselOptions } from "./components/carousel/carousel.ts";
 import { chartNode, type ChartOptions } from "./components/chart/chart.ts";
 import {
+	checkboxGroupAllNode,
+	checkboxGroupBoxNode,
+	checkboxGroupNode,
+	checkboxGroupState,
 	checkboxNode,
 	radioGroupNode,
 	switchNode,
+	type CheckboxGroupOption,
+	type CheckboxGroupOptions,
 	type CheckboxOptions,
 	type RadioGroupOptions,
 } from "./components/checkbox/checkbox.ts";
@@ -189,7 +195,12 @@ import {
 } from "./components/table/table.ts";
 import { pageTabsNode, type PageTab } from "./components/tabs/tabs.ts";
 import { themeToggleNode, type Scheme } from "./components/theme-toggle/theme-toggle.ts";
-import { timePickerNode, type TimePickerOptions } from "./components/time-picker/time-picker.ts";
+import {
+	dateFieldNode,
+	timePickerNode,
+	type DateFieldOptions,
+	type TimePickerOptions,
+} from "./components/time-picker/time-picker.ts";
 import { toasterNode, toastNode, type ToastOptions } from "./components/toast/toast.ts";
 import { toggleGroupNode, type ToggleGroupOptions } from "./components/toggle/toggle-group.ts";
 import { toggleNode, type ToggleOptions } from "./components/toggle/toggle.ts";
@@ -232,6 +243,56 @@ export const cardFooter = <M>(h: H<M>) => apply(h, h.div, cardFooterNode());
 export const carousel = <M>(h: H<M>, o: CarouselOptions) => apply(h, h.div, carouselNode(o));
 export const chart = <M>(h: H<M>, o: ChartOptions) => apply(h, h.figure, chartNode(o));
 export const checkbox = <M>(h: H<M>, o: CheckboxOptions = {}) => apply(h, h.input, checkboxNode(o));
+export interface CheckboxGroupPageOptions<M> extends CheckboxGroupOptions {
+	/** The picked values after a box is pressed, in the options' order. */
+	readonly onChange?: ((value: ReadonlyArray<string>) => M) | undefined;
+}
+/** Checkboxes for picking several of a list; `all` adds a box that picks all or none. */
+export const checkboxGroup = <M>(h: H<M>, o: CheckboxGroupPageOptions<M>) => {
+	const { picked, all, some } = checkboxGroupState(o);
+	const inOrder = (values: ReadonlySet<string>) =>
+		o.options.map((option) => option.value).filter((value) => values.has(value));
+	const onChange = o.onChange;
+	const box = (option: CheckboxGroupOption) => {
+		const input = apply(h, h.input, checkboxGroupBoxNode(o, option)).checked(
+			picked.has(option.value),
+		);
+		return slot(
+			onChange
+				? input.on("change", ({ checked }) => {
+						const next = new Set(picked);
+						if (checked) next.add(option.value);
+						else next.delete(option.value);
+						return onChange(inOrder(next));
+					})
+				: input,
+		);
+	};
+	const allBox = apply(h, h.input, checkboxGroupAllNode(o))
+		.checked(all)
+		.prop("indeterminate", some);
+	const enabled = o.options.filter((option) => !option.disabled).map((option) => option.value);
+	return apply(
+		h,
+		h.fieldset,
+		checkboxGroupNode(
+			o,
+			box,
+			slot(
+				onChange
+					? allBox.on("change", ({ checked }) => {
+							const next = new Set(picked);
+							for (const value of enabled) {
+								if (checked) next.add(value);
+								else next.delete(value);
+							}
+							return onChange(inOrder(next));
+						})
+					: allBox,
+			),
+		),
+	);
+};
 export const switchInput = <M>(h: H<M>, o: CheckboxOptions = {}) =>
 	apply(h, h.input, switchNode(o));
 export const radioGroup = <M>(h: H<M>, o: RadioGroupOptions) => apply(h, h.div, radioGroupNode(o));
@@ -328,6 +389,9 @@ export const otp = <M>(h: H<M>, o: OtpPageOptions<M> = {}) => {
 /** A time of day, `HH:mm`: the browser's own time input. */
 export const timePicker = <M>(h: H<M>, o: TimePickerOptions = {}) =>
 	apply(h, h.input, timePickerNode(o));
+/** A day, `YYYY-MM-DD`, typed a part at a time: the browser's own date input. */
+export const dateField = <M>(h: H<M>, o: DateFieldOptions = {}) =>
+	apply(h, h.input, dateFieldNode(o));
 export const pageTabs = <M>(
 	h: H<M>,
 	o: { readonly items: ReadonlyArray<PageTab>; readonly label?: string },

@@ -29,7 +29,12 @@ import {
 } from "./components/card/card.ts";
 import { carouselNode } from "./components/carousel/carousel.ts";
 import { chartNode } from "./components/chart/chart.ts";
-import { checkboxNode, radioGroupNode, switchNode } from "./components/checkbox/checkbox.ts";
+import {
+	checkboxGroupNode,
+	checkboxNode,
+	radioGroupNode,
+	switchNode,
+} from "./components/checkbox/checkbox.ts";
 import { codeBlockNode } from "./components/code-block/code-block.ts";
 import { comboboxNode } from "./components/combobox/combobox.ts";
 import { commandNode } from "./components/command/command.ts";
@@ -133,7 +138,7 @@ import {
 } from "./components/table/table.ts";
 import { pageTabsNode, tabsNode } from "./components/tabs/tabs.ts";
 import { themeScript, themeToggleNode } from "./components/theme-toggle/theme-toggle.ts";
-import { timePickerNode } from "./components/time-picker/time-picker.ts";
+import { dateFieldNode, timePickerNode } from "./components/time-picker/time-picker.ts";
 import { toasterNode, toastNode } from "./components/toast/toast.ts";
 import { toggleGroupNode } from "./components/toggle/toggle-group.ts";
 import { toggleNode } from "./components/toggle/toggle.ts";
@@ -186,6 +191,10 @@ export const cardFooter = plain(cardFooterNode);
 export const carousel = helper(carouselNode, ["label", "items"]);
 export const chart = helper(chartNode, ["type", "label", "categories", "series", "format"]);
 export const checkbox = helper(checkboxNode, ["name", "id", "value", "checked", "required"]);
+export const checkboxGroup = helper(
+	(o: Parameters<typeof checkboxGroupNode>[0]) => checkboxGroupNode(o),
+	["name", "options", "value", "label", "all", "orientation"],
+);
 export const switchInput = helper(switchNode, ["name", "id", "value", "checked", "required"]);
 export const radioGroup = helper(radioGroupNode, ["name", "options", "value", "label", "required"]);
 export const codeBlock = helper(codeBlockNode, ["code", "language", "title"]);
@@ -397,6 +406,17 @@ export const timePicker = helper(timePickerNode, [
 	"max",
 	"stepMinutes",
 	"seconds",
+	"required",
+	"invalid",
+	"label",
+]);
+export const dateField = helper(dateFieldNode, [
+	"name",
+	"id",
+	"value",
+	"min",
+	"max",
+	"time",
 	"required",
 	"invalid",
 	"label",
