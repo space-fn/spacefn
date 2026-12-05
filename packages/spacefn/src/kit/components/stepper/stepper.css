@@ -1,0 +1,101 @@
+@layer ui.components {
+	.ui-stepper {
+		--ui-step-size: calc(var(--spacing) * 7);
+		display: flex;
+		gap: calc(var(--spacing) * 2);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-size: 0.875rem;
+		&[data-orientation="vertical"] {
+			flex-direction: column;
+			gap: 0;
+		}
+	}
+	.ui-stepper-step {
+		position: relative;
+		display: flex;
+		flex: 1 1 0;
+		align-items: flex-start;
+		gap: calc(var(--spacing) * 2);
+		min-inline-size: 0;
+		/* The line on to the next step. */
+		&:not(:last-child)::after {
+			content: "";
+			flex: 1 1 calc(var(--spacing) * 4);
+			align-self: center;
+			min-inline-size: calc(var(--spacing) * 4);
+			block-size: 1px;
+			margin-block-start: 0;
+			background: var(--border);
+		}
+		&[data-state="done"]:not(:last-child)::after {
+			background: var(--primary);
+		}
+		.ui-stepper:not([data-orientation="vertical"]) > & {
+			align-items: center;
+		}
+		.ui-stepper[data-orientation="vertical"] > & {
+			padding-block-end: calc(var(--spacing) * 5);
+			&:last-child {
+				padding-block-end: 0;
+			}
+			&:not(:last-child)::after {
+				position: absolute;
+				inset-block: calc(var(--ui-step-size) + var(--spacing)) var(--spacing);
+				inset-inline-start: calc(var(--ui-step-size) / 2 - 0.5px);
+				inline-size: 1px;
+				block-size: auto;
+				min-inline-size: 0;
+			}
+		}
+	}
+	.ui-stepper-indicator {
+		display: grid;
+		flex: none;
+		place-items: center;
+		inline-size: var(--ui-step-size);
+		block-size: var(--ui-step-size);
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--background);
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+		& > .ui-icon {
+			inline-size: 0.875rem;
+			block-size: 0.875rem;
+		}
+		[data-state="current"] > & {
+			border-color: var(--primary);
+			color: var(--primary);
+			box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 15%, transparent);
+		}
+		[data-state="done"] > & {
+			border-color: var(--primary);
+			background: var(--primary);
+			color: var(--primary-foreground);
+		}
+	}
+	.ui-stepper-text {
+		display: flex;
+		flex-direction: column;
+		min-inline-size: 0;
+		padding-block-start: calc((var(--ui-step-size) - 1.25rem) / 2);
+		.ui-stepper:not([data-orientation="vertical"]) & {
+			padding-block-start: 0;
+		}
+	}
+	.ui-stepper-title {
+		font-weight: 500;
+		white-space: nowrap;
+		[data-state="upcoming"] & {
+			color: var(--muted-foreground);
+		}
+	}
+	.ui-stepper-description {
+		color: var(--muted-foreground);
+		font-size: 0.8125rem;
+	}
+}
