@@ -92,3 +92,23 @@ export const clientAddress: Effect.Effect<string, never, HttpServerRequest.HttpS
 	Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
 		Option.getOrElse(request.remoteAddress, () => "unknown"),
 	);
+
+/**
+ * Counts a hit for `action` from the client's address and says whether it is
+ * past `options`. For routes that work with or without a RateLimiter: without
+ * one, or when it fails, the answer is no.
+ */
+export const addressOverLimit = (
+	action: string,
+	options: RateLimitOptions,
+): Effect.Effect<boolean, never, HttpServerRequest.HttpServerRequest> =>
+	Effect.gen(function* () {
+		const limiter = yield* Effect.serviceOption(RateLimiter);
+		if (Option.isNone(limiter)) return false;
+		return yield* rateLimit(`${action}:${yield* clientAddress}`, options).pipe(
+			Effect.provideService(RateLimiter, limiter.value),
+			Effect.as(false),
+			Effect.catchTag("TooManyRequests", () => Effect.succeed(true)),
+			Effect.catchTag("RateLimiterError", () => Effect.succeed(false)),
+		);
+	});

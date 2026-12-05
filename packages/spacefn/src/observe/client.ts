@@ -7,7 +7,7 @@ import { HttpRouter, HttpServerResponse } from "effect/http";
 import { readWith } from "../http/body.ts";
 import type { Resource } from "../resource.ts";
 import { INFRA } from "../resource.ts";
-import { clientAddress, rateLimit, RateLimiter } from "../services/rate-limiter.ts";
+import { addressOverLimit } from "../services/rate-limiter.ts";
 
 /** Where a Page posts its uncaught errors, on its own App. */
 export const CLIENT_ERRORS_PATH = "/__space/client-errors";
@@ -18,19 +18,6 @@ const PER_PAGE = 10;
 /** The route takes anyone's reports, so it caps their size and how many one address sends. */
 const MAX_BYTES = 64 * 1024;
 const PER_ADDRESS = { limit: 30, window: "1 minute" } as const;
-
-/** Whether the client's address is past {@link PER_ADDRESS}; without a RateLimiter, never. */
-const overLimit = Effect.gen(function* () {
-	const limiter = yield* Effect.serviceOption(RateLimiter);
-	if (Option.isNone(limiter)) return false;
-	const key = `client-errors:${yield* clientAddress}`;
-	return yield* rateLimit(key, PER_ADDRESS).pipe(
-		Effect.provideService(RateLimiter, limiter.value),
-		Effect.as(false),
-		Effect.catchTag("TooManyRequests", () => Effect.succeed(true)),
-		Effect.catchTag("RateLimiterError", () => Effect.succeed(false)),
-	);
-});
 
 /** Reports `error` and `unhandledrejection` with `sendBeacon`, which survives navigation. */
 export const clientErrorsScript = `<script>(()=>{let n=0;const s=e=>{if(n++>=${PER_PAGE})return;try{navigator.sendBeacon(${JSON.stringify(CLIENT_ERRORS_PATH)},JSON.stringify({type:(e&&e.name)||"Error",message:String(e&&e.message!==undefined?e.message:e),stack:(e&&e.stack)||null,url:location.href}))}catch{}};addEventListener("error",v=>s(v.error||{message:v.message}));addEventListener("unhandledrejection",v=>s(v.reason))})()</script>`;
@@ -59,7 +46,8 @@ export const clientErrors = (manifest: {
 	const forward = Effect.gen(function* () {
 		const url = yield* optional("SPACE_OBSERVE_URL");
 		if (!url) return HttpServerResponse.empty({ status: 204 });
-		if (yield* overLimit) return HttpServerResponse.empty({ status: 429 });
+		if (yield* addressOverLimit("client-errors", PER_ADDRESS))
+			return HttpServerResponse.empty({ status: 429 });
 		const token = yield* optional(observe.token?.name ?? "OBSERVE_TOKEN");
 		const body = yield* readWith(MAX_BYTES, (request) => request.text(), "JSON").pipe(
 			Effect.flatMap((text) => Effect.try(() => JSON.parse(text) as Record<string, unknown>)),
