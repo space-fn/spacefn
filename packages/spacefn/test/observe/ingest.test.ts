@@ -1,7 +1,10 @@
+import { SqliteClient } from "@effect/sql-sqlite-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
+import { Reactivity } from "effect/reactivity";
+import { SqlClient } from "effect/sql";
 
-import type { DbConnection } from "../../src/db/connection.ts";
+import { transactional, type DbConnection } from "../../src/db/connection.ts";
 import { Env } from "../../src/env.ts";
 import { requestSpanName } from "../../src/http/app.ts";
 import { basin } from "../../src/observe/basin.ts";
@@ -16,6 +19,7 @@ import {
 	HOUR,
 	normalize,
 	occurrences,
+	recordRollups,
 	rollups,
 	sample,
 	topFrame,
@@ -188,7 +192,7 @@ describe("Exception groups", () => {
 		expect(list[0]?.frame).toBe("find (/app/a.ts");
 	});
 
-	it("groups browser exceptions by the same fingerprint", () => {
+	it("keeps browser exceptions in groups of their own", () => {
 		const exception = {
 			app: "shops",
 			type: "TypeError",
@@ -198,7 +202,7 @@ describe("Exception groups", () => {
 			time: 1,
 		};
 		expect(clientOccurrence(exception).fingerprint).toBe(
-			fingerprint("shops", "TypeError", "x is undefined", null),
+			`c${fingerprint("shops", "TypeError", "x is undefined", null)}`,
 		);
 	});
 });
@@ -255,6 +259,29 @@ describe("rollups", () => {
 	});
 });
 
+describe("recordRollups", () => {
+	it.effect("adds to the stored counts and buckets", () =>
+		Effect.gen(function* () {
+			const db = transactional(yield* SqlClient.SqlClient);
+			yield* db.atomic([
+				{
+					sql: "CREATE TABLE rollups (hour INTEGER NOT NULL, app TEXT NOT NULL, name TEXT NOT NULL, count INTEGER NOT NULL, errors INTEGER NOT NULL, total REAL NOT NULL, buckets TEXT NOT NULL, PRIMARY KEY (hour, app, name))",
+				},
+			]);
+			const rollup = { hour: HOUR, app: "shops", name: "Page /", total: 30 };
+			yield* recordRollups(db, [{ ...rollup, count: 2, errors: 1, buckets: [1, 0, 1] }]);
+			yield* recordRollups(db, [{ ...rollup, count: 3, errors: 0, buckets: [0, 2, 1] }]);
+			expect(yield* db.sql.unsafe("SELECT count, errors, total, buckets FROM rollups")).toEqual([
+				{ count: 5, errors: 1, total: 60, buckets: "[1,2,2]" },
+			]);
+		}).pipe(
+			Effect.provide(
+				SqliteClient.layer({ filename: ":memory:" }).pipe(Layer.provide(Reactivity.layer)),
+			),
+		),
+	);
+});
+
 describe("retention", () => {
 	it.effect("deletes raw rows and rollups each past their own retention", () =>
 		Effect.gen(function* () {
@@ -279,6 +306,7 @@ describe("retention", () => {
 			expect(calls).toEqual([
 				`raw < ${100 * 24 * HOUR - 2 * HOUR}`,
 				`DELETE FROM rollups WHERE hour < ? [${70 * 24 * HOUR}]`,
+				`DELETE FROM exception_groups WHERE last_seen < ? [${70 * 24 * HOUR}]`,
 			]);
 		}),
 	);

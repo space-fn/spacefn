@@ -3,7 +3,6 @@
 import { Effect } from "effect";
 
 import type { DbConnection } from "../db/connection.ts";
-import { query } from "./db.ts";
 import type { ClientException, LogRow, MetricRow, SpanRow } from "./otlp.ts";
 import type { Store } from "./store.ts";
 
@@ -107,10 +106,15 @@ export const occurrences = (spans: readonly SpanRow[]): Occurrence[] => {
 	return out;
 };
 
+/**
+ * A browser's exception. Anyone can post one, so its fingerprint has a prefix
+ * no server fingerprint has: a made-up report can't land in a server
+ * exception's group, rewrite its message and stack, or open it again.
+ */
 export const clientOccurrence = (exception: ClientException): Occurrence => {
 	const frame = topFrame(exception.stack);
 	return {
-		fingerprint: fingerprint(exception.app, exception.type, exception.message, frame),
+		fingerprint: `c${fingerprint(exception.app, exception.type, exception.message, frame)}`,
 		app: exception.app,
 		type: exception.type,
 		message: exception.message,
@@ -200,44 +204,25 @@ export const rollups = (spans: readonly SpanRow[]): Rollup[] => {
 	return [...byKey.values()];
 };
 
-/** Adds rollups to the stored ones: read, merge and write back. */
+/** Adds rollups to the stored ones, each in one statement, so batches arriving together all count. */
 export const recordRollups = (connection: DbConnection, list: readonly Rollup[]) =>
-	Effect.gen(function* () {
-		if (list.length === 0) return;
-		const hours = [...new Set(list.map((r) => r.hour))];
-		const stored = yield* query<{
-			hour: number;
-			app: string;
-			name: string;
-			count: number;
-			errors: number;
-			total: number;
-			buckets: string;
-		}>(
-			connection,
-			`SELECT * FROM rollups WHERE hour IN (${hours.map(() => "?").join(", ")})`,
-			hours,
-		);
-		const before = new Map(stored.map((r) => [`${r.hour}\n${r.app}\n${r.name}`, r]));
-		yield* connection.atomic(
-			list.map((r) => {
-				const old = before.get(`${r.hour}\n${r.app}\n${r.name}`);
-				const oldBuckets: number[] = old ? JSON.parse(old.buckets) : [];
-				return {
-					sql: "INSERT OR REPLACE INTO rollups (hour, app, name, count, errors, total, buckets) VALUES (?, ?, ?, ?, ?, ?, ?)",
-					params: [
-						r.hour,
-						r.app,
-						r.name,
-						r.count + Number(old?.count ?? 0),
-						r.errors + Number(old?.errors ?? 0),
-						r.total + Number(old?.total ?? 0),
-						JSON.stringify(r.buckets.map((n, i) => n + (oldBuckets[i] ?? 0))),
-					],
-				};
-			}),
-		);
-	});
+	list.length === 0
+		? Effect.void
+		: connection.atomic(
+				list.map((r) => ({
+					sql: `INSERT INTO rollups (hour, app, name, count, errors, total, buckets) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (hour, app, name) DO UPDATE SET
+	count = count + excluded.count,
+	errors = errors + excluded.errors,
+	total = total + excluded.total,
+	buckets = (SELECT json_group_array(n) FROM (
+		SELECT old.value + new.value AS n
+		FROM json_each(rollups.buckets) AS old JOIN json_each(excluded.buckets) AS new ON new.key = old.key
+		ORDER BY old.key
+	))`,
+					params: [r.hour, r.app, r.name, r.count, r.errors, r.total, JSON.stringify(r.buckets)],
+				})),
+			);
 
 /** One batch from an App: exceptions and rollups from every span, the sampled rest to the store. */
 export const ingest = (
@@ -266,7 +251,10 @@ export const ingest = (
 		});
 	});
 
-/** Deletes rollups past their retention, and raw rows past theirs. */
+/**
+ * Deletes rollups past their retention, and raw rows past theirs. An
+ * Exception group last seen before the rollups' retention goes with them.
+ */
 export const expire = (
 	connection: DbConnection,
 	store: Store,
@@ -277,5 +265,9 @@ export const expire = (
 		store.expire(now - retain.rawMs),
 		connection.atomic([
 			{ sql: "DELETE FROM rollups WHERE hour < ?", params: [now - retain.rollupsMs] },
+			{
+				sql: "DELETE FROM exception_groups WHERE last_seen < ?",
+				params: [now - retain.rollupsMs],
+			},
 		]),
 	);
