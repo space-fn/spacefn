@@ -6,7 +6,7 @@
  */
 import { DateTime } from "effect";
 import type { View } from "effect/ui";
-import { Calendar, Combobox, DatePicker, Menu, Tabs } from "effect/ui/kit";
+import { Calendar, Combobox, ContextMenu, DatePicker, Menu, Tabs } from "effect/ui/kit";
 
 import { buttonNode } from "./components/button/button.ts";
 import { apply, type H } from "./core/effect.ts";
@@ -38,6 +38,28 @@ export interface MenuOptions<M> {
 	readonly onOpenChange: (open: boolean) => M;
 	readonly onPick: (value: string) => M;
 }
+
+/** The parts of a `Menu` or `ContextMenu` that draw its items. */
+type MenuParts = Pick<Parameters<Parameters<typeof Menu>[1]["view"]>[0], "item" | "separator">;
+
+/** `Ui.menu`'s and `Ui.contextMenu`'s items. */
+const menuItems = <M>(h: H<M>, parts: MenuParts, items: ReadonlyArray<MenuEntry>) =>
+	items.flatMap((item) => [
+		...(item.separated ? [parts.separator(h.div.class("ui-menu-separator"))] : []),
+		parts
+			.item({
+				element: h.div
+					.class("ui-menu-item")
+					.attrs({ "data-variant": item.destructive ? "destructive" : undefined })
+					.key(item.value),
+				value: item.value,
+			})
+			.children(
+				...(item.icon ? [icon(h, item.icon)] : []),
+				item.label,
+				...(item.shortcut ? [h.span.class("ui-menu-shortcut").children(item.shortcut)] : []),
+			),
+	]);
 
 /** A button that opens a menu of actions, with arrow keys, typeahead and Escape. */
 export const menu = <M>(h: H<M>, o: MenuOptions<M>) =>
@@ -76,30 +98,46 @@ export const menu = <M>(h: H<M>, o: MenuOptions<M>) =>
 						typeof o.trigger === "string" ? o.trigger : icon(h, o.trigger.icon),
 						...(iconOnly ? [] : [icon(h, "chevron-down")]),
 					),
-				parts.positioner(h.div.class("ui-positioner")).children(
-					parts.popup(h.div.class("ui-menu")).children(
-						o.items.flatMap((item) => [
-							...(item.separated ? [parts.separator(h.div.class("ui-menu-separator"))] : []),
-							parts
-								.item({
-									element: h.div
-										.class("ui-menu-item")
-										.attrs({ "data-variant": item.destructive ? "destructive" : undefined })
-										.key(item.value),
-									value: item.value,
-								})
-								.children(
-									...(item.icon ? [icon(h, item.icon)] : []),
-									item.label,
-									...(item.shortcut
-										? [h.span.class("ui-menu-shortcut").children(item.shortcut)]
-										: []),
-								),
-						]),
-					),
-				),
+				parts
+					.positioner(h.div.class("ui-positioner"))
+					.children(parts.popup(h.div.class("ui-menu")).children(menuItems(h, parts, o.items))),
 			);
 		},
+	});
+
+export interface ContextMenuOptions<M> {
+	/** Tells two menus under one parent apart. */
+	readonly key?: string | undefined;
+	readonly open: boolean;
+	readonly items: ReadonlyArray<MenuEntry>;
+	/** What a right-click, a long press or the Menu key over it opens the menu from. */
+	readonly area: View.Input<M>;
+	readonly onOpenChange: (open: boolean) => M;
+	readonly onPick: (value: string) => M;
+}
+
+/** A menu at the pointer on a right-click or a long press over `area`, with `Ui.menu`'s keys. */
+export const contextMenu = <M>(h: H<M>, o: ContextMenuOptions<M>) =>
+	ContextMenu(h, {
+		key: o.key,
+		props: {
+			open: o.open,
+			items: o.items.map(({ value, label, disabled }) => ({ value, label, disabled })),
+		},
+		onEmit: {
+			RequestedOpen: () => o.onOpenChange(true),
+			RequestedClose: () => o.onOpenChange(false),
+			Picked: ({ value }) => o.onPick(value),
+			Highlighted: () => undefined,
+			Settled: () => undefined,
+		},
+		view: (parts) =>
+			h.div.children(
+				parts.trigger(h.div).children(o.area),
+				parts
+					.positioner(h.div.class("ui-positioner"))
+					.children(parts.popup(h.div.class("ui-menu")).children(menuItems(h, parts, o.items))),
+			),
 	});
 
 /** One option of `Ui.combobox`. */
