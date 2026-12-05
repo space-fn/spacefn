@@ -35,4 +35,22 @@
 			block-size: 1rem;
 		}
 	}
+	.ui-toggle-group {
+		display: inline-flex;
+		align-items: center;
+		& > .ui-toggle {
+			border-radius: 0;
+			&:first-child {
+				border-start-start-radius: var(--radius-md);
+				border-end-start-radius: var(--radius-md);
+			}
+			&:last-child {
+				border-start-end-radius: var(--radius-md);
+				border-end-end-radius: var(--radius-md);
+			}
+			&[data-variant="outline"]:not(:first-child) {
+				border-inline-start-width: 0;
+			}
+		}
+	}
 }

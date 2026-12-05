@@ -1,0 +1,14 @@
+@layer ui.components {
+	.ui-aspect-ratio {
+		position: relative;
+		aspect-ratio: var(--ratio, 1);
+		overflow: hidden;
+		& > :is(img, video, iframe, canvas, svg) {
+			position: absolute;
+			inset: 0;
+			inline-size: 100%;
+			block-size: 100%;
+			object-fit: cover;
+		}
+	}
+}
