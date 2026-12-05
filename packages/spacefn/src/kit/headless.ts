@@ -1,12 +1,21 @@
 /**
  * The Kit's components that need keyboard work the platform lacks, drawn on
- * `effect/ui/kit`: a menu, a combobox, tabs, a calendar and a date picker.
+ * `effect/ui/kit`: a menu, a combobox, tabs, calendars and date pickers.
  * Each is controlled: the Page keeps `open`, `value` or `month` in its Model
  * and gets a message back when the user asks to change it.
  */
 import { DateTime } from "effect";
 import type { View } from "effect/ui";
-import { Calendar, Combobox, ContextMenu, DatePicker, Menu, Tabs } from "effect/ui/kit";
+import {
+	Calendar,
+	Combobox,
+	ContextMenu,
+	DatePicker,
+	Menu,
+	Popover,
+	RangeCalendar,
+	Tabs,
+} from "effect/ui/kit";
 
 import { buttonNode } from "./components/button/button.ts";
 import { caption, clampMonth, type YearMonth } from "./components/calendar/dates.ts";
@@ -387,6 +396,30 @@ const monthGrid = <M>(
 			) as View.Input<M>,
 		);
 
+/** A range of days, both ends midnight UTC and in order. */
+export interface DateRange {
+	readonly start: DateTime.Utc;
+	readonly end: DateTime.Utc;
+}
+
+/** The previous and next month buttons over a calendar's months. */
+const calendarNav = <M>(
+	h: H<M>,
+	parts: { readonly previous: (b: unknown) => unknown; readonly next: (b: unknown) => unknown },
+) =>
+	h.div
+		.class("ui-calendar-nav")
+		.children(
+			(
+				parts.previous(
+					h.button.class("ui-calendar-step").attr("aria-label", "Previous month"),
+				) as Chain
+			).children(icon(h, "chevron-left")) as View.Input<M>,
+			(
+				parts.next(h.button.class("ui-calendar-step").attr("aria-label", "Next month")) as Chain
+			).children(icon(h, "chevron-right")) as View.Input<M>,
+		);
+
 export interface CalendarOptions<M> {
 	readonly key?: string | undefined;
 	readonly value: DateTime.Utc | null;
@@ -421,16 +454,7 @@ export const calendar = <M>(h: H<M>, o: CalendarOptions<M>) =>
 		},
 		view: (parts) =>
 			parts.root(h.div.class("ui-calendar")).children(
-				h.div
-					.class("ui-calendar-nav")
-					.children(
-						parts
-							.previous(h.button.class("ui-calendar-step").attr("aria-label", "Previous month"))
-							.children(icon(h, "chevron-left")),
-						parts
-							.next(h.button.class("ui-calendar-step").attr("aria-label", "Next month"))
-							.children(icon(h, "chevron-right")),
-					),
+				calendarNav(h, parts as never),
 				parts.months.map((month, index) =>
 					monthGrid(h, month as unknown as MonthParts, index, parts.weekdays, o),
 				),
@@ -484,18 +508,7 @@ export const datePicker = <M>(h: H<M>, o: DatePickerOptions<M>) =>
 						.popup(h.div.class("ui-popover ui-date-picker-popup").attr("aria-label", o.label))
 						.children(
 							parts.root(h.div.class("ui-calendar")).children(
-								h.div
-									.class("ui-calendar-nav")
-									.children(
-										parts
-											.previous(
-												h.button.class("ui-calendar-step").attr("aria-label", "Previous month"),
-											)
-											.children(icon(h, "chevron-left")),
-										parts
-											.next(h.button.class("ui-calendar-step").attr("aria-label", "Next month"))
-											.children(icon(h, "chevron-right")),
-									),
+								calendarNav(h, parts as never),
 								parts.months.map((month, index) =>
 									monthGrid(h, month as unknown as MonthParts, index, parts.weekdays, o),
 								),
@@ -504,3 +517,126 @@ export const datePicker = <M>(h: H<M>, o: DatePickerOptions<M>) =>
 				),
 			),
 	});
+
+export interface RangeCalendarOptions<M> {
+	readonly key?: string | undefined;
+	readonly value: DateRange | null;
+	/** The first day of the first month on show. */
+	readonly month: DateTime.Utc;
+	/** How many months it shows side by side, 1 by default. */
+	readonly months?: number | undefined;
+	/** The current day, from the Page's clock, so `init` stays pure. */
+	readonly today: DateTime.Utc;
+	readonly locale?: string | undefined;
+	readonly min?: DateTime.Utc | undefined;
+	readonly max?: DateTime.Utc | undefined;
+	readonly onPick: (range: DateRange) => M;
+	readonly onMonth: (month: DateTime.Utc) => M;
+}
+
+/**
+ * Months to pick a range of days from: the first press picks one end, the
+ * range follows the pointer or the arrow keys, and the second press picks the
+ * other end. Escape lets go of the first.
+ */
+export const rangeCalendar = <M>(h: H<M>, o: RangeCalendarOptions<M>) =>
+	RangeCalendar(h, {
+		key: o.key,
+		props: {
+			value: o.value,
+			month: o.month,
+			months: o.months,
+			today: o.today,
+			locale: o.locale,
+			min: o.min,
+			max: o.max,
+		},
+		onEmit: {
+			Picked: ({ start, end }) => o.onPick({ start, end }),
+			RequestedMonth: ({ month }) => o.onMonth(month),
+		},
+		view: (parts) =>
+			parts.root(h.div.class("ui-calendar ui-range-calendar")).children(
+				calendarNav(h, parts as never),
+				parts.months.map((month, index) =>
+					monthGrid(h, month as unknown as MonthParts, index, parts.weekdays, o),
+				),
+			),
+	});
+
+/** A range as the locale writes it: "Dec 1 – 7, 2026". */
+const rangeText = (range: DateRange, locale: string | undefined) =>
+	new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).formatRange(
+		DateTime.toEpochMillis(range.start),
+		DateTime.toEpochMillis(range.end),
+	);
+
+export interface DateRangePickerOptions<M> extends RangeCalendarOptions<M> {
+	readonly open: boolean;
+	/** The popover's accessible name. */
+	readonly label: string;
+	/** What the button says while no range is picked. */
+	readonly placeholder?: string | undefined;
+	/** Send the range's first and last days, as `YYYY-MM-DD`, with a form. */
+	readonly startName?: string | undefined;
+	readonly endName?: string | undefined;
+	readonly onOpenChange: (open: boolean) => M;
+}
+
+/**
+ * A button that shows a range of days and opens a calendar of two months in a
+ * popover to pick it from. The Page keeps the range, the month and `open` in
+ * its Model, and closes the popover as it takes a pick.
+ */
+export const dateRangePicker = <M>(h: H<M>, o: DateRangePickerOptions<M>) => {
+	const hidden = (name: string | undefined, date: DateTime.Utc | undefined) =>
+		name === undefined
+			? []
+			: [
+					h.input.attrs({
+						type: "hidden",
+						name,
+						value: date ? DateTime.formatIsoDateUtc(date) : "",
+					}),
+				];
+	return Popover(h, {
+		key: o.key,
+		props: { open: o.open, align: "start" },
+		onEmit: {
+			RequestedOpen: () => o.onOpenChange(true),
+			RequestedClose: () => o.onOpenChange(false),
+			Settled: () => undefined,
+		},
+		view: (parts) =>
+			h.div.class("ui-date-range-picker").children(
+				parts
+					.trigger({
+						element: h.button
+							.class("ui-button ui-date-range-picker-trigger")
+							.attr("data-variant", "outline"),
+					})
+					.children(
+						icon(h, "calendar"),
+						h.span
+							.class("ui-date-range-picker-value")
+							.attrs({ "data-empty": o.value ? undefined : "" })
+							.children(o.value ? rangeText(o.value, o.locale) : (o.placeholder ?? "Pick a range")),
+					),
+				parts.portal(h.div)?.children(
+					parts.positioner(h.div.class("ui-positioner")).children(
+						parts
+							.popup(h.div.class("ui-popover ui-date-picker-popup").attr("aria-label", o.label))
+							.children(
+								rangeCalendar(h, {
+									...o,
+									months: o.months ?? 2,
+									onPick: (range) => o.onPick(range),
+								}),
+							),
+					),
+				),
+				...hidden(o.startName, o.value?.start),
+				...hidden(o.endName, o.value?.end),
+			),
+	});
+};
