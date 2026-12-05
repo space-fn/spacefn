@@ -722,12 +722,69 @@ const dataDisplay = () => {
 	);
 };
 
+/** A sortable list, with and without grips, and a kanban board. */
+const sortable = () => {
+	const add = (title: string) =>
+		Ui.button(
+			{ variant: "ghost", size: "icon", "aria-label": `Add a card to ${title}` },
+			Ui.icon("plus"),
+		);
+	const card = (id: string, title: string, tag: string) => ({
+		id,
+		label: title,
+		content: html`<div style="display: grid; gap: 0.375rem; justify-items: start">
+			${title} ${Ui.badge({ variant: "secondary" }, tag)}
+		</div>`,
+	});
+	return section(
+		"Sortable",
+		Ui.sortableList({
+			label: "Priorities",
+			handle: true,
+			items: [
+				{ id: "billing", content: "Fix the billing export" },
+				{ id: "search", content: "Speed up search" },
+				{ id: "onboarding", content: "Rewrite onboarding emails" },
+			],
+		}),
+		Ui.sortableList({
+			label: "Checkout steps",
+			items: [
+				{ id: "cart", content: "Cart" },
+				{ id: "shipping", content: "Shipping" },
+				{ id: "payment", content: "Payment" },
+			],
+		}),
+		Ui.kanban({
+			label: "Tasks",
+			columns: [
+				{
+					id: "todo",
+					title: "To do",
+					add: add("To do"),
+					cards: [
+						card("t1", "Draft the launch post", "Docs"),
+						card("t2", "Audit the API keys", "Security"),
+					],
+				},
+				{
+					id: "doing",
+					title: "In progress",
+					add: add("In progress"),
+					cards: [card("t3", "Dark mode charts", "Design")],
+				},
+				{ id: "done", title: "Done", cards: [] },
+			],
+		}),
+	);
+};
+
 const column = (scheme: "light" | "dark") => {
 	const id = (name: string) => `${name}-${scheme}`;
 	return html`<div class="ui-showcase-column" style="color-scheme: ${scheme}">
 		<h1>${scheme === "light" ? "Light" : "Dark"}</h1>
 		${buttons()} ${forms(id)} ${overlays(id)} ${navigation(id)} ${display(id)} ${dataDisplay()}
-		${typography()} ${shell(id)}
+		${sortable()} ${typography()} ${shell(id)}
 	</div>`;
 };
 
