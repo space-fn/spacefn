@@ -52,6 +52,15 @@ const forms = (id: (name: string) => string) =>
 		),
 		Ui.field(
 			{},
+			html`${Ui.fieldLabel({ for: id("zone") }, "Time zone")}
+			${Ui.select({
+				id: id("zone"),
+				options: Intl.supportedValuesOf("timeZone").map((zone) => ({ value: zone, label: zone })),
+				value: "Asia/Yangon",
+			})}`,
+		),
+		Ui.field(
+			{},
 			html`${Ui.fieldLabel({ for: id("note") }, "Note")}
 			${Ui.textarea({ id: id("note"), placeholder: "Anything else?", rows: 2, autoGrow: true, maxRows: 6 })}`,
 		),

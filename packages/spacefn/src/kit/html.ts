@@ -258,6 +258,7 @@ export const select = helper(selectNode, [
 	"placeholder",
 	"required",
 	"invalid",
+	"searchable",
 ]);
 export const separator = helper(separatorNode, ["orientation"]);
 export const sidebar = helper(sidebarNode, ["id", "label"]);

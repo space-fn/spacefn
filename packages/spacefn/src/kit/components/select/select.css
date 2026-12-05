@@ -37,9 +37,17 @@
 		position: fixed;
 		inset: auto;
 		margin: 0;
+		padding: 0;
+		overflow: hidden;
 		max-inline-size: calc(100vw - 8px);
+		&:popover-open {
+			display: flex;
+			flex-direction: column;
+		}
 		& [role="option"] {
 			padding-inline-end: calc(var(--spacing) * 8);
+			overflow: hidden;
+			text-overflow: ellipsis;
 			white-space: nowrap;
 			&[data-placeholder] {
 				color: var(--muted-foreground);
@@ -58,6 +66,51 @@
 				opacity: 0.5;
 				pointer-events: none;
 			}
+		}
+	}
+	/* A long list's search field, from ten options or with `searchable`. */
+	.ui-select-search {
+		flex: none;
+		inline-size: 100%;
+		block-size: calc(var(--spacing) * 9);
+		padding: 0 calc(var(--spacing) * 3);
+		border: 0;
+		border-block-end: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		font-size: 0.875rem;
+		outline: none;
+		&::placeholder {
+			color: var(--muted-foreground);
+		}
+		&[hidden] {
+			display: none;
+		}
+	}
+	.ui-select-options {
+		flex: 1 1 auto;
+		min-block-size: 0;
+		padding: calc(var(--spacing) * 1);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	/* A very long list draws only the rows in view, each placed in a box as tall as all of them. */
+	.ui-select-window {
+		position: relative;
+		& > * {
+			position: absolute;
+			inset-inline: 0;
+		}
+	}
+	.ui-select-empty {
+		padding: calc(var(--spacing) * 6) calc(var(--spacing) * 2);
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+		text-align: center;
+		&[hidden] {
+			display: none;
 		}
 	}
 }

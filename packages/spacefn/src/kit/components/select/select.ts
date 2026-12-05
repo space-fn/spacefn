@@ -15,11 +15,14 @@ export interface SelectOptions {
 	readonly placeholder?: string | undefined;
 	readonly required?: boolean;
 	readonly invalid?: boolean;
+	/** A search field atop its list; on from ten options by default. */
+	readonly searchable?: boolean | undefined;
 }
 
 /**
  * A `<select>` that keeps the value, styled by the Kit; `defineUi()` (or a Page's
- * browser entry) opens the Kit's own list in place of the browser's picker.
+ * browser entry) opens the Kit's own list in place of the browser's picker: with a
+ * search field from ten options, and drawing only the rows in view from 150.
  */
 export const selectNode = (o: SelectOptions): Node =>
 	el(
@@ -30,6 +33,7 @@ export const selectNode = (o: SelectOptions): Node =>
 			id: o.id,
 			required: o.required,
 			"aria-invalid": o.invalid ? "true" : undefined,
+			"data-searchable": o.searchable === undefined ? undefined : String(o.searchable),
 		},
 		o.placeholder !== undefined &&
 			el("option", { value: "", selected: o.value === undefined || o.value === "" }, o.placeholder),
