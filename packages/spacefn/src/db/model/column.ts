@@ -1,6 +1,8 @@
 import { Schema } from "effect";
 import type { Statement } from "effect/sql";
 
+import { localeKey } from "./translated.ts";
+
 /** `createdAt` gives `created_at`: a Model's field names map to snake_case columns. */
 export const snake = (name: string): string => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
@@ -47,14 +49,56 @@ export interface Column<M, A> {
 	readonly desc: () => Order<M>;
 }
 
+/**
+ * A Translated column, as a static (`Product.title`) or in `Product.columns`.
+ * `.in("fr")` is its French value, to filter or sort by.
+ */
+export interface TranslatedColumn<M, A> {
+	readonly field: string;
+	readonly column: string;
+	readonly in: (locale: string) => Column<M, A>;
+}
+
 export const makeColumn = <M, A>(
 	table: string,
 	field: string,
 	schema: Schema.Top,
 ): Column<M, A> => {
 	const column = snake(field);
+	return expression(field, column, schema, (sql) => sql`${sql(`${table}.${column}`)}`);
+};
+
+/** `table.field`'s value in one Locale, from its JSON column. Postgres compares it as text. */
+export const makeTranslatedColumn = <M, A>(
+	table: string,
+	field: string,
+	schema: Schema.Top,
+): TranslatedColumn<M, A> => {
+	const column = snake(field);
+	return {
+		field,
+		column,
+		in: (locale) => {
+			const key = localeKey(locale);
+			return expression(field, column, schema, (sql) => {
+				const ref = sql(`${table}.${column}`);
+				return sql.onDialectOrElse({
+					sqlite: () => sql`json_extract(${ref}, ${`$."${key}"`})`,
+					pg: () => sql`(${ref} ->> ${key}::text)`,
+					orElse: () => sql`json_unquote(json_extract(${ref}, ${`$."${key}"`}))`,
+				});
+			});
+		},
+	};
+};
+
+const expression = <M, A>(
+	field: string,
+	column: string,
+	schema: Schema.Top,
+	ref: Render,
+): Column<M, A> => {
 	const encode = Schema.encodeSync(schema as Schema.Codec<A, unknown>);
-	const ref = (sql: Statement.Constructor) => sql(`${table}.${column}`);
 	const compare =
 		(op: string) =>
 		(value: A): Condition<M> => ({

@@ -8,7 +8,20 @@ export {
 	type Columns,
 	type DbService,
 } from "./model.ts";
-export { and, or, type Column, type Condition, type Order } from "./column.ts";
+export {
+	and,
+	or,
+	type Column,
+	type Condition,
+	type Order,
+	type TranslatedColumn,
+} from "./column.ts";
+export {
+	Translated,
+	type TranslatedField,
+	type Translations,
+	type TranslationsPatch,
+} from "./translated.ts";
 export { type Query } from "./query.ts";
 export {
 	belongsTo,

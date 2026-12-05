@@ -248,6 +248,10 @@ export class Blueprint {
 	json(name: string): Column {
 		return this.column(Column, name, "json");
 	}
+	/** A `Model.Translated` field's column: JSON that maps each Locale to its value. */
+	translated(name: string): Column {
+		return this.json(name);
+	}
 	binary(name: string): Column {
 		return this.column(Column, name, "binary");
 	}
