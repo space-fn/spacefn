@@ -1,28 +1,61 @@
 @layer ui.components {
-	/* One input; a box per character drawn behind it, the characters spaced to sit in them. */
+	/*
+	 * One input; a box per character drawn behind it, the characters spaced to sit in
+	 * the middle of them. The last character's spacing and the caret run past the last
+	 * box, so the input is wider than its boxes by that much, clipped away: otherwise
+	 * it scrolls once full and every character slides off its box.
+	 */
 	.ui-otp {
 		--cell: calc(var(--spacing) * 9);
 		--gap: calc(var(--spacing) * 2);
-		inline-size: calc(var(--length) * (var(--cell) + var(--gap)) - var(--gap));
+		--pad: calc(var(--cell) / 2 - 0.5ch);
+		--boxes: calc(var(--length) * (var(--cell) + var(--gap)) - var(--gap));
+		--edge: transparent;
+		--room: calc(var(--pad) + var(--gap) + 2px);
+		inline-size: calc(var(--boxes) + var(--room));
 		block-size: var(--cell);
-		padding: 0 0 0 calc(var(--cell) / 2 - 0.5ch);
+		margin-inline-end: calc(-1 * var(--room));
+		padding: 0 0 0 var(--pad);
 		border: 0;
 		border-radius: 0;
-		background: repeating-linear-gradient(
-			90deg,
-			var(--muted) 0 var(--cell),
-			transparent var(--cell) calc(var(--cell) + var(--gap))
-		);
+		background:
+			repeating-linear-gradient(
+					90deg,
+					var(--edge) 0 var(--cell),
+					transparent 0 calc(var(--cell) + var(--gap))
+				)
+				0 0 / var(--boxes) 2px no-repeat,
+			repeating-linear-gradient(
+					90deg,
+					var(--edge) 0 var(--cell),
+					transparent 0 calc(var(--cell) + var(--gap))
+				)
+				0 100% / var(--boxes) 2px no-repeat,
+			repeating-linear-gradient(
+					90deg,
+					var(--edge) 0 2px,
+					transparent 0 calc(var(--cell) - 2px),
+					var(--edge) 0 var(--cell),
+					transparent 0 calc(var(--cell) + var(--gap))
+				)
+				0 0 / var(--boxes) 100% no-repeat,
+			repeating-linear-gradient(
+					90deg,
+					var(--muted) 0 var(--cell),
+					transparent 0 calc(var(--cell) + var(--gap))
+				)
+				0 0 / var(--boxes) 100% no-repeat;
 		font-family: var(--font-mono);
 		font-size: 1rem;
 		letter-spacing: calc(var(--cell) + var(--gap) - 1ch);
-		clip-path: inset(0 round var(--radius-md));
+		clip-path: inset(0 var(--room) 0 0 round var(--radius-md));
+		/* The clip hides an outline: the ring is drawn round each box instead. */
 		&:focus-visible {
-			outline-offset: 4px;
+			outline: none;
+			--edge: var(--ring);
 		}
 		&:user-invalid {
-			outline: 1px solid var(--destructive);
-			outline-offset: 4px;
+			--edge: var(--destructive);
 		}
 	}
 }
