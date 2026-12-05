@@ -779,12 +779,74 @@ const sortable = () => {
 	);
 };
 
+const chat = (id: (name: string) => string) => {
+	const now = Date.now();
+	const ada = { fallback: "AL", alt: "Ada Lovelace" };
+	return section(
+		"Chat",
+		Ui.messageScroller(
+			{ label: "Chat with Ada", older: true, id: id("chat"), style: "block-size: 22rem" },
+			html`${Ui.marker({}, "Yesterday")}
+			${Ui.message({
+				author: "Ada Lovelace",
+				avatar: ada,
+				at: now - 26 * HOUR,
+				now,
+				body: Ui.bubbleGroup(
+					{ label: "Ada Lovelace" },
+					html`${Ui.bubble({}, "Did the engine run the Bernoulli numbers?")}
+					${Ui.bubble({}, "I left notes on the third table.")}`,
+				),
+				actions: Ui.button(
+					{ variant: "ghost", size: "icon", "aria-label": "More" },
+					Ui.icon("ellipsis"),
+				),
+			})}
+			${Ui.marker({}, "Today")}
+			${Ui.message({
+				author: "You",
+				avatar: { fallback: "ME" },
+				at: now - 2 * HOUR,
+				now,
+				side: "own",
+				body: Ui.bubbleGroup(
+					{ side: "own", label: "You" },
+					html`${Ui.bubble({}, "It did, on the second try.")}
+					${Ui.bubble({}, "Your notes were right about the loop.")}`,
+				),
+			})}
+			${Ui.marker({ variant: "note", icon: "clock" }, "Grace Hopper joined")}
+			${Ui.message({
+				author: "Ada Lovelace",
+				avatar: ada,
+				at: now - 10 * 60_000,
+				now,
+				body: Ui.bubbleGroup(
+					{ label: "Ada Lovelace" },
+					html`${Ui.bubble({ tone: "warning" }, "The fourth table still has a carry error.")}
+					${Ui.bubble({}, "Can you look before Friday?")}`,
+				),
+			})}`,
+		),
+		html`<div class="ui-row">
+			${Ui.button({ variant: "outline", size: "sm", "data-showcase-incoming": id("chat") }, "Receive a message")}
+		</div>`,
+		Ui.composer({
+			attach: Ui.button(
+				{ variant: "ghost", size: "icon", type: "button", "aria-label": "Attach a file" },
+				Ui.icon("plus"),
+			),
+			"data-showcase-chat": id("chat"),
+		}),
+	);
+};
+
 const column = (scheme: "light" | "dark") => {
 	const id = (name: string) => `${name}-${scheme}`;
 	return html`<div class="ui-showcase-column" style="color-scheme: ${scheme}">
 		<h1>${scheme === "light" ? "Light" : "Dark"}</h1>
 		${buttons()} ${forms(id)} ${overlays(id)} ${navigation(id)} ${display(id)} ${dataDisplay()}
-		${sortable()} ${typography()} ${shell(id)}
+		${sortable()} ${chat(id)} ${typography()} ${shell(id)}
 	</div>`;
 };
 
@@ -906,6 +968,40 @@ export const showcase = (urls: {
 					document.addEventListener("click", (event) => {
 						if (event.target.closest("[data-showcase-toast]"))
 							toast({ title: "Saved", description: "The product is live.", variant: "success" });
+					});
+					// The chat demo: messages come in, go out, and older ones load above.
+					const bubble = (text, own) => {
+						const group = document.createElement("div");
+						group.className = "ui-bubble-group";
+						group.setAttribute("role", "group");
+						group.dataset.side = own ? "own" : "other";
+						const one = document.createElement("div");
+						one.className = "ui-bubble";
+						one.textContent = text;
+						group.append(one);
+						return group;
+					};
+					document.addEventListener("click", (event) => {
+						const incoming = event.target.closest("[data-showcase-incoming]");
+						if (incoming)
+							document
+								.getElementById(incoming.dataset.showcaseIncoming)
+								.append(bubble("Another table checks out.", false));
+					});
+					document.addEventListener("submit", (event) => {
+						const form = event.target.closest("[data-showcase-chat]");
+						if (!form) return;
+						event.preventDefault();
+						const field = form.querySelector("textarea");
+						const text = field.value.trim();
+						if (text === "") return;
+						document.getElementById(form.dataset.showcaseChat).append(bubble(text, true));
+						field.value = "";
+						field.dispatchEvent(new Event("input", { bubbles: true }));
+					});
+					document.addEventListener("loadolder", (event) => {
+						const top = event.target.querySelector(".ui-message-scroller-top");
+						setTimeout(() => top.after(bubble("An older message, loaded above.", false)), 400);
 					});
 				</script>
 			</head>
