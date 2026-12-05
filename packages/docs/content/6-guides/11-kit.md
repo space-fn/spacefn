@@ -197,6 +197,22 @@ Ui.composer(h, {
 
 On a Datastar page, the older button fires `loadolder` on the scroller (`data-on:loadolder`), and the composer is a form, so `data-on:submit` sends it.
 
+**Feedback and pages.** `Ui.banner` is a full-width bar across the top of a page, its message the children: a `tone` (`info`, `success`, `warning`, `destructive` or `neutral`) with its icon, an `action` such as a button, and a dismiss button when it's `dismissible`. The Kit's script hides it on a press; a Page hears `onDismiss`, a Datastar page the `bannerdismiss` event. `Ui.notifications` is a bell with the unread count that opens a panel of `items`, each a `title`, `body`, `avatar` or `icon` and a relative time, unread ones dotted; a click marks one read and `Mark all read` marks the rest. A Page keeps what's read in its Model through `onRead(id)` and `onReadAll()`; on a Datastar page the Kit's script marks them and fires `notificationread` with `evt.detail.id` and `notificationsread` with `evt.detail.ids`. `Ui.errorPage` fills a page for a `status`, with words of its own for 404, 403 and 500 that `title` and `message` replace, and its `actions` underneath. `Ui.login` and `Ui.signup` are sign-in and sign-up cards built from the Kit's fields, posting `email`, `password` and `remember`, or `name`, `email`, `password`, `password_confirmation` (with `confirm`) and `terms` (with `terms`). They're markup only: `providers` takes social sign-in buttons, `footer` a link to the other card, `error` says why the last try failed and `email` fills it in again; the App checks the password.
+
+```ts
+Ui.banner(h, { tone: "warning", dismissible: true, onDismiss: () => HideTrialBanner() }).children(
+	"Your trial ends in 3 days.",
+),
+Ui.notifications(h, {
+	id: "inbox",
+	items: model.notifications,
+	onRead: (id) => MarkRead({ id }),
+	onReadAll: () => MarkAllRead(),
+}),
+Ui.errorPage(h, { status: 404, actions: Ui.buttonLink(h, { href: "/" }).children("Go home") }),
+Ui.login(h, { action: "/login", forgotHref: "/forgot", error: model.error, email: model.email }),
+```
+
 Every part is drawn by the Kit, so it looks the same in Chrome, Firefox and Safari and follows the theme: number spinners, search clear buttons and the textarea grip are gone (a textarea without `autoGrow` stays `rows` high and scrolls), the file button and autofilled fields take the theme's colours, and scrollbars are thin and themed. A control you write yourself, like an `<input type="date">`, stays the browser's.
 
 **Icons.** `Ui.icon(h, "package")` draws a Lucide icon. The name is typed, so a typo is a type error. Only the icons your `app/` source names are served, in one sprite at `/__space/icons.svg`.
@@ -214,12 +230,18 @@ card(
 );
 ```
 
-The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers, the combobox, the time list, the field buttons, checkbox groups, tags inputs, dropzones, copy buttons, relative times, the charts' tooltips and legends, sortable lists and boards, message scrollers and composers) get it from `defineUi()`. The pickers hold their value in a field a form sends:
+The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers, the combobox, the time list, the field buttons, checkbox groups, tags inputs, dropzones, copy buttons, relative times, the charts' tooltips and legends, sortable lists and boards, message scrollers and composers, banners and the notification centre) get it from `defineUi()`. The pickers hold their value in a field a form sends:
 
 ```ts
 datePicker({ id: "ship", name: "ship", value: "2026-12-24", label: "Ship on" });
 combobox({ id: "country", name: "country", items: [{ value: "mm", label: "Myanmar" }] });
 calendar({ name: "day", min: "2026-01-01" });
+notifications({
+	id: "inbox",
+	items,
+	"data-on:notificationread": "@post(`/notifications/${evt.detail.id}/read`)",
+	"data-on:notificationsread": "@post('/notifications/read')",
+});
 dateRangePicker({ id: "stay", startName: "from", endName: "to", label: "Stay" });
 rangeCalendar({ startName: "out", endName: "back", months: 2 });
 timePicker({ name: "at", value: "09:30", stepMinutes: 15 });
