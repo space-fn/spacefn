@@ -213,6 +213,29 @@ Ui.errorPage(h, { status: 404, actions: Ui.buttonLink(h, { href: "/" }).children
 Ui.login(h, { action: "/login", forgotHref: "/forgot", error: model.error, email: model.email }),
 ```
 
+**Layout and navigation.** `Ui.pageHeader` tops a Page: its `title` as the Page's `h1`, a `description` under it, `breadcrumbs` above and `actions` at its end; children go under it, such as `Ui.pageTabs`. `Ui.toolbar` is the bar over a table or list, its `filters` at the start and its `actions` pushed to the end, wrapping as it narrows; children take a row of their own under it, such as the active filters. `Ui.stepper` lists a flow's `steps`, those before `current` done with a tick and those after it upcoming, side by side or, with `orientation: "vertical"`, one under another; a step's own `state` wins. `Ui.switcher` is a workspace or team switcher: a button showing the one in use that opens the Kit's own menu of the `items`, each with its initials, a `description` and an `href` to go to if given. Picking one checks it, shows it on the button and sets the hidden input named `name`, which fires `input` and `change`; on a Page, `onSelect` sees the value. `Ui.splitView` puts `start` and `end` panes side by side, or one above the other with `direction: "vertical"`, the first taking `size` percent; drag the line, or focus it and move it with the arrow keys, Home and End. The Kit's script runs the switcher and the split view on both a Page and a Datastar page. `Ui.stack` lays children one under another and `Ui.cluster` side by side, wrapping, both a `gap` apart in the theme's spacing steps. Tabs and page tabs take a `count` per tab, drawn as a badge after its label.
+
+```ts
+Ui.pageHeader(h, {
+	title: "Orders",
+	description: "Every order across your stores.",
+	breadcrumbs: Ui.breadcrumb(h, { items: [{ label: "Home", href: "/" }, { label: "Orders" }] }),
+	actions: Ui.button(h).children("New order"),
+}).children(
+	Ui.pageTabs(h, { items: [{ href: "/orders", label: "Open", count: model.open, current: true }] }),
+),
+Ui.toolbar(h, { label: "Filter orders", filters: search, actions: exportButton }),
+Ui.stepper(h, { steps: [{ title: "Cart" }, { title: "Shipping" }, { title: "Payment" }], current: 1 }),
+Ui.switcher(h, {
+	id: "workspace",
+	label: "Workspace",
+	value: model.workspace,
+	items: [{ value: "acme", label: "Acme Inc.", description: "Pro" }, { value: "beta", label: "Beta Labs" }],
+	onSelect: (workspace) => Message.Switch({ workspace }),
+}),
+Ui.splitView(h, { start: list, end: detail, size: 35, label: "Resize the list" }),
+```
+
 Every part is drawn by the Kit, so it looks the same in Chrome, Firefox and Safari and follows the theme: number spinners, search clear buttons and the textarea grip are gone (a textarea without `autoGrow` stays `rows` high and scrolls), the file button and autofilled fields take the theme's colours, and scrollbars are thin and themed. A control you write yourself, like an `<input type="date">`, stays the browser's.
 
 **Icons.** `Ui.icon(h, "package")` draws a Lucide icon. The name is typed, so a typo is a type error. Only the icons your `app/` source names are served, in one sprite at `/__space/icons.svg`.
