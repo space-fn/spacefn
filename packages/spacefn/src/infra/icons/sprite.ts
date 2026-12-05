@@ -41,6 +41,7 @@ export const KIT_ICONS: ReadonlyArray<string> = [
 	"eye-off",
 	"file",
 	"folder",
+	"grip-vertical",
 	"loader-circle",
 	"minus",
 	"moon",

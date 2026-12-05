@@ -1,0 +1,136 @@
+@layer ui.components {
+	.ui-sortable-list {
+		display: grid;
+		gap: calc(var(--spacing) * 2);
+		align-content: start;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.ui-sortable-item {
+		display: flex;
+		gap: calc(var(--spacing) * 2);
+		align-items: center;
+		padding: calc(var(--spacing) * 2.5) calc(var(--spacing) * 3);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		background: var(--card);
+		color: var(--card-foreground);
+		font-size: 0.875rem;
+		box-shadow: var(--shadow-sm);
+		&:focus-visible {
+			outline: 2px solid var(--ring);
+			outline-offset: 2px;
+		}
+		/* Without a grip the whole item is what's dragged. */
+		[data-sortable]:not([data-handle]) & {
+			cursor: grab;
+			touch-action: none;
+			user-select: none;
+		}
+		/* Where the moving item will land: its outline, its content faded. */
+		&[data-moving] {
+			border-style: dashed;
+			border-color: var(--ring);
+			background: var(--muted);
+			box-shadow: none;
+			& > * {
+				opacity: 0.4;
+			}
+		}
+	}
+	.ui-sortable-content {
+		flex: 1;
+		min-inline-size: 0;
+	}
+	.ui-sortable-handle {
+		display: grid;
+		flex: none;
+		place-items: center;
+		inline-size: calc(var(--spacing) * 6);
+		block-size: calc(var(--spacing) * 6);
+		margin-inline-start: calc(var(--spacing) * -1.5);
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--muted-foreground);
+		cursor: grab;
+		touch-action: none;
+		&:hover {
+			background: var(--accent);
+			color: var(--accent-foreground);
+		}
+		&:focus-visible {
+			outline: 2px solid var(--ring);
+			outline-offset: 1px;
+		}
+		& .ui-icon {
+			inline-size: 1rem;
+			block-size: 1rem;
+		}
+	}
+	/* The copy that follows the pointer. */
+	.ui-sortable-ghost {
+		position: fixed;
+		z-index: 50;
+		box-sizing: border-box;
+		margin: 0;
+		pointer-events: none;
+		cursor: grabbing;
+		rotate: 1deg;
+		box-shadow: var(--shadow-lg);
+	}
+	[data-sortable][data-moving] {
+		cursor: grabbing;
+	}
+
+	.ui-kanban {
+		display: grid;
+		grid-auto-columns: minmax(14rem, 1fr);
+		grid-auto-flow: column;
+		gap: calc(var(--spacing) * 3);
+		overflow-x: auto;
+		padding-block-end: calc(var(--spacing) * 1);
+	}
+	.ui-kanban-column {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--spacing) * 2);
+		min-block-size: 10rem;
+		padding: calc(var(--spacing) * 2);
+		border-radius: var(--radius-lg);
+		background: var(--muted);
+	}
+	.ui-kanban-header {
+		display: flex;
+		gap: calc(var(--spacing) * 2);
+		align-items: center;
+		min-block-size: calc(var(--spacing) * 8);
+		padding-inline: calc(var(--spacing) * 1);
+	}
+	.ui-kanban-title {
+		margin: 0;
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.ui-kanban-count {
+		padding: 0 calc(var(--spacing) * 2);
+		border-radius: 999px;
+		background: var(--background);
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		font-variant-numeric: tabular-nums;
+		line-height: 1.25rem;
+	}
+	/* Its button may stand taller than the title; the header keeps its height, so the columns line up. */
+	.ui-kanban-add {
+		display: flex;
+		margin-block: calc(var(--spacing) * -1);
+		margin-inline-start: auto;
+	}
+	/* Fills the column, so an empty one still takes a card. */
+	.ui-kanban-cards {
+		flex: 1;
+	}
+}

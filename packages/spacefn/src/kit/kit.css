@@ -51,6 +51,7 @@
 @import "./components/sidebar/sidebar.css";
 @import "./components/skeleton/skeleton.css";
 @import "./components/slider/slider.css";
+@import "./components/sortable/sortable.css";
 @import "./components/spinner/spinner.css";
 @import "./components/stat/stat.css";
 @import "./components/status/status.css";
