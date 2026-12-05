@@ -3,4 +3,4 @@
  * since infra doesn't reach the core with relative imports.
  */
 export { ICON_SPRITE } from "./core/node.ts";
-export { showcase } from "./showcase.ts";
+export { showcase } from "./showcase/page.ts";
