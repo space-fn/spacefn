@@ -48,6 +48,14 @@
 	.ui-menu-check {
 		margin-inline-start: auto;
 	}
+	/* A very long list draws only the rows in view, each placed in a box as tall as all of them. */
+	.ui-menu-window {
+		position: relative;
+		& > * {
+			position: absolute;
+			inset-inline: 0;
+		}
+	}
 	.ui-menu-label {
 		padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
 		font-weight: 500;

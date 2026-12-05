@@ -96,14 +96,6 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 	}
-	/* A very long list draws only the rows in view, each placed in a box as tall as all of them. */
-	.ui-select-window {
-		position: relative;
-		& > * {
-			position: absolute;
-			inset-inline: 0;
-		}
-	}
 	.ui-select-empty {
 		padding: calc(var(--spacing) * 6) calc(var(--spacing) * 2);
 		color: var(--muted-foreground);

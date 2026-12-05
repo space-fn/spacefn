@@ -1,3 +1,5 @@
+import { drawWindow, measureRow, revealRow, virtualFrom } from "../../core/rows.client.ts";
+
 /**
  * Opens the Kit's own list for a `.ui-select` instead of the browser's picker,
  * so it looks the same everywhere. The `<select>` keeps the value: a pick sets
@@ -10,10 +12,6 @@
 
 /** Options from which the list has a search field, unless `data-searchable` says otherwise. */
 const searchFrom = 10;
-/** Options from which only the rows in view are drawn. */
-const virtualFrom = 150;
-/** Rows drawn beyond each edge of the view, so a fast scroll shows no gap. */
-const overscan = 8;
 
 type Row =
 	| { readonly kind: "label"; readonly text: string }
@@ -118,33 +116,16 @@ const draw = () => {
 		listbox.replaceChildren(...shown.map(rowOf));
 		return;
 	}
-	const first = Math.max(0, Math.floor(listbox.scrollTop / rowHeight) - overscan);
-	const last = Math.min(
-		shown.length,
-		Math.ceil((listbox.scrollTop + listbox.clientHeight) / rowHeight) + overscan,
-	);
-	// One box as tall as every row stays in place: replacing it would let WebKit reset the scroll.
-	let space = listbox.firstElementChild as HTMLElement | null;
-	if (!space?.classList.contains("ui-select-window")) {
-		space = document.createElement("div");
-		space.className = "ui-select-window";
-		listbox.replaceChildren(space);
-	}
-	space.style.blockSize = `${shown.length * rowHeight}px`;
-	const rows: HTMLElement[] = [];
 	const count = positions.size;
-	for (let i = first; i < last; i++) {
+	drawWindow(listbox, listbox, shown.length, rowHeight, (i) => {
 		const row = shown[i] as Row;
 		const item = rowOf(row, i);
-		item.style.insetBlockStart = `${i * rowHeight}px`;
-		item.style.blockSize = `${rowHeight}px`;
 		if (row.kind === "option") {
 			item.setAttribute("aria-setsize", String(count));
 			item.setAttribute("aria-posinset", String((positions.get(row) ?? 0) + 1));
 		}
-		rows.push(item);
-	}
-	space.replaceChildren(...rows);
+		return item;
+	});
 };
 
 /** One option row's height, measured once per list, for drawing only the rows in view. */
@@ -154,8 +135,7 @@ const measure = () => {
 		{ kind: "option", index: -1, text: "Mg", disabled: false, placeholder: false },
 		-1,
 	);
-	listbox.replaceChildren(probe);
-	rowHeight = probe.offsetHeight || 32;
+	rowHeight = measureRow(listbox, probe);
 };
 
 const highlight = (i: number) => {
@@ -166,10 +146,7 @@ const highlight = (i: number) => {
 	else holder?.removeAttribute("aria-activedescendant");
 	if (!listbox) return;
 	if (virtual && i >= 0) {
-		const top = i * rowHeight;
-		if (top < listbox.scrollTop) listbox.scrollTop = top;
-		else if (top + rowHeight > listbox.scrollTop + listbox.clientHeight)
-			listbox.scrollTop = top + rowHeight - listbox.clientHeight;
+		revealRow(listbox, listbox, i, rowHeight);
 		draw();
 		return;
 	}
