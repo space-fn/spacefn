@@ -3,6 +3,7 @@ import type { Effect, Layer } from "effect";
 import type { SpaceApp } from "./app.ts";
 import type { ApiHandlers } from "./http/api.ts";
 import type { Endpoint } from "./http/route.ts";
+import type { LocaleSource } from "./lang/locale.ts";
 import { INFRA, type Resource, type ResourceId, type ResourceInfo } from "./resource.ts";
 
 /** The Platforms spacefn ships. Each is a module: `spacefn/cloudflare`, `spacefn/node`, `spacefn/aws`. */
@@ -80,7 +81,10 @@ export interface AppDefinition<U extends readonly Resource[] = readonly Resource
 
 /** An App's Translation settings, from `App.make`. */
 export interface LangDefinition {
+	/** The Locale whose Lang files give every key; `en` when not set. */
 	readonly default?: string;
+	/** Where a request's Locale comes from, first match wins: `[Locale.query(), Locale.cookie(), Locale.header()]`. The cookie, then `Accept-Language`, when not set. */
+	readonly from?: readonly LocaleSource[];
 }
 
 export const APP = "~spacefn/app";

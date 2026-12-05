@@ -50,6 +50,7 @@ describe("gen", () => {
 				"db/main.ts",
 				"entry.ts",
 				"infra.json",
+				"lang.d.ts",
 				"manifest.ts",
 				"vite.config.ts",
 			]);

@@ -30,8 +30,23 @@ describe("Lang codegen", () => {
 		expect(index).toContain('"title": {};');
 	});
 
+	it("lists the Lang module and Locale sources in the manifest, and types t's keys", () => {
+		const app = appConfig({ lang: { from: [{ kind: "query", name: "lang" }] } });
+		const out = renderApp([plan(files, app)]);
+		expect(out["manifest.ts"]).toContain('import * as lang from "./lang/index.ts";');
+		expect(out["manifest.ts"]).toContain(
+			'lang: { from: [{"kind":"query","name":"lang"}], module: lang },',
+		);
+		expect(out["lang.d.ts"]).toContain(
+			'readonly translations: import("./lang/index.ts").Translations;',
+		);
+	});
+
 	it("writes nothing for an App without Lang files", () => {
-		expect(Object.keys(renderApp([plan({})])).some((file) => file.startsWith("lang/"))).toBe(false);
+		const out = renderApp([plan({})]);
+		expect(Object.keys(out).some((file) => file.startsWith("lang/"))).toBe(false);
+		expect(out["manifest.ts"]).not.toContain("lang:");
+		expect(out["lang.d.ts"]).toContain("interface LangRegistry {}");
 	});
 
 	it("uses the default Locale from App.make", () => {

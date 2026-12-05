@@ -36,6 +36,7 @@ describe("renderApp", () => {
 			"db/main.ts",
 			"entry.ts",
 			"infra.json",
+			"lang.d.ts",
 			"manifest.ts",
 			"vite.config.ts",
 		]);
@@ -61,6 +62,7 @@ describe("renderApp", () => {
 			"apps.d.ts",
 			"assets.d.ts",
 			"infra.json",
+			"lang.d.ts",
 			"manifest.ts",
 			"server.ts",
 			"vite.config.ts",
@@ -96,6 +98,7 @@ describe("renderApp", () => {
 			"assets.d.ts",
 			"infra.json",
 			"lambda.ts",
+			"lang.d.ts",
 			"manifest.ts",
 			"vite.config.ts",
 		]);

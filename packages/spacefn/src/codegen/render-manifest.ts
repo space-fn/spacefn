@@ -76,6 +76,11 @@ export const renderManifest = (plan: AppPlan): string => {
 					`\t\tmodule: ${use("ui", "./ui/server.ts")},`,
 					"\t},",
 				];
+	const lang = plan.lang
+		? [
+				`\tlang: { ${plan.lang.from ? `from: ${str(plan.lang.from)}, ` : ""}module: ${use("lang", "./lang/index.ts")} },`,
+			]
+		: [];
 	const list = (key: string, lines: string[]) =>
 		lines.length === 0 ? [`\t${key}: [],`] : [`\t${key}: [`, ...lines, "\t],"];
 
@@ -90,6 +95,7 @@ export const renderManifest = (plan: AppPlan): string => {
 		...list("middleware", middleware),
 		...list("resources", resources),
 		...list("db", db),
+		...lang,
 		"} as const satisfies SpaceManifest;",
 	];
 
@@ -101,6 +107,8 @@ export const renderManifest = (plan: AppPlan): string => {
 		`/// <reference path="${plan.out ? "../" : "./"}apps.d.ts" />`,
 		// Every Query and Command by name, so Api.handle checks each handler.
 		`/// <reference path="${plan.out ? "../" : "./"}api.d.ts" />`,
+		// Every Translation key, so t checks keys and their arguments.
+		`/// <reference path="${plan.out ? "../" : "./"}lang.d.ts" />`,
 		'import type { SpaceManifest } from "spacefn";',
 		...resourceImports,
 		...imports,

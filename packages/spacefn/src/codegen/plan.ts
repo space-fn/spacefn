@@ -486,7 +486,7 @@ export const planApp = Effect.fnUntraced(function* (
 	const all = yield* planRoutes(tree, dir, mode);
 	yield* checkPublic(tree.public, all);
 	const { server: routes, ui } = yield* planUi(tree, dir, all);
-	const lang = yield* planLang(dir, tree.lang, app.lang?.default);
+	const lang = yield* planLang(dir, tree.lang, app.lang?.default, app.lang?.from);
 
 	return {
 		platform: app.platform,

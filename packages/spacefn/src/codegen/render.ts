@@ -8,7 +8,7 @@ import {
 	renderObserveEntry,
 	renderViteConfig,
 } from "./render-entries.ts";
-import { renderLang } from "./render-lang.ts";
+import { renderLang, renderLangRegistry } from "./render-lang.ts";
 import { renderApiRegistry, renderManifest } from "./render-manifest.ts";
 import { renderUi } from "./render-ui.ts";
 
@@ -37,4 +37,5 @@ export const renderApp = (plans: readonly AppPlan[]): Record<string, string> => 
 	),
 	"apps.d.ts": renderAppRequirements(plans),
 	"api.d.ts": renderApiRegistry(plans),
+	"lang.d.ts": renderLangRegistry(plans),
 });

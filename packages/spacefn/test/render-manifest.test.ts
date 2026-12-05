@@ -19,6 +19,7 @@ describe("renderManifest", () => {
 			/// <reference path="./assets.d.ts" />
 			/// <reference path="./apps.d.ts" />
 			/// <reference path="./api.d.ts" />
+			/// <reference path="./lang.d.ts" />
 			import type { SpaceManifest } from "spacefn";
 
 			export const manifest = {
@@ -56,6 +57,7 @@ describe("renderManifest", () => {
 			/// <reference path="./assets.d.ts" />
 			/// <reference path="./apps.d.ts" />
 			/// <reference path="./api.d.ts" />
+			/// <reference path="./lang.d.ts" />
 			import type { SpaceManifest } from "spacefn";
 			import { Greeting, ApiKey } from "../infra/env.ts";
 			import { Emails } from "../infra/queue.ts";

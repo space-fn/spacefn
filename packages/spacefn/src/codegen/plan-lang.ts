@@ -2,6 +2,7 @@ import { Effect } from "effect";
 
 import { SpaceError } from "../errors.ts";
 import { MessageSyntaxError, parse } from "../lang/format.ts";
+import type { LocaleSource } from "../lang/locale.ts";
 
 /** An App's Lang files, checked and flattened: what `.space/lang/` is written from. */
 export interface PlannedLang {
@@ -11,6 +12,8 @@ export interface PlannedLang {
 	readonly locales: readonly string[];
 	/** Each Locale's Namespaces: dotted key to Translation. Nested JSON objects become `a.b` keys. */
 	readonly messages: Readonly<Record<string, Readonly<Record<string, Record<string, string>>>>>;
+	/** Where a request's Locale comes from, from `App.make`. */
+	readonly from?: readonly LocaleSource[];
 }
 
 /** `en`, `fr-CA`, `zh-Hant-TW`: a BCP 47 tag of language and optional subtags. */
@@ -41,6 +44,7 @@ export const planLang = Effect.fnUntraced(function* (
 	dir: string,
 	files: Readonly<Record<string, string>>,
 	defaultLocale = "en",
+	from?: readonly LocaleSource[],
 ): Effect.fn.Return<PlannedLang | undefined, SpaceError> {
 	if (Object.keys(files).length === 0) return undefined;
 	const messages: Record<string, Record<string, Record<string, string>>> = {};
@@ -105,5 +109,10 @@ export const planLang = Effect.fnUntraced(function* (
 	const others = Object.keys(messages)
 		.filter((locale) => locale !== defaultLocale)
 		.sort();
-	return { default: defaultLocale, locales: [defaultLocale, ...others], messages };
+	return {
+		default: defaultLocale,
+		locales: [defaultLocale, ...others],
+		messages,
+		...(from ? { from } : {}),
+	};
 });
