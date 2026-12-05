@@ -1,5 +1,6 @@
 import { SpaceError } from "../errors.ts";
 import { INFRA, resourceInfo, type Resource, type ResourceInfo } from "../resource.ts";
+import type { DbDialect } from "./connection.ts";
 import type { DbOpen, MigrateOn } from "./database.ts";
 
 /** How a SQLite database is reached. `durable-object` is SQLite inside each Durable Object instance (Cloudflare only). */
@@ -14,8 +15,7 @@ export type PostgresDriver = "postgres" | "neon";
 
 export type DbDriver = SqliteDriver | PostgresDriver;
 
-/** The SQL a database's migrations and queries are written in. */
-export type DbDialect = "sqlite" | "postgres";
+export type { DbDialect };
 
 export const POSTGRES_DRIVERS: readonly DbDriver[] = ["postgres", "neon"];
 
