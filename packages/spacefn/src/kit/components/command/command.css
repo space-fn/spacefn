@@ -1,5 +1,6 @@
 @layer ui.components {
-	.ui-command-dialog {
+	/* Over `.ui-dialog`, which comes later: the panel fills the dialog edge to edge. */
+	.ui-dialog.ui-command-dialog {
 		inset-block-start: 15dvh;
 		margin-block-start: 0;
 		padding: 0;
