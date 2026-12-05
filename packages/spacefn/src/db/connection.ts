@@ -68,13 +68,16 @@ export const placeholders = (dialect: DbDialect, sql: string): string => {
 	return out;
 };
 
-/** Runs one statement with positional (`?`) parameters on `connection`. */
+/**
+ * Runs one statement with positional (`?`) parameters on `connection`. One without
+ * parameters runs as written, so a `?` in it (Postgres' jsonb operator) stays.
+ */
 export const unsafe = <A extends object = Record<string, unknown>>(
 	connection: Pick<DbConnection, "dialect" | "sql">,
 	statement: SqlStatement,
 ) =>
 	connection.sql.unsafe<A>(
-		placeholders(connection.dialect, statement.sql),
+		statement.params?.length ? placeholders(connection.dialect, statement.sql) : statement.sql,
 		(statement.params ?? []) as unknown[],
 	);
 

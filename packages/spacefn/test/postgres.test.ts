@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Redacted, Schema, type Scope } from "effect";
 
-import { placeholders, type DbConnection } from "../src/db/connection.ts";
+import { placeholders, unsafe, type DbConnection } from "../src/db/connection.ts";
 import { database } from "../src/db/database.ts";
 import { applyMigrations, migrationStatus } from "../src/db/migrate.ts";
 import * as Model from "../src/db/model/index.ts";
@@ -116,6 +116,19 @@ describe("Postgres on pglite", () => {
 	);
 
 	it.live("runs Models and .sql queries", () => roundTrip(memoryPostgres()), 30_000);
+
+	it.live(
+		"keeps jsonb's ? operator in a statement without parameters",
+		() =>
+			Effect.gen(function* () {
+				const db = yield* pglite();
+				const [row] = yield* unsafe<{ has: boolean }>(db, {
+					sql: `SELECT '{"a":1}'::jsonb ? 'a' AS has`,
+				});
+				expect(row?.has).toBe(true);
+			}).pipe(Effect.scoped),
+		30_000,
+	);
 });
 
 // A real server, when one is given: SPACE_TEST_PG_URL=postgres://user:password@host:5432/db.
