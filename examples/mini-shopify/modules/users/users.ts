@@ -39,6 +39,15 @@ const limitTries = (action: string, email: string, limit: number) =>
 		yield* rateLimit(`${action}:${yield* clientAddress}`, { limit: limit * 4, window });
 	}).pipe(Effect.catchTag("RateLimiterError", Effect.die));
 
+/**
+ * Counts a try per client address alone, for what has no account to count by
+ * yet: signing up, which sends mail, and its check of whether an email is taken.
+ */
+const limitAddress = (action: string, limit: number) =>
+	Effect.gen(function* () {
+		yield* rateLimit(`${action}:${yield* clientAddress}`, { limit, window: "15 minutes" });
+	}).pipe(Effect.catchTag("RateLimiterError", Effect.die));
+
 /** The signed-in user's name and email, or `null`. */
 export const current = Effect.map(Auth.userOption, (user) =>
 	Option.match(user, {
@@ -84,6 +93,7 @@ export const signUp = (input: {
 	readonly password: string;
 }) =>
 	Effect.gen(function* () {
+		yield* limitAddress("sign-up", 10);
 		const email = normalize(input.email);
 		if (Option.isSome(yield* byEmail(email)))
 			return yield* new Conflict({ message: "That email has an account already: sign in instead" });
@@ -96,7 +106,10 @@ export const signUp = (input: {
 /** SignUp's precheck: whether the email has an account already. */
 export const checkSignUp = ({ email }: { readonly email?: string }) =>
 	Effect.gen(function* () {
-		if (email === undefined || Option.isNone(yield* byEmail(normalize(email)))) return {};
+		if (email === undefined) return {};
+		// It runs as the visitor types, so it gets more tries than signing up, but not endless ones.
+		yield* limitAddress("check-sign-up", 60);
+		if (Option.isNone(yield* byEmail(normalize(email)))) return {};
 		return { email: ["That email has an account already: sign in instead"] };
 	});
 

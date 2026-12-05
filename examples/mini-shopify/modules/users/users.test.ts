@@ -121,4 +121,13 @@ describe("users", () => {
 			expect(failure(yield* app.rpc(ForgotPassword, ask))).toBe("TooManyRequests");
 		}),
 	);
+
+	it.effect("stops signing up over and over from one address", () =>
+		Effect.gen(function* () {
+			const app = yield* users;
+			expect(Exit.isSuccess(yield* app.rpc(SignUp, signUp))).toBe(true);
+			for (let i = 0; i < 9; i++) expect(failure(yield* app.rpc(SignUp, signUp))).toBe("Conflict");
+			expect(failure(yield* app.rpc(SignUp, signUp))).toBe("TooManyRequests");
+		}),
+	);
 });

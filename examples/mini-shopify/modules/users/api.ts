@@ -28,6 +28,7 @@ export const SignIn = Command.make("SignIn", {
 /**
  * Creates an account, mails a verification link and signs in. A taken email
  * is a Conflict; the register form asks its precheck first, as the user types.
+ * An address that signs up too often gets TooManyRequests.
  */
 export const SignUp = Command.make("SignUp", {
 	payload: {
@@ -37,7 +38,7 @@ export const SignUp = Command.make("SignUp", {
 			Schema.check(Schema.isMinLength(12, { message: "Use 12 characters or more" })),
 		),
 	},
-	errors: [Conflict, BadRequest],
+	errors: [Conflict, BadRequest, TooManyRequests],
 	access: "anyone",
 	invalidates: () => [CurrentUser],
 	precheck: true,
