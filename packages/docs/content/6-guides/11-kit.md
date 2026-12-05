@@ -144,6 +144,35 @@ view: (h, model) =>
 	}),
 ```
 
+It has what a dashboard's tables need, each turned on by an option:
+
+- **`select`** puts a checkbox on each row and one in the header for the page, keyed by `key` (a row's `id` by default). Picked rows show a bar with their count, your `actions` and a Clear button.
+- **`rowActions`** gives each row a "…" menu of actions, each with a `label`, the message it sends, and optionally an `icon`, `variant: "destructive"`, `disabled` or `separated`.
+- **`facets`** adds a filter button per column, with a menu of its values and their counts. The picked values go to the server in the args' `filters`, by column key, and a Reset button clears them and the search.
+- **`hidden`** and **`onHide`** add a Columns menu that hides and shows columns; a column with `hideable: false` stays.
+- **`density`** (`"compact"`, `"default"` or `"comfortable"`) sets the rows' height, and **`height`** makes the table scroll under a header that stays put. A column with `sticky: true` stays in view as it scrolls sideways.
+
+```ts
+Ui.table(h, h.queries.orders, {
+	columns: { number: { header: "Order", sticky: true }, customer: "Customer", status: "Status" },
+	state: model.table,
+	onChange: (table) => Message.Table({ table }),
+	facets: { status: { label: "Status", options: [{ value: "paid", label: "Paid", count: 12 }] } },
+	select: {
+		selected: model.picked,
+		onSelect: (keys) => Message.Picked({ keys }),
+		actions: (keys) => Ui.button(h, { size: "sm" }).on("click", Message.Delete({ keys })).children("Delete"),
+	},
+	rowActions: (order) => [{ label: "Refund", onSelect: Message.Refund({ id: order.id }) }],
+	hidden: model.hidden,
+	onHide: (hidden) => Message.Hid({ hidden }),
+	density: "compact",
+	height: "32rem",
+});
+```
+
+A Datastar page builds the same table from `tableBlock`, `tableToolbar`, `tableFacet`, `tableColumns`, `tableBulk`, `tableSelectCell`, `tableSelect` and `tableRowActions`, with a `dropdown` beside each menu button; `menuItem({ checked })` is an item that ticks. `defineUi()` keeps the header box, each row's `aria-selected` and the bulk bar's count in step with the boxes, so a form sends the picked rows as the boxes' `name`.
+
 **`Ui.shell`** is the App's frame: a sidebar of its Pages, breadcrumbs, a ⌘K palette, the theme toggle, an account menu and toasts. Its state lives in the Page's Model too:
 
 ```ts
