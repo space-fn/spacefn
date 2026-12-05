@@ -405,6 +405,7 @@ const display = (id: (name: string) => string) =>
 				)}`,
 			),
 		),
+		dataTable(),
 		Ui.empty(
 			{},
 			html`${Ui.emptyMedia({}, Ui.icon("inbox"))}${Ui.emptyTitle({}, "No orders yet")}${Ui.emptyDescription(
@@ -544,6 +545,93 @@ const STYLE = `
 `;
 
 /** The showcase page. `css` and `client` are the URLs Vite serves the Kit's stylesheet and client script at. */
+
+const orders = [
+	["#1048", "Ada Lovelace", "Paid", "$84.00"],
+	["#1047", "Alan Turing", "Open", "$12.50"],
+	["#1046", "Grace Hopper", "Paid", "$230.00"],
+	["#1045", "Edsger Dijkstra", "Refunded", "$45.10"],
+	["#1044", "Barbara Liskov", "Open", "$9.99"],
+	["#1043", "Ken Thompson", "Paid", "$61.25"],
+	["#1042", "Margaret Hamilton", "Paid", "$118.40"],
+	["#1041", "Donald Knuth", "Open", "$27.00"],
+] as const;
+
+/** A data table: search, a facet, the columns menu, selection, row menus and a sticky header. */
+const dataTable = () =>
+	Ui.tableBlock(
+		{},
+		html`${Ui.tableToolbar(
+			{},
+			html`<input
+					class="ui-input ui-table-filter"
+					type="search"
+					placeholder="Filter orders…"
+					aria-label="Filter orders"
+				/>
+				${Ui.tableFacet({ id: "orders-status", label: "Status", selected: ["Paid"] })}
+				${Ui.dropdown(
+					{ id: "orders-status", label: "Status" },
+					html`${Ui.menuItem({ checked: true }, html`Paid${Ui.menuShortcut({}, "4")}`)}
+					${Ui.menuItem({ checked: false }, html`Open${Ui.menuShortcut({}, "3")}`)}
+					${Ui.menuItem({ checked: false }, html`Refunded${Ui.menuShortcut({}, "1")}`)}`,
+				)}
+				${Ui.tableColumns({ id: "orders-columns" })}
+				${Ui.dropdown(
+					{ id: "orders-columns", label: "Columns" },
+					html`${Ui.menuItem({ checked: true }, "Customer")}${Ui.menuItem({ checked: true }, "Status")}${Ui.menuItem(
+						{ checked: true },
+						"Total",
+					)}`,
+				)}`,
+		)}
+		${Ui.tableBulk({}, Ui.button({ variant: "outline", size: "sm" }, "Delete"))}
+		${Ui.tableContainer(
+			{ style: "max-block-size: 16rem" },
+			Ui.table(
+				{ "data-density": "compact" },
+				html`${Ui.tableHeader(
+					{},
+					Ui.tableRow(
+						{},
+						html`${Ui.tableSelectCell({ head: true }, Ui.tableSelect({ all: true }))}${Ui.tableHead(
+							{ "data-sticky": "" },
+							"Order",
+						)}${Ui.tableHead({}, "Customer")}${Ui.tableHead({}, "Status")}${Ui.tableHead(
+							{ "data-align": "end" },
+							"Total",
+						)}${Ui.tableHead({ "aria-label": "Actions" })}`,
+					),
+				)}
+				${Ui.tableBody(
+					{},
+					orders.map(([id, customer, status, total]) => {
+						const menu = `order-${id.slice(1)}`;
+						return Ui.tableRow(
+							{},
+							html`${Ui.tableSelectCell({}, Ui.tableSelect({ name: "orders", value: id }))}${Ui.tableCell(
+								{ "data-sticky": "" },
+								id,
+							)}${Ui.tableCell({}, customer)}${Ui.tableCell(
+								{},
+								Ui.badge({ variant: status === "Paid" ? "default" : "secondary" }, status),
+							)}${Ui.tableCell({ "data-align": "end" }, total)}${Ui.tableCell(
+								{ "data-align": "end" },
+								html`${Ui.tableRowActions({ id: menu })}${Ui.dropdown(
+									{ id: menu, label: "Row actions" },
+									html`${Ui.menuItem({}, "View")}${Ui.menuItem({}, "Refund")}${Ui.menuSeparator()}${Ui.menuItem(
+										{ variant: "destructive" },
+										"Delete",
+									)}`,
+								)}`,
+							)}`,
+						);
+					}),
+				)}`,
+			),
+		)}`,
+	);
+
 export const showcase = (urls: {
 	readonly css: ReadonlyArray<string>;
 	readonly client: string;
