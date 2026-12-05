@@ -102,15 +102,23 @@ import { skeletonNode } from "./components/skeleton/skeleton.ts";
 import { sliderNode } from "./components/slider/slider.ts";
 import { spinnerNode } from "./components/spinner/spinner.ts";
 import {
+	tableBlockNode,
 	tableBodyNode,
+	tableBulkNode,
 	tableCaptionNode,
 	tableCellNode,
+	tableColumnsNode,
 	tableContainerNode,
+	tableFacetNode,
 	tableFooterNode,
 	tableHeaderNode,
 	tableHeadNode,
 	tableRootNode,
+	tableRowActionsNode,
 	tableRowNode,
+	tableSelectCellNode,
+	tableSelectNode,
+	tableToolbarNode,
 } from "./components/table/table.ts";
 import { pageTabsNode, tabsNode } from "./components/tabs/tabs.ts";
 import { themeScript, themeToggleNode } from "./components/theme-toggle/theme-toggle.ts";
@@ -265,7 +273,7 @@ export const itemGroup = plain(itemGroupNode);
 export const kbd = plain(kbdNode);
 export const label = helper(labelNode, ["for"]);
 export const menubar = helper(menubarNode, ["label"]);
-export const menuItem = helper(menuItemNode, ["href", "variant", "disabled"]);
+export const menuItem = helper(menuItemNode, ["href", "variant", "disabled", "checked"]);
 export const menuLabel = plain(menuLabelNode);
 export const menuSeparator = plain(menuSeparatorNode);
 export const menuShortcut = plain(menuShortcutNode);
@@ -314,6 +322,14 @@ export const tableFooter = plain(tableFooterNode);
 export const tableRow = plain(tableRowNode);
 export const tableHead = plain(tableHeadNode);
 export const tableCell = plain(tableCellNode);
+export const tableBlock = plain(tableBlockNode);
+export const tableToolbar = plain(tableToolbarNode);
+export const tableBulk = helper(tableBulkNode, ["count"]);
+export const tableSelect = helper(tableSelectNode, ["all", "value", "name", "checked", "label"]);
+export const tableSelectCell = helper(tableSelectCellNode, ["head"]);
+export const tableRowActions = helper(tableRowActionsNode, ["id", "label"]);
+export const tableFacet = helper(tableFacetNode, ["id", "label", "selected"]);
+export const tableColumns = helper(tableColumnsNode, ["id", "label"]);
 export const tabs = helper(tabsNode, ["id", "items", "value", "label"]);
 export const textarea = helper(textareaNode, [
 	"name",

@@ -88,6 +88,12 @@ const OPTIONS: Record<string, object> = {
 	label: { for: "x" },
 	menubar: { label: "Main" },
 	menuItem: { href: "/x", variant: "destructive" },
+	tableBulk: { count: 2 },
+	tableSelect: { value: "a", name: "ids", checked: true },
+	tableSelectCell: { head: true },
+	tableRowActions: { id: "row-a" },
+	tableFacet: { id: "status", label: "Status", selected: ["Paid", "Open"] },
+	tableColumns: { id: "cols" },
 	navigationMenu: { id: "nav", items: [{ label: "Docs", href: "/docs" }] },
 	otp: { length: 6, name: "code" },
 	pageTabs: {
@@ -136,6 +142,7 @@ const CHILDLESS = new Set([
 	"progress",
 	"menuCheck",
 	"resizableHandle",
+	"tableSelect",
 ]);
 const takesChildren = (name: string) => !CHILDLESS.has(name);
 

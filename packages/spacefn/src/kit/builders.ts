@@ -155,15 +155,26 @@ import { skeletonNode } from "./components/skeleton/skeleton.ts";
 import { sliderNode, type SliderOptions } from "./components/slider/slider.ts";
 import { spinnerNode, type SpinnerOptions } from "./components/spinner/spinner.ts";
 import {
+	tableBlockNode,
 	tableBodyNode,
+	tableBulkNode,
 	tableCaptionNode,
 	tableCellNode,
+	tableColumnsNode,
 	tableContainerNode,
+	tableFacetNode,
 	tableFooterNode,
 	tableHeaderNode,
 	tableHeadNode,
 	tableRootNode,
+	tableRowActionsNode,
 	tableRowNode,
+	tableSelectCellNode,
+	tableSelectNode,
+	tableToolbarNode,
+	type TableBulkOptions,
+	type TableFacetOptions,
+	type TableSelectOptions,
 } from "./components/table/table.ts";
 import { pageTabsNode, type PageTab } from "./components/tabs/tabs.ts";
 import { themeToggleNode, type Scheme } from "./components/theme-toggle/theme-toggle.ts";
@@ -332,6 +343,22 @@ export const tableFooter = <M>(h: H<M>) => apply(h, h.tfoot, tableFooterNode());
 export const tableRow = <M>(h: H<M>) => apply(h, h.tr, tableRowNode());
 export const tableHead = <M>(h: H<M>) => apply(h, h.th, tableHeadNode());
 export const tableCell = <M>(h: H<M>) => apply(h, h.td, tableCellNode());
+export const tableBlock = <M>(h: H<M>) => apply(h, h.div, tableBlockNode());
+export const tableToolbar = <M>(h: H<M>) => apply(h, h.div, tableToolbarNode());
+export const tableBulk = <M>(h: H<M>, o: TableBulkOptions = {}) =>
+	apply(h, h.div, tableBulkNode(o));
+/** A selection box; give it `.checked(...)` and `.on("change", ...)` from the Model. */
+export const tableSelect = <M>(h: H<M>, o: TableSelectOptions = {}) =>
+	apply(h, h.input, tableSelectNode(o));
+/** The cell that holds a selection box; `head` for the header's. */
+export const tableSelectCell = <M>(h: H<M>, o: { readonly head?: boolean } = {}) =>
+	apply(h, o.head ? (h.th as unknown as typeof h.td) : h.td, tableSelectCellNode(o));
+export const tableRowActions = <M>(h: H<M>, o: { readonly id: string; readonly label?: string }) =>
+	apply(h, h.button, tableRowActionsNode(o));
+export const tableFacet = <M>(h: H<M>, o: TableFacetOptions) =>
+	apply(h, h.button, tableFacetNode(o));
+export const tableColumns = <M>(h: H<M>, o: { readonly id: string; readonly label?: string }) =>
+	apply(h, h.button, tableColumnsNode(o));
 export const textarea = <M>(h: H<M>, o: TextareaOptions = {}) =>
 	apply(h, h.textarea, textareaNode(o));
 export const toast = <M>(h: H<M>, o: ToastOptions) => apply(h, h.div, toastNode(o));

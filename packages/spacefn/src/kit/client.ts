@@ -54,6 +54,7 @@ import {
 	onSelectReflow,
 } from "./components/select/select.client.ts";
 import { onDrawerPointerDown } from "./components/sheet/drawer.client.ts";
+import { onTableSelect } from "./components/table/table.client.ts";
 import { onTabClick, onTabKey } from "./components/tabs/tabs.client.ts";
 import { onThemeToggle, syncThemeToggles } from "./components/theme-toggle/theme-toggle.client.ts";
 import { onToastClose, showServerToasts } from "./components/toast/toast.client.ts";
@@ -69,8 +70,8 @@ let gestures = false;
 
 /**
  * Lets a drawer be dragged down to close, a resizable handle move, a select
- * open the Kit's list, a textarea grow with its text and a one-time code's
- * boxes show what's typed. `defineUi()`
+ * open the Kit's list, a textarea grow with its text, a one-time code's
+ * boxes show what's typed and a native menu's items take the arrow keys. `defineUi()`
  * calls it; a Page's generated browser entry calls it too, as these are the
  * behaviours a Page's Model can't hold. Calling it again does nothing.
  */
@@ -92,7 +93,11 @@ export const defineGestures = (): void => {
 	document.addEventListener("keydown", (event) => {
 		onResizeKey(event);
 		onSelectKey(event);
+		onMenuKey(event);
 	});
+	document.addEventListener("click", onMenuPick);
+	// `toggle` doesn't bubble: listen while it's captured.
+	document.addEventListener("toggle", onMenuToggle, true);
 	document.addEventListener("focusin", onResizeFocus);
 	document.addEventListener("focusout", onSelectFocusOut);
 	document.addEventListener("scroll", onSelectReflow, true);
@@ -106,19 +111,12 @@ export const defineUi = async (): Promise<void> => {
 	defined = true;
 	document.addEventListener("click", (event) => {
 		// The first handler that claims the event stops the rest.
-		for (const handle of [
-			onThemeToggle,
-			onToastClose,
-			onToggleClick,
-			onTabClick,
-			onMenuPick,
-			onComboboxClick,
-		])
+		for (const handle of [onThemeToggle, onToastClose, onToggleClick, onTabClick, onComboboxClick])
 			if (handle(event)) return;
 	});
 	document.addEventListener("keydown", (event) => {
 		onDatePickerKey(event);
-		for (const handle of [onCommandShortcut, onCommandKey, onComboboxKey, onMenuKey, onTabKey])
+		for (const handle of [onCommandShortcut, onCommandKey, onComboboxKey, onTabKey])
 			if (handle(event)) return;
 	});
 	document.addEventListener("input", (event) => {
@@ -128,6 +126,7 @@ export const defineUi = async (): Promise<void> => {
 	});
 	// Before the field's own listeners, so they see the date written back.
 	document.addEventListener("change", onDatePickerChange, true);
+	document.addEventListener("change", onTableSelect);
 	document.addEventListener("mousedown", onComboboxMouseDown);
 	document.addEventListener("focusout", onComboboxFocusOut);
 	// `scroll` doesn't bubble either.
@@ -137,7 +136,6 @@ export const defineUi = async (): Promise<void> => {
 	document.addEventListener("contextmenu", onContextMenu);
 	defineGestures();
 	// `toggle` doesn't bubble: listen while it's captured.
-	document.addEventListener("toggle", onMenuToggle, true);
 	document.addEventListener("toggle", onDatePickerToggle, true);
 	syncThemeToggles();
 	await polyfills();
