@@ -1,5 +1,5 @@
 import { Cause, Context, Effect, Layer, Option, Predicate, Schema, Stream } from "effect";
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from "effect/http";
+import { Headers, HttpRouter, HttpServerRequest, type HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { SpaceError } from "../errors.ts";
@@ -292,10 +292,28 @@ export const buildApi = (
 		return { services: declared, context };
 	});
 
-/** A request carrying only the RPC call's headers, so `access` reads the same cookies. */
-const requestFrom = (headers: Readonly<Record<string, string>>) =>
-	HttpServerRequest.fromWeb(
-		new Request(`http://localhost${RPC_PATH}`, { method: "POST", headers }),
+/**
+ * Carries the HTTP request's address to the RPC handlers, which only get
+ * headers. The name is random per process, so a client can't send it.
+ */
+const ADDRESS_HEADER = `x-space-address-${crypto.randomUUID()}`;
+
+/** A request carrying the RPC call's headers and the client's address, so `access` and `clientAddress` work. */
+const requestFrom = (headers: Readonly<Record<string, string>>) => {
+	const { [ADDRESS_HEADER]: address, ...rest } = headers;
+	return HttpServerRequest.fromWeb(
+		new Request(`http://localhost${RPC_PATH}`, { method: "POST", headers: rest }),
+	).modify({ remoteAddress: Option.fromUndefinedOr(address) });
+};
+
+/** Puts the request's address in {@link ADDRESS_HEADER} for {@link requestFrom}. */
+const withAddress = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+	Effect.updateService(effect, HttpServerRequest.HttpServerRequest, (request) =>
+		Option.match(request.remoteAddress, {
+			onNone: () => request,
+			onSome: (address) =>
+				request.modify({ headers: Headers.set(request.headers, ADDRESS_HEADER, address) }),
+		}),
 	);
 
 /** The RPC handler of one service: decodes a Command's payload, then runs it as the request's user. */
@@ -359,7 +377,7 @@ export const serveRpc = (api: BuiltApi) =>
 			"POST",
 			RPC_PATH,
 			handleErrors(
-				http as Effect.Effect<
+				withAddress(http) as Effect.Effect<
 					HttpServerResponse.HttpServerResponse,
 					never,
 					HttpServerRequest.HttpServerRequest

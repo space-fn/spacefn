@@ -8,6 +8,7 @@ import { Auth } from "../src/auth/auth.ts";
 import { Conflict, NotFound } from "../src/errors.ts";
 import { Api } from "../src/http/api.ts";
 import { Endpoint } from "../src/http/route.ts";
+import { clientAddress } from "../src/services/rate-limiter.ts";
 import { pageView } from "../src/ui.ts";
 import { apiServices, RPC_PATH } from "../src/ui/api.ts";
 import { Command, FieldErrors, Query } from "../src/ui/define.ts";
@@ -40,7 +41,13 @@ const AddTodo = Command.make("AddTodo", {
 
 const Explode = Command.make("Explode", { access: "anyone" });
 
-const shared = { ListTodos, FindTodo, AddTodo, Explode, notAService: 1 };
+const WhoAmI = Query.make("WhoAmI", {
+	success: Schema.String,
+	access: "anyone",
+	staleTime: "1 second",
+});
+
+const shared = { ListTodos, FindTodo, AddTodo, Explode, WhoAmI, notAService: 1 };
 
 // The app's own service, which only the server has.
 class Store extends Context.Service<Store, Ref.Ref<ReadonlyArray<typeof Todo.Type>>>()(
@@ -66,6 +73,7 @@ const server = Api.handle({
 			return todo;
 		}),
 	Explode: () => Effect.fail(new Error("boom")),
+	WhoAmI: () => clientAddress,
 });
 
 const store = Layer.effect(
@@ -124,6 +132,7 @@ describe("Query and Command", () => {
 			"Explode",
 			"FindTodo",
 			"ListTodos",
+			"WhoAmI",
 		]);
 	});
 
@@ -142,6 +151,20 @@ describe("Query and Command", () => {
 		expect((await call(app, "FindTodo", { id: "2" })).exit).toMatchObject({
 			_tag: "Success",
 			value: { title: "Ship" },
+		});
+	});
+
+	it("gives handlers the client's address from the server, never from a header", async () => {
+		const spoofed = { "cf-connecting-ip": "6.6.6.6" };
+		await using app = serve({ api }, Layer.mergeAll(store, users), "203.0.113.7");
+		expect((await call(app, "WhoAmI", {}, spoofed)).exit).toMatchObject({
+			_tag: "Success",
+			value: "203.0.113.7",
+		});
+		await using unknown = serve({ api }, Layer.mergeAll(store, users));
+		expect((await call(unknown, "WhoAmI", {}, spoofed)).exit).toMatchObject({
+			_tag: "Success",
+			value: "unknown",
 		});
 	});
 
@@ -182,7 +205,7 @@ describe("Query and Command", () => {
 			store,
 		);
 		await expect(app.fetch("/")).rejects.toThrow(
-			"No api.server.ts handles AddTodo, Explode, FindTodo, ListTodos",
+			"No api.server.ts handles AddTodo, Explode, FindTodo, ListTodos, WhoAmI",
 		);
 	});
 

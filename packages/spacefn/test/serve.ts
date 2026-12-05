@@ -1,7 +1,7 @@
 // spacefn's own tests: a manifest's routes served in memory with the services given, without an
 // entry or the Vite plugin. Apps test themselves with testApp from spacefn/testing.
-import { Layer } from "effect";
-import { HttpRouter, HttpServer } from "effect/http";
+import { Effect, Layer, Option } from "effect";
+import { HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
 
 import { httpLayer, routerConfig } from "../src/http/app.ts";
 import type {
@@ -33,6 +33,8 @@ export const serve = <A, E>(
 		readonly lang?: ManifestLang;
 	},
 	services?: Layer.Layer<A, E>,
+	/** The client's address, as a Platform's server gives it. */
+	remoteAddress?: string,
 ): Served => {
 	const app = HttpRouter.toWebHandler(
 		httpLayer(
@@ -45,7 +47,14 @@ export const serve = <A, E>(
 			},
 			services,
 		).pipe(Layer.provide(HttpServer.layerServices)),
-		{ disableLogger: true, routerConfig },
+		{
+			disableLogger: true,
+			routerConfig,
+			middleware: (handle) =>
+				Effect.updateService(handle, HttpServerRequest.HttpServerRequest, (request) =>
+					request.modify({ remoteAddress: Option.fromUndefinedOr(remoteAddress) }),
+				),
+		},
 	);
 	const fetch: Served["fetch"] = (input, init) =>
 		app.handler(typeof input === "string" ? new Request(new URL(input, ORIGIN), init) : input);

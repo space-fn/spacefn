@@ -84,14 +84,11 @@ export const rateLimit = (
 	});
 
 /**
- * The client's address: Cloudflare's `cf-connecting-ip`, else the server's
- * remote address. Only trust it behind a proxy that sets or strips the header.
+ * The client's address, as the Platform's server saw it: the socket's on
+ * Node and Bun, `cf-connecting-ip` on Cloudflare, the source IP on Lambda.
+ * Request headers are never read, so a client can't pick its own address.
  */
 export const clientAddress: Effect.Effect<string, never, HttpServerRequest.HttpServerRequest> =
-	Effect.gen(function* () {
-		const request = yield* HttpServerRequest.HttpServerRequest;
-		return (
-			request.headers["cf-connecting-ip"] ??
-			Option.getOrElse(request.remoteAddress, () => "unknown")
-		);
-	});
+	Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
+		Option.getOrElse(request.remoteAddress, () => "unknown"),
+	);

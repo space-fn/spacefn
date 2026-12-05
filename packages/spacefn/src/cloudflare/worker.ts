@@ -122,7 +122,9 @@ export const worker = (space: SpaceApp): ExportedHandler<WorkerEnv> => {
 		async fetch(request, env, ctx) {
 			const app = appFor(env);
 			try {
-				return await app.http.handler(request as unknown as Request);
+				// Cloudflare sets this header at its edge and drops a client's own.
+				const ip = request.headers.get("cf-connecting-ip") ?? undefined;
+				return await app.http.handler(request as unknown as Request, ip);
 			} catch (error) {
 				logError(error);
 				return Response.json({ error: "InternalServerError" }, { status: 500 });
