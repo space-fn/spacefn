@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Redacted } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
+import { TestClock } from "effect/testing";
 
 import { Env } from "../../src/env.ts";
 import { Observe } from "../../src/observe/resource.ts";
@@ -47,12 +48,21 @@ describe("Observe's gate", () => {
 		}),
 	);
 
-	it.effect("opens the dashboard with the token's cookie", () =>
+	it.effect("opens the dashboard with the cookie from signing in, until it expires", () =>
 		Effect.gen(function* () {
-			const cookie = `space_observe=${yield* Effect.promise(() => digest("secret"))}`;
+			const signedIn = yield* run(signIn({ token: "secret" }), { token: "secret" });
+			const setCookie = HttpServerResponse.toWeb(signedIn).headers.get("set-cookie")!;
+			expect(setCookie).toContain("; Secure");
+			const cookie = setCookie.split(";")[0]!;
 			expect(yield* run(mayView, { token: "secret", headers: { cookie } })).toBe("yes");
-			const wrong = `space_observe=${yield* Effect.promise(() => digest("other"))}`;
-			expect(yield* run(mayView, { token: "secret", headers: { cookie: wrong } })).toBe("signin");
+			// A new token ends the sign-in; the token's digest is no cookie.
+			expect(yield* run(mayView, { token: "other", headers: { cookie } })).toBe("signin");
+			const digested = `space_observe=${yield* Effect.promise(() => digest("secret"))}`;
+			expect(yield* run(mayView, { token: "secret", headers: { cookie: digested } })).toBe(
+				"signin",
+			);
+			yield* TestClock.adjust("31 days");
+			expect(yield* run(mayView, { token: "secret", headers: { cookie } })).toBe("signin");
 		}),
 	);
 

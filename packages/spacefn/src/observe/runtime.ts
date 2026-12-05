@@ -5,6 +5,7 @@ import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { app, type AppOptions, type SpaceApp } from "../app.ts";
 import { constantTimeEqual } from "../auth/encoding.ts";
+import { SignedToken } from "../auth/signed-token.ts";
 import type { DbConnection } from "../db/connection.ts";
 import { currentUser } from "../http/access.ts";
 import { MiB, readWith } from "../http/body.ts";
@@ -112,6 +113,14 @@ export const digest = async (text: string) =>
 		.map((b) => b.toString(16).padStart(2, "0"))
 		.join("");
 
+/** How long the dashboard's cookie lasts, and what its signed token is for. */
+const COOKIE_TTL = "30 days";
+const COOKIE_PURPOSE = "observe-dashboard";
+
+/** The cookie's signing key: from the token, so a new token ends every sign-in. */
+const cookieKey = (token: Redacted.Redacted<string>) =>
+	Effect.promise(() => digest(`${COOKIE_PURPOSE}:${Redacted.value(token)}`));
+
 /** Whether two digests match, in constant time. */
 const sameDigest = (a: string, b: string) =>
 	constantTimeEqual(new TextEncoder().encode(a), new TextEncoder().encode(b));
@@ -149,8 +158,11 @@ export const mayView = Effect.gen(function* () {
 	if (!runtime.token) return runtime.dev ? ("yes" as const) : ("no" as const);
 	const request = yield* HttpServerRequest.HttpServerRequest;
 	const cookie = cookieOf(request.headers.cookie, COOKIE);
-	const token = yield* Effect.promise(() => digest(Redacted.value(runtime.token!)));
-	return cookie && sameDigest(cookie, token) ? ("yes" as const) : ("signin" as const);
+	if (!cookie) return "signin" as const;
+	return yield* SignedToken.verify(cookie, yield* cookieKey(runtime.token), COOKIE_PURPOSE).pipe(
+		Effect.as("yes" as const),
+		Effect.orElseSucceed(() => "signin" as const),
+	);
 });
 
 const OPEN = /^\/(v1\/|login$|assets\/|favicon)/;
@@ -231,7 +243,7 @@ export const signInPage = (input: { readonly to?: string | undefined; readonly w
 <style>body{font:14px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0}form{display:grid;gap:.75rem;width:min(22rem,90vw)}h1{font-size:1.1rem;margin:0}input,button{font:inherit;padding:.5rem .6rem;border-radius:6px;border:1px solid #8886}button{cursor:pointer}p{margin:0;opacity:.75}[role=alert]{color:#d33;opacity:1}</style>
 <form method="post" action="/login"><h1>Observe</h1><p>Paste the token in OBSERVE_TOKEN.</p>${input.wrong ? `<p role="alert">That token is not the one.</p>` : ""}<input type="hidden" name="to" value="${escape(backTo(input.to))}"><input type="password" name="token" aria-label="Token" autocomplete="current-password" autofocus required><button>Sign in</button></form></html>`);
 
-/** Checks the token and, when it matches, keeps its digest in the dashboard's cookie. */
+/** Checks the token and, when it matches, keeps a signed token that expires in the dashboard's cookie. */
 export const signIn = (input: { readonly token: string; readonly to?: string | undefined }) =>
 	Effect.gen(function* () {
 		const runtime = yield* ObserveRuntime;
@@ -241,8 +253,14 @@ export const signIn = (input: { readonly token: string; readonly to?: string | u
 				status: 303,
 			});
 		const request = yield* HttpServerRequest.HttpServerRequest;
-		const secure = new URL(request.originalUrl, "http://observe").protocol === "https:";
-		const value = yield* Effect.promise(() => digest(input.token));
+		// Behind a proxy that ends TLS the request looks like http, so only `space dev` goes without Secure.
+		const secure =
+			!runtime.dev || new URL(request.originalUrl, "http://observe").protocol === "https:";
+		const value = yield* SignedToken.sign(
+			{ purpose: COOKIE_PURPOSE, subject: "dashboard" },
+			yield* cookieKey(runtime.token),
+			COOKIE_TTL,
+		);
 		return HttpServerResponse.redirect(to, {
 			status: 303,
 			headers: {
