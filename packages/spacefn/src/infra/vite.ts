@@ -8,6 +8,7 @@ import { Readable } from "node:stream";
 import { Cause, Effect, Exit } from "effect";
 import { formatSpaceError, SpaceError, type PlatformName } from "spacefn";
 import { assetEntryName, genPlan, uiClientEntry } from "spacefn/internal/codegen";
+import { SPACE_PATH } from "spacefn/internal/kit";
 import {
 	isRunnableDevEnvironment,
 	type Manifest,
@@ -234,6 +235,27 @@ export const assets = (...names) => {
 export const uiTags = () => ${JSON.stringify(ui.join("\n"))};
 `;
 
+/** Prints where `path` is, under the dev server's own URLs. */
+const announce = (dev: ViteDevServer, label: string, path: string, after?: () => void) => {
+	let printed = false;
+	const print = (where: string) => {
+		printed = true;
+		dev.config.logger.info(`  ➜  ${`${label}:`.padEnd(8)} ${where}`);
+		after?.();
+	};
+	// Next to Vite's URLs when something prints them (Bun's dev server does)...
+	const printUrls = dev.printUrls.bind(dev);
+	dev.printUrls = () => {
+		printUrls();
+		const local = dev.resolvedUrls?.local[0];
+		if (local) print(new URL(path, local).href);
+	};
+	// ...else once the server listens. Alchemy serves it behind its own URL, so only the path is known.
+	dev.httpServer?.once("listening", () => {
+		setTimeout(() => printed || print(`${path} on the app's URL`), 1_000).unref();
+	});
+};
+
 /** The docs reader at /__space/docs/, when the app has spacefn-docs. */
 const serveDocs = async (dev: ViteDevServer, root: string) => {
 	const docs = await loadDocs(root);
@@ -242,23 +264,9 @@ const serveDocs = async (dev: ViteDevServer, root: string) => {
 	// Before Vite's own middleware, so its fallbacks don't answer first.
 	dev.middlewares.use((req, res, next) => void reader.handle(req, res, next));
 	dev.httpServer?.once("close", reader.close);
-	let printed = false;
-	const print = (where: string) => {
-		printed = true;
-		dev.config.logger.info(`  ➜  Docs:    ${where}`);
+	announce(dev, "Docs", DOCS_BASE, () => {
 		const mismatch = docsMismatch(docs);
 		if (mismatch) dev.config.logger.warn(`  ${mismatch}`);
-	};
-	// Next to Vite's URLs when something prints them (Bun's dev server does)...
-	const printUrls = dev.printUrls.bind(dev);
-	dev.printUrls = () => {
-		printUrls();
-		const local = dev.resolvedUrls?.local[0];
-		if (local) print(new URL(DOCS_BASE, local).href);
-	};
-	// ...else once the server listens. Alchemy serves it behind its own URL, so only the path is known.
-	dev.httpServer?.once("listening", () => {
-		setTimeout(() => printed || print(`${DOCS_BASE} on the app's URL`), 1_000).unref();
 	});
 };
 
@@ -336,7 +344,9 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 		},
 		configureServer: async (dev) => {
 			server = dev;
-			if (dev.config.mode !== "test") await serveDocs(dev, app.root);
+			if (dev.config.mode === "test") return;
+			announce(dev, "Space", `${SPACE_PATH}/`);
+			await serveDocs(dev, app.root);
 		},
 		resolveId: (id) => {
 			if (id === ASSETS_ID) return RESOLVED_ASSETS_ID;
