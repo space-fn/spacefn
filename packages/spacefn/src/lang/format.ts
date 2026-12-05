@@ -1,0 +1,179 @@
+/**
+ * The subset of ICU MessageFormat that Translations are written in:
+ * `{name}`, `{n, number}`, `{n, plural, one {# item} other {# items}}` (with
+ * `=0` cases and `#` for the number) and `{x, select, a {...} other {...}}`.
+ * `'` quotes a literal `{`, `}` or `#`, and `''` is one `'`. Parsed once per
+ * text and cached.
+ */
+
+export type Part =
+	| string
+	| { readonly kind: "arg"; readonly name: string }
+	| { readonly kind: "number"; readonly name: string }
+	| { readonly kind: "hash" }
+	| {
+			readonly kind: "plural" | "select";
+			readonly name: string;
+			readonly cases: Readonly<Record<string, readonly Part[]>>;
+	  };
+
+/** A Translation that doesn't parse. */
+export class MessageSyntaxError extends Error {
+	override readonly name = "MessageSyntaxError";
+}
+
+const NAME = /^[A-Za-z_][\w.-]*$/;
+
+export const parse = (text: string): readonly Part[] => {
+	let at = 0;
+	const fail = (what: string): never => {
+		throw new MessageSyntaxError(`${what} at ${at} in "${text}"`);
+	};
+	const skipSpace = () => {
+		while (/\s/.test(text[at] ?? "")) at++;
+	};
+	const word = () => {
+		skipSpace();
+		const start = at;
+		while (at < text.length && !/[\s,{}]/.test(text[at]!)) at++;
+		return text.slice(start, at);
+	};
+	const expect = (char: string) => {
+		skipSpace();
+		if (text[at] !== char) fail(`Expected "${char}"`);
+		at++;
+	};
+
+	const message = (inPlural: boolean, nested: boolean): Part[] => {
+		const parts: Part[] = [];
+		let literal = "";
+		const flush = () => {
+			if (literal) parts.push(literal);
+			literal = "";
+		};
+		while (at < text.length) {
+			const char = text[at]!;
+			if (char === "'") {
+				const next = text[at + 1];
+				if (next === "'") {
+					literal += "'";
+					at += 2;
+				} else if (next === "{" || next === "}" || (inPlural && next === "#")) {
+					const end = text.indexOf("'", at + 1);
+					literal += text.slice(at + 1, end === -1 ? text.length : end);
+					at = end === -1 ? text.length : end + 1;
+				} else {
+					literal += char;
+					at++;
+				}
+			} else if (char === "{") {
+				flush();
+				at++;
+				parts.push(argument());
+			} else if (char === "}") {
+				if (!nested) fail('Unmatched "}"');
+				break;
+			} else if (char === "#" && inPlural) {
+				flush();
+				parts.push({ kind: "hash" });
+				at++;
+			} else {
+				literal += char;
+				at++;
+			}
+		}
+		flush();
+		return parts;
+	};
+
+	const argument = (): Part => {
+		const name = word();
+		if (!NAME.test(name)) fail(`"${name}" is not an argument name`);
+		skipSpace();
+		if (text[at] === "}") {
+			at++;
+			return { kind: "arg", name };
+		}
+		expect(",");
+		const type = word();
+		skipSpace();
+		if (type === "number") {
+			expect("}");
+			return { kind: "number", name };
+		}
+		if (type !== "plural" && type !== "select") fail(`"${type}" is not plural, select or number`);
+		expect(",");
+		const cases: Record<string, readonly Part[]> = {};
+		for (;;) {
+			skipSpace();
+			if (text[at] === "}") break;
+			const key = word();
+			if (!key) fail("Expected a case");
+			expect("{");
+			cases[key] = message(type === "plural", true);
+			expect("}");
+		}
+		at++;
+		if (!("other" in cases)) fail(`{${name}, ${type}} has no "other" case`);
+		return { kind: type as "plural" | "select", name, cases };
+	};
+
+	return message(false, false);
+};
+
+/** The arguments a Translation takes, by name: for codegen's types. */
+export const argumentsOf = (
+	parts: readonly Part[],
+	found: Map<string, "number" | "string" | "any"> = new Map(),
+): Map<string, "number" | "string" | "any"> => {
+	for (const part of parts) {
+		if (typeof part === "string" || part.kind === "hash") continue;
+		const type = part.kind === "arg" ? "any" : part.kind === "select" ? "string" : "number";
+		const seen = found.get(part.name);
+		found.set(part.name, seen && seen !== "any" ? seen : type);
+		if ("cases" in part) for (const inner of Object.values(part.cases)) argumentsOf(inner, found);
+	}
+	return found;
+};
+
+const cache = new Map<string, readonly Part[]>();
+const plurals = new Map<string, Intl.PluralRules>();
+const numbers = new Map<string, Intl.NumberFormat>();
+
+const memo = <A>(map: Map<string, A>, key: string, make: () => A): A => {
+	let value = map.get(key);
+	if (value === undefined) map.set(key, (value = make()));
+	return value;
+};
+
+/** `text` parsed, from the cache. */
+export const compile = (text: string): readonly Part[] => memo(cache, text, () => parse(text));
+
+export type Values = Readonly<Record<string, unknown>>;
+
+const render = (parts: readonly Part[], values: Values, locale: string, count?: number): string => {
+	let out = "";
+	for (const part of parts) {
+		if (typeof part === "string") out += part;
+		else if (part.kind === "arg") {
+			const value = values[part.name];
+			out += value === undefined || value === null ? `{${part.name}}` : `${value as string}`;
+		} else if (part.kind === "hash" || part.kind === "number") {
+			const value = part.kind === "hash" ? count : Number(values[part.name]);
+			out += memo(numbers, locale, () => new Intl.NumberFormat(locale)).format(value ?? NaN);
+		} else if (part.kind === "plural") {
+			const n = Number(values[part.name]);
+			const category = memo(plurals, locale, () => new Intl.PluralRules(locale)).select(n);
+			const chosen = part.cases[`=${n}`] ?? part.cases[category] ?? part.cases.other!;
+			out += render(chosen, values, locale, n);
+		} else {
+			const chosen = part.cases[String(values[part.name])] ?? part.cases.other!;
+			out += render(chosen, values, locale, count);
+		}
+	}
+	return out;
+};
+
+/** `text` with `values` put in, plurals chosen and numbers written as `locale` does. */
+export const format = (text: string, values: Values = {}, locale = "en"): string =>
+	render(compile(text), values, locale);
