@@ -169,6 +169,34 @@ Ui.kanban(h, {
 }),
 ```
 
+**Chat.** `Ui.message` is one message: the sender's `avatar`, their `author` name, when it was sent (`at`, said like `5 minutes ago`, or a `time` of your own) and its `body`, with `actions` that show on hover. `side: "own"` puts the reader's own messages at the other end. `Ui.bubble` is a bubble of text, on a `side` and in a `tone` if given, and `Ui.bubbleGroup` holds a sender's run of them, their touching corners tightened. `Ui.marker` divides the days, or with `variant: "note"` says something happened, like someone joining. Put them in `Ui.messageScroller`, a scrolling log you give a height in your CSS: it opens at the newest message and keeps to it as new ones come, unless the reader has scrolled up. Then it keeps their place and shows a button to jump back down, with a count of the messages that came in. `onLoadOlder` adds a button at the top, `loading` while you fetch, and the reader's place is kept as older messages come in above. `Ui.composer` is the form to write in: a field that grows with the text, `attach` buttons before it and a send button. Enter sends and Shift+Enter starts a new line; `onSend` gets the text trimmed, never an empty one, so keep the field's `value` in the Model and empty it then.
+
+```ts
+Ui.messageScroller(h, {
+	label: "Chat with Ada",
+	loading: model.loadingOlder,
+	onLoadOlder: () => Message.LoadedOlder(),
+}).children(
+	Ui.marker(h).children("Today"),
+	...model.messages.map((m) =>
+		Ui.message(h, {
+			author: m.author,
+			avatar: { fallback: m.initials },
+			at: m.sentAt,
+			side: m.mine ? "own" : "other",
+			body: Ui.bubble(h, { side: m.mine ? "own" : "other" }).children(m.text),
+		}),
+	),
+),
+Ui.composer(h, {
+	value: model.draft,
+	onInput: (draft) => Message.Typed({ draft }),
+	onSend: (text) => Message.Sent({ text }),
+}),
+```
+
+On a Datastar page, the older button fires `loadolder` on the scroller (`data-on:loadolder`), and the composer is a form, so `data-on:submit` sends it.
+
 Every part is drawn by the Kit, so it looks the same in Chrome, Firefox and Safari and follows the theme: number spinners, search clear buttons and the textarea grip are gone (a textarea without `autoGrow` stays `rows` high and scrolls), the file button and autofilled fields take the theme's colours, and scrollbars are thin and themed. A control you write yourself, like an `<input type="date">`, stays the browser's.
 
 **Icons.** `Ui.icon(h, "package")` draws a Lucide icon. The name is typed, so a typo is a type error. Only the icons your `app/` source names are served, in one sprite at `/__space/icons.svg`.
@@ -186,7 +214,7 @@ card(
 );
 ```
 
-The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers, the combobox, the time list, the field buttons, checkbox groups, tags inputs, dropzones, copy buttons, relative times, the charts' tooltips and legends, sortable lists and boards) get it from `defineUi()`. The pickers hold their value in a field a form sends:
+The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendars, the date pickers, the combobox, the time list, the field buttons, checkbox groups, tags inputs, dropzones, copy buttons, relative times, the charts' tooltips and legends, sortable lists and boards, message scrollers and composers) get it from `defineUi()`. The pickers hold their value in a field a form sends:
 
 ```ts
 datePicker({ id: "ship", name: "ship", value: "2026-12-24", label: "Ship on" });
