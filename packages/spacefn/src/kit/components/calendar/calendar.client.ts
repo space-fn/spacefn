@@ -44,19 +44,55 @@ const weekStart = (locale: string) => {
 	return ((info.getWeekInfo?.() ?? info.weekInfo)?.firstDay ?? 7) % 7;
 };
 
+/** A range calendar's ends, in order, or undefined. */
+const ordered = (a: number | undefined, b: number | undefined) =>
+	a === undefined || b === undefined ? undefined : a <= b ? ([a, b] as const) : ([b, a] as const);
+
+/** Writes a date range picker's range on its button, as the locale writes one. */
+const showRange = (calendar: HTMLElement) => {
+	const label = calendar
+		.closest(".ui-date-range-picker")
+		?.querySelector<HTMLElement>(".ui-date-range-picker-value");
+	if (!label) return;
+	const range = ordered(parse(calendar.dataset.start), parse(calendar.dataset.end));
+	const format = new Intl.DateTimeFormat(calendar.dataset.locale || navigator.language, {
+		dateStyle: "medium",
+		timeZone: "UTC",
+	});
+	label.textContent = range ? format.formatRange(...range) : (label.dataset.placeholder ?? "");
+	label.toggleAttribute("data-empty", !range);
+};
+
 /**
- * `<ui-calendar>`: draws `calendarNode`'s month in the browser, and keeps it in
- * step with its `data-*` attributes, so a morph that changes them redraws it.
+ * `<ui-calendar>`: draws `calendarNode`'s or `rangeCalendarNode`'s months in the
+ * browser, and keeps them in step with its `data-*` attributes, so a morph that
+ * changes them redraws them.
  */
 const defineElement = () =>
 	class UiCalendar extends HTMLElement {
-		static observedAttributes = ["data-value", "data-month", "data-min", "data-max", "data-locale"];
+		static observedAttributes = [
+			"data-value",
+			"data-start",
+			"data-end",
+			"data-month",
+			"data-months",
+			"data-min",
+			"data-max",
+			"data-locale",
+		];
 		/** The day the arrow keys move from. */
 		#focus: number | undefined;
+		/** A range's first press, until its second. */
+		#anchor: number | undefined;
+		/** The day the range in progress reaches to: hovered, or moved to with the keys. */
+		#target: number | undefined;
+		/** Where the pointer last was, so a day drawn under a still pointer isn't taken as hovered. */
+		#pointer = "";
 
 		connectedCallback() {
 			this.addEventListener("click", this.#onClick);
 			this.addEventListener("keydown", this.#onKey);
+			this.addEventListener("pointerover", this.#onHover);
 			this.addEventListener("input", this.#onCaption);
 			this.addEventListener("change", this.#onCaption);
 			this.#draw();
@@ -65,6 +101,7 @@ const defineElement = () =>
 		disconnectedCallback() {
 			this.removeEventListener("click", this.#onClick);
 			this.removeEventListener("keydown", this.#onKey);
+			this.removeEventListener("pointerover", this.#onHover);
 			this.removeEventListener("input", this.#onCaption);
 			this.removeEventListener("change", this.#onCaption);
 		}
@@ -73,8 +110,23 @@ const defineElement = () =>
 			if (this.isConnected) this.#draw();
 		}
 
+		/** Lets go of a range's first press, as a date range picker does when it closes. */
+		release() {
+			if (this.#anchor === undefined) return;
+			this.#anchor = this.#target = undefined;
+			this.#mark();
+		}
+
+		get #range() {
+			return this.hasAttribute("data-range");
+		}
+
 		get #value() {
-			return parse(this.dataset.value);
+			return this.#range ? parse(this.dataset.start) : parse(this.dataset.value);
+		}
+
+		get #count() {
+			return Math.max(1, Math.min(12, Number(this.dataset.months) || 1));
 		}
 
 		get #month() {
@@ -94,6 +146,19 @@ const defineElement = () =>
 			this.dataset.month = iso(date).slice(0, 7);
 		}
 
+		/** Whether a day is in one of the months on show. */
+		#shows(date: number) {
+			return date >= this.#month && date < addMonths(this.#month, this.#count);
+		}
+
+		/** The day button for a date, in the month it belongs to. */
+		#day(date: number) {
+			return (
+				this.querySelector<HTMLElement>(`[data-date="${iso(date)}"]:not([data-outside-month])`) ??
+				this.querySelector<HTMLElement>(`[data-date="${iso(date)}"]`)
+			);
+		}
+
 		#onClick = (event: Event) => {
 			const target = event.target as Element;
 			const step = target.closest<HTMLButtonElement>(".ui-calendar-step");
@@ -107,13 +172,27 @@ const defineElement = () =>
 			if (day && !day.disabled && date !== undefined) this.#pick(date);
 		};
 
-		/** Picking a month or a year in the heading shows it; the pick stays inside the calendar. */
+		/** With a range's first day picked, the range follows the pointer. */
+		#onHover = (event: PointerEvent) => {
+			const at = `${event.clientX},${event.clientY}`;
+			const moved = at !== this.#pointer;
+			this.#pointer = at;
+			if (!moved || this.#anchor === undefined) return;
+			const day = (event.target as Element).closest?.<HTMLButtonElement>(".ui-calendar-day");
+			const date = parse(day?.dataset.date);
+			if (!day || day.disabled || date === undefined || date === this.#target) return;
+			this.#target = date;
+			this.#mark();
+		};
+
+		/** Picking a month or a year in a heading shows it; the pick stays inside the calendar. */
 		#onCaption = (event: Event) => {
 			const select = (event.target as Element).closest?.<HTMLSelectElement>(".ui-calendar-select");
 			if (!select) return;
 			event.stopPropagation();
 			if (event.type !== "change") return;
-			const shown = yearMonth(this.#month)!;
+			const index = Number(select.dataset.index) || 0;
+			const shown = yearMonth(addMonths(this.#month, index))!;
 			const part = select.dataset.part;
 			const to = clampMonth(
 				{
@@ -124,12 +203,15 @@ const defineElement = () =>
 				yearMonth(parse(this.dataset.max)),
 			);
 			this.#focus = undefined;
-			this.#show(Date.UTC(to.year, to.month - 1, 1));
-			this.querySelector<HTMLElement>(`.ui-calendar-select[data-part="${part}"]`)?.focus();
+			// A later month's lists move the first month as far.
+			this.#show(addMonths(Date.UTC(to.year, to.month - 1, 1), -index));
+			this.querySelector<HTMLElement>(
+				`.ui-calendar-select[data-part="${part}"][data-index="${index}"]`,
+			)?.focus();
 		};
 
-		/** The month and year lists of the heading, for the month on show. */
-		#caption(month: number, locale: string) {
+		/** The month and year lists of a month's heading. */
+		#caption(month: number, index: number, locale: string) {
 			const shown = yearMonth(month)!;
 			const { months, years } = caption(
 				shown,
@@ -147,6 +229,7 @@ const defineElement = () =>
 				const select = document.createElement("select");
 				select.className = "ui-select ui-calendar-select";
 				select.dataset.part = part;
+				select.dataset.index = String(index);
 				select.setAttribute("aria-label", label);
 				for (const item of items) {
 					const option = new Option(item.label, String(item.value), false, item.value === value);
@@ -172,6 +255,13 @@ const defineElement = () =>
 			const day = (event.target as Element).closest<HTMLElement>(".ui-calendar-day");
 			const from = parse(day?.dataset.date);
 			if (from === undefined) return;
+			if (event.key === "Escape" && this.#anchor !== undefined) {
+				// Lets go of the range's first day, and keeps a popover around it open.
+				event.preventDefault();
+				event.stopPropagation();
+				this.release();
+				return;
+			}
 			const weekday = (new Date(from).getUTCDay() - weekStart(this.#locale) + 7) % 7;
 			const moves: Record<string, () => number> = {
 				ArrowLeft: () => from - DAY,
@@ -188,104 +278,150 @@ const defineElement = () =>
 			event.preventDefault();
 			const to = move();
 			this.#focus = to;
-			if (monthStart(to) !== this.#month) this.#show(to);
+			if (this.#anchor !== undefined && this.#allowed(to)) this.#target = to;
+			if (!this.#shows(to))
+				this.#show(to < this.#month ? to : addMonths(monthStart(to), 1 - this.#count));
 			else this.#draw();
-			this.querySelector<HTMLElement>(`[data-date="${iso(to)}"]`)?.focus();
+			this.#day(to)?.focus();
 		};
 
 		#pick(date: number) {
-			const value = iso(date);
 			this.#focus = date;
-			this.dataset.value = value;
-			const hidden = this.querySelector<HTMLInputElement>(":scope > input[type=hidden]");
-			if (hidden) hidden.value = value;
+			if (this.#range && this.#anchor === undefined) {
+				this.#anchor = this.#target = date;
+				this.#mark();
+				return;
+			}
+			const [start, end] = this.#range ? ordered(this.#anchor, date)! : [date, date];
+			this.#anchor = this.#target = undefined;
+			const detail = this.#range ? { start: iso(start), end: iso(end) } : { value: iso(date) };
+			for (const [key, value] of Object.entries(detail)) this.dataset[key] = value;
+			const hidden = [...this.querySelectorAll<HTMLInputElement>(":scope > input[type=hidden]")];
+			for (const input of hidden)
+				input.value = this.#range
+					? input.dataset.end === "end"
+						? iso(end)
+						: iso(start)
+					: iso(date);
 			// A date picker's field fires these for its calendar.
 			if (!this.closest(".ui-date-picker"))
 				for (const type of ["input", "change"])
-					(hidden ?? this).dispatchEvent(new Event(type, { bubbles: true }));
-			this.dispatchEvent(new CustomEvent("calendarpick", { bubbles: true, detail: { value } }));
-			this.querySelector<HTMLElement>(`[data-date="${value}"]`)?.focus();
+					for (const target of hidden.length ? hidden : [this])
+						target.dispatchEvent(new Event(type, { bubbles: true }));
+			this.dispatchEvent(new CustomEvent("calendarpick", { bubbles: true, detail }));
+			this.#day(date)?.focus();
 		}
 
 		get #locale() {
 			return this.dataset.locale || navigator.language;
 		}
 
+		/** Marks the days of the range: the one in progress, or the one picked. */
+		#mark() {
+			if (!this.#range) return;
+			const picked = ordered(parse(this.dataset.start), parse(this.dataset.end));
+			const shown = ordered(this.#anchor, this.#target) ?? picked;
+			for (const day of this.querySelectorAll<HTMLButtonElement>(".ui-calendar-day")) {
+				const date = parse(day.dataset.date)!;
+				const own = !day.hasAttribute("data-outside-month");
+				const inPicked = own && picked !== undefined && date >= picked[0] && date <= picked[1];
+				const inShown = own && shown !== undefined && date >= shown[0] && date <= shown[1];
+				day.toggleAttribute("data-selected", inPicked);
+				day.toggleAttribute("data-in-range", inShown);
+				day.toggleAttribute("data-range-start", inShown && date === shown![0]);
+				day.toggleAttribute("data-range-end", inShown && date === shown![1]);
+				day.parentElement?.setAttribute("aria-selected", String(inPicked));
+			}
+			this.toggleAttribute("data-picking", this.#anchor !== undefined);
+		}
+
 		#draw() {
-			const host = this.querySelector<HTMLElement>(":scope > .ui-calendar-month");
+			const host = this.querySelector<HTMLElement>(":scope > .ui-calendar-months");
 			if (!host) return;
 			const locale = this.#locale;
 			const month = this.#month;
+			const count = this.#count;
 			const value = this.#value;
 			const now = today();
 			const start = weekStart(locale);
-			const next = addMonths(month, 1);
-			const first = month - ((new Date(month).getUTCDay() - start + 7) % 7) * DAY;
-			const inMonth = (date: number) => date >= month && date < next;
 			const focus =
-				this.#focus !== undefined && inMonth(this.#focus)
+				this.#focus !== undefined && this.#shows(this.#focus)
 					? this.#focus
-					: value !== undefined && inMonth(value)
+					: value !== undefined && this.#shows(value)
 						? value
-						: inMonth(now)
+						: this.#shows(now)
 							? now
 							: month;
 			const format = (options: Intl.DateTimeFormatOptions) =>
 				new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
-			const heard = document.createElement("span");
-			heard.className = "ui-sr-only";
-			heard.setAttribute("aria-live", "polite");
-			heard.textContent = format({ month: "long", year: "numeric" }).format(month);
-			const title = document.createElement("div");
-			title.className = "ui-calendar-title";
-			title.append(heard, ...this.#caption(month, locale));
-
-			const grid = document.createElement("table");
-			grid.className = "ui-calendar-grid";
-			grid.setAttribute("role", "grid");
-			grid.setAttribute("aria-label", heard.textContent);
-			const head = grid.createTHead().insertRow();
 			const weekday = format({ weekday: "short" });
 			const weekdayLong = format({ weekday: "long" });
-			for (let i = 0; i < 7; i++) {
-				const cell = document.createElement("th");
-				cell.className = "ui-calendar-weekday";
-				cell.scope = "col";
-				cell.abbr = weekdayLong.format(first + i * DAY);
-				cell.textContent = weekday.format(first + i * DAY);
-				head.append(cell);
-			}
-			const body = grid.createTBody();
 			const label = format({ dateStyle: "full" });
-			for (let week = first; week < next; week += 7 * DAY) {
-				const row = body.insertRow();
-				for (let date = week; date < week + 7 * DAY; date += DAY) {
-					const cell = row.insertCell();
-					cell.className = "ui-calendar-cell";
-					const day = document.createElement("button");
-					day.type = "button";
-					day.className = "ui-calendar-day";
-					day.dataset.date = iso(date);
-					day.textContent = String(new Date(date).getUTCDate());
-					day.setAttribute("aria-label", label.format(date));
-					day.tabIndex = date === focus ? 0 : -1;
-					day.disabled = !this.#allowed(date);
-					if (date === now) day.dataset.today = "";
-					if (date === value) {
-						day.dataset.selected = "";
-						day.setAttribute("aria-pressed", "true");
-					}
-					if (!inMonth(date)) day.dataset.outsideMonth = "";
-					cell.append(day);
+			const title = format({ month: "long", year: "numeric" });
+			const months = Array.from({ length: count }, (_, index) => {
+				const shown = addMonths(month, index);
+				const next = addMonths(shown, 1);
+				const first = shown - ((new Date(shown).getUTCDay() - start + 7) % 7) * DAY;
+				const heard = document.createElement("span");
+				heard.className = "ui-sr-only";
+				heard.setAttribute("aria-live", "polite");
+				heard.textContent = title.format(shown);
+				const heading = document.createElement("div");
+				heading.className = "ui-calendar-title";
+				heading.append(heard, ...this.#caption(shown, index, locale));
+
+				const grid = document.createElement("table");
+				grid.className = "ui-calendar-grid";
+				grid.setAttribute("role", "grid");
+				grid.setAttribute("aria-label", heard.textContent);
+				if (this.#range) grid.setAttribute("aria-multiselectable", "true");
+				const head = grid.createTHead().insertRow();
+				for (let i = 0; i < 7; i++) {
+					const cell = document.createElement("th");
+					cell.className = "ui-calendar-weekday";
+					cell.scope = "col";
+					cell.abbr = weekdayLong.format(first + i * DAY);
+					cell.textContent = weekday.format(first + i * DAY);
+					head.append(cell);
 				}
-			}
-			host.replaceChildren(title, grid);
+				const body = grid.createTBody();
+				for (let week = first; week < next; week += 7 * DAY) {
+					const row = body.insertRow();
+					for (let date = week; date < week + 7 * DAY; date += DAY) {
+						const cell = row.insertCell();
+						cell.className = "ui-calendar-cell";
+						const day = document.createElement("button");
+						day.type = "button";
+						day.className = "ui-calendar-day";
+						day.dataset.date = iso(date);
+						day.textContent = String(new Date(date).getUTCDate());
+						day.setAttribute("aria-label", label.format(date));
+						const own = date >= shown && date < next;
+						day.tabIndex = own && date === focus ? 0 : -1;
+						day.disabled = !this.#allowed(date);
+						if (date === now) day.dataset.today = "";
+						if (!this.#range && date === value) {
+							day.dataset.selected = "";
+							day.setAttribute("aria-pressed", "true");
+						}
+						if (!own) day.dataset.outsideMonth = "";
+						cell.append(day);
+					}
+				}
+				const part = document.createElement("div");
+				part.className = "ui-calendar-month";
+				part.append(heading, grid);
+				return part;
+			});
+			host.replaceChildren(...months);
+			this.#mark();
 
 			const [previous, following] = this.querySelectorAll<HTMLButtonElement>(".ui-calendar-step");
 			const min = parse(this.dataset.min);
 			const max = parse(this.dataset.max);
 			if (previous) previous.disabled = min !== undefined && month <= monthStart(min);
-			if (following) following.disabled = max !== undefined && next > max;
+			if (following) following.disabled = max !== undefined && addMonths(month, count) > max;
+			showRange(this);
 		}
 	};
 
@@ -335,12 +471,20 @@ const follow = (parts: PickerParts) => {
 
 /**
  * A date picker's calendar, as it opens, shows what's typed in its field, and
- * takes focus unless the field keeps it for typing.
+ * takes focus unless the field keeps it for typing. A date range picker's
+ * calendar takes focus as it opens, and lets go of a half-picked range as it closes.
  */
 export const onDatePickerToggle = (event: Event): void => {
 	const popup = event.target as HTMLElement;
 	if (!popup.classList?.contains("ui-date-picker-popup")) return;
-	if ((event as ToggleEvent).newState !== "open") return;
+	const opened = (event as ToggleEvent).newState === "open";
+	if (popup.parentElement?.classList.contains("ui-date-range-picker")) {
+		const calendar = popup.querySelector<HTMLElement & { release?: () => void }>(".ui-calendar");
+		if (!opened) calendar?.release?.();
+		else calendar?.querySelector<HTMLElement>('.ui-calendar-day[tabindex="0"]')?.focus();
+		return;
+	}
+	if (!opened) return;
 	const parts = pickerOf(popup);
 	if (!parts) return;
 	if (!follow(parts)) delete parts.calendar.dataset.value;
@@ -377,6 +521,12 @@ export const onDatePickerChange = (event: Event): void => {
 
 /** A pick in a date picker's calendar fills its field and closes the popover. */
 export const onCalendarPick = (event: Event): void => {
+	const ranged = (event.target as Element).closest(".ui-date-range-picker");
+	if (ranged) {
+		ranged.querySelector<HTMLElement>(".ui-date-picker-popup")?.hidePopover();
+		ranged.querySelector<HTMLElement>(".ui-date-range-picker-trigger")?.focus();
+		return;
+	}
 	const picker = (event.target as Element).closest(".ui-date-picker");
 	const field = picker?.querySelector<HTMLInputElement>(".ui-input-group-control");
 	if (!picker || !field) return;

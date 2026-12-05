@@ -12,7 +12,12 @@ import { avatarNode } from "./components/avatar/avatar.ts";
 import { badgeNode } from "./components/badge/badge.ts";
 import { breadcrumbNode } from "./components/breadcrumb/breadcrumb.ts";
 import { buttonGroupNode, buttonLinkNode, buttonNode } from "./components/button/button.ts";
-import { calendarNode, datePickerNode } from "./components/calendar/calendar.ts";
+import {
+	calendarNode,
+	datePickerNode,
+	dateRangePickerNode,
+	rangeCalendarNode,
+} from "./components/calendar/calendar.ts";
 import {
 	cardActionNode,
 	cardContentNode,
@@ -109,6 +114,7 @@ import {
 } from "./components/table/table.ts";
 import { pageTabsNode, tabsNode } from "./components/tabs/tabs.ts";
 import { themeScript, themeToggleNode } from "./components/theme-toggle/theme-toggle.ts";
+import { timePickerNode } from "./components/time-picker/time-picker.ts";
 import { toasterNode, toastNode } from "./components/toast/toast.ts";
 import { toggleGroupNode } from "./components/toggle/toggle-group.ts";
 import { toggleNode } from "./components/toggle/toggle.ts";
@@ -176,6 +182,18 @@ export const calendar = helper(calendarNode, [
 	"locale",
 	"label",
 ]);
+export const rangeCalendar = helper(rangeCalendarNode, [
+	"startName",
+	"endName",
+	"start",
+	"end",
+	"month",
+	"months",
+	"min",
+	"max",
+	"locale",
+	"label",
+]);
 export const combobox = helper(comboboxNode, [
 	"id",
 	"items",
@@ -190,6 +208,20 @@ export const datePicker = helper(datePickerNode, [
 	"id",
 	"name",
 	"value",
+	"label",
+	"placeholder",
+	"min",
+	"max",
+	"locale",
+]);
+export const dateRangePicker = helper(dateRangePickerNode, [
+	"id",
+	"startName",
+	"endName",
+	"start",
+	"end",
+	"month",
+	"months",
 	"label",
 	"placeholder",
 	"min",
@@ -294,6 +326,18 @@ export const textarea = helper(textareaNode, [
 	"invalid",
 ]);
 export const themeToggle = helper(themeToggleNode, ["scheme"]);
+export const timePicker = helper(timePickerNode, [
+	"name",
+	"id",
+	"value",
+	"min",
+	"max",
+	"stepMinutes",
+	"seconds",
+	"required",
+	"invalid",
+	"label",
+]);
 export const toast = helper(toastNode, ["title", "description", "variant"]);
 export const toaster = plain(toasterNode);
 export const toggle = helper(toggleNode, ["pressed", "variant", "size"]);

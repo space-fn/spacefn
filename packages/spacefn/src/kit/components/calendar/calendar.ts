@@ -1,4 +1,4 @@
-import { el, iconNode, type Node } from "../../core/node.ts";
+import { type Attrs, type ChildInput, el, iconNode, type Node } from "../../core/node.ts";
 
 export interface CalendarOptions {
 	/** Sends the picked date, as `YYYY-MM-DD`, with a form. */
@@ -15,24 +15,11 @@ export interface CalendarOptions {
 	readonly label?: string;
 }
 
-/**
- * A month of days to pick one from, for a Datastar page: `defineUi()` draws the
- * days in the browser, and a pick fires `input` and `change` on it, and on its
- * hidden input when it has a `name`. A Page uses `Ui.calendar`, on `effect/ui/kit`.
- */
-export const calendarNode = (o: CalendarOptions = {}): Node =>
+/** `<ui-calendar>` with its month buttons, and the host its months are drawn in. */
+const calendarElement = (attrs: Attrs, ...inputs: ReadonlyArray<ChildInput>) =>
 	el(
 		"ui-calendar",
-		{
-			class: "ui-calendar",
-			role: "group",
-			"aria-label": o.label,
-			"data-value": o.value,
-			"data-month": o.month,
-			"data-min": o.min,
-			"data-max": o.max,
-			"data-locale": o.locale,
-		},
+		{ class: "ui-calendar", role: "group", ...attrs },
 		el(
 			"div",
 			{ class: "ui-calendar-nav" },
@@ -52,9 +39,71 @@ export const calendarNode = (o: CalendarOptions = {}): Node =>
 				iconNode("chevron-right"),
 			),
 		),
-		// The browser draws the days: a morph leaves them be.
-		el("div", { class: "ui-calendar-month", "data-ignore-morph": "" }),
+		// The browser draws the months: a morph leaves them be.
+		el("div", { class: "ui-calendar-months", "data-ignore-morph": "" }),
+		...inputs,
+	);
+
+/**
+ * A month of days to pick one from, for a Datastar page: `defineUi()` draws the
+ * days in the browser, and a pick fires `input` and `change` on it, and on its
+ * hidden input when it has a `name`. A Page uses `Ui.calendar`, on `effect/ui/kit`.
+ */
+export const calendarNode = (o: CalendarOptions = {}): Node =>
+	calendarElement(
+		{
+			"aria-label": o.label,
+			"data-value": o.value,
+			"data-month": o.month,
+			"data-min": o.min,
+			"data-max": o.max,
+			"data-locale": o.locale,
+		},
 		o.name !== undefined && el("input", { type: "hidden", name: o.name, value: o.value ?? "" }),
+	);
+
+export interface RangeCalendarOptions {
+	/** Send the first and last days, as `YYYY-MM-DD`, with a form. */
+	readonly startName?: string;
+	readonly endName?: string;
+	/** The first and last days of the range, `YYYY-MM-DD`. */
+	readonly start?: string;
+	readonly end?: string;
+	/** The first month it shows, `YYYY-MM`; the range's, or this month's, by default. */
+	readonly month?: string;
+	/** How many months it shows side by side, 1 by default. */
+	readonly months?: number;
+	readonly min?: string;
+	readonly max?: string;
+	readonly locale?: string;
+	readonly label?: string;
+}
+
+/**
+ * Months of days to pick a range from, for a Datastar page: the first press
+ * picks one end, the range follows the pointer or the arrow keys, and the
+ * second press picks the other end (Escape lets go of the first). A pick fires
+ * `input` and `change` on it, or on its hidden inputs. A Page uses
+ * `Ui.rangeCalendar`, on `effect/ui/kit`.
+ */
+export const rangeCalendarNode = (o: RangeCalendarOptions = {}): Node =>
+	calendarElement(
+		{
+			class: "ui-calendar ui-range-calendar",
+			"aria-label": o.label,
+			"data-range": "",
+			"data-start": o.start,
+			"data-end": o.end,
+			"data-month": o.month,
+			"data-months": o.months && o.months > 1 ? o.months : undefined,
+			"data-min": o.min,
+			"data-max": o.max,
+			"data-locale": o.locale,
+		},
+		o.startName !== undefined &&
+			el("input", { type: "hidden", name: o.startName, value: o.start ?? "", "data-end": "start" }),
+		o.endName !== undefined &&
+			el("input", { type: "hidden", name: o.endName, value: o.end ?? "", "data-end": "end" }),
 	);
 
 export interface DatePickerOptions {
@@ -121,3 +170,54 @@ export const datePickerNode = (o: DatePickerOptions): Node =>
 			} as CalendarOptions),
 		),
 	);
+
+export interface DateRangePickerOptions extends RangeCalendarOptions {
+	readonly id: string;
+	/** What the button says while no range is picked. */
+	readonly placeholder?: string;
+}
+
+/**
+ * A button that shows a range of dates and opens a calendar of two months in a
+ * popover to pick it from, for a Datastar page. Its hidden inputs send the
+ * range's ends with a form. A Page uses `Ui.dateRangePicker`, on `effect/ui/kit`.
+ */
+export const dateRangePickerNode = (o: DateRangePickerOptions): Node => {
+	const { id, placeholder, ...range } = o;
+	return el(
+		"div",
+		{ class: "ui-date-range-picker" },
+		el(
+			"button",
+			{
+				type: "button",
+				class: "ui-button ui-date-range-picker-trigger",
+				"data-variant": "outline",
+				id,
+				popovertarget: `${id}-calendar`,
+			},
+			iconNode("calendar"),
+			// `defineUi()` writes the range as the locale does: a morph leaves it be.
+			el(
+				"span",
+				{
+					class: "ui-date-range-picker-value",
+					"data-placeholder": placeholder ?? "Pick a range",
+					"data-empty": !(o.start && o.end),
+					"data-ignore-morph": "",
+				},
+				o.start && o.end ? `${o.start} – ${o.end}` : (placeholder ?? "Pick a range"),
+			),
+		),
+		el(
+			"div",
+			{
+				class: "ui-popover ui-date-picker-popup",
+				id: `${id}-calendar`,
+				popover: "auto",
+				"aria-label": o.label,
+			},
+			rangeCalendarNode({ months: 2, ...range }),
+		),
+	);
+};

@@ -81,6 +81,23 @@ const forms = (id: (name: string) => string) =>
 		),
 		Ui.field(
 			{},
+			html`${Ui.fieldLabel({ for: id("at") }, "At")}
+			${Ui.timePicker({ id: id("at"), name: "at", value: "09:30", stepMinutes: 15 })}`,
+		),
+		Ui.field(
+			{},
+			html`${Ui.fieldLabel({ for: id("stay") }, "Stay")}
+			${Ui.dateRangePicker({
+				id: id("stay"),
+				startName: "from",
+				endName: "to",
+				start: "2026-12-20",
+				end: "2026-12-27",
+				label: "Stay",
+			})}`,
+		),
+		Ui.field(
+			{},
 			html`${Ui.fieldLabel({ for: id("country") }, "Country")}
 			${Ui.combobox({
 				id: id("country"),
@@ -109,6 +126,7 @@ const forms = (id: (name: string) => string) =>
 			})}`,
 		),
 		Ui.calendar({ name: "day", value: "2026-12-05", label: "Day" }),
+		Ui.rangeCalendar({ startName: "out", endName: "back", label: "Trip" }),
 		Ui.otp({ name: "code", length: 6, label: "Verification code" }),
 		html`<div class="ui-row">
 			<label class="ui-row">${Ui.checkbox({ name: "a", checked: true })} Remember me</label>
