@@ -54,6 +54,8 @@ Components that open and close, like a dialog, a menu or a combobox, keep whethe
 
 A dialog, alert dialog, sheet or drawer is a native `<dialog>`: a button carrying `Ui.openDialog(id)` opens it and one carrying `Ui.closeDialog(id)` closes it, with no Model state. `Ui.contextMenu(h, { open, items, area, onOpenChange, onPick })` opens a menu at the pointer on a right-click or a long press over `area`, and keeps `open` in the Model as `Ui.menu` does.
 
+A drawer also closes when dragged down by its handle or header. `Ui.resizable` holds `Ui.resizablePanel`s, each with an optional `size` share, and a `Ui.resizableHandle` between each two: drag it, or focus it and use the arrow keys, Home and End, to share the space. These two are the behaviours a Model can't hold, so the Page's generated browser entry wires them.
+
 **Icons.** `Ui.icon(h, "package")` draws a Lucide icon. The name is typed, so a typo is a type error. Only the icons your `app/` source names are served, in one sprite at `/__space/icons.svg`.
 
 ## In a Datastar page
@@ -69,7 +71,15 @@ card(
 );
 ```
 
-The few components that need a script in the browser (menus, context menus, toggle groups, tabs, the combobox, the date picker) get it from `defineUi()`. Call it once from the page's script:
+The few components that need a script in the browser (menus, context menus, toggle groups, tabs, resizable panels, drawers, the calendar, the date picker and the combobox) get it from `defineUi()`. The pickers hold their value in a field a form sends:
+
+```ts
+datePicker({ id: "ship", name: "ship", value: "2026-12-24", label: "Ship on" });
+combobox({ id: "country", name: "country", items: [{ value: "mm", label: "Myanmar" }] });
+calendar({ name: "day", min: "2026-01-01" });
+```
+
+Dates are `YYYY-MM-DD`. A pick fires `input` and `change` on the field, so `data-bind` sees it. Call `defineUi()` once from the page's script:
 
 ```ts
 import { defineUi } from "spacefn/ui/client";
