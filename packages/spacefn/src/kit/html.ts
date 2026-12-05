@@ -32,6 +32,9 @@ import { carouselNode } from "./components/carousel/carousel.ts";
 import { chartNode } from "./components/chart/chart.ts";
 import { pieChartNode } from "./components/chart/pie.ts";
 import { radialChartNode } from "./components/chart/radial.ts";
+import { bubbleGroupNode, bubbleNode, markerNode, messageNode } from "./components/chat/chat.ts";
+import { composerNode } from "./components/chat/composer.ts";
+import { messageScrollerNode } from "./components/chat/scroller.ts";
 import {
 	checkboxGroupNode,
 	checkboxNode,
@@ -194,6 +197,37 @@ export const avatar = helper(avatarNode, ["src", "alt", "fallback", "size"]);
 export const avatarGroup = helper(avatarGroupNode, ["items", "max", "size", "label"]);
 export const badge = helper(badgeNode, ["variant"]);
 export const breadcrumb = helper(breadcrumbNode, ["items"]);
+export const bubble = helper(bubbleNode, ["side", "tone"]);
+export const bubbleGroup = helper(bubbleGroupNode, ["side", "label"]);
+export const composer = helper(composerNode, [
+	"name",
+	"id",
+	"label",
+	"placeholder",
+	"maxRows",
+	"sendLabel",
+	"attach",
+	"disabled",
+]);
+export const marker = helper(markerNode, ["variant", "icon"]);
+export const message = helper(messageNode, [
+	"author",
+	"avatar",
+	"at",
+	"time",
+	"now",
+	"locale",
+	"side",
+	"body",
+	"actions",
+]);
+export const messageScroller = helper(messageScrollerNode, [
+	"label",
+	"older",
+	"olderLabel",
+	"loading",
+	"id",
+]);
 export const button = helper(buttonNode, ["variant", "size", "type"]);
 export const buttonLink = helper(buttonLinkNode, ["href", "variant", "size"]);
 export const buttonGroup = helper(buttonGroupNode, ["orientation"]);

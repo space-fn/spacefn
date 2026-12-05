@@ -54,6 +54,26 @@ import { chartNode, type ChartOptions } from "./components/chart/chart.ts";
 import { pieChartNode, type PieChartOptions } from "./components/chart/pie.ts";
 import { radialChartNode, type RadialChartOptions } from "./components/chart/radial.ts";
 import {
+	bubbleGroupNode,
+	bubbleNode,
+	markerNode,
+	messageNode,
+	type BubbleGroupOptions,
+	type BubbleOptions,
+	type MarkerOptions,
+	type MessageOptions,
+} from "./components/chat/chat.ts";
+import {
+	composerInputNode,
+	composerNode,
+	type ComposerOptions,
+} from "./components/chat/composer.ts";
+import {
+	messageScrollerNode,
+	olderButtonNode,
+	type MessageScrollerOptions,
+} from "./components/chat/scroller.ts";
+import {
 	checkboxGroupAllNode,
 	checkboxGroupBoxNode,
 	checkboxGroupNode,
@@ -278,6 +298,50 @@ export const avatarGroup = <M>(h: H<M>, o: AvatarGroupOptions) =>
 export const badge = <M>(h: H<M>, o: BadgeOptions = {}) => apply(h, h.span, badgeNode(o));
 export const breadcrumb = <M>(h: H<M>, o: { readonly items: ReadonlyArray<Crumb> }) =>
 	apply(h, h.nav, breadcrumbNode(o));
+export const bubble = <M>(h: H<M>, o: BubbleOptions = {}) => apply(h, h.div, bubbleNode(o));
+export const bubbleGroup = <M>(h: H<M>, o: BubbleGroupOptions = {}) =>
+	apply(h, h.div, bubbleGroupNode(o));
+export interface ComposerPageOptions<M> extends ComposerOptions {
+	/** The text in the field: keep it in the Model, and empty it once sent. */
+	readonly value?: string;
+	readonly onInput?: ((value: string) => M) | undefined;
+	/** The text, trimmed, on Enter or the send button; never empty. */
+	readonly onSend?: ((text: string) => M) | undefined;
+}
+/** A form for writing a message: Enter sends, Shift+Enter starts a new line. */
+export const composer = <M>(h: H<M>, o: ComposerPageOptions<M> = {}) => {
+	let input = apply(h, h.textarea, composerInputNode(o));
+	if (o.value !== undefined) input = input.value(o.value);
+	if (o.onInput) {
+		const onInput = o.onInput;
+		input = input.on("input", (event) => onInput(event.value));
+	}
+	const form = apply(h, h.form, composerNode(o, input));
+	const onSend = o.onSend;
+	if (!onSend) return form;
+	const name = o.name ?? "message";
+	return form.on("submit", ({ fields }) => {
+		const text = (fields[name] ?? "").trim();
+		return text === "" ? undefined : onSend(text);
+	});
+};
+export const marker = <M>(h: H<M>, o: MarkerOptions = {}) => apply(h, h.div, markerNode(o));
+export const message = <M>(h: H<M>, o: MessageOptions = {}) => apply(h, h.article, messageNode(o));
+export interface MessageScrollerPageOptions<M> extends MessageScrollerOptions {
+	/** The older button was pressed; it shows with `older`, or with this alone. */
+	readonly onLoadOlder?: (() => M) | undefined;
+}
+/**
+ * A conversation that keeps to its newest message unless the reader has
+ * scrolled up. Its children are the messages; give it a height.
+ */
+export const messageScroller = <M>(h: H<M>, o: MessageScrollerPageOptions<M> = {}) => {
+	const onLoadOlder = o.onLoadOlder;
+	if (!onLoadOlder) return apply(h, h.div, messageScrollerNode(o));
+	const options = { ...o, older: o.older ?? true };
+	const older = apply(h, h.button, olderButtonNode(options)).on("click", () => onLoadOlder());
+	return apply(h, h.div, messageScrollerNode(options, older));
+};
 export const button = <M>(h: H<M>, o: ButtonOptions = {}) => apply(h, h.button, buttonNode(o));
 export const buttonLink = <M>(h: H<M>, o: ButtonLinkOptions) => apply(h, h.a, buttonLinkNode(o));
 export const buttonGroup = <M>(h: H<M>, o: ButtonGroupOptions = {}) =>
