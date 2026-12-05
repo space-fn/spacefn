@@ -41,7 +41,12 @@ const renderRoutes = (pages: readonly PlannedUiPage[]) =>
 		"",
 	].join("\n");
 
-const renderUiApp = (pages: readonly PlannedUiPage[], head: string | undefined, out: string) =>
+const renderUiApp = (
+	pages: readonly PlannedUiPage[],
+	head: string | undefined,
+	out: string,
+	lang: boolean,
+) =>
 	[
 		GENERATED,
 		'import { Schema } from "effect";',
@@ -58,7 +63,9 @@ const renderUiApp = (pages: readonly PlannedUiPage[], head: string | undefined, 
 		"/** The root: it holds the route and shows its page. The server renders it and the browser hydrates it. */",
 		"export const App = Html.component({",
 		'\tname: "App",',
-		"\tprops: Schema.Struct({ route: AppRoute }),",
+		lang
+			? "\tprops: Schema.Struct({ route: AppRoute, locale: Schema.String }),"
+			: "\tprops: Schema.Struct({ route: AppRoute }),",
 		"\tmodel: Schema.Struct({ route: AppRoute }),",
 		"\tmessage: Message,",
 		"}).make({",
@@ -77,7 +84,11 @@ const renderUiApp = (pages: readonly PlannedUiPage[], head: string | undefined, 
 		"\t\tAppRoute.match(route, {",
 		...pages.map(
 			(page, i) =>
-				`\t\t\t${page.tag}: (route) => pageView(h, Page${i}, route, AppRoute.printPath(route)),`,
+				`\t\t\t${page.tag}: (route) => pageView(h, Page${i}, route, AppRoute.printPath(route)${
+					lang
+						? `, { locale: h.props.locale, namespaces: ${str(["common", "kit", ...page.namespaces.filter((ns) => ns !== "common" && ns !== "kit")])} }`
+						: ""
+				}),`,
 		),
 		"\t\t}),",
 		"});",
@@ -94,16 +105,19 @@ const renderApi = (api: readonly PlannedApi[], out: string) =>
 		"",
 	].join("\n");
 
-const renderClient = () =>
+const renderClient = (lang: boolean) =>
 	[
 		GENERATED,
 		"// The browser entry: hydrates the server-rendered app, then navigates in the browser.",
 		'import { Effect, Layer } from "effect";',
 		'import { Router } from "effect/ui";',
 		'import { BrowserRouter, HtmlHydrate } from "effect/ui/html";',
-		'import { apiClient } from "spacefn/ui";',
+		lang
+			? 'import { apiClient, langLayer } from "spacefn/ui";'
+			: 'import { apiClient } from "spacefn/ui";',
 		'import { defineGestures } from "spacefn/ui/client";',
 		"",
+		...(lang ? ['import * as lang from "../lang/index.ts";'] : []),
 		'import { api } from "./api.ts";',
 		'import { App } from "./app.ts";',
 		'import { AppRoute } from "./routes.ts";',
@@ -112,8 +126,21 @@ const renderClient = () =>
 		'const state = JSON.parse(document.getElementById("space-state")?.textContent ?? "{}");',
 		"",
 		"Layer.launch(",
-		'\tHtmlHydrate.hydrate(App, Router.props(AppRoute), document.getElementById("app")!, state).pipe(',
-		"\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute }), apiClient(api)]),",
+		...(lang
+			? [
+					"\tHtmlHydrate.hydrate(",
+					"\t\tApp,",
+					"\t\t// The Locale the server chose, which it wrote on <html lang>.",
+					"\t\tRouter.props(AppRoute).pipe(Effect.map((props) => ({ ...props, locale: document.documentElement.lang }))),",
+					'\t\tdocument.getElementById("app")!,',
+					"\t\tstate,",
+					"\t).pipe(",
+					"\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute }), apiClient(api), langLayer(lang)]),",
+				]
+			: [
+					'\tHtmlHydrate.hydrate(App, Router.props(AppRoute), document.getElementById("app")!, state).pipe(',
+					"\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute }), apiClient(api)]),",
+				]),
 		"\t\t// The server's queries and commands, called over RPC.",
 		"\t),",
 		").pipe(Effect.runFork);",
@@ -146,8 +173,13 @@ export const renderUi = (plan: AppPlan): Record<string, string> =>
 		? {}
 		: {
 				"ui/routes.ts": renderRoutes(plan.ui),
-				"ui/app.ts": renderUiApp(plan.ui, plan.head ? `${plan.dir}/head.ts` : undefined, plan.out),
+				"ui/app.ts": renderUiApp(
+					plan.ui,
+					plan.head ? `${plan.dir}/head.ts` : undefined,
+					plan.out,
+					plan.lang !== undefined,
+				),
 				"ui/api.ts": renderApi(plan.api, plan.out),
-				"ui/client.ts": renderClient(),
+				"ui/client.ts": renderClient(plan.lang !== undefined),
 				"ui/server.ts": renderUiServer(plan.ui, plan.out),
 			};

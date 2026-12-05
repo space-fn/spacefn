@@ -31,6 +31,8 @@ export interface PlannedUiPage extends PlannedRoute {
 	readonly tag: string;
 	/** The query string's params its `Page.search(...)` names, in order. */
 	readonly search: readonly string[];
+	/** The Namespaces its `Lang.load(...)` names, in order. */
+	readonly namespaces: readonly string[];
 }
 
 /** A `*.server.ts` file and the shared file beside it whose Query and Command services it implements. */
@@ -166,6 +168,15 @@ export const searchNames = (source: string): string[] => {
 	return [...new Set([...list.matchAll(/["']([\w$]+)["']/g)].map((m) => m[1]!))];
 };
 
+/** `Lang.load("cart", "checkout")`: the string literals a page's `Lang.load` call names. */
+const LOAD_CALL = /\bLang\.load\(\s*((?:(["'])[a-z][a-z0-9-]*\2\s*,?\s*)*)\)/;
+
+/** The Namespaces a page's source names with `Lang.load(...)`. */
+export const langNamespaces = (source: string): string[] => {
+	const list = LOAD_CALL.exec(source)?.[1] ?? "";
+	return [...new Set([...list.matchAll(/["']([a-z][a-z0-9-]*)["']/g)].map((m) => m[1]!))];
+};
+
 /** A file that imports Effect UI or `spacefn/ui` (where `Page` is) is a page of the app's Effect UI app. */
 const UI_IMPORT = /\bfrom\s*["'](?:effect|spacefn)\/ui(?:\/[^"']*)?["']/;
 
@@ -203,7 +214,12 @@ const planUi = Effect.fnUntraced(function* (
 			server.push(route);
 			continue;
 		}
-		const page = { ...route, tag: uiTag(route.file, dir), search: searchNames(source) };
+		const page = {
+			...route,
+			tag: uiTag(route.file, dir),
+			search: searchNames(source),
+			namespaces: langNamespaces(source),
+		};
 		const existing = byTag.get(page.tag);
 		if (existing)
 			return yield* fail(
@@ -487,6 +503,17 @@ export const planApp = Effect.fnUntraced(function* (
 	yield* checkPublic(tree.public, all);
 	const { server: routes, ui } = yield* planUi(tree, dir, all);
 	const lang = yield* planLang(dir, tree.lang, app.lang?.default, app.lang?.from);
+	for (const page of ui) {
+		const known = lang?.messages[lang.default] ?? {};
+		const missing = page.namespaces.find((ns) => !(ns in known));
+		if (missing !== undefined)
+			return yield* fail(
+				"LANG_NAMESPACE",
+				`${page.file} loads the Namespace ${missing}, which ${dir}/lang/${lang?.default ?? "en"}/ lacks`,
+				`Add ${dir}/lang/${lang?.default ?? "en"}/${missing}.json, or fix the name in Lang.load(...).`,
+				page.file,
+			);
+	}
 
 	return {
 		platform: app.platform,

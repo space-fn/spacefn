@@ -5,10 +5,20 @@ import { planApp } from "../../src/codegen/plan.ts";
 import { renderApp } from "../../src/codegen/render.ts";
 import { appConfig, stackConfig, tree } from "../codegen-fixtures.ts";
 
-const plan = (lang: Record<string, string>, app = appConfig()) =>
-	Effect.runSync(planApp(tree({ lang }), app, stackConfig([app]), "dev"));
-const errorOf = (lang: Record<string, string>, app = appConfig()) =>
-	Effect.runSync(Effect.flip(planApp(tree({ lang }), app, stackConfig([app]), "dev")));
+const plan = (
+	lang: Record<string, string>,
+	app = appConfig(),
+	pages: Record<string, string> = {},
+) => Effect.runSync(planApp(withPages(lang, pages), app, stackConfig([app]), "dev"));
+const errorOf = (
+	lang: Record<string, string>,
+	app = appConfig(),
+	pages: Record<string, string> = {},
+) => Effect.runSync(Effect.flip(planApp(withPages(lang, pages), app, stackConfig([app]), "dev")));
+const withPages = (lang: Record<string, string>, pages: Record<string, string>) =>
+	tree({ lang, routes: Object.keys(pages), routeSources: pages });
+const page = (load: string) =>
+	`import { Page } from "spacefn/ui";\nconst t = ${load};\nexport default Page.make({});`;
 
 describe("Lang codegen", () => {
 	const files = {
@@ -53,6 +63,22 @@ describe("Lang codegen", () => {
 		const result = plan(files, appConfig({ lang: { default: "fr" } }));
 		expect(result.lang?.locales).toEqual(["fr", "en"]);
 		expect(errorOf(files, appConfig({ lang: { default: "de" } })).code).toBe("LANG_DEFAULT");
+	});
+
+	it("loads each Page's Namespaces, with common and kit, in the request's Locale", () => {
+		const pages = { "cart.ts": page("Lang.load(\"checkout\", 'common')"), "index.ts": page("1") };
+		const out = renderApp([plan(files, appConfig(), pages)]);
+		expect(out["ui/app.ts"]).toContain(
+			'pageView(h, Page1, route, AppRoute.printPath(route), { locale: h.props.locale, namespaces: ["common","kit","checkout"] })',
+		);
+		expect(out["ui/app.ts"]).toContain("locale: Schema.String");
+		expect(out["ui/client.ts"]).toContain("langLayer(lang)");
+		expect(errorOf(files, appConfig(), { "cart.ts": page('Lang.load("cart")') }).code).toBe(
+			"LANG_NAMESPACE",
+		);
+		expect(errorOf({}, appConfig(), { "cart.ts": page('Lang.load("cart")') }).code).toBe(
+			"LANG_NAMESPACE",
+		);
 	});
 
 	it("rejects a misplaced file, bad JSON, a non-text value and a malformed Translation", () => {
