@@ -4,6 +4,7 @@ import { Router } from "effect/ui";
 import { HtmlServer } from "effect/ui/html";
 
 import { SpaceError } from "../errors.ts";
+import { clearActiveLang } from "../lang/active.ts";
 import { Lang } from "../lang/lang.ts";
 import { directionOf } from "../lang/locale.ts";
 import type { ManifestUi, Unchecked } from "../manifest.ts";
@@ -127,6 +128,8 @@ export const uiLayer = (
 				if (refused) return refused;
 				const rendered = yield* render.pipe(
 					Effect.provide(Router.static({ routes: AppRoute, url: request.url })),
+					// Kit drawn later, outside a Page (a Datastar page), mustn't see this Page's Locale.
+					Effect.ensuring(Effect.sync(clearActiveLang)),
 				);
 				const locale = lang ? ((yield* Lang.locale) as string) : undefined;
 				return HttpServerResponse.text(

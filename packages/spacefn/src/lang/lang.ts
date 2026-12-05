@@ -8,6 +8,7 @@ import { Context, Effect, Option } from "effect";
 
 import type { Translations } from "../db/model/translated.ts";
 import type { Kv, KvError } from "../services/kv.ts";
+import { activeLang, type LoadedLang, type Messages } from "./active.ts";
 import { format, type Values } from "./format.ts";
 import { fallbackChain, LANG_COOKIE } from "./locale.ts";
 import { overridesOf, setOverride, type Overrides } from "./overrides.ts";
@@ -64,9 +65,6 @@ export interface Translate<N extends keyof Registered = keyof Registered> {
 	/** The Locale it translates to. */
 	readonly locale: LocaleName;
 }
-
-/** A Locale's Translations, by `namespace.key`, its fallbacks merged in. */
-export type Messages = Readonly<Record<string, string>>;
 
 /** `t` over `messages`. A key they lack shows as itself. */
 export const translator = (messages: Messages, locale: string): Translate =>
@@ -155,25 +153,12 @@ const noLang = () =>
 
 const ALWAYS = ["common", "kit"];
 
-/** A Locale and its loaded Translations, as a Page draws with them. */
-export interface LoadedLang {
-	readonly locale: string;
-	readonly messages: Messages;
-}
+export { setActiveLang, type LoadedLang, type Messages } from "./active.ts";
 
-/**
- * The Translations the Page being drawn loaded: the Page sets them before its
- * view runs, so a module's `t` from `Lang.load` reads them. Views draw
- * synchronously, so a render never sees another's.
- */
-let active: LoadedLang = { locale: "", messages: {} };
 const translators = new WeakMap<LoadedLang, Translate>();
 
-export const setActiveLang = (lang: LoadedLang): void => {
-	active = lang;
-};
-
 const activeTranslator = (): Translate => {
+	const active = activeLang();
 	let t = translators.get(active);
 	if (!t) translators.set(active, (t = translator(active.messages, active.locale)));
 	return t;
@@ -258,7 +243,7 @@ export const Lang = {
 			(key: string, values?: Values) =>
 				(activeTranslator() as (k: string, v?: Values) => string)(key, values),
 			"locale",
-			{ get: () => active.locale },
+			{ get: () => activeLang().locale },
 		) as unknown as Translate<N | Always>,
 	/**
 	 * Changes a Translation without a deploy: `text` takes the place of the
