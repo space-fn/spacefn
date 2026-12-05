@@ -41,11 +41,30 @@
 		gap: calc(var(--spacing) * 2);
 	}
 	.ui-calendar-title {
-		display: grid;
-		place-items: center;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: calc(var(--spacing) * 1);
+		/* Clear of the previous and next buttons at its ends. */
+		padding-inline: calc(var(--spacing) * 8);
 		block-size: calc(var(--spacing) * 8);
 		font-size: 0.875rem;
 		font-weight: 500;
+	}
+	/* The heading's month and year lists: as quiet as a title until pointed at. */
+	.ui-calendar-select.ui-select {
+		inline-size: auto;
+		block-size: calc(var(--spacing) * 8);
+		padding-inline: calc(var(--spacing) * 2) calc(var(--spacing) * 6);
+		border-color: transparent;
+		background-color: transparent;
+		background-position: right calc(var(--spacing) * 1.5) center;
+		box-shadow: none;
+		font: inherit;
+		line-height: calc(var(--spacing) * 8 - 2px);
+		&:hover {
+			background-color: var(--accent);
+		}
 	}
 	.ui-calendar-weekday {
 		inline-size: calc(var(--spacing) * 8);

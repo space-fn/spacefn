@@ -9,6 +9,8 @@ import type { View } from "effect/ui";
 import { Calendar, Combobox, ContextMenu, DatePicker, Menu, Tabs } from "effect/ui/kit";
 
 import { buttonNode } from "./components/button/button.ts";
+import { caption, clampMonth, type YearMonth } from "./components/calendar/dates.ts";
+import { selectNode } from "./components/select/select.ts";
 import { apply, type H } from "./core/effect.ts";
 import { iconNode } from "./core/node.ts";
 import type { IconName } from "./icons/names.ts";
@@ -274,6 +276,7 @@ export const tabs = <M>(h: H<M>, o: TabsOptions<M>) =>
 const dayOf = (date: DateTime.Utc) => String(DateTime.getPartUtc(date, "day"));
 
 interface MonthParts {
+	readonly month: DateTime.Utc;
 	readonly title: string;
 	readonly weeks: ReadonlyArray<ReadonlyArray<DateTime.Utc>>;
 	readonly heading: (element: unknown) => unknown;
@@ -284,17 +287,77 @@ interface MonthParts {
 
 type Chain = { readonly children: (...inputs: ReadonlyArray<unknown>) => unknown };
 
+const yearMonthOf = (date: DateTime.Utc | undefined): YearMonth | undefined =>
+	date && {
+		year: DateTime.getPartUtc(date, "year"),
+		month: DateTime.getPartUtc(date, "month"),
+	};
+
+/** What a calendar's heading needs to offer its month and year lists. */
+interface CaptionOptions<M> {
+	readonly today: DateTime.Utc;
+	readonly locale?: string | undefined;
+	readonly min?: DateTime.Utc | undefined;
+	readonly max?: DateTime.Utc | undefined;
+	readonly onMonth: (month: DateTime.Utc) => M;
+}
+
+/**
+ * The first month's heading: lists to pick its month and year from, with its
+ * title for screen readers. Moving to a month asks the Page, as the arrows do.
+ */
+const captionView = <M>(
+	h: H<M>,
+	month: MonthParts,
+	index: number,
+	o: CaptionOptions<M>,
+): ReadonlyArray<View.Input<M>> => {
+	const shown = yearMonthOf(month.month)!;
+	const min = yearMonthOf(o.min);
+	const max = yearMonthOf(o.max);
+	const lists = caption(shown, DateTime.getPartUtc(o.today, "year"), o.locale, min, max);
+	const show = (to: YearMonth) => {
+		const first = clampMonth(to, min, max);
+		// A later month's lists move the first month as far.
+		return o.onMonth(DateTime.makeUnsafe(Date.UTC(first.year, first.month - 1 - index, 1)));
+	};
+	const list = (part: string, label: string, node: Parameters<typeof selectNode>[0]) =>
+		apply(h, h.select, selectNode(node))
+			.class("ui-calendar-select")
+			.attrs({ "aria-label": label, "data-part": part }) as unknown as {
+			on: (event: "change", f: (target: { value: string }) => M) => View.Input<M>;
+		};
+	return [
+		h.span.class("ui-sr-only").children(month.title),
+		list("month", "Month", {
+			options: lists.months.map((m) => ({
+				value: String(m.value),
+				label: m.label,
+				disabled: m.disabled,
+			})),
+			value: String(shown.month),
+			searchable: false,
+		}).on("change", ({ value }) => show({ year: shown.year, month: Number(value) })),
+		list("year", "Year", {
+			options: lists.years.map((year) => ({ value: String(year), label: String(year) })),
+			value: String(shown.year),
+		}).on("change", ({ value }) => show({ year: Number(value), month: shown.month })),
+	];
+};
+
 /** One month's heading and grid, shared by the calendar and the date picker. */
 const monthGrid = <M>(
 	h: H<M>,
 	month: MonthParts,
+	index: number,
 	weekdays: ReadonlyArray<{ readonly short: string; readonly long: string }>,
+	o: CaptionOptions<M>,
 ): View.Content<M> =>
 	h.div
 		.class("ui-calendar-month")
 		.children(
-			(month.heading(h.h2.class("ui-calendar-title")) as Chain).children(
-				month.title,
+			(month.heading(h.div.class("ui-calendar-title")) as Chain).children(
+				...captionView(h, month, index, o),
 			) as View.Input<M>,
 			(month.grid(h.table.class("ui-calendar-grid")) as Chain).children(
 				h.thead(
@@ -368,7 +431,9 @@ export const calendar = <M>(h: H<M>, o: CalendarOptions<M>) =>
 							.next(h.button.class("ui-calendar-step").attr("aria-label", "Next month"))
 							.children(icon(h, "chevron-right")),
 					),
-				parts.months.map((month) => monthGrid(h, month as unknown as MonthParts, parts.weekdays)),
+				parts.months.map((month, index) =>
+					monthGrid(h, month as unknown as MonthParts, index, parts.weekdays, o),
+				),
 			),
 	});
 
@@ -431,8 +496,8 @@ export const datePicker = <M>(h: H<M>, o: DatePickerOptions<M>) =>
 											.next(h.button.class("ui-calendar-step").attr("aria-label", "Next month"))
 											.children(icon(h, "chevron-right")),
 									),
-								parts.months.map((month) =>
-									monthGrid(h, month as unknown as MonthParts, parts.weekdays),
+								parts.months.map((month, index) =>
+									monthGrid(h, month as unknown as MonthParts, index, parts.weekdays, o),
 								),
 							),
 						),
