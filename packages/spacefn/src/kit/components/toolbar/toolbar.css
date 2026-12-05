@@ -1,0 +1,29 @@
+@layer ui.components {
+	.ui-toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
+		/* Children past the filters and actions take a row of their own. */
+		& > :not(.ui-toolbar-filters, .ui-toolbar-actions) {
+			flex-basis: 100%;
+		}
+	}
+	.ui-toolbar-filters,
+	.ui-toolbar-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
+	}
+	.ui-toolbar-filters {
+		flex: 1 1 16rem;
+		min-inline-size: 0;
+		& > :is(.ui-input, .ui-input-group, .ui-search) {
+			flex: 0 1 16rem;
+		}
+	}
+	.ui-toolbar-actions {
+		margin-inline-start: auto;
+	}
+}

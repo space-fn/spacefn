@@ -1,0 +1,36 @@
+@layer ui.components {
+	.ui-page-header {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--spacing) * 3);
+	}
+	.ui-page-header-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: calc(var(--spacing) * 3);
+	}
+	.ui-page-header-text {
+		display: flex;
+		flex: 1 1 16rem;
+		flex-direction: column;
+		gap: calc(var(--spacing) * 1);
+		min-inline-size: 0;
+	}
+	.ui-page-header-title {
+		font-size: 1.5rem;
+		font-weight: 600;
+		line-height: 1.2;
+		letter-spacing: -0.015em;
+	}
+	.ui-page-header-description {
+		color: var(--muted-foreground);
+	}
+	.ui-page-header-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
+	}
+}

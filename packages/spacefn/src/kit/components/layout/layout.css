@@ -1,0 +1,40 @@
+@layer ui.components {
+	.ui-stack {
+		&[data-align="start"] {
+			align-items: flex-start;
+		}
+		&[data-align="center"] {
+			align-items: center;
+		}
+		&[data-align="end"] {
+			align-items: flex-end;
+		}
+	}
+	.ui-cluster {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: calc(var(--spacing) * var(--ui-gap, 2));
+		&[data-nowrap] {
+			flex-wrap: nowrap;
+		}
+		&[data-align="start"] {
+			align-items: flex-start;
+		}
+		&[data-align="end"] {
+			align-items: flex-end;
+		}
+		&[data-align="baseline"] {
+			align-items: baseline;
+		}
+		&[data-justify="center"] {
+			justify-content: center;
+		}
+		&[data-justify="end"] {
+			justify-content: flex-end;
+		}
+		&[data-justify="between"] {
+			justify-content: space-between;
+		}
+	}
+}

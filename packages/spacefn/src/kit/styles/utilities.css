@@ -13,7 +13,7 @@
 	.ui-stack {
 		display: flex;
 		flex-direction: column;
-		gap: calc(var(--spacing) * 4);
+		gap: calc(var(--spacing) * var(--ui-gap, 4));
 	}
 	.ui-row {
 		display: flex;
