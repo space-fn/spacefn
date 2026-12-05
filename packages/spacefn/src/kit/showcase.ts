@@ -174,6 +174,25 @@ const forms = (id: (name: string) => string) =>
 				suggestions: ["gift", "pre-order", "urgent", "wholesale"],
 			})}`,
 		),
+		Ui.dropzone({
+			name: "invoices",
+			accept: ".pdf,image/*",
+			multiple: true,
+			title: "Drop invoices here",
+			description: "PDF or images, up to 10 MB each",
+		}),
+		Ui.attachmentGroup(
+			{},
+			Ui.attachment(
+				{ name: "invoice-0412.pdf", size: 248_000, state: "done", href: "#" },
+				Ui.button(
+					{ variant: "ghost", size: "icon", "aria-label": "Remove invoice-0412.pdf" },
+					Ui.icon("x"),
+				),
+			),
+			Ui.attachment({ name: "receipt.png", size: 1_820_000, state: "uploading", progress: 62 }),
+			Ui.attachment({ name: "scan.tiff", state: "error", error: "Only PDF or images" }),
+		),
 		Ui.slider({ label: "Volume", value: 40 }),
 		html`<div class="ui-row">
 			${Ui.toggle({ pressed: true, "aria-label": "Underline" }, Ui.icon("underline"))}
