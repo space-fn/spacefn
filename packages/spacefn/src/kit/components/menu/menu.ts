@@ -21,12 +21,15 @@ export interface MenuItemOptions {
 	readonly href?: string;
 	readonly variant?: "default" | "destructive";
 	readonly disabled?: boolean;
+	/** A checkbox item, checked or not, which leaves the menu open when picked. */
+	readonly checked?: boolean;
 }
 
 export const menuItemNode = (o: MenuItemOptions = {}): Node =>
 	el(o.href !== undefined ? "a" : "button", {
 		class: "ui-menu-item",
-		role: "menuitem",
+		role: o.checked === undefined ? "menuitem" : "menuitemcheckbox",
+		"aria-checked": o.checked === undefined ? undefined : String(o.checked),
 		href: o.href,
 		type: o.href === undefined ? "button" : undefined,
 		tabindex: "-1",
