@@ -30,6 +30,13 @@ export function namedParams(sql: string): NamedSql {
 			i = stop;
 			continue;
 		}
+		if (char === "/" && sql[i + 1] === "*") {
+			const end = sql.indexOf("*/", i + 2);
+			const stop = end === -1 ? sql.length : end + 2;
+			out += sql.slice(i, stop);
+			i = stop;
+			continue;
+		}
 		if (char === "?") {
 			throw new SqlError(
 				"PARAM_POSITIONAL",

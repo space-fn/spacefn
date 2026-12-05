@@ -28,3 +28,9 @@ test("a minus operator before a parameter is not a comment", () => {
 test("a :: cast is not a parameter", () => {
 	expect(namedParams("SELECT x::text FROM t WHERE id = :id").names).toEqual(["id"]);
 });
+
+test("leaves block comments alone", () => {
+	const result = namedParams("SELECT /* why? :not */ a FROM t WHERE a = :id");
+	expect(result.names).toEqual(["id"]);
+	expect(result.sql).toBe("SELECT /* why? :not */ a FROM t WHERE a = ?");
+});
