@@ -86,7 +86,9 @@ export const rateLimit = (
 /**
  * The client's address, as the Platform's server saw it: the socket's on
  * Node and Bun, `cf-connecting-ip` on Cloudflare, the source IP on Lambda.
- * Request headers are never read, so a client can't pick its own address.
+ * Request headers are never read, so a client can't pick its own address,
+ * unless the entry's `trustProxy` says how many of your own proxies are in
+ * front: then it is the address they pass on in `X-Forwarded-For`.
  */
 export const clientAddress: Effect.Effect<string, never, HttpServerRequest.HttpServerRequest> =
 	Effect.map(HttpServerRequest.HttpServerRequest, (request) =>

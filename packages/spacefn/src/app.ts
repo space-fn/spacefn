@@ -56,6 +56,15 @@ export interface AppOptions {
 	readonly routes?: readonly Layer.Any[];
 	/** What a failed request answers with. Default `errorPage`. */
 	readonly onError?: ErrorHandler;
+	/**
+	 * How many reverse proxies you run in front of the App (nginx, a load
+	 * balancer, CloudFront). The client's address is then read that many
+	 * entries from the end of `X-Forwarded-For`, so `clientAddress` and the
+	 * rate limits see each visitor, not the proxy. Default 0: the header is
+	 * ignored. Leave it unset on Cloudflare, and never set it higher than the
+	 * proxies you control: a client could then choose its own address.
+	 */
+	readonly trustProxy?: number;
 	readonly node?: NodeOptions;
 	readonly cloudflare?: CloudflareOptions;
 }

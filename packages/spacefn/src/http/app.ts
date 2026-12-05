@@ -206,6 +206,21 @@ export const httpLayer = <E = never>(
 		}),
 	);
 
+/**
+ * The address the last `hops` trusted proxies vouch for: the entry `hops`
+ * from the end of `X-Forwarded-For`, each proxy having appended the address
+ * it saw. Undefined without trusted proxies, or when the header is shorter
+ * than that: entries further left are the client's own claim.
+ */
+export const forwardedAddress = (header: string | null, hops: number): string | undefined => {
+	if (!Number.isInteger(hops) || hops < 1 || !header) return undefined;
+	const addresses = header
+		.split(",")
+		.map((address) => address.trim())
+		.filter(Boolean);
+	return addresses[addresses.length - hops];
+};
+
 /** The client's address, when the server knows it, for `clientAddress`. */
 class ClientIp extends Context.Service<ClientIp, string | undefined>()("spacefn/ClientIp") {}
 
@@ -220,6 +235,7 @@ export const webHandler = (
 	readonly handler: (request: Request, clientIp?: string) => Promise<Response>;
 	readonly dispose: () => Promise<void>;
 } => {
+	const trustProxy = space.options.trustProxy ?? 0;
 	const http = HttpRouter.toWebHandler(
 		httpLayer(space.manifest, Layer.effectContext(runtime.contextEffect), {
 			before: space.options.before ?? [],
@@ -240,7 +256,14 @@ export const webHandler = (
 		},
 	);
 	return {
-		handler: (request, clientIp) => http.handler(request, Context.make(ClientIp, clientIp)),
+		handler: (request, clientIp) =>
+			http.handler(
+				request,
+				Context.make(
+					ClientIp,
+					forwardedAddress(request.headers.get("x-forwarded-for"), trustProxy) ?? clientIp,
+				),
+			),
 		dispose: http.dispose,
 	};
 };
