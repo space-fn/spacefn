@@ -28,6 +28,17 @@
 			&::placeholder {
 				color: var(--muted-foreground);
 			}
+			/* No spinners or clear buttons that differ by browser, as on .ui-input. */
+			&[type="number"] {
+				-moz-appearance: textfield;
+			}
+			&::-webkit-inner-spin-button,
+			&::-webkit-outer-spin-button,
+			&::-webkit-search-decoration,
+			&::-webkit-search-cancel-button {
+				appearance: none;
+				margin: 0;
+			}
 		}
 		& > .ui-input-group-button {
 			display: grid;
@@ -76,6 +87,32 @@
 			block-size: calc(var(--spacing) * 6);
 			padding-inline: calc(var(--spacing) * 2);
 			box-shadow: none;
+		}
+	}
+}
+
+@layer ui.components {
+	.ui-password-toggle {
+		&[aria-pressed="false"] > .ui-icon:last-child,
+		&[aria-pressed="true"] > .ui-icon:first-child {
+			display: none;
+		}
+	}
+	/* The clear button shows while there's text. */
+	.ui-search:has(> .ui-input-group-control:placeholder-shown) > .ui-search-clear {
+		visibility: hidden;
+	}
+	.ui-number-field {
+		max-inline-size: calc(var(--spacing) * 40);
+		& > .ui-input-group-control {
+			padding-inline: 0;
+			text-align: center;
+			font-variant-numeric: tabular-nums;
+		}
+		& > .ui-number-step:disabled,
+		&:has(> :disabled) > .ui-number-step {
+			opacity: 0.5;
+			pointer-events: none;
 		}
 	}
 }

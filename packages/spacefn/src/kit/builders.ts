@@ -80,6 +80,17 @@ import {
 	type TextareaOptions,
 } from "./components/field/field.ts";
 import {
+	numberFieldNode,
+	numberInputNode,
+	passwordInputNode,
+	passwordNode,
+	searchInputNode,
+	searchNode,
+	type NumberFieldOptions,
+	type PasswordOptions,
+	type SearchOptions,
+} from "./components/input-group/fields.ts";
+import {
 	inputGroupAddonNode,
 	inputGroupNode,
 	type InputGroupAddonOptions,
@@ -186,7 +197,7 @@ import { traceNode, type TraceSpan } from "./components/trace/trace.ts";
 import { treeNode, type TreeItem } from "./components/tree/tree.ts";
 import { proseNode } from "./components/typography/typography.ts";
 import { apply, type H } from "./core/effect.ts";
-import { iconNode, slot, type Attrs } from "./core/node.ts";
+import { iconNode, slot, type Attrs, type Node } from "./core/node.ts";
 import type { IconName } from "./icons/names.ts";
 
 export { closeDialog, openDialog } from "./components/dialog/dialog.ts";
@@ -253,6 +264,29 @@ export const input = <M>(h: H<M>, o: InputOptions = {}) => apply(h, h.input, inp
 export const inputGroup = <M>(h: H<M>) => apply(h, h.div, inputGroupNode());
 export const inputGroupAddon = <M>(h: H<M>, o: InputGroupAddonOptions = {}) =>
 	apply(h, h.div, inputGroupAddonNode(o));
+/** A field's text as it's typed, or as its buttons change it. */
+export interface FieldInput<M> {
+	readonly onInput?: ((value: string) => M) | undefined;
+}
+/** Draws a field's input on `h.input`, so its value and `input` stay the Page's. */
+const fieldInput = <M>(h: H<M>, node: Node, o: { readonly value?: string } & FieldInput<M>) => {
+	let input = apply(h, h.input, node);
+	if (o.value !== undefined) input = input.value(o.value);
+	if (o.onInput) {
+		const onInput = o.onInput;
+		input = input.on("input", (event) => onInput(event.value));
+	}
+	return slot(input);
+};
+/** A password with a button that shows it. */
+export const password = <M>(h: H<M>, o: PasswordOptions & FieldInput<M> = {}) =>
+	apply(h, h.div, passwordNode(o, fieldInput(h, passwordInputNode(o), o)));
+/** A search field with an icon and a button that clears it. */
+export const search = <M>(h: H<M>, o: SearchOptions & FieldInput<M> = {}) =>
+	apply(h, h.div, searchNode(o, fieldInput(h, searchInputNode(o), o)));
+/** A number between a minus and a plus button. */
+export const numberField = <M>(h: H<M>, o: NumberFieldOptions & FieldInput<M> = {}) =>
+	apply(h, h.div, numberFieldNode(o, fieldInput(h, numberInputNode(o), o)));
 export const item = <M>(h: H<M>, o: ItemOptions = {}) => apply(h, h.div, itemNode(o));
 export const itemMedia = <M>(h: H<M>) => apply(h, h.div, itemMediaNode());
 export const itemContent = <M>(h: H<M>) => apply(h, h.div, itemContentNode());

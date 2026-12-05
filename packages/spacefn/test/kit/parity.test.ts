@@ -130,6 +130,9 @@ const OPTIONS: Record<string, object> = {
 	},
 	tree: { items: [{ label: "src", open: true, children: [{ label: "a.ts", href: "/a" }] }] },
 	themeToggleButton: { scheme: "dark" },
+	password: { name: "pw", value: "x", autocomplete: "new-password", label: "Password" },
+	search: { name: "q", value: "tea", label: "Search" },
+	numberField: { name: "n", value: "2", min: 0, max: 9, step: 1, label: "Seats" },
 };
 
 const CHILDLESS = new Set([

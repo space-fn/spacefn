@@ -4,7 +4,7 @@
  * and any extra attributes. Load `defineUi()` from `spacefn/ui/client` in the
  * browser for the few that need a script (ADR 0014).
  */
-import { html, raw, type Html } from "../html.ts";
+import { html, raw, type Html, type HtmlValue } from "../html.ts";
 import { accordionNode, collapsibleNode } from "./components/accordion/accordion.ts";
 import { alertDescriptionNode, alertNode, alertTitleNode } from "./components/alert/alert.ts";
 import { aspectRatioNode } from "./components/aspect-ratio/aspect-ratio.ts";
@@ -53,6 +53,17 @@ import {
 	labelNode,
 	textareaNode,
 } from "./components/field/field.ts";
+import {
+	numberFieldNode,
+	numberInputNode,
+	passwordInputNode,
+	passwordNode,
+	searchInputNode,
+	searchNode,
+	type NumberFieldOptions,
+	type PasswordOptions,
+	type SearchOptions,
+} from "./components/input-group/fields.ts";
 import { inputGroupAddonNode, inputGroupNode } from "./components/input-group/input-group.ts";
 import {
 	itemActionsNode,
@@ -129,8 +140,8 @@ import { toggleNode } from "./components/toggle/toggle.ts";
 import { traceNode } from "./components/trace/trace.ts";
 import { treeNode } from "./components/tree/tree.ts";
 import { proseNode } from "./components/typography/typography.ts";
-import { helper, render } from "./core/html.ts";
-import { iconNode, type Attrs, type Node } from "./core/node.ts";
+import { helper, render, split, type Props } from "./core/html.ts";
+import { type Child, iconNode, slot, type Attrs, type Node } from "./core/node.ts";
 import type { IconName } from "./icons/names.ts";
 
 export type { Props } from "./core/html.ts";
@@ -262,6 +273,42 @@ export const input = helper(inputNode, [
 	"invalid",
 ]);
 export const inputGroup = plain(inputGroupNode);
+
+/**
+ * A helper for an input drawn inside its frame: the extra attributes, such as
+ * `data-bind`, go on the input, which is what they're for.
+ */
+const framed =
+	<O extends object>(
+		frame: (o: O, input: Child) => Node,
+		input: (o: O) => Node,
+		keys: ReadonlyArray<keyof O & string>,
+	) =>
+	(props?: Props<Partial<O>>, ...children: ReadonlyArray<HtmlValue>): Html => {
+		const { options, extra } = split<O>(props as Props<O>, keys);
+		return render(frame(options, slot(render(input(options), extra))), {}, children);
+	};
+const CONTROL = [
+	"name",
+	"id",
+	"value",
+	"placeholder",
+	"required",
+	"disabled",
+	"invalid",
+	"label",
+] as const;
+export const password = framed<PasswordOptions>(passwordNode, passwordInputNode, [
+	...CONTROL,
+	"autocomplete",
+]);
+export const search = framed<SearchOptions>(searchNode, searchInputNode, CONTROL);
+export const numberField = framed<NumberFieldOptions>(numberFieldNode, numberInputNode, [
+	...CONTROL,
+	"min",
+	"max",
+	"step",
+]);
 export const inputGroupAddon = helper(inputGroupAddonNode, ["align"]);
 export const item = helper(itemNode, ["variant", "size"]);
 export const itemMedia = plain(itemMediaNode);

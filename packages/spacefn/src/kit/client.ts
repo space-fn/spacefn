@@ -34,6 +34,7 @@ import {
 } from "./components/command/command.client.ts";
 import { onContextMenu } from "./components/context-menu/context-menu.client.ts";
 import { growTextareas } from "./components/field/textarea.client.ts";
+import { onFieldButton } from "./components/input-group/input-group.client.ts";
 import { onMenuKey, onMenuPick, onMenuToggle } from "./components/menu/menu.client.ts";
 import {
 	onOtpFocus,
@@ -96,6 +97,7 @@ export const defineGestures = (): void => {
 		onMenuKey(event);
 	});
 	document.addEventListener("click", onMenuPick);
+	document.addEventListener("click", onFieldButton);
 	// `toggle` doesn't bubble: listen while it's captured.
 	document.addEventListener("toggle", onMenuToggle, true);
 	document.addEventListener("focusin", onResizeFocus);
