@@ -20,6 +20,7 @@ import {
 import { buttonNode } from "./components/button/button.ts";
 import { caption, clampMonth, type YearMonth } from "./components/calendar/dates.ts";
 import { selectNode } from "./components/select/select.ts";
+import { tabCountNode } from "./components/tabs/tabs.ts";
 import { apply, type H } from "./core/effect.ts";
 import { iconNode } from "./core/node.ts";
 import type { IconName } from "./icons/names.ts";
@@ -246,6 +247,8 @@ export interface TabEntry<M> {
 	readonly label: string;
 	readonly panel: View.Input<M>;
 	readonly disabled?: boolean | undefined;
+	/** A count after the label, such as `12` open orders. */
+	readonly count?: number | string | undefined;
 }
 
 export interface TabsOptions<M> {
@@ -271,7 +274,10 @@ export const tabs = <M>(h: H<M>, o: TabsOptions<M>) =>
 								element: h.button.class("ui-tabs-trigger").key(tab.value),
 								value: tab.value,
 							})
-							.children(tab.label),
+							.children(
+								tab.label,
+								...(tab.count === undefined ? [] : [apply(h, h.span, tabCountNode(tab.count))]),
+							),
 					),
 				),
 				o.tabs.map((tab) =>

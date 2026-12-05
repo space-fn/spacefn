@@ -77,3 +77,27 @@
 		}
 	}
 }
+@layer ui.components {
+	.ui-tabs-count {
+		display: inline-grid;
+		place-items: center;
+		min-inline-size: 1.25rem;
+		padding: 0 calc(var(--spacing) * 1.5);
+		border-radius: 999px;
+		background: color-mix(in oklch, var(--muted-foreground) 15%, transparent);
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		font-weight: 500;
+		line-height: 1.25rem;
+		font-variant-numeric: tabular-nums;
+		:is([aria-selected="true"], [data-active], [aria-current="page"]) > & {
+			background: var(--primary);
+			color: var(--primary-foreground);
+		}
+	}
+	.ui-page-tabs-link {
+		display: inline-flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 1.5);
+	}
+}

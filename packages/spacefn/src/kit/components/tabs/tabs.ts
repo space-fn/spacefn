@@ -1,9 +1,19 @@
 import { el, slot, type Node } from "../../core/node.ts";
 
+/** A count after a tab's label, such as how many rows it holds. */
+export const tabCountNode = (count: number | string): Node =>
+	el(
+		"span",
+		{ class: "ui-tabs-count" },
+		typeof count === "number" ? count.toLocaleString("en") : count,
+	);
+
 export interface TabItem {
 	readonly value: string;
 	readonly label: string;
 	readonly disabled?: boolean;
+	/** A count after the label, such as `12` open orders. */
+	readonly count?: number | string;
 	/** The panel's content. */
 	readonly content?: unknown;
 }
@@ -44,6 +54,7 @@ export const tabsNode = (o: TabsOptions): Node => {
 						disabled: item.disabled,
 					},
 					item.label,
+					item.count !== undefined && tabCountNode(item.count),
 				),
 			),
 		),
@@ -68,6 +79,8 @@ export interface PageTab {
 	readonly href: string;
 	readonly label: string;
 	readonly current?: boolean;
+	/** A count after the label. */
+	readonly count?: number | string;
 }
 
 /** Tabs that are links, one Page each: the current Page's is marked. */
@@ -87,6 +100,7 @@ export const pageTabsNode = (o: {
 					"aria-current": item.current ? "page" : undefined,
 				},
 				item.label,
+				item.count !== undefined && tabCountNode(item.count),
 			),
 		),
 	);
