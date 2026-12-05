@@ -1,0 +1,78 @@
+@layer ui.components {
+	.ui-sheet {
+		position: fixed;
+		inset: 0;
+		inline-size: auto;
+		block-size: auto;
+		max-inline-size: 100%;
+		max-block-size: 100%;
+		margin: 0;
+		padding: calc(var(--spacing) * 6);
+		overflow: auto;
+		border: 0 solid var(--border);
+		background: var(--background);
+		color: var(--foreground);
+		box-shadow: var(--shadow-lg);
+		--ui-sheet-from: translate(100%, 0);
+		&[open] {
+			display: flex;
+			flex-direction: column;
+			gap: calc(var(--spacing) * 4);
+		}
+		&[data-side="right"],
+		&[data-side="left"] {
+			inline-size: min(24rem, 75%);
+		}
+		&[data-side="right"] {
+			inset-inline-start: auto;
+			border-inline-start-width: 1px;
+		}
+		&[data-side="left"] {
+			inset-inline-end: auto;
+			border-inline-end-width: 1px;
+			--ui-sheet-from: translate(-100%, 0);
+		}
+		&[data-side="top"] {
+			inset-block-end: auto;
+			border-block-end-width: 1px;
+			--ui-sheet-from: translate(0, -100%);
+		}
+		&[data-side="bottom"] {
+			inset-block-start: auto;
+			max-block-size: 85dvh;
+			border-block-start-width: 1px;
+			--ui-sheet-from: translate(0, 100%);
+		}
+		& > .ui-dialog-footer {
+			margin-block-start: auto;
+		}
+		&::backdrop {
+			background: oklch(0 0 0 / 0.5);
+		}
+		@media (prefers-reduced-motion: no-preference) {
+			transition:
+				transform 0.25s ease-out,
+				overlay 0.25s allow-discrete,
+				display 0.25s allow-discrete;
+			transform: var(--ui-sheet-from);
+			&[open] {
+				transform: none;
+				@starting-style {
+					transform: var(--ui-sheet-from);
+				}
+			}
+		}
+	}
+	.ui-drawer {
+		border-start-start-radius: var(--radius-lg);
+		border-start-end-radius: var(--radius-lg);
+		padding-block-start: calc(var(--spacing) * 4);
+	}
+	.ui-drawer-handle {
+		align-self: center;
+		inline-size: 6rem;
+		block-size: calc(var(--spacing) * 1.5);
+		border-radius: 999px;
+		background: var(--muted);
+	}
+}
