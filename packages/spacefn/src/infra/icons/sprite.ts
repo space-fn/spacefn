@@ -22,7 +22,9 @@ export const lucideIcons = (): Promise<Readonly<Record<string, IconNode>>> =>
 /** The icons the Kit's own components draw, always in the sprite. */
 export const KIT_ICONS: ReadonlyArray<string> = [
 	"arrow-down",
+	"arrow-down-right",
 	"arrow-up",
+	"arrow-up-right",
 	"calendar",
 	"check",
 	"chevron-down",
@@ -33,6 +35,7 @@ export const KIT_ICONS: ReadonlyArray<string> = [
 	"circle-exclamation-point",
 	"circle-plus",
 	"clock",
+	"copy",
 	"ellipsis",
 	"eye",
 	"eye-off",

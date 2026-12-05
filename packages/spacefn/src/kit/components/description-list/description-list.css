@@ -1,0 +1,38 @@
+@layer ui.components {
+	.ui-description-list {
+		display: grid;
+		margin: 0;
+		font-size: 0.875rem;
+		container-type: inline-size;
+	}
+	.ui-description-item {
+		display: grid;
+		gap: calc(var(--spacing) * 1);
+		padding-block: calc(var(--spacing) * 3);
+		border-block-end: 1px solid var(--border);
+		&:last-child {
+			border-block-end: 0;
+		}
+		& > dt {
+			align-self: center;
+			color: var(--muted-foreground);
+		}
+		& > dd {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: calc(var(--spacing) * 1.5);
+			min-block-size: calc(var(--spacing) * 6);
+			margin: 0;
+			min-inline-size: 0;
+			overflow-wrap: anywhere;
+		}
+	}
+	@container (min-width: 32rem) {
+		.ui-description-list[data-orientation="horizontal"] > .ui-description-item {
+			grid-template-columns: minmax(8rem, 1fr) 2fr;
+			align-items: baseline;
+			gap: calc(var(--spacing) * 4);
+		}
+	}
+}

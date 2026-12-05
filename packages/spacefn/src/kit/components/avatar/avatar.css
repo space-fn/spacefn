@@ -35,3 +35,18 @@
 		text-transform: uppercase;
 	}
 }
+@layer ui.components {
+	.ui-avatar-group {
+		display: inline-flex;
+		align-items: center;
+		& > .ui-avatar {
+			box-shadow: 0 0 0 2px var(--background);
+			&:not(:first-child) {
+				margin-inline-start: calc(var(--spacing) * -2);
+			}
+		}
+	}
+	.ui-avatar-more > .ui-avatar-fallback {
+		text-transform: none;
+	}
+}

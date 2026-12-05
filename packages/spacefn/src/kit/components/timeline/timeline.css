@@ -1,0 +1,75 @@
+@layer ui.components {
+	.ui-timeline {
+		display: grid;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-size: 0.875rem;
+	}
+	.ui-timeline-item {
+		position: relative;
+		display: grid;
+		grid-template-columns: calc(var(--spacing) * 6) 1fr;
+		gap: calc(var(--spacing) * 3);
+		padding-block-end: calc(var(--spacing) * 5);
+		/* The line down to the next marker. */
+		&:not(:last-child)::before {
+			content: "";
+			position: absolute;
+			inset-block: calc(var(--spacing) * 6) 0;
+			inset-inline-start: calc(var(--spacing) * 3 - 0.5px);
+			inline-size: 1px;
+			background: var(--border);
+		}
+		&:last-child {
+			padding-block-end: 0;
+		}
+	}
+	.ui-timeline-marker {
+		display: grid;
+		place-items: center;
+		inline-size: calc(var(--spacing) * 6);
+		block-size: calc(var(--spacing) * 6);
+		&::before {
+			content: "";
+			inline-size: 0.5rem;
+			block-size: 0.5rem;
+			border-radius: 999px;
+			background: var(--ui-tone);
+			box-shadow: 0 0 0 3px var(--background);
+		}
+		&[data-icon] {
+			border: 1px solid var(--border);
+			border-radius: 999px;
+			background: var(--background);
+			color: var(--ui-tone);
+			&::before {
+				display: none;
+			}
+			& > .ui-icon {
+				inline-size: 0.875rem;
+				block-size: 0.875rem;
+			}
+		}
+	}
+	.ui-timeline-item:not([data-tone="neutral"]) > .ui-timeline-marker[data-icon] {
+		border-color: color-mix(in oklch, var(--ui-tone) 40%, transparent);
+		background: color-mix(in oklch, var(--ui-tone) 10%, var(--background));
+	}
+	.ui-timeline-content {
+		display: grid;
+		gap: calc(var(--spacing) * 0.5);
+		min-inline-size: 0;
+		padding-block-start: calc(var(--spacing) * 0.5);
+	}
+	.ui-timeline-title {
+		font-weight: 500;
+	}
+	.ui-timeline-description {
+		color: var(--muted-foreground);
+	}
+	.ui-timeline-content > :is(.ui-timeline-time, .ui-relative-time) {
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+	}
+}
