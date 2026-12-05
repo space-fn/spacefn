@@ -130,7 +130,7 @@ const OPTIONS: Record<string, object> = {
 	pageTabs: {
 		items: [
 			{ href: "/a", label: "A", current: true },
-			{ href: "/b", label: "B" },
+			{ href: "/b", label: "B", count: 12 },
 		],
 	},
 	pagination: { page: 2, pages: 5, href: (page: number) => `?page=${page}` },
@@ -255,6 +255,28 @@ const OPTIONS: Record<string, object> = {
 		forgotHref: "/f",
 	},
 	signup: { confirm: true, terms: "I agree", footer: "Sign in" },
+	pageHeader: { title: "Orders", description: "All orders", breadcrumbs: "Home", actions: "New" },
+	toolbar: { label: "Filter orders", filters: "Search", actions: "Export" },
+	stepper: {
+		label: "Checkout",
+		current: 1,
+		orientation: "vertical",
+		steps: [{ title: "Cart" }, { title: "Shipping", description: "Where to" }, { title: "Pay" }],
+	},
+	switcher: {
+		id: "ws",
+		name: "workspace",
+		label: "Workspace",
+		value: "b",
+		items: [
+			{ value: "a", label: "Acme", description: "Pro" },
+			{ value: "b", label: "Beta", mark: "BT", href: "/b" },
+		],
+		footer: "Create",
+	},
+	splitView: { start: "List", end: "Detail", size: 30, label: "Resize list", withHandle: true },
+	stack: { gap: 2, align: "start" },
+	cluster: { gap: 3, justify: "between", nowrap: true },
 };
 
 /** Options only a Page's builder takes, such as the state it keeps in its Model. */

@@ -93,6 +93,7 @@ import {
 	itemTitleNode,
 } from "./components/item/item.ts";
 import { kbdNode } from "./components/kbd/kbd.ts";
+import { clusterNode, stackNode } from "./components/layout/layout.ts";
 import {
 	dropdownNode,
 	menubarNode,
@@ -106,6 +107,7 @@ import { meterNode } from "./components/meter/meter.ts";
 import { navigationMenuNode } from "./components/navigation-menu/navigation-menu.ts";
 import { notificationsNode } from "./components/notifications/notifications.ts";
 import { otpNode } from "./components/otp/otp.ts";
+import { pageHeaderNode } from "./components/page-header/page-header.ts";
 import { paginationNode } from "./components/pagination/pagination.ts";
 import { hoverCardNode, popoverNode, tooltipNode } from "./components/popover/popover.ts";
 import { progressNode } from "./components/progress/progress.ts";
@@ -135,9 +137,12 @@ import { sliderNode } from "./components/slider/slider.ts";
 import { kanbanNode } from "./components/sortable/kanban.ts";
 import { sortableListNode } from "./components/sortable/sortable.ts";
 import { spinnerNode } from "./components/spinner/spinner.ts";
+import { splitNode } from "./components/split/split.ts";
 import { sparklineNode } from "./components/stat/sparkline.ts";
 import { statGroupNode, statNode } from "./components/stat/stat.ts";
 import { statusNode } from "./components/status/status.ts";
+import { stepperNode } from "./components/stepper/stepper.ts";
+import { switcherNode } from "./components/switcher/switcher.ts";
 import {
 	tableBlockNode,
 	tableBodyNode,
@@ -164,6 +169,7 @@ import { timelineNode } from "./components/timeline/timeline.ts";
 import { toasterNode, toastNode } from "./components/toast/toast.ts";
 import { toggleGroupNode } from "./components/toggle/toggle-group.ts";
 import { toggleNode } from "./components/toggle/toggle.ts";
+import { toolbarNode } from "./components/toolbar/toolbar.ts";
 import { traceNode } from "./components/trace/trace.ts";
 import { treeNode } from "./components/tree/tree.ts";
 import { proseNode } from "./components/typography/typography.ts";
@@ -592,3 +598,25 @@ export const toggleGroup = helper(toggleGroupNode, ["type", "label"]);
 export const tooltip = helper(tooltipNode, ["id"]);
 export const trace = helper(traceNode, ["spans", "label"]);
 export const tree = helper(treeNode, ["items", "label"]);
+export const pageHeader = helper(pageHeaderNode, [
+	"title",
+	"description",
+	"breadcrumbs",
+	"actions",
+]);
+export const toolbar = helper(toolbarNode, ["label", "filters", "actions"]);
+export const stepper = helper(stepperNode, ["steps", "current", "orientation", "label"]);
+export const switcher = helper(
+	(o: Parameters<typeof switcherNode>[0]) => switcherNode(o),
+	["id", "items", "value", "name", "label", "footer"],
+);
+export const splitView = helper(splitNode, [
+	"start",
+	"end",
+	"direction",
+	"size",
+	"label",
+	"withHandle",
+]);
+export const stack = helper(stackNode, ["gap", "align"]);
+export const cluster = helper(clusterNode, ["gap", "align", "justify", "nowrap"]);

@@ -171,6 +171,12 @@ import {
 } from "./components/item/item.ts";
 import { kbdNode } from "./components/kbd/kbd.ts";
 import {
+	clusterNode,
+	stackNode,
+	type ClusterOptions,
+	type StackOptions,
+} from "./components/layout/layout.ts";
+import {
 	dropdownNode,
 	menubarNode,
 	menuCheckNode,
@@ -191,6 +197,7 @@ import {
 	type NotificationsOptions,
 } from "./components/notifications/notifications.ts";
 import { otpInputNode, otpNode, type OtpOptions } from "./components/otp/otp.ts";
+import { pageHeaderNode, type PageHeaderOptions } from "./components/page-header/page-header.ts";
 import { paginationNode, type PaginationOptions } from "./components/pagination/pagination.ts";
 import {
 	hoverCardNode,
@@ -245,9 +252,16 @@ import {
 	type SortableListOptions,
 } from "./components/sortable/sortable.ts";
 import { spinnerNode, type SpinnerOptions } from "./components/spinner/spinner.ts";
+import { splitNode, type SplitOptions } from "./components/split/split.ts";
 import { sparklineNode, type SparklineOptions } from "./components/stat/sparkline.ts";
 import { statGroupNode, statNode, type StatOptions } from "./components/stat/stat.ts";
 import { statusNode, type StatusOptions } from "./components/status/status.ts";
+import { stepperNode, type StepperOptions } from "./components/stepper/stepper.ts";
+import {
+	switcherInputNode,
+	switcherNode,
+	type SwitcherOptions,
+} from "./components/switcher/switcher.ts";
 import {
 	tableBlockNode,
 	tableBodyNode,
@@ -283,6 +297,7 @@ import { timelineNode, type TimelineOptions } from "./components/timeline/timeli
 import { toasterNode, toastNode, type ToastOptions } from "./components/toast/toast.ts";
 import { toggleGroupNode, type ToggleGroupOptions } from "./components/toggle/toggle-group.ts";
 import { toggleNode, type ToggleOptions } from "./components/toggle/toggle.ts";
+import { toolbarNode, type ToolbarOptions } from "./components/toolbar/toolbar.ts";
 import { traceNode, type TraceSpan } from "./components/trace/trace.ts";
 import { treeNode, type TreeItem } from "./components/tree/tree.ts";
 import { proseNode } from "./components/typography/typography.ts";
@@ -797,3 +812,28 @@ export const tree = <M>(
 /** The scheme button; `ThemeToggle` is the component that runs it on a Page. */
 export const themeToggleButton = <M>(h: H<M>, o: { readonly scheme?: Scheme } = {}) =>
 	apply(h, h.button, themeToggleNode(o));
+export const pageHeader = <M>(h: H<M>, o: PageHeaderOptions) =>
+	apply(h, h.header, pageHeaderNode(o));
+export const toolbar = <M>(h: H<M>, o: ToolbarOptions = {}) => apply(h, h.div, toolbarNode(o));
+export const stepper = <M>(h: H<M>, o: StepperOptions) => apply(h, h.ol, stepperNode(o));
+export interface SwitcherPageOptions<M> extends SwitcherOptions {
+	/** The picked item's value, as it's picked. */
+	readonly onSelect?: ((value: string) => M) | undefined;
+}
+/** A workspace or team switcher: a button that opens the Kit's menu of the others. */
+export const switcher = <M>(h: H<M>, o: SwitcherPageOptions<M>) => {
+	const { onSelect, ...rest } = o;
+	const input = apply(h, h.input, switcherInputNode(rest));
+	return apply(
+		h,
+		h.div,
+		switcherNode(
+			rest,
+			slot(onSelect ? input.on("input", (event) => onSelect(event.value)) : input),
+		),
+	);
+};
+/** Two panes with a line between them, dragged or moved with the arrow keys. */
+export const splitView = <M>(h: H<M>, o: SplitOptions) => apply(h, h.div, splitNode(o));
+export const stack = <M>(h: H<M>, o: StackOptions = {}) => apply(h, h.div, stackNode(o));
+export const cluster = <M>(h: H<M>, o: ClusterOptions = {}) => apply(h, h.div, clusterNode(o));
