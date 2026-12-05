@@ -50,36 +50,57 @@ const tool = (t: SpaceTool) => {
 	</div>`;
 };
 
-/** The `/__space` page. `css` and `client` are the URLs Vite serves the Kit's stylesheet and client script at. */
-export const spaceHome = (
-	urls: { readonly css: ReadonlyArray<string>; readonly client: string },
-	tools: ReadonlyArray<SpaceTool>,
-): Html =>
+/** The URLs Vite serves the Kit's stylesheets and client script at. */
+export interface SpaceUrls {
+	readonly css: ReadonlyArray<string>;
+	readonly client: string;
+}
+
+/** A `/__space` page: the Kit's styles and script, a heading with the theme toggle, then `body`. */
+export const spaceDocument = (o: {
+	readonly urls: SpaceUrls;
+	readonly title: string;
+	readonly intro: Html;
+	readonly style?: string;
+	readonly script?: string;
+	readonly body: Html;
+}): Html =>
 	html`<!doctype html>
 		<html lang="en">
 			<head>
 				<meta charset="utf-8" />
 				<meta name="viewport" content="width=device-width, initial-scale=1" />
-				<title>Space</title>
-				${Ui.themeHead()} ${urls.css.map((href) => html`<link rel="stylesheet" href="${href}" />`)}
+				<title>${o.title}</title>
+				${Ui.themeHead()}
+				${o.urls.css.map((href) => html`<link rel="stylesheet" href="${href}" />`)}
 				<style>
-					${raw(STYLE)}
+					${raw(STYLE + (o.style ?? ""))}
 				</style>
 				<script type="module">
-					import { defineUi } from ${raw(JSON.stringify(urls.client))};
+					import { defineUi } from ${raw(JSON.stringify(o.urls.client))};
 					defineUi();
+					${raw(o.script ?? "")}
 				</script>
 			</head>
 			<body>
 				<main class="space">
 					<header class="space-top">
 						<div>
-							<h1>Space</h1>
-							<p>The tools <code>space dev</code> adds to your App. They're never in a build.</p>
+							<h1>${o.title}</h1>
+							<p>${o.intro}</p>
 						</div>
 						${Ui.themeToggle({})}
 					</header>
-					<div class="ui-item-group" role="list">${tools.map(tool)}</div>
+					${o.body}
 				</main>
 			</body>
 		</html>`;
+
+/** The `/__space` page. */
+export const spaceHome = (urls: SpaceUrls, tools: ReadonlyArray<SpaceTool>): Html =>
+	spaceDocument({
+		urls,
+		title: "Space",
+		intro: html`The tools <code>space dev</code> adds to your App. They're never in a build.`,
+		body: html`<div class="ui-item-group" role="list">${tools.map(tool)}</div>`,
+	});
