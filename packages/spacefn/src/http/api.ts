@@ -1,13 +1,21 @@
-import { Cause, Context, Effect, Layer, Option, Predicate, Schema, Stream } from "effect";
-import { Headers, HttpRouter, HttpServerRequest, type HttpServerResponse } from "effect/http";
+import { ByteSize, Cause, Context, Effect, Layer, Option, Predicate, Schema, Stream } from "effect";
+import {
+	Headers,
+	HttpIncomingMessage,
+	HttpRouter,
+	HttpServerError,
+	HttpServerRequest,
+	type HttpServerResponse,
+} from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
-import { SpaceError } from "../errors.ts";
+import { PayloadTooLarge, SpaceError } from "../errors.ts";
 import { Bus } from "../services/bus.ts";
 import type { UserFor } from "../ui/access.ts";
 import { apiGroup, apiServices, RPC_PATH, type ApiModule, type ApiService } from "../ui/api.ts";
 import { fieldErrorsOf } from "../ui/define.ts";
 import { checkAccess } from "./access.ts";
+import { MiB } from "./body.ts";
 import { handleErrors } from "./respond.ts";
 
 /**
@@ -350,6 +358,28 @@ const rpcHandler =
 		);
 	};
 
+/** The largest RPC request: a batch of calls with their payloads. Files go through Endpoints. */
+export const RPC_MAX_BYTES = MiB;
+
+/** Reads the RPC body up to {@link RPC_MAX_BYTES}; a larger one is a 413, before any handler runs. */
+const withBodyLimit = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+	Effect.gen(function* () {
+		const request = yield* HttpServerRequest.HttpServerRequest;
+		if (Number(request.headers["content-length"] ?? 0) > RPC_MAX_BYTES)
+			return yield* new PayloadTooLarge({ limitBytes: RPC_MAX_BYTES });
+		return yield* effect;
+	}).pipe(
+		Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(RPC_MAX_BYTES)),
+		// The RPC server reads the body with orDie, so the breach arrives as a defect.
+		Effect.catchDefect((defect) =>
+			HttpServerError.isHttpServerError(defect) &&
+			defect.reason._tag === "RequestParseError" &&
+			defect.reason.reason === "BodyTooLarge"
+				? Effect.fail(new PayloadTooLarge({ limitBytes: RPC_MAX_BYTES }))
+				: Effect.die(defect),
+		),
+	);
+
 /** Registers the RPC route the browser calls the Queries and Commands through. */
 export const serveRpc = (api: BuiltApi) =>
 	Effect.gen(function* () {
@@ -379,7 +409,7 @@ export const serveRpc = (api: BuiltApi) =>
 			"POST",
 			RPC_PATH,
 			handleErrors(
-				withAddress(http) as Effect.Effect<
+				withBodyLimit(withAddress(http)) as Effect.Effect<
 					HttpServerResponse.HttpServerResponse,
 					never,
 					HttpServerRequest.HttpServerRequest

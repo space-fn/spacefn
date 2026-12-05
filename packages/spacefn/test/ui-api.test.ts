@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html";
 
 import { Auth } from "../src/auth/auth.ts";
 import { Conflict, NotFound } from "../src/errors.ts";
-import { Api } from "../src/http/api.ts";
+import { Api, RPC_MAX_BYTES } from "../src/http/api.ts";
 import { Endpoint } from "../src/http/route.ts";
 import { clientAddress } from "../src/services/rate-limiter.ts";
 import { pageView } from "../src/ui.ts";
@@ -274,6 +274,29 @@ describe("Endpoint params", () => {
 		expect((await app.fetch("/todos/9", as("ada"))).status).toBe(404);
 		// Nobody signed in is turned away before anything is loaded.
 		expect((await app.fetch("/todos/9")).status).toBe(401);
+	});
+
+	it("refuses an RPC body over the limit with a 413", async () => {
+		await using app = serve({ api }, Layer.mergeAll(store, users));
+		const send = (body: BodyInit, headers: Record<string, string> = {}) =>
+			app.fetch(RPC_PATH, {
+				method: "POST",
+				headers: { origin: "http://app.test", "content-type": "application/ndjson", ...headers },
+				body,
+				duplex: "half",
+			} as RequestInit);
+		expect((await send("x".repeat(RPC_MAX_BYTES + 1))).status).toBe(413);
+		// Without a content-length, the read itself stops at the limit.
+		const chunk = new TextEncoder().encode("x".repeat(64 * 1024));
+		let sent = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				if (sent > RPC_MAX_BYTES * 2) return controller.close();
+				sent += chunk.byteLength;
+				controller.enqueue(chunk);
+			},
+		});
+		expect((await send(stream)).status).toBe(413);
 	});
 });
 
