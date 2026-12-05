@@ -12,6 +12,7 @@ import { avatarNode } from "./components/avatar/avatar.ts";
 import { badgeNode } from "./components/badge/badge.ts";
 import { breadcrumbNode } from "./components/breadcrumb/breadcrumb.ts";
 import { buttonGroupNode, buttonLinkNode, buttonNode } from "./components/button/button.ts";
+import { calendarNode, datePickerNode } from "./components/calendar/calendar.ts";
 import {
 	cardActionNode,
 	cardContentNode,
@@ -25,6 +26,7 @@ import { carouselNode } from "./components/carousel/carousel.ts";
 import { chartNode } from "./components/chart/chart.ts";
 import { checkboxNode, radioGroupNode, switchNode } from "./components/checkbox/checkbox.ts";
 import { codeBlockNode } from "./components/code-block/code-block.ts";
+import { comboboxNode } from "./components/combobox/combobox.ts";
 import { commandNode } from "./components/command/command.ts";
 import { contextMenuNode } from "./components/context-menu/context-menu.ts";
 import { alertDialogNode, dialogFooterNode, dialogNode } from "./components/dialog/dialog.ts";
@@ -165,7 +167,35 @@ export const codeBlock = helper(codeBlockNode, ["code", "language", "title"]);
 export const command = helper(commandNode, ["id", "placeholder", "groups", "empty"]);
 export const alertDialog = helper(alertDialogNode, ["id", "title", "description", "size"]);
 export const aspectRatio = helper(aspectRatioNode, ["ratio"]);
+export const calendar = helper(calendarNode, [
+	"name",
+	"value",
+	"month",
+	"min",
+	"max",
+	"locale",
+	"label",
+]);
+export const combobox = helper(comboboxNode, [
+	"id",
+	"items",
+	"name",
+	"value",
+	"label",
+	"placeholder",
+	"empty",
+]);
 export const contextMenu = helper(contextMenuNode, ["id", "label"]);
+export const datePicker = helper(datePickerNode, [
+	"id",
+	"name",
+	"value",
+	"label",
+	"placeholder",
+	"min",
+	"max",
+	"locale",
+]);
 export const dialog = helper(dialogNode, ["id", "title", "description", "closedby", "size"]);
 export const drawer = helper(drawerNode, ["id", "title", "description"]);
 export const dialogFooter = plain(dialogFooterNode);

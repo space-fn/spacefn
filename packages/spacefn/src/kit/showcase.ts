@@ -59,6 +59,29 @@ const forms = (id: (name: string) => string) =>
 			{},
 			html`${Ui.fieldLabel({ for: id("due") }, "Due")} ${Ui.input({ id: id("due"), type: "date" })}`,
 		),
+		Ui.field(
+			{},
+			html`${Ui.fieldLabel({ for: id("ship") }, "Ship on")}
+			${Ui.datePicker({ id: id("ship"), name: "ship", value: "2026-12-24", label: "Ship on" })}`,
+		),
+		Ui.field(
+			{},
+			html`${Ui.fieldLabel({ for: id("country") }, "Country")}
+			${Ui.combobox({
+				id: id("country"),
+				name: "country",
+				label: "Country",
+				placeholder: "Pick a country…",
+				items: [
+					{ value: "fr", label: "France" },
+					{ value: "de", label: "Germany" },
+					{ value: "jp", label: "Japan" },
+					{ value: "mm", label: "Myanmar" },
+					{ value: "th", label: "Thailand" },
+				],
+			})}`,
+		),
+		Ui.calendar({ name: "day", value: "2026-12-05", label: "Day" }),
 		Ui.otp({ name: "code", length: 6 }),
 		html`<div class="ui-row">
 			<label class="ui-row">${Ui.checkbox({ name: "a", checked: true })} Remember me</label>

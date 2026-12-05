@@ -1,4 +1,16 @@
 import { polyfills } from "./client/polyfills.ts";
+import {
+	defineCalendar,
+	onCalendarPick,
+	onDatePickerToggle,
+} from "./components/calendar/calendar.client.ts";
+import {
+	onComboboxClick,
+	onComboboxFocusOut,
+	onComboboxInput,
+	onComboboxKey,
+	onComboboxMouseDown,
+} from "./components/combobox/combobox.client.ts";
 /**
  * `spacefn/ui/client`: the browser script for pages drawn with
  * `spacefn/ui/html`. Call `defineUi()` once from the page's script: it loads
@@ -59,18 +71,33 @@ export const defineUi = async (): Promise<void> => {
 	defined = true;
 	document.addEventListener("click", (event) => {
 		// The first handler that claims the event stops the rest.
-		for (const handle of [onThemeToggle, onToastClose, onToggleClick, onTabClick, onMenuPick])
+		for (const handle of [
+			onThemeToggle,
+			onToastClose,
+			onToggleClick,
+			onTabClick,
+			onMenuPick,
+			onComboboxClick,
+		])
 			if (handle(event)) return;
 	});
 	document.addEventListener("keydown", (event) => {
-		for (const handle of [onCommandShortcut, onCommandKey, onMenuKey, onTabKey])
+		for (const handle of [onCommandShortcut, onCommandKey, onComboboxKey, onMenuKey, onTabKey])
 			if (handle(event)) return;
 	});
-	document.addEventListener("input", onCommandInput);
+	document.addEventListener("input", (event) => {
+		onCommandInput(event);
+		onComboboxInput(event);
+	});
+	document.addEventListener("mousedown", onComboboxMouseDown);
+	document.addEventListener("focusout", onComboboxFocusOut);
+	document.addEventListener("calendarpick", onCalendarPick);
+	defineCalendar();
 	document.addEventListener("contextmenu", onContextMenu);
 	defineGestures();
 	// `toggle` doesn't bubble: listen while it's captured.
 	document.addEventListener("toggle", onMenuToggle, true);
+	document.addEventListener("toggle", onDatePickerToggle, true);
 	syncThemeToggles();
 	await polyfills();
 	showServerToasts();
