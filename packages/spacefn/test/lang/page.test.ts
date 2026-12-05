@@ -1,9 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { Route } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { Lang, type LangModule } from "../../src/lang/lang.ts";
+import { Kv } from "../../src/services/kv.ts";
 import { pageView } from "../../src/ui.ts";
 import { Page } from "../../src/ui/page.ts";
 import { serve } from "../serve.ts";
@@ -78,5 +79,19 @@ describe("a Page's Translations", () => {
 		const en = await (await app.fetch("/cart")).text();
 		expect(en).toContain('<html lang="en" dir="ltr"');
 		expect(en).toContain("<p>2 items</p>");
+	});
+
+	it("draws a Page's Overrides, and serves each Locale's to the browser", async () => {
+		const kv = Layer.effect(
+			Kv,
+			Effect.tap(Effect.service(Kv), (kv) => kv.set("lang:fr", '{"cart.items":"{n} au panier"}')),
+		).pipe(Layer.provide(Kv.memory));
+		await using app = serve({ ui, lang: { module } }, kv);
+		const page = await (await app.fetch("/cart", { headers: { cookie: "lang=fr" } })).text();
+		expect(page).toContain("<p>2 au panier</p>");
+		const overrides = await app.fetch("/__space/lang/fr");
+		expect(await overrides.json()).toEqual({ "cart.items": "{n} au panier" });
+		expect(overrides.headers.get("cache-control")).toBe("public, max-age=30");
+		expect((await app.fetch("/__space/lang/xx")).status).toBe(404);
 	});
 });

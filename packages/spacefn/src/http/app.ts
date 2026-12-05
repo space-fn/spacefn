@@ -1,10 +1,17 @@
 import { Context, Effect, Layer, type ManagedRuntime, Option, Tracer } from "effect";
-import { HttpMiddleware, HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
+import {
+	HttpMiddleware,
+	HttpRouter,
+	HttpServer,
+	HttpServerRequest,
+	HttpServerResponse,
+} from "effect/http";
 
 import type { SpaceApp } from "../app.ts";
 import type { SpaceError } from "../errors.ts";
-import { CurrentLocale, LangModules } from "../lang/lang.ts";
+import { chainOverrides, CurrentLocale, LangModules } from "../lang/lang.ts";
 import { DEFAULT_SOURCES, resolveLocale } from "../lang/locale.ts";
+import { OVERRIDES_PATH, overridesOf } from "../lang/overrides.ts";
 import type {
 	ManifestApi,
 	ManifestDb,
@@ -94,6 +101,27 @@ export const localeMiddleware = (lang: ManifestLang): Middleware =>
 		),
 	);
 
+/** `GET /__space/lang/<locale>`: a Locale's Overrides, which the browser merges in when it loads a Page's Namespaces. */
+const overridesRoute = (lang: ManifestLang) =>
+	Effect.gen(function* () {
+		const router = yield* HttpRouter.HttpRouter;
+		yield* router.add(
+			"GET",
+			`${OVERRIDES_PATH}/:locale`,
+			Effect.gen(function* () {
+				const request = yield* HttpServerRequest.HttpServerRequest;
+				const locale = decodeURIComponent(
+					new URL(request.url, "http://localhost").pathname.slice(OVERRIDES_PATH.length + 1),
+				);
+				if (!lang.module.locales.includes(locale))
+					return HttpServerResponse.jsonUnsafe({}, { status: 404 });
+				return HttpServerResponse.jsonUnsafe(yield* overridesOf(locale), {
+					headers: { "cache-control": "public, max-age=30" },
+				});
+			}),
+		);
+	});
+
 const isRoot = (entry: Unchecked<ManifestMiddleware>) =>
 	entry.root ?? entry.folder === ROUTES_FOLDER;
 
@@ -142,7 +170,11 @@ export const httpLayer = <E = never>(
 			// The Pages' Translations load through a Query, as in the browser.
 			const translations =
 				lang && manifest.ui
-					? yield* Layer.build(langLayer(lang.module))
+					? yield* Layer.build(
+							langLayer(lang.module, (module, locale) =>
+								Effect.provide(chainOverrides(module, locale), built),
+							),
+						)
 					: (Context.empty() as Context.Context<any>);
 			const context = Context.mergeAll(
 				lang ? Context.add(built, LangModules, lang.module) : built,
@@ -159,6 +191,7 @@ export const httpLayer = <E = never>(
 				...(errors ? [errors.routes.pipe(provided)] : []),
 				Layer.effectDiscard(serveRpc(api)).pipe(provided),
 				Layer.effectDiscard(healthRoute(pingsOf(manifest, built))),
+				...(lang && manifest.ui ? [Layer.effectDiscard(overridesRoute(lang)).pipe(provided)] : []),
 				middlewareLayer(root, context, [
 					...(lang ? [localeMiddleware(lang)] : []),
 					...(extra.before ?? []),

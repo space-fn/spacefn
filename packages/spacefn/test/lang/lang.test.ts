@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 
 import { Endpoint } from "../../src/http/route.ts";
 import {
@@ -10,6 +10,7 @@ import {
 	type LangModule,
 } from "../../src/lang/lang.ts";
 import { Locale, type LocaleSource } from "../../src/lang/locale.ts";
+import { Kv } from "../../src/services/kv.ts";
 import { serve } from "../serve.ts";
 
 const module: LangModule = {
@@ -62,6 +63,24 @@ describe("Lang.use", () => {
 		);
 		expect(named("common.title")).toBe("Boutique");
 	});
+});
+
+describe("Overrides", () => {
+	it.effect("take the Lang file's place in their Locale and the Locales falling back to it", () =>
+		Effect.gen(function* () {
+			const t = (locale: string) => Lang.use("cart").in(locale);
+			yield* Lang.override("fr", "cart.items", "{n} dans le panier");
+			yield* Lang.override("en", "common.title", "Store");
+			expect((yield* t("fr"))("cart.items", { n: 2 })).toBe("2 dans le panier");
+			expect((yield* t("fr-CA"))("cart.items", { n: 2 })).toBe("2 dans le panier");
+			// The default Locale's Override doesn't hide a Lang file of a closer Locale.
+			expect((yield* t("fr"))("common.title")).toBe("Boutique");
+			expect((yield* t("en"))("common.title")).toBe("Store");
+			yield* Lang.override("fr", "cart.items", undefined);
+			expect((yield* t("fr"))("cart.items", { n: 2 })).toBe("2 articles");
+			expect(yield* Kv.get("lang:fr")).toEqual(Option.none());
+		}).pipe(Effect.provideService(LangModules, module), Effect.provide(Kv.memory)),
+	);
 });
 
 describe("a request's Locale", () => {

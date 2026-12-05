@@ -6,8 +6,10 @@
  */
 import { Context, Effect, Option } from "effect";
 
+import type { Kv, KvError } from "../services/kv.ts";
 import { format, type Values } from "./format.ts";
 import { fallbackChain, LANG_COOKIE } from "./locale.ts";
+import { overridesOf, setOverride, type Overrides } from "./overrides.ts";
 
 /** `.space/lang/index.ts`: the App's Locales and a loader per Locale and Namespace. */
 export interface LangModule {
@@ -97,18 +99,41 @@ const loadOne = (module: LangModule, locale: string, namespace: string): Promise
 	return messages;
 };
 
-/** `locale`'s Translations of `namespaces`, each falling back to its language and the default Locale's. */
+/**
+ * `locale`'s Translations of `namespaces`, each falling back to its language
+ * and the default Locale's. A Locale's Overrides win over its own Lang files.
+ */
 export const loadMessages = async (
 	module: LangModule,
 	locale: string,
 	namespaces: readonly string[],
+	overrides: Readonly<Record<string, Overrides>> = {},
 ): Promise<Messages> => {
 	const chain = fallbackChain(locale, module.defaultLocale).reverse();
-	const layers = await Promise.all(
-		chain.flatMap((each) => namespaces.map((namespace) => loadOne(module, each, namespace))),
+	const files = await Promise.all(
+		chain.map((each) => Promise.all(namespaces.map((ns) => loadOne(module, each, ns)))),
 	);
-	return Object.assign({}, ...layers) as Messages;
+	const loaded = new Set(namespaces);
+	const ownOverrides = (each: string) =>
+		Object.fromEntries(
+			Object.entries(overrides[each] ?? {}).filter(([key]) =>
+				loaded.has(key.slice(0, key.indexOf("."))),
+			),
+		);
+	return Object.assign(
+		{},
+		...chain.flatMap((each, i) => [...files[i]!, ownOverrides(each)]),
+	) as Messages;
 };
+
+/** The Overrides of `locale` and each Locale it falls back to, by Locale. */
+export const chainOverrides = (
+	module: LangModule,
+	locale: string,
+): Effect.Effect<Record<string, Overrides>> =>
+	Effect.forEach(fallbackChain(locale, module.defaultLocale), (each) =>
+		Effect.map(overridesOf(each), (overrides) => [each, overrides] as const),
+	).pipe(Effect.map(Object.fromEntries));
 
 /** The App's generated Lang module, when it has Lang files. */
 export class LangModules extends Context.Service<LangModules, LangModule>()(
@@ -180,8 +205,14 @@ export const Lang = {
 				const module = yield* Effect.serviceOption(LangModules);
 				if (Option.isNone(module)) return yield* noLang();
 				const locale = (yield* chosen) as string;
+				const overrides = yield* chainOverrides(module.value, locale);
 				const messages = yield* Effect.promise(() =>
-					loadMessages(module.value, locale, [...ALWAYS, ...(namespaces as readonly string[])]),
+					loadMessages(
+						module.value,
+						locale,
+						[...ALWAYS, ...(namespaces as readonly string[])],
+						overrides,
+					),
 				);
 				return translator(messages, locale) as Translate<N | Always>;
 			});
@@ -207,6 +238,20 @@ export const Lang = {
 			"locale",
 			{ get: () => active.locale },
 		) as unknown as Translate<N | Always>,
+	/**
+	 * Changes a Translation without a deploy: `text` takes the place of the
+	 * Lang file's for `key` in `locale`; `undefined` drops the Override. Every
+	 * server sees it within 30 seconds.
+	 *
+	 * ```ts
+	 * yield* Lang.override("fr", "cart.title", "Votre panier");
+	 * ```
+	 */
+	override: (
+		locale: LocaleName,
+		key: KeyOf<keyof Registered>,
+		text: string | undefined,
+	): Effect.Effect<void, KvError, Kv> => setOverride(locale as string, key, text),
 	/** In the browser: makes `locale` stick, in the `lang` cookie, and reloads the page in it. */
 	switch: (locale: LocaleName): void => {
 		document.cookie = `${LANG_COOKIE}=${encodeURIComponent(locale as string)}; path=/; max-age=31536000; samesite=lax`;
