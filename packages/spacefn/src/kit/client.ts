@@ -7,6 +7,7 @@ import {
 	onDatePickerKey,
 	onDatePickerToggle,
 } from "./components/calendar/calendar.client.ts";
+import { onChartLegendClick, onChartPointer } from "./components/chart/chart.client.ts";
 /**
  * `spacefn/ui/client`: the browser script for pages drawn with
  * `spacefn/ui/html`. Call `defineUi()` once from the page's script: it loads
@@ -97,7 +98,7 @@ let gestures = false;
 /**
  * Lets a drawer be dragged down to close, a resizable handle move, a select
  * open the Kit's list, a textarea grow with its text, a one-time code's
- * boxes show what's typed, a date field's boxes take digits, a copy button copy, relative times stay current and a native menu's items take the arrow keys. `defineUi()`
+ * boxes show what's typed, a date field's boxes take digits, a copy button copy, a chart show its tooltip and hide a series, relative times stay current and a native menu's items take the arrow keys. `defineUi()`
  * calls it; a Page's generated browser entry calls it too, as these are the
  * behaviours a Page's Model can't hold. Calling it again does nothing.
  */
@@ -111,7 +112,10 @@ export const defineGestures = (): void => {
 		onOtpPointerDown(event);
 		onTagsPointerDown(event);
 		onDateFieldPointerDown(event);
+		onChartPointer(event);
 	});
+	document.addEventListener("pointermove", onChartPointer);
+	document.addEventListener("pointerout", onChartPointer);
 	// Before the field's own listeners, so they see only the characters a code takes.
 	document.addEventListener("input", onOtpInput, true);
 	document.addEventListener("selectionchange", onOtpSelection);
@@ -129,6 +133,7 @@ export const defineGestures = (): void => {
 	document.addEventListener("click", onFieldButton);
 	document.addEventListener("click", onTimeOptionClick);
 	document.addEventListener("click", onCopyClick);
+	document.addEventListener("click", onChartLegendClick);
 	document.addEventListener("focusout", onDateFieldBlur);
 	for (const type of ["dragenter", "dragleave", "drop"] as const)
 		document.addEventListener(type, onDropzoneDrag);
