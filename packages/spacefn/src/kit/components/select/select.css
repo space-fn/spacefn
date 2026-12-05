@@ -1,58 +1,62 @@
 @layer ui.components {
 	.ui-select {
+		/* A data URL can't read the theme: set your own chevron here to recolour it. */
+		--ui-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+		display: block;
 		block-size: calc(var(--spacing) * 9);
 		padding: 0 calc(var(--spacing) * 8) 0 calc(var(--spacing) * 3);
 		appearance: none;
-		background: var(--background)
-			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='gray' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
-			no-repeat right calc(var(--spacing) * 2.5) center;
+		background: var(--background) var(--ui-select-chevron) no-repeat right
+			calc(var(--spacing) * 2.5) center / 1rem;
+		line-height: calc(var(--spacing) * 9 - 2px);
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		cursor: pointer;
-	}
-	@supports (appearance: base-select) {
-		.ui-select,
-		.ui-select::picker(select) {
-			appearance: base-select;
+		&:has(option[value=""]:checked) {
+			color: var(--muted-foreground);
 		}
-		.ui-select {
-			display: flex;
-			align-items: center;
-			padding-inline-end: calc(var(--spacing) * 3);
-			background-image: none;
-			&::picker-icon {
+	}
+	.ui-select[multiple],
+	.ui-select[size] {
+		block-size: auto;
+		padding: calc(var(--spacing) * 1);
+		background-image: none;
+		line-height: inherit;
+		white-space: normal;
+		& option {
+			padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
+			border-radius: var(--radius-sm);
+			&:checked {
+				background: var(--accent);
+				color: var(--accent-foreground);
+			}
+		}
+	}
+	/* The list `defineUi()` (or a Page's entry) opens in place of the browser's picker. */
+	.ui-select-popup[popover] {
+		position: fixed;
+		inset: auto;
+		margin: 0;
+		max-inline-size: calc(100vw - 8px);
+		& [role="option"] {
+			padding-inline-end: calc(var(--spacing) * 8);
+			white-space: nowrap;
+			&[data-placeholder] {
+				color: var(--muted-foreground);
+			}
+			&[aria-selected="true"]::after {
 				content: "";
+				position: absolute;
+				inset-inline-end: calc(var(--spacing) * 2);
 				inline-size: 1rem;
 				block-size: 1rem;
-				margin-inline-start: auto;
 				background: currentColor;
-				opacity: 0.5;
-				mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+				mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
 					center / contain no-repeat;
 			}
-			&::picker(select) {
-				margin-block: calc(var(--spacing) * 1);
-				padding: calc(var(--spacing) * 1);
-				border: 1px solid var(--border);
-				border-radius: var(--radius-md);
-				background: var(--popover);
-				color: var(--popover-foreground);
-				box-shadow: var(--shadow-md);
-			}
-			& option {
-				display: flex;
-				align-items: center;
-				gap: calc(var(--spacing) * 2);
-				padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
-				border-radius: var(--radius-sm);
-				cursor: default;
-				&:is(:hover, :focus-visible) {
-					background: var(--accent);
-					color: var(--accent-foreground);
-					outline: none;
-				}
-				&::checkmark {
-					order: 1;
-					margin-inline-start: auto;
-				}
+			&[aria-disabled="true"] {
+				opacity: 0.5;
+				pointer-events: none;
 			}
 		}
 	}

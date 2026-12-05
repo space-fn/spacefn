@@ -29,12 +29,20 @@ import {
 	onCommandShortcut,
 } from "./components/command/command.client.ts";
 import { onContextMenu } from "./components/context-menu/context-menu.client.ts";
+import { growTextareas } from "./components/field/textarea.client.ts";
 import { onMenuKey, onMenuPick, onMenuToggle } from "./components/menu/menu.client.ts";
 import {
 	onResizeFocus,
 	onResizeKey,
 	onResizePointerDown,
 } from "./components/resizable/resizable.client.ts";
+import {
+	onSelectFocusOut,
+	onSelectKey,
+	onSelectMouseDown,
+	onSelectPointerDown,
+	onSelectReflow,
+} from "./components/select/select.client.ts";
 import { onDrawerPointerDown } from "./components/sheet/drawer.client.ts";
 import { onTabClick, onTabKey } from "./components/tabs/tabs.client.ts";
 import { onThemeToggle, syncThemeToggles } from "./components/theme-toggle/theme-toggle.client.ts";
@@ -50,7 +58,8 @@ let defined = false;
 let gestures = false;
 
 /**
- * Lets a drawer be dragged down to close and a resizable handle move. `defineUi()`
+ * Lets a drawer be dragged down to close, a resizable handle move, a select
+ * open the Kit's list and a textarea grow with its text. `defineUi()`
  * calls it; a Page's generated browser entry calls it too, as these are the
  * behaviours a Page's Model can't hold. Calling it again does nothing.
  */
@@ -60,9 +69,18 @@ export const defineGestures = (): void => {
 	document.addEventListener("pointerdown", (event) => {
 		onDrawerPointerDown(event);
 		onResizePointerDown(event);
+		onSelectPointerDown(event);
 	});
-	document.addEventListener("keydown", onResizeKey);
+	document.addEventListener("mousedown", onSelectMouseDown);
+	document.addEventListener("keydown", (event) => {
+		onResizeKey(event);
+		onSelectKey(event);
+	});
 	document.addEventListener("focusin", onResizeFocus);
+	document.addEventListener("focusout", onSelectFocusOut);
+	document.addEventListener("scroll", onSelectReflow, true);
+	addEventListener("resize", onSelectReflow);
+	growTextareas();
 };
 
 /** Starts the Kit's behaviour on this page. Calling it again does nothing. */

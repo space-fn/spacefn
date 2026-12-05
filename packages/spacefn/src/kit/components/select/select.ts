@@ -17,7 +17,10 @@ export interface SelectOptions {
 	readonly invalid?: boolean;
 }
 
-/** A native `<select>`, drawn as a customizable select where the browser has `appearance: base-select`. */
+/**
+ * A `<select>` that keeps the value, styled by the Kit; `defineUi()` (or a Page's
+ * browser entry) opens the Kit's own list in place of the browser's picker.
+ */
 export const selectNode = (o: SelectOptions): Node =>
 	el(
 		"select",
