@@ -57,7 +57,13 @@ const forms = (id: (name: string) => string) =>
 		),
 		Ui.field(
 			{},
-			html`${Ui.fieldLabel({ for: id("due") }, "Due")} ${Ui.input({ id: id("due"), type: "date" })}`,
+			html`${Ui.fieldLabel({ for: id("seats") }, "Seats")}
+			${Ui.input({ id: id("seats"), type: "number", value: "3" })}`,
+		),
+		Ui.field(
+			{},
+			html`${Ui.fieldLabel({ for: id("attachment") }, "Attachment")}
+			${Ui.input({ id: id("attachment"), type: "file" })}`,
 		),
 		Ui.field(
 			{},

@@ -37,10 +37,14 @@
 			border: 1px solid var(--primary);
 			border-radius: 999px;
 			background: var(--background);
+			box-shadow: var(--shadow-sm);
 		}
 		&:focus-visible {
 			outline: none;
 			&::-webkit-slider-thumb {
+				box-shadow: 0 0 0 4px color-mix(in oklch, var(--ring) 50%, transparent);
+			}
+			&::-moz-range-thumb {
 				box-shadow: 0 0 0 4px color-mix(in oklch, var(--ring) 50%, transparent);
 			}
 		}

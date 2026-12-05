@@ -7,6 +7,11 @@
 		--radius-md: calc(var(--radius) - 2px);
 		--radius-lg: var(--radius);
 		--radius-xl: calc(var(--radius) + 4px);
+		/* Scrollbars in the theme's colours, the same in every browser that draws them. */
+		scrollbar-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent) transparent;
+	}
+	:where([class*="ui-"]) {
+		scrollbar-width: thin;
 	}
 	:root:has(meta[name="color-scheme"][content="light"]) {
 		color-scheme: light;
