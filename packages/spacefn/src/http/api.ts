@@ -294,13 +294,15 @@ export const buildApi = (
 
 /**
  * Carries the HTTP request's address to the RPC handlers, which only get
- * headers. The name is random per process, so a client can't send it.
+ * headers. The name is random per process, so a client can't send it; drawn
+ * on first use, since Workers refuse random values at startup.
  */
-const ADDRESS_HEADER = `x-space-address-${crypto.randomUUID()}`;
+let addressHeader: string | undefined;
+const ADDRESS_HEADER = () => (addressHeader ??= `x-space-address-${crypto.randomUUID()}`);
 
 /** A request carrying the RPC call's headers and the client's address, so `access` and `clientAddress` work. */
 const requestFrom = (headers: Readonly<Record<string, string>>) => {
-	const { [ADDRESS_HEADER]: address, ...rest } = headers;
+	const { [ADDRESS_HEADER()]: address, ...rest } = headers;
 	return HttpServerRequest.fromWeb(
 		new Request(`http://localhost${RPC_PATH}`, { method: "POST", headers: rest }),
 	).modify({ remoteAddress: Option.fromUndefinedOr(address) });
@@ -312,7 +314,7 @@ const withAddress = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 		Option.match(request.remoteAddress, {
 			onNone: () => request,
 			onSome: (address) =>
-				request.modify({ headers: Headers.set(request.headers, ADDRESS_HEADER, address) }),
+				request.modify({ headers: Headers.set(request.headers, ADDRESS_HEADER(), address) }),
 		}),
 	);
 
