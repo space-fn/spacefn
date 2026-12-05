@@ -92,6 +92,11 @@ const forms = (id: (name: string) => string) =>
 		),
 		Ui.field(
 			{},
+			html`${Ui.fieldLabel({ for: id("due") }, "Due")}
+			${Ui.dateField({ id: id("due"), name: "due", value: "2026-12-31T17:00", time: true })}`,
+		),
+		Ui.field(
+			{},
 			html`${Ui.fieldLabel({ for: id("stay") }, "Stay")}
 			${Ui.dateRangePicker({
 				id: id("stay"),
@@ -145,6 +150,17 @@ const forms = (id: (name: string) => string) =>
 			options: [
 				{ value: "free", label: "Free" },
 				{ value: "pro", label: "Pro" },
+			],
+		}),
+		Ui.checkboxGroup({
+			name: id("notify"),
+			label: "Notify me about",
+			all: "Everything",
+			value: ["orders"],
+			options: [
+				{ value: "orders", label: "Orders", description: "When one is placed or refunded." },
+				{ value: "stock", label: "Low stock" },
+				{ value: "reviews", label: "Reviews" },
 			],
 		}),
 		Ui.slider({ label: "Volume", value: 40 }),
