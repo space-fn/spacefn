@@ -23,4 +23,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm audit --prod
       - run: pnpm check
+      # What a release packs: a type that can't be named fails here, not in pnpm check.
+      - run: pnpm --filter './packages/*' --filter '!vscode-spacefn' build
       - run: pnpm test
