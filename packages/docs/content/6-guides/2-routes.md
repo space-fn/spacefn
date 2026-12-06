@@ -78,7 +78,7 @@ The Platform has a limit of its own before these, which raising `limits` can't p
 | Cloudflare | 100 MB on the Free and Pro plans, more on Business and Enterprise                                                          |
 | Node       | 128 MiB, Bun's default                                                                                                     |
 
-For larger files, have the browser upload straight to the bucket instead of through the App.
+A file larger than the Platform's limit can't go through the App.
 
 Use `Schema.FiniteFromString` for numbers in params and forms. `Input.params`, `Input.query` and `Input.body` read the same from anywhere in the request, such as middleware.
 
