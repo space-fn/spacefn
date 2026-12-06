@@ -12,24 +12,25 @@ const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
 const manifestOf = (resources: readonly unknown[] = []) =>
 	({ name: "todo-app", platform: "node", resources }) as unknown as SpaceManifest;
 
-const collector = () => {
-	const sent: { url: string; body: string }[] = [];
+const collector = (observe = 200) => {
+	const sent: { url: string; body: string; authorization: string | undefined }[] = [];
 	const layer = Layer.succeed(
 		HttpClient.HttpClient,
 		HttpClient.make((request, url) =>
 			Effect.sync(() => {
 				const body =
 					request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
-				sent.push({ url: url.toString(), body });
-				return HttpClientResponse.fromWeb(request, new Response("{}", { status: 200 }));
+				sent.push({ url: url.toString(), body, authorization: request.headers.authorization });
+				const status = url.hostname === "observe.test" ? observe : 200;
+				return HttpClientResponse.fromWeb(request, new Response("{}", { status }));
 			}),
 		),
 	);
 	return { sent, layer };
 };
 
-const run = (env: Record<string, string>, manifest = manifestOf()) => {
-	const { sent, layer } = collector();
+const run = (env: Record<string, string>, manifest = manifestOf(), observe = 200) => {
+	const { sent, layer } = collector(observe);
 	const program = Effect.gen(function* () {
 		yield* Effect.void.pipe(Effect.withSpan("todos.add"));
 		yield* Effect.void.pipe(Effect.withSpan("Query FindTodo"));
@@ -93,6 +94,31 @@ describe("telemetry", () => {
 			const body = sent.find((r) => r.url === "http://observe.test/v1/traces")?.body ?? "";
 			expect(body).toContain('"key":"app"');
 			expect(body).toContain('"key":"platform"');
+		}),
+	);
+
+	const both = {
+		SPACE_OBSERVE_URL: "http://observe.test",
+		OBSERVE_TOKEN: "secret",
+		OTEL_EXPORTER_OTLP_ENDPOINT: "https://otel.test",
+		OTEL_EXPORTER_OTLP_HEADERS: "x-vendor-key=abc",
+	};
+
+	it.effect("keeps Observe's token from the endpoint it mirrors to", () =>
+		Effect.gen(function* () {
+			const sent = yield* run(both, manifestOf([Dashboard]));
+			const to = (host: string) => sent.filter((r) => r.url === `${host}/v1/traces`);
+			expect(to("http://observe.test").map((r) => r.authorization)).toEqual(["Bearer secret"]);
+			expect(to("https://otel.test").map((r) => r.authorization)).toEqual([undefined]);
+		}),
+	);
+
+	it.live("mirrors a batch once, though Observe fails and is tried again", () =>
+		Effect.gen(function* () {
+			const sent = yield* run(both, manifestOf([Dashboard]), 503);
+			const to = (host: string) => sent.filter((r) => r.url === `${host}/v1/traces`);
+			expect(to("http://observe.test").length).toBeGreaterThan(1);
+			expect(to("https://otel.test")).toHaveLength(1);
 		}),
 	);
 

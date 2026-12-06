@@ -25,22 +25,30 @@ const parseHeaders = (text: string | undefined): Record<string, string> =>
 			.map(([key, ...value]) => [key!.trim(), decodeURIComponent(value.join("=").trim())]),
 	);
 
-/** The client Observe's exporters send with, also sending each request to `mirror` when set. */
+/**
+ * The client Observe's exporters send with, also sending each batch to
+ * `mirror` when set: once, whatever Observe answers, and with the mirror's
+ * own headers only, so Observe's token goes to Observe alone.
+ */
 const mirrored = (mirror: { readonly base: string; readonly headers: Record<string, string> }) =>
 	Layer.effect(
 		HttpClient.HttpClient,
-		Effect.map(HttpClient.HttpClient, (client: HttpClient.HttpClient) =>
-			HttpClient.transform(client, (effect, request) =>
-				Effect.tap(effect, () => {
+		Effect.map(HttpClient.HttpClient, (client: HttpClient.HttpClient) => {
+			// The exporter sends a batch again with the same body when Observe fails.
+			const sent = new WeakSet<object>();
+			return HttpClient.transform(client, (effect, request) =>
+				Effect.onExit(effect, () => {
+					if (sent.has(request.body)) return Effect.void;
+					sent.add(request.body);
 					const path = new URL(request.url).pathname;
-					const copy = request.pipe(
-						HttpClientRequest.setUrl(`${mirror.base.replace(/\/$/, "")}${path}`),
-						HttpClientRequest.setHeaders(mirror.headers),
-					);
+					const copy = HttpClientRequest.post(`${mirror.base.replace(/\/$/, "")}${path}`, {
+						headers: mirror.headers,
+						body: request.body,
+					});
 					return Effect.ignore(client.execute(copy));
 				}),
-			),
-		),
+			);
+		}),
 	);
 
 /** Spans named after a framework concept, which each get a metric of their own. */
