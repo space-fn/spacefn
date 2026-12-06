@@ -13,7 +13,7 @@
 import * as CF from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import { Effect } from "effect";
-import { cloudflareCron } from "spacefn/internal/runtime";
+import { cloudflareCron, failedQueue, queueBinding } from "spacefn/internal/runtime";
 
 import { neonProject } from "./neon.ts";
 import type { DeployApp, Platform } from "./stack.ts";
@@ -93,6 +93,15 @@ const deploy = (options: CloudflareDeployOptions) => (app: DeployApp) =>
 			queues.set(binding, queue);
 		}
 
+		// Where each consumed queue's given-up Jobs are kept; the Worker moves them there itself.
+		for (const { name } of app.consumes) {
+			const failed = queueBinding(failedQueue(name));
+			bindings[failed] = yield* app.shared(
+				failed,
+				CF.Queues.Queue(failed, { name: prefix + failedQueue(name) }),
+			);
+		}
+
 		for (const { className, binding } of app.durableObjects)
 			bindings[binding] = CF.DurableObject(className);
 		for (const { className, binding } of app.workflows)
@@ -123,11 +132,13 @@ const deploy = (options: CloudflareDeployOptions) => (app: DeployApp) =>
 			},
 		});
 
-		for (const { binding } of app.consumes)
+		for (const { name, binding } of app.consumes)
 			yield* CF.Queues.Consumer(app.id(`${binding}_CONSUMER`), {
 				queueId: queues.get(binding)!.queueId,
 				scriptName: worker.workerName,
-				// Each Job's tries and backoff decide its retries; this only stops a runaway.
+				// Each Job's tries and backoff decide its retries; this only stops a runaway,
+				// which ends in the failed queue too.
+				deadLetterQueue: prefix + failedQueue(name),
 				settings: { maxRetries: 100 },
 			});
 
