@@ -5,7 +5,7 @@ icon: package
 
 # package.json
 
-The app's name, scripts, dependencies, and the `#` imports that every tool reads.
+`package.json` holds the app's name, its scripts, its dependencies, and the `#` imports that every tool reads. Here is the new app's:
 
 ```json [package.json]
 {
@@ -30,8 +30,20 @@ The app's name, scripts, dependencies, and the `#` imports that every tool reads
 }
 ```
 
-- **`name`** is the package's; the Stack's name in `infra/app.ts` names the Worker, the container and the deploy's resources.
-- **`imports`** are Node's [subpath imports](https://nodejs.org/api/packages.html#subpath-imports): Node, TypeScript, Vite, Vitest and Bun all read them, so nothing else needs configuring. Add one for a folder of your own, such as `"#ui/*": "./src/ui/*"`.
-- **`postinstall`** runs `space gen`, so `.space/` exists after `npm install`, in CI too.
+- **`name`** is the package's own. The Stack's name in `infra/app.ts` is what names the Worker, the container and everything a deploy creates.
+- **`imports`** are Node's [subpath imports](https://nodejs.org/api/packages.html#subpath-imports). Node, TypeScript, Vite, Vitest and Bun all read them, so no other file needs a path alias. Add one for a folder of your own, such as `"#ui/*": "./src/ui/*"`. `space gen` also looks in each of these folders for `*.server.ts` files.
+- **`postinstall`** runs `space gen`, so `.space/` exists as soon as dependencies are installed, in CI too.
+- **`test`** runs Vitest with [`configs/vitest.ts`](6-configs.md), and **`typecheck`** checks the types with `tsrs`, a fast TypeScript checker.
 
-The dependencies are `spacefn` and `effect`; the dev dependencies Vite, Vitest, TypeScript, Alchemy and its provider for the Platform, and `spacefn-docs`, which holds these docs and the examples, for you and your agents to read in `node_modules/spacefn-docs/`. [`space upgrade`](../7-reference/2-cli.md#upgrading) updates spacefn, the docs, Alchemy and what they need newer together.
+When you create the app and say yes to oxlint and oxfmt, three more scripts come with them: `lint`, `fmt`, and `check`, which runs the format check, the linter and the type check in one go.
+
+## Dependencies
+
+The app depends on `spacefn` and `effect`. Its dev dependencies are:
+
+- `vite`, `vitest` and `@effect/vitest`, to serve, build and test;
+- `tsrs`, to check types;
+- `alchemy` and its provider for the Platform (`@alchemy.run/cloudflare` or `@alchemy.run/docker`), to deploy;
+- `spacefn-docs`, which holds these docs and the examples at your spacefn version, for you and your agents to read in `node_modules/spacefn-docs/`.
+
+[`space upgrade`](../7-reference/2-cli.md#upgrading) updates spacefn, the docs, Alchemy and whatever they need newer, together.
