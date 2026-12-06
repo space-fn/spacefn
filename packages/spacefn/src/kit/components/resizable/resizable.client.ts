@@ -1,3 +1,5 @@
+import { inlineKey } from "../../core/keys.client.ts";
+
 /** The smallest a panel gets, in pixels, and how far one arrow key press moves the line. */
 const MIN = 32;
 const STEP = 0.05;
@@ -51,8 +53,10 @@ export const onResizePointerDown = (event: PointerEvent): void => {
 	const from = sizeOf(pair.before, pair.vertical);
 	handle.setPointerCapture(event.pointerId);
 	handle.focus();
+	// Right to left the first panel is the right one: it grows as the pointer goes left.
+	const turn = !pair.vertical && getComputedStyle(handle).direction === "rtl" ? -1 : 1;
 	const move = (e: PointerEvent) =>
-		share(handle, pair, from + (pair.vertical ? e.clientY : e.clientX) - start);
+		share(handle, pair, from + turn * ((pair.vertical ? e.clientY : e.clientX) - start));
 	const end = () => {
 		handle.removeEventListener("pointermove", move);
 		handle.removeEventListener("pointerup", end);
@@ -78,7 +82,7 @@ export const onResizeKey = (event: KeyboardEvent): boolean => {
 		Home: 0,
 		End: total,
 	};
-	const size = sizes[event.key];
+	const size = sizes[pair.vertical ? event.key : inlineKey(event)];
 	if (size === undefined) return false;
 	event.preventDefault();
 	share(handle, pair, size);

@@ -1,3 +1,5 @@
+import { inlineKey } from "../../core/keys.client.ts";
+
 const tabsOf = (tab: Element) =>
 	[...(tab.closest(".ui-tabs-list")?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])].filter(
 		(t) => !t.hasAttribute("disabled"),
@@ -31,7 +33,7 @@ const KEYS: Record<string, (index: number, count: number) => number> = {
 /** The arrow keys, Home and End move between tabs and select them. */
 export const onTabKey = (event: KeyboardEvent): boolean => {
 	const tab = (event.target as Element).closest<HTMLElement>('.ui-tabs-list [role="tab"]');
-	const move = KEYS[event.key];
+	const move = KEYS[inlineKey(event)];
 	if (!tab || !move) return false;
 	const all = tabsOf(tab);
 	const next = all[move(all.indexOf(tab), all.length)];

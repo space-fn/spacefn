@@ -1,3 +1,4 @@
+import { inlineKey } from "../../core/keys.client.ts";
 /**
  * Date fields and time pickers: each part is typed in its own box. Digits
  * fill the box and move on once it can take no more, the arrow keys step it
@@ -122,7 +123,7 @@ export const onDateFieldKey = (event: KeyboardEvent): void => {
 	const box = boxIn(event.target);
 	const group = box && groupOf(box);
 	if (!box || !group || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
-	const { key } = event;
+	const key = inlineKey(event);
 	const period = box.dataset.segment === "dayPeriod";
 	if (/^\d$/.test(key) && !period) type(box, key);
 	else if (period && /^[ap]$/i.test(key)) {

@@ -9,6 +9,7 @@
  * its Model; elsewhere it stays where it was dropped.
  */
 
+import { inlineKey } from "../../core/keys.client.ts";
 import { cardCount } from "./kanban.ts";
 
 interface Place {
@@ -219,9 +220,10 @@ export const onSortableKey = (event: KeyboardEvent): boolean => {
 		ArrowLeft: lists[at - 1] && { list: lists[at - 1]!, index },
 		ArrowRight: lists[at + 1] && { list: lists[at + 1]!, index },
 	};
-	if (!(event.key in targets)) return false;
+	const key = inlineKey(event);
+	if (!(key in targets)) return false;
 	event.preventDefault();
-	const target = targets[event.key];
+	const target = targets[key];
 	if (!target) return true;
 	placeAt(item, target.list, Math.min(target.index, itemsOf(target.list).length));
 	focusable(item).focus({ preventScroll: true });

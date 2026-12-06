@@ -1,3 +1,4 @@
+import { inlineKey } from "../../core/keys.client.ts";
 import { caption, clampMonth, parseTyped, type YearMonth } from "./dates.ts";
 
 /** Dates are days at midnight UTC, so no time zone moves one across a day. */
@@ -273,7 +274,7 @@ const defineElement = () =>
 				PageUp: () => addMonths(from, event.shiftKey ? -12 : -1),
 				PageDown: () => addMonths(from, event.shiftKey ? 12 : 1),
 			};
-			const move = moves[event.key];
+			const move = moves[inlineKey(event)];
 			if (!move) return;
 			event.preventDefault();
 			const to = move();
