@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { deserialize } from "node:v8";
 
@@ -188,14 +188,17 @@ export const staticFile = async (
 	if (!allowed) return undefined;
 	const path = resolve(root, `.${allowed.pathname}`);
 	if (!path.startsWith(root + sep)) return undefined;
-	const info = await stat(path).catch(() => undefined);
+	// A symlink in the build must not lead out of it.
+	const [real, realRoot] = await Promise.all([realpath(path), realpath(root)]).catch(() => []);
+	if (!real || !realRoot || !real.startsWith(realRoot + sep)) return undefined;
+	const info = await stat(real).catch(() => undefined);
 	if (!info?.isFile()) return undefined;
 	return fileResponse(method, headers, {
 		size: info.size,
 		modified: info.mtimeMs,
 		type: TYPES[extname(path)] ?? "application/octet-stream",
 		cacheControl: allowed.cacheControl,
-		read: async (start, end) => new Uint8Array(await readFile(path)).subarray(start, end),
+		read: async (start, end) => new Uint8Array(await readFile(real)).subarray(start, end),
 	});
 };
 

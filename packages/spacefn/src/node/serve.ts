@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
@@ -102,9 +102,12 @@ const staticFile = async (
 	if (!allowed) return undefined;
 	const path = resolve(root, `.${allowed.pathname}`);
 	if (!path.startsWith(root + sep)) return undefined;
-	const info = await stat(path).catch(() => undefined);
+	// A symlink in the build must not lead out of it.
+	const [real, realRoot] = await Promise.all([realpath(path), realpath(root)]).catch(() => []);
+	if (!real || !realRoot || !real.startsWith(realRoot + sep)) return undefined;
+	const info = await stat(real).catch(() => undefined);
 	if (!info?.isFile()) return undefined;
-	const file = Bun.file(path);
+	const file = Bun.file(real);
 	return fileResponse(method, headers, {
 		size: info.size,
 		modified: info.mtimeMs,

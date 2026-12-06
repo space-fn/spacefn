@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serialize } from "node:v8";
@@ -235,6 +235,17 @@ describe("the client build's files", () => {
 		expect(await staticFile(root, "GET", "/assets")).toBeUndefined();
 		expect(await staticFile(root, "GET", "/%2e%2e/%2e%2e/etc/passwd")).toBeUndefined();
 		expect(await staticFile(root, "GET", "/%E0%A4%A")).toBeUndefined();
+	});
+
+	it("follow a symlink only to a file inside the build", async () => {
+		const outside = mkdtempSync(join(tmpdir(), "spacefn-secret-"));
+		writeFileSync(join(outside, "secret.txt"), "secret");
+		symlinkSync(join(outside, "secret.txt"), join(root, "leak.txt"));
+		symlinkSync(outside, join(root, "out"));
+		symlinkSync(join(root, "robots.txt"), join(root, "robots-link.txt"));
+		expect(await staticFile(root, "GET", "/leak.txt")).toBeUndefined();
+		expect(await staticFile(root, "GET", "/out/secret.txt")).toBeUndefined();
+		expect(await (await staticFile(root, "GET", "/robots-link.txt"))?.text()).toBe("txt");
 	});
 
 	it("keep dotfiles to themselves, /.well-known/ apart", async () => {
