@@ -153,7 +153,7 @@ export class WelcomeMail extends Mailable.Class<WelcomeMail>("WelcomeMail")(
 
 An address is `ada@example.com` or `Ada <ada@example.com>`. A recipient or sender that is anything else, and a subject with a line break in it, fail the send with a `MailError` before a driver sees them, so text a user typed can't add a header or a recipient.
 
-Until you add a driver, the Platforms send nothing: in `space dev` each message is logged and shown on Observe's Mail screen, and a deployed App logs a warning for each mail it didn't send. Add a driver after `platform(manifest)` in the entry's `services` to send for real:
+Until you add a driver, the Platforms send nothing: in `space dev` each message is logged and shown on Observe's Mail screen, and in a deployed App each send fails with a `MailError`, so a mail that went nowhere is never taken for one that left. Add a driver after `platform(manifest)` in the entry's `services` to send for real:
 
 ```ts [app/entry.ts]
 import { Layer } from "effect";
@@ -176,6 +176,8 @@ export default app(manifest, {
 | Driver               | Sends                                                    |
 | -------------------- | -------------------------------------------------------- |
 | `Mail.log`           | nothing: logs the recipients and subject                 |
+| none, in `space dev` | nothing: logs it, and Observe shows a preview            |
+| none, deployed       | nothing: the send fails with a `MailError`               |
 | `Mail.memory`        | nothing: records each message in `MailOutbox`, for tests |
 | `Mail.resend({...})` | through [Resend](https://resend.com)'s HTTP API          |
 

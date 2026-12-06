@@ -103,7 +103,7 @@ describe("Mail", () => {
 		),
 	);
 
-	it.effect("keeps the mail's body off the span unless the App runs in space dev", () =>
+	it.effect("keeps the mail off the span unless the App runs in space dev", () =>
 		Effect.gen(function* () {
 			const attributesWith = (layer: Layer.Layer<Mail>) =>
 				Effect.gen(function* () {
@@ -115,9 +115,19 @@ describe("Mail", () => {
 			expect((yield* attributesWith(Mail.platform({ dev: true })))["mail.html"]).toBe(
 				"<a>secret</a>",
 			);
-			expect((yield* attributesWith(Mail.platform({})))["mail.html"]).toBeUndefined();
-			expect((yield* attributesWith(Mail.log))["mail.html"]).toBeUndefined();
+			expect(yield* attributesWith(Mail.log)).toEqual({ "mail.recipients": 1 });
 		}),
+	);
+
+	it.effect("fails a send of a deployed App that has no driver, naming no address", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				Mail.send(new WelcomeMail({ to: "ada@example.com", name: "Ada" })),
+			);
+			expect(error._tag).toBe("MailError");
+			expect(error.message).toContain("WelcomeMail wasn't sent: the App has no Mail driver");
+			expect(error.message).not.toContain("ada@example.com");
+		}).pipe(Effect.provide(Mail.platform({}))),
 	);
 
 	describe("resend", () => {

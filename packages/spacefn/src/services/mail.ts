@@ -203,28 +203,42 @@ export interface ResendOptions<E, R> {
 }
 
 /**
- * A driver that sends nothing. `preview` keeps the message's HTML on the
- * `Mail` span for Observe's previews: it holds reset and verify links, so only
- * in `space dev`. `warn` says each time that the mail went nowhere.
+ * A driver that logs each message instead of sending it. `preview` also keeps
+ * the message on the `Mail` span for Observe's previews: it holds addresses
+ * and reset and verify links, so only in `space dev`. Without it the span
+ * says how many recipients there were, and no more.
  */
-const unsent = (options: { readonly preview: boolean; readonly warn: boolean }): MailShape => ({
+const logged = (options: { readonly preview: boolean }): MailShape => ({
 	send: (message) =>
-		(options.warn
-			? Effect.logWarning(
-					`Mail to ${message.to.join(", ")} wasn't sent: the App has no Mail driver. Put one, such as Mail.resend(...), after platform(manifest) in the entry's services`,
-				)
-			: Effect.logInfo(`Mail to ${message.to.join(", ")}: ${message.subject}`)
-		).pipe(
+		Effect.logInfo(`Mail to ${message.to.join(", ")}: ${message.subject}`).pipe(
 			Effect.annotateLogs({ mailable: message.mailable ?? "" }),
 			Effect.tap(() =>
-				Effect.annotateCurrentSpan({
-					"mail.to": message.to.join(", "),
-					"mail.subject": message.subject,
-					...(options.preview ? { "mail.html": message.html } : {}),
-				}),
+				Effect.annotateCurrentSpan(
+					options.preview
+						? {
+								"mail.to": message.to.join(", "),
+								"mail.subject": message.subject,
+								"mail.html": message.html,
+							}
+						: { "mail.recipients": message.to.length },
+				),
 			),
 		),
 });
+
+/**
+ * What a deployed App has until it names a driver: each send fails, so a
+ * password reset can't answer as if its mail had left. The error names no
+ * address.
+ */
+const missing: MailShape = {
+	send: (message) =>
+		Effect.fail(
+			new MailError({
+				message: `${message.mailable ?? "Mail"} wasn't sent: the App has no Mail driver. Put one, such as Mail.resend(...), after platform(manifest) in the entry's services, or Mail.log to send nothing on purpose`,
+			}),
+		),
+};
 
 /**
  * The Mail Capability: renders Mailables and hands them to a driver. The
@@ -253,25 +267,17 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 		);
 
 	/** Logs each message's recipients and subject instead of sending it. */
-	static readonly log: Layer.Layer<Mail> = Layer.succeed(
-		Mail,
-		unsent({ preview: false, warn: false }),
-	);
+	static readonly log: Layer.Layer<Mail> = Layer.succeed(Mail, logged({ preview: false }));
 
 	/**
 	 * What the Platforms provide until a real driver follows. In `space dev` it
-	 * logs each message and keeps it for Observe's Mail previews; deployed, it
-	 * warns that the mail wasn't sent and keeps its body out of telemetry.
+	 * logs each message and keeps it for Observe's Mail previews; deployed, each
+	 * send fails with a `MailError` that says the App has no driver.
 	 */
 	static readonly platform = (manifest: {
 		readonly dev?: boolean | undefined;
 	}): Layer.Layer<Mail> =>
-		Layer.succeed(
-			Mail,
-			unsent(
-				manifest.dev === true ? { preview: true, warn: false } : { preview: false, warn: true },
-			),
-		);
+		Layer.succeed(Mail, manifest.dev === true ? logged({ preview: true }) : missing);
 
 	/** Records each message in {@link MailOutbox} instead of sending it. */
 	static readonly memory: Layer.Layer<Mail | MailOutbox> = Layer.effectContext(
