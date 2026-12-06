@@ -4,7 +4,7 @@ import { resolve, sep } from "node:path";
 
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import type { SpaceApp } from "spacefn";
-import { StaticFiles } from "spacefn/internal/runtime";
+import { clientPath, StaticFiles } from "spacefn/internal/runtime";
 
 import { nodeApp, logError, type NodeApp } from "./app.ts";
 import { consumeQueues } from "./queue.ts";
@@ -89,16 +89,9 @@ const staticFile = async (
 	method: string,
 	url: string,
 ): Promise<Response | undefined> => {
-	if (method !== "GET" && method !== "HEAD") return undefined;
-	let pathname: string;
-	try {
-		pathname = decodeURIComponent(url);
-	} catch {
-		return undefined;
-	}
-	// A dotfile in the client build (.env, .git, .DS_Store) is not for the public; /.well-known/ is.
-	if (/\/\.(?!well-known\/)/.test(pathname)) return undefined;
-	const path = resolve(root, `.${pathname}`);
+	const allowed = clientPath(method, url);
+	if (!allowed) return undefined;
+	const path = resolve(root, `.${allowed.pathname}`);
 	if (!path.startsWith(root + sep)) return undefined;
 	const info = await stat(path).catch(() => undefined);
 	if (!info?.isFile()) return undefined;
@@ -107,9 +100,7 @@ const staticFile = async (
 		headers: {
 			"content-type": file.type,
 			"content-length": String(info.size),
-			"cache-control": pathname.startsWith("/assets/")
-				? "public, max-age=31536000, immutable"
-				: "no-cache",
+			"cache-control": allowed.cacheControl,
 		},
 	});
 };

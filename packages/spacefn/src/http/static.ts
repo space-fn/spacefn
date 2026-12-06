@@ -16,6 +16,35 @@ export class StaticFiles extends Context.Service<
 	}
 >()("spacefn/StaticFiles") {}
 
+/** A request the client build may answer: its decoded path and how long the file may be cached. */
+export interface ClientPath {
+	readonly pathname: string;
+	readonly cacheControl: string;
+}
+
+/**
+ * Whether a request may be answered from the client build at all, for every
+ * target's {@link StaticFiles}: so one can't serve what another refuses. Only
+ * `GET` and `HEAD`, and never a dotfile (.env, .git, .vite/manifest.json,
+ * `..`); /.well-known/ is public. Hashed `/assets/` are cached for good.
+ */
+export const clientPath = (method: string, url: string): ClientPath | undefined => {
+	if (method !== "GET" && method !== "HEAD") return undefined;
+	let pathname: string;
+	try {
+		pathname = decodeURIComponent(url);
+	} catch {
+		return undefined;
+	}
+	if (/\/\.(?!well-known\/)/.test(pathname)) return undefined;
+	return {
+		pathname,
+		cacheControl: pathname.startsWith("/assets/")
+			? "public, max-age=31536000, immutable"
+			: "no-cache",
+	};
+};
+
 /**
  * Serves the client build before anything else runs, for the entry's
  * `before`: where the target has {@link StaticFiles}, a request for one of

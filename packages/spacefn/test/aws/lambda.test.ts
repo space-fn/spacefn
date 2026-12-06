@@ -139,4 +139,16 @@ describe("SQS messages", () => {
 		expect(sqsBody({ body })).toEqual({ _tag: "SendEmail", payload: { to: "a@b.c" } });
 		expect(sqsBody({ body: "not v8" })).toBeUndefined();
 	});
+
+	it("keep dotfiles to themselves, /.well-known/ apart", async () => {
+		mkdirSync(join(root, ".vite"));
+		mkdirSync(join(root, ".well-known"));
+		writeFileSync(join(root, ".vite", "manifest.json"), "{}");
+		writeFileSync(join(root, ".env"), "SECRET=1");
+		writeFileSync(join(root, ".well-known", "security.txt"), "txt");
+		expect(await staticFile(root, "GET", "/.vite/manifest.json")).toBeUndefined();
+		expect(await staticFile(root, "GET", "/.env")).toBeUndefined();
+		expect(await staticFile(root, "GET", "/assets/%2e%2e/.env")).toBeUndefined();
+		expect(await (await staticFile(root, "GET", "/.well-known/security.txt"))?.text()).toBe("txt");
+	});
 });

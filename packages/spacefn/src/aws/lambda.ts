@@ -16,6 +16,7 @@ import {
 } from "spacefn";
 import {
 	appServices,
+	clientPath,
 	consumeBatch,
 	DbConnector,
 	jobsByQueue,
@@ -174,14 +175,9 @@ export const staticFile = async (
 	method: string,
 	url: string,
 ): Promise<Response | undefined> => {
-	if (method !== "GET" && method !== "HEAD") return undefined;
-	let pathname: string;
-	try {
-		pathname = decodeURIComponent(url);
-	} catch {
-		return undefined;
-	}
-	const path = resolve(root, `.${pathname}`);
+	const allowed = clientPath(method, url);
+	if (!allowed) return undefined;
+	const path = resolve(root, `.${allowed.pathname}`);
 	if (!path.startsWith(root + sep)) return undefined;
 	const info = await stat(path).catch(() => undefined);
 	if (!info?.isFile()) return undefined;
@@ -189,9 +185,7 @@ export const staticFile = async (
 		headers: {
 			"content-type": TYPES[extname(path)] ?? "application/octet-stream",
 			"content-length": String(info.size),
-			"cache-control": pathname.startsWith("/assets/")
-				? "public, max-age=31536000, immutable"
-				: "no-cache",
+			"cache-control": allowed.cacheControl,
 		},
 	});
 };
