@@ -41,6 +41,29 @@ describe("renderDb", () => {
 		);
 	});
 
+	it("marks a migration that runs outside a transaction", () => {
+		const source = renderDb({
+			name: "main",
+			driver: "postgres",
+			migrateOn: "startup",
+			open: "startup",
+			binding: "DB_MAIN",
+			migrations: [
+				...migrations,
+				{
+					id: "0002_index",
+					sql: "CREATE INDEX CONCURRENTLY i ON todos (title);",
+					transaction: false,
+				},
+			],
+			snapshot: { dialect: "postgres", tables: {} },
+			queries: [],
+		});
+		expect(source).toContain('{ id: "0001_todos", sql: "CREATE TABLE');
+		expect(source).toContain('ON todos (title);", transaction: false },');
+		expect(source.match(/transaction/g)).toHaveLength(1);
+	});
+
 	it("renders migrations, query parts and Params/Row types", async () => {
 		const source = renderDb({
 			name: "main",

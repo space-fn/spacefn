@@ -23,6 +23,8 @@ export interface LoadedMigration {
 	readonly ops: readonly SchemaOp[];
 	/** The steps compiled for SQLite, the dialect `.sql` queries are checked on. */
 	readonly sql: string;
+	/** `false` when it runs outside a transaction. */
+	readonly transaction?: false | undefined;
 }
 
 /** Loads a TypeScript module, e.g. with Vite's `runnerImport`. */
@@ -77,7 +79,12 @@ export async function scanMigrations(
 				file: name,
 			});
 		}
-		migrations.push({ id: name.replace(/\.[cm]?ts$/, ""), ops, sql });
+		migrations.push({
+			id: name.replace(/\.[cm]?ts$/, ""),
+			ops,
+			sql,
+			transaction: module.default.transaction,
+		});
 	}
 	return migrations;
 }

@@ -36,6 +36,15 @@ describe("Migration.make", () => {
 	it("records the steps without running anything", () => {
 		expect(createShops.ops).toHaveLength(1);
 		expect(createShops.ops[0]).toMatchObject({ kind: "create", table: "shops" });
+		expect(createShops.transaction).toBeUndefined();
+	});
+
+	it("records that it runs outside a transaction", () => {
+		const index = Migration.make(
+			(schema) => schema.raw("CREATE INDEX CONCURRENTLY shops_name ON shops (name)"),
+			{ transaction: false },
+		);
+		expect(index.transaction).toBe(false);
 	});
 });
 

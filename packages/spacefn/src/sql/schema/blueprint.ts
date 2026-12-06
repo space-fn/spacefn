@@ -383,6 +383,18 @@ export const MIGRATION: unique symbol = Symbol.for("spacefn/migration") as never
 export interface Migration {
 	readonly [MIGRATION]: true;
 	readonly ops: readonly SchemaOp[];
+	/** `false` when its steps run one by one, outside a transaction. */
+	readonly transaction?: false | undefined;
+}
+
+export interface MigrationOptions {
+	/**
+	 * `false` runs the steps one by one, outside a transaction, for what the
+	 * database refuses inside one, such as Postgres' `CREATE INDEX CONCURRENTLY`.
+	 * A step that fails then leaves the ones before it applied: keep such a
+	 * migration to one step, or make each safe to run again (`IF NOT EXISTS`).
+	 */
+	readonly transaction?: false;
 }
 
 export const isMigration = (value: unknown): value is Migration =>
@@ -401,11 +413,16 @@ export const Migration = {
 	 * );
 	 * ```
 	 *
-	 * Migrations are forward-only: to undo one, write the next.
+	 * Migrations are forward-only: to undo one, write the next. Each runs in a
+	 * transaction, unless its options say `{ transaction: false }`.
 	 */
-	make: (define: (schema: SchemaBuilder) => unknown): Migration => {
+	make: (define: (schema: SchemaBuilder) => unknown, options: MigrationOptions = {}): Migration => {
 		const schema = new SchemaBuilder();
 		define(schema);
-		return { [MIGRATION]: true, ops: schema.ops };
+		return {
+			[MIGRATION]: true,
+			ops: schema.ops,
+			...(options.transaction === false ? { transaction: false } : {}),
+		};
 	},
 };

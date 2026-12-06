@@ -56,6 +56,8 @@ export default Migration.make((schema) =>
 
 Migrations only move forward: there is no `down`. A migration runs all at once or not at all, and is recorded with a checksum in a `space_migrations` table; one edited after it ran is refused, so change the schema with a new one. Files starting with `_` are drafts and are skipped.
 
+Some statements can't run in a transaction, such as Postgres' `CREATE INDEX CONCURRENTLY`. `Migration.make((schema) => ..., { transaction: false })` runs that migration's steps one by one instead. A step that fails then leaves the ones before it applied, so keep such a migration to one step.
+
 `space migrate --pretend` prints the SQL each pending migration would run, without running it.
 
 With `migrateOn: "startup"`, a database migrates when the app starts, on every Platform. To migrate at a time you choose instead, set `migrateOn: "call"` and run them yourself: with `space migrate` for a libSQL database (below), or from your own code, such as an Endpoint behind admin middleware:

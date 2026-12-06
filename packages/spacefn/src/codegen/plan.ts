@@ -428,7 +428,11 @@ const planDb = Effect.fnUntraced(function* (tree: AppTree, app: AppConfig) {
 				binding: info.binding,
 				migrations: yield* Effect.forEach(folder?.migrations ?? [], (migration) =>
 					Effect.try({
-						try: () => ({ id: migration.id, sql: compileScript(migration.ops, info.dialect) }),
+						try: () => ({
+							id: migration.id,
+							sql: compileScript(migration.ops, info.dialect),
+							transaction: migration.transaction,
+						}),
 						catch: (cause) =>
 							new SpaceError({
 								code: "MIGRATION_UNSUPPORTED",
