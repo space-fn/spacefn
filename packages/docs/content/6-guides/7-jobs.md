@@ -58,9 +58,9 @@ The payload's fields are Schemas, and `Model.ref(User)` for a row: the row is qu
 - A run longer than the Job's `timeout` (default 1 minute) is interrupted and counts as failed, so one stuck Job doesn't hold up its queue. On AWS a run also ends with the Function's own timeout of 30 seconds.
 - Dispatched inside `Db.transaction`, a Job is sent once the transaction commits, so its worker finds the rows, and not at all when it rolls back. This goes for Jobs that listen to an Event too. If the send fails after the commit, the request fails while the rows stay.
 - The handler gets the run as a second argument: `run.attempts` is 1 on the first, `run.id` identifies the message in logs.
-- Several Jobs can share a queue. Delivery is at least once, so make Jobs safe to run twice.
+- Several Jobs can share a queue. Delivery is at least once on every Platform, so a Job may run twice: make its handler safe for that. There are no unique Jobs either: the same Job dispatched twice is queued twice. Where a second run would do harm (a charge, an email), have the handler check first, with a row or a `Kv` key it writes when done.
 
-On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Node it is a table in the state database, and the jobs process runs it; a message whose process died is delivered again about a minute later.
+On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Node it is a table in the state database, and the jobs process runs it, one Job of a queue at a time: a slow Job holds back the ones behind it on its queue, and another jobs process on the same state database adds a second at a time. A message whose process died is delivered again about a minute later.
 
 ### Failed Jobs
 
@@ -129,7 +129,7 @@ export default app(manifest, {
 - In a cron expression the days of the week count from 0 for Sunday (7 is Sunday too), on every Platform. Cloudflare counts from 1, so the deploy writes the days as names.
 - Tasks at the same time run at once, and one failing doesn't stop the others; a failure is logged.
 
-On Cloudflare these are Cron Triggers on the Worker, and on AWS EventBridge rules that invoke the Function. On Node the schedule process runs them at the start of each matching minute.
+On Cloudflare these are Cron Triggers on the Worker, and on AWS EventBridge rules that invoke the Function. On Node the schedule process runs them at the start of each matching minute; a minute it was down for is skipped, not caught up.
 
 What keeps a task from running twice differs by Platform:
 
