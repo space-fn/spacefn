@@ -105,7 +105,7 @@ export default app(manifest, {
 });
 ```
 
-A Job listener is queued with the Event's payload, so it must take the same fields. Any other listener, an Effect or a function of the Event, runs inline in the code that dispatched it. Every listener runs even when one fails; then `dispatch` fails with a `ListenerError` that holds each failure.
+A Job listener is queued with the Event's payload, so it must take the same fields. Any other listener, an Effect or a function of the Event, runs inline in the code that dispatched it. Every listener runs even when one fails; then `dispatch` fails with a `ListenerError` that holds each failure. The payload is checked against the Event's fields first: one that doesn't fit is a defect, and no listener runs.
 
 ## The schedule
 

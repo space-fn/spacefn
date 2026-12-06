@@ -5,6 +5,7 @@ import type { QueueError } from "../services/queue.ts";
 import {
 	isJob,
 	JobTypeId,
+	payloadCodec,
 	type DispatchOptions,
 	type JobInfo,
 	type Payload,
@@ -27,7 +28,8 @@ export interface EventClass<Self, F extends PayloadFields> {
 	/**
 	 * Tells the Event's listeners, from the App's `listen`: plain ones run now,
 	 * in order; Jobs are queued. Fails with the listeners' failures after all
-	 * have run.
+	 * have run. A payload that doesn't fit the Event's fields is a defect, and
+	 * no listener runs.
 	 */
 	dispatch(payload: Payload<F>): Effect.Effect<void, ListenerError>;
 	readonly "~spacefn/self"?: Self;
@@ -107,11 +109,19 @@ const runListener = (listener: unknown, event: object): Effect.Effect<void, unkn
 export const Class =
 	<Self = never>(tag: string) =>
 	<const F extends PayloadFields>(fields: F): EventClass<Self, F> => {
+		const { encode } = payloadCodec(fields);
 		class Event {
 			static readonly [EventTypeId] = { tag, fields };
 			static readonly tag = tag;
 			static dispatch(payload: object) {
 				return Effect.gen(function* () {
+					// Checked here, or an inline listener gets what its types say it can't.
+					yield* encode(payload).pipe(
+						Effect.mapError(
+							(cause) => new Error(`Event ${tag}: the payload doesn't fit its fields`, { cause }),
+						),
+						Effect.orDie,
+					);
 					const listeners = (yield* EventListeners).get(tag) ?? [];
 					const event = new Event(payload);
 					const failures: Cause.Cause<unknown>[] = [];

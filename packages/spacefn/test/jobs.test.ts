@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Context, Duration, Effect, Exit, Fiber, Layer, Option, Ref, Schema } from "effect";
+import { Cause, Context, Duration, Effect, Exit, Fiber, Layer, Option, Ref, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
 import { ref } from "../src/db/model/ref.ts";
@@ -346,6 +346,26 @@ describe("Event", () => {
 	);
 
 	it.effect("does nothing without listeners", () => Signup.dispatch({ user: new User(1, "Ada") }));
+
+	it.effect("dies on a payload that doesn't fit the fields, before any listener runs", () =>
+		Effect.gen(function* () {
+			const Counted = Event.Class("Counted")({ count: Schema.Number });
+			const heard = Layer.succeed(
+				EventListeners,
+				listenersByEvent([Event.to(Counted, [note("heard")])]),
+			);
+			const exit = yield* Effect.exit(
+				Counted.dispatch({ count: "three" } as never).pipe(Effect.provide(heard)),
+			);
+			expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
+			expect(String(Exit.isFailure(exit) && Cause.squash(exit.cause))).toContain(
+				"Event Counted: the payload doesn't fit its fields",
+			);
+			expect(yield* lines).toEqual([]);
+			yield* Counted.dispatch({ count: 3 }).pipe(Effect.provide(heard));
+			expect(yield* lines).toEqual(["heard"]);
+		}).pipe(Effect.provide(withLog)),
+	);
 });
 
 describe("Schedule", () => {
