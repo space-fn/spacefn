@@ -195,12 +195,18 @@ export default [
 - **Tests sit beside their code.** `*.test.ts` and `*.spec.ts` are never routes, so `app/routes/counter.test.ts` can test `counter.ts`.
 - **Dev-only and prod-only files.** `debug.dev.ts` exists only under `space dev`; `banner.prod.ts` only in builds and deploys. Use it for a page that shows test data or seeds a user.
 
-```ts [app/routes/_middleware.ts]
-import { csrf } from "spacefn";
+```ts [app/routes/admin/_middleware.ts]
+import { Effect } from "effect";
+import { HttpServerResponse } from "effect/http";
+import { middleware } from "spacefn";
 
-// Refuses form posts from other sites, on every request.
-export default csrf({ cookie: "session" });
+// Every page and Endpoint under /admin refuses to be shown in a frame.
+export default middleware((next) =>
+	Effect.map(next, HttpServerResponse.setHeader("x-frame-options", "DENY")),
+);
 ```
+
+You don't need a middleware for cross-site form posts: every App refuses them already (see [CSRF](6-guides/2-routes.md#csrf)).
 
 ## Things that aren't files in `app/`
 
