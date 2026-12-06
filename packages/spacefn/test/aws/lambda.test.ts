@@ -79,6 +79,46 @@ describe("Function URL events", () => {
 	});
 });
 
+describe("an event stream", () => {
+	const encoder = new TextEncoder();
+	const sse = (start: (controller: ReadableStreamDefaultController<Uint8Array>) => void) => {
+		let cancelled = false;
+		const body = new ReadableStream<Uint8Array>({ start, cancel: () => void (cancelled = true) });
+		const response = new Response(body, { headers: { "content-type": "text/event-stream" } });
+		return { response, cancelled: () => cancelled };
+	};
+	const text = (result: { readonly body: string }) => Buffer.from(result.body, "base64").toString();
+
+	it("that ends is answered whole", async () => {
+		const { response } = sse((controller) => {
+			controller.enqueue(encoder.encode("data: one\n\n"));
+			setTimeout(() => {
+				controller.enqueue(encoder.encode("data: two\n\n"));
+				controller.close();
+			}, 20);
+		});
+		expect(text(await toResult(response, 1000))).toBe("data: one\n\ndata: two\n\n");
+	});
+
+	it("that never ends is ended with what it sent, and the log says why", async () => {
+		const warned: unknown[] = [];
+		const original = console.warn;
+		console.warn = (...args: unknown[]) => void warned.push(args.join(" "));
+		try {
+			const { response, cancelled } = sse((controller) =>
+				controller.enqueue(encoder.encode("data: first\n\n")),
+			);
+			const result = await toResult(response, 50);
+			expect(result.statusCode).toBe(200);
+			expect(text(result)).toBe("data: first\n\n");
+			expect(cancelled()).toBe(true);
+		} finally {
+			console.warn = original;
+		}
+		expect(String(warned[0])).toContain("can't be served on AWS");
+	});
+});
+
 describe("lambda", () => {
 	const manifest = {
 		name: "t",

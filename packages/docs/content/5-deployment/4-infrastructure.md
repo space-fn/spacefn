@@ -22,6 +22,8 @@ The Platform turns each App's `uses` into Alchemy resources:
 
 `Kv`, `Blob`, `Bus` and `RateLimiter` are Capabilities every App has: on Cloudflare a KV namespace, an R2 bucket and Durable Objects; on Node the state database and a local folder; on AWS a DynamoDB table and an S3 bucket. `app/durable-objects/` and `app/workflows/` are bound to the Worker on Cloudflare.
 
+A Lambda Function answers in one piece, so AWS has no live updates: the `Bus` delivers nothing to subscribers there, and `Datastar.watch` does not update after its first draw. An event stream that ends is sent whole. One that doesn't end is ended 2 seconds before the Function's time runs out, with what it had sent, and a warning in the log. Let the page ask again on a timer there.
+
 A Resource two Apps list, such as one database, is created once and shared.
 
 ## Variables

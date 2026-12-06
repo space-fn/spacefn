@@ -231,8 +231,56 @@ export const toRequest = (event: FunctionUrlEvent, trustProxy = 0): Request => {
 	});
 };
 
-/** A web Response as a Function URL result: cookies apart, the body base64. */
-export const toResult = async (response: Response): Promise<FunctionUrlResult> => {
+/** An event stream still open this long before the invocation would end is ended. */
+export const STREAM_END_MILLIS = 2000;
+/** How long an event stream may stay open when Lambda doesn't say how long the invocation has. */
+export const STREAM_MILLIS = 25_000;
+
+const STREAM_ENDED =
+	"An event stream was still open when its time on Lambda ran out, so it was ended with what it had sent. " +
+	"A Lambda Function answers in one piece: a stream that doesn't end (Datastar.sse of a live Stream) can't be served on AWS. " +
+	"Send the events you have and let the page ask again.";
+
+/**
+ * A response's whole body. An event stream is read for `millis` at most:
+ * one that never ends would hold the Function until Lambda stops it, and the
+ * browser would get an error with nothing in it.
+ */
+const readBody = async (response: Response, millis: number): Promise<Buffer> => {
+	const live = response.headers.get("content-type")?.startsWith("text/event-stream");
+	if (!live || !response.body) return Buffer.from(await response.arrayBuffer());
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<"late">((resolve) => {
+		timer = setTimeout(() => resolve("late"), Math.max(0, millis));
+	});
+	try {
+		for (;;) {
+			const next = await Promise.race([reader.read(), late]);
+			if (next === "late") {
+				console.warn(STREAM_ENDED);
+				// Runs the stream's finalizers, as a browser that left would.
+				await reader.cancel().catch(() => {});
+				break;
+			}
+			if (next.done) break;
+			chunks.push(next.value);
+		}
+	} finally {
+		clearTimeout(timer);
+	}
+	return Buffer.concat(chunks);
+};
+
+/**
+ * A web Response as a Function URL result: cookies apart, the body base64.
+ * An event stream gets `streamMillis` to end by itself.
+ */
+export const toResult = async (
+	response: Response,
+	streamMillis = STREAM_MILLIS,
+): Promise<FunctionUrlResult> => {
 	const headers: Record<string, string> = {};
 	response.headers.forEach((value, name) => {
 		if (name !== "set-cookie") headers[name] = value;
@@ -241,7 +289,7 @@ export const toResult = async (response: Response): Promise<FunctionUrlResult> =
 		statusCode: response.status,
 		headers,
 		cookies: response.headers.getSetCookie(),
-		body: Buffer.from(await response.arrayBuffer()).toString("base64"),
+		body: (await readBody(response, streamMillis)).toString("base64"),
 		isBase64Encoded: true,
 	};
 };
@@ -452,7 +500,12 @@ export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 			const ip = event.requestContext.http.sourceIp;
 			const request = toRequest(event, space.options.trustProxy);
 			try {
-				return await toResult(await http.handler(request, ip));
+				const response = await http.handler(request, ip);
+				const left = context?.getRemainingTimeInMillis?.();
+				return await toResult(
+					response,
+					left === undefined ? STREAM_MILLIS : left - STREAM_END_MILLIS,
+				);
 			} catch (error) {
 				logError(error);
 				return toResult(internalError(request));
