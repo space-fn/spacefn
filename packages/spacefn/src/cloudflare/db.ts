@@ -67,14 +67,14 @@ export const connectFor =
 				return libsqlFromConfig(db.binding);
 			case "durable-object":
 				return undefined;
-			// A Worker keeps few sockets; Hyperdrive pools behind it.
+			// A Worker's socket can't outlive the request that opened it, so no pool here; Hyperdrive pools behind it.
 			case "postgres":
-				return postgresFromConfig(db.binding, { maxConnections: 5 });
+				return postgresFromConfig(db.binding, { pool: false });
 			case "neon":
 				return Effect.suspend(() =>
 					postgres({
 						url: Redacted.make(binding<Hyperdrive>(env, db.binding, "Hyperdrive").connectionString),
-						maxConnections: 5,
+						pool: false,
 					}),
 				);
 		}

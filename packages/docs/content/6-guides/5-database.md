@@ -238,7 +238,7 @@ A database with `dialect: "postgres"` is Postgres everywhere: in development, in
 export const Main = Database.make("main", { dialect: "postgres", migrateOn: "startup" });
 ```
 
-- **`postgres`** reads `DB_MAIN_URL`, `postgres://user:password@host:5432/db`, from `.env` locally and from `.env.<stage>` or the environment on deploy. Supabase, RDS and any other server work the same; on Cloudflare the Worker connects over TCP sockets, so use the provider's pooled URL.
+- **`postgres`** reads `DB_MAIN_URL`, `postgres://user:password@host:5432/db`, from `.env` locally and from `.env.<stage>` or the environment on deploy. Supabase, RDS and any other server work the same; on Cloudflare the Worker connects over TCP sockets and keeps no connection between requests: each statement or transaction opens its own, so use the provider's pooled URL.
 - **`neon`** has the deploy create a Neon project, with `NEON_API_KEY` set. On Cloudflare the Worker reaches it through Hyperdrive, which pools and caches connections; on Node and AWS the App gets its URL as `DB_MAIN_URL`. Locally, set `DB_MAIN_URL` yourself, to a branch of it or a local Postgres.
 - **Tests** run on pglite, Postgres compiled to WebAssembly, in memory: `testApp` gives each test a fresh database with the migrations applied, so no server is needed. Add `@effect/sql-pglite` as a dev dependency.
 - **`space migrate`** and its commands work on Postgres too; `migrate:fresh` drops the tables of the connection's schema.

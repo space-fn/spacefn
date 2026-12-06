@@ -1,6 +1,6 @@
 import { Config, Effect, Result, type Redacted, type Scope } from "effect";
 import { Reactivity } from "effect/reactivity";
-import type { SqlError } from "effect/sql";
+import { SqlClient, type SqlError } from "effect/sql";
 
 import { transactional, type DbConnection } from "./connection.ts";
 
@@ -34,8 +34,15 @@ export const textParsers: Readonly<Record<number, (text: string) => unknown>> = 
 export interface PostgresOptions {
 	/** `postgres://user:password@host:5432/db`, e.g. Neon, Supabase or a container. */
 	readonly url: Redacted.Redacted;
-	/** At most this many connections. Default 10; a Lambda or a Worker wants 1 to 5. */
+	/** At most this many connections. Default 10; a Lambda wants 1 to 5. */
 	readonly maxConnections?: number | undefined;
+	/**
+	 * `false` keeps no connections: each statement, and each transaction, opens
+	 * its own and closes it when done. For Workers, where a socket belongs to
+	 * the request that opened it and hangs the next one that touches it; put a
+	 * pooler such as Hyperdrive in front, so opening one is cheap.
+	 */
+	readonly pool?: boolean | undefined;
 }
 
 /**
@@ -74,6 +81,23 @@ export const postgres = (
 				decode: (bytes) => Result.succeed(text.decode(bytes.subarray(skip))),
 				encode: (value: string) => PgTypes.encode(JSON.parse(value), oid),
 			});
+		if (options.pool === false) {
+			// One connection, closed with the scope of the statement or transaction it serves.
+			const reactivity = yield* Reactivity.Reactivity;
+			const one = PgClient.makeClient({ url: options.url, types }).pipe(
+				Effect.flatMap((client) => client.reserve),
+				Effect.provideService(Reactivity.Reactivity, reactivity),
+			);
+			const sql = yield* SqlClient.make({
+				driver: "pg",
+				acquirer: one,
+				transactionAcquirer: one,
+				compiler: PgClient.makeCompiler(),
+				spanAttributes: [["db.system.name", "postgresql"]],
+				releaseSavepoint: (name) => `RELEASE SAVEPOINT ${name}`,
+			});
+			return transactional(sql, "postgres");
+		}
 		const sql = yield* PgClient.make({
 			url: options.url,
 			types,
