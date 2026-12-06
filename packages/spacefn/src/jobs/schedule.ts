@@ -1,60 +1,7 @@
-import { Effect, Exit, Option, Predicate } from "effect";
+import { Cron, Effect, Exit, Option, Predicate, Result } from "effect";
 
 import { RateLimiter } from "../services/rate-limiter.ts";
 import type { AnyJob, DispatchOptions } from "./job.ts";
-
-const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-const DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-
-interface Field {
-	readonly min: number;
-	readonly max: number;
-	/** Names for the values from `min` on, e.g. JAN for 1. */
-	readonly names?: readonly string[];
-}
-
-const FIELDS: readonly Field[] = [
-	{ min: 0, max: 59 },
-	{ min: 0, max: 23 },
-	{ min: 1, max: 31 },
-	{ min: 1, max: 12, names: MONTHS },
-	// 7 is Sunday too.
-	{ min: 0, max: 7, names: DAYS },
-];
-
-/** The values a field allows, or undefined when it is malformed. */
-const parseField = (text: string, field: Field): Set<number> | undefined => {
-	const value = (part: string) => {
-		const named = field.names?.indexOf(part.toUpperCase()) ?? -1;
-		if (named >= 0) return field.min + named;
-		if (!/^\d+$/.test(part)) return undefined;
-		const n = Number(part);
-		return n >= field.min && n <= field.max ? n : undefined;
-	};
-	const values = new Set<number>();
-	for (const item of text.split(",")) {
-		const [range = "", stepText, ...rest] = item.split("/");
-		const step = stepText === undefined ? 1 : /^\d+$/.test(stepText) ? Number(stepText) : 0;
-		if (rest.length > 0 || step < 1) return undefined;
-		let from: number | undefined;
-		let to: number | undefined;
-		if (range === "*") [from, to] = [field.min, field.max];
-		else {
-			const [a = "", b, ...more] = range.split("-");
-			if (more.length > 0) return undefined;
-			from = value(a);
-			// `5/15` means from 5 to the end, every 15.
-			to = b === undefined ? (stepText === undefined ? from : field.max) : value(b);
-		}
-		if (from === undefined || to === undefined || from > to) return undefined;
-		for (let n = from; n <= to; n += step) values.add(n);
-	}
-	return values;
-};
-
-interface ParsedSchedule {
-	readonly fields: readonly Set<number>[];
-}
 
 /**
  * Whether both day fields are set. Cron runs such a schedule on a day matching
@@ -66,19 +13,18 @@ const namesBothDays = (schedule: string): boolean => {
 	return texts.length === 5 && texts[2] !== "*" && texts[4] !== "*";
 };
 
-const parseSchedule = (schedule: string): ParsedSchedule | undefined => {
-	const texts = schedule.split(" ");
-	if (texts.length !== 5) return undefined;
-	const fields: Set<number>[] = [];
-	for (const [i, text] of texts.entries()) {
-		const values = parseField(text, FIELDS[i]!);
-		if (!values) return undefined;
-		fields.push(values);
-	}
-	if (namesBothDays(schedule)) return undefined;
-	if (fields[4]!.delete(7)) fields[4]!.add(0);
-	return { fields };
+/**
+ * The schedule as Effect's `Cron` in UTC, or `undefined` when it isn't five
+ * fields or sets both day fields.
+ */
+const parseSchedule = (schedule: string): Cron.Cron | undefined => {
+	if (schedule.split(" ").length !== 5 || namesBothDays(schedule)) return undefined;
+	return Result.getOrUndefined(Cron.parse(schedule, "UTC"));
 };
+
+/** A field's values; `Cron` leaves a `*` field empty. */
+const valuesOf = (values: ReadonlySet<number>, min: number, max: number): number[] =>
+	values.size > 0 ? [...values] : Array.from({ length: max - min + 1 }, (_, i) => min + i);
 
 /** Whether `schedule` (whitespace already collapsed) is a five-field expression this runs. */
 export const isValidSchedule = (schedule: string): boolean => parseSchedule(schedule) !== undefined;
@@ -86,21 +32,8 @@ export const isValidSchedule = (schedule: string): boolean => parseSchedule(sche
 /** Whether a five-field schedule fires in the UTC minute of `at`. */
 export const cronMatches = (schedule: string, at: Date): boolean => {
 	const parsed = parseSchedule(schedule);
-	if (!parsed) return false;
-	const [minute, hour, dayOfMonth, month, dayOfWeek] = parsed.fields as [
-		Set<number>,
-		Set<number>,
-		Set<number>,
-		Set<number>,
-		Set<number>,
-	];
-	// One of the day fields is `*`, so both hold on the days the other names.
 	return (
-		minute.has(at.getUTCMinutes()) &&
-		hour.has(at.getUTCHours()) &&
-		month.has(at.getUTCMonth() + 1) &&
-		dayOfMonth.has(at.getUTCDate()) &&
-		dayOfWeek.has(at.getUTCDay())
+		parsed !== undefined && Cron.match(parsed, new Date(at.getTime() - (at.getTime() % 60_000)))
 	);
 };
 
@@ -217,7 +150,7 @@ export const toUtc = (expression: string, offset: number): string => {
 		string,
 		string,
 	];
-	const minutes = [...parsed.fields[0]!];
+	const minutes = valuesOf(parsed.minutes, 0, 59);
 	if (hourText === "*") {
 		if (offset % 60 === 0) return expression;
 		const shifted = minutes.map((m) => (((m - offset) % 60) + 60) % 60);
@@ -228,7 +161,7 @@ export const toUtc = (expression: string, offset: number): string => {
 			`Schedule "${expression}" can't be converted to UTC: ${why}. Give it in UTC instead.`,
 		);
 	if (minutes.length !== 1 && offset % 60 !== 0) throw unsupported("it has several minutes");
-	const hours = [...parsed.fields[1]!];
+	const hours = valuesOf(parsed.hours, 0, 23);
 	const shifts = new Set<number>();
 	const utcMinutes = new Set<number>();
 	const utcHours = new Set<number>();
@@ -246,7 +179,8 @@ export const toUtc = (expression: string, offset: number): string => {
 	if (shift !== 0) {
 		if (dom !== "*")
 			throw unsupported("it names a day of the month and moves to another day in UTC");
-		if (dow !== "*") utcDow = list([...parsed.fields[4]!].map((d) => (((d + shift) % 7) + 7) % 7));
+		if (dow !== "*")
+			utcDow = list(valuesOf(parsed.weekdays, 0, 6).map((d) => (((d + shift) % 7) + 7) % 7));
 	}
 	return [list(utcMinutes), list(utcHours), dom, month, utcDow].join(" ");
 };
@@ -451,6 +385,6 @@ export const cloudflareCron = (cron: string): string => {
 	if (fields.length !== 5 || days === undefined || days === "*") return fields.join(" ");
 	const parsed = parseSchedule(fields.join(" "));
 	if (!parsed) return fields.join(" ");
-	const names = [...parsed.fields[4]!].sort((a, b) => a - b).map((day) => CLOUDFLARE_DAYS[day]);
+	const names = valuesOf(parsed.weekdays, 0, 6).map((day) => CLOUDFLARE_DAYS[day]);
 	return [...fields.slice(0, 4), names.join(",")].join(" ");
 };
