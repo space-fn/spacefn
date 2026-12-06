@@ -71,6 +71,9 @@ export interface BasinOptions {
 }
 
 /** R2 SQL's values are inline, as ClickHouse's are. */
+/** How many of the latest rows a search on Basin reads to find its matches. */
+const SEARCH_SCAN = 5000;
+
 const quote = (value: string | number | null | undefined) =>
 	value === null || value === undefined
 		? "NULL"
@@ -114,7 +117,10 @@ export const basin = (options: BasinOptions): Store => {
 	) => {
 		const { where, params } = whereOf(time, filter);
 		let i = 0;
-		const sql = `SELECT * FROM ${namespace}.${table} WHERE ${where.replace(/\?/g, () => quote(params[i++] as string | number | null))} ORDER BY ${time} DESC LIMIT ${Number(filter.limit ?? 500)}`;
+		const limit = Number(filter.limit ?? 500);
+		// R2 SQL has no substring search, so a search reads more rows and filters them here.
+		const scan = filter.search && searchOf ? Math.max(limit, SEARCH_SCAN) : limit;
+		const sql = `SELECT * FROM ${namespace}.${table} WHERE ${where.replace(/\?/g, () => quote(params[i++] as string | number | null))} ORDER BY ${time} DESC LIMIT ${scan}`;
 		return Effect.tryPromise({
 			try: async () => {
 				const response = await (options.fetch ?? fetch)(
@@ -141,10 +147,9 @@ export const basin = (options: BasinOptions): Store => {
 		}).pipe(
 			Effect.map((rows) => {
 				const found = rows.map(of);
-				// R2 SQL has no substring search: filter what came back.
 				const needle = filter.search?.toLowerCase();
 				return needle && searchOf
-					? found.filter((row) => searchOf(row).toLowerCase().includes(needle))
+					? found.filter((row) => searchOf(row).toLowerCase().includes(needle)).slice(0, limit)
 					: found;
 			}),
 		);

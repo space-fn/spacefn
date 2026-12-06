@@ -9,7 +9,7 @@ import { Env } from "../../src/env.ts";
 import { requestSpanName } from "../../src/http/app.ts";
 import { basin } from "../../src/observe/basin.ts";
 import { parseUrl } from "../../src/observe/clickhouse.ts";
-import { quantile, summarize } from "../../src/observe/dashboard.ts";
+import { quantile, summarize, windowStart } from "../../src/observe/dashboard.ts";
 import {
 	BOUNDS,
 	bucketOf,
@@ -36,7 +36,7 @@ import {
 	type SpanRow,
 } from "../../src/observe/otlp.ts";
 import { Observe } from "../../src/observe/resource.ts";
-import type { Store } from "../../src/observe/store.ts";
+import { likePattern, type Store } from "../../src/observe/store.ts";
 
 const resource = {
 	attributes: [
@@ -61,6 +61,20 @@ const span = (overrides: Partial<SpanRow> = {}): SpanRow => ({
 	stack: null,
 	attributes: {},
 	...overrides,
+});
+
+describe("the dashboard's reads", () => {
+	it("starts a window an hour back at least, and no further than what is kept", () => {
+		const HOUR = 3_600_000;
+		expect(windowStart(24, 30 * 24 * HOUR, 1e12)).toBe(1e12 - 24 * HOUR);
+		expect(windowStart(1e9, 48 * HOUR, 1e12)).toBe(1e12 - 48 * HOUR);
+		for (const hours of [0, -5, Number.NaN, Number.POSITIVE_INFINITY])
+			expect(windowStart(hours, 48 * HOUR, 1e12)).toBe(1e12 - HOUR);
+	});
+
+	it("searches for a % or _ as typed", () => {
+		expect(likePattern("50%_off\\")).toBe("%50\\%\\_off\\\\%");
+	});
 });
 
 describe("OTLP decoding", () => {
@@ -477,7 +491,7 @@ describe("stores", () => {
 			const found = yield* store.spans({ since: 5, app: "o'neil", search: "page" });
 			expect(found.map((s) => s.name)).toEqual(["Page /"]);
 			expect(queries[0]).toBe(
-				"SELECT * FROM observe.spans WHERE start >= 5 AND app = 'o''neil' ORDER BY start DESC LIMIT 500",
+				"SELECT * FROM observe.spans WHERE start >= 5 AND app = 'o''neil' ORDER BY start DESC LIMIT 5000",
 			);
 		}),
 	);

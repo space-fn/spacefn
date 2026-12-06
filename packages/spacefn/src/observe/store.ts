@@ -205,6 +205,9 @@ export const metricValues = (m: MetricRow) => [
 	JSON.stringify(m.attributes),
 ];
 
+/** `text` as a `LIKE` pattern that finds it anywhere, its own `%`, `_` and `\` read as themselves. */
+export const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
 /** Raw telemetry in Observe's own Database: `space dev`'s store, unsampled. */
 export const sqliteStore = (connection: DbConnection): Store => {
 	const select = <A>(
@@ -215,8 +218,8 @@ export const sqliteStore = (connection: DbConnection): Store => {
 		search?: string,
 	) => {
 		const { where, params } = whereOf(time, filter);
-		const like = filter.search ? ` AND ${search} LIKE ?` : "";
-		if (filter.search) params.push(`%${filter.search}%`);
+		const like = filter.search ? ` AND ${search} LIKE ? ESCAPE '\\'` : "";
+		if (filter.search) params.push(likePattern(filter.search));
 		params.push(filter.limit ?? DEFAULT_LIMIT);
 		return Effect.map(
 			query<Record<string, unknown>>(

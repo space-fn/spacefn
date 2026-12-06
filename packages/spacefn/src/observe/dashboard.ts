@@ -9,7 +9,18 @@ import { ObserveRuntime } from "./service.ts";
 
 export type ExceptionStatus = "open" | "resolved" | "ignored";
 
-const sinceHours = (hours: number) => Date.now() - Math.max(1, hours) * HOUR;
+/** The longest window a screen reads when nothing shorter bounds it. */
+const MAX_HOURS = 366 * 24;
+
+/**
+ * Where a window of `hours` starts: at least one hour back, and no further
+ * than `maxMs`, since nothing older is kept. A number that isn't one (the
+ * dashboard's own inputs are checked, a caller's may not be) reads one hour.
+ */
+export const windowStart = (hours: number, maxMs = MAX_HOURS * HOUR, now = Date.now()) =>
+	now - Math.min(Math.max(1, Number.isFinite(hours) ? hours : 1) * HOUR, maxMs);
+
+const sinceHours = (hours: number) => windowStart(hours);
 
 export { isRequest };
 
@@ -83,9 +94,9 @@ export const summarize = (rows: readonly RollupRow[], key: (row: RollupRow) => s
 
 const rollupsSince = (hours: number) =>
 	Effect.gen(function* () {
-		const { connection } = yield* ObserveRuntime;
+		const { connection, info } = yield* ObserveRuntime;
 		return yield* query<RollupRow>(connection, "SELECT * FROM rollups WHERE hour >= ?", [
-			Math.floor(sinceHours(hours) / HOUR) * HOUR,
+			Math.floor(windowStart(hours, info.rollupsMs) / HOUR) * HOUR,
 		]);
 	});
 
