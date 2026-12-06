@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
@@ -52,8 +52,10 @@ if (platform === undefined) {
 const manager = (process.env.npm_config_user_agent ?? "npm").split("/")[0]!;
 
 try {
-	scaffold(resolve(process.cwd(), name), {
-		name,
+	const dir = resolve(process.cwd(), name);
+	scaffold(dir, {
+		// The folder's own name, so `apps/web` makes an App named web.
+		name: basename(dir),
 		platform,
 		workspace: values.workspace ?? false,
 		lint: values.lint ?? (await askLint()),

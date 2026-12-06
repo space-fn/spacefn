@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { packageJson, scaffold, type Platform, toPlatform } from "../src/scaffold.ts";
+import { packageJson, scaffold, type Platform, toPlatform, VERSIONS } from "../src/scaffold.ts";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
 // Inside the package, so the scaffolded app resolves spacefn from this workspace.
@@ -63,6 +63,39 @@ describe("scaffold", () => {
 		expect(readFileSync(join(dir, "infra/db.ts"), "utf8")).toContain('driver: "libsql"');
 		expect(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).name).toBe("my-node-app");
 		expect(() => scaffold(dir, { name: "x", platform: "node" })).toThrow("already exists");
+	});
+
+	it("installs the versions the repo is built and tested with", () => {
+		const json = (path: string) => JSON.parse(readFileSync(join(here, "..", "..", path), "utf8"));
+		// The catalog's lines of pnpm-workspace.yaml: `name: version`, the name quoted when scoped.
+		const workspace = readFileSync(join(here, "..", "..", "pnpm-workspace.yaml"), "utf8");
+		const catalog = Object.fromEntries(
+			[
+				...workspace
+					.split(/^catalog:$/m)[1]!
+					.split(/^\S/m)[0]!
+					.matchAll(/^ {2}"?([^":]+)"?: (\S+)$/gm),
+			].map(([, name, version]) => [name, version]),
+		);
+		expect(catalog.effect).toBeDefined();
+		const pinned: Record<string, string> = {
+			...json("package.json").devDependencies,
+			...catalog,
+		};
+		const peers: Record<string, string> = json("packages/spacefn/package.json").peerDependencies;
+		for (const [name, version] of Object.entries(VERSIONS)) {
+			// A range starts at the version the repo has; a peer of spacefn asks for the same one.
+			expect([name, version.replace(/^\^/, "")]).toEqual([name, pinned[name]]);
+			if (peers[name] !== undefined) expect([name, version]).toEqual([name, peers[name]]);
+		}
+	});
+
+	it("refuses a name that is no package or Stack name, and writes nothing", () => {
+		for (const name of ["My App", "@acme/web", 'a"b', "../escape", "1st", ""]) {
+			const dir = join(scratch, `named-${Date.now()}`);
+			expect(() => scaffold(dir, { name, platform: "node" }), name).toThrow("not a valid app name");
+			expect(existsSync(dir)).toBe(false);
+		}
 	});
 });
 

@@ -19,7 +19,7 @@ export const toPlatform = (value: string): Platform | undefined =>
 export const SPACEFN_VERSION = `^${(JSON.parse(readFileSync(resolve(own, "package.json"), "utf8")) as { version: string }).version}`;
 
 /** Everything else, at the versions this release was tested with. */
-const VERSIONS: Readonly<Record<string, string>> = {
+export const VERSIONS: Readonly<Record<string, string>> = {
 	effect: "^4.2.0",
 	"@effect/vitest": "^4.2.0",
 	vite: "^8.3.8",
@@ -174,8 +174,15 @@ const withLint = (dir: string) => {
 	);
 };
 
+/** A name spacefn takes for a Stack: it becomes the package's name and the deployed resources'. */
+const APP_NAME = /^[a-z][a-z0-9-]*$/;
+
 /** Copies the template into `dir` and sets it up for `options.platform`. */
 export function scaffold(dir: string, options: ScaffoldOptions): void {
+	if (!APP_NAME.test(options.name))
+		throw new Error(
+			`"${options.name}" is not a valid app name. Use lowercase letters, digits and -, starting with a letter (e.g. my-app).`,
+		);
 	if (existsSync(dir)) throw new Error(`${dir} already exists`);
 	mkdirSync(dir, { recursive: true });
 	cpSync(template, dir, { recursive: true });
