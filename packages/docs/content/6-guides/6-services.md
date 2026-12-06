@@ -52,6 +52,8 @@ const keys = yield* Blob.list({ prefix: "avatars/", limit: 100 });
 yield* Blob.delete(`avatars/${userId}.png`);
 ```
 
+`Blob.list` returns keys in key order, and without a `limit` it returns every key under the prefix, so give one when the prefix can grow. An empty key is refused. Keep keys apart by more than their case: on Node the objects are files, and a file system that ignores case (macOS by default) holds `A.png` and `a.png` as one.
+
 To send a stored object to a browser, return `Blob.download(object)` from the handler. A file a user uploaded is theirs, not the App's, so it is a download by default, and it is never served as a page: HTML, SVG, XML and scripts go out as `application/octet-stream`, with `nosniff` and a sandbox policy.
 
 ```ts

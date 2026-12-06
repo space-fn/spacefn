@@ -69,7 +69,7 @@ const r2 = (bucket: () => R2Bucket): BlobShape => {
 						options?.contentType ? { httpMetadata: { contentType: options.contentType } } : {},
 					),
 				catch: fail("put", key),
-			}).pipe(Effect.asVoid),
+			}).pipe(Effect.asVoid, (put) => Effect.andThen(Blob.checkKey(key), put)),
 		get: (key) =>
 			Effect.tryPromise({
 				try: async () => {
@@ -92,7 +92,7 @@ const r2 = (bucket: () => R2Bucket): BlobShape => {
 			Effect.tryPromise({
 				try: async () => {
 					const keys: string[] = [];
-					const limit = options?.limit ?? Number.POSITIVE_INFINITY;
+					const limit = Blob.listLimit(options);
 					let cursor: string | undefined;
 					while (keys.length < limit) {
 						const page = await bucket().list({

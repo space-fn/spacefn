@@ -35,6 +35,16 @@ describe("Blob.memory", () => {
 			expect(yield* blob.list({ prefix: "u/" })).toEqual(["u/1", "u/2", "u/3"]);
 			expect(yield* blob.list({ prefix: "u/", limit: 2 })).toEqual(["u/1", "u/2"]);
 			expect(yield* blob.list()).toHaveLength(4);
+			// A limit that is no count lists nothing, instead of slicing from the end.
+			for (const limit of [-1, 0, 0.5, Number.NaN]) expect(yield* blob.list({ limit })).toEqual([]);
+			expect(yield* blob.list({ limit: 2.9 })).toHaveLength(2);
+		}).pipe(Effect.provide(Blob.memory)),
+	);
+
+	it.effect("refuses an empty key", () =>
+		Effect.gen(function* () {
+			const blob = yield* Blob;
+			expect(yield* Effect.flip(blob.put("", "x"))).toMatchObject({ operation: "put", key: "" });
 		}).pipe(Effect.provide(Blob.memory)),
 	);
 

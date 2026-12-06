@@ -163,7 +163,9 @@ const blobAt = (bucket: string, context: Context.Context<Clients>): BlobShape =>
 				Key: key,
 				Body: body,
 				...(options?.contentType ? { ContentType: options.contentType } : {}),
-			}).pipe(Effect.asVoid, Effect.mapError(fail("put", key)), Effect.provide(context)),
+			}).pipe(Effect.asVoid, Effect.mapError(fail("put", key)), Effect.provide(context), (put) =>
+				Effect.andThen(Blob.checkKey(key), put),
+			),
 		get: (key) =>
 			Effect.gen(function* () {
 				const found = yield* S3.getObject({ Bucket: bucket, Key: key }).pipe(
@@ -193,7 +195,8 @@ const blobAt = (bucket: string, context: Context.Context<Clients>): BlobShape =>
 		list: (options) =>
 			Effect.gen(function* () {
 				const keys: string[] = [];
-				const limit = options?.limit ?? Number.POSITIVE_INFINITY;
+				const limit = Blob.listLimit(options);
+				if (limit === 0) return keys;
 				let token: string | undefined;
 				do {
 					const page = yield* S3.listObjectsV2({

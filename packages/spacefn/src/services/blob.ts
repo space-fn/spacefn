@@ -91,7 +91,7 @@ export const memoryBlob = (): BlobShape => {
 	const objects = new Map<string, BlobObject>();
 	return {
 		put: (key, body, options) =>
-			Effect.map(Clock.currentTimeMillis, (now) => {
+			Effect.map(Effect.andThen(Blob.checkKey(key), Clock.currentTimeMillis), (now) => {
 				// Copy, so later changes to the caller's buffer don't reach the store.
 				const bytes = typeof body === "string" ? encoder.encode(body) : body.slice();
 				objects.set(key, {
@@ -109,13 +109,31 @@ export const memoryBlob = (): BlobShape => {
 				const keys = [...objects.keys()]
 					.filter((key) => key.startsWith(options?.prefix ?? ""))
 					.sort();
-				return options?.limit === undefined ? keys : keys.slice(0, options.limit);
+				return keys.slice(0, Blob.listLimit(options));
 			}),
 	};
 };
 
 /** Object storage for files and uploads. R2 on Cloudflare, a directory on Bun, a Map in tests. */
 export class Blob extends Context.Service<Blob, BlobShape>()("spacefn/Blob") {
+	/**
+	 * For drivers: refuses an empty key on `put`, which the stores disagree
+	 * about (R2 takes one, a file system can't).
+	 */
+	static readonly checkKey = (key: string): Effect.Effect<void, BlobError> =>
+		key === ""
+			? Effect.fail(
+					new BlobError({ operation: "put", key, cause: new Error("A Blob key can't be empty") }),
+				)
+			: Effect.void;
+	/**
+	 * For drivers: how many keys `list` returns. A limit that is not a whole
+	 * number above zero lists nothing, on every Platform alike.
+	 */
+	static readonly listLimit = (options: BlobListOptions | undefined): number => {
+		if (options?.limit === undefined) return Number.POSITIVE_INFINITY;
+		return options.limit >= 1 ? Math.floor(options.limit) : 0;
+	};
 	static readonly put = (
 		key: string,
 		body: Uint8Array | string,

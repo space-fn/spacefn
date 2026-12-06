@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Clock, type Config, Effect, Layer, Option } from "effect";
@@ -24,6 +24,26 @@ interface Meta {
 	readonly contentType?: string | undefined;
 	readonly uploadedAt: number;
 }
+
+/** The first line of an object's file, read a block at a time: the object can be large. */
+const firstLine = async (file: string): Promise<string | undefined> => {
+	const handle = await open(file, "r").catch(() => undefined);
+	if (!handle) return undefined;
+	try {
+		const chunks: Buffer[] = [];
+		const block = Buffer.alloc(4096);
+		for (let position = 0; ;) {
+			const { bytesRead } = await handle.read(block, 0, block.length, position);
+			if (bytesRead === 0) return undefined;
+			const end = block.subarray(0, bytesRead).indexOf(10);
+			chunks.push(Buffer.from(block.subarray(0, end === -1 ? bytesRead : end)));
+			if (end !== -1) return Buffer.concat(chunks).toString("utf8");
+			position += bytesRead;
+		}
+	} finally {
+		await handle.close();
+	}
+};
 
 const isMissing = (error: unknown) => (error as { code?: unknown })?.code === "ENOENT";
 
@@ -88,6 +108,7 @@ const blobAt = (root: string): BlobShape => {
 	return {
 		put: (key, body, options) =>
 			Effect.gen(function* () {
+				yield* Blob.checkKey(key);
 				const now = yield* Clock.currentTimeMillis;
 				const meta: Meta = { key, contentType: options?.contentType, uploadedAt: now };
 				yield* attempt("put", key, async () => {
@@ -135,15 +156,13 @@ const blobAt = (root: string): BlobShape => {
 					if (!name.startsWith(HASHED)) keys.add(decodeURIComponent(name));
 					else {
 						// A hashed name doesn't say its key; the object's first line does.
-						const bytes = await readFile(join(root, file)).catch(() => undefined);
-						const key =
-							bytes &&
-							(JSON.parse(bytes.subarray(0, bytes.indexOf(10)).toString("utf8")) as Meta).key;
+						const line = await firstLine(join(root, file));
+						const key = line === undefined ? undefined : (JSON.parse(line) as Meta).key;
 						if (key !== undefined) keys.add(key);
 					}
 				}
 				const sorted = [...keys].filter((key) => key.startsWith(options?.prefix ?? "")).sort();
-				return options?.limit === undefined ? sorted : sorted.slice(0, options.limit);
+				return sorted.slice(0, Blob.listLimit(options));
 			}),
 	};
 };
