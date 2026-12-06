@@ -4,15 +4,26 @@ icon: rocket
 
 # Deployment
 
-One command deploys the app, to the Platform in `infra/app.ts`:
+One command deploys the app to the Platform named in `infra/app.ts`. Nothing else is set up by hand: the databases, queues and buckets the Apps `use` are created by the same command.
 
-```sh
+## Your first deploy
+
+<div class="steps">
+
+1. **Check the setup.** `space check --stage prod` checks the tools the Platform needs, the config, and that every variable the Apps use is set for `prod`.
+2. **Give production its values.** Write them in `.env.prod`, or set them in CI. See [`.env`](../4-folders/8-env.md).
+3. **On Cloudflare, enable R2** on the account once. Every App gets an R2 bucket for `Blob`, so a deploy needs it.
+4. **Deploy.** `space deploy` shows what it will create and asks before it does.
+
+</div>
+
+```bash
 space deploy                    # stage prod
 space deploy --stage staging    # another copy, with its own resources
 space destroy --stage staging   # delete that copy, its data included (prod keeps its data)
 ```
 
-`space deploy` generates `.space/` for production and runs `alchemy deploy infra/app.ts --stage <stage>`. [Alchemy](https://alchemy.run) creates or updates what the stack declares and shows you the plan to approve; `--yes` skips the question, for CI.
+`space deploy` generates `.space/` for production and runs `alchemy deploy infra/app.ts --stage <stage>`. On AWS it builds each App first, since a Lambda Function's code is uploaded as built. [Alchemy](https://alchemy.run) creates or updates what the Stack declares and shows you the plan to approve; `--yes` skips the question, for CI.
 
 ```mermaid
 flowchart LR
@@ -53,9 +64,3 @@ No middleware runs around `/up`, so it needs no session. The pings run at most o
 ## Telemetry
 
 An App whose `uses` lists [Observe](../6-guides/10-observe.md) sends its traces, logs and metrics there; the Stack sets the URL. They also go over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (with `OTEL_EXPORTER_OTLP_HEADERS` for the key), to any OpenTelemetry backend. Requests and queries are traced already; add spans with `Effect.withSpan`. The service name is the app's name unless `OTEL_SERVICE_NAME` says otherwise. `telemetry(manifest)` in `app/entry.ts` turns it on.
-
-## Before the first deploy
-
-- `space check` checks the tools the Platform needs and the config. `space check --stage prod` also checks that every variable the Apps use is set for that stage, before a deploy finds out.
-- Create `.env.prod` with the production values, or set them in CI.
-- On Cloudflare, enable R2 on the account.
