@@ -216,7 +216,7 @@ export const testApp = <R = never>(
 					const index =
 						jobs.push({ job: jobInfo(job).tag, payload: envelope.payload, outcome: undefined }) - 1;
 					if (options.jobs === "record") return;
-					// One run: a failure is dropped and logged, not retried.
+					// One run, as its last: a failure is given up and logged, not retried.
 					const outcome = yield* runEnvelope(
 						jobInfo(job).queue,
 						space.options.jobs ?? [],

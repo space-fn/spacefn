@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Context, Duration, Effect, Exit, Layer, Option, Ref, Schema } from "effect";
+import { Context, Duration, Effect, Exit, Fiber, Layer, Option, Ref, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
 import { ref } from "../src/db/model/ref.ts";
@@ -21,7 +21,7 @@ import {
 	scheduleCrons,
 	toUtc,
 } from "../src/jobs/schedule.ts";
-import { Queue, QueueInbox } from "../src/services/queue.ts";
+import { Queue, QueueError, QueueInbox } from "../src/services/queue.ts";
 
 class Log extends Context.Service<Log, Ref.Ref<string[]>>()("test/Log") {}
 const withLog = Layer.effect(Log, Ref.make<string[]>([]));
@@ -82,6 +82,7 @@ describe("Job", () => {
 					payload: { user: 1, greeting: "Hi" },
 					tries: 3,
 					backoff: [10_000, 60_000],
+					timeout: 60_000,
 				});
 				expect(yield* run(envelope)).toBe("done");
 				expect(yield* lines).toEqual(["Hi Ada #1"]);
@@ -101,15 +102,80 @@ describe("Job", () => {
 		}).pipe(Effect.provide(withLog)),
 	);
 
-	it.effect("retries with the backoff for each attempt, the last repeated, then drops", () =>
+	it.effect("retries with the backoff for each attempt, the last repeated, then gives up", () =>
 		Effect.gen(function* () {
 			const envelope = { job: "Flaky", payload: {}, tries: 4, backoff: [1000, 5000] };
 			expect(yield* run(envelope, 1)).toEqual({ retryIn: 1000 });
 			expect(yield* run(envelope, 2)).toEqual({ retryIn: 5000 });
 			expect(yield* run(envelope, 3)).toEqual({ retryIn: 5000 });
-			expect(yield* run(envelope, 4)).toBe("dropped");
+			expect(yield* (yield* QueueInbox).messages).toEqual([]);
+			expect(yield* run(envelope, 4)).toBe("failed");
 			expect(yield* run({ ...envelope, backoff: [] }, 1)).toEqual({ retryIn: undefined });
-		}),
+			// Given up, it is kept on the failed queue with why.
+			const [kept] = yield* (yield* QueueInbox).messages;
+			expect(kept?.queue).toBe("emails-failed");
+			expect(kept?.body).toMatchObject({
+				...envelope,
+				failed: { attempts: 4, why: "failed", error: expect.stringContaining("smtp down") },
+			});
+		}).pipe(Effect.provide(queues)),
+	);
+
+	it.effect("gives up a Job delivered more often than its tries, without running it", () =>
+		Effect.gen(function* () {
+			// Its runs never finished (the process died each time), so none counted as a failure.
+			const envelope = {
+				job: "Greet",
+				payload: { user: 1, greeting: "Hi" },
+				tries: 3,
+				backoff: [],
+			};
+			expect(yield* run(envelope, 4)).toBe("failed");
+			expect(yield* lines).toEqual([]);
+			const [kept] = yield* (yield* QueueInbox).messages;
+			expect(kept?.body).toMatchObject({ failed: { why: "never finished in 3 runs" } });
+		}).pipe(Effect.provide(Layer.mergeAll(withLog, queues))),
+	);
+
+	it.effect("leaves a given-up Job on its queue when it can't be moved", () => {
+		const down = Layer.succeed(Queue, {
+			send: (queue) => Effect.fail(new QueueError({ queue, message: "queue down" })),
+		});
+		const envelope = { job: "Flaky", payload: {}, tries: 1, backoff: [2000] };
+		return Effect.gen(function* () {
+			expect(yield* run(envelope, 1).pipe(Effect.provide(down))).toEqual({ retryIn: 2000 });
+			// And with no Queue at all.
+			expect(yield* run(envelope, 1)).toEqual({ retryIn: 2000 });
+		});
+	});
+
+	it.effect("interrupts a run longer than the Job's timeout, as a failed run", () =>
+		Effect.gen(function* () {
+			const Slow = Job.Class("Slow")({}, { queue: Emails, timeout: "5 seconds" }, () =>
+				Effect.sleep("1 hour").pipe(Effect.onInterrupt(() => note("interrupted"))),
+			);
+			yield* Slow.dispatch({});
+			const [envelope] = yield* sent;
+			expect(envelope).toMatchObject({ timeout: 5000 });
+			const slow = (body: unknown, attempts: number, limit?: number) =>
+				runEnvelope("emails", [Slow], body, { id: "m1", attempts }, limit);
+			const first = yield* Effect.forkChild(slow(envelope, 1));
+			yield* TestClock.adjust("5 seconds");
+			expect(yield* Fiber.join(first)).toEqual({ retryIn: undefined });
+			expect(yield* lines).toEqual(["interrupted"]);
+			// The Platform's own limit, where it is sooner.
+			const capped = yield* Effect.forkChild(slow(envelope, 3, 2000));
+			yield* TestClock.adjust("2 seconds");
+			expect(yield* Fiber.join(capped)).toBe("failed");
+			expect((yield* sent)[1]).toMatchObject({ failed: { why: "ran longer than 2s" } });
+			// A message from before Jobs had a timeout gets the default.
+			const { timeout: _, ...old } = envelope as { timeout: number };
+			const legacy = yield* Effect.forkChild(slow(old, 1));
+			yield* TestClock.adjust("59 seconds");
+			expect(legacy.pollUnsafe()).toBeUndefined();
+			yield* TestClock.adjust("1 second");
+			expect(yield* Fiber.join(legacy)).toEqual({ retryIn: undefined });
+		}).pipe(Effect.provide(Layer.mergeAll(withLog, queues))),
 	);
 
 	it.effect("takes delay, tries and backoff per dispatch", () =>
@@ -209,6 +275,9 @@ describe("Job", () => {
 		expect(() => Job.Class("Bad")({}, { queue: Emails, tries: 0 }, () => Effect.void)).toThrow(
 			/tries/,
 		);
+		expect(() => Job.Class("Bad")({}, { queue: Emails, timeout: 0 }, () => Effect.void)).toThrow(
+			/timeout/,
+		);
 	});
 });
 
@@ -236,7 +305,7 @@ describe("Event", () => {
 			);
 			expect(yield* lines).toEqual(["first", "hello Ada"]);
 			expect(yield* sent).toEqual([
-				{ job: "Welcome", payload: { user: 1 }, tries: 3, backoff: [] },
+				{ job: "Welcome", payload: { user: 1 }, tries: 3, backoff: [], timeout: 60_000 },
 			]);
 		}).pipe(Effect.provide(Layer.mergeAll(withLog, queues))),
 	);
@@ -292,7 +361,9 @@ describe("Schedule", () => {
 			const task = Schedule.hourly().dispatch(Flaky);
 			expect(task).toMatchObject({ name: "Flaky", cron: "0 * * * *", timezone: undefined });
 			yield* runSchedule([task], "0 * * * *");
-			expect(yield* sent).toEqual([{ job: "Flaky", payload: {}, tries: 2, backoff: [] }]);
+			expect(yield* sent).toEqual([
+				{ job: "Flaky", payload: {}, tries: 2, backoff: [], timeout: 60_000 },
+			]);
 		}).pipe(Effect.provide(queues)),
 	);
 

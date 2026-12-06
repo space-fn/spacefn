@@ -11,7 +11,7 @@ import { build, stateAt } from "./helpers.ts";
 
 const Emails = Queue.make("emails");
 
-const logged = captureLogs(/Job Send (failed, retrying|failed after)/);
+const logged = captureLogs(/Job (Send|Stuck) (failed|ran longer)/);
 
 const seen: string[] = [];
 class Send extends Job.Class<Send>("Send")(
@@ -24,7 +24,7 @@ class Send extends Job.Class<Send>("Send")(
 ) {}
 
 describe("queue", () => {
-	it.live("runs Jobs, retries a failing one with its backoff, then drops it", () =>
+	it.live("runs Jobs, retries a failing one with its backoff, then keeps it as failed", () =>
 		Effect.gen(function* () {
 			const state = stateAt("queue.db");
 			const q = yield* build(Queue, queueLayer.pipe(Layer.provide(state)));
@@ -37,12 +37,44 @@ describe("queue", () => {
 			expect((yield* Effect.flip(q.send("emails", { at: new Date(0) }))).message).toContain(
 				"body.at is a Date",
 			);
-			const fiber = yield* Effect.forkChild(Effect.provide(consumeQueue("emails", [Send]), state));
+			const services = Layer.merge(state, Layer.succeed(Queue, q));
+			const fiber = yield* Effect.forkChild(
+				Effect.provide(consumeQueue("emails", [Send]), services),
+			);
 			yield* Effect.sleep("3500 millis");
 			yield* Fiber.interrupt(fiber);
 			expect(seen).toEqual(["ada#1", "bad#1", "bad#2", "bad#3"]);
 			expect(logged.filter((line) => line.includes("failed, retrying"))).toHaveLength(2);
-			expect(logged.at(-1)).toContain("failed after 3 tries, dropped");
+			expect(logged.at(-1)).toContain('failed after 3 tries, moved to queue "emails-failed"');
+			// Off its queue, and kept where nothing consumes it.
+			const sql = yield* build(SpaceState, state);
+			const rows = yield* sql<{ queue: string; body: string }>`SELECT queue, body FROM space_queue`;
+			expect(rows.map((row) => row.queue)).toEqual(["emails-failed"]);
+			expect(JSON.parse(rows[0]!.body)).toMatchObject({
+				job: "Send",
+				payload: { to: "bad" },
+				failed: { attempts: 3, why: "failed" },
+			});
+		}).pipe(Effect.scoped),
+	);
+
+	it.live("ends a Job that outruns its timeout, and goes on to the next", () =>
+		Effect.gen(function* () {
+			const state = stateAt("queue-timeout.db");
+			const q = yield* build(Queue, queueLayer.pipe(Layer.provide(state)));
+			const ran: string[] = [];
+			class Stuck extends Job.Class<Stuck>("Stuck")(
+				{ n: Schema.Number },
+				{ queue: Emails, tries: 1, timeout: "200 millis" },
+				({ n }) => (n === 1 ? Effect.never : Effect.sync(() => void ran.push(`#${n}`))),
+			) {}
+			const services = Layer.merge(state, Layer.succeed(Queue, q));
+			const emails = Emails.layer.pipe(Layer.provide(Layer.succeed(Queue, q)));
+			yield* Stuck.dispatch({ n: 1 }).pipe(Effect.provide(emails));
+			yield* Stuck.dispatch({ n: 2 }).pipe(Effect.provide(emails));
+			yield* Effect.provide(consumeQueue("emails", [Stuck], Effect.sleep("600 millis")), services);
+			expect(ran).toEqual(["#2"]);
+			expect(logged.at(-1)).toContain("Job Stuck ran longer than 200ms after 1 tries, moved");
 		}).pipe(Effect.scoped),
 	);
 

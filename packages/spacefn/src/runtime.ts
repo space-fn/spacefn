@@ -20,6 +20,7 @@ export {
 	consumeBatch,
 	isJob,
 	jobInfo,
+	failedQueue,
 	jobsByQueue,
 	noConsumer,
 	type Delivery,

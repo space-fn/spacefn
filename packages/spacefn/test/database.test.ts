@@ -1,11 +1,13 @@
 import { SqliteClient } from "@effect/sql-sqlite-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Cause, Duration, Effect, Exit, Layer, Option } from "effect";
+import { Cause, Duration, Effect, Exit, Layer, Option, Schema } from "effect";
 import { Reactivity } from "effect/reactivity";
 import { SqlClient, SqlError } from "effect/sql";
 
 import { guarded, sameReason, transactional } from "../src/db/connection.ts";
 import { buildQuery, database } from "../src/db/database.ts";
+import * as Job from "../src/jobs/job.ts";
+import { Queue, QueueError, QueueInbox } from "../src/services/queue.ts";
 
 // Shaped like a generated `.space/db/main.ts`.
 const migrations = [
@@ -210,6 +212,74 @@ describe("transaction", () => {
 			expect((yield* MainDb.listTodos()).map((todo) => todo.title)).toEqual(["a", "b"]);
 		}).pipe(Effect.provide(Main)),
 	);
+
+	describe("with a Job dispatched inside", () => {
+		const Emails = Queue.make("emails");
+		const Mailer = Job.Class("Mailer")({ to: Schema.String }, { queue: Emails }, () => Effect.void);
+		const queues = Emails.layer.pipe(Layer.provideMerge(Queue.memory));
+		const add = (title: string) => MainDb.addTodo({ title, note: null, done: false, icon: null });
+		const sent = Effect.gen(function* () {
+			const messages = yield* (yield* QueueInbox).messages;
+			return messages.map((message) => (message.body as { payload: { to: string } }).payload.to);
+		});
+
+		it.effect("sends it once the transaction commits, and not when it rolls back", () =>
+			Effect.gen(function* () {
+				yield* MainDb.transaction(
+					Effect.gen(function* () {
+						yield* add("a");
+						yield* Mailer.dispatch({ to: "ada" });
+						// Not yet: a worker would not find the row.
+						expect(yield* sent).toEqual([]);
+					}),
+				);
+				expect(yield* sent).toEqual(["ada"]);
+				yield* Effect.exit(
+					MainDb.transaction(
+						Effect.andThen(Mailer.dispatch({ to: "bob" }), Effect.fail("stop" as const)),
+					),
+				);
+				expect(yield* sent).toEqual(["ada"]);
+				// Outside a transaction, at once.
+				yield* Mailer.dispatch({ to: "cy" });
+				expect(yield* sent).toEqual(["ada", "cy"]);
+			}).pipe(Effect.provide(Layer.mergeAll(Main, queues))),
+		);
+
+		it.effect("keeps an inner transaction's Jobs for the outer commit", () =>
+			Effect.gen(function* () {
+				const inner = (to: string, then: Effect.Effect<void, "stop">) =>
+					MainDb.transaction(Effect.andThen(Mailer.dispatch({ to }), then));
+				yield* MainDb.transaction(
+					Effect.gen(function* () {
+						yield* inner("kept", Effect.void);
+						// Rolled back to its savepoint: its Job goes with it.
+						yield* Effect.exit(inner("undone", Effect.fail("stop" as const)));
+						expect(yield* sent).toEqual([]);
+					}),
+				);
+				expect(yield* sent).toEqual(["kept"]);
+				// The outer one rolling back takes the inner one's Jobs too.
+				yield* Effect.exit(
+					MainDb.transaction(Effect.andThen(inner("lost", Effect.void), Effect.fail("stop"))),
+				);
+				expect(yield* sent).toEqual(["kept"]);
+			}).pipe(Effect.provide(Layer.mergeAll(Main, queues))),
+		);
+
+		it.effect("dies when a Job can't be sent after the commit, with the rows kept", () => {
+			const down = Layer.succeed(Queue, {
+				send: (queue) => Effect.fail(new QueueError({ queue, message: "queue down" })),
+			});
+			return Effect.gen(function* () {
+				const exit = yield* Effect.exit(
+					MainDb.transaction(Effect.andThen(add("a"), Mailer.dispatch({ to: "ada" }))),
+				);
+				expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
+				expect(yield* MainDb.listTodos()).toHaveLength(1);
+			}).pipe(Effect.provide(Layer.mergeAll(Main, Emails.layer.pipe(Layer.provide(down)))));
+		});
+	});
 
 	it.effect("dies with DB_TRANSACTION on a connection without transactions, as D1 is", () =>
 		Effect.gen(function* () {

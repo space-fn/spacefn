@@ -98,7 +98,13 @@ describe("worker", () => {
 		expect(await (await get(app, env, { method: "POST" })).json()).toEqual({ queued: true });
 		expect(sent).toEqual([
 			{
-				body: { job: "SendEmail", payload: { to: "ada" }, tries: 3, backoff: [60_000] },
+				body: {
+					job: "SendEmail",
+					payload: { to: "ada" },
+					tries: 3,
+					backoff: [60_000],
+					timeout: 60_000,
+				},
 				options: { delaySeconds: 90 },
 			},
 		]);
