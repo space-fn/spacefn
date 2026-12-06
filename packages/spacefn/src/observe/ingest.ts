@@ -185,6 +185,23 @@ ON CONFLICT (fingerprint) DO UPDATE SET
 	]);
 };
 
+/** The longest message and stack a group keeps, as the browser's route clips them. */
+const MESSAGE_LIMIT = 2000;
+const STACK_LIMIT = 8000;
+
+/**
+ * An occurrence as a group stores it: its text clipped, and its time no later
+ * than now, so a sender's clock can't make a group that sorts first and never
+ * expires.
+ */
+export const bounded = (o: Occurrence, now = Date.now()): Occurrence => ({
+	...o,
+	type: o.type.slice(0, 200),
+	message: o.message.slice(0, MESSAGE_LIMIT),
+	stack: o.stack === null ? null : o.stack.slice(0, STACK_LIMIT),
+	time: Math.min(o.time, now),
+});
+
 /** Adds occurrences to their Exception groups; a resolved group that recurs opens again. */
 export const recordExceptions = (connection: DbConnection, list: readonly Occurrence[]) =>
 	list.length === 0
@@ -297,7 +314,10 @@ export const ingest = (
 ) =>
 	Effect.gen(function* () {
 		const spans = batch.spans ?? [];
-		yield* recordExceptions(connection, occurrences(spans));
+		yield* recordExceptions(
+			connection,
+			occurrences(spans).map((o) => bounded(o)),
+		);
 		yield* recordRollups(connection, rollups(spans));
 		const kept = sample(spans, settings);
 		const traces = new Set(kept.map((s) => s.traceId));

@@ -21,13 +21,20 @@ import {
 	isRequest,
 	normalize,
 	occurrences,
+	bounded,
 	recordClientException,
 	recordRollups,
 	rollups,
 	sample,
 	topFrame,
 } from "../../src/observe/ingest.ts";
-import { decodeLogs, decodeMetrics, decodeTraces, type SpanRow } from "../../src/observe/otlp.ts";
+import {
+	decodeLogs,
+	decodeMetrics,
+	decodeTraces,
+	tryDecode,
+	type SpanRow,
+} from "../../src/observe/otlp.ts";
 import { Observe } from "../../src/observe/resource.ts";
 import type { Store } from "../../src/observe/store.ts";
 
@@ -57,6 +64,31 @@ const span = (overrides: Partial<SpanRow> = {}): SpanRow => ({
 });
 
 describe("OTLP decoding", () => {
+	it("gives nothing for JSON that is not OTLP, where the decoders throw", () => {
+		const span = { resourceSpans: [{ scopeSpans: [{ spans: [null] }] }] };
+		const attrs = { resourceSpans: [{ resource: { attributes: { app: "x" } } }] };
+		for (const body of [null, span, attrs]) expect(tryDecode(decodeTraces, body)).toBeUndefined();
+		expect(tryDecode(decodeLogs, { resourceLogs: 3 })).toBeUndefined();
+		expect(tryDecode(decodeTraces, {})).toEqual([]);
+	});
+
+	it("clips an exception's text and keeps its time out of the future", () => {
+		const o = bounded(
+			{
+				fingerprint: "00000000",
+				app: "todo",
+				type: "Error",
+				message: "m".repeat(5000),
+				frame: null,
+				stack: "s".repeat(20_000),
+				time: 9_000,
+				traceId: null,
+			},
+			1_000,
+		);
+		expect([o.message.length, o.stack?.length, o.time]).toEqual([2000, 8000, 1_000]);
+	});
+
 	it("reads spans, their App, Platform and exception", () => {
 		const [row] = decodeTraces({
 			resourceSpans: [
