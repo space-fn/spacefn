@@ -3,7 +3,7 @@
 Everything that runs in production is read file by file before v1, one step at a time.
 This file is the plan and the fix list. Findings are added under [Fix list](#fix-list) as each step is audited; nothing is fixed before its step is agreed.
 
-Status: **step 1 audited; its four P1s (S1 to S4) are fixed and committed (`1ad3cfb`, `57a6eb7`, `bc7932b`, `f26ae40`). Its P2s are fixed, not yet committed, except S6 and S8 (partly), S9 (by design) and S16 (step 5); new: S22. The P3s (S17 to S20) wait; steps 2 to 10 not started.** (Started 2026-12-06.)
+Status: **step 1 audited; its four P1s (S1 to S4) are fixed and committed (`1ad3cfb`, `57a6eb7`, `bc7932b`, `f26ae40`). Its P2s are fixed and committed (`669fd1c` to `615ef7f`), except S6 and S8 (partly), S9 (by design) and S16 (step 5); new: S22. The P3s (S17 to S20) wait; steps 2 to 10 not started.** (Started 2026-12-06.)
 
 ## How each step is audited
 
