@@ -26,6 +26,12 @@ describe("placeholders", () => {
 			),
 		).toBe(`SELECT '?', 'it''s ?', "col?" FROM t -- why?\nWHERE a = $1 /* or ? */ AND b = $2`);
 	});
+
+	it("skips dollar-quoted and escape strings", () => {
+		expect(
+			placeholders("postgres", String.raw`SELECT $$is it ?$$, $q$?$q$, E'it\'s ?' WHERE a = ?`),
+		).toBe(String.raw`SELECT $$is it ?$$, $q$?$q$, E'it\'s ?' WHERE a = $1`);
+	});
 });
 
 describe("withTls", () => {

@@ -1,6 +1,8 @@
 import { Duration, Effect } from "effect";
 import { SqlError, type SqlClient } from "effect/sql";
 
+import { skipQuoted } from "../sql/lex.ts";
+
 /** The SQL a connection speaks. */
 export type DbDialect = "sqlite" | "postgres";
 
@@ -84,32 +86,9 @@ export const guarded = <A, R>(
 	return Effect.mapError(limited, sameReason);
 };
 
-const skip = (sql: string, i: number): number => {
-	const char = sql[i];
-	if (char === "'" || char === '"') {
-		let end = i + 1;
-		while (end < sql.length) {
-			if (sql[end] === char) {
-				if (sql[end + 1] !== char) return end + 1;
-				end += 2;
-			} else end++;
-		}
-		return sql.length;
-	}
-	if (char === "-" && sql[i + 1] === "-") {
-		const end = sql.indexOf("\n", i);
-		return end === -1 ? sql.length : end;
-	}
-	if (char === "/" && sql[i + 1] === "*") {
-		const end = sql.indexOf("*/", i + 2);
-		return end === -1 ? sql.length : end + 2;
-	}
-	return i;
-};
-
 /**
  * `?` placeholders as the dialect wants them: `$1`, `$2`… on Postgres. A `?`
- * inside a string, a quoted name or a comment is left alone.
+ * inside a string (a dollar-quoted one too), a quoted name or a comment is left alone.
  */
 export const placeholders = (dialect: DbDialect, sql: string): string => {
 	if (dialect === "sqlite" || !sql.includes("?")) return sql;
@@ -117,7 +96,7 @@ export const placeholders = (dialect: DbDialect, sql: string): string => {
 	let n = 0;
 	let i = 0;
 	while (i < sql.length) {
-		const end = skip(sql, i);
+		const end = skipQuoted(sql, i);
 		if (end > i) {
 			out += sql.slice(i, end);
 			i = end;
