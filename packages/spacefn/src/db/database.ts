@@ -1,8 +1,9 @@
 import { Context, Effect, Layer, Option, Schema, SchemaTransformation, type Scope } from "effect";
-import type { SqlError } from "effect/sql";
+import { SqlError } from "effect/sql";
 
+import { SpaceError } from "../errors.ts";
 import type { QueryMode } from "../sql/index.ts";
-import { unsafe, type DbConnection, type DbDialect } from "./connection.ts";
+import { guarded, sameReason, unsafe, type DbConnection, type DbDialect } from "./connection.ts";
 import { applyMigrations, type MigrationError, type MigrationScript } from "./migrate.ts";
 
 /** One query as `space gen` writes it into `.space/db/<name>.ts`. */
@@ -96,6 +97,7 @@ export const RESERVED_QUERY_NAMES: readonly string[] = [
 	"definition",
 	"layer",
 	"migrate",
+	"transaction",
 	"key",
 	"of",
 	"context",
@@ -177,7 +179,7 @@ const makeQuery = (connection: DbConnection, db: string, name: string, query: Qu
 	const decode = Schema.decodeUnknownEffect(Schema.Array(rowSchema(query.columns)));
 	return (params: Readonly<Record<string, unknown>> = {}) => {
 		const { sql, values } = buildQuery(query, params, connection.dialect);
-		const statement = unsafe<object>(connection, { sql, params: values });
+		const statement = guarded(connection, unsafe<object>(connection, { sql, params: values }));
 		if (query.mode === "exec") return Effect.asVoid(statement);
 		return statement.pipe(
 			Effect.flatMap((rows) =>
@@ -245,6 +247,24 @@ export interface DatabaseStatics<Self> {
 		SqlError.SqlError | MigrationError,
 		Self
 	>;
+	/**
+	 * Runs `effect` in one transaction: every Model call and query of this database
+	 * inside it applies, or none when it fails or is interrupted. One inside another
+	 * is a savepoint. D1 has no transactions: there it dies with `DB_TRANSACTION`.
+	 *
+	 * ```ts
+	 * yield* ShopDb.transaction(
+	 * 	Effect.gen(function* () {
+	 * 		const order = yield* Order.create({ productId, quantity });
+	 * 		yield* ShopDb.takeStock({ productId, quantity });
+	 * 		return order;
+	 * 	}),
+	 * );
+	 * ```
+	 */
+	readonly transaction: <A, E, R>(
+		effect: Effect.Effect<A, E, R>,
+	) => Effect.Effect<A, E | SqlError.SqlError, R | Self>;
 }
 
 /** Accessors for every query of `definition`, through the database service `service`. */
@@ -300,9 +320,25 @@ export const database =
 				const db = yield* Service;
 				return yield* applyMigrations(connections.get(db as object)!, definition.migrations);
 			});
+		const transaction: DatabaseStatics<Self>["transaction"] = (effect) =>
+			Effect.gen(function* () {
+				const db = yield* Service;
+				const run = connections.get(db as object)!.transaction;
+				return yield* run
+					? Effect.mapError(run(effect), (error) =>
+							SqlError.isSqlError(error) ? sameReason(error) : error,
+						)
+					: Effect.die(
+							new SpaceError({
+								code: "DB_TRANSACTION",
+								message: `Database ${definition.name} is on D1, which has no transactions`,
+								hint: 'Use one query file with RETURNING, or driver "durable-object" or dialect "postgres" for work that must be atomic.',
+							}),
+						);
+			});
 		return Object.assign(
 			Service,
 			makeAccessors(Service, definition) as DatabaseAccessors<Database<Q>, Self>,
-			{ definition, layer, migrate } satisfies DatabaseStatics<Self>,
+			{ definition, layer, migrate, transaction } satisfies DatabaseStatics<Self>,
 		);
 	};

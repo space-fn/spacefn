@@ -1,10 +1,10 @@
 import { SqliteClient } from "@effect/sql-sqlite-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Cause, Effect, Exit, Layer, Option } from "effect";
+import { Cause, Duration, Effect, Exit, Layer, Option } from "effect";
 import { Reactivity } from "effect/reactivity";
-import { SqlClient } from "effect/sql";
+import { SqlClient, SqlError } from "effect/sql";
 
-import { transactional } from "../src/db/connection.ts";
+import { guarded, sameReason, transactional } from "../src/db/connection.ts";
 import { buildQuery, database } from "../src/db/database.ts";
 
 // Shaped like a generated `.space/db/main.ts`.
@@ -196,6 +196,76 @@ describe("database", () => {
 		});
 		expect(check).toBeDefined();
 	});
+});
+
+describe("transaction", () => {
+	it.effect("keeps every query of one that succeeds and none of one that fails", () =>
+		Effect.gen(function* () {
+			const add = (title: string) => MainDb.addTodo({ title, note: null, done: false, icon: null });
+			yield* MainDb.transaction(Effect.andThen(add("a"), add("b")));
+			const failed = yield* Effect.exit(
+				MainDb.transaction(Effect.andThen(add("c"), Effect.fail("stop" as const))),
+			);
+			expect(failed).toEqual(Exit.fail("stop"));
+			expect((yield* MainDb.listTodos()).map((todo) => todo.title)).toEqual(["a", "b"]);
+		}).pipe(Effect.provide(Main)),
+	);
+
+	it.effect("dies with DB_TRANSACTION on a connection without transactions, as D1 is", () =>
+		Effect.gen(function* () {
+			const exit = yield* Effect.exit(MainDb.transaction(MainDb.listTodos()));
+			expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+				code: "DB_TRANSACTION",
+			});
+		}).pipe(
+			Effect.provide(
+				MainDb.layer(
+					Effect.map(connect, (connection) => ({ ...connection, transaction: undefined })),
+				).pipe(Layer.provide(Sqlite)),
+			),
+		),
+	);
+});
+
+describe("statement errors", () => {
+	const failure = (tag: "UnknownError" | "ConstraintError", message: string) =>
+		new SqlError.SqlError({
+			reason: new SqlError[tag]({ cause: new Error("D1_ERROR", { cause: new Error(message) }) }),
+		});
+
+	it("names a unique violation the same on every SQLite driver", () => {
+		for (const tag of ["UnknownError", "ConstraintError"] as const) {
+			const { reason } = sameReason(
+				failure(tag, "UNIQUE constraint failed: todos.title: SQLITE_CONSTRAINT"),
+			);
+			expect(reason).toMatchObject({ _tag: "UniqueViolation", constraint: "todos.title" });
+		}
+		expect(
+			sameReason(failure("UnknownError", "NOT NULL constraint failed: todos.title")).reason._tag,
+		).toBe("ConstraintError");
+		expect(sameReason(failure("UnknownError", "no such table: nope")).reason._tag).toBe(
+			"UnknownError",
+		);
+	});
+
+	it.effect("gives a duplicate from a query file as a UniqueViolation", () =>
+		Effect.gen(function* () {
+			const { sql } = transactional(yield* SqlClient.SqlClient);
+			yield* sql.unsafe("CREATE UNIQUE INDEX todos_title ON todos (title)");
+			const add = MainDb.addTodo({ title: "a", note: null, done: false, icon: null });
+			yield* add;
+			const error = yield* Effect.flip(add);
+			expect(error.reason).toMatchObject({ _tag: "UniqueViolation", constraint: "todos.title" });
+		}).pipe(Effect.provide(Layer.provideMerge(MainDb.layer(connect), Sqlite))),
+	);
+
+	it.live("stops a statement at the connection's timeout", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(guarded({ timeout: Duration.millis(5) }, Effect.never));
+			expect(error.reason._tag).toBe("StatementTimeoutError");
+			expect(yield* guarded({}, Effect.succeed(1))).toBe(1);
+		}),
+	);
 });
 
 describe("buildQuery", () => {
