@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
+import { HttpServerRequest } from "effect/http";
 
-import { Feature, Kv } from "../src/index.ts";
+import { Feature, Kv, KvError } from "../src/index.ts";
 import { setByName } from "../src/services/feature.ts";
 
 class User extends Schema.Class<User>("User")({ id: Schema.Number, email: Schema.String }) {}
@@ -58,6 +59,52 @@ describe("Feature", () => {
 			expect(yield* Feature.active(Search, ada)).toBe(true);
 		}).pipe(Effect.provide(Kv.memory)),
 	);
+
+	it.effect("gives one request one answer, until that request changes it", () =>
+		Effect.gen(function* () {
+			const Beta = Feature.make("beta", { for: User });
+			const inRequest = Effect.provideService(
+				HttpServerRequest.HttpServerRequest,
+				HttpServerRequest.fromWeb(new Request("https://app.test/")),
+			);
+			yield* Effect.gen(function* () {
+				expect(yield* Feature.active(Beta, ada)).toBe(false);
+				// Someone else turns it on while this request runs.
+				yield* setByName("beta", undefined, true);
+				expect(yield* Feature.active(Beta, ada)).toBe(false);
+				yield* Feature.deactivate(Beta);
+				yield* Feature.activate(Beta, bob);
+				yield* Feature.forget(Beta);
+				expect(yield* Feature.active(Beta, bob)).toBe(true);
+			}).pipe(inRequest);
+			// Outside a request, each check reads the store.
+			yield* setByName("beta", undefined, true);
+			expect(yield* Feature.active(Beta, ada)).toBe(true);
+		}).pipe(Effect.provide(Kv.memory)),
+	);
+
+	it.effect("answers with resolve, unsaved, while Kv is down", () => {
+		const stored = new Map<string, string>();
+		let up = false;
+		const failing = (operation: "get" | "set", key: string) =>
+			Effect.fail(new KvError({ operation, key, cause: new Error("down") }));
+		const kv = Layer.succeed(Kv, {
+			get: (key) =>
+				up ? Effect.succeed(Option.fromNullishOr(stored.get(key))) : failing("get", key),
+			set: (key, value) =>
+				up ? Effect.sync(() => void stored.set(key, value)) : failing("set", key),
+			delete: (key) => Effect.sync(() => void stored.delete(key)),
+		});
+		return Effect.gen(function* () {
+			const Beta = Feature.make("beta", { for: User, resolve: (user) => user.id === 1 });
+			expect(yield* Feature.active(Beta, ada)).toBe(true);
+			expect(yield* Feature.active(Beta, bob)).toBe(false);
+			expect(stored.size).toBe(0);
+			up = true;
+			expect(yield* Feature.active(Beta, ada)).toBe(true);
+			expect([...stored]).toEqual([["feature:beta:1", "1"]]);
+		}).pipe(Effect.provide(kv));
+	});
 
 	it.effect("keeps a scope whose key is * apart from everyone", () =>
 		Effect.gen(function* () {

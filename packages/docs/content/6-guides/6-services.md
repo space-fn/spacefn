@@ -152,6 +152,8 @@ if (yield* Feature.active(NewCheckout, user)) return yield* newCheckout(cart);
 
 `resolve` decides a scope the first time it is checked, and the answer is stored, so it stays decided; without `resolve` a Feature is off. A scope's key is its `id`, or `key: (scope) => ...`. `Feature.activate(F, user)` and `Feature.deactivate(F, user)` set it for one scope, and without a scope for everyone, which overrides every scope's value; `Feature.forget` drops a stored value so `resolve` decides again. From a terminal: `space feature:activate new-checkout`, `--for <key>` for one scope.
 
+A request gets one answer per Feature and scope however often it asks, so a switch flipped halfway doesn't split it. When Kv can't be reached, `Feature.active` logs a warning and answers with `resolve`, without storing it: a check doesn't fail the request. Every decided scope keeps its value until `Feature.forget`; Kv lists no keys, so there is no purge of a whole Feature. To retire one, remove the checks and the Feature, and name the next one differently. On Cloudflare a change takes up to a minute to reach every location.
+
 ## Encryption
 
 `Crypt` encrypts with the App's key, `APP_KEY` (AES-256-GCM). A Model field of `Crypt.encrypted(schema)` is stored encrypted and read back decrypted, so handlers and the browser see the value:

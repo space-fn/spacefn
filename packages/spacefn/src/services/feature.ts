@@ -15,6 +15,7 @@
  * `--for <key>` for one scope.
  */
 import { Effect, Option } from "effect";
+import { HttpServerRequest } from "effect/http";
 
 import { Kv, type KvError } from "./kv.ts";
 
@@ -79,25 +80,58 @@ const read = (key: string) =>
 
 const write = (key: string, active: boolean) => Kv.use((kv) => kv.set(key, active ? "1" : "0"));
 
+/** What each request has been told so far, so it hears one answer per Feature and scope. */
+const answers = new WeakMap<object, Map<string, boolean>>();
+
+/** This request's answers, or nothing outside a request (a Job, a console command). */
+const told = Effect.map(Effect.serviceOption(HttpServerRequest.HttpServerRequest), (request) => {
+	if (Option.isNone(request)) return undefined;
+	const seen = answers.get(request.value) ?? new Map<string, boolean>();
+	answers.set(request.value, seen);
+	return seen;
+});
+
+/** After a write: what this request was told may no longer hold. */
+const changed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+	Effect.tap(effect, () => Effect.map(told, (seen) => seen?.clear()));
+
 /**
  * Whether `feature` is on for `scope`: everyone's value if one was set, then
  * the value stored for the scope, else what `resolve` decides, stored so it
- * is decided once.
+ * is decided once. A request gets the same answer each time it asks. When Kv
+ * can't be reached, the answer is `resolve`'s, unsaved, and a warning is logged:
+ * a check doesn't fail the request for it.
  */
 export const active = <S, E, R>(
 	feature: Feature<S, E, R>,
 	scope: S,
-): Effect.Effect<boolean, E | KvError, R | Kv> =>
+): Effect.Effect<boolean, E, R | Kv> =>
 	Effect.gen(function* () {
 		const { name, resolve, key } = feature[FEATURE];
-		const everyone = yield* read(storageKey(name));
-		if (Option.isSome(everyone)) return everyone.value;
 		const own = storageKey(name, key(scope));
-		const stored = yield* read(own);
-		if (Option.isSome(stored)) return stored.value;
-		const decided = resolve(scope);
-		const value = typeof decided === "boolean" ? decided : yield* decided;
-		yield* write(own, value);
+		const seen = yield* told;
+		const before = seen?.get(own);
+		if (before !== undefined) return before;
+		const down = (error: KvError) =>
+			Effect.as(
+				Effect.logWarning(
+					`Feature ${name}: Kv failed on ${error.operation}, so resolve decides and nothing is stored`,
+					error.cause,
+				),
+				"down" as const,
+			);
+		const stored = yield* Effect.gen(function* () {
+			const everyone = yield* read(storageKey(name));
+			return Option.isSome(everyone) ? everyone : yield* read(own);
+		}).pipe(Effect.catchTag("KvError", down));
+		let value: boolean;
+		if (stored !== "down" && Option.isSome(stored)) value = stored.value;
+		else {
+			const decided = resolve(scope);
+			value = typeof decided === "boolean" ? decided : yield* decided;
+			if (stored !== "down") yield* write(own, value).pipe(Effect.catchTag("KvError", down));
+		}
+		seen?.set(own, value);
 		return value;
 	});
 
@@ -109,7 +143,7 @@ export const activate = <S>(
 	write(
 		storageKey(feature.name, scope === undefined ? undefined : feature[FEATURE].key(scope)),
 		true,
-	);
+	).pipe(changed);
 
 /** Turns `feature` off for `scope`, or for everyone without one. */
 export const deactivate = <S>(
@@ -119,7 +153,7 @@ export const deactivate = <S>(
 	write(
 		storageKey(feature.name, scope === undefined ? undefined : feature[FEATURE].key(scope)),
 		false,
-	);
+	).pipe(changed);
 
 /**
  * Drops the value stored for `scope`, so `resolve` decides it again; without
@@ -133,7 +167,7 @@ export const forget = <S>(
 		kv.delete(
 			storageKey(feature.name, scope === undefined ? undefined : feature[FEATURE].key(scope)),
 		),
-	);
+	).pipe(changed);
 
 /**
  * Sets a Feature by name, as `space feature:activate` does: `scope` is a
