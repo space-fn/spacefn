@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import { CLICKHOUSE_IMAGE } from "../../src/infra/node.ts";
-import { clickhouseStore } from "../../src/observe/clickhouse.ts";
+import { clickhouseStore, ttlDaysOf } from "../../src/observe/clickhouse.ts";
 import type { SpanRow } from "../../src/observe/otlp.ts";
 
 const docker = (...args: string[]) =>
@@ -36,6 +36,24 @@ const span = (overrides: Partial<SpanRow>): SpanRow => ({
 	stack: null,
 	attributes: { "user.id": "7" },
 	...overrides,
+});
+
+describe("clickhouseStore without a server", () => {
+	it("reads a table's TTL as ClickHouse writes it back, or as it was sent", () => {
+		expect(ttlDaysOf("… TTL toDateTime(intDiv(toInt64(start), 1000)) + toIntervalDay(30) …")).toBe(
+			30,
+		);
+		expect(ttlDaysOf("TTL toDateTime(x) + INTERVAL 7 DAY")).toBe(7);
+		expect(ttlDaysOf("ENGINE = MergeTree ORDER BY (app, start)")).toBeUndefined();
+	});
+
+	it.effect("fails with OBSERVE_CLICKHOUSE, not a defect, when it cannot start", () =>
+		Effect.gen(function* () {
+			const store = clickhouseStore("http://127.0.0.1:1/default");
+			const error = yield* Effect.flip(store.spans({ since: 0 }));
+			expect(error).toMatchObject({ code: "OBSERVE_CLICKHOUSE" });
+		}),
+	);
 });
 
 describe.skipIf(!hasDocker)("clickhouseStore", () => {
@@ -132,6 +150,30 @@ describe.skipIf(!hasDocker)("clickhouseStore", () => {
 				expect(logs[0]?.message).toBe("it's a shop");
 				const metrics = yield* store.metrics({ since: 0, name: "Query FindShop" });
 				expect(metrics[0]).toMatchObject({ value: 30, count: 3, kind: "histogram" });
+			}),
+		60_000,
+	);
+
+	it.effect(
+		"moves tables that exist to the retention it is started with",
+		() =>
+			Effect.gen(function* () {
+				const ttls = () =>
+					Effect.promise(async () => {
+						const sql =
+							"SELECT name, create_table_query FROM system.tables WHERE database = 'default' ORDER BY name FORMAT JSONEachRow";
+						const text = await (
+							await fetch(`${new URL(url).origin}/?query=${encodeURIComponent(sql)}`)
+						).text();
+						return text
+							.split("\n")
+							.filter(Boolean)
+							.map((line) => ttlDaysOf(JSON.parse(line).create_table_query));
+					});
+				yield* clickhouseStore(url).spans({ since: 0 });
+				expect(yield* ttls()).toEqual([30, 30, 30]);
+				yield* clickhouseStore(url, 7).spans({ since: 0 });
+				expect(yield* ttls()).toEqual([7, 7, 7]);
 			}),
 		60_000,
 	);

@@ -18,6 +18,21 @@ import {
 	type Store,
 } from "./store.ts";
 
+/** Each table and the column its rows age by. */
+const TABLES = { spans: "start", logs: "time", metrics: "time" } as const;
+
+const ttlOf = (time: string, ttlDays: number) =>
+	`toDateTime(intDiv(toInt64(${time}), 1000)) + INTERVAL ${ttlDays} DAY`;
+
+/** The days a table's TTL keeps a row, read from its `SHOW CREATE` text. */
+export const ttlDaysOf = (createQuery: string) => {
+	const found = /toIntervalDay\((\d+)\)|INTERVAL\s+(\d+)\s+DAY/i.exec(createQuery);
+	return found ? Number(found[1] ?? found[2]) : undefined;
+};
+
+/** How long one call to ClickHouse may take. */
+const TIMEOUT = 15_000;
+
 /** The tables, created on first use; rows past `ttlDays` go with ClickHouse's own TTL. */
 export const clickhouseSchema = (ttlDays: number) => [
 	`CREATE TABLE IF NOT EXISTS spans (
@@ -26,17 +41,17 @@ export const clickhouseSchema = (ttlDays: number) => [
 	error UInt8, error_type Nullable(String), error_message Nullable(String), stack Nullable(String),
 	attributes String
 ) ENGINE = MergeTree ORDER BY (app, start)
-TTL toDateTime(intDiv(toInt64(start), 1000)) + INTERVAL ${ttlDays} DAY`,
+TTL ${ttlOf(TABLES.spans, ttlDays)}`,
 	`CREATE TABLE IF NOT EXISTS logs (
 	time Float64, app LowCardinality(String), platform LowCardinality(String), level LowCardinality(String),
 	message String, trace_id Nullable(String), span_id Nullable(String), attributes String
 ) ENGINE = MergeTree ORDER BY (app, time)
-TTL toDateTime(intDiv(toInt64(time), 1000)) + INTERVAL ${ttlDays} DAY`,
+TTL ${ttlOf(TABLES.logs, ttlDays)}`,
 	`CREATE TABLE IF NOT EXISTS metrics (
 	time Float64, app LowCardinality(String), platform LowCardinality(String), name String,
 	kind LowCardinality(String), value Float64, count Float64, attributes String
 ) ENGINE = MergeTree ORDER BY (name, time)
-TTL toDateTime(intDiv(toInt64(time), 1000)) + INTERVAL ${ttlDays} DAY`,
+TTL ${ttlOf(TABLES.metrics, ttlDays)}`,
 ];
 
 /** `http://user:password@host:8123/database` as a base URL, credentials and database. */
@@ -60,6 +75,14 @@ const quote = (value: unknown) =>
 /** A ClickHouse store at `url`. */
 export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 	const { base, database, auth } = parseUrl(url);
+	const failure = (cause: unknown) =>
+		cause instanceof SpaceError
+			? cause
+			: new SpaceError({
+					code: "OBSERVE_CLICKHOUSE",
+					message: `ClickHouse: ${cause instanceof Error ? cause.message : String(cause)}`,
+					hint: "Check the ClickHouse URL and that the server is up.",
+				});
 	const call = (sql: string, body?: string) =>
 		Effect.tryPromise({
 			try: async () => {
@@ -68,28 +91,41 @@ export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 					method: "POST",
 					headers: auth ? { authorization: auth } : {},
 					body: body ?? "",
+					signal: AbortSignal.timeout(TIMEOUT),
 				});
 				const text = await response.text();
 				if (!response.ok) throw new Error(text.trim() || `HTTP ${response.status}`);
 				return text;
 			},
-			catch: (cause) =>
-				new SpaceError({
-					code: "OBSERVE_CLICKHOUSE",
-					message: `ClickHouse: ${cause instanceof Error ? cause.message : String(cause)}`,
-					hint: "Check the ClickHouse URL and that the server is up.",
-				}),
+			catch: failure,
 		});
+	// A table that was there keeps the TTL it was made with: move it to `ttlDays` when they differ.
+	const retain = Effect.gen(function* () {
+		const made = yield* call(
+			`SELECT name, create_table_query FROM system.tables WHERE database = currentDatabase() AND name IN ('spans', 'logs', 'metrics') FORMAT JSONEachRow`,
+		);
+		for (const line of made.split("\n").filter(Boolean)) {
+			const { name, create_table_query } = JSON.parse(line) as Record<string, string>;
+			const time = TABLES[name as keyof typeof TABLES];
+			if (time && ttlDaysOf(create_table_query ?? "") !== ttlDays)
+				yield* call(`ALTER TABLE ${name} MODIFY TTL ${ttlOf(time, ttlDays)}`);
+		}
+	});
 	let ready: Promise<unknown> | undefined;
 	const init = Effect.suspend(() =>
-		Effect.promise(() => {
-			ready ??= Effect.runPromise(
-				Effect.forEach(clickhouseSchema(ttlDays), (sql) => call(sql), { discard: true }),
-			).catch((error) => {
-				ready = undefined;
-				throw error;
-			});
-			return ready;
+		Effect.tryPromise({
+			try: () => {
+				ready ??= Effect.runPromise(
+					Effect.forEach(clickhouseSchema(ttlDays), (sql) => call(sql), { discard: true }).pipe(
+						Effect.andThen(retain),
+					),
+				).catch((error) => {
+					ready = undefined;
+					throw error;
+				});
+				return ready;
+			},
+			catch: failure,
 		}),
 	);
 	const insert = (table: string, columns: readonly string[], rows: readonly unknown[][]) =>

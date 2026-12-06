@@ -15,6 +15,9 @@ export const CLIENT_ERRORS_PATH = "/__space/client-errors";
 /** At most this many reports per page load, so a loop cannot flood Observe. */
 const PER_PAGE = 10;
 
+/** How long the App waits for Observe to take a report. */
+const FORWARD_TIMEOUT = 5000;
+
 /** The route takes anyone's reports, so it caps their size and how many one address sends. */
 const MAX_BYTES = 64 * 1024;
 const PER_ADDRESS = { limit: 30, window: "1 minute" } as const;
@@ -70,6 +73,8 @@ export const clientErrors = (manifest: {
 					...(token ? { authorization: `Bearer ${token}` } : {}),
 				},
 				body: JSON.stringify(exception),
+				// The visitor's request waits on this one.
+				signal: AbortSignal.timeout(FORWARD_TIMEOUT),
 			}),
 		).pipe(Effect.ignore);
 		return HttpServerResponse.empty({ status: 204 });
