@@ -13,7 +13,7 @@ const hash = yield* Password.hash(password); // fails with WeakPassword under 12
 const { valid, needsRehash } = yield* Password.verify(password, user.password);
 ```
 
-PBKDF2-SHA256 at 100,000 iterations, the most Workers allow. That is below OWASP's advice, so rate-limit sign-in (below). The stored hash records its parameters, so they can change later without breaking old hashes; `needsRehash` says when to store a new one. Both take a `pepper`, a secret from your env mixed in so a stolen database alone can't be brute-forced.
+PBKDF2-SHA256 at 100,000 iterations, the most Workers allow, on every Platform, so a hash made on one verifies on the others. That is below OWASP's advice, so rate-limit sign-in (below). On Node and AWS pass `{ iterations: RECOMMENDED_ITERATIONS }` (600,000) to both `hash` and `verify`; a Worker can't verify such a hash, so keep the default if the App may move to Cloudflare. The stored hash records its parameters, so they can change later without breaking old hashes; `needsRehash` says when to store a new one. Both take a `pepper`, a secret from your env mixed in so a stolen database alone can't be brute-forced.
 
 ## Users and sessions
 
@@ -60,7 +60,7 @@ Then, in any handler:
 - `Auth.userOption`: the signed-in user as an `Option`.
 - `Auth.login(user)`: a new session, and its cookie on the response.
 - `Auth.logout`: ends this session and expires the cookie.
-- `Auth.logoutAll(user)`: ends every session of the user, e.g. after a password reset.
+- `Auth.logoutAll(user)`: ends every session of the user. After a password reset pass `{ tokens: true }`, which also revokes their API tokens.
 - `Auth.deleteExpiredSessions`: deletes the sessions past either timeout; run it from `schedule`.
 
 These read `Auth` from the context, so a handler that uses them needs `Auth.session` in the entry's `services`; nothing is global.
@@ -84,7 +84,7 @@ export default authenticated;
 
 ### Verification and reset mail
 
-`make:auth`'s sign-up dispatches `SendVerification`, and its forgot-password Command dispatches `SendPasswordReset`. They are Jobs on the `auth-mail` queue that send Mailables, so a slow mail provider doesn't hold the request. The links are [signed tokens](#signed-tokens) under `APP_URL`. A reset link works once: its subject holds a digest of the current password hash, so it stops matching once the password changes. A reset also signs the user out of every other session.
+`make:auth`'s sign-up dispatches `SendVerification`, and its forgot-password Command dispatches `SendPasswordReset`. They are Jobs on the `auth-mail` queue that send Mailables, so a slow mail provider doesn't hold the request. The links are [signed tokens](#signed-tokens) under `APP_URL`. A reset link works once: its subject holds a digest of the current password hash, so it stops matching once the password changes. A reset also signs the user out of every other session and revokes their API tokens. A verification link holds a digest of the email it was mailed to, so it doesn't verify an address the user changed to later.
 
 ### API tokens
 
@@ -94,7 +94,11 @@ export default authenticated;
 const token = yield* Auth.token({ user, abilities: ["shops:read"], name: "CI" });
 ```
 
-Give the token to the user then: only its hash is kept. An Endpoint, Query or Command with `access: Auth.can("shops:read")` takes a signed-in user whose request may do it: a token that lists the ability (or `"*"`), or a session, which may do everything. Nobody signed in is a 401; a token without the ability is a 403. Name the abilities once, and `Auth.token` and `Auth.can` check them:
+Give the token to the user then: only its hash is kept. An Endpoint, Query or Command with `access: Auth.can("shops:read")` takes a signed-in user whose request may do it: a token that lists the ability (or `"*"`), or a session, which may do everything. Nobody signed in is a 401; a token without the ability is a 403.
+
+Abilities are checked only where a route asks with `Auth.can`: `access: "authenticated"` takes any token of the user, whatever it lists. So give every route a token should not reach an `Auth.can`. `Auth.token` called in a request that a token signed in fails with `Forbidden` for abilities that token lacks, so a token can't issue itself a stronger one.
+
+Name the abilities once, and `Auth.token` and `Auth.can` check them:
 
 ```ts
 declare module "spacefn/ui" {
@@ -107,11 +111,13 @@ declare module "spacefn/ui" {
 ## Rate limiting
 
 ```ts
-yield* rateLimit(`sign-in:${email}`, { limit: 5, window: "15 minutes" });
-yield* rateLimit(`sign-in:${yield* clientAddress}`, { limit: 20, window: "15 minutes" });
+const address = yield* clientAddress;
+yield* rateLimit(`sign-in:${email}:${address}`, { limit: 5, window: "15 minutes" });
+yield* rateLimit(`sign-in:${email}`, { limit: 50, window: "15 minutes" });
+yield* rateLimit(`sign-in:${address}`, { limit: 20, window: "15 minutes" });
 ```
 
-Past the limit it fails with `TooManyRequests`, a `429` with `Retry-After`. Limit by what you protect: the account and the address. See [Services](6-services.md).
+Past the limit it fails with `TooManyRequests`, a `429` with `Retry-After`. Limit by what you protect: the account and the address. Keep the small count on the two together: a small count on the email alone lets anyone lock its owner out with wrong guesses. See [Services](6-services.md).
 
 ## Two-factor codes (TOTP)
 
