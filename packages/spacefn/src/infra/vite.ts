@@ -9,6 +9,7 @@ import { Cause, Effect, Exit } from "effect";
 import { formatSpaceError, SpaceError, type PlatformName } from "spacefn";
 import { assetEntryName, genPlan, uiClientEntry } from "spacefn/internal/codegen";
 import { SPACE_PATH } from "spacefn/internal/kit";
+import { HSTS, SECURITY_HEADERS } from "spacefn/internal/runtime";
 import {
 	isRunnableDevEnvironment,
 	type Manifest,
@@ -104,6 +105,20 @@ export const entriesModule = (entries: Readonly<Record<string, string>>): string
 	].join("\n");
 
 /** What server code imports for the client's `<script>` and `<link>` tags. */
+/**
+ * What a Cloudflare client build carries beside its files. Workers Assets
+ * answers a file before the Worker runs, so the app's own headers never reach
+ * it: `_headers` gives every file the ones responses get. `.assetsignore`
+ * keeps Vite's manifest, which lists the source files, out of the upload.
+ * Neither file is itself served.
+ */
+export const cloudflareAssetFiles = (): Readonly<Record<string, string>> => ({
+	".assetsignore": ".vite\n",
+	_headers: `/*\n${Object.entries({ ...SECURITY_HEADERS, ...HSTS })
+		.map(([name, value]) => `  ${name}: ${value}\n`)
+		.join("")}`,
+});
+
 export const ASSETS_ID = "spacefn/assets";
 const RESOLVED_ASSETS_ID = "\0space:assets";
 
@@ -347,6 +362,13 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			name === "client" ? undefined : { build: { copyPublicDir: false } },
 		configResolved: (resolved) => {
 			config = resolved;
+		},
+		generateBundle() {
+			if (this.environment.name !== "client" || app.platform !== "cloudflare") return;
+			// The App's own, in public/, is copied over these.
+			for (const [fileName, source] of Object.entries(cloudflareAssetFiles()))
+				if (!existsSync(join(app.root, "public", fileName)))
+					this.emitFile({ type: "asset", fileName, source });
 		},
 		configureServer: async (dev) => {
 			server = dev;

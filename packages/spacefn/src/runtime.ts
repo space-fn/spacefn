@@ -5,6 +5,7 @@ export { bucketBinding } from "./services/bucket.ts";
 export { httpLayer, routerConfig, webHandler } from "./http/app.ts";
 export { DbConnector } from "./app-layer.ts";
 export { appServices } from "./app.ts";
+export { HSTS, SECURITY_HEADERS } from "./http/middleware.ts";
 export { OnError } from "./http/respond.ts";
 export { StaticFiles } from "./http/static.ts";
 export {

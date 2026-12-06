@@ -71,6 +71,25 @@ describe("the CSS examples build", () => {
 	}, 60_000);
 });
 
+describe("a Cloudflare client build", () => {
+	it("datastar: keeps Vite's manifest out of the upload and gives files the security headers", async () => {
+		const root = await buildCopy("datastar");
+		const client = join(root, "dist", "client");
+		expect(await readFile(join(client, ".assetsignore"), "utf8")).toBe(".vite\n");
+		expect(await readFile(join(client, "_headers"), "utf8")).toBe(
+			[
+				"/*",
+				"  x-content-type-options: nosniff",
+				"  x-frame-options: SAMEORIGIN",
+				"  referrer-policy: strict-origin-when-cross-origin",
+				"  strict-transport-security: max-age=31536000",
+				"",
+			].join("\n"),
+		);
+		await rm(root, { recursive: true, force: true });
+	}, 60_000);
+});
+
 describe("the AWS example builds", () => {
 	it("services-aws: one Function with no native modules, and no client build", async () => {
 		const root = await buildCopy("services-aws");
