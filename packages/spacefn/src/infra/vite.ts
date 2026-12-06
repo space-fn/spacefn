@@ -362,6 +362,17 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			name === "client" ? undefined : { build: { copyPublicDir: false } },
 		configResolved: (resolved) => {
 			config = resolved;
+			// Test mode swaps in the memory Platform: a build of it would keep its data in memory.
+			if (resolved.command === "build" && resolved.mode === "test")
+				throw new Error(
+					formatSpaceError(
+						new SpaceError({
+							code: "BUILD_TEST_MODE",
+							message: "An App can't be built in test mode: it would run on the memory Platform",
+							hint: "Build without --mode test. Test mode is for Vitest.",
+						}),
+					),
+				);
 		},
 		generateBundle() {
 			if (this.environment.name !== "client" || app.platform !== "cloudflare") return;

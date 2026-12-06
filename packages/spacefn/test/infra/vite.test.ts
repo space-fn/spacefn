@@ -204,6 +204,17 @@ describe("the Bun app", () => {
 		});
 	});
 
+	it("refuses a build in test mode, which would ship the memory Platform", async () => {
+		await expect(
+			createBuilder({
+				configFile: join(app.root, "configs", "vite.ts"),
+				root: app.root,
+				mode: "test",
+				logLevel: "silent",
+			}),
+		).rejects.toThrow(/BUILD_TEST_MODE/);
+	});
+
 	describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("built", () => {
 		beforeAll(async () => {
 			// As space build runs it: the app's own config, rooted at the app.
