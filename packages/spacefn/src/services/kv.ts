@@ -93,8 +93,21 @@ export class Kv extends Context.Service<Kv, KvShape>()("spacefn/Kv") {
 const persistenceError = (message: string) => (cause: unknown) =>
 	new Persistence.PersistenceError({ message, cause });
 
+/** A batch of a persisted store reads or writes this many keys at a time. */
+const BATCH_CONCURRENCY = 16;
+
+/** A stored entry; one that is not JSON (damaged, or another writer's) is a miss. */
+const parseEntry = (text: string): object | undefined => {
+	try {
+		const value: unknown = JSON.parse(text);
+		return typeof value === "object" && value !== null ? value : undefined;
+	} catch {
+		return undefined;
+	}
+};
+
 /** effect/persistence's backing store on Kv, each store's keys under `persist:<storeId>:`. */
-const backing = Layer.effect(
+export const kvBacking = Layer.effect(
 	Persistence.BackingPersistence,
 	Effect.gen(function* () {
 		const kv = yield* Kv;
@@ -104,9 +117,7 @@ const backing = Layer.effect(
 					const at = (key: string) => `persist:${storeId}:${key}`;
 					const get = (key: string) =>
 						kv.get(at(key)).pipe(
-							Effect.map((text) =>
-								Option.isSome(text) ? (JSON.parse(text.value) as object) : undefined,
-							),
+							Effect.map((text) => (Option.isSome(text) ? parseEntry(text.value) : undefined)),
 							Effect.mapError(persistenceError(`Kv get ${key}`)),
 						);
 					// A cache computes its TTLs: an infinite one is no expiry, and zero keeps nothing.
@@ -121,12 +132,13 @@ const backing = Layer.effect(
 						).pipe(Effect.mapError(persistenceError(`Kv set ${key}`)));
 					return {
 						get,
-						// Each key is a round trip on a remote Kv, so a batch runs them at once.
-						getMany: (keys) => Effect.forEach(keys, get, { concurrency: "unbounded" }) as never,
+						// Each key is a round trip on a remote Kv, so a batch runs some at once.
+						getMany: (keys) =>
+							Effect.forEach(keys, get, { concurrency: BATCH_CONCURRENCY }) as never,
 						set,
 						setMany: (entries) =>
 							Effect.forEach(entries, ([key, value, ttl]) => set(key, value, ttl), {
-								concurrency: "unbounded",
+								concurrency: BATCH_CONCURRENCY,
 								discard: true,
 							}),
 						remove: (key) =>
@@ -154,4 +166,4 @@ const backing = Layer.effect(
  * ```
  */
 export const kvPersistence: Layer.Layer<Persistence.Persistence, never, Kv> =
-	Persistence.layer.pipe(Layer.provide(backing));
+	Persistence.layer.pipe(Layer.provide(kvBacking));

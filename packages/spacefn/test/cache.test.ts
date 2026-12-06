@@ -1,10 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Option, Ref, Schema } from "effect";
-import { Persistable, PersistedCache } from "effect/persistence";
+import { Persistable, PersistedCache, Persistence } from "effect/persistence";
 import { TestClock } from "effect/testing";
 
 import { Cache } from "../src/services/cache.ts";
-import { Kv } from "../src/services/kv.ts";
+import { Kv, kvBacking } from "../src/services/kv.ts";
 
 class Shop extends Schema.Class<Shop>("Shop")({
 	slug: Schema.String,
@@ -80,6 +80,21 @@ describe("Cache", () => {
 			expect(yield* Shops.get).toEqual(Option.none());
 			expect(yield* Shops.remember(Effect.succeed([acme]))).toEqual([acme]);
 		}).pipe(Effect.provide(Kv.memory)),
+	);
+
+	it.effect("reads a damaged persisted entry as a miss", () =>
+		Effect.gen(function* () {
+			const store = yield* (yield* Persistence.BackingPersistence).make("rates");
+			yield* Kv.set("persist:rates:EUR", "{not json");
+			yield* Kv.set("persist:rates:USD", "1");
+			yield* store.set("GBP", { rate: 1.3 }, undefined);
+			expect(yield* store.get("EUR")).toBeUndefined();
+			expect(yield* store.getMany(["EUR", "USD", "GBP"])).toEqual([
+				undefined,
+				undefined,
+				{ rate: 1.3 },
+			]);
+		}).pipe(Effect.scoped, Effect.provide(kvBacking.pipe(Layer.provideMerge(Kv.memory)))),
 	);
 
 	it.effect("backs a PersistedCache with Kv, so a restart reads what the last run stored", () =>
