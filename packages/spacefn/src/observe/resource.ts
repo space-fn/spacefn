@@ -69,7 +69,11 @@ export interface ObserveOptions<U extends readonly Resource[] = readonly []> {
 	readonly sample?: number;
 	/** A trace whose root span takes this long is slow, so it is kept. Default 1 second. */
 	readonly slow?: Duration.Input;
-	/** How long raw spans, logs and metrics are kept, and the hourly rollups. Default 30 days and 1 year. */
+	/**
+	 * How long raw spans, logs and metrics are kept, and the hourly rollups.
+	 * Default 30 days and 1 year. On Cloudflare's Basin store `raw` is not
+	 * applied yet: raw rows stay until you remove them from its R2 bucket.
+	 */
 	readonly retain?: { readonly raw?: Duration.Input; readonly rollups?: Duration.Input };
 	/** Where spans, logs and metrics go outside `space dev`. Default: Basin on Cloudflare, a ClickHouse container on Node. */
 	readonly store?: ClickHouseResource;

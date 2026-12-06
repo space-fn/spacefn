@@ -40,7 +40,20 @@ Give it one or both of these:
 
 Spans and metrics are named after what they are: `Page /products/:id`, `Endpoint POST /webhooks/stripe`, `Query FindShop`, `Command CreateShop`, `Job NotifyAdmin`, `Schedule prune`, `Mail ShopOpenedMail`, and `SQL main` for each statement on the `main` database. Each carries the App, the Platform and the signed-in `user.id`. Every concept span also records a duration histogram of the same name, for the Metrics screen. Add spans of your own with `Effect.withSpan`.
 
-Exceptions are grouped by type, message (with ids and numbers taken out) and the first frame of your own code. Resolve a group when it is fixed, or ignore it; a resolved group that happens again opens again. Errors in the browser are reported too, from Pages of an App that uses Observe, to its `/__space/client-errors` Endpoint.
+A request span holds the request's URL with the values of query parameters that carry secrets left out: `token`, `code`, `state`, `signature`, `password`, `secret`, `key`, `api_key`, `access_token`, `refresh_token`, `id_token`, `client_secret`, and the signatures of signed cloud URLs. Other values are stored as sent, so keep secrets and personal data out of query strings, or add the names of yours in the entry's `services`:
+
+```ts [app/entry.ts]
+import { Layer } from "effect";
+import { UrlParams } from "effect/http";
+
+app(manifest, {
+	services: [Layer.succeed(UrlParams.CurrentRedactedNames, ["invite", /_key$/])],
+});
+```
+
+Each request starts a trace of its own. A `traceparent` or B3 header on the request is dropped, since any visitor can send one. For an App only your own services can reach, set `trustTraceParent: true` in the entry and a request joins its caller's trace.
+
+Exceptions are grouped by type, message (with ids and numbers taken out) and the first frame of your own code. Resolve a group when it is fixed, or ignore it; a resolved group that happens again opens again. Errors in the browser are reported too, from Pages of an App that uses Observe, to its `/__space/client-errors` Endpoint. Anyone can post to that Endpoint, so Observe opens at most 30 new groups of browser errors an hour for one App, and drops a browser group not seen for `retain.raw`.
 
 ## Options
 
@@ -53,7 +66,7 @@ Observe.make({
 });
 ```
 
-Raw spans, logs and metrics are kept for `retain.raw`. Hourly rollups of requests and concepts (counts, errors, percentiles) are kept for `retain.rollups`, so the Overview shows trends for longer than the raw data lasts.
+Raw spans, logs and metrics are kept for `retain.raw`. Hourly rollups of requests and concepts (counts, errors, percentiles) are kept for `retain.rollups`, so the Overview shows trends for longer than the raw data lasts. On Cloudflare's Basin store `retain.raw` is not applied yet: raw rows stay until you remove them from its R2 bucket.
 
 ## Where telemetry is stored
 

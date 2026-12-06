@@ -163,7 +163,9 @@ export const basin = (options: BasinOptions): Store => {
 		spans: (filter) => select("spans", "start", filter, spanOf, (row) => row.name),
 		logs: (filter) => select("logs", "time", filter, logOf, (row) => row.message),
 		metrics: (filter) => select("metrics", "time", filter, metricOf),
-		// The tables' snapshot expiry drops old rows.
+		// Not done yet: R2 SQL can't delete, and nothing sets the tables' snapshot
+		// expiry, so on Basin raw rows stay until the bucket's own lifecycle
+		// removes them. `retain.raw` says so.
 		expire: () => Effect.void,
 	};
 };
