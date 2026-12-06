@@ -122,6 +122,23 @@ const makeApp = (policy: SessionPolicy = {}) =>
 					),
 				),
 				at(
+					"/tokens/lasting",
+					Endpoint.post({
+						access: "authenticated",
+						query: Schema.Struct({ for: Schema.optional(Schema.String) }),
+					}).handle(({ user, query }) =>
+						Effect.map(
+							Auth.token({
+								user,
+								abilities: ["*"],
+								name: query.for ?? "forever",
+								...(query.for ? { expiresIn: query.for as never } : {}),
+							}),
+							(token) => ({ token }),
+						),
+					),
+				),
+				at(
 					"/reset",
 					Endpoint.post({ access: "authenticated" }).handle(({ user }) =>
 						Effect.as(Auth.logoutAll(user, { tokens: true }), { ok: true }),
@@ -313,6 +330,53 @@ describe("Auth.session", () => {
 		expect((await mint("/tokens/all", narrow)).status).toBe(403);
 		const wide = { authorization: `Bearer ${(await mint("/tokens/all", { cookie })).body.token}` };
 		expect((await mint("/tokens", wide)).status).toBe(200);
+	});
+
+	it("never lets a token issue one that outlives it", async () => {
+		await using app = makeApp();
+		const cookie = cookieOf(await app.fetch("/sign-in", { method: "POST" }));
+		const mint = async (headers: Record<string, string>, lasting?: string) =>
+			(
+				(await (
+					await app.fetch(`/tokens/lasting${lasting ? `?for=${lasting}` : ""}`, {
+						method: "POST",
+						headers,
+					})
+				).json()) as { token: string }
+			).token;
+		const expiries = async () =>
+			Object.fromEntries(
+				(
+					(await (await app.fetch("/tokens/mine", { headers: { cookie } })).json()) as {
+						name: string;
+						expiresAt?: string;
+					}[]
+				).map((token) => [token.name, token.expiresAt ? Date.parse(token.expiresAt) : null]),
+			);
+		const now = Date.now();
+		// A session gives a token what it asks for.
+		await mint({ cookie });
+		const hour = { authorization: `Bearer ${await mint({ cookie }, "1 hour")}` };
+		const mine = (await expiries())["1 hour"]!;
+		expect((await expiries())["forever"]).toBeNull();
+		expect(mine).toBeGreaterThan(now + 59 * 60_000);
+		expect(mine).toBeLessThan(now + 61 * 60_000);
+
+		// A token's new tokens end when it does at the latest, or sooner if they ask.
+		await app.fetch("/revoke", { method: "POST", headers: { cookie } });
+		const again = { authorization: `Bearer ${await mint({ cookie }, "1 hour")}` };
+		expect((await app.fetch("/orders", { headers: hour })).status).toBe(401);
+		const cap = (await expiries())["1 hour"]!;
+		await mint(again);
+		await mint(again, "1 day");
+		await mint(again, "1 minute");
+		expect(await expiries()).toEqual({
+			"1 day": cap,
+			"1 hour": cap,
+			"1 minute": expect.any(Number),
+			forever: cap,
+		});
+		expect((await expiries())["1 minute"]).toBeLessThan(cap);
 	});
 
 	it("ends the user's API tokens with their sessions when asked to", async () => {

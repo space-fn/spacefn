@@ -102,7 +102,7 @@ Give the token to the user then: only its hash is kept. An Endpoint, Query or Co
 
 `Auth.tokens(user)` lists a user's tokens for a page where they manage them: each one's `id`, `name`, `abilities`, `expiresAt` and `lastUsedAt`. The `id` is the token's hash, which signs nobody in. `Auth.revokeToken(user, id)` revokes that one and `Auth.revokeTokens(user)` all of them. `Auth.deleteExpiredSessions` also deletes the tokens past their `expiresIn`.
 
-Abilities are checked only where a route asks with `Auth.can`: `access: "authenticated"` takes any token of the user, whatever it lists. So give every route a token should not reach an `Auth.can`. `Auth.token` called in a request that a token signed in fails with `Forbidden` for abilities that token lacks, so a token can't issue itself a stronger one.
+Abilities are checked only where a route asks with `Auth.can`: `access: "authenticated"` takes any token of the user, whatever it lists. So give every route a token should not reach an `Auth.can`. `Auth.token` called in a request that a token signed in fails with `Forbidden` for abilities that token lacks, so a token can't issue itself a stronger one. Nor a longer-lived one: the new token expires no later than the token that made it, whatever its `expiresIn`. A request signed in by a session cookie gives a token the `expiresIn` it asks for.
 
 Name the abilities once, and `Auth.token` and `Auth.can` check them:
 

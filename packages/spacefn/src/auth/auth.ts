@@ -151,6 +151,8 @@ interface Signed {
 	readonly user: Option.Option<unknown>;
 	/** `undefined` for a session, which may do everything. */
 	readonly abilities?: ReadonlySet<string>;
+	/** When a token runs out, in epoch ms; `undefined` for a session or a token that never does. */
+	readonly expiresAt?: number;
 }
 
 const NOBODY: Signed = { user: Option.none() };
@@ -228,7 +230,11 @@ const makeSession = <M extends UserModel>(
 					if (row.last_used_at === null || now - Number(row.last_used_at) >= TOUCH_AFTER)
 						yield* sql`UPDATE ${sql(table)} SET last_used_at = ${now} WHERE id = ${tokenHash}`;
 					const user = yield* Users.find(decodeKey(row.user_id) as never);
-					return { user, abilities: new Set(JSON.parse(row.abilities) as string[]) };
+					return {
+						user,
+						abilities: new Set(JSON.parse(row.abilities) as string[]),
+						...(row.expires_at === null ? {} : { expiresAt: Number(row.expires_at) }),
+					};
 				}),
 			);
 
@@ -275,7 +281,8 @@ const makeSession = <M extends UserModel>(
 			Effect.gen(function* () {
 				const table = yield* tokenTable;
 				// A token can't mint a stronger one: "authenticated" alone lets any token in.
-				const mine = (yield* signed).abilities;
+				const by = yield* signed;
+				const mine = by.abilities;
 				if (mine && !mine.has("*") && tokenOptions.abilities.some((ability) => !mine.has(ability)))
 					return yield* new Forbidden({
 						message: "This token can't issue a token that may do more than it may",
@@ -283,15 +290,21 @@ const makeSession = <M extends UserModel>(
 				const plain = toBase64Url(randomBytes(TOKEN_BYTES));
 				const tokenHash = (yield* hashToken(plain)) as string;
 				const now = yield* Clock.currentTimeMillis;
+				const asked =
+					tokenOptions.expiresIn === undefined
+						? undefined
+						: now + millis(tokenOptions.expiresIn, Duration.zero);
+				// Nor one that outlives it.
+				const expiresAt =
+					by.expiresAt === undefined || (asked !== undefined && asked < by.expiresAt)
+						? asked
+						: by.expiresAt;
 				const row = {
 					id: tokenHash,
 					user_id: encodeKey((user as Record<string, unknown>)[Users.primaryKey]),
 					name: tokenOptions.name ?? "api",
 					abilities: JSON.stringify(tokenOptions.abilities),
-					expires_at:
-						tokenOptions.expiresIn === undefined
-							? null
-							: now + millis(tokenOptions.expiresIn, Duration.zero),
+					expires_at: expiresAt ?? null,
 					last_used_at: null,
 				};
 				yield* run(
@@ -513,7 +526,8 @@ export class Auth extends Context.Service<Auth, AuthService>()("spacefn/Auth") {
 	 * Issues an API token for `user`, which a client sends as
 	 * `Authorization: Bearer <token>`. Give it to them now: only its hash is kept.
 	 * Called in a request that a token signed in, it fails with `Forbidden` (a
-	 * 403) for abilities that token lacks.
+	 * 403) for abilities that token lacks, and the new token expires no later
+	 * than that one.
 	 *
 	 * ```ts
 	 * const token = yield* Auth.token({ user, abilities: ["orders:read"], name: "CI" });
