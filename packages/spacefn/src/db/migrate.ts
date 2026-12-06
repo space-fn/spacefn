@@ -65,6 +65,18 @@ const readLedger = (db: DbConnection) =>
 		.unsafe<{ id: string; checksum: string }>(`SELECT id, checksum FROM ${LEDGER} ORDER BY id`)
 		.pipe(Effect.map((rows) => new Map(rows.map((row) => [row.id, row.checksum]))));
 
+/**
+ * The applied migrations by id. A start whose ledger is there costs this one
+ * read; the first one creates the ledger, and tries once more when another
+ * instance creating it at the same moment made that fail.
+ */
+const ledger = (db: DbConnection) =>
+	readLedger(db).pipe(
+		Effect.catchTag("SqlError", () =>
+			ensureLedger(db).pipe(Effect.retry({ times: 1 }), Effect.andThen(readLedger(db))),
+		),
+	);
+
 export type MigrationState = "applied" | "pending" | "changed";
 
 export interface MigrationStatus {
@@ -78,8 +90,7 @@ export const migrationStatus = Effect.fnUntraced(function* (
 	db: DbConnection,
 	migrations: readonly MigrationScript[],
 ): Effect.fn.Return<MigrationStatus, SqlError.SqlError> {
-	yield* ensureLedger(db);
-	const applied = yield* readLedger(db);
+	const applied = yield* ledger(db);
 	const known = new Set(migrations.map((m) => m.id));
 	const states = yield* Effect.forEach(migrations, (m) =>
 		Effect.map(checksum(m.sql), (sum) => {
@@ -92,12 +103,11 @@ export const migrationStatus = Effect.fnUntraced(function* (
 	return { migrations: states, unknown: [...applied.keys()].filter((id) => !known.has(id)) };
 });
 
-const applyOnce = Effect.fnUntraced(function* (
+const apply = Effect.fnUntraced(function* (
 	db: DbConnection,
 	migrations: readonly MigrationScript[],
 ): Effect.fn.Return<string[], SqlError.SqlError | MigrationError> {
-	yield* ensureLedger(db);
-	const applied = yield* readLedger(db);
+	const applied = yield* ledger(db);
 	const ran: string[] = [];
 	for (const migration of migrations) {
 		yield* checkId(migration.id);
@@ -141,13 +151,13 @@ const applyOnce = Effect.fnUntraced(function* (
  * (unless it asks for no transaction), and returns the ids it applied. A migration edited after it was applied is
  * refused. Instances starting together can race to the same migration: the
  * ledger row lets one win, and the others see it and go on to the next, however
- * many are pending. Any other SQL failure is retried once.
+ * many are pending. A migration that fails is not tried again: its error is
+ * the one the caller gets.
  */
 export const applyMigrations = (
 	db: DbConnection,
 	migrations: readonly MigrationScript[],
 ): Effect.Effect<string[], SqlError.SqlError | MigrationError> =>
-	applyOnce(db, migrations).pipe(
-		Effect.catchTag("SqlError", () => applyOnce(db, migrations)),
+	apply(db, migrations).pipe(
 		Effect.withSpan("db.migrate", { attributes: { "db.migrations.total": migrations.length } }),
 	);

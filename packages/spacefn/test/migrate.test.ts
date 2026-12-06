@@ -85,6 +85,26 @@ describe("applyMigrations", () => {
 		}).pipe(Effect.provide(Sqlite)),
 	);
 
+	it.effect("runs a failing migration once, and reads the ledger once when it is there", () =>
+		Effect.gen(function* () {
+			const db = yield* connect;
+			yield* applyMigrations(db, [todos]);
+			const ran: string[] = [];
+			const watched: DbConnection = {
+				...db,
+				atomic: (list) => {
+					ran.push(...list.map((s) => s.sql));
+					return db.atomic(list);
+				},
+			};
+			expect(yield* applyMigrations(watched, [todos])).toEqual([]);
+			expect(ran).toEqual([]);
+			const broken = { id: "0003_broken", sql: "CREATE TABLE todos (id INTEGER);" };
+			yield* Effect.flip(applyMigrations(watched, [todos, broken]));
+			expect(ran.filter((sql) => sql === "CREATE TABLE todos (id INTEGER)")).toHaveLength(1);
+		}).pipe(Effect.provide(Sqlite)),
+	);
+
 	it.effect("refuses a migration edited after it was applied", () =>
 		Effect.gen(function* () {
 			const db = yield* connect;
