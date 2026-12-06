@@ -86,7 +86,7 @@ export default authenticated;
 
 `make:auth`'s sign-up dispatches `SendVerification`, and its forgot-password Command dispatches `SendPasswordReset`. They are Jobs on the `auth-mail` queue that send Mailables, so a slow mail provider doesn't hold the request. The links are [signed tokens](#signed-tokens) under `APP_URL`. A reset link works once: its subject holds a digest of the current password hash, so it stops matching once the password changes. A reset also signs the user out of every other session and revokes their API tokens. A verification link holds a digest of the email it was mailed to, so it doesn't verify an address the user changed to later.
 
-Sign-up says when an email has an account already (a `Conflict`, and the form's check as the visitor types), counted per client address so it can't list who has one. Forgot-password answers the same either way. If who has an account is itself a secret in your App, change `signUp` in `modules/users/users.ts` to answer the same either way too, and mail the address instead.
+Sign-up says when an email has an account already (a `Conflict`, and the form's check as the visitor types), counted per client address so it can't list who has one. Forgot-password answers the same either way, and in the same time: it dispatches the Job for any email, and the Job looks the account up. If who has an account is itself a secret in your App, change `signUp` in `modules/users/users.ts` to answer the same either way too, and mail the address instead.
 
 ### API tokens
 

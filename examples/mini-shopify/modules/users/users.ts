@@ -152,9 +152,8 @@ export const signOut = Auth.logout;
 export const forgotPassword = ({ email }: { readonly email: string }) =>
 	Effect.gen(function* () {
 		yield* limitMail("forgot-password", email, 3);
-		const found = yield* byEmail(email);
-		if (Option.isSome(found))
-			yield* SendPasswordReset.dispatch({ user: found.value }).pipe(Effect.orDie);
+		// Sent whether the email has an account or not, so the answer and its time don't say which.
+		yield* SendPasswordReset.dispatch({ email: normalize(email) }).pipe(Effect.orDie);
 	});
 
 const EXPIRED = new BadRequest({
