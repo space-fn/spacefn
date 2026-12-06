@@ -149,7 +149,11 @@ export function appRootOf(file: string, roots: readonly string[]): string | unde
 		.find((root) => file === root || file.startsWith(root + path.sep));
 }
 
-/** `database/<db>/migrations/x.ts` → `<db>`. */
+/**
+ * `database/<db>/migrations/x.ts` → `<db>`. Only a name spacefn takes for a database: the
+ * folder comes from the repository, and its name goes to the terminal, where `quote` is no
+ * help on Windows.
+ */
 export function migrationDb(file: string): string | undefined {
-	return /[\\/]database[\\/]([^\\/]+)[\\/]migrations[\\/][^\\/]+$/.exec(file)?.[1];
+	return /[\\/]database[\\/]([a-z][a-z0-9-]*)[\\/]migrations[\\/][^\\/]+$/.exec(file)?.[1];
 }

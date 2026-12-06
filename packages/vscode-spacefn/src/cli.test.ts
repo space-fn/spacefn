@@ -73,5 +73,8 @@ describe("appRootOf and migrationDb", () => {
 		const file = path.join("/w", "database", "shop", "migrations", "2026_create.ts");
 		expect(migrationDb(file)).toBe("shop");
 		expect(migrationDb("/w/database/shop/seed.ts")).toBeUndefined();
+		// A folder name no database can have never reaches the terminal.
+		for (const name of ["a&calc", "x y", "$(id)", "Shop", "a;b"])
+			expect(migrationDb(path.join("/w", "database", name, "migrations", "1.ts"))).toBeUndefined();
 	});
 });

@@ -6,6 +6,12 @@
 	"categories": [
 		"Programming Languages"
 	],
+	"license": "Apache-2.0",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/space-fn/spacefn.git",
+		"directory": "packages/vscode-spacefn"
+	},
 	"publisher": "wai-lin",
 	"main": "./out/extension.js",
 	"scripts": {
@@ -164,5 +170,11 @@
 	"icon": "./logo.png",
 	"engines": {
 		"vscode": "^1.63.0"
+	},
+	"capabilities": {
+		"untrustedWorkspaces": {
+			"supported": false,
+			"description": "spacefn runs the project's own space command and reads its files, so it stays off until the workspace is trusted."
+		}
 	}
 }
