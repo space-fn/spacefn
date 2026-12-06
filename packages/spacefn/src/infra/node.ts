@@ -155,25 +155,30 @@ const deploy = (options: NodeOptions) => (app: DeployApp) =>
 				image,
 				start: true,
 				restart: "unless-stopped",
-				ports: [{ external: `${options.host ?? "127.0.0.1"}:${port}`, internal: PORT }],
 				volumes: [{ hostPath: data.name, containerPath: "/data" }],
 				// Without DB_<NAME>_URL a database is a file in /data.
 				environment,
 				// SIGTERM lets requests finish and hands queue messages back.
 				stopTimeout: "30 seconds",
-				// The App listens on a high port as the image's user, so it needs no capability.
-				capDrop: ["ALL"],
-				noNewPrivileges: true,
-				...(options.writable
-					? {}
-					: { readOnlyRootFilesystem: true, tmpfs: [{ path: "/tmp", mode: 0o1777 }] }),
-				...(options.memory ? { memory: options.memory } : {}),
+				...containerLimits(options, port),
 			}),
 		);
 		// Runs again for each new container, whose id is new.
 		yield* app.own("Serving", (id) => Serving(id, { name: container.name, id: container.id }));
 		return { url: `http://localhost:${port}` };
 	});
+
+/** Where an App's container is published, and what it may do: no capability, and read-only files unless `writable`. */
+export const containerLimits = (options: NodeOptions, port: number) => ({
+	ports: [{ external: `${options.host ?? "127.0.0.1"}:${port}`, internal: PORT }],
+	// The App listens on a high port as the image's user, so it needs no capability.
+	capDrop: ["ALL"],
+	noNewPrivileges: true,
+	...(options.writable
+		? {}
+		: { readOnlyRootFilesystem: true, tmpfs: [{ path: "/tmp", mode: 0o1777 }] }),
+	...(options.memory ? { memory: options.memory } : {}),
+});
 
 const make = (options: NodeOptions = {}): Platform => ({
 	name: "node",

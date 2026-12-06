@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Layer } from "effect";
 
-import { containerHealth } from "../../src/infra/node.ts";
+import { containerHealth, containerLimits } from "../../src/infra/node.ts";
 import { encrypted, STATE_PASSPHRASE } from "../../src/infra/stack.ts";
 
 describe("containerHealth", () => {
@@ -28,5 +28,25 @@ describe("deploy state", () => {
 		expect(encrypted(state, {})).toBe(state);
 		expect(encrypted(state, { [STATE_PASSPHRASE]: "" })).toBe(state);
 		expect(encrypted(state, { [STATE_PASSPHRASE]: "long and random" })).not.toBe(state);
+	});
+});
+
+describe("containerLimits", () => {
+	it("publishes on this machine only, with no capability and read-only files", () => {
+		const limits = containerLimits({}, 3000);
+		expect(limits.ports).toEqual([{ external: "127.0.0.1:3000", internal: 3000 }]);
+		expect(limits.capDrop).toEqual(["ALL"]);
+		expect(limits.noNewPrivileges).toBe(true);
+		expect(limits.readOnlyRootFilesystem).toBe(true);
+		expect(limits.tmpfs).toEqual([{ path: "/tmp", mode: 0o1777 }]);
+		expect("memory" in limits).toBe(false);
+	});
+
+	it("takes another host, writable files and a memory limit when asked", () => {
+		const limits = containerLimits({ host: "0.0.0.0", writable: true, memory: "512m" }, 3001);
+		expect(limits.ports[0]!.external).toBe("0.0.0.0:3001");
+		expect("readOnlyRootFilesystem" in limits).toBe(false);
+		expect(limits.memory).toBe("512m");
+		expect(limits.capDrop).toEqual(["ALL"]);
 	});
 });
