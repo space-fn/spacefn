@@ -1,4 +1,4 @@
-import { Context, type Duration, Effect, Layer, Schema } from "effect";
+import { Context, Duration, Effect, Layer, Schema } from "effect";
 
 import {
 	INFRA,
@@ -20,13 +20,95 @@ export interface QueueSendOptions {
 }
 
 export interface QueueShape {
-	/** Sends `body` to the queue's consumer. The body must survive structured cloning. */
+	/**
+	 * Sends `body` to the queue's consumer. The body must be JSON data (strings,
+	 * finite numbers, booleans, null, arrays and plain objects of them): it is
+	 * stored as JSON on every Platform, so anything else fails here instead of
+	 * arriving changed. A `delay` above {@link QueueShape.maxDelay} fails too.
+	 */
 	readonly send: (
 		queue: string,
 		body: unknown,
 		options?: QueueSendOptions,
 	) => Effect.Effect<void, QueueError>;
+	/**
+	 * The longest the Platform holds a message, in milliseconds: 15 minutes on
+	 * SQS, 12 hours on Cloudflare Queues, unset where any delay works. A Job
+	 * dispatched with a longer delay is delayed again until it is due.
+	 */
+	readonly maxDelay?: number | undefined;
 }
+
+/** Where `value` isn't JSON data, e.g. `body.sentAt is a Date`; undefined when all of it is. */
+const notJson = (value: unknown, path: string): string | undefined => {
+	switch (typeof value) {
+		case "string":
+		case "boolean":
+			return undefined;
+		case "number":
+			return Number.isFinite(value) ? undefined : `${path} is ${value}`;
+		case "object": {
+			if (value === null) return undefined;
+			if (Array.isArray(value)) {
+				for (const [i, item] of value.entries()) {
+					const found = notJson(item, `${path}[${i}]`);
+					if (found) return found;
+				}
+				return undefined;
+			}
+			const proto = Object.getPrototypeOf(value);
+			if (proto !== Object.prototype && proto !== null)
+				return `${path} is a ${(value as object).constructor?.name ?? "class instance"}`;
+			for (const [key, item] of Object.entries(value)) {
+				// As in JSON, a key without a value is left out.
+				if (item === undefined) continue;
+				const found = notJson(item, `${path}.${key}`);
+				if (found) return found;
+			}
+			return undefined;
+		}
+		default:
+			return `${path} is ${typeof value === "undefined" ? "undefined" : `a ${typeof value}`}`;
+	}
+};
+
+/**
+ * A message body as the JSON text every Platform stores, so a message reads
+ * the same after a runtime upgrade and on another Platform. Fails for what
+ * JSON would change or drop: a Date, a Map, a function, a class instance.
+ */
+export const encodeBody = (queue: string, body: unknown): Effect.Effect<string, QueueError> =>
+	Effect.try({
+		try: () => {
+			const found = notJson(body, "body");
+			if (found) throw new Error(found);
+			return JSON.stringify(body);
+		},
+		catch: (cause) =>
+			new QueueError({
+				queue,
+				message: `The message body cannot be serialized as JSON: ${cause instanceof Error ? cause.message : String(cause)}`,
+				cause,
+			}),
+	});
+
+/** The `delay` of a send in milliseconds, 0 without one. Fails above what the Platform holds (`maxDelay`). */
+export const delayMillis = (
+	queue: string,
+	options: QueueSendOptions | undefined,
+	maxDelay?: number,
+): Effect.Effect<number, QueueError> => {
+	if (options?.delay === undefined) return Effect.succeed(0);
+	const delay = Duration.toMillis(Duration.fromInputUnsafe(options.delay));
+	return maxDelay !== undefined && delay > maxDelay
+		? Effect.fail(
+				new QueueError({
+					queue,
+					message: `A delay of ${Duration.format(Duration.millis(delay))} is more than this Platform holds a message (${Duration.format(Duration.millis(maxDelay))}). Dispatch a Job instead: it is delayed again until it is due.`,
+				}),
+			)
+		: Effect.succeed(Math.max(0, delay));
+};
 
 export interface QueueInfo<Name extends string = string> extends ResourceInfo<"queue", Name> {
 	/** The producer binding, e.g. `QUEUE_EMAILS`. */
@@ -36,6 +118,8 @@ export interface QueueInfo<Name extends string = string> extends ResourceInfo<"q
 /** One queue, as an App that lists it sends to it. */
 export interface QueueHandle {
 	readonly send: (body: unknown, options?: QueueSendOptions) => Effect.Effect<void, QueueError>;
+	/** The Platform's longest delay in milliseconds, see {@link QueueShape.maxDelay}. */
+	readonly maxDelay?: number | undefined;
 }
 
 /**
@@ -59,8 +143,8 @@ export const queueBinding = (name: string) =>
 	`QUEUE_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
 
 /**
- * The Queue Capability: Cloudflare Queues on Cloudflare, a table consumed by
- * the queue process on Node. Apps send through a queue Resource, `Queue.make`.
+ * The Queue Capability: Cloudflare Queues on Cloudflare, SQS on AWS, a table
+ * consumed by the queue process on Bun. Apps send through a queue Resource, `Queue.make`.
  */
 export class Queue extends Context.Service<Queue, QueueShape>()("spacefn/Queue") {
 	/**
@@ -87,6 +171,7 @@ export class Queue extends Context.Service<Queue, QueueShape>()("spacefn/Queue")
 					const queue = yield* Queue;
 					return {
 						send: (body: unknown, options?: QueueSendOptions) => queue.send(name, body, options),
+						maxDelay: queue.maxDelay,
 					};
 				}),
 			),
@@ -99,16 +184,11 @@ export class Queue extends Context.Service<Queue, QueueShape>()("spacefn/Queue")
 			const sent: SentMessage[] = [];
 			const queue: QueueShape = {
 				send: (name, body, options) =>
-					Effect.try({
-						try: () =>
-							void sent.push({ queue: name, body: structuredClone(body), delay: options?.delay }),
-						catch: (cause) =>
-							new QueueError({
-								queue: name,
-								message: "The message body cannot be serialized",
-								cause,
-							}),
-					}),
+					Effect.map(
+						encodeBody(name, body),
+						(json) =>
+							void sent.push({ queue: name, body: JSON.parse(json), delay: options?.delay }),
+					),
 			};
 			const inbox: QueueInboxShape = {
 				messages: Effect.sync(() => [...sent]),

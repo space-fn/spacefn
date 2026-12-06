@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Context, Duration, Effect, Exit, Layer, Option, Ref, Schema } from "effect";
+import { TestClock } from "effect/testing";
 
 import { ref } from "../src/db/model/ref.ts";
 import * as Event from "../src/jobs/event.ts";
@@ -112,6 +113,36 @@ describe("Job", () => {
 			expect(message?.delay).toBe("5 minutes");
 		}).pipe(Effect.provide(queues)),
 	);
+
+	it.effect("delays a Job again until it is due, where the Platform holds it for less", () => {
+		const sends: { body: any; delay: unknown }[] = [];
+		// As SQS: 15 minutes at most.
+		const short = Layer.succeed(Queue, {
+			maxDelay: 900_000,
+			send: (_queue, body, options) =>
+				Effect.sync(() => void sends.push({ body, delay: options?.delay })),
+		});
+		return Effect.gen(function* () {
+			yield* Greet.dispatch({ user: new User(1, "Ada"), greeting: "Hi" }, { delay: "40 minutes" });
+			expect(sends[0]?.delay).toEqual(Duration.minutes(15));
+			expect(sends[0]?.body.due).toBe(40 * 60_000);
+			// Delivered after 15 minutes: not run, sent again for another 15.
+			yield* TestClock.adjust("15 minutes");
+			expect(yield* run(sends[0]?.body)).toBe("postponed");
+			expect(sends[1]).toEqual({ body: sends[0]?.body, delay: Duration.minutes(15) });
+			// The last stretch is what is left, then it runs.
+			yield* TestClock.adjust("15 minutes");
+			expect(yield* run(sends[1]?.body)).toBe("postponed");
+			expect(sends[2]?.delay).toEqual(Duration.minutes(10));
+			yield* TestClock.adjust("10 minutes");
+			expect(yield* run(sends[2]?.body)).toBe("done");
+			expect(yield* lines).toEqual(["Hi Ada #1"]);
+			// A delay the Platform holds is sent as it is.
+			yield* Greet.dispatch({ user: new User(1, "Ada"), greeting: "Hi" }, { delay: "5 minutes" });
+			expect(sends[3]).toMatchObject({ delay: "5 minutes" });
+			expect(sends[3]?.body.due).toBeUndefined();
+		}).pipe(Effect.provide(Emails.layer.pipe(Layer.provideMerge(short))), Effect.provide(withLog));
+	});
 
 	it.effect("drops what isn't a Job, and retries a Job this App doesn't run", () =>
 		Effect.gen(function* () {

@@ -1,5 +1,5 @@
 // For generated code and the Platforms' runtimes (spacefn/cloudflare/runtime, spacefn/node/runtime), not for app code.
-export { queueBinding } from "./services/queue.ts";
+export { delayMillis, encodeBody, queueBinding } from "./services/queue.ts";
 export { BasinPipelines, pipelinesOf } from "./observe/basin.ts";
 export { bucketBinding } from "./services/bucket.ts";
 export { httpLayer, routerConfig, webHandler } from "./http/app.ts";
@@ -7,7 +7,8 @@ export { DbConnector } from "./app-layer.ts";
 export { appServices } from "./app.ts";
 export { HSTS, SECURITY_HEADERS } from "./http/middleware.ts";
 export { OnError } from "./http/respond.ts";
-export { clientPath, StaticFiles } from "./http/static.ts";
+export { internalError } from "./http/middleware.ts";
+export { clientPath, fileResponse, StaticFiles, type RequestHeaders } from "./http/static.ts";
 export {
 	cronMatches,
 	isScheduled,

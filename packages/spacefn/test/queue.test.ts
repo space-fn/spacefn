@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import { Queue, QueueInbox } from "../src/services/queue.ts";
+import { delayMillis, Queue, QueueInbox } from "../src/services/queue.ts";
 
 describe("Queue.memory", () => {
 	it.effect("records sent messages with their queue and delay", () =>
@@ -38,10 +38,35 @@ describe("Queue.memory", () => {
 		}).pipe(Effect.provide(Queue.memory)),
 	);
 
-	it.effect("refuses a body that can't be serialized, as Workers Queues would", () =>
+	it.effect("refuses a body that isn't JSON data, and says where", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip((yield* Queue).send("q", { run: () => 1 }));
-			expect(error).toMatchObject({ _tag: "QueueError", queue: "q" });
+			const queue = yield* Queue;
+			const refused = (body: unknown) => Effect.map(Effect.flip(queue.send("q", body)), String);
+			expect(yield* Effect.flip(queue.send("q", { run: () => 1 }))).toMatchObject({
+				_tag: "QueueError",
+				queue: "q",
+			});
+			expect(yield* refused({ run: () => 1 })).toContain("body.run is a function");
+			expect(yield* refused({ sent: [{ at: new Date(0) }] })).toContain(
+				"body.sent[0].at is a Date",
+			);
+			expect(yield* refused({ ids: new Set([1]) })).toContain("body.ids is a Set");
+			expect(yield* refused({ n: Number.NaN })).toContain("body.n is NaN");
+			expect(yield* refused([1, undefined])).toContain("body[1] is undefined");
+			expect(yield* refused(10n)).toContain("body is a bigint");
+			// As in JSON, a key without a value is left out.
+			yield* queue.send("q", { a: 1, b: undefined, c: null });
+			expect(yield* (yield* QueueInbox).take("q")).toEqual([{ a: 1, c: null }]);
 		}).pipe(Effect.provide(Queue.memory)),
+	);
+
+	it.effect("fails a delay longer than the Platform holds a message", () =>
+		Effect.gen(function* () {
+			expect(yield* delayMillis("q", undefined, 900_000)).toBe(0);
+			expect(yield* delayMillis("q", { delay: "15 minutes" }, 900_000)).toBe(900_000);
+			expect(yield* delayMillis("q", { delay: "1 day" })).toBe(86_400_000);
+			const error = yield* Effect.flip(delayMillis("q", { delay: "1 day" }, 900_000));
+			expect(error.message).toContain("more than this Platform holds a message");
+		}),
 	);
 });

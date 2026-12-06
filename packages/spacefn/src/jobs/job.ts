@@ -1,9 +1,9 @@
-import { Context, Duration, Effect, Exit, Option, Predicate, Schema } from "effect";
+import { Clock, Context, Duration, Effect, Exit, Option, Predicate, Schema } from "effect";
 
 import { isModelRef, refModel, type ModelRef, type RefRequirements } from "../db/model/ref.ts";
 import { SpaceError } from "../errors.ts";
 import { INFRA, type ResourceId } from "../resource.ts";
-import { QueueError, type QueueResource } from "../services/queue.ts";
+import { Queue, QueueError, type QueueResource } from "../services/queue.ts";
 
 /** A Job's or Event's fields: Schemas, and `Model.ref(...)`s for rows. */
 export type PayloadFields = Readonly<Record<string, Schema.Top | ModelRef>>;
@@ -60,6 +60,11 @@ export interface JobEnvelope {
 	readonly tries: number;
 	/** Milliseconds before each retry, the last repeated. */
 	readonly backoff: readonly number[];
+	/**
+	 * When to run it (epoch milliseconds), set when the delay is longer than
+	 * the Platform holds a message: delivered early, it is delayed again.
+	 */
+	readonly due?: number | undefined;
 }
 
 const Envelope = Schema.Struct({
@@ -67,6 +72,7 @@ const Envelope = Schema.Struct({
 	payload: Schema.Unknown,
 	tries: Schema.Number,
 	backoff: Schema.Array(Schema.Number),
+	due: Schema.optional(Schema.Number),
 });
 
 /** A payload whose rows were loaded, or the row that is gone. */
@@ -248,9 +254,17 @@ export const Class =
 					const dispatcher = yield* JobDispatcher;
 					if (dispatcher)
 						return yield* dispatcher.dispatch(Job as unknown as AnyJob, envelope, dispatch);
-					return yield* info.queueResource.send(
-						envelope,
-						dispatch.delay === undefined ? {} : { delay: dispatch.delay },
+					const handle = yield* info.queueResource;
+					if (dispatch.delay === undefined) return yield* handle.send(envelope);
+					const delay = Duration.toMillis(Duration.fromInputUnsafe(dispatch.delay));
+					const max = handle.maxDelay;
+					if (max === undefined || delay <= max)
+						return yield* handle.send(envelope, { delay: dispatch.delay });
+					// Longer than the Platform holds a message: sent for as long as it does, then delayed again.
+					const now = yield* Clock.currentTimeMillis;
+					return yield* handle.send(
+						{ ...envelope, due: now + delay },
+						{ delay: Duration.millis(max) },
 					);
 				}).pipe(
 					Effect.withSpan("job.dispatch", {
@@ -267,12 +281,17 @@ export const Class =
 	};
 
 /** How a run ended, for the consumer to settle the message. */
-export type RunOutcome = "done" | "dropped" | { readonly retryIn: number | undefined };
+export type RunOutcome =
+	| "done"
+	| "dropped"
+	| "postponed"
+	| { readonly retryIn: number | undefined };
 
 /**
  * Runs one queued Job: finds its class among `jobs`, loads its rows and runs
  * it. A failure gives a retry while tries remain; after that, or for a
- * message that isn't a Job, it is dropped and logged.
+ * message that isn't a Job, it is dropped and logged. One that isn't due yet
+ * (a delay longer than the Platform holds a message) is sent again instead.
  */
 export const runEnvelope = (
 	queue: string,
@@ -290,6 +309,18 @@ export const runEnvelope = (
 			return "dropped" as const;
 		}
 		const envelope = decoded.value;
+		if (envelope.due !== undefined) {
+			const wait = envelope.due - (yield* Clock.currentTimeMillis);
+			if (wait > 0) {
+				const sender = yield* Queue;
+				const delay = Duration.millis(Math.min(wait, sender.maxDelay ?? wait));
+				const sent = yield* Effect.exit(sender.send(queue, envelope, { delay }));
+				if (Exit.isSuccess(sent)) return "postponed" as const;
+				// Not sent again: this delivery stays, and comes back by itself.
+				yield* Effect.logWarning(`Job ${envelope.job} couldn't be delayed again`, sent.cause);
+				return { retryIn: undefined };
+			}
+		}
 		const retryOr = (why: string, cause: unknown) => {
 			if (run.attempts >= envelope.tries)
 				return Effect.logError(
@@ -338,19 +369,23 @@ export const consumeBatch = (
 	queue: string,
 	jobs: readonly AnyJob[],
 	deliveries: ReadonlyArray<Delivery>,
+	/** True once the process is stopping: the messages not started yet are left unsettled. */
+	stopping: () => boolean = () => false,
 ): Effect.Effect<void, never, any> =>
 	Effect.forEach(
 		deliveries,
 		(delivery) =>
-			runEnvelope(queue, jobs, delivery.body, delivery).pipe(
-				Effect.flatMap((outcome) =>
-					typeof outcome === "string"
-						? delivery.ack
-						: delivery.retry(
-								outcome.retryIn === undefined ? undefined : Duration.millis(outcome.retryIn),
-							),
-				),
-			),
+			stopping()
+				? Effect.void
+				: runEnvelope(queue, jobs, delivery.body, delivery).pipe(
+						Effect.flatMap((outcome) =>
+							typeof outcome === "string"
+								? delivery.ack
+								: delivery.retry(
+										outcome.retryIn === undefined ? undefined : Duration.millis(outcome.retryIn),
+									),
+						),
+					),
 		{ discard: true },
 	).pipe(
 		Effect.withSpan("queue.process", {
