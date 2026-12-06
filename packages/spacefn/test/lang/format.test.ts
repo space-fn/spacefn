@@ -29,6 +29,15 @@ describe("format", () => {
 		expect(format(text, { role: "guest", name: "Bo" })).toBe("Bo uses it");
 	});
 
+	it("reads only a value or case of its own, not what every object inherits", () => {
+		const text = "{role, select, admin {Admin} other {Member}}";
+		for (const role of ["constructor", "toString", "__proto__", "hasOwnProperty"])
+			expect(format(text, { role })).toBe("Member");
+		expect(format("Hi {constructor} and {toString}")).toBe("Hi {constructor} and {toString}");
+		expect(format("{n, plural, other {#}}{valueOf, number}", { n: 1 })).toBe("1NaN");
+		expect(() => parse("{role, select, constructor {x}}")).toThrow(MessageSyntaxError);
+	});
+
 	it("writes numbers for the locale", () => {
 		expect(format("{total, number} left", { total: 1234.5 }, "fr")).toBe("1 234,5 left");
 	});

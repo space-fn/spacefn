@@ -114,7 +114,7 @@ export const parse = (text: string): readonly Part[] => {
 			expect("}");
 		}
 		at++;
-		if (!("other" in cases)) fail(`{${name}, ${type}} has no "other" case`);
+		if (!Object.hasOwn(cases, "other")) fail(`{${name}, ${type}} has no "other" case`);
 		return { kind: type as "plural" | "select", name, cases };
 	};
 
@@ -151,23 +151,30 @@ export const compile = (text: string): readonly Part[] => memo(cache, text, () =
 
 export type Values = Readonly<Record<string, unknown>>;
 
+/**
+ * `record[key]` when it is the record's own: a value named `constructor` or
+ * `toString` mustn't find what every object inherits.
+ */
+const own = <A>(record: Readonly<Record<string, A>>, key: string): A | undefined =>
+	Object.hasOwn(record, key) ? record[key] : undefined;
+
 const render = (parts: readonly Part[], values: Values, locale: string, count?: number): string => {
 	let out = "";
 	for (const part of parts) {
 		if (typeof part === "string") out += part;
 		else if (part.kind === "arg") {
-			const value = values[part.name];
+			const value = own(values, part.name);
 			out += value === undefined || value === null ? `{${part.name}}` : `${value as string}`;
 		} else if (part.kind === "hash" || part.kind === "number") {
-			const value = part.kind === "hash" ? count : Number(values[part.name]);
+			const value = part.kind === "hash" ? count : Number(own(values, part.name));
 			out += memo(numbers, locale, () => new Intl.NumberFormat(locale)).format(value ?? NaN);
 		} else if (part.kind === "plural") {
-			const n = Number(values[part.name]);
+			const n = Number(own(values, part.name));
 			const category = memo(plurals, locale, () => new Intl.PluralRules(locale)).select(n);
-			const chosen = part.cases[`=${n}`] ?? part.cases[category] ?? part.cases.other!;
+			const chosen = own(part.cases, `=${n}`) ?? own(part.cases, category) ?? part.cases.other!;
 			out += render(chosen, values, locale, n);
 		} else {
-			const chosen = part.cases[String(values[part.name])] ?? part.cases.other!;
+			const chosen = own(part.cases, String(own(values, part.name))) ?? part.cases.other!;
 			out += render(chosen, values, locale, count);
 		}
 	}
