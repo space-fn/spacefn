@@ -29,7 +29,7 @@ export const Web = App.make("web", {
 
 // Every module's api.server.ts is served by every App, so Admin lists what the users module needs too.
 export const Admin = App.make("admin", {
-	uses: [Main, AdminToken, AuthSecret, AuthMail, Dashboard],
+	uses: [Main, AdminToken, AuthSecret, AuthMail, Emails, Dashboard],
 });
 
 export default Stack.make("mini-saas", { platform: Node, apps: [Web, Admin, Dashboard] });
