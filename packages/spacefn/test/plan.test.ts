@@ -6,6 +6,18 @@ import { planApp, uiTag } from "../src/codegen/plan.ts";
 import type { AppTree } from "../src/codegen/scan-app.ts";
 import { appConfig, dbFolder, stackConfig, tree, usedDb } from "./codegen-fixtures.ts";
 
+describe("planApp Stack name", () => {
+	it("refuses a name that can't be a resource name", () => {
+		const app = appConfig();
+		for (const name of ["My App", "@acme/web", "shop_1", "1st", ""]) {
+			const error = Effect.runSync(
+				Effect.flip(planApp(tree({}), app, stackConfig([app], { name }), "dev")),
+			);
+			expect([error.code, error.file], name).toEqual(["NAME_INVALID", "infra/app.ts"]);
+		}
+	});
+});
+
 const plan = (t: AppTree, app: AppConfig = appConfig(), mode: "dev" | "prod" = "dev") =>
 	Effect.runSync(planApp(t, app, stackConfig([app]), mode));
 const planError = (t: AppTree, app: AppConfig = appConfig(), mode: "dev" | "prod" = "dev") =>

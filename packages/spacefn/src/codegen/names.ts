@@ -24,6 +24,19 @@ export const unitName = (folder: string, file: string): Effect.Effect<string, Sp
 			);
 };
 
+/** A Stack's name is part of every deployed resource's name, so it follows the same rule. */
+export const stackName = (name: string): Effect.Effect<string, SpaceError> =>
+	UNIT_NAME.test(name)
+		? Effect.succeed(name)
+		: Effect.fail(
+				new SpaceError({
+					code: "NAME_INVALID",
+					message: `"${name}" is not a valid Stack name`,
+					hint: 'Use lowercase letters, digits and -, starting with a letter: Stack.make("my-app", ...).',
+					file: "infra/app.ts",
+				}),
+			);
+
 /** `order-jobs` gives `OrderJobs`, the exported class name of a Durable Object or workflow. */
 export const pascalName = (name: string): string =>
 	name

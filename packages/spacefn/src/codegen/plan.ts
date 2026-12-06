@@ -8,7 +8,7 @@ import type { DatabaseInfo, DbDialect, DbDriver } from "../db/resource.ts";
 import { SpaceError } from "../errors.ts";
 import type { AnalyzedQuery } from "../sql/index.ts";
 import { compileScript, replay, type SchemaSnapshot } from "../sql/schema/index.ts";
-import { bindingName, pascalName, unitName } from "./names.ts";
+import { bindingName, pascalName, stackName, unitName } from "./names.ts";
 import { planLang, type PlannedLang } from "./plan-lang.ts";
 import {
 	CODE_FILE,
@@ -485,6 +485,7 @@ export const planApp = Effect.fnUntraced(function* (
 	mode: Mode,
 ): Effect.fn.Return<AppPlan, SpaceError> {
 	const { dir } = app;
+	yield* stackName(stack.name);
 	yield* checkGitignore(tree);
 	if (!tree.entry && !app.observe)
 		return yield* fail(
