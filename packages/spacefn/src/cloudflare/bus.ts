@@ -6,6 +6,9 @@ import { binding, type WorkerEnv } from "./bindings.ts";
 /** The Durable Object namespace `Bus` uses; the entry exports {@link SpaceBus} for it. */
 export const BUS_BINDING = "SPACE_BUS";
 
+/** Close codes that say how a connection ended and are never sent (RFC 6455, 7.4.1). */
+const UNSENDABLE_CLOSE_CODES: ReadonlySet<number> = new Set([1004, 1005, 1006, 1015]);
+
 /**
  * One topic of the Bus: subscribers hold a WebSocket to it, and a publish is
  * sent to each of them. It uses the hibernation API, so an idle topic with open
@@ -41,7 +44,14 @@ export class SpaceBus {
 	}
 
 	webSocketClose(socket: WebSocket, code: number, reason: string): void {
-		socket.close(code, reason);
+		try {
+			// A subscriber that left without a close frame arrives as 1005 or 1006,
+			// which describe a close and can't be sent in one.
+			if (UNSENDABLE_CLOSE_CODES.has(code)) socket.close();
+			else socket.close(code, reason);
+		} catch {
+			// Already closed, or a code the runtime refuses: nothing is left to do.
+		}
 	}
 }
 
