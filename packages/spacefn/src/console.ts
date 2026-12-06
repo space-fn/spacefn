@@ -18,6 +18,7 @@ import type { SpaceApp } from "./app.ts";
 import { appServices } from "./app.ts";
 import { APP, type App, type UnlistedResources } from "./apps.ts";
 import { SpaceError, formatSpaceError } from "./errors.ts";
+import { FailedJobs } from "./jobs/failed.ts";
 import { LangModules, loadMessages } from "./lang/lang.ts";
 import { setOverride } from "./lang/overrides.ts";
 import { setByName } from "./services/feature.ts";
@@ -77,6 +78,72 @@ export const featureCommand = command({
 		active: Schema.Boolean,
 	}),
 	run: ({ name, for: scope, active }) => setByName(name, scope, active),
+});
+
+const failedJobs = Effect.flatMap(Effect.serviceOption(FailedJobs), (service) =>
+	Option.isSome(service)
+		? Effect.succeed(service.value)
+		: Effect.fail(
+				new SpaceError({
+					code: "JOBS_FAILED",
+					message: "This App's entry has no failed Jobs to read here",
+					hint: "They are read from the state database of the Node Platform: list platform(manifest) in the services of its entry.ts. On Cloudflare and AWS a failed queue is a queue of the Platform: see the Jobs guide.",
+				}),
+			),
+);
+
+const firstLine = (text: string) => text.split("\n", 1)[0]!.slice(0, 200);
+
+/** `space jobs:failed`: lists the given-up Jobs kept on the App's failed queues. */
+export const jobsFailedCommand = command({
+	args: Schema.Struct({ queue: Schema.optional(Schema.String) }),
+	run: ({ queue }) =>
+		Effect.gen(function* () {
+			const jobs = yield* (yield* failedJobs).list(queue);
+			const lines = jobs.flatMap((job) => [
+				[
+					job.id,
+					job.queue,
+					job.job,
+					job.at === undefined ? "" : new Date(job.at).toISOString(),
+					job.attempts === undefined ? "" : `${job.attempts} tries`,
+				]
+					.filter((part) => part !== "")
+					.join("  "),
+				...(job.why === undefined
+					? []
+					: [`  ${job.why}${job.error === undefined ? "" : `: ${firstLine(job.error)}`}`]),
+			]);
+			const where = queue === undefined ? "" : ` on ${queue}`;
+			yield* Effect.sync(() =>
+				console.log(
+					jobs.length === 0
+						? `space jobs:failed: no failed Jobs${where}`
+						: [`space jobs:failed: ${jobs.length} failed Job(s)${where}`, ...lines].join("\n"),
+				),
+			);
+		}),
+});
+
+/** `space jobs:retry`: sends given-up Jobs back to their queue. */
+export const jobsRetryCommand = command({
+	args: Schema.Struct({
+		id: Schema.optional(Schema.String),
+		queue: Schema.optional(Schema.String),
+	}),
+	run: ({ id, queue }) =>
+		Effect.gen(function* () {
+			const sent = yield* (yield* failedJobs).retry({ id, queue });
+			if (id !== undefined && sent === 0)
+				return yield* new SpaceError({
+					code: "JOBS_FAILED",
+					message: `No failed Job has the id ${id}`,
+					hint: "Run space jobs:failed for the ids.",
+				});
+			yield* Effect.sync(() =>
+				console.log(`space jobs:retry: sent ${sent} Job(s) back to run again`),
+			);
+		}),
 });
 
 /** `space lang:set`: sets or drops an Override on the App's Kv, for a Locale and key its Lang files have. */

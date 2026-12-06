@@ -6,6 +6,7 @@ import { appServices, DbConnector, internalError, webHandler } from "spacefn/int
 import { blobLayer, bucketLayer } from "./blob.ts";
 import { busLayer } from "./bus.ts";
 import { connect } from "./db.ts";
+import { failedJobsLayer } from "./failed-jobs.ts";
 import { kvLayer } from "./kv.ts";
 import { consumeQueues, queueLayer } from "./queue.ts";
 import { rateLimiterLayer } from "./rate-limiter.ts";
@@ -19,7 +20,14 @@ import { SpaceState } from "./state.ts";
  * Config comes from the environment (Bun loads `.env`).
  */
 export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
-	Layer.mergeAll(kvLayer, rateLimiterLayer, queueLayer, busLayer, Mail.platform(manifest)).pipe(
+	Layer.mergeAll(
+		kvLayer,
+		rateLimiterLayer,
+		queueLayer,
+		failedJobsLayer,
+		busLayer,
+		Mail.platform(manifest),
+	).pipe(
 		// Kept in the app's context too: the queue consumers claim from it.
 		Layer.provideMerge(SpaceState.layer),
 		Layer.merge(blobLayer()),

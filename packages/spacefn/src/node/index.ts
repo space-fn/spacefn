@@ -2,6 +2,7 @@ export { nodeApp, platform, type NodeApp } from "./app.ts";
 export { blobLayer, bucketLayer } from "./blob.ts";
 export { busLayer } from "./bus.ts";
 export { connect, dataDir, libsqlDatabase, libsqlFromConfig } from "./db.ts";
+export { failedJobsLayer } from "./failed-jobs.ts";
 export { runScheduler } from "./scheduler.ts";
 export { kvLayer } from "./kv.ts";
 export { consumeQueue, consumeQueues, queueLayer } from "./queue.ts";

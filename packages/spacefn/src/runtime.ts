@@ -1,5 +1,6 @@
 // For generated code and the Platforms' runtimes (spacefn/cloudflare/runtime, spacefn/node/runtime), not for app code.
 export { delayMillis, encodeBody, queueBinding } from "./services/queue.ts";
+export { FailedJobs, type FailedJob, type FailedJobsShape } from "./jobs/failed.ts";
 export { BasinPipelines, pipelinesOf } from "./observe/basin.ts";
 export { bucketBinding } from "./services/bucket.ts";
 export { httpLayer, routerConfig, webHandler } from "./http/app.ts";
@@ -70,6 +71,8 @@ export { telemetry } from "./telemetry.ts";
 export {
 	describeConsoleCommand,
 	featureCommand,
+	jobsFailedCommand,
+	jobsRetryCommand,
 	langSetCommand,
 	runConsoleCommand,
 	type ConsoleExit,
