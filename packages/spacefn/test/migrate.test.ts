@@ -57,6 +57,34 @@ describe("applyMigrations", () => {
 		}).pipe(Effect.provide(Sqlite)),
 	);
 
+	it.effect("runs a migration that asks for no transaction one statement at a time", () =>
+		Effect.gen(function* () {
+			const db = yield* connect;
+			const atomic: string[][] = [];
+			const watched: DbConnection = {
+				...db,
+				atomic: (list) => {
+					atomic.push(list.map((s) => s.sql.split(" ").slice(0, 2).join(" ")));
+					return db.atomic(list);
+				},
+			};
+			const loose = { ...notes, transaction: false as const };
+			expect(yield* applyMigrations(watched, [todos, loose])).toEqual(["0001_todos", "0002_notes"]);
+			// Its ledger row is the only statement of it in a transaction.
+			expect(atomic.at(-1)).toEqual(["INSERT INTO"]);
+			expect(yield* applyMigrations(watched, [todos, loose])).toEqual([]);
+
+			// One that fails halfway keeps what ran before, and is not recorded.
+			const half = {
+				id: "0003_half",
+				sql: "CREATE TABLE kept (id INTEGER);\nCREATE TABLE todos (id INTEGER);",
+				transaction: false as const,
+			};
+			expect((yield* Effect.flip(applyMigrations(db, [todos, loose, half])))._tag).toBe("SqlError");
+			expect(yield* tables(db)).toEqual(["kept", LEDGER, "todos"]);
+		}).pipe(Effect.provide(Sqlite)),
+	);
+
 	it.effect("refuses a migration edited after it was applied", () =>
 		Effect.gen(function* () {
 			const db = yield* connect;

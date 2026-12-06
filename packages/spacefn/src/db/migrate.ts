@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect";
 import type { SqlError } from "effect/sql";
 
 import { splitStatements } from "../sql/index.ts";
-import type { DbConnection, SqlStatement } from "./connection.ts";
+import { unsafe, type DbConnection, type SqlStatement } from "./connection.ts";
 
 /**
  * A migration as it runs: its file name and the SQL its schema-builder steps
@@ -13,6 +13,12 @@ export interface MigrationScript {
 	/** File name without extension, e.g. `2026_12_04_120000_create_shops`. */
 	readonly id: string;
 	readonly sql: string;
+	/**
+	 * `false` runs the statements one by one, outside a transaction, for what a
+	 * database refuses inside one (Postgres' `CREATE INDEX CONCURRENTLY`). One
+	 * that fails halfway leaves the statements before it applied.
+	 */
+	readonly transaction?: false | undefined;
 }
 
 /** The table that records applied migrations. */
@@ -106,31 +112,33 @@ const applyOnce = Effect.fnUntraced(function* (
 				});
 			continue;
 		}
-		const mine = yield* db
-			.atomic([
-				...statements(migration.sql),
-				{
-					sql: `INSERT INTO ${LEDGER} (id, checksum, applied_at) VALUES (?, ?, ?)`,
-					params: [migration.id, sum, new Date().toISOString()],
-				},
-			])
-			.pipe(
-				Effect.as(true),
-				// Another instance may have applied it meanwhile: then its ledger row is there, and this one goes on.
-				Effect.catchTag("SqlError", (error) =>
-					Effect.flatMap(readLedger(db), (now) =>
-						now.get(migration.id) === sum ? Effect.succeed(false) : Effect.fail(error),
-					),
+		const record: SqlStatement = {
+			sql: `INSERT INTO ${LEDGER} (id, checksum, applied_at) VALUES (?, ?, ?)`,
+			params: [migration.id, sum, new Date().toISOString()],
+		};
+		const run =
+			migration.transaction === false
+				? Effect.forEach(statements(migration.sql), (statement) => unsafe(db, statement), {
+						discard: true,
+					}).pipe(Effect.andThen(db.atomic([record])))
+				: db.atomic([...statements(migration.sql), record]);
+		const mine = yield* run.pipe(
+			Effect.as(true),
+			// Another instance may have applied it meanwhile: then its ledger row is there, and this one goes on.
+			Effect.catchTag("SqlError", (error) =>
+				Effect.flatMap(readLedger(db), (now) =>
+					now.get(migration.id) === sum ? Effect.succeed(false) : Effect.fail(error),
 				),
-			);
+			),
+		);
 		if (mine) ran.push(migration.id);
 	}
 	return ran;
 });
 
 /**
- * Applies pending migrations in order, each atomically with its ledger row,
- * and returns the ids it applied. A migration edited after it was applied is
+ * Applies pending migrations in order, each atomically with its ledger row
+ * (unless it asks for no transaction), and returns the ids it applied. A migration edited after it was applied is
  * refused. Instances starting together can race to the same migration: the
  * ledger row lets one win, and the others see it and go on to the next, however
  * many are pending. Any other SQL failure is retried once.
