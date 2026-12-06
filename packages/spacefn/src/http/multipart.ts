@@ -2,13 +2,22 @@ import { Effect, Schema } from "effect";
 import type { HttpServerRequest } from "effect/http";
 
 import { BadRequest, PayloadTooLarge, UnsupportedMediaType } from "../errors.ts";
-import { entriesToRecord, MiB, readWith, type BodyError, type BodyLimits } from "./body.ts";
+import {
+	checkFieldCount,
+	entriesToRecord,
+	MiB,
+	readWith,
+	type BodyError,
+	type BodyLimits,
+} from "./body.ts";
 
 export interface UploadLimits extends BodyLimits {
 	/** Most files in one request. Default 10. */
 	readonly maxFiles?: number;
 	/** Largest single file, in bytes. Default 10 MiB. */
 	readonly maxFileBytes?: number;
+	/** Longest text field, in characters. Default 1 MiB. */
+	readonly maxFieldBytes?: number;
 	/**
 	 * Accepted file types, checked against the file's first bytes, not the
 	 * client's claim. Known: image/png, image/jpeg, image/gif, image/webp,
@@ -44,7 +53,10 @@ const PROVABLE = new Set([...SIGNATURES.map((sig) => sig.type), "image/webp"]);
 
 type Field = string | File;
 
-const checkFile = (file: File, limits: Required<Omit<UploadLimits, "types">> & UploadLimits) =>
+const checkFile = (
+	file: File,
+	limits: Pick<UploadLimits, "types"> & { readonly maxFileBytes: number },
+) =>
 	Effect.gen(function* () {
 		if (file.size > limits.maxFileBytes)
 			return yield* new PayloadTooLarge({ limitBytes: limits.maxFileBytes });
@@ -70,6 +82,7 @@ export const readMultipart = (
 	Effect.gen(function* () {
 		const maxFiles = limits.maxFiles ?? 10;
 		const maxFileBytes = limits.maxFileBytes ?? 10 * MiB;
+		const maxFieldBytes = limits.maxFieldBytes ?? MiB;
 		const resolved = {
 			...limits,
 			maxFiles,
@@ -78,10 +91,14 @@ export const readMultipart = (
 		};
 		const form = yield* readWith(resolved.maxBytes, (request) => request.formData(), "multipart");
 
+		const parts = [...form.entries()];
+		yield* checkFieldCount(parts.length, limits);
 		const entries: [string, Field][] = [];
 		let files = 0;
-		for (const [key, value] of form.entries()) {
+		for (const [key, value] of parts) {
 			if (typeof value === "string") {
+				if (value.length > maxFieldBytes)
+					return yield* new PayloadTooLarge({ limitBytes: maxFieldBytes });
 				entries.push([key, value]);
 				continue;
 			}

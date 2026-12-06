@@ -72,6 +72,18 @@ describe("multipart bodies", () => {
 		expect(result.status).toBe(415);
 	});
 
+	it("enforces the number of fields and a text field's length", async () => {
+		const png = new File([PNG], "me.png");
+		const extra = formWith(png);
+		extra.append("more", "1");
+		expect((await serve({ maxFields: 2 })(extra)).body).toEqual({
+			error: "BadRequest",
+			message: "Too many fields (at most 2)",
+		});
+		expect((await serve({ maxFields: 3 })(extra)).status).toBe(200);
+		expect((await serve({ maxFieldBytes: 2 })(formWith(png))).status).toBe(413);
+	});
+
 	it("enforces file size, file count and body size", async () => {
 		expect((await serve({ maxFileBytes: 4 })(formWith(new File([PNG], "a.png")))).status).toBe(413);
 		const two = formWith(new File([PNG], "a.png"), new File([PNG], "b.png"));

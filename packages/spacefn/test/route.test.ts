@@ -161,6 +161,22 @@ describe("Input.body", () => {
 		expect(form.body).toBe('{"created":{"title":"b","tags":["x","y"]}}');
 	});
 
+	it("refuses a form with more fields than maxFields", async () => {
+		const few = Endpoint.post({
+			body: Todo,
+			limits: { maxFields: 3 },
+			access: "anyone",
+		}).handle(({ body }) => Effect.succeed({ created: body }));
+		const fetch = serve([entry("/todos", few)]);
+		const send = (form: string) => fetch("/todos", post(form, "application/x-www-form-urlencoded"));
+		expect((await send("title=b&tags=x&tags=y")).status).toBe(200);
+		const many = await send("title=b&tags=x&tags=y&tags=z");
+		expect([many.status, many.body]).toEqual([
+			400,
+			'{"error":"BadRequest","message":"Too many fields (at most 3)"}',
+		]);
+	});
+
 	it("reads keys named like Object's own as plain fields", () => {
 		const record = entriesToRecord(
 			new URLSearchParams("constructor=a&constructor=b&toString=c&__proto__=d"),
