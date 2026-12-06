@@ -6,6 +6,9 @@
  * import { Cloudflare } from "spacefn/cloudflare";
  * export default Stack.make("shop", { platform: Cloudflare, apps: [Web] });
  * ```
+ *
+ * `Cloudflare.with({ domain, workersDev, compatibilityDate })` is the same
+ * Platform on your own domain.
  */
 import * as CF from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
@@ -14,7 +17,40 @@ import { Effect } from "effect";
 import { neonProject } from "./neon.ts";
 import type { DeployApp, Platform } from "./stack.ts";
 
-const deploy = (app: DeployApp) =>
+/** What `Cloudflare.with` takes: how the Apps' Workers are reached and which runtime they run on. */
+export interface CloudflareDeployOptions {
+	/**
+	 * The hostname the Worker answers on, such as `"shop.example.com"`. Its zone
+	 * must already be in the Cloudflare account; the DNS record and certificate
+	 * are made for it. Left out, domains set in the dashboard are kept as they
+	 * are. One Worker per hostname: with several Apps, give each its own with
+	 * `App.make(name, { platform: Cloudflare.with({ domain }) })`.
+	 */
+	readonly domain?: string;
+	/**
+	 * `false` turns off the Worker's `workers.dev` address and its preview
+	 * URLs, so it only answers on `domain`. On by default.
+	 */
+	readonly workersDev?: boolean;
+	/**
+	 * The Workers runtime's compatibility date. Pinned to
+	 * {@link COMPATIBILITY_DATE} unless set, so an upgrade of the deploy
+	 * tooling never changes how a deployed app behaves.
+	 */
+	readonly compatibilityDate?: string;
+}
+
+/** The compatibility date spacefn is tested on. Raised with spacefn's own releases. */
+export const COMPATIBILITY_DATE = "2026-11-17";
+
+/** The Worker's own settings from the options. `space dev` runs on localhost, with no domain. */
+export const workerSettings = (options: CloudflareDeployOptions, dev: boolean) => ({
+	compatibility: { date: options.compatibilityDate ?? COMPATIBILITY_DATE },
+	...(options.domain !== undefined && !dev ? { domain: options.domain } : {}),
+	...(options.workersDev !== undefined && !dev ? { workersDev: options.workersDev } : {}),
+});
+
+const deploy = (options: CloudflareDeployOptions) => (app: DeployApp) =>
 	Effect.gen(function* () {
 		const stage = yield* Alchemy.Stage;
 		const bindings: Record<string, any> = {
@@ -69,6 +105,7 @@ const deploy = (app: DeployApp) =>
 			main: "./entry.ts",
 			crons: [...app.crons],
 			env: bindings,
+			...workerSettings(options, Boolean(process.env.ALCHEMY_DEV)),
 			...(app.devPort ? { dev: { port: app.devPort, strictPort: true } } : {}),
 			// What a deploy hashes to tell whether to rebuild, from .space/.
 			memo: {
@@ -96,10 +133,22 @@ const deploy = (app: DeployApp) =>
 		return { url: worker.url };
 	});
 
-export const Cloudflare: Platform = {
+const platform = (options: CloudflareDeployOptions): Platform => ({
 	name: "cloudflare",
 	providers: () => CF.providers(),
 	// Deploy state in the Cloudflare account, so CI and other machines share it. Local under `space dev`.
 	state: () => (process.env.ALCHEMY_DEV ? Alchemy.localState() : CF.state()),
-	deploy,
-};
+	deploy: deploy(options),
+});
+
+export const Cloudflare: Platform & {
+	/**
+	 * The Platform with a domain, without `workers.dev`, or on another
+	 * compatibility date:
+	 *
+	 * ```ts
+	 * platform: Cloudflare.with({ domain: "shop.example.com", workersDev: false })
+	 * ```
+	 */
+	readonly with: (options: CloudflareDeployOptions) => Platform;
+} = { ...platform({}), with: platform };

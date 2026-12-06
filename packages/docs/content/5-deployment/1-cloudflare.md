@@ -31,6 +31,27 @@ The first deploy asks you to sign in to Cloudflare in the browser. In CI, set `C
 
 Queue names are unique per account, so they carry the Stack and the stage.
 
+## Your domain
+
+A Worker answers on its `workers.dev` address until you give it a hostname. `Cloudflare.with` sets it; the zone must already be in your Cloudflare account, and the DNS record and certificate are made for it.
+
+```ts
+import { Cloudflare } from "spacefn/cloudflare";
+
+export default Stack.make("shop", {
+	platform: Cloudflare.with({ domain: "shop.example.com", workersDev: false }),
+	apps: [Web],
+});
+```
+
+| Option              | What it does                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| `domain`            | The hostname the Worker answers on. Left out, domains set in the dashboard are kept.       |
+| `workersDev`        | `false` turns off the `workers.dev` address and preview URLs. On by default.               |
+| `compatibilityDate` | The Workers runtime's compatibility date. Pinned by spacefn, and raised with its releases. |
+
+A hostname goes to one Worker. In a Stack of several Apps, give each its own with `App.make("web", { uses, platform: Cloudflare.with({ domain }) })`. `space dev` ignores `domain` and `workersDev`.
+
 ## Locally
 
 `space dev` runs the same stack with `alchemy dev`: the Worker in workerd, with local D1, KV, R2, queues, Durable Objects and workflows. No account is needed, and the local state stays on your machine.
@@ -42,4 +63,5 @@ It serves on port 1337, or the next free one. `space dev --port 3000` serves on 
 - **D1 has no transactions.** spacefn runs a migration, or other atomic work, as one batch.
 - **KV is eventually consistent**, and keeps a value for at least 60 seconds; shorter TTLs are raised to 60.
 - **State.** Alchemy keeps what each stage deployed in your Cloudflare account (`Cloudflare.state()`), so a deploy from CI and one from your machine see the same thing.
-- **Bindings spacefn doesn't wrap** are read with `CloudflareEnv` from `spacefn/cloudflare/runtime`. The Platform doesn't add your own yet, such as a domain or Workers AI; set them in the Cloudflare dashboard for now.
+- **Bindings spacefn doesn't wrap** are read with `CloudflareEnv` from `spacefn/cloudflare/runtime`. The Platform doesn't add your own yet, such as Workers AI; set them in the Cloudflare dashboard for now.
+- **Static files skip the Worker.** Cloudflare answers the client build and `public/` before your app runs, so middleware never sees those requests. The build writes a `_headers` file that gives them the same security headers as responses, and an `.assetsignore` that keeps Vite's manifest out of the upload. Put your own `_headers` or `.assetsignore` in `public/` to replace them.
