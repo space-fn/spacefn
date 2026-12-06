@@ -88,4 +88,26 @@ describe("Http.client", () => {
 			);
 		}),
 	);
+
+	it.effect("gives up on a host that never answers, unless the timeout is off", () =>
+		Effect.gen(function* () {
+			const silent = Effect.provideService(
+				HttpClient.HttpClient,
+				HttpClient.make(() => Effect.never),
+			);
+			const waited = (options: Parameters<typeof Http.client>[0], wait: string) =>
+				Effect.gen(function* () {
+					const client = yield* Http.client(options);
+					const fiber = yield* Effect.forkChild(Effect.exit(client.get("https://slow.test/")));
+					yield* TestClock.adjust(wait as "1 second");
+					return fiber.pollUnsafe();
+				}).pipe(Effect.scoped, silent);
+
+			expect(yield* waited({}, "29 seconds")).toBeUndefined();
+			const timedOut = yield* waited({}, "31 seconds");
+			expect(timedOut && Exit.isSuccess(timedOut) && Exit.isFailure(timedOut.value)).toBe(true);
+			expect(yield* waited({ timeout: "2 seconds" }, "3 seconds")).toBeDefined();
+			expect(yield* waited({ timeout: false }, "1 hour")).toBeUndefined();
+		}),
+	);
 });

@@ -41,6 +41,16 @@ const keys = yield* Blob.list({ prefix: "avatars/", limit: 100 });
 yield* Blob.delete(`avatars/${userId}.png`);
 ```
 
+To send a stored object to a browser, return `Blob.download(object)` from the handler. A file a user uploaded is theirs, not the App's, so it is a download by default, and it is never served as a page: HTML, SVG, XML and scripts go out as `application/octet-stream`, with `nosniff` and a sandbox policy.
+
+```ts
+const file = yield* Blob.get(`invoices/${id}.pdf`);
+if (Option.isNone(file)) return yield* new NotFound();
+return Blob.download(file.value, { filename: "invoice.pdf", inline: true });
+```
+
+`inline: true` shows it in the page, and only for images, audio, video, PDF and plain text; anything else is still a download. Without `filename` the name is the last part of the key. It works for a Bucket's objects too.
+
 ## Buckets
 
 `Blob` is one store every App shares. A bucket is a store of its own, a Resource declared in `infra/storage.ts`, that only the Apps listing it in `uses` can reach:
@@ -80,6 +90,8 @@ export const create = (input: NewShop) =>
 
 `remember(effect)` returns the cached value, else runs `effect` and caches its result. `get`, `put(value)` and `forget` do one step each. The value is stored as JSON through its Schema, so dates and Options come back as they went in. A Kv failure, or an entry that no longer decodes because its Schema changed, reads as a miss: the cache never fails a read. The Kv key is `cache:<name>`; for one entry per argument, put it in the name: ``Cache.key(`shop:${slug}`, ShopJson)``.
 
+Requests that miss together share one run of `effect`: the others wait for it (up to 10 seconds) and read its result. That holds inside one isolate or process, so an expired entry costs one run per instance, not one per request.
+
 Every Platform keeps Kv across restarts, so a cache entry does too: Workers KV on Cloudflare, DynamoDB on AWS, the state database on Node.
 
 For effect's `PersistedCache`, with an in-memory cache in front and concurrent lookups of a key run once, add `Cache.persistence` to the entry's `services`: it backs `effect/persistence` with the same Kv.
@@ -107,6 +119,8 @@ Kv lists no keys, so the store can't be cleared at once; `invalidate` each key i
 const client = yield* Http.client({ breaker: { failures: 5, reset: "30 seconds" } });
 const response = yield* client.get("https://api.stripe.com/v1/charges");
 ```
+
+A call waits 30 seconds for the response's headers, then fails with a transport error; `timeout` changes that (`Http.client({ timeout: "5 seconds" })`), and `timeout: false` waits for as long as the Platform does. A timeout counts as a failure for the breaker.
 
 Each breaker's state is the `http.breaker.state` gauge, with a `host` attribute: 0 closed, 1 half-open, 2 open. Tests fake the network with `Http.fake`; see [Testing](9-testing.md#the-network).
 

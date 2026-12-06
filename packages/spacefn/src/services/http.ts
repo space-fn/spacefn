@@ -203,7 +203,16 @@ export interface BreakerOptions {
 	readonly reset: Duration.Input;
 }
 
+/** How long `Http.client` and `Mail.resend` wait for a response's headers, unless told otherwise. */
+export const DEFAULT_TIMEOUT: Duration.Input = "30 seconds";
+
 export interface ClientOptions {
+	/**
+	 * How long a request may wait for the response's headers before it fails
+	 * with a `TransportError`: 30 seconds by default, `false` for no limit.
+	 * Reading a streamed body afterwards is not timed.
+	 */
+	readonly timeout?: Duration.Input | false;
 	/** A circuit per host: a 5xx answer or no answer counts as a failure. */
 	readonly breaker?: BreakerOptions;
 }
@@ -212,7 +221,8 @@ const isServerError = (exit: Exit.Exit<HttpClientResponse.HttpClientResponse, un
 	Exit.isFailure(exit) || exit.value.status >= 500;
 
 /**
- * The Platform's `HttpClient`, with a circuit breaker per host when asked:
+ * The Platform's `HttpClient` with a timeout (30 seconds unless `timeout`
+ * says otherwise), and a circuit breaker per host when asked:
  * after `failures` failed calls in a row the host's calls fail at once,
  * without a request, until `reset` has passed and one call probes it.
  *
@@ -227,7 +237,10 @@ export const client = (
 	options: ClientOptions = {},
 ): Effect.Effect<HttpClient.HttpClient, never, HttpClient.HttpClient | Scope.Scope> =>
 	Effect.gen(function* () {
-		const base = yield* HttpClient.HttpClient;
+		const platform = yield* HttpClient.HttpClient;
+		const timeout = options.timeout ?? DEFAULT_TIMEOUT;
+		// Inside the breaker, so a host that stops answering opens its circuit.
+		const base = timeout === false ? platform : HttpClient.timeout(platform, timeout);
 		if (!options.breaker) return base;
 		const breaker = yield* CircuitBreaker.make({
 			tripPolicy: CircuitBreaker.consecutive(options.breaker.failures),
