@@ -450,9 +450,18 @@ describe("Schedule", () => {
 		expect(cronMatches("0 9 * * SAT,SUN", at("09:00"))).toBe(false);
 		expect(cronMatches("0 9 * NOV 3", at("09:00"))).toBe(true);
 		expect(cronMatches("0 0 * * 7", new Date("2026-11-22T00:00:00Z"))).toBe(true);
-		// Both day fields restricted: either one fires.
-		expect(cronMatches("0 9 1 * WED", at("09:00"))).toBe(true);
-		expect(cronMatches("0 9 18 * MON", at("09:00"))).toBe(true);
-		expect(cronMatches("0 9 1 * MON", at("09:00"))).toBe(false);
+		expect(cronMatches("0 9 18 * *", at("09:00"))).toBe(true);
+		expect(cronMatches("0 9 */17 * *", at("09:00"))).toBe(true);
+		expect(cronMatches("0 9 1 * *", at("09:00"))).toBe(false);
+	});
+
+	it("refuses a day of the month and a day of the week together", () => {
+		// Crons disagree on which days these mean, and EventBridge takes neither.
+		for (const both of ["0 9 1 * WED", "0 0 */2 * 1", "0 0 1-31 * 0-6"]) {
+			expect(() => Schedule.cron(both)).toThrow(
+				/both the day of the month and the day of the week/,
+			);
+			expect(cronMatches(both, new Date("2026-11-18T09:00:00Z"))).toBe(false);
+		}
 	});
 });

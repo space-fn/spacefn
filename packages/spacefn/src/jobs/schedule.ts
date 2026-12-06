@@ -53,9 +53,17 @@ const parseField = (text: string, field: Field): Set<number> | undefined => {
 
 interface ParsedSchedule {
 	readonly fields: readonly Set<number>[];
-	readonly anyDayOfMonth: boolean;
-	readonly anyDayOfWeek: boolean;
 }
+
+/**
+ * Whether both day fields are set. Cron runs such a schedule on a day matching
+ * either, but which fields count as set differs between crons, and EventBridge
+ * takes only one of the two, so no Platform is given one.
+ */
+const namesBothDays = (schedule: string): boolean => {
+	const texts = schedule.split(" ");
+	return texts.length === 5 && texts[2] !== "*" && texts[4] !== "*";
+};
 
 const parseSchedule = (schedule: string): ParsedSchedule | undefined => {
 	const texts = schedule.split(" ");
@@ -66,17 +74,15 @@ const parseSchedule = (schedule: string): ParsedSchedule | undefined => {
 		if (!values) return undefined;
 		fields.push(values);
 	}
+	if (namesBothDays(schedule)) return undefined;
 	if (fields[4]!.delete(7)) fields[4]!.add(0);
-	return { fields, anyDayOfMonth: texts[2] === "*", anyDayOfWeek: texts[4] === "*" };
+	return { fields };
 };
 
 /** Whether `schedule` (whitespace already collapsed) is a five-field expression this runs. */
 export const isValidSchedule = (schedule: string): boolean => parseSchedule(schedule) !== undefined;
 
-/**
- * Whether a five-field schedule fires in the UTC minute of `at`. As in cron,
- * when both day fields are restricted a day matching either one fires.
- */
+/** Whether a five-field schedule fires in the UTC minute of `at`. */
 export const cronMatches = (schedule: string, at: Date): boolean => {
 	const parsed = parseSchedule(schedule);
 	if (!parsed) return false;
@@ -87,14 +93,13 @@ export const cronMatches = (schedule: string, at: Date): boolean => {
 		Set<number>,
 		Set<number>,
 	];
-	const domOk = dayOfMonth.has(at.getUTCDate());
-	const dowOk = dayOfWeek.has(at.getUTCDay());
-	const dayOk = parsed.anyDayOfMonth || parsed.anyDayOfWeek ? domOk && dowOk : domOk || dowOk;
+	// One of the day fields is `*`, so both hold on the days the other names.
 	return (
 		minute.has(at.getUTCMinutes()) &&
 		hour.has(at.getUTCHours()) &&
 		month.has(at.getUTCMonth() + 1) &&
-		dayOk
+		dayOfMonth.has(at.getUTCDate()) &&
+		dayOfWeek.has(at.getUTCDay())
 	);
 };
 
@@ -285,6 +290,10 @@ const builder = (expression: string, timezone: string | undefined): ScheduleBuil
 /** A cron expression: five fields, in UTC unless given a `.timezone(...)`. */
 const cron = (expression: string): ScheduleBuilder => {
 	const normalized = expression.trim().split(/\s+/).join(" ");
+	if (namesBothDays(normalized))
+		throw new Error(
+			`Schedule "${expression}" sets both the day of the month and the day of the week. Set one and leave the other as *: use two schedules for either day, or check the other in the task for both`,
+		);
 	if (!isValidSchedule(normalized))
 		throw new Error(
 			`Schedule "${expression}" is not a valid cron expression: five fields, minute hour day-of-month month day-of-week`,
