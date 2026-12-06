@@ -356,5 +356,5 @@ export const metrics = ({ hours }: { readonly hours: number }) =>
 				const points = s.points.toSorted((a, b) => a.time - b.time);
 				return { ...s, points, last: points.at(-1)?.value ?? 0 };
 			})
-			.toSorted((a, b) => a.name.localeCompare(b.name));
+			.toSorted((a, b) => a.name.localeCompare(b.name, "en"));
 	});

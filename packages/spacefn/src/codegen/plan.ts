@@ -267,7 +267,7 @@ const planMiddleware = (dir: string, files: readonly string[]): PlannedMiddlewar
 				MIDDLEWARE_FILE.test(segments.at(-1)!) &&
 				!segments.slice(0, -1).some((segment) => segment.startsWith("_")),
 		)
-		.sort((a, b) => a.segments.length - b.segments.length || a.file.localeCompare(b.file))
+		.sort((a, b) => a.segments.length - b.segments.length || a.file.localeCompare(b.file, "en"))
 		.map(({ file, segments }) => ({
 			folder: [`${dir}/routes`, ...segments.slice(0, -1)].join("/"),
 			file: `${dir}/routes/${file}`,

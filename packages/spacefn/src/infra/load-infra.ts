@@ -40,7 +40,7 @@ const infraError = (code: string, message: string, hint: string, file = INFRA_FI
 const infraFiles = (root: string) =>
 	readdirSync(join(root, "infra"))
 		.filter((file) => file.endsWith(".ts") && !file.endsWith(".d.ts") && !file.includes(".test."))
-		.sort((a, b) => Number(a === "app.ts") - Number(b === "app.ts") || a.localeCompare(b))
+		.sort((a, b) => Number(a === "app.ts") - Number(b === "app.ts") || a.localeCompare(b, "en"))
 		.map((file) => `infra/${file}`);
 
 const importFile = (root: string, file: string) =>

@@ -43,7 +43,7 @@ export const consoleFiles = async (root: string): Promise<readonly ConsoleFile[]
 		if (segments.every((segment) => SEGMENT.test(segment)))
 			found.push({ name: segments.join(":"), file });
 	}
-	return found.sort((a, b) => a.name.localeCompare(b.name));
+	return found.sort((a, b) => a.name.localeCompare(b.name, "en"));
 };
 
 const loadError = (file: string, cause: unknown) =>
@@ -217,12 +217,14 @@ export const formatList = (
 		return entries.map(([name, description]) => `  ${name.padEnd(width)}  ${description}`);
 	};
 	const groups = new Map<string, [string, string][]>();
-	for (const { name, description } of [...builtins].sort((a, b) => a.name.localeCompare(b.name))) {
+	for (const { name, description } of [...builtins].sort((a, b) =>
+		a.name.localeCompare(b.name, "en"),
+	)) {
 		const group = name.includes(":") ? name.slice(0, name.indexOf(":")) : "";
 		groups.set(group, [...(groups.get(group) ?? []), [name, description ?? ""]]);
 	}
 	const lines = [...groups.entries()]
-		.sort(([a], [b]) => a.localeCompare(b))
+		.sort(([a], [b]) => a.localeCompare(b, "en"))
 		.flatMap(([group, entries]) => [group === "" ? "space" : ` ${group}`, ...rows(entries)]);
 	return [
 		...lines,

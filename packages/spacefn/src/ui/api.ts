@@ -69,7 +69,7 @@ export const apiServices = (modules: readonly ApiModule[]): readonly ApiService[
 				throw new Error(`Two Queries or Commands are named ${JSON.stringify(service.key)}`);
 			byKey.set(service.key, service);
 		}
-	return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key));
+	return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key, "en"));
 };
 
 /**

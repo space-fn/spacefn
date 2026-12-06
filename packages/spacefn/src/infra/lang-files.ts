@@ -69,7 +69,9 @@ export const langGaps = (
 	for (const locale of locales) {
 		const own = all[locale]!;
 		const wanted = { ...source, ...(own.kit ? { kit: { ...kit, ...source.kit } } : {}) };
-		for (const [namespace, keys] of Object.entries(wanted).sort(([a], [b]) => a.localeCompare(b)))
+		for (const [namespace, keys] of Object.entries(wanted).sort(([a], [b]) =>
+			a.localeCompare(b, "en"),
+		))
 			for (const [key, text] of Object.entries(keys))
 				if (own[namespace]?.[key] === undefined)
 					gaps.push({ locale, namespace, key, source: text });
