@@ -90,6 +90,11 @@ const manifest = {
 			},
 		},
 		{
+			// A request that never ends, as a live page's stream doesn't.
+			...at("/hang"),
+			module: { default: Endpoint.get({ access: "anyone" }).handle(() => Effect.never) },
+		},
+		{
 			...at("/mail"),
 			module: {
 				default: [
@@ -137,4 +142,5 @@ export default app(manifest, {
 		),
 	],
 	before: [staticFiles()],
+	node: { drainTimeout: 1 },
 });

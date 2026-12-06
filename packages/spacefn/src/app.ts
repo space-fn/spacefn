@@ -22,6 +22,13 @@ export interface NodeOptions {
 	readonly hostname?: string;
 	/** Seconds a connection may idle. Default 60, above live pages' 15s keepalive. */
 	readonly idleTimeout?: number;
+	/**
+	 * Seconds the requests in flight get to finish when the server is stopped
+	 * (SIGTERM); connections still open after that, live pages included, are
+	 * closed. Default 10. Keep it below what the host waits before it kills the
+	 * process (30s in the generated Stack).
+	 */
+	readonly drainTimeout?: number;
 }
 
 /** Options only the Cloudflare Platform reads. */

@@ -90,11 +90,17 @@ describe.skipIf(!hasBun)("serve, under Bun", () => {
 		expect(after).not.toBe(before);
 	});
 
-	it("stops every process on SIGTERM", async () => {
+	it("stops every process on SIGTERM, cutting a request that outlasts the drain timeout", async () => {
 		expect(processesOf(script).length).toBe(3);
+		const hanging = fetch(`${base}/hang`).then(
+			() => "answered",
+			() => "cut",
+		);
+		await new Promise((resolve) => setTimeout(resolve, 200));
 		const exited = new Promise<number | null>((resolve) => server.once("exit", resolve));
 		server.kill("SIGTERM");
 		expect(await exited).toBe(0);
+		expect(await hanging).toBe("cut");
 		for (let i = 0; i < 30 && processesOf(script).length > 0; i++)
 			await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(processesOf(script)).toEqual([]);

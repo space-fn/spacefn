@@ -83,6 +83,9 @@ const supervise = (role: "jobs" | "schedule") => {
 	};
 };
 
+/** Below the 30s a container gets to stop, with room left to close the databases. */
+const DRAIN_SECONDS = 10;
+
 /** A file of the client build, or undefined to let the app answer. Hashed `/assets/` are cached for good. */
 const staticFile = async (
 	root: string,
@@ -118,7 +121,14 @@ const serveWeb = async (app: NodeApp, children: ("jobs" | "schedule")[]) => {
 	console.log(`${app.manifest.name} is listening on ${server.url}`);
 	const supervised = children.map(supervise);
 	onStop(async () => {
+		// Requests in flight get this long to finish. A live page or a download
+		// that never ends would otherwise keep the process up until it is killed.
+		const cut = setTimeout(
+			() => void server.stop(true),
+			(options.drainTimeout ?? DRAIN_SECONDS) * 1000,
+		);
 		await Promise.all([server.stop(), ...supervised.map((child) => child.stop())]);
+		clearTimeout(cut);
 		await app.dispose();
 	});
 };
@@ -144,8 +154,9 @@ const runJobs = async (app: NodeApp, program: Effect.Effect<unknown, unknown, an
  * process serves HTTP (with the client build for `staticFiles()`) and runs the Jobs and
  * the schedule in child processes, so a slow or crashing Job never blocks a
  * request. Set `SPACE_ROLE` to `web`, `jobs` or `schedule` to run one part per
- * process or container instead; run the schedule in one only. SIGTERM stops
- * everything gracefully.
+ * process or container instead. Servers that share the state database run each
+ * scheduled task once between them. SIGTERM stops everything: requests get
+ * `node.drainTimeout` seconds to finish, then their connections are closed.
  */
 export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void> => {
 	const root = resolve(options.client ?? "dist/client");
