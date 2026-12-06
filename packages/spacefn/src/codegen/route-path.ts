@@ -22,6 +22,8 @@ const MODE_SUFFIX = /\.(dev|prod)$/;
 const DYNAMIC = /^\[([A-Za-z_]\w*)\]$/;
 const CATCH_ALL = /^\[\.\.\.([A-Za-z_]\w*)\]$/;
 const GROUP = /^\(.+\)$/;
+// What a request can ask for as written, and nothing the router reads as a pattern (`:`, `*`).
+const STATIC = /^[\p{L}\p{N}_.~@+-]+$/u;
 
 const badSegment = (file: string, segment: string, message: string, hint: string) =>
 	new SpaceError({ code: "ROUTE_BAD_SEGMENT", message: `"${segment}": ${message}`, hint, file });
@@ -41,7 +43,15 @@ export const parseRoutePath = Effect.fnUntraced(function* (
 	if (bare === file || isTestFile(file)) return null;
 
 	const mode = MODE_SUFFIX.exec(bare)?.[1] as Mode | undefined;
-	const segments = bare.replace(MODE_SUFFIX, "").split("/");
+	const unmoded = bare.replace(MODE_SUFFIX, "");
+	if (MODE_SUFFIX.test(unmoded))
+		return yield* badSegment(
+			file,
+			file.slice(file.lastIndexOf("/") + 1),
+			"a file is limited to one mode",
+			"Keep one of .dev and .prod in the name.",
+		);
+	const segments = unmoded.split("/");
 	if (segments.some((segment) => segment.startsWith("_"))) return null;
 
 	const parts: string[] = [];
@@ -75,6 +85,13 @@ export const parseRoutePath = Effect.fnUntraced(function* (
 				"not a valid parameter",
 				"Use [name] or [...name], where name is letters, digits and _ (e.g. [userId]).",
 			);
+		} else if (!STATIC.test(segment)) {
+			return yield* badSegment(
+				file,
+				segment,
+				"not a name a URL can hold as written",
+				"Use letters, digits and . _ ~ @ + - in a route's file and folder names, and [name] for a parameter.",
+			);
 		} else parts.push(segment);
 	}
 
@@ -98,7 +115,7 @@ export const compareRoutePaths = (a: { path: string }, b: { path: string }): num
 		if (l === r) continue;
 		if (l === undefined) return -1;
 		if (r === undefined) return 1;
-		return rank(l) - rank(r) || l.localeCompare(r);
+		return rank(l) - rank(r) || l.localeCompare(r, "en");
 	}
 	return 0;
 };
