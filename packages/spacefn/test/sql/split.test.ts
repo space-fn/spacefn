@@ -101,3 +101,21 @@ test("keeps a Postgres dollar-quoted body whole", () => {
 	const block = "DO $body$ BEGIN PERFORM 1; COMMIT; END $body$";
 	expect(splitStatements(`${fn};\n${block};\nSELECT $1`)).toEqual([fn, block, "SELECT $1"]);
 });
+
+test("keeps a BEGIN ATOMIC function body whole", () => {
+	const fn =
+		"CREATE FUNCTION bump(n int) RETURNS int LANGUAGE sql BEGIN ATOMIC UPDATE c SET n = c.n + 1; SELECT CASE WHEN n > 0 THEN n END; END";
+	expect(splitStatements(`${fn};\nSELECT 1;`)).toEqual([fn, "SELECT 1"]);
+});
+
+test("takes ON COMMIT of a temporary table, and still refuses COMMIT", () => {
+	expect(splitStatements("CREATE TEMP TABLE t (id int) ON COMMIT DROP; SELECT 1")).toHaveLength(2);
+	expect(() => splitStatements("SELECT 1; COMMIT")).toThrow("Transaction statements");
+});
+
+test("reads a backslash quote in an E'' string as part of the string", () => {
+	expect(splitStatements(String.raw`INSERT INTO t VALUES (E'it\'s; here'); SELECT 1`)).toEqual([
+		String.raw`INSERT INTO t VALUES (E'it\'s; here')`,
+		"SELECT 1",
+	]);
+});
