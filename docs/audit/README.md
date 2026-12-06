@@ -1012,11 +1012,35 @@ Where each lead stands, from the Effect check of its step:
 - Taken: E1 (`encoding.ts` decodes with Effect's strict `Base64Url`) and E16 (`cors()` wraps
   `HttpMiddleware.cors`).
 - Dismissed: E6, E8, E9, E10, and the cookie half of E12, which already use Effect or do a different job.
-- Confirmed and not taken, each a refactor that changes no behaviour and waits for a decision: E2 to E4
-  (`crypto/Password`, `crypto/Mac`; the token and hash formats stay), E5 (`Cron`), E7 (a
-  `RateLimiterStore` per platform), E11 (Node Kv on `KeyValueStore.layerSql`; the queue stays ours), the
-  static half of E12 (`HttpStaticServer`), E13 (`Sse.encoder`), E14 (`http/Multipart`), E15
-  (`xForwardedHeaders`) and E17 (`ChildProcess`).
+- Taken in the Effect refactor, each changing no behaviour: E2 (`1608d33`: PBKDF2 and the pepper's HMAC
+  run on `crypto/Kdf` and `Mac`; the `pbkdf2-sha256$…` hash format stays, as `Password` hashes a string
+  and can't take the peppered bytes), E3 (`9dde6c0`) and E4 (`7290bef`) on `crypto/Mac` with
+  byte-identical tokens and codes, and E5 (`241c9c6`: `Cron` parses and matches; spacefn still refuses
+  both day fields). E5 is stricter in one corner: a step larger than its field (`*/60`, `5/20` for
+  months) is now refused, where the old parser read it as the start value alone.
+- Skipped after reading Effect's source:
+  - E7: a `RateLimiterStore` needs adaptive state as well, its fixed window keeps a key for
+    count × window / limit (which moves `Retry-After`), and `RateLimiter.hit`, which Apps and
+    `runScheduleOnce` call, would go. A store for the state DB alone would sit beside the Durable Object
+    and DynamoDB limiters with different semantics.
+  - E11: `KeyValueStore.layerSql` has no TTL and keeps its own table, so `space_kv` data and expiry
+    would be lost.
+  - E12 (static half): `HttpStaticServer` needs `FileSystem`, `Path` and `HttpPlatform` layers spacefn
+    doesn't have on Bun or Lambda, takes one `Cache-Control` for every file, and takes ETags from the
+    platform; `fileResponse` serves both Platforms already.
+  - E13: `Sse.encoder` writes `id` before `event` and `retry` as its own block, changing the bytes, and
+    drops line breaks silently where spacefn refuses them (F6); about six lines would go.
+  - E14: `Multipart` streams parts, needs `FileSystem` to persist files (none on Workers), counts every
+    part in `MaxParts` and field size in bytes; Apps get web `File`s today, so the streams would be
+    gathered back and the limits would move.
+  - E15: `xForwardedHeaders` trusts a proxy by the peer's IP network, where `trustProxy` counts hops
+    (and Lambda has no peer to check); it also rewrites the host and protocol, which would change
+    `isHttps` and HSTS.
+  - E17: `ChildProcess` kills the process group, which needs the child detached into a background
+    group on the terminal, where `alchemy dev` reading stdin would stop (SIGTTIN); not detached, it
+    kills the leader alone. `run` keeps its own tree kill.
+- Still open: E1 is listed as taken, but `auth/encoding.ts` still has its own Base64url code; check
+  whether that change was lost.
 
 ## Re-audit
 
@@ -1077,3 +1101,10 @@ without a fresh attack on it. Nothing was deployed to AWS or Cloudflare.
 | E1, E16                                    | taken, agreed                            |                                                                                                                                                                                                                           |
 | E2–E5, E7, E11, E13–E15, E17               | not re-audited                           | Being reworked in the `effect-refactors` session                                                                                                                                                                          |
 | E6, E8, E9, E10, E12 (cookies)             | dismissed, agreed                        | Cookies go through `setCookieUnsafe`, except Observe's own two, written by hand with the right attributes                                                                                                                 |
+|                                            |                                          |                                                                                                                                                                                                                           |     |     |     | parent of aa5b43a (docs: record the outcome of the Effect leads) |
+
+- Confirmed and not taken, each a refactor that changes no behaviour and waits for a decision: E2 to E4
+  (`crypto/Password`, `crypto/Mac`; the token and hash formats stay), E5 (`Cron`), E7 (a
+  `RateLimiterStore` per platform), E11 (Node Kv on `KeyValueStore.layerSql`; the queue stays ours), the
+  static half of E12 (`HttpStaticServer`), E13 (`Sse.encoder`), E14 (`http/Multipart`), E15
+  (`xForwardedHeaders`) and E17 (`ChildProcess`).
