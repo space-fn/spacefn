@@ -1012,10 +1012,10 @@ Where each lead stands, from the Effect check of its step:
 - Taken: E1 (`encoding.ts` decodes with Effect's strict `Base64Url`) and E16 (`cors()` wraps
   `HttpMiddleware.cors`).
 - Dismissed: E6, E8, E9, E10, and the cookie half of E12, which already use Effect or do a different job.
-- Taken in the Effect refactor, each changing no behaviour: E2 (`1608d33`: PBKDF2 and the pepper's HMAC
+- Taken in the Effect refactor, each changing no behaviour: E2 (`5403791`: PBKDF2 and the pepper's HMAC
   run on `crypto/Kdf` and `Mac`; the `pbkdf2-sha256$…` hash format stays, as `Password` hashes a string
-  and can't take the peppered bytes), E3 (`9dde6c0`) and E4 (`7290bef`) on `crypto/Mac` with
-  byte-identical tokens and codes, and E5 (`241c9c6`: `Cron` parses and matches; spacefn still refuses
+  and can't take the peppered bytes), E3 (`7862e87`) and E4 (`b0b3de8`) on `crypto/Mac` with
+  byte-identical tokens and codes, and E5 (`39841dd`: `Cron` parses and matches; spacefn still refuses
   both day fields). E5 is stricter in one corner: a step larger than its field (`*/60`, `5/20` for
   months) is now refused, where the old parser read it as the start value alone.
 - Skipped after reading Effect's source:
@@ -1039,8 +1039,11 @@ Where each lead stands, from the Effect check of its step:
   - E17: `ChildProcess` kills the process group, which needs the child detached into a background
     group on the terminal, where `alchemy dev` reading stdin would stop (SIGTTIN); not detached, it
     kills the leader alone. `run` keeps its own tree kill.
-- Still open: E1 is listed as taken, but `auth/encoding.ts` still has its own Base64url code; check
-  whether that change was lost.
+- E1, which the first bullet listed as taken before it was done, is now done (`6da8b50`): `encoding.ts` encodes
+  and decodes with `Base64Url` and compares with `Mac.timingSafeEqual`. It keeps a check that the text is
+  the one canonical spelling, because Effect's decoder also takes padding and line breaks and ignores
+  non-zero spare bits. `randomBytes` stays on `crypto.getRandomValues`, because callers need it
+  synchronously and `SecureRandom` is an Effect service.
 
 ## Re-audit
 
@@ -1099,12 +1102,5 @@ without a fresh attack on it. Nothing was deployed to AWS or Cloudflare.
 | O1                                         | confirmed fixed                          | Same `internalError` as S10                                                                                                                                                                                               |
 | O2, O5                                     | confirmed fixed                          | Every binding is in place before the check. A variable named as the `ASSETS` binding that Alchemy adds itself is not caught                                                                                               |
 | E1, E16                                    | taken, agreed                            |                                                                                                                                                                                                                           |
-| E2–E5, E7, E11, E13–E15, E17               | not re-audited                           | Being reworked in the `effect-refactors` session                                                                                                                                                                          |
+| E2–E5, E7, E11, E13–E15, E17               | not re-audited                           | Reworked after this pass: E2–E5 taken, the rest skipped (above)                                                                                                                                                           |
 | E6, E8, E9, E10, E12 (cookies)             | dismissed, agreed                        | Cookies go through `setCookieUnsafe`, except Observe's own two, written by hand with the right attributes                                                                                                                 |
-|                                            |                                          |                                                                                                                                                                                                                           |     |     |     | parent of aa5b43a (docs: record the outcome of the Effect leads) |
-
-- Confirmed and not taken, each a refactor that changes no behaviour and waits for a decision: E2 to E4
-  (`crypto/Password`, `crypto/Mac`; the token and hash formats stay), E5 (`Cron`), E7 (a
-  `RateLimiterStore` per platform), E11 (Node Kv on `KeyValueStore.layerSql`; the queue stays ours), the
-  static half of E12 (`HttpStaticServer`), E13 (`Sse.encoder`), E14 (`http/Multipart`), E15
-  (`xForwardedHeaders`) and E17 (`ChildProcess`).
