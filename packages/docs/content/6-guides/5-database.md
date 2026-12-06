@@ -243,6 +243,7 @@ export const Main = Database.make("main", { dialect: "postgres", migrateOn: "sta
 
 - **`postgres`** reads `DB_MAIN_URL`, `postgres://user:password@host:5432/db`, from `.env` locally and from `.env.<stage>` or the environment on deploy. Supabase, RDS and any other server work the same; on Cloudflare the Worker connects over TCP sockets and keeps no connection between requests: each statement or transaction opens its own, so use the provider's pooled URL.
 - **`neon`** has the deploy create a Neon project, with `NEON_API_KEY` set. On Cloudflare the Worker reaches it through Hyperdrive, which pools and caches connections; on Node and AWS the App gets its URL as `DB_MAIN_URL`. Locally, set `DB_MAIN_URL` yourself, to a branch of it or a local Postgres.
+- **Values** come back in SQLite's shapes, so the same code reads either: timestamps as ISO strings (`infinity` and `-infinity` as those words), `json` and `jsonb` as JSON text, `bigint` and `numeric` as numbers. A `bigint` past 2^53 or a `numeric` of more than 15 digits stays exact as a string, which a `number` field refuses: type that column `string`. SQLite has no exact integer past 2^53 (libSQL fails on one, D1 rounds it), so store such a value as text there.
 - **Tests** run on pglite, Postgres compiled to WebAssembly, in memory: `testApp` gives each test a fresh database with the migrations applied, so no server is needed. Add `@effect/sql-pglite` as a dev dependency.
 - **`space migrate`** and its commands work on Postgres too; `migrate:fresh` drops the tables of the connection's schema.
 
