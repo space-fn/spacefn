@@ -1,5 +1,7 @@
 import { Clock, Effect, Redacted } from "effect";
+import { Mac } from "effect/crypto";
 
+import { hmacSign } from "./crypto.ts";
 import { constantTimeEqual, randomBytes } from "./encoding.ts";
 
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -51,18 +53,10 @@ const keyOf = (secret: Secret) => {
 	return bytes;
 };
 
-const codeAt = (key: Uint8Array, step: number) =>
-	Effect.promise(async () => {
-		const counter = new Uint8Array(8);
-		new DataView(counter.buffer).setBigUint64(0, BigInt(step));
-		const hmac = await crypto.subtle.importKey(
-			"raw",
-			new Uint8Array(key),
-			{ name: "HMAC", hash: "SHA-1" },
-			false,
-			["sign"],
-		);
-		const mac = new Uint8Array(await crypto.subtle.sign("HMAC", hmac, counter));
+const codeAt = (key: Uint8Array, step: number) => {
+	const counter = new Uint8Array(8);
+	new DataView(counter.buffer).setBigUint64(0, BigInt(step));
+	return Effect.map(hmacSign(Mac.hmacSha1, key, counter), (mac) => {
 		const offset = (mac[mac.length - 1] as number) & 0x0f;
 		const binary =
 			(((mac[offset] as number) & 0x7f) << 24) |
@@ -71,6 +65,7 @@ const codeAt = (key: Uint8Array, step: number) =>
 			((mac[offset + 3] as number) & 0xff);
 		return String(binary % 10 ** DIGITS).padStart(DIGITS, "0");
 	});
+};
 
 const stepAt = (millis: number) => Math.floor(millis / 1000 / STEP_SECONDS);
 
