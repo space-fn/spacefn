@@ -15,15 +15,29 @@ const EXPORTER_DEFAULTS = {
 const optional = (name: string) =>
 	Effect.map(Config.String(name).pipe(Config.option), Option.getOrUndefined);
 
-/** `OTEL_EXPORTER_OTLP_HEADERS`: `key=value,key=value`, values URL-encoded. */
-const parseHeaders = (text: string | undefined): Record<string, string> =>
-	Object.fromEntries(
-		(text ?? "")
-			.split(",")
-			.map((pair) => pair.split("="))
-			.filter(([key, value]) => key?.trim() && value !== undefined)
-			.map(([key, ...value]) => [key!.trim(), decodeURIComponent(value.join("=").trim())]),
-	);
+/**
+ * `OTEL_EXPORTER_OTLP_HEADERS`: `key=value,key=value`, values URL-encoded. A
+ * value with a bad percent escape is taken as written and its header named in
+ * `undecoded`: a typo there must not keep the App from starting.
+ */
+export const parseHeaders = (
+	text: string | undefined,
+): { readonly headers: Record<string, string>; readonly undecoded: ReadonlyArray<string> } => {
+	const headers: Record<string, string> = {};
+	const undecoded: string[] = [];
+	for (const pair of (text ?? "").split(",")) {
+		const [key, ...rest] = pair.split("=");
+		if (!key?.trim() || rest.length === 0) continue;
+		const value = rest.join("=").trim();
+		try {
+			headers[key.trim()] = decodeURIComponent(value);
+		} catch {
+			headers[key.trim()] = value;
+			undecoded.push(key.trim());
+		}
+	}
+	return { headers, undecoded };
+};
 
 /**
  * The client Observe's exporters send with, also sending each batch to
@@ -132,6 +146,13 @@ export const telemetry = (
 			if (!observeUrl) return Otlp.layerFromConfig({ resource });
 			const token = yield* optional(observe?.token?.name ?? "OBSERVE_TOKEN");
 			const endpoint = yield* optional("OTEL_EXPORTER_OTLP_ENDPOINT");
+			const vendor = parseHeaders(
+				endpoint ? yield* optional("OTEL_EXPORTER_OTLP_HEADERS") : undefined,
+			);
+			if (vendor.undecoded.length > 0)
+				yield* Effect.logWarning(
+					`OTEL_EXPORTER_OTLP_HEADERS: ${vendor.undecoded.join(", ")} has a percent escape that does not decode, so it is sent as written.`,
+				);
 			const layer = Otlp.layer({
 				baseUrl: observeUrl,
 				resource,
@@ -146,13 +167,7 @@ export const telemetry = (
 					: {}),
 			});
 			return endpoint
-				? Layer.provide(
-						layer,
-						mirrored({
-							base: endpoint,
-							headers: parseHeaders(yield* optional("OTEL_EXPORTER_OTLP_HEADERS")),
-						}),
-					)
+				? Layer.provide(layer, mirrored({ base: endpoint, headers: vendor.headers }))
 				: layer;
 		}).pipe(Effect.orDie, Effect.map(withConceptMetrics)),
 	).pipe(

@@ -6,7 +6,7 @@ import { OtlpExporter } from "effect/observability";
 import { Env } from "../src/env.ts";
 import type { SpaceManifest } from "../src/manifest.ts";
 import { Observe } from "../src/observe/resource.ts";
-import { telemetry } from "../src/telemetry.ts";
+import { parseHeaders, telemetry } from "../src/telemetry.ts";
 
 const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
 const manifestOf = (resources: readonly unknown[] = []) =>
@@ -103,6 +103,13 @@ describe("telemetry", () => {
 		OTEL_EXPORTER_OTLP_ENDPOINT: "https://otel.test",
 		OTEL_EXPORTER_OTLP_HEADERS: "x-vendor-key=abc",
 	};
+
+	it("takes a header whose percent escape does not decode as written", () => {
+		expect(parseHeaders("x-key=a%20b, bad=%E0%A4%A,empty")).toEqual({
+			headers: { "x-key": "a b", bad: "%E0%A4%A" },
+			undecoded: ["bad"],
+		});
+	});
 
 	it.effect("keeps Observe's token from the endpoint it mirrors to", () =>
 		Effect.gen(function* () {
