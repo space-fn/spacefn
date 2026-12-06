@@ -195,14 +195,14 @@ Middleware is per folder. To guard a single Endpoint, give it an `access` policy
 
 ### CSRF
 
-Every App checks for cross-site requests, around all its Pages, Endpoints, Queries and Commands. Nothing to add. It refuses state-changing requests (anything but `GET`, `HEAD` and `OPTIONS`) that a browser marks as cross-site, through `Origin` or `Sec-Fetch-Site`, with a `403`. Browsers always send one of them, so that covers login CSRF too. Requests with neither header come from other clients and pass, unless you name your session cookie: with `csrf({ cookie: "session" })`, one that carries it is refused. `origins` lists other origins allowed to post, such as an admin site.
+Every App checks for cross-site requests, around all its Pages, Endpoints, Queries and Commands. Nothing to add. It refuses state-changing requests (anything but `GET`, `HEAD` and `OPTIONS`) that a browser marks as cross-site, through `Origin` or `Sec-Fetch-Site`, with a `403`. Browsers always send one of them, so that covers login CSRF too. Requests with neither header come from other clients and pass, unless they carry the session cookie: `session`, Auth's default, or the name in `csrf({ cookie })`. `origins` lists other origins allowed to post, such as an admin site.
 
 The options go in the entry, and `csrf: false` turns the check off, for an App that browsers on other sites are meant to call and that signs nobody in with a cookie:
 
 ```ts [app/entry.ts]
 export default app(manifest, {
 	services: [platform(manifest), resources(manifest)],
-	csrf: { cookie: "session", origins: ["https://admin.example.com"] },
+	csrf: { cookie: "__Host-session", origins: ["https://admin.example.com"] },
 });
 ```
 

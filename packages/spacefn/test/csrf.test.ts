@@ -58,9 +58,13 @@ describe("csrf", () => {
 	});
 
 	it("lets API clients without browser signals through, unless they carry the session", async () => {
-		const send = serve({ cookie: "session" });
+		const send = serve();
 		expect(await send("POST")).toBe(200);
+		expect(await send("POST", { cookie: "other=abc" })).toBe(200);
 		expect(await send("POST", { cookie: "session=abc" })).toBe(403);
+		const named = serve({ cookie: "__Host-session" });
+		expect(await named("POST", { cookie: "session=abc" })).toBe(200);
+		expect(await named("POST", { cookie: "__Host-session=abc" })).toBe(403);
 	});
 
 	it("lets a bearer token through from any origin, unless a cookie comes with it", async () => {

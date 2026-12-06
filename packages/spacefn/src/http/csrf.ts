@@ -9,7 +9,10 @@ const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 export interface CsrfOptions {
 	/** Other origins allowed to make changes, e.g. `https://admin.example.com`. The app's own origin always is. */
 	readonly origins?: readonly string[];
-	/** The session cookie. A request carrying it but no browser signals is refused. */
+	/**
+	 * The session cookie, `session` (Auth's own) unless set. A request carrying
+	 * it but no browser signals is refused.
+	 */
 	readonly cookie?: string;
 }
 
@@ -45,7 +48,8 @@ export const isSameSite = (
  * Refuses cross-site state changes with a 403. Browsers always send `Origin`
  * or `Sec-Fetch-Site`, and those must look same-site, session or not (which
  * also stops login CSRF). A request with neither header is refused only when
- * it carries the session cookie, so non-browser API clients keep working.
+ * it carries the session cookie (`session`, Auth's default), so non-browser API
+ * clients keep working.
  *
  * A request with `Authorization: Bearer` and no cookie passes from any origin:
  * the caller's own code put the token there, so there is nothing a page could
@@ -56,7 +60,7 @@ export const isSameSite = (
  *
  * ```ts
  * // app/entry.ts
- * export default app(manifest, { csrf: { cookie: "session" } });
+ * export default app(manifest, { csrf: { cookie: "__Host-session" } });
  * ```
  */
 export const csrf = (options: CsrfOptions = {}): Middleware =>
@@ -71,8 +75,7 @@ export const csrf = (options: CsrfOptions = {}): Middleware =>
 				secFetchSite: request.headers["sec-fetch-site"],
 			};
 			const hasSignals = signals.origin !== undefined || signals.secFetchSite !== undefined;
-			const hasSession =
-				options.cookie !== undefined && request.cookies[options.cookie] !== undefined;
+			const hasSession = request.cookies[options.cookie ?? "session"] !== undefined;
 			if (!hasSignals && !hasSession) return yield* next;
 			// `originalUrl` is absolute for web requests; the host header covers the rest.
 			const own = new URL(request.originalUrl, `http://${request.headers["host"] ?? "localhost"}`)
