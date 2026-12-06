@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { serialize } from "node:v8";
 
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 import { app, clientAddress, Endpoint, resources, type SpaceManifest } from "spacefn";
 
 import {
@@ -106,6 +106,31 @@ describe("lambda", () => {
 	it("runs a schedule that has no task as nothing", async () => {
 		await expect(handler({ spacefn: "schedule", cron: "0 9 * * 1" })).resolves.toBeUndefined();
 	});
+
+	it("builds the app again on the next event after a start that failed", async () => {
+		let up = false;
+		const flaky = Layer.effectDiscard(
+			Effect.suspend(() => (up ? Effect.void : Effect.fail("the database is down"))),
+		);
+		const handler = lambda(
+			app(manifest, { services: [platform(manifest), resources(manifest), flaky] }),
+		);
+		const event = urlEvent({
+			rawPath: "/ip",
+			requestContext: { domainName: "app.test", http: { method: "GET", sourceIp: "10.0.0.7" } },
+		});
+		const status = async () => ((await handler(event)) as { statusCode: number }).statusCode;
+		const original = console.error;
+		console.error = () => {};
+		try {
+			expect(await status()).toBe(500);
+		} finally {
+			console.error = original;
+		}
+		// The same instance, once what it lacked answers again.
+		up = true;
+		expect(await status()).toBe(200);
+	});
 });
 
 describe("the client build's files", () => {
@@ -131,14 +156,6 @@ describe("the client build's files", () => {
 		expect(await staticFile(root, "GET", "/%2e%2e/%2e%2e/etc/passwd")).toBeUndefined();
 		expect(await staticFile(root, "GET", "/%E0%A4%A")).toBeUndefined();
 	});
-});
-
-describe("SQS messages", () => {
-	it("read their body, and one that can't be read as nothing", () => {
-		const body = serialize({ _tag: "SendEmail", payload: { to: "a@b.c" } }).toString("base64");
-		expect(sqsBody({ body })).toEqual({ _tag: "SendEmail", payload: { to: "a@b.c" } });
-		expect(sqsBody({ body: "not v8" })).toBeUndefined();
-	});
 
 	it("keep dotfiles to themselves, /.well-known/ apart", async () => {
 		mkdirSync(join(root, ".vite"));
@@ -150,5 +167,13 @@ describe("SQS messages", () => {
 		expect(await staticFile(root, "GET", "/.env")).toBeUndefined();
 		expect(await staticFile(root, "GET", "/assets/%2e%2e/.env")).toBeUndefined();
 		expect(await (await staticFile(root, "GET", "/.well-known/security.txt"))?.text()).toBe("txt");
+	});
+});
+
+describe("SQS messages", () => {
+	it("read their body, and one that can't be read as nothing", () => {
+		const body = serialize({ _tag: "SendEmail", payload: { to: "a@b.c" } }).toString("base64");
+		expect(sqsBody({ body })).toEqual({ _tag: "SendEmail", payload: { to: "a@b.c" } });
+		expect(sqsBody({ body: "not v8" })).toBeUndefined();
 	});
 });

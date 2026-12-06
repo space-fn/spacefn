@@ -253,10 +253,12 @@ const queueOf = (arn: string, prefix: string | undefined) => {
  * Runs an App's `entry.ts` as an AWS Lambda handler: what `.space/lambda.ts`
  * exports. The app is built once per instance, on the first event, and
  * answers its Function URL, its SQS queues (each failed message is retried on
- * its own) and its EventBridge schedule.
+ * its own) and its EventBridge schedule. An app that couldn't start is built
+ * again on the next event.
  */
 export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
-	let app: ReturnType<typeof makeApp> | undefined;
+	type App = ReturnType<typeof makeApp>;
+	let app: App | undefined;
 	const makeApp = () => {
 		const client = options.client;
 		const runtime = ManagedRuntime.make(
@@ -283,7 +285,19 @@ export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 			)
 			.catch(() => {});
 
-	const records = (records: readonly SqsRecord[]) =>
+	const appFor = () => {
+		if (app) return app;
+		const made = makeApp();
+		app = made;
+		// A runtime keeps a failed build for good. Dropped, the next event builds the app again.
+		made.runtime.context().catch(() => {
+			if (app === made) app = undefined;
+			void made.runtime.dispose().catch(() => {});
+		});
+		return made;
+	};
+
+	const records = (jobsOf: App["jobs"], records: readonly SqsRecord[]) =>
 		Effect.gen(function* () {
 			const prefix = process.env[QUEUE_PREFIX_VAR];
 			const failures: { itemIdentifier: string }[] = [];
@@ -293,7 +307,7 @@ export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 				byQueue.set(name, [...(byQueue.get(name) ?? []), record]);
 			}
 			for (const [name, batch] of byQueue) {
-				const jobs = app!.jobs.get(name);
+				const jobs = jobsOf.get(name);
 				if (!jobs) return yield* noConsumer(name);
 				const url = yield* Config.String(queueBinding(name));
 				yield* consumeBatch(
@@ -330,12 +344,11 @@ export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 		});
 
 	return async (event: LambdaEvent): Promise<unknown> => {
-		app ??= makeApp();
-		const { runtime, http } = app;
+		const { runtime, http, jobs } = appFor();
 		try {
 			if (isSchedule(event))
 				return await runtime.runPromise(runSchedule(space.options.schedule ?? [], event.cron));
-			if (isSqs(event)) return await runtime.runPromise(records(event.Records));
+			if (isSqs(event)) return await runtime.runPromise(records(jobs, event.Records));
 			const ip = event.requestContext.http.sourceIp;
 			try {
 				return await toResult(await http.handler(toRequest(event), ip));
