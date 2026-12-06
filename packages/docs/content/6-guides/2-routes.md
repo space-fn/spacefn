@@ -156,6 +156,8 @@ Every response already has these headers, unless it sets its own:
 
 The `Strict-Transport-Security` default covers the host's subdomains too. If one of them is still served over plain http, set your own value here.
 
+There is no default `Content-Security-Policy`, because it depends on what the App loads: set one in a middleware. For a policy that allows scripts by nonce, give the response's nonce to what spacefn writes: `assets("site", { nonce })` and `Ui.themeHead({ nonce })`. Datastar runs the expressions in `data-*` attributes as code, so a Datastar page needs `'unsafe-eval'` in `script-src`, and a script sent with `Datastar.executeScript` is an inline script the policy must allow. The document of an Effect UI page takes no nonce yet.
+
 - `app/routes/_middleware.ts` wraps every request, Pages and Endpoints alike, and the 404 for a URL nothing serves.
 - One in a folder below wraps only the Pages and Endpoints in that folder and its subfolders, inside the outer ones. `app/routes/admin/_middleware.ts` guards `/admin/...` and nothing else. The check itself is shared code, in `lib/`:
 

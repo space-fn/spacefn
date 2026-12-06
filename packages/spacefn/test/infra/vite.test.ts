@@ -82,6 +82,24 @@ describe("uiEntryTags", () => {
 	});
 });
 
+describe("assets", () => {
+	it("writes the response's nonce on each tag, and refuses one that isn't base64", () => {
+		const assets = assetsOf({
+			site: [
+				'<script type="module" src="/a.js"></script>',
+				'<link rel="stylesheet" href="/a.css">',
+			],
+		}) as (...names: (string | { nonce?: string })[]) => string;
+		expect(assets("site", { nonce: "r4nd0m+/=" })).toBe(
+			'<script nonce="r4nd0m+/=" type="module" src="/a.js"></script><link nonce="r4nd0m+/=" rel="stylesheet" href="/a.css">',
+		);
+		expect(assets("site", {})).toBe(
+			'<script type="module" src="/a.js"></script><link rel="stylesheet" href="/a.css">',
+		);
+		expect(() => assets("site", { nonce: '"><script>' })).toThrow(/nonce is base64/);
+	});
+});
+
 describe("entryTags", () => {
 	it("points at the source in dev, behind the Vite client", () => {
 		expect(entryTags("app/assets/style.css", "/", undefined)).toEqual([

@@ -242,11 +242,14 @@ export const assetsModule = (
 	`import { html, once, raw } from "spacefn";
 const tags = ${JSON.stringify(tags)};
 export const assets = (...names) => {
+	const last = names.at(-1);
+	const nonce = typeof last === "object" && last !== null ? names.pop().nonce : undefined;
+	if (nonce !== undefined && !/^[A-Za-z0-9+/_=-]+$/.test(nonce)) throw new Error("spacefn/assets: a nonce is base64 text");
 	const seen = new Set();
 	for (const name of names) {
 		const entry = Object.hasOwn(tags, name) ? tags[name] : undefined;
 		if (!entry) throw new Error(\`spacefn/assets: there's no entry "\${name}"; the entries are app/assets/'s files: \${Object.keys(tags).join(", ") || "none"}\`);
-		for (const tag of entry) seen.add(tag);
+		for (const tag of entry) seen.add(nonce === undefined ? tag : tag.replace(/^<(script|link)\\b/, \`<$1 nonce="\${nonce}"\`));
 	}
 	// Each through once, so other assets(...) calls don't repeat them.
 	return html\`\${[...seen].map((tag) => once(raw(tag)))}\`;

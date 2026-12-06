@@ -9,6 +9,9 @@
  * html`<head>${assets("site", "main")}</head>`;
  * ```
  *
+ * Under a Content Security Policy that allows scripts and styles by nonce,
+ * end the names with the response's: `assets("site", { nonce })`.
+ *
  * The spacefn Vite plugin (`configs/vite.ts`) replaces this module with the
  * app's own tags, so this file only runs when the plugin is missing.
  */
@@ -30,7 +33,15 @@ export const uiTags = (): string => {
 	);
 };
 
-export const assets = (..._names: [ClientEntry, ...ClientEntry[]]): Html => {
+/** What may follow the names given to `assets`. */
+export interface AssetsOptions {
+	/** The response's Content Security Policy nonce, written on every tag. */
+	readonly nonce?: string;
+}
+
+export const assets = (
+	..._names: [ClientEntry, ...ClientEntry[]] | [ClientEntry, ...ClientEntry[], AssetsOptions]
+): Html => {
 	throw new Error(
 		'spacefn/assets is provided by the spacefn Vite plugin: add plugins: [space(...)] from "spacefn/vite" to the Vite config',
 	);

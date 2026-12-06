@@ -191,10 +191,11 @@ export const icon = (name: IconName, attrs: Attrs = {}): Html => render(iconNode
 
 /**
  * The inline `<script>` for the `<head>` that applies a pinned scheme before
- * the first paint. Put it before the stylesheet.
+ * the first paint. Put it before the stylesheet. Under a Content Security
+ * Policy that allows scripts by nonce, pass the response's `nonce`.
  */
-export const themeHead = (): Html =>
-	html`<script>
+export const themeHead = (options: { readonly nonce?: string } = {}): Html =>
+	html`<script ${options.nonce === undefined ? "" : html`nonce="${options.nonce}"`}>
 		${raw(themeScript())};
 	</script>`;
 
