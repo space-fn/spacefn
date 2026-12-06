@@ -158,7 +158,20 @@ export type Values = Readonly<Record<string, unknown>>;
 const own = <A>(record: Readonly<Record<string, A>>, key: string): A | undefined =>
 	Object.hasOwn(record, key) ? record[key] : undefined;
 
-const render = (parts: readonly Part[], values: Values, locale: string, count?: number): string => {
+/** The number a plural or `{n, number}` was given, or none: a value that is missing or isn't one. */
+const numberOf = (value: unknown): number | undefined => {
+	if (value === undefined || value === null || value === "") return undefined;
+	const n = Number(value);
+	return Number.isNaN(n) ? undefined : n;
+};
+
+/** The plural a `#` stands in: its argument's name, and its number when it was given one. */
+interface Count {
+	readonly name: string;
+	readonly n: number | undefined;
+}
+
+const render = (parts: readonly Part[], values: Values, locale: string, count?: Count): string => {
 	let out = "";
 	for (const part of parts) {
 		if (typeof part === "string") out += part;
@@ -166,13 +179,21 @@ const render = (parts: readonly Part[], values: Values, locale: string, count?: 
 			const value = own(values, part.name);
 			out += value === undefined || value === null ? `{${part.name}}` : `${value as string}`;
 		} else if (part.kind === "hash" || part.kind === "number") {
-			const value = part.kind === "hash" ? count : Number(own(values, part.name));
-			out += memo(numbers, locale, () => new Intl.NumberFormat(locale)).format(value ?? NaN);
+			const name = part.kind === "hash" ? (count?.name ?? "#") : part.name;
+			const value = part.kind === "hash" ? count?.n : numberOf(own(values, part.name));
+			// Without a number it shows the argument, as a plain `{name}` does: the mistake, not "NaN".
+			out +=
+				value === undefined
+					? `{${name}}`
+					: memo(numbers, locale, () => new Intl.NumberFormat(locale)).format(value);
 		} else if (part.kind === "plural") {
-			const n = Number(own(values, part.name));
-			const category = memo(plurals, locale, () => new Intl.PluralRules(locale)).select(n);
+			const n = numberOf(own(values, part.name));
+			const category =
+				n === undefined
+					? "other"
+					: memo(plurals, locale, () => new Intl.PluralRules(locale)).select(n);
 			const chosen = own(part.cases, `=${n}`) ?? own(part.cases, category) ?? part.cases.other!;
-			out += render(chosen, values, locale, n);
+			out += render(chosen, values, locale, { name: part.name, n });
 		} else {
 			const chosen = own(part.cases, String(own(values, part.name))) ?? part.cases.other!;
 			out += render(chosen, values, locale, count);

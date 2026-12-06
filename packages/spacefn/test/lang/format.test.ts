@@ -8,6 +8,14 @@ describe("format", () => {
 		expect(format("Hello, {name}!")).toBe("Hello, {name}!");
 	});
 
+	it("shows the argument, not NaN, for a plural or number without a number", () => {
+		const text = "{n, plural, one {# item} other {# items}}";
+		expect(format(text)).toBe("{n} items");
+		expect(format(text, { n: "many" })).toBe("{n} items");
+		expect(format(text, { n: "3" })).toBe("3 items");
+		expect(format("{total, number} in all", { total: null })).toBe("{total} in all");
+	});
+
 	it("chooses a plural case by the locale's rules, exact cases first", () => {
 		const text = "{n, plural, =0 {No items} one {# item} other {# items}}";
 		expect(format(text, { n: 0 })).toBe("No items");
@@ -34,7 +42,7 @@ describe("format", () => {
 		for (const role of ["constructor", "toString", "__proto__", "hasOwnProperty"])
 			expect(format(text, { role })).toBe("Member");
 		expect(format("Hi {constructor} and {toString}")).toBe("Hi {constructor} and {toString}");
-		expect(format("{n, plural, other {#}}{valueOf, number}", { n: 1 })).toBe("1NaN");
+		expect(format("{n, plural, other {#}}{valueOf, number}", { n: 1 })).toBe("1{valueOf}");
 		expect(() => parse("{role, select, constructor {x}}")).toThrow(MessageSyntaxError);
 	});
 
