@@ -47,6 +47,10 @@ export const isSameSite = (
  * also stops login CSRF). A request with neither header is refused only when
  * it carries the session cookie, so non-browser API clients keep working.
  *
+ * A request with `Authorization: Bearer` and no cookie passes from any origin:
+ * the caller's own code put the token there, so there is nothing a page could
+ * have forged. With a cookie beside it the check stands.
+ *
  * Every App runs it around all its requests; the entry's `csrf` gives it options or turns
  * it off. It is also a middleware, for a folder that needs its own:
  *
@@ -60,6 +64,8 @@ export const csrf = (options: CsrfOptions = {}): Middleware =>
 		Effect.gen(function* () {
 			const request = yield* HttpServerRequest.HttpServerRequest;
 			if (SAFE.has(request.method)) return yield* next;
+			const bearer = /^Bearer\s/i.test(request.headers["authorization"] ?? "");
+			if (bearer && request.headers["cookie"] === undefined) return yield* next;
 			const signals = {
 				origin: request.headers["origin"],
 				secFetchSite: request.headers["sec-fetch-site"],

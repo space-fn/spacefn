@@ -63,6 +63,14 @@ describe("csrf", () => {
 		expect(await send("POST", { cookie: "session=abc" })).toBe(403);
 	});
 
+	it("lets a bearer token through from any origin, unless a cookie comes with it", async () => {
+		const send = serve({ cookie: "session" });
+		const cross = { origin: "https://evil.test", authorization: "Bearer abc" };
+		expect(await send("POST", cross)).toBe(200);
+		expect(await send("POST", { ...cross, cookie: "session=abc" })).toBe(403);
+		expect(await send("POST", { ...cross, authorization: "Basic abc" })).toBe(403);
+	});
+
 	it("accepts extra origins", async () => {
 		expect(
 			await serve({ origins: ["https://admin.test"] })("POST", { origin: "https://admin.test" }),

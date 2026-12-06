@@ -216,4 +216,4 @@ export default cors({ origins: ["https://admin.example.com"] });
 
 `origins: "*"` allows any origin; `credentials: true` lets the page send cookies and needs the origins named. `methods`, `headers`, `exposedHeaders` and `maxAge` (seconds) narrow or extend what a preflight allows.
 
-CORS only opens reading. A change (`POST` and the like) from another origin still meets the CSRF check, so name the same origins in the entry's `csrf.origins`.
+CORS only opens reading. A change (`POST` and the like) from another origin still meets the CSRF check, so name the same origins in the entry's `csrf.origins`. A request that carries an API token (`Authorization: Bearer`) and no cookie passes the check from any origin.
