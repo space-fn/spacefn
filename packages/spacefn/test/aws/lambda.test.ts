@@ -53,6 +53,14 @@ describe("Function URL events", () => {
 		expect(await request.text()).toBe("hello");
 	});
 
+	it("take the host from a proxy only when the entry trusts one", () => {
+		const event = urlEvent({ headers: { "x-forwarded-host": "shop.example.com" } });
+		expect(toRequest(event).url).toBe("https://abc.lambda-url.us-east-1.on.aws/");
+		expect(toRequest(event, 1).url).toBe("https://shop.example.com/");
+		const odd = urlEvent({ headers: { "x-forwarded-host": "evil.test/@x" } });
+		expect(toRequest(odd, 1).url).toBe("https://abc.lambda-url.us-east-1.on.aws/");
+	});
+
 	it("answer with cookies apart and the body in base64", async () => {
 		const headers = new Headers({ "content-type": "text/plain" });
 		headers.append("set-cookie", "a=1");
@@ -149,6 +157,35 @@ describe("the client build's files", () => {
 		expect(await robots?.text()).toBe("");
 	});
 
+	it("answer 304 for a file the browser has, and one range of it with 206", async () => {
+		const first = await staticFile(root, "GET", "/robots.txt");
+		const etag = first!.headers.get("etag")!;
+		const modified = first!.headers.get("last-modified")!;
+		expect(first?.headers.get("accept-ranges")).toBe("bytes");
+		const same = await staticFile(root, "GET", "/robots.txt", { "if-none-match": etag });
+		expect([same?.status, await same?.text()]).toEqual([304, ""]);
+		const since = { "if-modified-since": modified };
+		expect((await staticFile(root, "GET", "/robots.txt", since))?.status).toBe(304);
+		const other = { "if-none-match": '"other"', "if-modified-since": modified };
+		expect((await staticFile(root, "GET", "/robots.txt", other))?.status).toBe(200);
+
+		const part = await staticFile(root, "GET", "/robots.txt", { range: "bytes=1-" });
+		expect([part?.status, await part?.text()]).toEqual([206, "xt"]);
+		expect(part?.headers.get("content-range")).toBe("bytes 1-2/3");
+		expect(part?.headers.get("content-length")).toBe("2");
+		const last = await staticFile(root, "GET", "/robots.txt", { range: "bytes=-1" });
+		expect(await last?.text()).toBe("t");
+		const beyond = await staticFile(root, "GET", "/robots.txt", { range: "bytes=9-" });
+		expect([beyond?.status, beyond?.headers.get("content-range")]).toEqual([416, "bytes */3"]);
+		// A range of another version of the file, or several ranges: all of it.
+		const stale = { range: "bytes=1-", "if-range": '"other"' };
+		expect((await staticFile(root, "GET", "/robots.txt", stale))?.status).toBe(200);
+		const fresh = { range: "bytes=1-", "if-range": etag };
+		expect((await staticFile(root, "GET", "/robots.txt", fresh))?.status).toBe(206);
+		const many = await staticFile(root, "GET", "/robots.txt", { range: "bytes=0-0,2-2" });
+		expect([many?.status, await many?.text()]).toEqual([200, "txt"]);
+	});
+
 	it("leave the rest to the app, paths outside the build included", async () => {
 		expect(await staticFile(root, "POST", "/robots.txt")).toBeUndefined();
 		expect(await staticFile(root, "GET", "/missing.txt")).toBeUndefined();
@@ -172,8 +209,13 @@ describe("the client build's files", () => {
 
 describe("SQS messages", () => {
 	it("read their body, and one that can't be read as nothing", () => {
+		const message = { _tag: "SendEmail", payload: { to: "a@b.c" } };
+		expect(sqsBody({ body: JSON.stringify(message) })).toEqual(message);
+		expect(sqsBody({ body: "not JSON" })).toBeUndefined();
+	});
+
+	it("read a body sent before bodies were JSON text", () => {
 		const body = serialize({ _tag: "SendEmail", payload: { to: "a@b.c" } }).toString("base64");
 		expect(sqsBody({ body })).toEqual({ _tag: "SendEmail", payload: { to: "a@b.c" } });
-		expect(sqsBody({ body: "not v8" })).toBeUndefined();
 	});
 });

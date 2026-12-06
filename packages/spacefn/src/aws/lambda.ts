@@ -19,6 +19,8 @@ import {
 	clientPath,
 	consumeBatch,
 	DbConnector,
+	fileResponse,
+	internalError,
 	jobsByQueue,
 	libsqlFromConfig,
 	noConsumer,
@@ -29,6 +31,7 @@ import {
 	webHandler,
 	type DbConnection,
 	type Delivery,
+	type RequestHeaders,
 	type Unchecked,
 } from "spacefn/internal/runtime";
 
@@ -174,6 +177,7 @@ export const staticFile = async (
 	root: string,
 	method: string,
 	url: string,
+	headers: RequestHeaders = {},
 ): Promise<Response | undefined> => {
 	const allowed = clientPath(method, url);
 	if (!allowed) return undefined;
@@ -181,18 +185,29 @@ export const staticFile = async (
 	if (!path.startsWith(root + sep)) return undefined;
 	const info = await stat(path).catch(() => undefined);
 	if (!info?.isFile()) return undefined;
-	return new Response(method === "HEAD" ? null : new Uint8Array(await readFile(path)), {
-		headers: {
-			"content-type": TYPES[extname(path)] ?? "application/octet-stream",
-			"content-length": String(info.size),
-			"cache-control": allowed.cacheControl,
-		},
+	return fileResponse(method, headers, {
+		size: info.size,
+		modified: info.mtimeMs,
+		type: TYPES[extname(path)] ?? "application/octet-stream",
+		cacheControl: allowed.cacheControl,
+		read: async (start, end) => new Uint8Array(await readFile(path)).subarray(start, end),
 	});
 };
 
-/** A Function URL event as a web Request. */
-export const toRequest = (event: FunctionUrlEvent): Request => {
-	const { domainName, http } = event.requestContext;
+/**
+ * A Function URL event as a web Request. Its host is the Function URL's own,
+ * unless the entry's `trustProxy` says a proxy of yours is in front
+ * (CloudFront with a custom domain): then it is the proxy's
+ * `X-Forwarded-Host`, so origin checks and absolute URLs see the public host.
+ */
+export const toRequest = (event: FunctionUrlEvent, trustProxy = 0): Request => {
+	const { http } = event.requestContext;
+	const forwarded =
+		trustProxy > 0 ? event.headers?.["x-forwarded-host"]?.split(",")[0]?.trim() : "";
+	const domainName =
+		forwarded && /^[a-z0-9.-]+(:\d+)?$/i.test(forwarded)
+			? forwarded
+			: event.requestContext.domainName;
 	const query = event.rawQueryString ? `?${event.rawQueryString}` : "";
 	const headers = new Headers();
 	for (const [name, value] of Object.entries(event.headers ?? {}))
@@ -229,7 +244,10 @@ export const toResult = async (response: Response): Promise<FunctionUrlResult> =
 /** An SQS message's body; one that can't be read is undefined, which isn't a Job, so it is dropped. */
 export const sqsBody = (record: Pick<SqsRecord, "body">): unknown => {
 	try {
-		return deserialize(Buffer.from(record.body, "base64"));
+		// `/w` starts the base64 of a body from before bodies were JSON text.
+		return record.body.startsWith("/w")
+			? deserialize(Buffer.from(record.body, "base64"))
+			: JSON.parse(record.body);
 	} catch {
 		return undefined;
 	}
@@ -266,7 +284,7 @@ export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 				appServices(space),
 				client
 					? Layer.succeed(StaticFiles, {
-							lookup: (method, path) => staticFile(resolve(client), method, path),
+							lookup: (method, path, headers) => staticFile(resolve(client), method, path, headers),
 						})
 					: Layer.empty,
 			) as Layer.Layer<any, unknown>,
@@ -350,11 +368,12 @@ export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 				return await runtime.runPromise(runSchedule(space.options.schedule ?? [], event.cron));
 			if (isSqs(event)) return await runtime.runPromise(records(jobs, event.Records));
 			const ip = event.requestContext.http.sourceIp;
+			const request = toRequest(event, space.options.trustProxy);
 			try {
-				return await toResult(await http.handler(toRequest(event), ip));
+				return await toResult(await http.handler(request, ip));
 			} catch (error) {
 				logError(error);
-				return toResult(Response.json({ error: "InternalServerError" }, { status: 500 }));
+				return toResult(internalError(request));
 			}
 		} catch (error) {
 			// Logged readably, then rethrown so Lambda retries or records the failure.
