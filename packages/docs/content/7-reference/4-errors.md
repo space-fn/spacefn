@@ -24,6 +24,7 @@ Found when `space gen`, `space dev`, `space build` or `space deploy` reads `infr
 | `INFRA_LOAD`           | A file in `infra/` threw while it was loaded.                                                        |
 | `INFRA_STACK`          | The default export of `infra/app.ts` is not a `Stack`.                                               |
 | `INFRA_UNEXPORTED`     | An App uses a Resource that no file in `infra/` exports.                                             |
+| `INFRA_RESOURCE_FILE`  | An App uses a Resource declared in `infra/app.ts` and not in a file of its own.                      |
 | `INFRA_GENERATED`      | `.space/infra.json` is missing or unreadable: run `space gen`.                                       |
 | `APP_DUPLICATE`        | Two Apps of the Stack have the same name.                                                            |
 | `APP_PICK`             | The Stack has several Apps and the command needs one (`--app <name>`), or no App has the name given. |

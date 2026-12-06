@@ -122,6 +122,13 @@ export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> 
 						`App ${meta.name} uses ${info.key}, which no infra/ file exports`,
 						"Export it from a file in infra/, e.g. export const Emails = Queue.make(...) in infra/queue.ts.",
 					);
+				// The App imports the file a Resource is in, and infra/app.ts holds the deploy's code.
+				if (at.file === INFRA_FILE)
+					return yield* infraError(
+						"INFRA_RESOURCE_FILE",
+						`App ${meta.name} uses ${info.key}, which is declared in ${INFRA_FILE}`,
+						`Move ${at.exportName} to a file of its own in infra/ (infra/env.ts, say) and import it in ${INFRA_FILE}: the App's code imports that file, and must not import the Stack.`,
+					);
 				if (!uses.some((used) => used.info.key === info.key))
 					uses.push({ info: info as UsedResource["info"], ...at });
 				if (info.kind === OBSERVE && !observe)
