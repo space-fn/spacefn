@@ -447,8 +447,8 @@ associated data, tampering and the wrong context refused, old keys still decrypt
 --rotate`. The reset token is in the URL path; `referrer-policy: strict-origin-when-cross-origin` keeps it
 from other sites.
 
-Effect check for this step: E1 to E4 are confirmed. `encoding.ts` is `encoding/Base64Url` (strict, which
-closes A17), `Mac.timingSafeEqual` and `SecureRandom`. `password.ts` is `crypto/Password`: PHC strings,
+Effect check for this step: E1 to E4 are confirmed. `encoding.ts` could be `encoding/Base64Url` (which is
+not strict: spacefn's own canonical check closes A17), `Mac.timingSafeEqual` and `SecureRandom`. `password.ts` could be `crypto/Password`: PHC strings,
 PBKDF2 or Argon2id, `needsRehash`, a failure instead of a defect on a malformed hash; spacefn would keep the
 pepper, the length rules and a reader for its own old `pbkdf2-sha256$…` format (A2, A13). The HMAC of
 `signed-token.ts` and `totp.ts` is `crypto/Mac`; `jose/Jwt` would also do for signed tokens but is more
@@ -1009,7 +1009,7 @@ Leads from the imports alone, to be confirmed or dismissed in the step named.
 
 Where each lead stands, from the Effect check of its step:
 
-- Taken: E1 (`encoding.ts` decodes with Effect's strict `Base64Url`) and E16 (`cors()` wraps
+- Taken: E1 (`encoding.ts` decodes with Effect's `Base64Url`, behind its own canonical check) and E16 (`cors()` wraps
   `HttpMiddleware.cors`).
 - Dismissed: E6, E8, E9, E10, and the cookie half of E12, which already use Effect or do a different job.
 - Taken in the Effect refactor, each changing no behaviour: E2 (`5403791`: PBKDF2 and the pepper's HMAC
