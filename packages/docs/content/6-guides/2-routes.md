@@ -56,13 +56,19 @@ What the handler returns becomes the response:
 
 A method the file doesn't handle is `405` with an `Allow` header, and an unknown URL is `404`.
 
+`redirect(to)` answers `303`, or the status you give: `redirect("/orders", 302)`. `to` is a path of your App, so `redirect(query.next)` can never send a visitor to another site; anything else throws. For another site's URL that your own code chose, a checkout page say, pass `redirect(url, { external: true })`.
+
+Paths match exactly as written: `/Todos` is not `/todos`. A path with doubled or trailing slashes (`//todos/`) is redirected with a `308` to the one without, so each Page and Endpoint has one URL.
+
+Every answer that sets no `Cache-Control` of its own gets `private, no-cache`: a CDN or proxy won't keep it, and the browser asks again before reusing it. Set the header yourself on what may be cached: `HttpServerResponse.setHeader("cache-control", "public, max-age=300")`.
+
 ## Input
 
 Declare what the Endpoint reads, and the handler gets it decoded as `{ params, query, body, user }`; input that doesn't decode never reaches your code.
 
 - `params`: each path parameter, bound to a [Schema](https://effect.website/docs/schema/introduction) that decodes the segment or to a Query that loads the record, as a Page's are. One that names nothing is a `404`, not a `400`.
 - `query`: a Schema for the query string. Repeated keys arrive as arrays.
-- `body`: a Schema for JSON, a URL-encoded form, or multipart, with `limits` for uploads. Files arrive as `Upload`s; check them with the `Upload` schema. Too large is `413`, an unexpected content or file type `415`, anything that doesn't match `400` with the issues listed by field.
+- `body`: a Schema for JSON, a URL-encoded form, or multipart, with `limits` for uploads. Files arrive as `Upload`s; check them with the `Upload` schema. Too large is `413`, an unexpected content or file type `415`, anything that doesn't match `400` with the issues listed by field. The defaults: a body of 1 MiB, or 11 MiB for multipart (`maxBytes`), 10 files of 10 MiB each (`maxFiles`, `maxFileBytes`), 1000 fields in a form (`maxFields`) and 1 MiB for a multipart text field (`maxFieldBytes`).
 
 Use `Schema.FiniteFromString` for numbers in params and forms. `Input.params`, `Input.query` and `Input.body` read the same from anywhere in the request, such as middleware.
 
@@ -116,10 +122,10 @@ A `_middleware.ts` file wraps requests. `next` is the rest of the request: run c
 ```ts [app/routes/_middleware.ts]
 import { Effect } from "effect";
 import { HttpServerResponse } from "effect/http";
-import { csrf, middleware } from "spacefn";
+import { middleware } from "spacefn";
 
 export default [
-	csrf(),
+	middleware((next) => Effect.tap(next, () => Effect.logDebug("answered"))),
 	middleware((next) => Effect.map(next, HttpServerResponse.setHeader("x-frame-options", "DENY"))),
 ];
 ```
@@ -161,10 +167,15 @@ Middleware is per folder. To guard a single Endpoint, give it an `access` policy
 
 ### CSRF
 
-New apps have it in `app/routes/_middleware.ts`:
+Every App checks for cross-site requests, around all its Pages, Endpoints, Queries and Commands. Nothing to add. It refuses state-changing requests (anything but `GET`, `HEAD` and `OPTIONS`) that a browser marks as cross-site, through `Origin` or `Sec-Fetch-Site`, with a `403`. Browsers always send one of them, so that covers login CSRF too. Requests with neither header come from other clients and pass, unless you name your session cookie: with `csrf({ cookie: "session" })`, one that carries it is refused. `origins` lists other origins allowed to post, such as an admin site.
 
-```ts
-export default csrf();
+The options go in the entry, and `csrf: false` turns the check off, for an App that browsers on other sites are meant to call and that signs nobody in with a cookie:
+
+```ts [app/entry.ts]
+export default app(manifest, {
+	services: [platform(manifest), resources(manifest)],
+	csrf: { cookie: "session", origins: ["https://admin.example.com"] },
+});
 ```
 
-It refuses state-changing requests (anything but `GET`, `HEAD` and `OPTIONS`) that a browser marks as cross-site, through `Origin` or `Sec-Fetch-Site`, with a `403`. Browsers always send one of them, so that covers login CSRF too. Requests with neither header come from other clients and pass, unless you name your session cookie: with `csrf({ cookie: "session" })`, one that carries it is refused. `origins` lists other origins allowed to post, such as an admin site.
+`csrf(...)` is also a middleware, for a folder that needs stricter options than the rest.

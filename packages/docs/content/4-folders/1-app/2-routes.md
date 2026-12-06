@@ -104,9 +104,13 @@ export default Endpoint.get({ access: "anyone" }).handle(() =>
 `_middleware.ts` exports one `middleware(...)`, or an array that runs in order. The one at the top wraps every request, including the 404 for a URL nothing serves; one in a folder wraps that folder and its subfolders, inside the outer ones.
 
 ```ts [app/routes/_middleware.ts]
-import { csrf } from "spacefn";
+import { Effect } from "effect";
+import { HttpServerResponse } from "effect/http";
+import { middleware } from "spacefn";
 
-export default csrf();
+export default middleware((next) =>
+	Effect.map(next, HttpServerResponse.setHeader("x-frame-options", "DENY")),
+);
 ```
 
 Read more in [Endpoints and middleware](../../6-guides/2-routes.md) and [Pages](../../6-guides/3-pages.md).

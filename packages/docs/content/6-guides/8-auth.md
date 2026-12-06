@@ -40,7 +40,7 @@ Add `AuthSecret`, `AppUrl` and `AuthMail` from `infra/auth.ts` to the App's `use
 `Auth.session({ user })` is the Auth Capability. Sessions live in a `sessions` table of the user Model's database: `id`, `user_id`, `expires_at` and `last_seen_at`. Only a hash of each token is stored, so a leaked table signs nobody in. Its options:
 
 - `policy`: `{ absolute: "30 days", idle: "7 days" }` are the defaults.
-- `cookie`: the cookie's name, `session` unless set. The cookie is HttpOnly, Secure and SameSite=Lax; pass its name to `csrf({ cookie: "session" })` too.
+- `cookie`: the cookie's name, `session` unless set. The cookie is HttpOnly, Secure and SameSite=Lax; pass its name to the entry's `csrf: { cookie: "session" }` too.
 - `secure: false`: only for plain http that isn't `localhost`. Browsers accept a Secure cookie from `http://localhost`.
 - `table`: the sessions table, `sessions` unless set.
 
