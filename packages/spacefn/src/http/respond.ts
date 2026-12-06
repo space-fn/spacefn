@@ -1,7 +1,14 @@
 import { Cause, Context, Effect, Option, Schema, SchemaIssue } from "effect";
 import { HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { BadRequest, httpStatus, isHttpError, NotFound, type HttpError } from "../errors.ts";
+import {
+	BadRequest,
+	httpStatus,
+	isHttpError,
+	NotFound,
+	SpaceError,
+	type HttpError,
+} from "../errors.ts";
 import { escapeHtml, Html } from "../html.ts";
 
 /** An HTML response. */
@@ -26,21 +33,47 @@ export const badRequestFrom = (what: string, error: Schema.SchemaError): BadRequ
 		})),
 	});
 
+export type RedirectStatus = 301 | 302 | 303 | 307 | 308;
+
+export interface RedirectOptions {
+	/** Default 303. */
+	readonly status?: RedirectStatus;
+	/** Lets `to` be another site's URL. Only for a URL the App chose, never one from the request. */
+	readonly external?: boolean;
+}
+
+/** A path, query or fragment of this App. Not `//host` or `/\host`, which browsers read as another site. */
+const isLocal = (to: string) => /^(?:\/(?![/\\])|[?#])/.test(to);
+
 /**
  * A redirect. The default 303 makes the browser GET `to`, which is right after a form post.
- * What a header can't carry in `to` (a line break, a space, a letter outside ASCII) is
- * percent-encoded, so text from the request never breaks the `Location` header.
+ * `to` is a path of this App, so `redirect(query.next)` can't send a visitor to another
+ * site; anything else throws, unless `external` is set. What a header can't carry in `to`
+ * (a line break, a space, a letter outside ASCII) is percent-encoded.
+ *
+ * ```ts
+ * redirect("/orders");
+ * redirect("/orders", 302);
+ * redirect(checkout.url, { external: true });
+ * ```
  */
 export const redirect = (
 	to: string,
-	status: 301 | 302 | 303 | 307 | 308 = 303,
-): HttpServerResponse.HttpServerResponse =>
-	HttpServerResponse.redirect(
+	options: RedirectStatus | RedirectOptions = {},
+): HttpServerResponse.HttpServerResponse => {
+	const { status = 303, external = false }: RedirectOptions =
+		typeof options === "number" ? { status: options } : options;
+	if (!external && !isLocal(to))
+		throw new SpaceError({
+			code: "REDIRECT_EXTERNAL",
+			message: "redirect() got a target that is not a path of this App",
+			hint: 'Pass a path that starts with one "/". For another site\'s URL that the App chose itself: redirect(url, { external: true })',
+		});
+	return HttpServerResponse.redirect(
 		to.replace(/\p{Cs}/gu, "\ufffd").replace(/[^\x21-\x7e]+/g, encodeURIComponent),
-		{
-			status,
-		},
+		{ status },
 	);
+};
 
 /**
  * Turns a handler's value into a response: a response passes through, `html`

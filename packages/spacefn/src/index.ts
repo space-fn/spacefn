@@ -128,7 +128,7 @@ export {
 } from "./lang/lang.ts";
 export { Locale, type LocaleSource } from "./lang/locale.ts";
 export { escapeHtml, html, Html, once, raw, type HtmlValue } from "./html.ts";
-export { redirect } from "./http/respond.ts";
+export { redirect, type RedirectOptions } from "./http/respond.ts";
 export {
 	MAX_ITERATIONS,
 	MAX_PASSWORD_LENGTH,

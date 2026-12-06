@@ -39,6 +39,21 @@ describe("redirect", () => {
 		expect(location("/a\ud800")).toBe("/a%EF%BF%BD");
 		expect(redirect("/a").status).toBe(303);
 	});
+
+	it("goes to a path of the App only, unless told the target is external", () => {
+		for (const to of [
+			"//evil.example",
+			"/\\evil.example",
+			"https://evil.example",
+			"evil.example",
+			"",
+		])
+			expect(() => redirect(to)).toThrow(/not a path of this App/);
+		expect(redirect("?page=2", 302).status).toBe(302);
+		expect(redirect("#top").headers.location).toBe("#top");
+		const out = redirect("https://pay.example/c/1", { external: true, status: 307 });
+		expect([out.status, out.headers.location]).toEqual([307, "https://pay.example/c/1"]);
+	});
 });
 
 describe("handleErrors", () => {
