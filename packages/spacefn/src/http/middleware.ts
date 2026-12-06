@@ -62,7 +62,9 @@ const loadMiddleware = (
 /**
  * Headers every response gets unless it sets its own: no MIME sniffing, so a
  * stored file is never run as a script or page, no framing by other sites,
- * and no path or query (a reset token, say) in the `Referer` other sites get.
+ * no path or query (a reset token, say) in the `Referer` other sites get, no
+ * handle on the page for a window another site opened it from or in, and no
+ * Flash or PDF cross-domain policy.
  * There is no default `Content-Security-Policy`: it depends on what the App
  * loads, so set one in `_middleware.ts`.
  */
@@ -70,10 +72,14 @@ export const SECURITY_HEADERS = {
 	"x-content-type-options": "nosniff",
 	"x-frame-options": "SAMEORIGIN",
 	"referrer-policy": "strict-origin-when-cross-origin",
+	"cross-origin-opener-policy": "same-origin",
+	"x-permitted-cross-domain-policies": "none",
 } as const;
 
-/** Over https, also sent: browsers keep to https for this host for a year. */
-export const HSTS = { "strict-transport-security": "max-age=31536000" } as const;
+/** Over https, also sent: browsers keep to https for this host and its subdomains for a year. */
+export const HSTS = {
+	"strict-transport-security": "max-age=31536000; includeSubDomains",
+} as const;
 
 /**
  * What every Platform answers when the app itself can't (it didn't start, or

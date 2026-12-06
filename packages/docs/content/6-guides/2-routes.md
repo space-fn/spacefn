@@ -132,6 +132,20 @@ export default [
 
 Export one middleware, or an array that runs in order, the first outermost.
 
+Every response already has these headers, unless it sets its own:
+
+| Header                              | Value                                             |
+| ----------------------------------- | ------------------------------------------------- |
+| `X-Content-Type-Options`            | `nosniff`                                         |
+| `X-Frame-Options`                   | `SAMEORIGIN`                                      |
+| `Referrer-Policy`                   | `strict-origin-when-cross-origin`                 |
+| `Cross-Origin-Opener-Policy`        | `same-origin`                                     |
+| `X-Permitted-Cross-Domain-Policies` | `none`                                            |
+| `Strict-Transport-Security`         | `max-age=31536000; includeSubDomains`, over https |
+| `Cache-Control`                     | `private, no-cache`                               |
+
+The `Strict-Transport-Security` default covers the host's subdomains too. If one of them is still served over plain http, set your own value here.
+
 - `app/routes/_middleware.ts` wraps every request, Pages and Endpoints alike, and the 404 for a URL nothing serves.
 - One in a folder below wraps only the Pages and Endpoints in that folder and its subfolders, inside the outer ones. `app/routes/admin/_middleware.ts` guards `/admin/...` and nothing else. The check itself is shared code, in `lib/`:
 

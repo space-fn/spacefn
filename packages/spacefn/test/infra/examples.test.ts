@@ -82,7 +82,9 @@ describe("a Cloudflare client build", () => {
 				"  x-content-type-options: nosniff",
 				"  x-frame-options: SAMEORIGIN",
 				"  referrer-policy: strict-origin-when-cross-origin",
-				"  strict-transport-security: max-age=31536000",
+				"  cross-origin-opener-policy: same-origin",
+				"  x-permitted-cross-domain-policies: none",
+				"  strict-transport-security: max-age=31536000; includeSubDomains",
 				"",
 			].join("\n"),
 		);

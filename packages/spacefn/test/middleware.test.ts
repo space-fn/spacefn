@@ -220,10 +220,14 @@ describe("middleware", () => {
 			expect(headers.get("x-content-type-options")).toBe("nosniff");
 			expect(headers.get("x-frame-options")).toBe("SAMEORIGIN");
 			expect(headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+			expect(headers.get("cross-origin-opener-policy")).toBe("same-origin");
+			expect(headers.get("x-permitted-cross-domain-policies")).toBe("none");
 			expect(headers.get("strict-transport-security")).toBeNull();
 		}
 		const secure = await fetch("/hello", { "x-forwarded-proto": "https" });
-		expect(secure.headers.get("strict-transport-security")).toBe("max-age=31536000");
+		expect(secure.headers.get("strict-transport-security")).toBe(
+			"max-age=31536000; includeSubDomains",
+		);
 		expect((await fetch("/embed/widget")).headers.get("x-frame-options")).toBe("DENY");
 	});
 
