@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
+import { TestClock } from "effect/testing";
 
 import { Endpoint } from "../../src/http/route.ts";
 import {
@@ -79,6 +80,35 @@ describe("Overrides", () => {
 			yield* Lang.override("fr", "cart.items", undefined);
 			expect((yield* t("fr"))("cart.items", { n: 2 })).toBe("2 articles");
 			expect(yield* Kv.get("lang:fr")).toEqual(Option.none());
+		}).pipe(Effect.provideService(LangModules, module), Effect.provide(Kv.memory)),
+	);
+});
+
+describe("an Override with bad syntax", () => {
+	const t = Lang.use("cart").in("fr");
+
+	it.effect("is refused, and the Translation stays as it was", () =>
+		Effect.gen(function* () {
+			yield* Lang.override("fr", "cart.items", "{n} dans le panier");
+			for (const text of ["{n dans le panier", "{n, plural, one {un}}", "oops }"]) {
+				const error = yield* Effect.flip(Lang.override("fr", "cart.items", text));
+				expect(error).toMatchObject({ _tag: "SpaceError", code: "LANG_OVERRIDE" });
+			}
+			expect((yield* t)("cart.items", { n: 2 })).toBe("2 dans le panier");
+		}).pipe(Effect.provideService(LangModules, module), Effect.provide(Kv.memory)),
+	);
+
+	it.effect("already on Kv is left out, so the Lang file's text shows", () =>
+		Effect.gen(function* () {
+			yield* Kv.set(
+				"lang:fr",
+				JSON.stringify({ "cart.items": "{n dans le panier", "common.title": "Magasin" }),
+			);
+			// Past what this server remembers of the Locale's Overrides.
+			yield* TestClock.adjust("31 seconds");
+			const translate = yield* t;
+			expect(translate("cart.items", { n: 2 })).toBe("2 articles");
+			expect(translate("common.title")).toBe("Magasin");
 		}).pipe(Effect.provideService(LangModules, module), Effect.provide(Kv.memory)),
 	);
 });

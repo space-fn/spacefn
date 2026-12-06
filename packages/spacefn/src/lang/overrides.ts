@@ -5,7 +5,9 @@
  */
 import { Clock, Effect, Option } from "effect";
 
+import { SpaceError } from "../errors.ts";
 import { Kv, type KvError } from "../services/kv.ts";
+import { parse as parseMessage } from "./format.ts";
 
 /** A Locale's Overrides, by `namespace.key`. */
 export type Overrides = Readonly<Record<string, string>>;
@@ -18,13 +20,25 @@ export const OVERRIDES_PATH = "/__space/lang";
 
 export const overridesKey = (locale: string) => `lang:${locale}`;
 
+/** Why `text` can't be a Translation, when its ICU syntax is wrong. */
+const syntaxError = (text: string): string | undefined => {
+	try {
+		parseMessage(text);
+		return undefined;
+	} catch (error) {
+		return error instanceof Error ? error.message : String(error);
+	}
+};
+
 const parse = (value: string): Overrides => {
 	try {
 		const parsed: unknown = JSON.parse(value);
 		return parsed && typeof parsed === "object" && !Array.isArray(parsed)
 			? Object.fromEntries(
 					Object.entries(parsed).filter(
-						(entry): entry is [string, string] => typeof entry[1] === "string",
+						// One written past `setOverride` with bad syntax would throw as its Page draws.
+						(entry): entry is [string, string] =>
+							typeof entry[1] === "string" && syntaxError(entry[1]) === undefined,
 					),
 				)
 			: {};
@@ -63,13 +77,22 @@ export const overridesOf = (locale: string): Effect.Effect<Overrides> =>
 /**
  * Sets `key` (`"cart.title"`) to `text` in `locale`, or drops its Override
  * when `text` is undefined. Other servers see it within {@link OVERRIDES_TTL}.
+ * Fails with a `LANG_OVERRIDE` SpaceError, storing nothing, when `text`
+ * isn't a Translation `t` can draw (an unclosed `{`, a plural without `other`).
  */
 export const setOverride = (
 	locale: string,
 	key: string,
 	text: string | undefined,
-): Effect.Effect<void, KvError, Kv> =>
+): Effect.Effect<void, KvError | SpaceError, Kv> =>
 	Effect.gen(function* () {
+		const wrong = text === undefined ? undefined : syntaxError(text);
+		if (wrong !== undefined)
+			return yield* new SpaceError({
+				code: "LANG_OVERRIDE",
+				message: `The text for ${key} is not a Translation: ${wrong}`,
+				hint: "Close each { with }, give a plural or select an other case, and write a literal brace as '{'.",
+			});
 		const { [key]: _, ...rest } = yield* read(locale);
 		const next = text === undefined ? rest : { ...rest, [key]: text };
 		yield* Object.keys(next).length === 0

@@ -7,6 +7,7 @@
 import { Context, Effect, Option } from "effect";
 
 import type { Translations } from "../db/model/translated.ts";
+import type { SpaceError } from "../errors.ts";
 import type { Kv, KvError } from "../services/kv.ts";
 import { activeLang, type LoadedLang, type Messages } from "./active.ts";
 import { format, type Values } from "./format.ts";
@@ -258,7 +259,7 @@ export const Lang = {
 		locale: LocaleName,
 		key: KeyOf<keyof Registered>,
 		text: string | undefined,
-	): Effect.Effect<void, KvError, Kv> => setOverride(locale as string, key, text),
+	): Effect.Effect<void, KvError | SpaceError, Kv> => setOverride(locale as string, key, text),
 	/** In the browser: makes `locale` stick, in the `lang` cookie, and reloads the page in it. */
 	switch: (locale: LocaleName): void => {
 		document.cookie = `${LANG_COOKIE}=${encodeURIComponent(locale as string)}; path=/; max-age=31536000; samesite=lax`;
