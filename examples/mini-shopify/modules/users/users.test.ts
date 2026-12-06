@@ -6,6 +6,7 @@ import { Shops } from "#infra/app.ts";
 
 import { CurrentUser, ForgotPassword, ResetPassword, SignIn, SignOut, SignUp } from "./api.ts";
 import { ResetPasswordMail, VerifyEmailMail } from "./mail.ts";
+import { User } from "./models.ts";
 
 const PASSWORD = "correct horse battery";
 const signUp = { name: "Ada", email: "Ada@Example.com", password: PASSWORD };
@@ -78,6 +79,17 @@ describe("users", () => {
 			const verified = yield* app.fetch(path);
 			expect(verified.status).toBe(303);
 			expect(verified.headers.get("location")).toBe("/");
+		}),
+	);
+
+	it.effect("doesn't verify an address the link wasn't mailed to", () =>
+		Effect.gen(function* () {
+			const app = yield* users;
+			yield* app.rpc(SignUp, signUp);
+			const path = new URL(linkIn(app.mail.sent(VerifyEmailMail)[0]!)).pathname;
+			const [user] = yield* app.run(User.query().get());
+			yield* app.run(user!.update({ email: "new@example.com" }));
+			expect((yield* app.fetch(path)).status).toBe(400);
 		}),
 	);
 

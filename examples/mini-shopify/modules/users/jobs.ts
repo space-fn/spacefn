@@ -19,7 +19,7 @@ export class SendVerification extends Job.Class<SendVerification>("SendVerificat
 	retries,
 	({ user }) =>
 		Effect.gen(function* () {
-			const subject = verifySubject(user);
+			const subject = yield* verifySubject(user);
 			const token = yield* SignedToken.sign(
 				{ purpose: VERIFY_EMAIL, subject },
 				yield* AuthSecret,

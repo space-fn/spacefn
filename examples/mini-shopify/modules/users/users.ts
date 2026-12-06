@@ -15,7 +15,7 @@ import { AuthSecret } from "#infra/auth.ts";
 
 import { SendPasswordReset, SendVerification } from "./jobs.ts";
 import { User } from "./models.ts";
-import { PASSWORD_RESET, resetSubject, VERIFY_EMAIL } from "./tokens.ts";
+import { PASSWORD_RESET, resetSubject, VERIFY_EMAIL, verifySubject } from "./tokens.ts";
 
 // Checked when no account has the email, so that takes as long as a wrong password.
 const NO_ACCOUNT =
@@ -29,10 +29,26 @@ const byEmail = (email: string) =>
 		.first();
 
 /**
- * Counts a try per email and per client address, failing with TooManyRequests
- * past `limit` of either. Password hashing can't stop guessing online on its own.
+ * Counts a sign-in try, failing with TooManyRequests past `limit`. Password
+ * hashing can't stop guessing online on its own. The small count is per email
+ * and client address together, so a stranger's wrong guesses don't lock the
+ * owner out; the email alone gets a larger one, against guesses from many addresses.
  */
 const limitTries = (action: string, email: string, limit: number) =>
+	Effect.gen(function* () {
+		const window = "15 minutes";
+		const account = normalize(email);
+		const address = yield* clientAddress;
+		yield* rateLimit(`${action}:${account}:${address}`, { limit, window });
+		yield* rateLimit(`${action}:${account}`, { limit: limit * 10, window });
+		yield* rateLimit(`${action}:${address}`, { limit: limit * 4, window });
+	}).pipe(Effect.catchTag("RateLimiterError", Effect.die));
+
+/**
+ * Counts mail sent to an email, per email and per client address. Here the
+ * email's own count stays small: it is the owner's inbox that fills.
+ */
+const limitMail = (action: string, email: string, limit: number) =>
 	Effect.gen(function* () {
 		const window = "15 minutes";
 		yield* rateLimit(`${action}:${normalize(email)}`, { limit, window });
@@ -117,7 +133,7 @@ export const signOut = Auth.logout;
 
 export const forgotPassword = ({ email }: { readonly email: string }) =>
 	Effect.gen(function* () {
-		yield* limitTries("forgot-password", email, 3);
+		yield* limitMail("forgot-password", email, 3);
 		const found = yield* byEmail(email);
 		if (Option.isSome(found))
 			yield* SendPasswordReset.dispatch({ user: found.value }).pipe(Effect.orDie);
@@ -150,8 +166,8 @@ export const resetPassword = ({
 		if (Option.isNone(found) || found.value.subject !== (yield* resetSubject(found.value.user)))
 			return yield* EXPIRED;
 		const user = yield* found.value.user.update({ password: yield* hashOrBadRequest(password) });
-		// Whoever knew the old password is signed out everywhere.
-		yield* Auth.logoutAll(user);
+		// Whoever knew the old password is signed out everywhere, and the API tokens they made end.
+		yield* Auth.logoutAll(user, { tokens: true });
 		yield* Auth.login(user);
 	});
 
@@ -159,7 +175,9 @@ export const resetPassword = ({
 export const verifyEmail = (token: string) =>
 	Effect.gen(function* () {
 		const found = yield* userOf(token, VERIFY_EMAIL);
-		if (Option.isNone(found)) return false;
+		// A link mailed to an address the user has since changed doesn't verify the new one.
+		if (Option.isNone(found) || found.value.subject !== (yield* verifySubject(found.value.user)))
+			return false;
 		const { user } = found.value;
 		if (user.email_verified_at === null) yield* user.update({ email_verified_at: Date.now() });
 		return true;
