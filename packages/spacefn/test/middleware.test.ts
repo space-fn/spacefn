@@ -177,6 +177,20 @@ describe("middleware", () => {
 		expect(put.status).toBe(405);
 		expect(put.headers.get("x-trace")).toBeNull();
 		await app.dispose();
+		// A method the file doesn't handle goes through the folder's middleware too.
+		const scoped = HttpRouter.toWebHandler(
+			httpLayer({ routes: [both], middleware: [use("app/routes/admin", trace("admin"))] }).pipe(
+				Layer.provide(HttpServer.layerServices),
+			),
+			{ disableLogger: true },
+		);
+		const refused = await scoped.handler(
+			new Request("http://app.test/admin/both?token=abc", { method: "PUT" }),
+		);
+		expect([refused.status, refused.headers.get("x-trace")]).toEqual([405, "admin"]);
+		const missing = await scoped.handler(new Request("http://app.test/nope?token=abc"));
+		expect(await missing.text()).toContain('No route for GET /nope"');
+		await scoped.dispose();
 	});
 
 	it("answers an unknown path with a JSON 404, with middleware installed", async () => {

@@ -203,7 +203,14 @@ export const routesLayer = (
 				const notAllowed = methodNotAllowed(allowed);
 				for (const method of METHODS)
 					if (!allowed.includes(method))
-						yield* router.add(method, entry.path, Effect.succeed(notAllowed));
+						// Inside the folders' middleware too: a guard answers before the 405 says the path exists.
+						yield* router.add(
+							method,
+							entry.path,
+							handleErrors(around(entry.file, Effect.succeed(notAllowed))).pipe(
+								Effect.provideService(CurrentRoute, current),
+							) as Effect.Effect<HttpServerResponse.HttpServerResponse>,
+						);
 			}
 		}),
 	);
