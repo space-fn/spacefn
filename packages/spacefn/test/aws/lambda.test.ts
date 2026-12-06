@@ -4,18 +4,21 @@ import { join } from "node:path";
 import { serialize } from "node:v8";
 
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
-import { app, clientAddress, Endpoint, resources, type SpaceManifest } from "spacefn";
+import { Effect, Layer, Schema } from "effect";
+import { app, clientAddress, Endpoint, Job, Queue, resources, type SpaceManifest } from "spacefn";
 
 import {
+	consumeRecords,
 	type FunctionUrlEvent,
 	lambda,
 	platform,
+	type SqsRecord,
 	sqsBody,
 	staticFile,
 	toRequest,
 	toResult,
 } from "../../src/aws/lambda.ts";
+import { captureLogs } from "../logs.ts";
 
 // What a Function's environment holds; nothing here reaches AWS.
 Object.assign(process.env, {
@@ -204,6 +207,59 @@ describe("the client build's files", () => {
 		expect(await staticFile(root, "GET", "/.env")).toBeUndefined();
 		expect(await staticFile(root, "GET", "/assets/%2e%2e/.env")).toBeUndefined();
 		expect(await (await staticFile(root, "GET", "/.well-known/security.txt"))?.text()).toBe("txt");
+	});
+});
+
+describe("an SQS batch", () => {
+	const run = (effect: Effect.Effect<string[], never, any>) =>
+		Effect.runPromise(effect as Effect.Effect<string[]>);
+	const logged = captureLogs(/Job Send failed, retrying/);
+	const done: string[] = [];
+	class Send extends Job.Class<Send>("Send")(
+		{ to: Schema.String },
+		{ queue: Queue.make("emails"), backoff: "1 minute" },
+		({ to }) => (to === "bad" ? Effect.fail("smtp down") : Effect.sync(() => void done.push(to))),
+	) {}
+	const record = (id: string, to: string): SqsRecord => ({
+		messageId: id,
+		receiptHandle: `receipt-${id}`,
+		body: JSON.stringify({ job: "Send", payload: { to }, tries: 3, backoff: [60_000] }),
+		eventSourceARN: "arn:aws:sqs:us-east-1:1:emails",
+		attributes: { ApproximateReceiveCount: "1" },
+	});
+	const fakeSqs = () => {
+		const calls: string[] = [];
+		return {
+			calls,
+			sqs: {
+				remove: (receipt: string) => Effect.sync(() => void calls.push(`delete ${receipt}`)),
+				hide: (receipt: string, seconds: number) =>
+					Effect.sync(() => void calls.push(`hide ${receipt} ${seconds}s`)),
+			},
+		};
+	};
+
+	it("deletes each message as its Job finishes, and reports the failed ones", async () => {
+		done.length = 0;
+		const { calls, sqs } = fakeSqs();
+		const batch = [record("1", "ada"), record("2", "bad"), record("3", "bob")];
+		const failed = await run(consumeRecords("emails", [Send], batch, sqs));
+		expect(done).toEqual(["ada", "bob"]);
+		expect(calls).toEqual(["delete receipt-1", "hide receipt-2 60s", "delete receipt-3"]);
+		expect(failed).toEqual(["2"]);
+		expect(logged).toHaveLength(1);
+	});
+
+	it("puts back the Jobs it has no time left to start", async () => {
+		done.length = 0;
+		const { calls, sqs } = fakeSqs();
+		// Lambda's clock: plenty of time for the first Job, then almost none.
+		const left = [20_000, 3000, 2000];
+		const batch = [record("1", "ada"), record("2", "bob"), record("3", "cy")];
+		const failed = await run(consumeRecords("emails", [Send], batch, sqs, () => left.shift() ?? 0));
+		expect(done).toEqual(["ada"]);
+		expect(calls).toEqual(["delete receipt-1", "hide receipt-2 0s", "hide receipt-3 0s"]);
+		expect(failed).toEqual(["2", "3"]);
 	});
 });
 

@@ -138,6 +138,11 @@ export type LambdaEvent =
 	| { readonly Records: readonly SqsRecord[] }
 	| ScheduleEvent;
 
+/** The part of Lambda's context the handler reads. */
+export interface LambdaContext {
+	readonly getRemainingTimeInMillis?: () => number;
+}
+
 export interface LambdaOptions {
 	/** The client build, served before the app. */
 	readonly client?: string;
@@ -253,6 +258,78 @@ export const sqsBody = (record: Pick<SqsRecord, "body">): unknown => {
 	}
 };
 
+/** The two SQS calls that settle a message, on its receipt handle. */
+export interface SqsActions {
+	/** Deletes the message: its Job is done. */
+	readonly remove: (receiptHandle: string) => Effect.Effect<unknown, unknown, any>;
+	/** Keeps the message hidden for `seconds` from now, then it is delivered again. */
+	readonly hide: (receiptHandle: string, seconds: number) => Effect.Effect<unknown, unknown, any>;
+}
+
+/** With less than this left of the invocation, no further Job of the batch is started. */
+export const LAST_START_MILLIS = 5000;
+
+/**
+ * Runs one queue's records and answers with the ids Lambda must not delete.
+ * Each message is deleted as its Job finishes, not when the batch returns: an
+ * invocation that runs out of time reports nothing, and every message it
+ * still held would be delivered again, the finished Jobs with them. When
+ * little time is left (`remaining`, in milliseconds) the Jobs not started
+ * yet go back to the queue for the next invocation.
+ */
+export const consumeRecords = (
+	queue: string,
+	jobs: Parameters<typeof consumeBatch>[1],
+	records: readonly SqsRecord[],
+	sqs: SqsActions,
+	remaining: () => number = () => Infinity,
+): Effect.Effect<string[], never, any> =>
+	Effect.gen(function* () {
+		const settled = new Set<string>();
+		const failed: string[] = [];
+		const quietly = (what: string, effect: Effect.Effect<unknown, unknown, any>) =>
+			effect.pipe(
+				Effect.asVoid,
+				Effect.catchCause((cause) => Effect.logWarning(what, cause)),
+			);
+		yield* consumeBatch(
+			queue,
+			jobs,
+			records.map((record): Delivery => ({
+				id: record.messageId,
+				body: sqsBody(record),
+				attempts: Number(record.attributes.ApproximateReceiveCount),
+				// One that wasn't deleted here is deleted by Lambda, as it isn't reported as failed.
+				ack: Effect.suspend(() => {
+					settled.add(record.messageId);
+					return quietly(
+						"A finished Job's message wasn't deleted",
+						sqs.remove(record.receiptHandle),
+					);
+				}) as Effect.Effect<void>,
+				retry: (delay) =>
+					Effect.suspend(() => {
+						settled.add(record.messageId);
+						failed.push(record.messageId);
+						if (delay === undefined) return Effect.void;
+						// It comes back once this passes, not at the queue's visibility timeout.
+						const seconds = Math.min(
+							43_200,
+							Math.ceil(Duration.toSeconds(Duration.fromInputUnsafe(delay))),
+						);
+						return quietly("The retry's delay wasn't set", sqs.hide(record.receiptHandle, seconds));
+					}) as Effect.Effect<void>,
+			})),
+			() => remaining() < LAST_START_MILLIS,
+		);
+		for (const record of records) {
+			if (settled.has(record.messageId)) continue;
+			failed.push(record.messageId);
+			yield* quietly("A Job not started wasn't put back", sqs.hide(record.receiptHandle, 0));
+		}
+		return failed;
+	});
+
 const logError = (error: unknown) =>
 	console.error(error instanceof SpaceError ? formatSpaceError(error) : error);
 
@@ -315,7 +392,11 @@ export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 		return made;
 	};
 
-	const records = (jobsOf: App["jobs"], records: readonly SqsRecord[]) =>
+	const records = (
+		jobsOf: App["jobs"],
+		records: readonly SqsRecord[],
+		remaining: (() => number) | undefined,
+	) =>
 		Effect.gen(function* () {
 			const prefix = process.env[QUEUE_PREFIX_VAR];
 			const failures: { itemIdentifier: string }[] = [];
@@ -328,45 +409,42 @@ export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 				const jobs = jobsOf.get(name);
 				if (!jobs) return yield* noConsumer(name);
 				const url = yield* Config.String(queueBinding(name));
-				yield* consumeBatch(
+				const failed = yield* consumeRecords(
 					name,
 					jobs,
-					batch.map((record): Delivery => ({
-						id: record.messageId,
-						body: sqsBody(record),
-						attempts: Number(record.attributes.ApproximateReceiveCount),
-						// A message not reported as failed is deleted by Lambda.
-						ack: Effect.void,
-						retry: (delay) =>
-							Effect.gen(function* () {
-								failures.push({ itemIdentifier: record.messageId });
-								if (delay === undefined) return;
-								// It comes back once this passes, not at the queue's visibility timeout.
-								yield* SQS.changeMessageVisibility({
-									QueueUrl: url,
-									ReceiptHandle: record.receiptHandle,
-									VisibilityTimeout: Math.min(
-										43_200,
-										Math.ceil(Duration.toSeconds(Duration.fromInputUnsafe(delay))),
-									),
-								}).pipe(
-									Effect.catchCause((cause) =>
-										Effect.logWarning("The retry's delay wasn't set", cause),
-									),
-								);
-							}) as Effect.Effect<void>,
-					})),
+					batch,
+					{
+						remove: (receiptHandle) =>
+							SQS.deleteMessage({ QueueUrl: url, ReceiptHandle: receiptHandle }),
+						hide: (receiptHandle, seconds) =>
+							SQS.changeMessageVisibility({
+								QueueUrl: url,
+								ReceiptHandle: receiptHandle,
+								VisibilityTimeout: seconds,
+							}),
+					},
+					remaining,
 				);
+				for (const itemIdentifier of failed) failures.push({ itemIdentifier });
 			}
 			return { batchItemFailures: failures };
 		});
 
-	return async (event: LambdaEvent): Promise<unknown> => {
+	return async (event: LambdaEvent, context?: LambdaContext): Promise<unknown> => {
 		const { runtime, http, jobs } = appFor();
 		try {
 			if (isSchedule(event))
-				return await runtime.runPromise(runSchedule(space.options.schedule ?? [], event.cron));
-			if (isSqs(event)) return await runtime.runPromise(records(jobs, event.Records));
+				return await runtime.runPromise(
+					runSchedule(space.options.schedule ?? [], event.cron, new Date()),
+				);
+			if (isSqs(event))
+				return await runtime.runPromise(
+					records(
+						jobs,
+						event.Records,
+						context?.getRemainingTimeInMillis && (() => context.getRemainingTimeInMillis!()),
+					),
+				);
 			const ip = event.requestContext.http.sourceIp;
 			const request = toRequest(event, space.options.trustProxy);
 			try {
