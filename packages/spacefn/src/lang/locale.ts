@@ -46,13 +46,32 @@ export const acceptedLanguages = (header: string | undefined): string[] =>
 		.sort((a, b) => b.weight - a.weight || a.index - b.index)
 		.map(({ tag }) => tag);
 
-/** The supported Locale `tag` asks for: itself, ignoring case, else its language (`fr-CA` gives `fr`). */
+/** The script a tag is written in, as CLDR's likely subtags give it: `zh-TW` is `Hant`. */
+const scriptOf = (tag: string): string | undefined => {
+	try {
+		return new Intl.Locale(tag).maximize().script;
+	} catch {
+		return undefined;
+	}
+};
+
+/**
+ * The supported Locale `tag` asks for, ignoring case: itself, else the tag
+ * with its last parts dropped one at a time (`zh-Hant-TW` gives `zh-Hant`,
+ * `fr-CA` gives `fr`), else a Locale of the same language (`pt` gives
+ * `pt-BR`), one in the same script first (`zh-TW` gives `zh-Hant`).
+ */
 export const matchLocale = (tag: string, supported: readonly string[]): string | undefined => {
-	const lower = tag.toLowerCase();
-	const exact = supported.find((locale) => locale.toLowerCase() === lower);
-	if (exact) return exact;
-	const language = lower.split("-")[0];
-	return supported.find((locale) => locale.toLowerCase() === language);
+	const parts = tag.toLowerCase().split("-");
+	for (let length = parts.length; length > 0; length--) {
+		const prefix = parts.slice(0, length).join("-");
+		const found = supported.find((locale) => locale.toLowerCase() === prefix);
+		if (found) return found;
+	}
+	const related = supported.filter((locale) => locale.toLowerCase().split("-")[0] === parts[0]);
+	if (related.length < 2) return related[0];
+	const script = scriptOf(tag);
+	return related.find((locale) => scriptOf(locale) === script) ?? related[0];
 };
 
 const candidates = (source: LocaleSource, request: LocaleRequest): string[] => {

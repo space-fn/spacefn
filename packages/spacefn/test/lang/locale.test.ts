@@ -6,6 +6,7 @@ import {
 	directionOf,
 	fallbackChain,
 	Locale,
+	matchLocale,
 	resolveLocale,
 	type LocaleRequest,
 } from "../../src/lang/locale.ts";
@@ -35,6 +36,18 @@ describe("resolveLocale", () => {
 		expect(acceptedLanguages("de;q=0.2, fr-CA, en;q=0.8, *")).toEqual(["fr-CA", "en", "de"]);
 		expect(resolve(request({ headers: { "accept-language": "de, fr-CA;q=0.9" } }))).toBe("fr");
 		expect(resolve(request({ headers: { "accept-language": "PT-br" } }))).toBe("pt-BR");
+	});
+
+	it("matches a tag to the nearest supported Locale of its language", () => {
+		const chinese = ["en", "zh-Hans", "zh-Hant"];
+		expect(matchLocale("zh-Hant-TW", chinese)).toBe("zh-Hant");
+		expect(matchLocale("zh-TW", chinese)).toBe("zh-Hant");
+		expect(matchLocale("zh-CN", chinese)).toBe("zh-Hans");
+		expect(matchLocale("zh", chinese)).toBe("zh-Hans");
+		expect(matchLocale("pt", ["en", "pt-BR"])).toBe("pt-BR");
+		expect(matchLocale("en-GB", ["fr", "en-US"])).toBe("en-US");
+		expect(matchLocale("de", ["en", "pt-BR"])).toBeUndefined();
+		expect(matchLocale("not a tag", ["en", "no-NO", "no"])).toBeUndefined();
 	});
 
 	it("reads a named header and falls back to the default", () => {
