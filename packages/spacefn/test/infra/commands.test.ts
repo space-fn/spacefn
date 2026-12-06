@@ -224,6 +224,16 @@ describe("space check", () => {
 			expect(text).toContain("✓ .alchemy/ is in .gitignore");
 			// The fixture's .env doesn't exist, so GREETING is missing.
 			expect(text).toMatch(/! Env variables don't read in dev .*Greeting/);
+			// A stage reads .env.<stage>, as its deploy does, and a missing variable fails the check.
+			await writeFile(join(app.root, ".env.prod"), "GREETING=hi\n");
+			const staged = await checkProject(app.root, "prod");
+			expect(staged.at(-1)).toMatchObject({ level: "fail" });
+			expect(staged.at(-1)!.message).toMatch(/for stage prod \(set them in \.env\.prod.*ApiKey/);
+			expect(staged.at(-1)!.message).not.toContain("Greeting");
+			await writeFile(join(app.root, ".env.prod"), "GREETING=hi\nAPI_KEY=k\n");
+			expect(formatChecks(await checkProject(app.root, "prod"))).toContain(
+				"✓ The env variables the Apps use read from .env.prod and the environment",
+			);
 		} finally {
 			await app.cleanup();
 		}

@@ -210,13 +210,19 @@ const destroyCommand = Command.make(
 	),
 );
 
-const checkCommand = Command.make("check", {}, () =>
+const checkCommand = Command.make("check", { stage: stageFlag }, ({ stage }) =>
 	Effect.gen(function* () {
-		const checks = yield* Effect.promise(() => checkProject(process.cwd()));
+		const checks = yield* Effect.promise(() =>
+			checkProject(process.cwd(), Option.getOrUndefined(stage)),
+		);
 		yield* Console.log(formatChecks(checks));
 		if (checks.some((check) => check.level === "fail")) process.exitCode = 1;
 	}),
-).pipe(Command.withDescription("Check what dev and deploy need"));
+).pipe(
+	Command.withDescription(
+		"Check what dev and deploy need. With --stage, the variables of that stage's deploy",
+	),
+);
 
 const upgradeCommand = Command.make("upgrade", {}, () =>
 	upgrade(process.cwd()).pipe(Effect.catch(report)),

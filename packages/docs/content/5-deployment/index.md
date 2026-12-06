@@ -56,6 +56,6 @@ An App whose `uses` lists [Observe](../6-guides/10-observe.md) sends its traces,
 
 ## Before the first deploy
 
-- `space check` checks the tools the Platform needs and the config.
+- `space check` checks the tools the Platform needs and the config. `space check --stage prod` also checks that every variable the Apps use is set for that stage, before a deploy finds out.
 - Create `.env.prod` with the production values, or set them in CI.
 - On Cloudflare, enable R2 on the account.

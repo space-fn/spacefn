@@ -83,15 +83,21 @@ const checkTools = (plans: readonly AppPlan[]): Check[] =>
 
 /**
  * Whether the env variables the Apps use read from `.env` and the environment
- * as dev would. Their `infra/` files are imported, as a deploy imports them.
+ * as dev would, or with a `stage` from `.env.<stage>` as its deploy would.
+ * Their `infra/` files are imported, as a deploy imports them.
  */
-const checkEnv = async (root: string, plans: readonly AppPlan[]): Promise<Check> => {
+const checkEnv = async (
+	root: string,
+	plans: readonly AppPlan[],
+	stage?: string,
+): Promise<Check> => {
 	const used = new Map<string, { file: string; exportName: string }>();
 	for (const plan of plans)
 		for (const resource of plan.resources)
 			if (resource.info.kind === "env") used.set(resource.info.key, resource);
 	if (used.size === 0) return ok("No App uses an env variable");
-	const file = join(root, ".env");
+	const name = stage ? `.env.${stage}` : ".env";
+	const file = join(root, name);
 	const local = existsSync(file) ? parseEnv(await readFile(file, "utf8")) : {};
 	const provider = ConfigProvider.fromUnknown({ ...process.env, ...local });
 	const { runnerImport } = await import("vite");
@@ -115,15 +121,19 @@ const checkEnv = async (root: string, plans: readonly AppPlan[]): Promise<Check>
 			);
 		}
 	}
-	return problems.length === 0
-		? ok("The env variables the Apps use read from .env and the environment")
+	if (problems.length === 0)
+		return ok(`The env variables the Apps use read from ${name} and the environment`);
+	return stage
+		? fail(
+				`Env variables don't read for stage ${stage} (set them in ${name} or the environment, or give a default): ${problems.join("; ")}`,
+			)
 		: warn(
 				`Env variables don't read in dev (set them in .env or give a default): ${problems.join("; ")}`,
 			);
 };
 
 /** `space check`: everything dev and deploy need, checked. */
-export const checkProject = async (root: string): Promise<readonly Check[]> => {
+export const checkProject = async (root: string, stage?: string): Promise<readonly Check[]> => {
 	const checks: Check[] = [checkNode()];
 	let stack: StackConfig;
 	let plans: readonly AppPlan[];
@@ -142,7 +152,7 @@ export const checkProject = async (root: string): Promise<readonly Check[]> => {
 	checks.push(checkProvider(root, plans));
 	checks.push(await checkStateIgnored(root));
 	checks.push(...checkTools(plans));
-	checks.push(await checkEnv(root, plans));
+	checks.push(await checkEnv(root, plans, stage));
 	return checks;
 };
 
