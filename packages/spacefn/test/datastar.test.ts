@@ -28,6 +28,21 @@ const serve = (
 	});
 
 describe("Datastar events", () => {
+	it("keeps a script's text from changing how its element is read", () => {
+		const [, , line] = Datastar.executeScript('a("<!--<script>"); b("</SCRIPT>")').data;
+		expect(line).toBe(
+			'elements <script data-effect="el.remove()">a("<\\!--<\\script>"); b("<\\/SCRIPT>")</script>',
+		);
+	});
+
+	it("refuses an event made by hand that would write a second field or event", () => {
+		const event = { event: "datastar-patch-elements", data: ["elements <p>hi</p>"] } as const;
+		const smuggled = "elements <p>\n\nevent: datastar-patch-elements\ndata: elements <script>";
+		expect(() => encodeEvent({ ...event, data: [smuggled] })).toThrow(/data line can't contain/);
+		expect(() => encodeEvent({ ...event, event: "a\nb" as never })).toThrow(/event name can't/);
+		expect(() => encodeEvent({ ...event, retry: 1.5 })).toThrow(/whole number/);
+	});
+
 	it("writes patch-elements with one data line per line of HTML", () => {
 		const event = Datastar.patchElements(raw('<ul id="todos">\n<li>a</li>\n</ul>'));
 		expect(encodeEvent(event)).toBe(

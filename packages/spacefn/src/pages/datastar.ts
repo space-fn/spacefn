@@ -78,25 +78,35 @@ const patchSignals = (
 	],
 });
 
+/**
+ * `script` as it can sit in a `<script>` element: `</script` would end the
+ * element, and `<!--` with `<script` would keep the closing tag from ending
+ * it. The backslash changes nothing inside a string or a regular expression,
+ * which is where JavaScript has them.
+ */
+const inScriptElement = (script: string) => script.replace(/<(\/script|script|!--)/gi, "<\\$1");
+
 /** Runs `script` in the browser once, then removes its `<script>` tag. */
 const executeScript = (script: string): DatastarEvent => ({
 	event: "datastar-patch-elements",
 	data: [
 		"selector body",
 		"mode append",
-		...lines(
-			"elements",
-			`<script data-effect="el.remove()">${script.replace(/<\/script/gi, "<\\/script")}</script>`,
-		),
+		...lines("elements", `<script data-effect="el.remove()">${inScriptElement(script)}</script>`),
 	],
 });
 
 /** The wire form of one event. */
 export const encodeEvent = (event: DatastarEvent): string => {
-	const out = [`event: ${event.event}`];
+	const out = [`event: ${oneLine(event.event, "event name")}`];
 	if (event.id !== undefined) out.push(`id: ${oneLine(event.id, "id")}`);
-	if (event.retry !== undefined && event.retry !== 1000) out.push(`retry: ${event.retry}`);
-	for (const line of event.data) out.push(`data: ${line}`);
+	if (event.retry !== undefined && event.retry !== 1000) {
+		if (!Number.isSafeInteger(event.retry) || event.retry < 0)
+			throw new TypeError("Datastar retry must be a whole number of milliseconds");
+		out.push(`retry: ${event.retry}`);
+	}
+	// A line break in a data line would start a field, or an event, of its own.
+	for (const line of event.data) out.push(`data: ${oneLine(line, "data line")}`);
 	return `${out.join("\n")}\n\n`;
 };
 
