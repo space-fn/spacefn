@@ -1,4 +1,5 @@
 import { Clock, Context, Effect, Layer, Option, Schema } from "effect";
+import { HttpServerResponse } from "effect/http";
 
 export class BlobError extends Schema.TaggedError<BlobError>()("BlobError", {
 	operation: Schema.Literals(["get", "put", "delete", "list"]),
@@ -35,6 +36,53 @@ export interface BlobShape {
 	readonly delete: (key: string) => Effect.Effect<void, BlobError>;
 	readonly list: (options?: BlobListOptions) => Effect.Effect<ReadonlyArray<string>, BlobError>;
 }
+
+export interface BlobDownloadOptions {
+	/** The name the browser saves it under. Without it, the last part of the key. */
+	readonly filename?: string;
+	/**
+	 * Show it in the page instead of saving it. Only images, audio, video, PDF
+	 * and plain text are ever shown: anything else is still a download.
+	 */
+	readonly inline?: boolean;
+}
+
+/** The types a browser may show: none of them runs script in the App's origin. */
+const INLINE_TYPES =
+	/^(?:image\/(?:png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)|audio\/[\w.+-]+|video\/[\w.+-]+|application\/pdf|text\/plain)$/;
+/** HTML, SVG, XML and scripts: stored by a user, they would run as the App's own pages. */
+const ACTIVE_TYPES =
+	/html|svg|xml|javascript|ecmascript|x-shockwave-flash|postscript|cache-manifest/;
+
+/**
+ * The response that serves a stored object to a browser without letting it
+ * run. The object is a download (`Content-Disposition: attachment`) unless
+ * `inline` asks to show it and its type is one a browser only displays; HTML,
+ * SVG, XML and scripts are sent as `application/octet-stream`; and a sandbox
+ * policy keeps whatever is shown from running script.
+ */
+export const download = (
+	object: BlobObject,
+	options: BlobDownloadOptions = {},
+): HttpServerResponse.HttpServerResponse => {
+	const stored = (object.contentType ?? "").split(";")[0]!.trim().toLowerCase();
+	const active = stored === "" || ACTIVE_TYPES.test(stored);
+	const inline = options.inline === true && !active && INLINE_TYPES.test(stored);
+	const name = (options.filename ?? object.key.split("/").pop() ?? "")
+		// oxlint-disable-next-line no-control-regex -- control characters are what it strips.
+		.replace(/[\u0000-\u001f\u007f"\\/]/g, "_")
+		.trim();
+	const filename = name === "" ? "download" : name;
+	const ascii = filename.replace(/[^\x20-\x7e]/g, "_");
+	return HttpServerResponse.uint8Array(object.body, {
+		contentType: active ? "application/octet-stream" : (object.contentType ?? stored),
+		headers: {
+			"content-disposition": `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+			"content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+			"x-content-type-options": "nosniff",
+		},
+	});
+};
 
 const encoder = new TextEncoder();
 
@@ -81,6 +129,9 @@ export class Blob extends Context.Service<Blob, BlobShape>()("spacefn/Blob") {
 		options?: BlobListOptions,
 	): Effect.Effect<ReadonlyArray<string>, BlobError, Blob> =>
 		Blob.use((blob) => blob.list(options));
+
+	/** The safe response for a stored object, from `Blob` or a `Bucket`: see {@link download}. */
+	static readonly download = download;
 
 	static readonly memory: Layer.Layer<Blob> = Layer.sync(Blob, memoryBlob);
 }

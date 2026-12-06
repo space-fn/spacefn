@@ -66,6 +66,7 @@ export {
 export {
 	Blob,
 	BlobError,
+	type BlobDownloadOptions,
 	type BlobListOptions,
 	type BlobObject,
 	type BlobPutOptions,
