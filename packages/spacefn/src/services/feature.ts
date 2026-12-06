@@ -18,8 +18,8 @@ import { Effect, Option } from "effect";
 
 import { Kv, type KvError } from "./kv.ts";
 
-/** The scope `*`: a value stored for it overrides every scope's. */
-export const EVERYONE = "*";
+/** Where everyone's value is stored: it overrides every scope's. No scope's key can spell it. */
+const EVERYONE = "*";
 
 const FEATURE = "~spacefn/Feature";
 
@@ -66,8 +66,13 @@ export const make = <S, E = never, R = never>(
 	},
 });
 
-/** The Kv key of a Feature's value for a scope's key, or for everyone. */
-export const storageKey = (name: string, scope: string = EVERYONE) => `feature:${name}:${scope}`;
+/** `:` separates the parts of a key and `*` is everyone, so a name or a scope key holds neither as typed. */
+const part = (text: string) =>
+	text.replace(/[%:*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+
+/** The Kv key of a Feature's value for a scope's key, or for everyone without one. */
+export const storageKey = (name: string, scope?: string) =>
+	`feature:${part(name)}:${scope === undefined ? EVERYONE : part(scope)}`;
 
 const read = (key: string) =>
 	Kv.use((kv) => kv.get(key)).pipe(Effect.map(Option.map((value) => value === "1")));
@@ -102,7 +107,7 @@ export const activate = <S>(
 	scope?: S,
 ): Effect.Effect<void, KvError, Kv> =>
 	write(
-		storageKey(feature.name, scope === undefined ? EVERYONE : feature[FEATURE].key(scope)),
+		storageKey(feature.name, scope === undefined ? undefined : feature[FEATURE].key(scope)),
 		true,
 	);
 
@@ -112,7 +117,7 @@ export const deactivate = <S>(
 	scope?: S,
 ): Effect.Effect<void, KvError, Kv> =>
 	write(
-		storageKey(feature.name, scope === undefined ? EVERYONE : feature[FEATURE].key(scope)),
+		storageKey(feature.name, scope === undefined ? undefined : feature[FEATURE].key(scope)),
 		false,
 	);
 
@@ -126,7 +131,7 @@ export const forget = <S>(
 ): Effect.Effect<void, KvError, Kv> =>
 	Kv.use((kv) =>
 		kv.delete(
-			storageKey(feature.name, scope === undefined ? EVERYONE : feature[FEATURE].key(scope)),
+			storageKey(feature.name, scope === undefined ? undefined : feature[FEATURE].key(scope)),
 		),
 	);
 
@@ -139,7 +144,7 @@ export const setByName = (
 	scope: string | undefined,
 	value: boolean | undefined,
 ): Effect.Effect<void, KvError, Kv> => {
-	const key = storageKey(name, scope ?? EVERYONE);
+	const key = storageKey(name, scope);
 	return value === undefined ? Kv.use((kv) => kv.delete(key)) : write(key, value);
 };
 
