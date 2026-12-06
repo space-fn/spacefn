@@ -114,7 +114,8 @@ export const RESERVED_QUERY_NAMES: readonly string[] = [
 ];
 
 // SQLite has no boolean or blob types it returns consistently: booleans are
-// 0/1, and drivers return blobs as Uint8Array or ArrayBuffer.
+// 0/1, and drivers return blobs as Uint8Array, ArrayBuffer (libSQL) or an
+// array of numbers (D1).
 const SqliteBoolean = Schema.Union([Schema.Number, Schema.Boolean]).pipe(
 	Schema.decodeTo(
 		Schema.Boolean,
@@ -124,11 +125,16 @@ const SqliteBoolean = Schema.Union([Schema.Number, Schema.Boolean]).pipe(
 		}),
 	),
 );
-const Bytes = Schema.Union([Schema.Uint8Array, Schema.instanceOf(ArrayBuffer)]).pipe(
+/** A `bytes` column: a `Uint8Array` whichever shape the driver gave the blob in. */
+export const Bytes = Schema.Union([
+	Schema.Uint8Array,
+	Schema.instanceOf(ArrayBuffer),
+	Schema.Array(Schema.Number),
+]).pipe(
 	Schema.decodeTo(
 		Schema.Uint8Array,
 		SchemaTransformation.transform({
-			decode: (value) => (value instanceof ArrayBuffer ? new Uint8Array(value) : value),
+			decode: (value) => (value instanceof Uint8Array ? value : new Uint8Array(value)),
 			encode: (value) => value,
 		}),
 	),

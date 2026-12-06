@@ -5,7 +5,7 @@ import { Reactivity } from "effect/reactivity";
 import { SqlClient, SqlError } from "effect/sql";
 
 import { guarded, sameReason, transactional } from "../src/db/connection.ts";
-import { buildQuery, database } from "../src/db/database.ts";
+import { buildQuery, Bytes, database } from "../src/db/database.ts";
 import * as Job from "../src/jobs/job.ts";
 import { Queue, QueueError, QueueInbox } from "../src/services/queue.ts";
 
@@ -109,6 +109,13 @@ const connect = Effect.gen(function* () {
 const Main = MainDb.layer(connect).pipe(Layer.provide(Sqlite));
 
 describe("database", () => {
+	it("reads a blob as a Uint8Array from every driver's shape", () => {
+		const decode = Schema.decodeUnknownSync(Bytes);
+		// Postgres and DO SQLite, libSQL, D1.
+		for (const blob of [new Uint8Array([1, 2]), new Uint8Array([1, 2]).buffer, [1, 2]])
+			expect(decode(blob)).toEqual(new Uint8Array([1, 2]));
+	});
+
 	it.effect("migrates on build and runs typed queries", () =>
 		Effect.gen(function* () {
 			const db = yield* MainDb;
