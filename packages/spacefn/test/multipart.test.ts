@@ -3,7 +3,7 @@ import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
 import { Input } from "../src/http/input.ts";
-import { sniffType, Upload } from "../src/http/multipart.ts";
+import { safeName, sniffType, Upload } from "../src/http/multipart.ts";
 import { Endpoint, routesLayer } from "../src/http/route.ts";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -100,6 +100,18 @@ describe("multipart bodies", () => {
 		const form = new FormData();
 		form.set("name", "ada");
 		expect((await serve({})(form)).status).toBe(400);
+	});
+});
+
+describe("safeName", () => {
+	it("keeps the last part of the uploader's name, without what a path or header can't take", () => {
+		expect(safeName("../../etc/passwd\r\n.html")).toBe("passwd.html");
+		expect(safeName("C:\\Users\\ada\\photo.png")).toBe("photo.png");
+		expect(safeName(new File([], ".htaccess"))).toBe("htaccess");
+		expect(safeName("a\u0000b<c>.txt")).toBe("abc.txt");
+		expect(safeName("../..")).toBe("file");
+		expect(safeName("x".repeat(300))).toHaveLength(255);
+		expect(Upload.safeName("résumé final.pdf")).toBe("résumé final.pdf");
 	});
 });
 

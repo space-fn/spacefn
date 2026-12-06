@@ -28,8 +28,31 @@ export interface UploadLimits extends BodyLimits {
 	readonly types?: readonly string[];
 }
 
-/** A file field in a multipart body. Use it in the body schema: `Schema.Struct({ avatar: Upload })`. */
-export const Upload = Schema.instanceOf(File, { identifier: "Upload" });
+/**
+ * A name to store or send a file under, from the one its uploader gave, which is their own
+ * text: `../../etc/passwd` and a line break arrive as sent. Kept: the part after the last
+ * slash or backslash, without control characters, leading dots or the characters a file
+ * system refuses, at most 255 characters. `"file"` when nothing is left.
+ */
+export const safeName = (file: File | string): string => {
+	const name = typeof file === "string" ? file : file.name;
+	const base = name.slice(Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\")) + 1);
+	const clean = base
+		// eslint-disable-next-line no-control-regex
+		.replace(/[\u0000-\u001f\u007f-\u009f<>:"|?*]/g, "")
+		.replace(/^[.\s]+/, "")
+		.trim()
+		.slice(0, 255);
+	return clean === "" ? "file" : clean;
+};
+
+/**
+ * A file field in a multipart body. Use it in the body schema: `Schema.Struct({ avatar: Upload })`.
+ * Its `name` is the uploader's own text: use `Upload.safeName(file)` for a key, a path or a header.
+ */
+export const Upload = Object.assign(Schema.instanceOf(File, { identifier: "Upload" }), {
+	safeName,
+});
 
 const SIGNATURES: readonly { type: string; bytes: readonly number[]; at?: number }[] = [
 	{ type: "image/png", bytes: [0x89, 0x50, 0x4e, 0x47] },

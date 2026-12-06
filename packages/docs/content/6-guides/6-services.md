@@ -33,7 +33,8 @@ Workers KV is eventually consistent and keeps a value for at least 60 seconds, s
 ## Blob
 
 ```ts
-// An `Upload` from Input.body is a File.
+// An `Upload` from Input.body is a File. Its `name` is the uploader's own text (`../../x`, a line
+// break): for a key, a path or a header use `Upload.safeName(upload)`.
 const bytes = new Uint8Array(yield* Effect.promise(() => upload.arrayBuffer()));
 yield* Blob.put(`avatars/${userId}.png`, bytes, { contentType: upload.type });
 const avatar = yield* Blob.get(`avatars/${userId}.png`); // Option<{ body, size, contentType, uploadedAt }>
