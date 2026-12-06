@@ -1,13 +1,15 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 
 import { Effect } from "effect";
 import { SpaceError } from "spacefn";
 
 import { INFRA_FILE } from "./load-infra.ts";
 import { packageDir, run } from "./process.ts";
+import { DEPLOYING } from "./variables.ts";
 
 export type AlchemyCommand = "dev" | "deploy" | "destroy";
 
@@ -35,6 +37,25 @@ export const envFileFor = (
 ): string | undefined => {
 	const file = command === "dev" ? ".env" : `.env.${stage}`;
 	return existsSync(join(root, file)) ? file : undefined;
+};
+
+/**
+ * The env file's values the environment doesn't already have, for the Stack's
+ * process. Alchemy's `--env-file` reaches `process.env` only under `dev`,
+ * and the Stack reads an App's variables from there.
+ */
+export const envFileValues = (
+	root: string,
+	command: AlchemyCommand,
+	stage: string,
+	environment: Readonly<Record<string, string | undefined>> = process.env,
+): Record<string, string> => {
+	const file = envFileFor(root, command, stage);
+	if (!file) return {};
+	const values = parseEnv(readFileSync(join(root, file), "utf8")) as Record<string, string>;
+	return Object.fromEntries(
+		Object.entries(values).filter(([name]) => environment[name] === undefined),
+	);
 };
 
 export const stageFor = (command: AlchemyCommand, options: AlchemyOptions): string | undefined =>
@@ -103,7 +124,11 @@ export const checkDevPort = Effect.fn(function* (port: number | undefined) {
 export const runAlchemy = (root: string, command: AlchemyCommand, options: AlchemyOptions = {}) =>
 	run(process.execPath, [alchemyCli(root), ...alchemyArgs(root, command, options)], {
 		cwd: root,
-		...(options.port === undefined ? {} : { env: { [DEV_PORT]: String(options.port) } }),
+		env: {
+			...envFileValues(root, command, stageFor(command, options) ?? "dev"),
+			...(command === "deploy" ? { [DEPLOYING]: "1" } : {}),
+			...(options.port === undefined ? {} : { [DEV_PORT]: String(options.port) }),
+		},
 		// `alchemy dev` doesn't always exit on SIGTERM.
 		killAfterMs: 5_000,
 	});
