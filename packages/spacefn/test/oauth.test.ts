@@ -191,4 +191,14 @@ describe("OAuth", () => {
 		expect((await signIn(refusing)).back).toEqual({ error: "exchange" });
 		await refusing.dispose();
 	});
+
+	it("gives up on a provider that doesn't answer in time", async () => {
+		const silent = Layer.succeed(
+			HttpClient.HttpClient,
+			HttpClient.make(() => Effect.never),
+		);
+		const app = serve(OAuth.google({ ...client, timeout: "20 millis" }), silent);
+		expect((await signIn(app)).back).toEqual({ error: "exchange" });
+		await app.dispose();
+	});
 });

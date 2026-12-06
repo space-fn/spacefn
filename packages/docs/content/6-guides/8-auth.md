@@ -188,3 +188,5 @@ export default Endpoint.get({ access: "anyone" }).handle(() => signIn);
 ```
 
 The code flow with PKCE and a state cookie, so a callback only completes a sign-in this browser started. `OAuth.github` and `OAuth.facebook` work the same, and `oauthProvider(spec, client)` builds others. Match existing accounts by email only when `emailVerified` is true; Facebook never says so.
+
+The provider gets 10 seconds to answer the code exchange and 10 more for the profile (`timeout` on the client changes it); past that `finish` fails with an `OAuthError`. `OAuth.facebook` calls Graph API `v23.0`. Facebook retires a version about two years after it comes out, so pass a newer `graphVersion` when it nears its end.

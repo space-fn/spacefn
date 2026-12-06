@@ -43,6 +43,12 @@ export interface OAuthClient {
 	readonly scopes?: readonly string[];
 	/** Set `false` only for local development over plain http. Default `true`. */
 	readonly secure?: boolean;
+	/**
+	 * How long the provider gets to answer each of the two steps of `finish`
+	 * (the code exchange, then the profile). Default 10 seconds. Past it the
+	 * sign-in fails with an `OAuthError`, not the Platform's own time limit.
+	 */
+	readonly timeout?: Duration.Input;
 }
 
 /** How a provider works: where to send the user, where to trade the code, and how to read the profile. */
@@ -107,6 +113,7 @@ export const oauthProvider = (spec: OAuthProviderSpec, client: OAuthClient) => {
 	const secure = client.secure ?? true;
 	// `__Host-`: a browser takes it only from this host over https, so a sibling subdomain can't plant one.
 	const cookie = `${secure ? "__Host-" : ""}oauth_${spec.name}`;
+	const timeout = client.timeout ?? Duration.seconds(10);
 	const fail = (reason: OAuthError["reason"], message: string, cause?: unknown) =>
 		new OAuthError({
 			provider: spec.name,
@@ -202,13 +209,15 @@ export const oauthProvider = (spec: OAuthProviderSpec, client: OAuthClient) => {
 			.pipe(
 				Effect.flatMap(HttpClientResponse.filterStatusOk),
 				Effect.flatMap(HttpClientResponse.schemaBodyJson(TokenResponse)),
+				Effect.timeout(timeout),
 				Effect.mapError((cause) =>
 					fail("exchange", "The provider refused the sign-in code", cause),
 				),
 			);
-		const profile = yield* spec
-			.profile(token.access_token)
-			.pipe(Effect.mapError((cause) => fail("profile", "Couldn't read the profile", cause)));
+		const profile = yield* spec.profile(token.access_token).pipe(
+			Effect.timeout(timeout),
+			Effect.mapError((cause) => fail("profile", "Couldn't read the profile", cause)),
+		);
 		return { provider: spec.name, ...profile };
 	});
 
@@ -308,6 +317,8 @@ const FacebookUser = Schema.Struct({
 
 /**
  * Facebook sign-in through the Graph API (`graphVersion`, default `v23.0`).
+ * Facebook retires a version about two years after it comes out: pass a newer
+ * one then.
  * Facebook doesn't say whether the email is verified, so `emailVerified` is
  * `false`: don't match existing accounts by a Facebook email.
  */
