@@ -83,6 +83,14 @@ export interface AppOptions {
 	 * choose its own address.
 	 */
 	readonly trustProxy?: number;
+	/**
+	 * Whether a request's `traceparent` (or B3) header names its span's parent,
+	 * so a trace runs on from the caller's. Default false: the header is
+	 * dropped, since any visitor can send it, and with it keep a request out
+	 * of the traces or add it to a trace of their choosing. Turn it on only
+	 * for an App that nothing but your own services can reach.
+	 */
+	readonly trustTraceParent?: boolean;
 	readonly node?: NodeOptions;
 	readonly cloudflare?: CloudflareOptions;
 }

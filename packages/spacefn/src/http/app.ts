@@ -5,6 +5,7 @@ import {
 	HttpServer,
 	HttpServerRequest,
 	HttpServerResponse,
+	UrlParams,
 } from "effect/http";
 
 import type { SpaceApp } from "../app.ts";
@@ -59,6 +60,52 @@ const patternOf = (path: string) =>
 const byStatic = (a: { readonly path: string }, b: { readonly path: string }) =>
 	(a.path.match(/[:*]/g)?.length ?? 0) - (b.path.match(/[:*]/g)?.length ?? 0);
 
+/** The methods a span name can hold: a visitor chooses the method, and each name is a row in Observe. */
+const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+
+/**
+ * Query parameters whose values a request span leaves out, beside Effect's
+ * own (signed-URL signatures): what a sign-in, reset or OAuth link carries.
+ */
+export const REDACTED_PARAMS: readonly string[] = [
+	"token",
+	"code",
+	"state",
+	"signature",
+	"password",
+	"secret",
+	"key",
+	"api_key",
+	"access_token",
+	"refresh_token",
+	"id_token",
+	"client_secret",
+];
+
+/** The headers a caller can name a trace's parent with: W3C and B3. */
+const TRACE_HEADERS = [
+	"traceparent",
+	"tracestate",
+	"b3",
+	"x-b3-traceid",
+	"x-b3-spanid",
+	"x-b3-sampled",
+	"x-b3-flags",
+	"x-b3-parentspanid",
+];
+
+/**
+ * `request` without the headers that name a trace's parent. Anyone can send
+ * them: with them a visitor could keep a request out of the traces, or put
+ * it in a trace of their choosing.
+ */
+export const withoutTraceParent = (request: Request): Request => {
+	if (!TRACE_HEADERS.some((name) => request.headers.has(name))) return request;
+	const headers = new Headers(request.headers);
+	for (const name of TRACE_HEADERS) headers.delete(name);
+	return new Request(request, { headers });
+};
+
 /**
  * The request span's name, after what answers it: `Page /products/:id`,
  * `Endpoint POST /webhooks/stripe`, `RPC` for Queries and Commands (each has
@@ -79,11 +126,12 @@ export const requestSpanName = (manifest: {
 	return (request: HttpServerRequest.HttpServerRequest) => {
 		const path = new URL(request.url, "http://app").pathname;
 		if (path === RPC_PATH) return "RPC";
-		if (path === CLIENT_ERRORS_PATH) return `Endpoint ${request.method} ${CLIENT_ERRORS_PATH}`;
+		const method = METHODS.has(request.method) ? request.method : "OTHER";
+		if (path === CLIENT_ERRORS_PATH) return `Endpoint ${method} ${CLIENT_ERRORS_PATH}`;
 		const page = request.method === "GET" ? pages.find((p) => p.pattern.test(path)) : undefined;
 		if (page) return page.name;
 		const endpoint = endpoints.find((e) => e.pattern.test(path));
-		return endpoint ? `Endpoint ${request.method} ${endpoint.path}` : `${request.method} *`;
+		return endpoint ? `Endpoint ${method} ${endpoint.path}` : `${method} *`;
 	};
 };
 
@@ -203,6 +251,12 @@ export const httpLayer = <E = never>(
 					(routes as Layer.Layer<never, never, HttpRouter.HttpRouter>).pipe(provided),
 				),
 				Layer.succeed(HttpMiddleware.SpanNameGenerator, requestSpanName(manifest)),
+				// Effect's own names, spacefn's, and those the App's services add through the reference.
+				Layer.succeed(UrlParams.CurrentRedactedNames, [
+					...UrlParams.CurrentRedactedNames.defaultValue(),
+					...REDACTED_PARAMS,
+					...Context.get(built, UrlParams.CurrentRedactedNames),
+				]),
 				// The server's request span starts outside `provided`: it needs the services' Tracer too.
 				Layer.succeedContext(Context.pick(Tracer.Tracer)(built)),
 			) as Layer.Layer<never, SpaceError, HttpRouter.HttpRouter>;
@@ -245,6 +299,7 @@ export const webHandler = (
 	readonly dispose: () => Promise<void>;
 } => {
 	const trustProxy = space.options.trustProxy ?? 0;
+	const trustTraceParent = space.options.trustTraceParent ?? false;
 	const http = HttpRouter.toWebHandler(
 		httpLayer(space.manifest, Layer.effectContext(runtime.contextEffect), {
 			before: outerMiddleware(space.options),
@@ -267,7 +322,7 @@ export const webHandler = (
 	return {
 		handler: (request, clientIp) =>
 			http.handler(
-				request,
+				trustTraceParent ? request : withoutTraceParent(request),
 				Context.make(
 					ClientIp,
 					forwardedAddress(request.headers.get("x-forwarded-for"), trustProxy) ?? clientIp,
