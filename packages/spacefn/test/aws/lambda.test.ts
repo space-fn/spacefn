@@ -261,6 +261,33 @@ describe("an SQS batch", () => {
 		expect(calls).toEqual(["delete receipt-1", "hide receipt-2 0s", "hide receipt-3 0s"]);
 		expect(failed).toEqual(["2", "3"]);
 	});
+
+	it("ends a Job before Lambda would, so its message is still settled", async () => {
+		const { calls, sqs } = fakeSqs();
+		class Stuck extends Job.Class<Stuck>("Stuck")(
+			{},
+			{ queue: Queue.make("emails") },
+			() => Effect.never,
+		) {}
+		const body = JSON.stringify({
+			job: "Stuck",
+			payload: {},
+			tries: 3,
+			backoff: [],
+			timeout: 60_000,
+		});
+		const batch = [{ ...record("1", "x"), body }];
+		// Lambda's clock: enough to start the Job, then 1.2 s, of which the last second is for settling.
+		const left = [6000, 1200];
+		const started = Date.now();
+		const failed = await run(
+			consumeRecords("emails", [Stuck], batch, sqs, () => left.shift() ?? 0),
+		);
+		expect(Date.now() - started).toBeLessThan(2000);
+		// A failed run like any other: reported, so SQS delivers it again.
+		expect(calls).toEqual([]);
+		expect(failed).toEqual(["1"]);
+	});
 });
 
 describe("SQS messages", () => {

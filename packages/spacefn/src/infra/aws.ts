@@ -15,6 +15,7 @@ import * as AWS from "@alchemy.run/aws";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import { Duration, Effect } from "effect";
+import { failedQueue, queueBinding } from "spacefn/internal/runtime";
 
 import { awsCron } from "./aws-cron.ts";
 import { lambdaDir } from "./lambda-dir.ts";
@@ -23,6 +24,8 @@ import type { DeployApp, Platform } from "./stack.ts";
 
 /** How long a request, a queue batch or a scheduled task may run. */
 const TIMEOUT = Duration.seconds(30);
+/** Deliveries before SQS itself moves a message to the failed queue. */
+const MAX_RECEIVES = 100;
 
 export interface AwsOptions {
 	/** The Function's memory in MB; Lambda gives CPU in proportion. Default 1024. */
@@ -88,19 +91,47 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 		const prefix = `${app.stack}-${stage}-`.toLowerCase();
 		env.SPACE_QUEUE_PREFIX = prefix;
 		const queues = new Map<string, AWS.SQS.Queue>();
+		const failedQueues = new Map<string, AWS.SQS.Queue>();
 		for (const { name, binding } of [...app.queues, ...app.consumes]) {
+			// Where the queue's given-up Jobs are kept, for as long as SQS keeps a message.
+			const failed = yield* app.shared(
+				`${binding}_FAILED`,
+				AWS.SQS.Queue(`${binding}_FAILED`, {
+					queueName: prefix + failedQueue(name),
+					messageRetentionPeriod: Duration.days(14),
+				}),
+			);
 			const queue = yield* app.shared(
 				binding,
 				AWS.SQS.Queue(binding, {
 					queueName: prefix + name,
 					// Longer than the Function's timeout, or Lambda refuses the consumer.
 					visibilityTimeout: Duration.sum(TIMEOUT, Duration.seconds(30)),
+					// The consumer gives a Job up itself, after its tries; this only stops a runaway.
+					redrivePolicy: {
+						deadLetterTargetArn: failed.queueArn as unknown as string,
+						maxReceiveCount: MAX_RECEIVES,
+					},
 				}),
 			);
 			env[binding] = queue.queueUrl;
 			queues.set(binding, queue);
+			failedQueues.set(binding, failed);
 		}
 		const consumed = app.consumes.map(({ binding }) => queues.get(binding)!);
+		// The consumer moves given-up Jobs there itself.
+		const kept = app.consumes.map(({ name, binding }) => {
+			const failed = failedQueues.get(binding)!;
+			env[queueBinding(failedQueue(name))] = failed.queueUrl;
+			return failed;
+		});
+		if (kept.length > 0)
+			statements.push(
+				allow(
+					["sqs:SendMessage"],
+					kept.map((queue) => queue.queueArn),
+				),
+			);
 		if (queues.size > 0)
 			statements.push(
 				allow(
@@ -123,6 +154,9 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 			handler: "handler",
 			functionUrl: true,
 			timeout: TIMEOUT,
+			// Only the schedule invokes it asynchronously. A retry would run every task of the cron
+			// again, those that succeeded too; a task that failed waits for its next time.
+			eventInvokeConfig: { maximumRetryAttempts: 0 },
 			memorySize: options.memorySize ?? 1024,
 			env,
 		});

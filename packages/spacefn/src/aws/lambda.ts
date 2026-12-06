@@ -268,6 +268,8 @@ export interface SqsActions {
 
 /** With less than this left of the invocation, no further Job of the batch is started. */
 export const LAST_START_MILLIS = 5000;
+/** A Job is interrupted this long before the invocation ends, so its run still counts and is settled. */
+export const SETTLE_MILLIS = 1000;
 
 /**
  * Runs one queue's records and answers with the ids Lambda must not delete.
@@ -275,7 +277,8 @@ export const LAST_START_MILLIS = 5000;
  * invocation that runs out of time reports nothing, and every message it
  * still held would be delivered again, the finished Jobs with them. When
  * little time is left (`remaining`, in milliseconds) the Jobs not started
- * yet go back to the queue for the next invocation.
+ * yet go back to the queue for the next invocation, and a Job still running
+ * a second before the end is interrupted, which counts as a failed run.
  */
 export const consumeRecords = (
 	queue: string,
@@ -321,6 +324,7 @@ export const consumeRecords = (
 					}) as Effect.Effect<void>,
 			})),
 			() => remaining() < LAST_START_MILLIS,
+			() => remaining() - SETTLE_MILLIS,
 		);
 		for (const record of records) {
 			if (settled.has(record.messageId)) continue;
