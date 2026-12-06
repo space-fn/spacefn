@@ -7,7 +7,7 @@ import { gen } from "spacefn/internal/codegen";
 
 import { runInApp } from "../console.ts";
 import { loadInfra, pickApp } from "../load-infra.ts";
-import { appFlag, exitWith, loadDotEnv, report } from "./kit.ts";
+import { appFlag, envStageFlag, exitWith, loadEnvOf, report } from "./kit.ts";
 
 const queueFlag = Flag.String("queue").pipe(
 	Flag.withDescription("Only the Jobs that failed on this queue, e.g. emails"),
@@ -16,12 +16,12 @@ const queueFlag = Flag.String("queue").pipe(
 
 const inApp = (
 	command: string,
-	appName: Option.Option<string>,
+	{ app: appName, stage }: { app: Option.Option<string>; stage: Option.Option<string> },
 	input: Readonly<Record<string, unknown>>,
 ) =>
 	Effect.gen(function* () {
 		const root = process.cwd();
-		loadDotEnv(root);
+		yield* loadEnvOf("jobs", root, stage);
 		const stack = yield* loadInfra(root);
 		const app = yield* pickApp(stack, Option.getOrUndefined(appName));
 		yield* gen(root, "dev", stack);
@@ -32,8 +32,8 @@ const inApp = (
 
 export const jobsFailedCommand = Command.make(
 	"jobs:failed",
-	{ queue: queueFlag, app: appFlag },
-	({ queue, app }) => inApp("jobsFailedCommand", app, { queue }),
+	{ queue: queueFlag, app: appFlag, stage: envStageFlag },
+	({ queue, ...at }) => inApp("jobsFailedCommand", at, { queue }),
 ).pipe(Command.withDescription("List the Jobs that were given up, kept on the state database"));
 
 export const jobsRetryCommand = Command.make(
@@ -49,8 +49,9 @@ export const jobsRetryCommand = Command.make(
 			Flag.withDefault(false),
 		),
 		app: appFlag,
+		stage: envStageFlag,
 	},
-	({ id, queue, all, app }) =>
+	({ id, queue, all, ...at }) =>
 		Option.isNone(id) && Option.isNone(queue) && !all
 			? report(
 					new SpaceError({
@@ -59,5 +60,5 @@ export const jobsRetryCommand = Command.make(
 						hint: "Pass --id <id>, --queue <name> or --all. space jobs:failed lists them.",
 					}),
 				)
-			: inApp("jobsRetryCommand", app, { id, queue }),
+			: inApp("jobsRetryCommand", at, { id, queue }),
 ).pipe(Command.withDescription("Send given-up Jobs back to their queue, to run again"));

@@ -6,7 +6,7 @@ import { gen } from "spacefn/internal/codegen";
 
 import { runInApp } from "../console.ts";
 import { loadInfra, pickApp } from "../load-infra.ts";
-import { appFlag, exitWith, loadDotEnv, report } from "./kit.ts";
+import { appFlag, envStageFlag, exitWith, loadEnvOf, report } from "./kit.ts";
 
 const nameArgument = Argument.String("name").pipe(
 	Argument.withDescription("The Feature's name, as Feature.make gives it"),
@@ -22,11 +22,11 @@ const LOAD = 'import { featureCommand as command } from "spacefn/internal/runtim
 const featureVerb = (active: boolean) =>
 	Command.make(
 		active ? "feature:activate" : "feature:deactivate",
-		{ name: nameArgument, scope: forFlag, app: appFlag },
-		({ name, scope, app: appName }) =>
+		{ name: nameArgument, scope: forFlag, app: appFlag, stage: envStageFlag },
+		({ name, scope, app: appName, stage }) =>
 			Effect.gen(function* () {
 				const root = process.cwd();
-				loadDotEnv(root);
+				yield* loadEnvOf("feature", root, stage);
 				const stack = yield* loadInfra(root);
 				const app = yield* pickApp(stack, Option.getOrUndefined(appName));
 				yield* gen(root, "dev", stack);

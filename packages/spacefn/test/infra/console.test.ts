@@ -39,6 +39,13 @@ beforeAll(async () => {
 			"\trun: ({ key }) => Effect.flatMap(Kv.get(key), (o) => Effect.log(`kv ${key}=${Option.getOrElse(o, () => 'none')}`)),",
 			"});",
 		],
+		"console/env/show.ts": [
+			'import { Effect } from "effect";',
+			'import { Console } from "spacefn";',
+			"export default Console.command({ run: () => Effect.log(`where=${process.env.WHERE}`) });",
+		],
+		".env": ["WHERE=local"],
+		".env.prod": ["WHERE=prod"],
 		"console/broken.ts": ["export default 1;"],
 		"console/migrate.ts": ["export default 1;"],
 		"console/_skip/helper.ts": ["export default 1;"],
@@ -55,6 +62,7 @@ describe("console/ commands", () => {
 	it("finds them by folder", async () => {
 		expect((await consoleFiles(app.root)).map(({ name, file }) => [name, file])).toEqual([
 			["broken", "console/broken.ts"],
+			["env:show", "console/env/show.ts"],
 			["kv:put", "console/kv/put.ts"],
 			["kv:show", "console/kv/show.ts"],
 			["migrate", "console/migrate.ts"],
@@ -65,6 +73,14 @@ describe("console/ commands", () => {
 		const { code, log } = await run(["kv:put", "--key", "greeting", "--times", "2", "--loud"]);
 		expect(log).toContain("got HIHI");
 		expect(code).toBe(0);
+	}, 60_000);
+
+	it("reads .env, or with --stage that stage's file and not .env", async () => {
+		expect((await run(["env:show"])).log).toContain("where=local");
+		expect((await run(["env:show", "--stage", "prod"])).log).toContain("where=prod");
+		const bad = await run(["env:show", "--stage", "../x"]);
+		expect(bad.log).toContain("--stage takes a stage's name");
+		expect(bad.code).toBe(1);
 	}, 60_000);
 
 	it("sets a Feature on the App's Kv with feature:activate and feature:deactivate", async () => {
@@ -128,9 +144,10 @@ describe("console/ commands", () => {
 		expect(log).toContain(
 			[
 				"The app's, in console/",
-				"  broken   console/broken.ts",
-				"  kv:put   console/kv/put.ts",
-				"  kv:show  console/kv/show.ts",
+				"  broken    console/broken.ts",
+				"  env:show  console/env/show.ts",
+				"  kv:put    console/kv/put.ts",
+				"  kv:show   console/kv/show.ts",
 				"  ! console/migrate.ts never runs: space migrate is a built-in verb. Rename it.",
 			].join("\n"),
 		);

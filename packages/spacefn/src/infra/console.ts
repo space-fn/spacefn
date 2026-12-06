@@ -4,14 +4,14 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
-import { Console, Effect } from "effect";
+import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { SpaceError } from "spacefn";
 import { gen } from "spacefn/internal/codegen";
 import type { ConsoleExit, ConsoleInfo } from "spacefn/internal/runtime";
 import type { Plugin } from "vite";
 
-import { exitWith, loadDotEnv, report } from "./commands/kit.ts";
+import { envStageFlag, exitWith, loadEnvOf, report } from "./commands/kit.ts";
 import { stubs } from "./load-entry.ts";
 import { loadInfra, pickApp } from "./load-infra.ts";
 
@@ -170,17 +170,23 @@ const flagOf = (flag: ConsoleInfo["flags"][number]) => {
 		: described;
 };
 
-/** The command `space <name>` runs: its flags from the struct, then its App's entry and `run`. */
-export const consoleCommand = (root: string, { name, file }: ConsoleFile, info: ConsoleInfo) =>
-	Command.make(
+const STAGE = "__spaceStage";
+
+/**
+ * The command `space <name>` runs: its flags from the struct, then its App's
+ * entry and `run`. `--stage` picks the env file, unless a flag of its own is named so.
+ */
+export const consoleCommand = (root: string, { name, file }: ConsoleFile, info: ConsoleInfo) => {
+	const own = info.flags.some((flag) => flag.name === "stage");
+	return Command.make(
 		name,
-		Object.fromEntries(info.flags.map((flag) => [flag.field, flagOf(flag)])) as Record<
-			string,
-			Flag.Flag<unknown>
-		>,
-		(input) =>
+		{
+			...Object.fromEntries(info.flags.map((flag) => [flag.field, flagOf(flag)])),
+			...(own ? {} : { [STAGE]: envStageFlag }),
+		} as Record<string, Flag.Flag<unknown>>,
+		({ [STAGE]: stage, ...input }) =>
 			Effect.gen(function* () {
-				loadDotEnv(root);
+				yield* loadEnvOf(name, root, (stage as Option.Option<string>) ?? Option.none());
 				const stack = yield* loadInfra(root);
 				const app = yield* pickApp(stack, info.app);
 				yield* gen(root, "dev", stack);
@@ -188,6 +194,7 @@ export const consoleCommand = (root: string, { name, file }: ConsoleFile, info: 
 				if (!exit.ok) yield* exitWith(exit.error);
 			}).pipe(Effect.catch(report)),
 	).pipe(Command.withDescription(info.description ?? `${file}`));
+};
 
 /** A command `space` lists but won't run: it only loads the one named on the command line. */
 export const listedConsoleCommand = ({ name, file }: ConsoleFile) =>
