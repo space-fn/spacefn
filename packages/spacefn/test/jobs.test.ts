@@ -449,6 +449,16 @@ describe("Schedule", () => {
 			"*/0 * * * *",
 			"5-1 * * * *",
 			"* * * FOO *",
+			// A step larger than its field: Effect's Cron refuses it, the old parser ran it once.
+			"*/60 * * * *",
+			"0 */24 * * *",
+			"0 0 * 5/20 *",
+			"0 0 * * */8",
+			// Cron extensions and a seconds field, which spacefn doesn't take.
+			"0 0 L * *",
+			"0 0 * * 1#2",
+			"0 0 * * ?",
+			"0 0 0 * * *",
 		])
 			expect(() => Schedule.cron(bad)).toThrow(/not a valid cron/);
 	});
@@ -512,6 +522,8 @@ describe("Schedule", () => {
 		const at = (iso: string) => new Date(`2026-11-18T${iso}:00Z`);
 		expect(cronMatches("0 3 * * *", at("03:00"))).toBe(true);
 		expect(cronMatches("0 3 * * *", at("03:01"))).toBe(false);
+		// Anywhere in the minute, as a trigger may fire a few seconds late.
+		expect(cronMatches("0 3 * * *", new Date("2026-11-18T03:00:42.5Z"))).toBe(true);
 		expect(cronMatches("*/15 * * * *", at("10:45"))).toBe(true);
 		expect(cronMatches("*/15 * * * *", at("10:50"))).toBe(false);
 		expect(cronMatches("5/20 * * * *", at("10:45"))).toBe(true);
