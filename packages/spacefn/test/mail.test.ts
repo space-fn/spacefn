@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Redacted, Schema } from "effect";
+import { Effect, Fiber, Layer, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
+import { TestClock } from "effect/testing";
 
 import { Mail, Mailable, MailError, MailOutbox, renderMail } from "../src/services/mail.ts";
 
@@ -60,6 +61,31 @@ describe("Mail", () => {
 			const error = yield* Effect.flip(renderMail(new Nobody({})));
 			expect(error).toBeInstanceOf(MailError);
 			expect(error.message).toContain("no recipient");
+		}),
+	);
+
+	it.effect("refuses a line break in the subject and anything that isn't an address", () =>
+		Effect.gen(function* () {
+			const refused = (mail: object) =>
+				Effect.flip(renderMail(mail)).pipe(Effect.map((error) => error.message));
+			expect(
+				yield* refused(
+					new WelcomeMail({ to: "ada@example.com", name: "Ada\r\nBcc: eve@evil.test" }),
+				),
+			).toContain("line break");
+			expect(
+				yield* refused(new WelcomeMail({ to: "ada@example.com\nBcc: eve@evil.test", name: "Ada" })),
+			).toContain("is not an email address");
+			expect(yield* refused(new WelcomeMail({ to: "ada", name: "Ada" }))).toContain(
+				"is not an email address",
+			);
+			expect(yield* refused(new Digest({ team: ["a@example.com", "a@b, c@d"] }))).toContain(
+				"is not an email address",
+			);
+			const named = yield* renderMail(
+				new WelcomeMail({ to: "Ada <ada@example.com>", name: "Ada" }),
+			);
+			expect(named.to).toEqual(["Ada <ada@example.com>"]);
 		}),
 	);
 
@@ -135,6 +161,27 @@ describe("Mail", () => {
 					},
 				});
 			}).pipe(Effect.provide(resend(200))),
+		);
+
+		it.effect("fails with a MailError when Resend never answers", () =>
+			Effect.gen(function* () {
+				const fiber = yield* Effect.forkChild(
+					Effect.flip(Mail.send(new WelcomeMail({ to: "ada@example.com", name: "Ada" }))),
+				);
+				yield* TestClock.adjust("31 seconds");
+				expect(yield* Fiber.join(fiber)).toBeInstanceOf(MailError);
+			}).pipe(
+				Effect.provide(
+					Mail.resend({ apiKey: Redacted.make("re_test"), from: "hello@example.com" }).pipe(
+						Layer.provide(
+							Layer.succeed(
+								HttpClient.HttpClient,
+								HttpClient.make(() => Effect.never),
+							),
+						),
+					),
+				),
+			),
 		);
 
 		it.effect("fails with a MailError when Resend refuses", () =>

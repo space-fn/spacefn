@@ -138,6 +138,8 @@ export class WelcomeMail extends Mailable.Class<WelcomeMail>("WelcomeMail")(
 
 `Mail.send(new WelcomeMail({ ... }))` renders it and sends it now. The recipients are its `to` field unless the options give `to`; the sender is the driver's `from` unless they give `from`. To send it later, send it from a Job, as `SendWelcome` above does.
 
+An address is `ada@example.com` or `Ada <ada@example.com>`. A recipient or sender that is anything else, and a subject with a line break in it, fail the send with a `MailError` before a driver sees them, so text a user typed can't add a header or a recipient.
+
 Until you add a driver, the Platforms send nothing: in `space dev` each message is logged and shown on Observe's Mail screen, and a deployed App logs a warning for each mail it didn't send. Add a driver after `platform(manifest)` in the entry's `services` to send for real:
 
 ```ts [app/entry.ts]
@@ -163,3 +165,5 @@ export default app(manifest, {
 | `Mail.log`           | nothing: logs the recipients and subject                 |
 | `Mail.memory`        | nothing: records each message in `MailOutbox`, for tests |
 | `Mail.resend({...})` | through [Resend](https://resend.com)'s HTTP API          |
+
+`Mail.resend` gives Resend 30 seconds to answer (`timeout` changes it), then fails with a `MailError`.

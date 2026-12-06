@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Predicate, Redacted, Schema } from "effect";
+import { Context, type Duration, Effect, Layer, Predicate, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import type { View } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
@@ -63,7 +63,20 @@ const infoOf = (mail: object): MailableInfo =>
 const document = (subject: string, body: string) =>
 	`<!doctype html>\n<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head><body>${body}</body></html>`;
 
-/** Renders a Mailable to the message a driver sends. */
+// CR, LF and the other control characters: in a header they start a new one.
+// oxlint-disable-next-line no-control-regex -- control characters are what it looks for.
+const CONTROL = /[\u0000-\u001f\u007f]/;
+// `ada@example.com` or `Ada <ada@example.com>`.
+const ADDRESS = /^(?:[^<>@]*<[^\s<>@]+@[^\s<>@]+>|[^\s<>@]+@[^\s<>@]+)$/;
+
+const isAddress = (value: unknown): value is string =>
+	typeof value === "string" && !CONTROL.test(value) && ADDRESS.test(value.trim());
+
+/**
+ * Renders a Mailable to the message a driver sends. It refuses an address
+ * that isn't one and a control character (a line break) in the subject, so no
+ * driver can be made to write a header of the sender's choosing.
+ */
 export const renderMail = (mail: object): Effect.Effect<MailMessage, MailError> =>
 	Effect.gen(function* () {
 		const { tag, options } = infoOf(mail);
@@ -73,7 +86,21 @@ export const renderMail = (mail: object): Effect.Effect<MailMessage, MailError> 
 			return yield* new MailError({
 				message: `${tag} has no recipient: give it a to field or a to option`,
 			});
+		const invalid = recipients.find((recipient) => !isAddress(recipient));
+		if (invalid !== undefined)
+			return yield* new MailError({
+				message: `${tag}: ${JSON.stringify(invalid)} is not an email address`,
+			});
+		const from = options.from ? options.from(mail) : undefined;
+		if (from !== undefined && !isAddress(from))
+			return yield* new MailError({
+				message: `${tag}: the sender ${JSON.stringify(from)} is not an email address`,
+			});
 		const subject = options.subject(mail);
+		if (CONTROL.test(subject))
+			return yield* new MailError({
+				message: `${tag}: the subject has a line break or another control character`,
+			});
 		const component = Html.component({
 			name: tag,
 			props: Schema.Struct({}),
@@ -91,7 +118,7 @@ export const renderMail = (mail: object): Effect.Effect<MailMessage, MailError> 
 			return yield* new MailError({ message: `${tag}'s view failed`, cause: rendered.failures });
 		return {
 			to: recipients,
-			...(options.from ? { from: options.from(mail) } : {}),
+			...(from === undefined ? {} : { from }),
 			subject,
 			html: document(subject, rendered.html),
 			...(options.text ? { text: options.text(mail) } : {}),
@@ -150,6 +177,8 @@ export interface ResendOptions<E, R> {
 		| Effect.Effect<string | Redacted.Redacted<string>, E, R>;
 	/** The sender when a Mailable doesn't name one: `"Shop <hello@example.com>"`. */
 	readonly from: string;
+	/** How long Resend may take to answer: 30 seconds by default. */
+	readonly timeout?: Duration.Input;
 }
 
 /**
@@ -235,7 +264,10 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 			Effect.gen(function* () {
 				const key = Effect.isEffect(options.apiKey) ? yield* options.apiKey : options.apiKey;
 				const token = Redacted.isRedacted(key) ? Redacted.value(key) : key;
-				const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
+				const client = (yield* HttpClient.HttpClient).pipe(
+					HttpClient.filterStatusOk,
+					HttpClient.timeout(options.timeout ?? "30 seconds"),
+				);
 				return {
 					send: (message) =>
 						HttpClientRequest.post("https://api.resend.com/emails").pipe(
