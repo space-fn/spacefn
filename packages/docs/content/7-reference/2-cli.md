@@ -84,3 +84,5 @@ Every command prints errors with a code, the file and a hint, for example:
 [DB_UNDECLARED] database/main: database/main/ is not a database infra/ declares
   hint: Declare it: export const Main = Database.make("main") in infra/db.ts, and list it in the App's uses.
 ```
+
+[Errors](4-errors.md) lists every code.
