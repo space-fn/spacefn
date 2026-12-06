@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Predicate } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { SpaceError } from "../errors.ts";
+import { BadRequest, SpaceError } from "../errors.ts";
 import type { ManifestMiddleware, Unchecked } from "../manifest.ts";
 import { UP_PATH } from "./health.ts";
 import { errorPageResponse, handleErrors, INTERNAL, wantsHtml } from "./respond.ts";
@@ -190,7 +190,14 @@ export const middlewareLayer = (
 								canonical !== undefined
 									? Effect.succeed(HttpServerResponse.redirect(canonical, { status: 308 }))
 									: Effect.flatMap(
-											handleErrors(request.url.split("?")[0] === UP_PATH ? app : apply(app)),
+											handleErrors(
+												// No database takes a NUL byte in text; answered here, it is not a 500 there.
+												request.url.includes("%00")
+													? Effect.fail(new BadRequest({ message: "The URL has a NUL byte (%00)" }))
+													: request.url.split("?")[0] === UP_PATH
+														? app
+														: apply(app),
+											),
 											(response) => sendable(response, request),
 										),
 								(response) => withSecurityHeaders(response, request),

@@ -63,6 +63,9 @@ describe("middleware", () => {
 		const fetch = serve([]);
 		expect((await fetch("/hello")).headers.get("cache-control")).toBe("private, no-cache");
 		expect((await fetch("/nope")).headers.get("cache-control")).toBe("private, no-cache");
+		// A NUL byte is refused before a route or a database sees it.
+		expect((await fetch("/hello%00")).status).toBe(400);
+		expect((await fetch("/hello?q=a%00b")).status).toBe(400);
 		await dispose?.();
 		const cached = middleware((next) =>
 			Effect.map(next, HttpServerResponse.setHeader("cache-control", "public, max-age=60")),
