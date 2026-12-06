@@ -12,7 +12,9 @@ const PASSWORD = "correct horse battery";
 const signUp = { name: "Ada", email: "Ada@Example.com", password: PASSWORD };
 
 /** The App in memory; like a browser, it keeps the session cookie between calls. */
-const users = testApp(Shops, { env: { AUTH_SECRET: "a-test-secret-that-is-long-enough!" } });
+const users = testApp(Shops, {
+	env: { AUTH_SECRET: "a-test-secret-that-is-long-enough!", APP_URL: "http://app.test" },
+});
 
 /** The `_tag` a call failed with. */
 const failure = (exit: Exit.Exit<unknown, unknown>) =>
@@ -84,7 +86,7 @@ describe("users", () => {
 			yield* app.rpc(SignUp, signUp);
 			const [mail] = app.mail.sent(VerifyEmailMail);
 			const link = linkIn(mail!);
-			expect(link).toMatch(/^http:\/\/localhost:3000\/verify-email\//);
+			expect(link).toMatch(/^http:\/\/app\.test\/verify-email\//);
 			const path = new URL(link).pathname;
 			expect((yield* app.fetch(`${path}x`)).status).toBe(400);
 			const verified = yield* app.fetch(path);

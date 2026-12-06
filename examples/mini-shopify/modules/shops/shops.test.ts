@@ -19,7 +19,11 @@ import { ShopOpenedMail } from "./mail.ts";
 const shops = Effect.gen(function* () {
 	const dir = mkdtempSync(join(tmpdir(), "mini-shopify-"));
 	const app = yield* testApp(Shops, {
-		env: { SPACE_DATA_DIR: dir, AUTH_SECRET: "a-test-secret-that-is-long-enough!" },
+		env: {
+			SPACE_DATA_DIR: dir,
+			AUTH_SECRET: "a-test-secret-that-is-long-enough!",
+			APP_URL: "http://app.test",
+		},
 	});
 	const page = (path: string) =>
 		app.fetch(path).pipe(Effect.flatMap((response) => Effect.promise(() => response.text())));

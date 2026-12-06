@@ -10,7 +10,7 @@ import { ShopOpenedMail } from "./mail.ts";
 it.effect("tells the admin where the new shop is", () =>
 	Effect.gen(function* () {
 		const app = yield* testApp(Shops, {
-			env: { AUTH_SECRET: "a-test-secret-that-is-long-enough!" },
+			env: { AUTH_SECRET: "a-test-secret-that-is-long-enough!", APP_URL: "http://app.test" },
 		});
 		yield* app.run(
 			Mail.send(new ShopOpenedMail({ to: "admin@example.com", name: "Acme", slug: "acme" })),
