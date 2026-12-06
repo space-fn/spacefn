@@ -142,7 +142,9 @@ const token =
 const claims = yield* SignedToken.verify(token, yield* AuthSecret, "reset"); // fails with InvalidToken
 ```
 
-HMAC-signed, with a purpose, an expiry and a unique `jti` you can record to make a link single-use.
+HMAC-signed, with a purpose, an expiry and a unique `jti`. A link works until it expires unless you record its `jti` when it is used and refuse it the next time; `make:auth`'s reset link is tied to the user's current password instead, so it stops working once the password changes.
+
+To change the secret without breaking links already sent, sign with the new one and give `verify` both, `[newSecret, oldSecret]`, until the old one's links have expired. The secret needs 32 characters or more: `openssl rand -base64 32`.
 
 ## Sign in with Google, GitHub or Facebook
 

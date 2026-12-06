@@ -108,6 +108,10 @@ describe("SignedToken", () => {
 				SignedToken.verify(token, "another-secret-long-enough-1234567890", "reset"),
 			);
 			expect(other.reason).toBe("signature");
+			// After a rotation: the new secret first, the old one still verifies.
+			const rotated = ["another-secret-long-enough-1234567890", secret];
+			expect((yield* SignedToken.verify(token, rotated, "reset")).subject).toBe("user-1");
+			expect((yield* Effect.flip(SignedToken.verify(token, [], "reset"))).reason).toBe("signature");
 		}),
 	);
 });

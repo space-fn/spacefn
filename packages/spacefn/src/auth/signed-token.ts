@@ -71,10 +71,14 @@ const Claims = Schema.Struct({
 /**
  * Checks a token's signature, then its purpose and expiry, and returns its
  * claims. The signature comes first, so a forged token learns nothing more.
+ *
+ * `secret` can be a list, to change the secret without breaking the links
+ * already sent: sign with the new one, and verify with `[new, old]` until the
+ * old one's tokens have expired.
  */
 const verify = (
 	token: string,
-	secret: Secret,
+	secret: Secret | readonly Secret[],
 	purpose: string,
 ): Effect.Effect<TokenClaims, InvalidToken> =>
 	Effect.gen(function* () {
@@ -82,17 +86,23 @@ const verify = (
 		if (!body || !signature || extra !== undefined)
 			return yield* invalid("malformed", "Token is malformed");
 		const signatureBytes = fromBase64Url(signature);
-		const key = yield* hmacKey(secret, "verify");
-		const valid =
-			signatureBytes !== undefined &&
-			(yield* Effect.promise(() =>
-				crypto.subtle.verify(
-					"HMAC",
-					key,
-					new Uint8Array(signatureBytes),
-					new TextEncoder().encode(body),
-				),
-			));
+		const secrets: readonly Secret[] = Array.isArray(secret) ? secret : [secret as Secret];
+		let valid = false;
+		for (const one of secrets) {
+			const key = yield* hmacKey(one, "verify");
+			// Every key is tried, so the time doesn't say which one signed it.
+			const matches =
+				signatureBytes !== undefined &&
+				(yield* Effect.promise(() =>
+					crypto.subtle.verify(
+						"HMAC",
+						key,
+						new Uint8Array(signatureBytes),
+						new TextEncoder().encode(body),
+					),
+				));
+			valid = valid || matches;
+		}
 		if (!valid) return yield* invalid("signature", "Token signature is invalid");
 		const claims = yield* Effect.try({
 			try: () => JSON.parse(new TextDecoder().decode(fromBase64Url(body))) as unknown,
