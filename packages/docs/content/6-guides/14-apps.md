@@ -151,6 +151,7 @@ A command that works on one App takes `--app <name>`. With one App it can be lef
 | `space route:list --app <name>`              | Whose Pages and Endpoints to list              |
 | `space lang:add`, `lang:set`                 | Whose `lang/` and Overrides                    |
 | `space feature:activate`, `:deactivate`      | Whose entry to run in                          |
+| `space jobs:failed`, `jobs:retry`            | Whose entry to run in                          |
 | `space make:page <path> --app <name>`        | Writes to `app/<name>/routes/`                 |
 | `space make:theme --from <url> --app <name>` | Rewrites `app/<name>/theme.css`                |
 

@@ -81,6 +81,19 @@ describe("console/ commands", () => {
 		);
 	}, 120_000);
 
+	it("lists and retries the failed Jobs of the state database", async () => {
+		const none = await run(["jobs:failed"]);
+		expect(none.log).toContain("space jobs:failed: no failed Jobs");
+		expect(none.code).toBe(0);
+		const which = await run(["jobs:retry"]);
+		expect(which.log).toContain("[JOBS_FAILED] space jobs:retry needs to know which");
+		expect(which.code).toBe(1);
+		const missing = await run(["jobs:retry", "--id", "nope"]);
+		expect(missing.log).toContain("[JOBS_FAILED] No failed Job has the id nope");
+		expect(missing.code).toBe(1);
+		expect((await run(["jobs:retry", "--all"])).log).toContain("sent 0 Job(s) back");
+	}, 180_000);
+
 	it("adds a Locale with lang:add, then overrides its Translations with lang:set", async () => {
 		const add = await run(["lang:add", "fr"]);
 		expect(add.log).toContain("copied cart.json from en to app/lang/fr/");

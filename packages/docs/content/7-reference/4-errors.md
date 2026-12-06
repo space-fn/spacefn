@@ -118,25 +118,26 @@ Raised when the App starts or while it runs.
 
 ## Commands
 
-| Code                   | What it means                                                                                                            |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `SCAN_IO`              | `space gen` could not read a file or folder of the App.                                                                  |
-| `GEN_WRITE`            | `space gen` could not write into `.space/`.                                                                              |
-| `MAKE`                 | A `make:` command can't write what was asked: the name can't be used or is taken, or the module or database isn't there. |
-| `CONSOLE_LOAD`         | A file in `console/` threw while it was loaded.                                                                          |
-| `CONSOLE_DEFAULT`      | A file in `console/` doesn't default-export a `Console.command`.                                                         |
-| `CONSOLE_ARGS`         | A console command got arguments that don't fit its flags.                                                                |
-| `DEV_PORT_INVALID`     | `--port` is not a number from 0 to 65535.                                                                                |
-| `DEV_PORT_UNAVAILABLE` | `space dev` can't listen on the port: something else has it.                                                             |
-| `BUILD_TEST_MODE`      | A build was started with `--mode test`, which would ship the memory Platform.                                            |
-| `DEPLOY_ENV_INVALID`   | A deploy was stopped because the App can't start with the stage's variables.                                             |
-| `DEPLOY_UNHEALTHY`     | On Node, the new container didn't pass its health check: `docker logs <container>` says why.                             |
-| `UPGRADE_NO_APP`       | `space upgrade` can't read `package.json`: run it from the app's root.                                                   |
-| `UPGRADE_NO_SPACEFN`   | `spacefn` isn't in `package.json`.                                                                                       |
-| `UPGRADE_LOOKUP`       | `space upgrade` can't read spacefn's latest release from the registry.                                                   |
-| `UPGRADE_UNEDITABLE`   | A dependency to upgrade is not a version or range (a `workspace:` or `catalog:` one, say).                               |
-| `UPGRADE_FAILED`       | A step of the upgrade exited with an error; `package.json` and the lockfile are put back.                                |
-| `UPGRADE_INCOMPLETE`   | After the install, a package is not at the version the upgrade asked for.                                                |
+| Code                   | What it means                                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `SCAN_IO`              | `space gen` could not read a file or folder of the App.                                                                         |
+| `GEN_WRITE`            | `space gen` could not write into `.space/`.                                                                                     |
+| `MAKE`                 | A `make:` command can't write what was asked: the name can't be used or is taken, or the module or database isn't there.        |
+| `CONSOLE_LOAD`         | A file in `console/` threw while it was loaded.                                                                                 |
+| `CONSOLE_DEFAULT`      | A file in `console/` doesn't default-export a `Console.command`.                                                                |
+| `CONSOLE_ARGS`         | A console command got arguments that don't fit its flags.                                                                       |
+| `JOBS_FAILED`          | `space jobs:failed` or `jobs:retry` has no state database to read, wasn't told which Jobs, or found no failed Job with that id. |
+| `DEV_PORT_INVALID`     | `--port` is not a number from 0 to 65535.                                                                                       |
+| `DEV_PORT_UNAVAILABLE` | `space dev` can't listen on the port: something else has it.                                                                    |
+| `BUILD_TEST_MODE`      | A build was started with `--mode test`, which would ship the memory Platform.                                                   |
+| `DEPLOY_ENV_INVALID`   | A deploy was stopped because the App can't start with the stage's variables.                                                    |
+| `DEPLOY_UNHEALTHY`     | On Node, the new container didn't pass its health check: `docker logs <container>` says why.                                    |
+| `UPGRADE_NO_APP`       | `space upgrade` can't read `package.json`: run it from the app's root.                                                          |
+| `UPGRADE_NO_SPACEFN`   | `spacefn` isn't in `package.json`.                                                                                              |
+| `UPGRADE_LOOKUP`       | `space upgrade` can't read spacefn's latest release from the registry.                                                          |
+| `UPGRADE_UNEDITABLE`   | A dependency to upgrade is not a version or range (a `workspace:` or `catalog:` one, say).                                      |
+| `UPGRADE_FAILED`       | A step of the upgrade exited with an error; `package.json` and the lockfile are put back.                                       |
+| `UPGRADE_INCOMPLETE`   | After the install, a package is not at the version the upgrade asked for.                                                       |
 
 ## Tests
 

@@ -66,11 +66,11 @@ On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, c
 
 A Job that is given up is kept on a queue of its own, which nothing consumes: `emails-failed` for the queue `emails`. Its message is the Job as it was queued, plus `failed`: when, after how many tries, and the error. So `Queue.make` refuses a name ending in `-failed`.
 
-There is no command yet to list or retry them. Until there is:
+Where they are read and retried depends on the Platform:
 
+- **Node**, and `space dev`: `space jobs:failed` lists them, with each one's id, queue, Job and error. `space jobs:retry --id <id>` sends one back to its queue to run from its first try; `--queue emails` sends back all of one queue, `--all` every one. Both read the state database that `space` finds from where it runs, so on a server run them there, with the App's `.env`.
 - **Cloudflare**: the queue `<stack>-<stage>-emails-failed` in the dashboard, where its messages can be read. It is also the dead letter queue of `emails`.
 - **AWS**: the SQS queue of the same name, kept for 14 days. A redrive in the SQS console sends its messages back to `emails`.
-- **Node**: rows of `space_queue` in the state database whose `queue` is `emails-failed`. Setting a row's `queue` back to `emails` and its `attempts` to 0 runs it again.
 
 ## Events
 
