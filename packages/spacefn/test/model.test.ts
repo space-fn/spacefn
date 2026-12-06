@@ -126,6 +126,39 @@ describe("Model", () => {
 		}).pipe(Effect.provide(Db)),
 	);
 
+	it.effect("fails with NotFound when the row was deleted before the update", () =>
+		Effect.gen(function* () {
+			const shop = yield* ShopFactory.create();
+			const stale = yield* Shop.findOrFail(shop.id);
+			yield* shop.delete();
+			for (const changes of [{ name: "Late" }, {}]) {
+				const error = yield* Effect.flip(stale.update(changes));
+				expect(error._tag).toBe("NotFound");
+			}
+		}).pipe(Effect.provide(Db)),
+	);
+
+	it.effect("rolls back every Model call of a transaction that fails", () =>
+		Effect.gen(function* () {
+			yield* ShopDb.transaction(
+				Effect.gen(function* () {
+					yield* ShopFactory.create();
+					yield* ShopFactory.create();
+				}),
+			);
+			const failed = yield* Effect.exit(
+				ShopDb.transaction(
+					Effect.gen(function* () {
+						yield* ShopFactory.create();
+						return yield* Effect.fail("sold out" as const);
+					}),
+				),
+			);
+			expect(failed).toEqual(Exit.fail("sold out"));
+			expect(yield* Shop.query().count()).toBe(2);
+		}).pipe(Effect.provide(Db)),
+	);
+
 	it.effect("takes a list longer than D1's 100 parameters, in in() and with()", () =>
 		Effect.gen(function* () {
 			const shops = yield* ShopFactory.createMany(150);

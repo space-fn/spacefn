@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from "effect";
 import type { SqlError, Statement } from "effect/sql";
 
 import { NotFound } from "../../errors.ts";
+import { guarded } from "../connection.ts";
 import { connectionOf } from "../database.ts";
 import { camel, makeColumn, snake, type Condition, type Order } from "./column.ts";
 import type { Loaded, ModelLike, Relation } from "./relation.ts";
@@ -44,8 +45,21 @@ interface State {
 type Row = Record<string, unknown>;
 
 /** The connection's `sql` for Model `ctor`, through its database service. */
-export const sqlFor = (ctor: ModelLike) =>
-	Effect.map(ctor.db as Effect.Effect<object>, (db) => connectionOf(db).sql);
+export const sqlFor = (ctor: ModelLike) => Effect.map(dbFor(ctor), (db) => db.sql);
+
+/**
+ * The connection of Model `ctor`, through its database service: its `sql`, and
+ * `run` for each statement sent on it.
+ */
+export const dbFor = (ctor: ModelLike) =>
+	Effect.map(ctor.db as Effect.Effect<object>, (db) => {
+		const connection = connectionOf(db);
+		return {
+			sql: connection.sql,
+			run: <A, R>(statement: Effect.Effect<A, SqlError.SqlError, R>) =>
+				guarded(connection, statement),
+		};
+	});
 
 /** Decodes database rows (snake_case columns) into instances of `ctor`. */
 export const decodeRows = (ctor: ModelLike, rows: readonly Row[]) => {
@@ -147,11 +161,11 @@ const load = (ctor: ModelLike, rows: readonly Row[], relation: Relation) =>
 
 const run = (ctor: ModelLike, state: State): Effect.Effect<Row[], SqlError.SqlError> =>
 	Effect.gen(function* () {
-		const sql = yield* sqlFor(ctor);
+		const { sql, run } = yield* dbFor(ctor);
 		const { where, rest } = render(sql, state);
 		const rows = yield* decodeRows(
 			ctor,
-			yield* sql<Row>`SELECT * FROM ${sql(ctor.table)}${where}${rest}`,
+			yield* run(sql<Row>`SELECT * FROM ${sql(ctor.table)}${where}${rest}`),
 		);
 		for (const relation of state.withs) yield* load(ctor, rows, relation);
 		return rows;
@@ -183,11 +197,11 @@ export const makeQuery = <C extends ModelLike, M, R>(
 		get,
 		count: () =>
 			Effect.gen(function* () {
-				const sql = yield* sqlFor(ctor);
+				const { sql, run } = yield* dbFor(ctor);
 				const { where } = render(sql, state);
-				const [row] = yield* sql<{
-					n: number;
-				}>`SELECT COUNT(*) AS n FROM ${sql(ctor.table)}${where}`;
+				const [row] = yield* run(
+					sql<{ n: number }>`SELECT COUNT(*) AS n FROM ${sql(ctor.table)}${where}`,
+				);
 				return Number(row?.n ?? 0);
 			}) as Effect.Effect<number, SqlError.SqlError, R>,
 	};

@@ -2,7 +2,7 @@ import { Effect, Option, Schema, type Context } from "effect";
 import { Model as EffectModel, type VariantSchema } from "effect/schema";
 import type { SqlError, Statement } from "effect/sql";
 
-import type { NotFound } from "../../errors.ts";
+import { NotFound } from "../../errors.ts";
 import { defaultLocale } from "../../lang/lang.ts";
 import {
 	makeColumn,
@@ -12,7 +12,7 @@ import {
 	type Snake,
 	type TranslatedColumn,
 } from "./column.ts";
-import { decodeRows, makeQuery, sqlFor, type Query } from "./query.ts";
+import { dbFor, decodeRows, makeQuery, type Query } from "./query.ts";
 import type { ModelLike } from "./relation.ts";
 import { translatedValue, type TranslatedField } from "./translated.ts";
 
@@ -64,8 +64,10 @@ export type Columns<Self, F extends Fields> = {
 };
 
 export interface ModelMethods<Self, F extends Fields, R> {
-	/** Saves `changes` and gives the row as stored. */
-	update(changes: Partial<Variant<"update", F>["Type"]>): Effect.Effect<Self, SqlError.SqlError, R>;
+	/** Saves `changes` and gives the row as stored. Fails with `NotFound` when the row is gone. */
+	update(
+		changes: Partial<Variant<"update", F>["Type"]>,
+	): Effect.Effect<Self, NotFound | SqlError.SqlError, R>;
 	delete(): Effect.Effect<void, SqlError.SqlError, R>;
 }
 
@@ -222,7 +224,7 @@ export const Class =
 		});
 		const create = (ctor: ModelLike & { insert: Schema.Top }, input: unknown) =>
 			Effect.gen(function* () {
-				const sql = yield* sqlFor(ctor);
+				const { sql, run } = yield* dbFor(ctor);
 				const made = yield* ctor.insert
 					.makeEffect(input as never)
 					.pipe(Effect.catch(fail("create")));
@@ -235,7 +237,7 @@ export const Class =
 				const insert = Object.keys(values).length
 					? sql.insert(values)
 					: sql.literal("DEFAULT VALUES");
-				const rows = yield* sql`INSERT INTO ${sql(table)} ${insert} RETURNING *`;
+				const rows = yield* run(sql`INSERT INTO ${sql(table)} ${insert} RETURNING *`);
 				return one(yield* decodeRows(ctor, rows));
 			});
 		for (const field of Object.keys(columns))
@@ -258,7 +260,7 @@ export const Class =
 				update: Schema.Struct<Schema.Struct.Fields>;
 			};
 			return Effect.gen(function* () {
-				const sql = yield* sqlFor(ctor);
+				const { sql, run } = yield* dbFor(ctor);
 				const input: Record<string, unknown> = {};
 				for (const [field, schema] of Object.entries(ctor.update.fields))
 					if (field in changes) input[field] = changes[field];
@@ -296,16 +298,25 @@ export const Class =
 				for (const field of Object.keys(patches))
 					sets.push(merge(sql, snake(field), JSON.parse(row[field] as string)));
 				const key = sql`${sql(snake(primaryKey))} = ${encodeKey(self[primaryKey])}`;
-				const rows = sets.length
-					? yield* sql`UPDATE ${sql(table)} SET ${sql.csv(sets)} WHERE ${key} RETURNING *`
-					: yield* sql`SELECT * FROM ${sql(table)} WHERE ${key}`;
+				const rows = yield* run(
+					sets.length
+						? sql`UPDATE ${sql(table)} SET ${sql.csv(sets)} WHERE ${key} RETURNING *`
+						: sql`SELECT * FROM ${sql(table)} WHERE ${key}`,
+				);
+				// Deleted since this instance was read.
+				if (rows.length === 0)
+					return yield* Effect.fail(
+						new NotFound({ message: `That ${identifier} is not there any more` }),
+					);
 				return one(yield* decodeRows(ctor, rows));
 			});
 		};
 		const remove = (self: Record<string, unknown>) =>
 			Effect.gen(function* () {
-				const sql = yield* sqlFor(self.constructor as ModelLike);
-				yield* sql`DELETE FROM ${sql(table)} WHERE ${sql(snake(primaryKey))} = ${encodeKey(self[primaryKey])}`;
+				const { sql, run } = yield* dbFor(self.constructor as ModelLike);
+				yield* run(
+					sql`DELETE FROM ${sql(table)} WHERE ${sql(snake(primaryKey))} = ${encodeKey(self[primaryKey])}`,
+				);
 			});
 		return Base;
 	};
