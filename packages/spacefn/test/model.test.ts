@@ -2,7 +2,7 @@ import { SqliteClient } from "@effect/sql-sqlite-node";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Exit, Layer, Option, Schema } from "effect";
 import { Reactivity } from "effect/reactivity";
-import { SqlClient } from "effect/sql";
+import { SqlClient, Statement } from "effect/sql";
 
 import { transactional } from "../src/db/connection.ts";
 import { database } from "../src/db/database.ts";
@@ -181,12 +181,19 @@ describe("Model", () => {
 		Effect.gen(function* () {
 			const shops = yield* ShopFactory.createMany(150);
 			yield* Product.create({ shopId: shops[149]!.id, name: "Mug", price: 900 });
+			// SQLite here takes 32,766 parameters, so count what each statement binds.
+			const bound: number[] = [];
+			const counting = Effect.provideService(Statement.CurrentTransformer, (statement) =>
+				Effect.sync(() => (bound.push(statement.compile()[1].length), statement)),
+			);
 			const ids = shops.map((s) => s.id);
-			expect(yield* Shop.query().where(Shop.id.in(ids)).count()).toBe(150);
+			expect(yield* counting(Shop.query().where(Shop.id.in(ids)).count())).toBe(150);
 			const slugs = shops.map((s) => s.slug);
-			expect(yield* Shop.query().where(Shop.slug.in(slugs)).count()).toBe(150);
-			const loaded = yield* Shop.query().where(Shop.id.in(ids)).with(Shop.products).get();
+			expect(yield* counting(Shop.query().where(Shop.slug.in(slugs)).count())).toBe(150);
+			const loaded = yield* counting(Shop.query().where(Shop.id.in(ids)).with(Shop.products).get());
 			expect(loaded.flatMap((s) => s.products.map((p) => p.name))).toEqual(["Mug"]);
+			expect(bound.length).toBeGreaterThanOrEqual(4);
+			expect(Math.max(...bound)).toBeLessThanOrEqual(100);
 		}).pipe(Effect.provide(Db)),
 	);
 
