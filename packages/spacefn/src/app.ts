@@ -1,6 +1,7 @@
 import { Layer } from "effect";
 import { Statement } from "effect/sql";
 
+import type { CsrfOptions } from "./http/csrf.ts";
 import type { Middleware } from "./http/middleware.ts";
 import { OnError, type ErrorHandler } from "./http/respond.ts";
 import {
@@ -62,6 +63,13 @@ export interface AppOptions {
 	readonly before?: readonly Middleware[];
 	/** Effect `HttpRouter` layers beside the file routes, e.g. an `HttpApi`. */
 	readonly routes?: readonly Layer.Any[];
+	/**
+	 * The cross-site check on every request that changes something (`csrf()`), which is on
+	 * unless this is `false`. Give its options here: the session `cookie`, and other
+	 * `origins` that may post to the App. Turn it off only for an App that browsers on other
+	 * sites are meant to call and that signs nobody in with a cookie.
+	 */
+	readonly csrf?: CsrfOptions | false;
 	/** What a failed request answers with. Default `errorPage`. */
 	readonly onError?: ErrorHandler;
 	/**

@@ -47,9 +47,12 @@ export const isSameSite = (
  * also stops login CSRF). A request with neither header is refused only when
  * it carries the session cookie, so non-browser API clients keep working.
  *
+ * Every App runs it around all its requests; the entry's `csrf` gives it options or turns
+ * it off. It is also a middleware, for a folder that needs its own:
+ *
  * ```ts
- * // app/routes/_middleware.ts
- * export default csrf({ cookie: "session" });
+ * // app/entry.ts
+ * export default app(manifest, { csrf: { cookie: "session" } });
  * ```
  */
 export const csrf = (options: CsrfOptions = {}): Middleware =>

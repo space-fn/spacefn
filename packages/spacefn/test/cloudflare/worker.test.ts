@@ -66,6 +66,8 @@ const manifest = {
 	db: [],
 } as const satisfies SpaceManifest;
 
+const entryOf = (options: Parameters<typeof app>[1]) => app(manifest, options);
+
 const setup = (vars: Record<string, string> = { GREETING: "hi" }) => {
 	const { kv, values } = fakeKv();
 	const { queue: emails, sent } = fakeQueue();
@@ -97,6 +99,16 @@ describe("worker", () => {
 				options: { delaySeconds: 90 },
 			},
 		]);
+	});
+
+	it("refuses a cross-site post unless the entry turns the check off", async () => {
+		const { app, env } = setup();
+		const evil = { method: "POST", headers: { origin: "https://evil.test" } };
+		expect((await get(app, env, evil)).status).toBe(403);
+		const open = worker(
+			entryOf({ services: [platform(manifest), resources(manifest)], csrf: false }),
+		);
+		expect((await get(open, env, evil)).status).toBe(200);
 	});
 
 	it("runs each queued Job, through the queue's deployed name", async () => {
