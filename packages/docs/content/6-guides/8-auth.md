@@ -127,7 +127,9 @@ const qr = Totp.uri({ secret, issuer: "Todo", account: user.email }); // show as
 const check = yield* Totp.verify(code, secret, { afterStep: user.lastTotpStep }); // { valid, step }
 ```
 
-Codes from authenticator apps (RFC 6238). `verify` accepts a step either side for clock drift and refuses steps at or before `afterStep`, so store the `step` it returns and a code can't be used twice.
+Codes from authenticator apps (RFC 6238). `verify` accepts a step either side for clock drift and refuses steps at or before `afterStep`, so store the `step` it returns and a code can't be used twice; without `afterStep` a code works again until it expires. It ignores spaces and dashes in the code, and takes a `window` of 10 steps at most.
+
+`Totp.recoveryCodes()` gives eight codes for the day the phone is lost. Show them once, store each one hashed with `Password.hash`, and delete a code when it is used. Rate limit the route that checks a code, as you do sign-in: six digits are a million guesses.
 
 ## Signed tokens
 

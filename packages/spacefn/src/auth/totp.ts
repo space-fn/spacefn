@@ -5,6 +5,8 @@ import { constantTimeEqual, randomBytes } from "./encoding.ts";
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const STEP_SECONDS = 30;
 const DIGITS = 6;
+/** The most steps of drift `verify` takes either side: five minutes. */
+const MAX_WINDOW = 10;
 
 export const base32Encode = (bytes: Uint8Array): string => {
 	let bits = 0;
@@ -87,7 +89,9 @@ export interface TotpCheck {
 
 /**
  * Checks a code against the current step and `window` steps either side (for
- * clock drift). Steps at or before `afterStep` are refused, so codes can't be replayed.
+ * clock drift; 1 by default, 10 at most). Spaces and dashes in the code are
+ * ignored, as people type `123 456`. Steps at or before `afterStep` are refused:
+ * pass the last `step` that matched, or a code works again until it expires.
  */
 const verify = (
 	given: string,
@@ -95,10 +99,10 @@ const verify = (
 	options: { readonly window?: number; readonly afterStep?: number } = {},
 ): Effect.Effect<TotpCheck> =>
 	Effect.gen(function* () {
-		const window = options.window ?? 1;
+		const window = Math.min(Math.max(Math.trunc(options.window ?? 1), 0), MAX_WINDOW);
 		const current = stepAt(yield* Clock.currentTimeMillis);
 		const key = keyOf(secret);
-		const bytes = new TextEncoder().encode(given);
+		const bytes = new TextEncoder().encode(given.replace(/[\s-]/g, ""));
 		let match: number | undefined;
 		for (let step = current - window; step <= current + window; step++) {
 			if (options.afterStep !== undefined && step <= options.afterStep) continue;
@@ -106,6 +110,17 @@ const verify = (
 				match = step;
 		}
 		return match === undefined ? { valid: false } : { valid: true, step: match };
+	});
+
+/**
+ * `count` codes for the day the phone is lost, each 60 random bits written as
+ * `ABCDEF-GHJKLM`. Show them once, store each hashed (`Password.hash`), and
+ * delete one when it is used.
+ */
+const recoveryCodes = (count = 8): string[] =>
+	Array.from({ length: count }, () => {
+		const text = base32Encode(randomBytes(8));
+		return `${text.slice(0, 6)}-${text.slice(6, 12)}`;
 	});
 
 /** The `otpauth://` URI an authenticator app reads from a QR code. */
@@ -126,4 +141,4 @@ const uri = (options: {
 };
 
 /** Time-based one-time codes (RFC 6238) for authenticator-app 2FA. */
-export const Totp = { newSecret, code, verify, uri } as const;
+export const Totp = { newSecret, code, verify, uri, recoveryCodes } as const;

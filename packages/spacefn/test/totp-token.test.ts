@@ -40,6 +40,12 @@ describe("Totp", () => {
 			});
 			expect(yield* Totp.verify(previous, rfcSecret, { window: 0 })).toEqual({ valid: false });
 			expect((yield* Totp.verify("000000", rfcSecret)).valid).toBe(false);
+			// As people type it.
+			const spaced = `${previous.slice(0, 3)} ${previous.slice(3)}`;
+			expect((yield* Totp.verify(spaced, rfcSecret)).valid).toBe(true);
+			// No window takes every code of the day: 10 steps at most.
+			yield* TestClock.adjust("6 minutes");
+			expect((yield* Totp.verify(previous, rfcSecret, { window: 1000 })).valid).toBe(false);
 		}),
 	);
 
@@ -48,6 +54,9 @@ describe("Totp", () => {
 			"otpauth://totp/Space%3Aada%40example.com?secret=JBSWY3DP&issuer=Space&algorithm=SHA1&digits=6&period=30",
 		);
 		expect(base32Decode(Totp.newSecret())).toHaveLength(20);
+		const codes = Totp.recoveryCodes();
+		expect(new Set(codes).size).toBe(8);
+		for (const code of codes) expect(code).toMatch(/^[A-Z2-7]{6}-[A-Z2-7]{6}$/);
 	});
 });
 
