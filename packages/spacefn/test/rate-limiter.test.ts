@@ -6,6 +6,7 @@ import { TestClock } from "effect/testing";
 import { Endpoint } from "../src/http/route.ts";
 import {
 	addressOverLimit,
+	networkOf,
 	clientAddress,
 	rateLimit,
 	RateLimiter,
@@ -19,6 +20,15 @@ describe("addressOverLimit", () => {
 			remoteAddress: Option.some(address),
 		} as HttpServerRequest.HttpServerRequest);
 	const tries = (action: string) => addressOverLimit(action, { limit: 2, window: "1 minute" });
+
+	it.effect("counts the addresses of one IPv6 /64 together", () =>
+		Effect.gen(function* () {
+			expect(yield* tries("v6").pipe(from("2001:db8:1:2::1"))).toBe(false);
+			expect(yield* tries("v6").pipe(from("2001:db8:1:2::2"))).toBe(false);
+			expect(yield* tries("v6").pipe(from("2001:db8:1:2:ffff::3"))).toBe(true);
+			expect(yield* tries("v6").pipe(from("2001:db8:1:3::1"))).toBe(false);
+		}).pipe(Effect.provide(RateLimiter.memory)),
+	);
 
 	it.effect("still limits without a RateLimiter, and when it fails", () =>
 		Effect.gen(function* () {
@@ -35,6 +45,21 @@ describe("addressOverLimit", () => {
 			expect([yield* broken, yield* broken, yield* broken]).toEqual([false, false, true]);
 		}),
 	);
+});
+
+describe("networkOf", () => {
+	it("counts an IPv6 address by its /64 and leaves the rest alone", () => {
+		expect(networkOf("203.0.113.7")).toBe("203.0.113.7");
+		expect(networkOf("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe("2001:db8:1:2::/64");
+		expect(networkOf("2001:0DB8:0001:0002::1")).toBe("2001:db8:1:2::/64");
+		expect(networkOf("2001:db8::1")).toBe("2001:db8:0:0::/64");
+		expect(networkOf("[2001:db8:1:2::5]")).toBe("2001:db8:1:2::/64");
+		expect(networkOf("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
+		expect(networkOf("::1")).toBe("0:0:0:0::/64");
+		expect(networkOf("::ffff:203.0.113.7")).toBe("203.0.113.7");
+		expect(networkOf("unknown")).toBe("unknown");
+		expect(networkOf("not:an:address")).toBe("not:an:address");
+	});
 });
 
 describe("rateLimit", () => {

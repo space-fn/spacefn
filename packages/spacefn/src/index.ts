@@ -152,6 +152,7 @@ export {
 } from "./auth/auth.ts";
 export {
 	clientAddress,
+	clientNetwork,
 	rateLimit,
 	RateLimiter,
 	RateLimiterError,

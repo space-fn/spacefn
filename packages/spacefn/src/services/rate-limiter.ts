@@ -82,7 +82,7 @@ export interface RateLimitOptions {
 /**
  * Counts a hit for `key` and fails with `TooManyRequests` (429 with
  * `Retry-After`) once it passes `limit` in the window. Key it by what you are
- * protecting, e.g. `sign-in:${email}` and `sign-in:${yield* clientAddress}`.
+ * protecting, e.g. `sign-in:${email}` and `sign-in:${yield* clientNetwork}`.
  */
 export const rateLimit = (
 	key: string,
@@ -114,6 +114,42 @@ export const clientAddress: Effect.Effect<string, never, HttpServerRequest.HttpS
 	);
 
 /**
+ * What to count an address by. An IPv4 address is itself. One IPv6 connection
+ * has a whole /64 of addresses to send from, so those count as their /64
+ * (`2001:db8:1:2::/64`), and an IPv4 address written as IPv6 as the IPv4 one.
+ */
+export const networkOf = (address: string): string => {
+	const bare = address.replace(/^\[|\]$/g, "").split("%")[0]!;
+	if (!bare.includes(":")) return address;
+	const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(bare);
+	if (mapped) return mapped[1]!;
+	const [head = "", tail] = bare.split("::");
+	const left = head === "" ? [] : head.split(":");
+	const right = tail === undefined || tail === "" ? [] : tail.split(":");
+	const groups =
+		tail === undefined
+			? left
+			: [
+					...left,
+					...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"),
+					...right,
+				];
+	const prefix = groups.slice(0, 4);
+	if (prefix.length < 4 || prefix.some((group) => !/^[0-9a-f]{1,4}$/i.test(group))) return address;
+	return `${prefix.map((group) => Number.parseInt(group, 16).toString(16)).join(":")}::/64`;
+};
+
+/**
+ * The client's address as a rate limit key: {@link clientAddress}, with an
+ * IPv6 address as its /64. Count by this, and log `clientAddress`.
+ *
+ * A request whose address the server doesn't know counts as `"unknown"`, one
+ * key for all of them.
+ */
+export const clientNetwork: Effect.Effect<string, never, HttpServerRequest.HttpServerRequest> =
+	Effect.map(clientAddress, networkOf);
+
+/**
  * Counts a hit for `action` from the client's address and says whether it is
  * past `options`. For routes that work with or without a RateLimiter: without
  * one, or when it fails, this process counts on its own, so the limit still
@@ -127,7 +163,7 @@ export const addressOverLimit = (
 ): Effect.Effect<boolean, never, HttpServerRequest.HttpServerRequest> =>
 	Effect.gen(function* () {
 		const limiter = yield* Effect.serviceOption(RateLimiter);
-		const key = `${action}:${yield* clientAddress}`;
+		const key = `${action}:${yield* clientNetwork}`;
 		const overWith = (shape: RateLimiterShape) =>
 			rateLimit(key, options).pipe(
 				Effect.provideService(RateLimiter, shape),

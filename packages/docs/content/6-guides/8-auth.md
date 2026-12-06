@@ -117,7 +117,7 @@ declare module "spacefn/ui" {
 ## Rate limiting
 
 ```ts
-const address = yield* clientAddress;
+const address = yield* clientNetwork;
 yield* rateLimit(`sign-in:${email}:${address}`, { limit: 5, window: "15 minutes" });
 yield* rateLimit(`sign-in:${email}`, { limit: 50, window: "15 minutes" });
 yield* rateLimit(`sign-in:${address}`, { limit: 20, window: "15 minutes" });

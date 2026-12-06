@@ -3,7 +3,7 @@ import { Effect, Option } from "effect";
 import {
 	Auth,
 	BadRequest,
-	clientAddress,
+	clientNetwork,
 	Conflict,
 	Password,
 	rateLimit,
@@ -38,7 +38,7 @@ const limitTries = (action: string, email: string, limit: number) =>
 	Effect.gen(function* () {
 		const window = "15 minutes";
 		const account = normalize(email);
-		const address = yield* clientAddress;
+		const address = yield* clientNetwork;
 		yield* rateLimit(`${action}:${account}:${address}`, { limit, window });
 		yield* rateLimit(`${action}:${account}`, { limit: limit * 10, window });
 		yield* rateLimit(`${action}:${address}`, { limit: limit * 4, window });
@@ -52,7 +52,7 @@ const limitMail = (action: string, email: string, limit: number) =>
 	Effect.gen(function* () {
 		const window = "15 minutes";
 		yield* rateLimit(`${action}:${normalize(email)}`, { limit, window });
-		yield* rateLimit(`${action}:${yield* clientAddress}`, { limit: limit * 4, window });
+		yield* rateLimit(`${action}:${yield* clientNetwork}`, { limit: limit * 4, window });
 	}).pipe(Effect.catchTag("RateLimiterError", Effect.die));
 
 /**
@@ -61,7 +61,7 @@ const limitMail = (action: string, email: string, limit: number) =>
  */
 const limitAddress = (action: string, limit: number) =>
 	Effect.gen(function* () {
-		yield* rateLimit(`${action}:${yield* clientAddress}`, { limit, window: "15 minutes" });
+		yield* rateLimit(`${action}:${yield* clientNetwork}`, { limit, window: "15 minutes" });
 	}).pipe(Effect.catchTag("RateLimiterError", Effect.die));
 
 /** The signed-in user's name and email, or `null`. */
