@@ -43,6 +43,17 @@ const memoryLimiter = (): RateLimiterShape => {
 };
 
 /**
+ * A window in milliseconds, or a defect for one that isn't finite and above
+ * zero: such a window never limits on some Platforms and fails on others.
+ */
+const checkedWindow = (windowMillis: number): Effect.Effect<number> =>
+	Number.isFinite(windowMillis) && windowMillis > 0
+		? Effect.succeed(windowMillis)
+		: Effect.die(
+				new Error(`A rate limit window has to be above zero and finite, got ${windowMillis} ms`),
+			);
+
+/**
  * Fixed-window counters. Counts must agree across every request, so it needs
  * one source of truth: a Durable Object on Cloudflare (KV is eventually
  * consistent, so it can't be used), the state database on Bun, memory in tests.
@@ -54,7 +65,9 @@ export class RateLimiter extends Context.Service<RateLimiter, RateLimiterShape>(
 		key: string,
 		windowMillis: number,
 	): Effect.Effect<RateHit, RateLimiterError, RateLimiter> =>
-		RateLimiter.use((limiter) => limiter.hit(key, windowMillis));
+		RateLimiter.use((limiter) =>
+			Effect.flatMap(checkedWindow(windowMillis), (window) => limiter.hit(key, window)),
+		);
 
 	/** In-process counters on the Effect Clock. Ended windows are swept at most once a minute. */
 	static readonly memory: Layer.Layer<RateLimiter> = Layer.sync(RateLimiter, memoryLimiter);
@@ -77,7 +90,9 @@ export const rateLimit = (
 ): Effect.Effect<void, TooManyRequests | RateLimiterError, RateLimiter> =>
 	Effect.gen(function* () {
 		const limiter = yield* RateLimiter;
-		const windowMillis = Duration.toMillis(Duration.fromInputUnsafe(options.window));
+		const windowMillis = yield* checkedWindow(
+			Duration.toMillis(Duration.fromInputUnsafe(options.window)),
+		);
 		const hit = yield* limiter.hit(key, windowMillis);
 		if (hit.count <= options.limit) return;
 		const now = yield* Clock.currentTimeMillis;

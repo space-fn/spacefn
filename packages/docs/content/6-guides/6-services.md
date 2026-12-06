@@ -196,7 +196,7 @@ yield* rateLimit(`sign-in:${email}`, { limit: 5, window: "15 minutes" });
 yield* rateLimit(`sign-in:${yield* clientAddress}`, { limit: 20, window: "15 minutes" });
 ```
 
-Counts are fixed windows, and every process and instance agrees on them. `clientAddress` is Cloudflare's `cf-connecting-ip`, else the connection's address. Behind your own reverse proxy that is the proxy's address, so every visitor would share one limit: set `trustProxy` in the entry to the number of proxies in front (`app(manifest, { trustProxy: 1 })`) and the address comes from that many entries from the end of `X-Forwarded-For`. Never set it higher than the proxies you run, or a client can pick its own address.
+Counts are fixed windows, and every process and instance agrees on them. A window ends and the count starts again, so a burst across the boundary can pass up to twice the limit: set limits with that in mind. On AWS a window starts on the clock (every 15 minutes from the hour, say); on Cloudflare and Bun it starts at the first hit, so `Retry-After` differs between them. A `window` has to be above zero and finite, or `rateLimit` dies. `clientAddress` is Cloudflare's `cf-connecting-ip`, else the connection's address. Behind your own reverse proxy that is the proxy's address, so every visitor would share one limit: set `trustProxy` in the entry to the number of proxies in front (`app(manifest, { trustProxy: 1 })`) and the address comes from that many entries from the end of `X-Forwarded-For`. Never set it higher than the proxies you run, or a client can pick its own address.
 
 ## Your own services
 

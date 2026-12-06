@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Option } from "effect";
+import { Cause, Effect, Exit, Layer, Option } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { TestClock } from "effect/testing";
 
@@ -50,6 +50,20 @@ describe("rateLimit", () => {
 
 			yield* TestClock.adjust("40 seconds");
 			yield* signIn;
+		}).pipe(Effect.provide(RateLimiter.memory)),
+	);
+
+	it.effect("refuses a window that isn't above zero and finite", () =>
+		Effect.gen(function* () {
+			for (const window of [0, -1, Number.NaN, Infinity]) {
+				const exit = yield* Effect.exit(rateLimit("k", { limit: 1, window }));
+				expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
+				expect(String(Cause.squash((exit as Exit.Failure<never, never>).cause))).toContain(
+					"above zero and finite",
+				);
+			}
+			const exit = yield* Effect.exit(RateLimiter.hit("k", 0));
+			expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
 		}).pipe(Effect.provide(RateLimiter.memory)),
 	);
 
