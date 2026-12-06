@@ -1,5 +1,7 @@
 import { Effect, Schema } from "effect";
+import { Mac } from "effect/crypto";
 
+import { hmacSign, pbkdf2Sha256 } from "./crypto.ts";
 import { constantTimeEqual, fromBase64Url, randomBytes, toBase64Url } from "./encoding.ts";
 
 /**
@@ -87,25 +89,13 @@ const checkIterations = (iterations: number) => {
 };
 
 const derive = (password: string, salt: Uint8Array, iterations: number, pepper?: string) =>
-	Effect.promise(async () => {
-		let input: BufferSource = new TextEncoder().encode(password);
-		if (pepper !== undefined) {
-			const key = await crypto.subtle.importKey(
-				"raw",
-				new TextEncoder().encode(pepper),
-				{ name: "HMAC", hash: "SHA-256" },
-				false,
-				["sign"],
-			);
-			input = await crypto.subtle.sign("HMAC", key, input);
-		}
-		const key = await crypto.subtle.importKey("raw", input, "PBKDF2", false, ["deriveBits"]);
-		const bits = await crypto.subtle.deriveBits(
-			{ name: "PBKDF2", salt: new Uint8Array(salt), iterations, hash: "SHA-256" },
-			key,
-			KEY_BYTES * 8,
-		);
-		return new Uint8Array(bits);
+	Effect.gen(function* () {
+		const text = new TextEncoder().encode(password);
+		const input =
+			pepper === undefined
+				? text
+				: yield* hmacSign(Mac.hmacSha256, new TextEncoder().encode(pepper), text);
+		return yield* pbkdf2Sha256(input, salt, iterations, KEY_BYTES);
 	});
 
 /**
