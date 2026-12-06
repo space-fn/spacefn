@@ -44,7 +44,7 @@ A request, a batch of queued Jobs or a scheduled task may run for 30 seconds. A 
 
 ## Databases
 
-Lambda has no disk to keep, so a database is a server: `dialect: "postgres"` with `driver: "postgres"` (Supabase, RDS, any server at `DB_<NAME>_URL`) or `driver: "neon"`, or a remote libSQL database (Turso, `sqld`). `d1` and `durable-object` are Cloudflare's. Each Function keeps two connections at most; use a pooler's URL, such as Supabase's or RDS Proxy, when many run at once. See [Database](../6-guides/5-database.md#postgres).
+Lambda has no disk to keep, so a database is a server: `dialect: "postgres"` with `driver: "postgres"` (Supabase, RDS, any server at `DB_<NAME>_URL`) or `driver: "neon"`, or a remote libSQL database (Turso, `sqld`). `d1` and `durable-object` are Cloudflare's. Each Function instance keeps two connections at most, and Lambda starts an instance per request in flight (up to 1,000 an account by default), so a burst can ask for more than the server's `max_connections`. Use a pooler's URL, such as Supabase's or RDS Proxy, for anything with real traffic. See [Database](../6-guides/5-database.md#postgres).
 
 ## Locally
 
