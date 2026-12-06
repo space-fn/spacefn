@@ -5,7 +5,7 @@
  * over effect/rpc at {@link RPC_PATH}.
  */
 import { Context, Effect, Layer, Predicate, Schema, Stream } from "effect";
-import { FetchHttpClient } from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { Rpc, RpcClient, RpcGroup, RpcSerialization } from "effect/rpc";
 import { Component } from "effect/ui";
 
@@ -110,6 +110,16 @@ const remote = (client: FlatClient, service: ApiService) => (payload: unknown) =
 	).pipe(Effect.mapError(fieldErrorsOf), Effect.flatMap(send));
 };
 
+/**
+ * The RPC client's transport to `url`, exactly: Effect's adds a slash to the end of it,
+ * which the server would answer with a redirect to the path without.
+ */
+export const rpcProtocol = (url: string) =>
+	RpcClient.layerProtocolHttp({
+		url,
+		transformClient: HttpClient.mapRequest(HttpClientRequest.setUrl(url)),
+	});
+
 /** The browser's Layer for the shared modules' services: each calls the server at {@link RPC_PATH}. */
 export const apiClient = (modules: readonly ApiModule[]): Layer.Layer<any> => {
 	const services = apiServices(modules);
@@ -123,7 +133,7 @@ export const apiClient = (modules: readonly ApiModule[]): Layer.Layer<any> => {
 			),
 		),
 	).pipe(
-		Layer.provide(RpcClient.layerProtocolHttp({ url: RPC_PATH })),
+		Layer.provide(rpcProtocol(RPC_PATH)),
 		Layer.provide([RpcSerialization.layerNdjson, FetchHttpClient.layer]),
 	) as Layer.Layer<any>;
 };

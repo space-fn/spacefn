@@ -26,6 +26,7 @@ import type { Resource } from "../resource.ts";
 import { RPC_PATH } from "../ui/api.ts";
 import { langLayer } from "../ui/lang.ts";
 import { buildApi, serveRpc } from "./api.ts";
+import { csrf } from "./csrf.ts";
 import { healthRoute, pingsOf } from "./health.ts";
 import {
 	middleware,
@@ -40,8 +41,10 @@ import { uiLayer } from "./ui.ts";
 /**
  * How the router matches paths. A segment may hold up to 1024 characters, not
  * find-my-way's 100, so a signed token fits in a path (`/reset-password/:token`).
+ * Case counts, as in Rails and Laravel: `/Admin` is not `/admin`, so a path rule
+ * in front of the App (a WAF, Cloudflare Access) and the App agree on what a path is.
  */
-export const routerConfig = { maxParamLength: 1024 } as const;
+export const routerConfig = { maxParamLength: 1024, caseSensitive: true } as const;
 
 /** A router path as a pattern: `:param` is one segment, a trailing `*` the rest. */
 const patternOf = (path: string) =>
@@ -221,6 +224,12 @@ export const forwardedAddress = (header: string | null, hops: number): string | 
 	return addresses[addresses.length - hops];
 };
 
+/** The middleware around every request of an App: the cross-site check unless it is turned off, then the entry's `before`. */
+export const outerMiddleware = (options: SpaceApp["options"]): readonly Middleware[] => [
+	...(options.csrf === false ? [] : [csrf(options.csrf)]),
+	...(options.before ?? []),
+];
+
 /** The client's address, when the server knows it, for `clientAddress`. */
 class ClientIp extends Context.Service<ClientIp, string | undefined>()("spacefn/ClientIp") {}
 
@@ -238,7 +247,7 @@ export const webHandler = (
 	const trustProxy = space.options.trustProxy ?? 0;
 	const http = HttpRouter.toWebHandler(
 		httpLayer(space.manifest, Layer.effectContext(runtime.contextEffect), {
-			before: space.options.before ?? [],
+			before: outerMiddleware(space.options),
 			routes: space.options.routes ?? [],
 		}).pipe(Layer.provide(HttpServer.layerServices)),
 		{

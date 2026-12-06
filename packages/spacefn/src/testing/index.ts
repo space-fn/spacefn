@@ -23,7 +23,7 @@ import { APP, type App } from "../apps.ts";
 import { Auth } from "../auth/auth.ts";
 import { SpaceError } from "../errors.ts";
 import { firstOf } from "../http/api.ts";
-import { httpLayer, routerConfig } from "../http/app.ts";
+import { httpLayer, outerMiddleware, routerConfig } from "../http/app.ts";
 import { EventListeners } from "../jobs/event.ts";
 import {
 	JobDispatcher,
@@ -36,7 +36,7 @@ import {
 import { generateKey } from "../services/crypt.ts";
 import { TestHttp, type HttpFake, type SentRequest } from "../services/http.ts";
 import { Mail, MailOutbox, type SentMail } from "../services/mail.ts";
-import { apiGroup, apiServices, RPC_PATH, type ApiService } from "../ui/api.ts";
+import { apiGroup, apiServices, RPC_PATH, rpcProtocol, type ApiService } from "../ui/api.ts";
 import { fieldErrorsOf } from "../ui/define.ts";
 
 export {
@@ -299,7 +299,7 @@ export const testApp = <R = never>(
 
 		const web = HttpRouter.toWebHandler(
 			httpLayer(space.manifest, Layer.succeedContext(context) as Layer.Layer<any>, {
-				before: space.options.before ?? [],
+				before: outerMiddleware(space.options),
 				routes: space.options.routes ?? [],
 			}).pipe(Layer.provide(HttpServer.layerServices)),
 			{ disableLogger: true, routerConfig },
@@ -363,7 +363,7 @@ export const testApp = <R = never>(
 						),
 					);
 				}).pipe(
-					Effect.provide(RpcClient.layerProtocolHttp({ url: `${ORIGIN}${RPC_PATH}` })),
+					Effect.provide(rpcProtocol(`${ORIGIN}${RPC_PATH}`)),
 					Effect.provide([RpcSerialization.layerNdjson, FetchHttpClient.layer]),
 					Effect.provideService(FetchHttpClient.Fetch, ((input, init) =>
 						send(new Request(input, init))) as typeof globalThis.fetch),

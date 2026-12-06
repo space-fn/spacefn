@@ -25,10 +25,13 @@ describe("the docs site", () => {
 		}),
 	);
 
-	it.effect("names one URL for a page with a trailing slash, and answers 404 for no page", () =>
+	it.effect("redirects a trailing slash to the page's one URL, and answers 404 for no page", () =>
 		Effect.gen(function* () {
-			const slash = yield* get("/guides/");
-			expect(slash.body).toContain('<link rel="canonical" href="https://spacefn.dev/guides">');
+			const slash = (yield* get("/guides/")).response;
+			expect([slash.status, slash.headers.get("location")]).toEqual([308, "/guides"]);
+			expect((yield* get("/guides")).body).toContain(
+				'<link rel="canonical" href="https://spacefn.dev/guides">',
+			);
 			expect((yield* get("/nope")).response.status).toBe(404);
 		}),
 	);
