@@ -13,7 +13,7 @@ npm test
 npx space deploy --stage prod --yes
 ```
 
-`--yes` approves Alchemy's plan without asking. The app's variables come from the CI's environment, so no `.env.<stage>` file is needed: set each variable of `infra/env.ts` as a CI variable, its secrets as CI secrets.
+`--yes` approves Alchemy's plan without asking. The app's variables come from the CI's environment, so no `.env.<stage>` file is needed: set each variable of `infra/env.ts` as a CI variable, its secrets as CI secrets. A deploy fails, before it changes anything, when one an App needs is missing. To encrypt the secrets in the deploy state, also set `ALCHEMY_STATE_PASSPHRASE` as a CI secret, the same value wherever that stage is deployed from; see [Infrastructure](4-infrastructure.md#state).
 
 ## Cloudflare credentials
 

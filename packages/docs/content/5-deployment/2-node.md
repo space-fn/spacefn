@@ -12,7 +12,7 @@ import { Node } from "spacefn/node";
 export default Stack.make("todo", { platform: Node.make({ port: 8080 }), apps: [Web] });
 ```
 
-`Node` alone listens on host port 3000; in a Stack of several Apps, each takes the next port, in Stack order.
+`Node` alone listens on host port 3000; in a Stack of several Apps, each takes the next port, in Stack order. The port is bound to `127.0.0.1`, so only the server itself reaches it, for the reverse proxy in front. Docker's published ports go around a host firewall such as `ufw`, so `Node.make({ host: "0.0.0.0" })` puts the app on the network whatever the firewall says; use it when the proxy is on another machine.
 
 ```sh
 space deploy
@@ -35,7 +35,9 @@ They share a libSQL **state database** behind `Kv`, `Queue`, `Bus` and `RateLimi
 
 ## The image
 
-`configs/Dockerfile` installs the dependencies, runs `vite build` and keeps only `dist/`. Bun's downloads go in a [cache mount](https://docs.docker.com/build/cache/optimize/#use-cache-mounts), so a rebuild only downloads what changed, and the image doesn't carry them; that needs BuildKit, Docker's default builder since 23. `configs/Dockerfile.dockerignore` keeps local files, such as `.env` and `.space/data`, out of it. The container gets a volume on `/data`, for file databases, the state database and blobs, and restarts unless stopped.
+`configs/Dockerfile` installs the dependencies, runs `vite build` and keeps only `dist/`. Bun's downloads go in a [cache mount](https://docs.docker.com/build/cache/optimize/#use-cache-mounts), so a rebuild only downloads what changed, and the image doesn't carry them; that needs BuildKit, Docker's default builder since 23. `configs/Dockerfile.dockerignore` keeps local files, such as `.env` and `.space/data`, out of it. The container gets a volume on `/data`, for file databases, the state database and blobs, and restarts unless stopped. The image is tagged per stage, so a `staging` deploy doesn't replace the image `prod` runs.
+
+A deploy replaces the container, then waits up to 90 seconds for the new one to pass its health check. When it doesn't, the deploy fails and says so (`docker logs <container>` has the reason). The old container is already gone by then, so the app is down until a deploy that works: deploy the last commit that did, or fix it and deploy again. The volume and its data are untouched either way.
 
 ## Variables
 

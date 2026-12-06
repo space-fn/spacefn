@@ -20,7 +20,7 @@ SITE_URL=http://localhost:3000
 STRIPE_KEY=sk_test_...
 ```
 
-A deploy reads only `.env.<stage>`, never `.env`, so local values can't reach production. Variables already set in the environment, as CI sets them, are passed on too, so CI needs no file.
+A deploy reads only `.env.<stage>`, never `.env`, so local values can't reach production. Variables already set in the environment, as CI sets them, are passed on too, so CI needs no file. The database commands follow the same rule with `--stage`: `space migrate --stage prod` reads `.env.prod`, and never `.env`.
 
 Commit `.env.example` only: the scaffolded `.gitignore` keeps every other `.env` file out of git. A new teammate copies it to `.env`.
 

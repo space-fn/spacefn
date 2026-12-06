@@ -14,7 +14,7 @@ icon: terminal-2
 | `space dev [--port N] [--app name]`             | Runs the app locally and regenerates `.space/` on every change. Cloudflare: workerd through Alchemy. Node: Vite inside Bun, with Jobs and the schedule in the same process. `/__space` links the tools it adds: the Kit showcase and the docs. |
 | `space build [--app name]`                      | `vite build` with `configs/vite.ts`, into `dist/` (Node). Cloudflare builds during `deploy`.                                                                                                                                                   |
 | `space deploy [--stage S] [--yes]`              | `alchemy deploy infra/app.ts` for stage `S` (default `prod`). `--yes` skips the approval.                                                                                                                                                      |
-| `space destroy [--stage S] [--yes]`             | `alchemy destroy infra/app.ts`: deletes everything stage `S` deployed, its data included.                                                                                                                                                      |
+| `space destroy [--stage S] [--yes]`             | `alchemy destroy infra/app.ts`: deletes everything stage `S` deployed, its data included; `prod` keeps its databases, buckets and volumes (see `retain`).                                                                                      |
 | `space check`                                   | Checks Node, the config, `.space/`, the Platform's tools and `infra/app.ts`, and says what to fix.                                                                                                                                             |
 | `space route:list [--app name]`                 | Lists each App's Pages and Endpoints: method, path, kind and file.                                                                                                                                                                             |
 | `space gen [--watch] [--prod]`                  | Writes `.space/` from `app/`, `database/` and `configs/`. `--prod` takes `.prod.ts` files instead of `.dev.ts`.                                                                                                                                |
@@ -31,13 +31,13 @@ Tests run with the app's `test` script: Vitest, with `configs/vitest.ts`.
 
 These reach libSQL databases, at `<BINDING>_URL` from `.env`. D1 and Durable Object databases migrate when the app starts. `--db name` picks one database; without it, each one. See [Database](../6-guides/5-database.md).
 
-| Command                                | What it does                                                                                                                         |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `space migrate:status`                 | Compares the migration files with each database's ledger: applied, pending and edited. Exits non-zero when one is pending or edited. |
-| `space migrate [--seed]`               | Applies pending migrations. `--seed` then runs each `database/<name>/seed.ts`.                                                       |
-| `space migrate --pretend`              | Prints the SQL of pending migrations without running it.                                                                             |
-| `space migrate:fresh [--seed] [--yes]` | Drops every table, the ledger included, then migrates. It asks first; `--yes` skips that.                                            |
-| `space db:seed`                        | Runs `database/<name>/seed.ts` on each database.                                                                                     |
+| Command                                | What it does                                                                                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `space migrate:status`                 | Compares the migration files with each database's ledger: applied, pending and edited. Exits non-zero when one is pending or edited.             |
+| `space migrate [--seed]`               | Applies pending migrations. `--seed` then runs each `database/<name>/seed.ts`.                                                                   |
+| `space migrate --pretend`              | Prints the SQL of pending migrations without running it.                                                                                         |
+| `space migrate:fresh [--seed] [--yes]` | Drops every table, the ledger included, then migrates. It asks first, naming each database and its host; `--yes` skips that.                     |
+| `space db:seed`                        | Runs `database/<name>/seed.ts` on each database. Like the three above, `--stage S` reads `.env.S` instead of `.env`, for that stage's databases. |
 
 ## Generate
 

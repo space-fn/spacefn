@@ -55,5 +55,6 @@ Lambda has no disk to keep, so a database is a server: `dialect: "postgres"` wit
 - **Live Queries answer once.** A Function URL sends a response whole, when the handler returns, so a Query with `refreshOn` shows its first result and doesn't update. Use the Node or Cloudflare Platform for live pages.
 - **Delays.** SQS holds a message for 15 minutes at most, so a longer `delay` is cut to 15 minutes.
 - **Schedules.** EventBridge can't take a day of the month and a day of the week in one cron; such a cron stops the deploy.
+- **Logs** are kept 30 days in CloudWatch. `Aws.make({ logRetention: "90 days" })` changes that; `"forever"` never deletes them.
 - **State.** Alchemy keeps what each stage deployed in `.alchemy/`, on the machine that deployed. Pass `Stack.make` a shared `state` to deploy from CI; see [Infrastructure](4-infrastructure.md#state).
 - **The `Bus`** has no one to reach: `Bus.publish` does nothing, and `Bus.watch` runs once.

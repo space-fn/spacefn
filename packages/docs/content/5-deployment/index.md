@@ -9,7 +9,7 @@ One command deploys the app, to the Platform in `infra/app.ts`:
 ```sh
 space deploy                    # stage prod
 space deploy --stage staging    # another copy, with its own resources
-space destroy --stage staging   # delete that copy, its data included
+space destroy --stage staging   # delete that copy, its data included (prod keeps its data)
 ```
 
 `space deploy` generates `.space/` for production and runs `alchemy deploy infra/app.ts --stage <stage>`. [Alchemy](https://alchemy.run) creates or updates what the stack declares and shows you the plan to approve; `--yes` skips the question, for CI.
@@ -26,7 +26,9 @@ flowchart LR
 
 A stage is a separate copy of the app: its own Worker, container or Function, databases, queues and state. `prod` is the default. Use one per environment (`staging`, `prod`) or per pull request (`pr-42`), and `space destroy` the ones you're done with.
 
-Each stage reads its variables from `.env.<stage>` and from the environment, never from `.env`. See [`.env`](../4-folders/8-env.md).
+Each stage reads its variables from `.env.<stage>` and from the environment, never from `.env`. See [`.env`](../4-folders/8-env.md). A deploy stops before it changes anything when a variable an App needs is set in neither, and names it.
+
+`space migrate`, `migrate:status`, `migrate:fresh` and `db:seed` take `--stage` too, and then read `.env.<stage>` instead of `.env`.
 
 ## Where it runs
 
@@ -46,7 +48,7 @@ Every App answers `GET /up` with 200 while it serves requests, for a load balanc
 { "status": "down", "checks": { "database:main": "up", "bucket:uploads": "down" } }
 ```
 
-No middleware runs around `/up`, so it needs no session. The pings run at most once every 5 seconds; requests in between get the last answer, so asking often doesn't load the databases. On Node, the Dockerfile's `HEALTHCHECK` asks `/up`, and Docker marks the container unhealthy while it doesn't answer. Cloudflare and Lambda have no health checks of their own; point an uptime check at `/up?deep`.
+No middleware runs around `/up`, so it needs no session. The pings run at most once every 5 seconds; requests in between get the last answer, so asking often doesn't load the databases. On Node, the Dockerfile's `HEALTHCHECK` asks `/up`, and Docker marks the container unhealthy while it doesn't answer; `space deploy` waits for that check, and fails when the new container doesn't pass it. Cloudflare and Lambda have no health checks of their own; point an uptime check at `/up?deep`.
 
 ## Telemetry
 

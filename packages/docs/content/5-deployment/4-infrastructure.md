@@ -28,7 +28,19 @@ A Resource two Apps list, such as one database, is created once and shared.
 
 ## Variables
 
-Each App gets only the variables it lists in `uses`, read from `.env.<stage>` and the environment. Secrets become Worker secrets on Cloudflare. A variable that isn't set is left out, so the App's own check names it when it starts. libSQL databases add `DB_<NAME>_URL` and `DB_<NAME>_AUTH_TOKEN`, Postgres ones `DB_<NAME>_URL`, and every App gets `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`. An App that uses Observe gets `SPACE_OBSERVE_URL` and Observe's token. On Node, Observe gets a ClickHouse container on a network of its own, unless its `store` names a ClickHouse URL, which it then gets as a secret.
+Each App gets only the variables it lists in `uses`, read from `.env.<stage>` and the environment. Secrets become Worker secrets on Cloudflare. A variable an App needs (one with no default that isn't optional) must be set at deploy: `space deploy` fails before it changes anything and names the ones that are missing. libSQL databases add `DB_<NAME>_URL` and `DB_<NAME>_AUTH_TOKEN`, Postgres ones `DB_<NAME>_URL`, and every App gets `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`. An App that uses Observe gets `SPACE_OBSERVE_URL` and Observe's token. On Node, Observe gets a ClickHouse container on a network of its own, unless its `store` names a ClickHouse URL, which it then gets as a secret.
+
+## Data
+
+In the `prod` stage, what holds data is kept: `space destroy`, or taking a database, bucket or Kv out of `infra/`, leaves the D1 database, R2 bucket, KV namespace, DynamoDB table, S3 bucket, Neon project or Docker volume in the account, and the plan lists it as orphaned. Delete it by hand once you are sure. Other stages delete their data with the Stack. `retain` names the stages that keep theirs:
+
+```ts [infra/app.ts]
+export default Stack.make("todo", { platform: Node, apps: [Web], retain: ["prod", "staging"] });
+```
+
+`retain: []` deletes data with the Stack in every stage.
+
+A Stack's resources are named after their App (`web-Worker`), so adding a second App to a Stack changes nothing of the first. A Stack of one App deployed by an older spacefn is renamed in place on its next deploy; the plan says `renamed from`. Do that deploy before adding a second App: upgrading and adding the App in one deploy replaces the first App's resources.
 
 ## State
 
@@ -46,3 +58,5 @@ import * as CF from "@alchemy.run/cloudflare";
 
 export default Stack.make("todo", { platform: Node, apps: [Web], state: CF.state() });
 ```
+
+State holds every secret the Stack deployed, readable by whoever can read the store. Set `ALCHEMY_STATE_PASSPHRASE` (in `.env.<stage>`, or as a CI secret) and they are encrypted in it, with AES-256-GCM under a key made from the passphrase. Turn it on at any time: the next deploy encrypts what is there. From then on every deploy and destroy of that stage needs the same passphrase, and without it the secrets can't be read back, so keep it in a password manager. A deploy with a wrong or missing passphrase stops before it changes anything.
