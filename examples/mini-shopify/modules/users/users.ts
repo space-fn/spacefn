@@ -98,6 +98,14 @@ export const signIn = ({
 		yield* Auth.login(user);
 	});
 
+/**
+ * Sign-up says when an email has an account, as most sites do: the form can't be
+ * useful otherwise, and the counts above keep it from listing who is here.
+ * forgotPassword below doesn't say. To keep it from sign-up too, answer the same
+ * either way and mail the address "you have an account already" instead.
+ */
+const TAKEN = "That email has an account already: sign in instead";
+
 const hashOrBadRequest = (password: string) =>
 	Password.hash(password).pipe(
 		Effect.catchTag("WeakPassword", ({ message }) => Effect.fail(new BadRequest({ message }))),
@@ -111,10 +119,20 @@ export const signUp = (input: {
 	Effect.gen(function* () {
 		yield* limitAddress("sign-up", 10);
 		const email = normalize(input.email);
-		if (Option.isSome(yield* byEmail(email)))
-			return yield* new Conflict({ message: "That email has an account already: sign in instead" });
+		if (Option.isSome(yield* byEmail(email))) return yield* new Conflict({ message: TAKEN });
 		const password = yield* hashOrBadRequest(input.password);
-		const user = yield* User.create({ name: input.name, email, password, email_verified_at: null });
+		const user = yield* User.create({
+			name: input.name,
+			email,
+			password,
+			email_verified_at: null,
+		}).pipe(
+			// Two sign-ups for one email at once: both passed the check, and the second insert loses.
+			Effect.catchIf(
+				(error) => error.reason._tag === "UniqueViolation",
+				() => Effect.fail(new Conflict({ message: TAKEN })),
+			),
+		);
 		yield* SendVerification.dispatch({ user }).pipe(Effect.orDie);
 		yield* Auth.login(user);
 	});
@@ -126,7 +144,7 @@ export const checkSignUp = ({ email }: { readonly email?: string }) =>
 		// It runs as the visitor types, so it gets more tries than signing up, but not endless ones.
 		yield* limitAddress("check-sign-up", 60);
 		if (Option.isNone(yield* byEmail(normalize(email)))) return {};
-		return { email: ["That email has an account already: sign in instead"] };
+		return { email: [TAKEN] };
 	});
 
 export const signOut = Auth.logout;

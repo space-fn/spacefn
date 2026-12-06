@@ -44,6 +44,17 @@ describe("users", () => {
 		}),
 	);
 
+	it.effect("answers Conflict to the second of two sign-ups at once", () =>
+		Effect.gen(function* () {
+			const app = yield* users;
+			const both = yield* Effect.all([app.rpc(SignUp, signUp), app.rpc(SignUp, signUp)], {
+				concurrency: 2,
+			});
+			expect(both.map(failure)).toContain("Conflict");
+			expect(both.filter(Exit.isSuccess)).toHaveLength(1);
+		}),
+	);
+
 	it.effect("tells the register form, without signing up, that an email is taken", () =>
 		Effect.gen(function* () {
 			const app = yield* users;
