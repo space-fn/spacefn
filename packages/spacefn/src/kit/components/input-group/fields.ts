@@ -2,7 +2,7 @@ import { type Child, el, iconNode, type Node } from "../../core/node.ts";
 import { kitText } from "../../lang.ts";
 
 /** What the password, search and number fields share. */
-interface ControlOptions {
+export interface ControlOptions {
 	readonly name?: string;
 	readonly id?: string;
 	readonly value?: string;
