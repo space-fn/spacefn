@@ -25,7 +25,8 @@ export interface NodeOptions {
 	/**
 	 * Seconds the requests in flight get to finish when the server is stopped
 	 * (SIGTERM); connections still open after that, live pages included, are
-	 * closed. Default 10. Keep it below what the host waits before it kills the
+	 * closed. The Job in hand and running scheduled tasks get the same before
+	 * they are interrupted. Default 10. Keep it below what the host waits before it kills the
 	 * process (30s in the generated Stack).
 	 */
 	readonly drainTimeout?: number;
@@ -68,8 +69,10 @@ export interface AppOptions {
 	 * balancer, CloudFront). The client's address is then read that many
 	 * entries from the end of `X-Forwarded-For`, so `clientAddress` and the
 	 * rate limits see each visitor, not the proxy. Default 0: the header is
-	 * ignored. Leave it unset on Cloudflare, and never set it higher than the
-	 * proxies you control: a client could then choose its own address.
+	 * ignored. On AWS the request's host is then the proxy's `X-Forwarded-Host`
+	 * (the Function URL's own otherwise). Leave it unset on Cloudflare, and
+	 * never set it higher than the proxies you control: a client could then
+	 * choose its own address.
 	 */
 	readonly trustProxy?: number;
 	readonly node?: NodeOptions;

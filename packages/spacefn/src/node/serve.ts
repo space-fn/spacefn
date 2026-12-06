@@ -4,7 +4,12 @@ import { resolve, sep } from "node:path";
 
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import type { SpaceApp } from "spacefn";
-import { clientPath, StaticFiles } from "spacefn/internal/runtime";
+import {
+	clientPath,
+	fileResponse,
+	StaticFiles,
+	type RequestHeaders,
+} from "spacefn/internal/runtime";
 
 import { nodeApp, logError, type NodeApp } from "./app.ts";
 import { consumeQueues } from "./queue.ts";
@@ -91,6 +96,7 @@ const staticFile = async (
 	root: string,
 	method: string,
 	url: string,
+	headers: RequestHeaders = {},
 ): Promise<Response | undefined> => {
 	const allowed = clientPath(method, url);
 	if (!allowed) return undefined;
@@ -99,12 +105,12 @@ const staticFile = async (
 	const info = await stat(path).catch(() => undefined);
 	if (!info?.isFile()) return undefined;
 	const file = Bun.file(path);
-	return new Response(method === "HEAD" ? null : file, {
-		headers: {
-			"content-type": file.type,
-			"content-length": String(info.size),
-			"cache-control": allowed.cacheControl,
-		},
+	return fileResponse(method, headers, {
+		size: info.size,
+		modified: info.mtimeMs,
+		type: file.type,
+		cacheControl: allowed.cacheControl,
+		read: (start, end) => (start === 0 && end === info.size ? file : file.slice(start, end)),
 	});
 };
 
@@ -133,10 +139,20 @@ const serveWeb = async (app: NodeApp, children: ("jobs" | "schedule")[]) => {
 	});
 };
 
-const runJobs = async (app: NodeApp, program: Effect.Effect<unknown, unknown, any>) => {
+/**
+ * Runs the Jobs or the schedule until SIGTERM. Then `program` is told to stop
+ * (its `stop` completes): what is running gets `drainTimeout` seconds to
+ * finish, as requests do, before it is interrupted.
+ */
+const runJobs = async (
+	app: NodeApp,
+	program: (stop: Effect.Effect<void>) => Effect.Effect<unknown, unknown, any>,
+) => {
 	await start(app);
 	let stopping = false;
-	const fiber = app.runtime.runFork(program);
+	let stopNow = () => {};
+	const stopped = new Promise<void>((resolve) => void (stopNow = resolve));
+	const fiber = app.runtime.runFork(program(Effect.promise(() => stopped)));
 	fiber.addObserver((exit) => {
 		if (stopping || !Exit.isFailure(exit)) return;
 		logError(Cause.squash(exit.cause));
@@ -144,7 +160,13 @@ const runJobs = async (app: NodeApp, program: Effect.Effect<unknown, unknown, an
 	});
 	onStop(async () => {
 		stopping = true;
-		await Effect.runPromise(Fiber.interrupt(fiber));
+		stopNow();
+		const cut = setTimeout(
+			() => void Effect.runPromise(Fiber.interrupt(fiber)),
+			(app.options.drainTimeout ?? DRAIN_SECONDS) * 1000,
+		);
+		await Effect.runPromise(Fiber.await(fiber));
+		clearTimeout(cut);
 		await app.dispose();
 	});
 };
@@ -155,14 +177,24 @@ const runJobs = async (app: NodeApp, program: Effect.Effect<unknown, unknown, an
  * the schedule in child processes, so a slow or crashing Job never blocks a
  * request. Set `SPACE_ROLE` to `web`, `jobs` or `schedule` to run one part per
  * process or container instead. Servers that share the state database run each
- * scheduled task once between them. SIGTERM stops everything: requests get
- * `node.drainTimeout` seconds to finish, then their connections are closed.
+ * scheduled task once between them. SIGTERM stops everything: requests, the
+ * Job in hand and running scheduled tasks get `node.drainTimeout` seconds to
+ * finish, then connections are closed and what still runs is interrupted (a
+ * Job goes back on its queue).
  */
 export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void> => {
+	if (typeof Bun === "undefined") {
+		// The server, its static files and the state database's driver are Bun's.
+		throw new Error(
+			"spacefn's Node Platform runs on Bun, and this process is not Bun. Start the build with `bun dist/server/index.js`.",
+		);
+	}
 	const root = resolve(options.client ?? "dist/client");
 	const app = nodeApp(
 		space,
-		Layer.succeed(StaticFiles, { lookup: (method, path) => staticFile(root, method, path) }),
+		Layer.succeed(StaticFiles, {
+			lookup: (method, path, headers) => staticFile(root, method, path, headers),
+		}),
 	);
 	const role = process.env[ROLE_VAR];
 	switch (role) {
@@ -175,9 +207,9 @@ export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void
 		case "web":
 			return serveWeb(app, []);
 		case "jobs":
-			return runJobs(app, consumeQueues(space.options.jobs ?? []));
+			return runJobs(app, (stop) => consumeQueues(space.options.jobs ?? [], stop));
 		case "schedule":
-			return runJobs(app, runScheduler(space.options.schedule ?? []));
+			return runJobs(app, (stop) => runScheduler(space.options.schedule ?? [], stop));
 		default:
 			console.error(`Unknown ${ROLE_VAR} "${role}". Use web, jobs or schedule.`);
 			process.exit(1);
