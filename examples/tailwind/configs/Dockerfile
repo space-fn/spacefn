@@ -5,10 +5,11 @@ ARG BUN_VERSION=1.4.4
 FROM oven/bun:${BUN_VERSION} AS build
 WORKDIR /app
 COPY . .
-# Without scripts: vite build generates .space/ itself.
+# Without scripts: vite build generates .space/ itself. With a bun.lock, only the versions it names.
 # The cache mount keeps Bun's downloads between builds, and out of the image.
 RUN --mount=type=cache,target=/root/.bun/install/cache \
-	bun install --ignore-scripts && bunx vite build --config configs/vite.ts
+	if [ -f bun.lock ]; then bun install --ignore-scripts --frozen-lockfile; else bun install --ignore-scripts; fi \
+	&& bunx vite build --config configs/vite.ts
 
 FROM oven/bun:${BUN_VERSION}-slim
 WORKDIR /app
