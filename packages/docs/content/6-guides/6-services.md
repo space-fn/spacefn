@@ -30,6 +30,16 @@ yield* Kv.delete("greeting");
 
 Workers KV is eventually consistent and keeps a value for at least 60 seconds, so shorter TTLs are raised to 60 there. Don't use it for counters; that's what `RateLimiter` is for.
 
+A `ttl` has to be above zero and finite, or `set` fails with a `KvError`: leave it out for a value that never expires, and `delete` one that should go now.
+
+The stores have their own limits, so keep keys and values small enough for the tightest one you deploy to:
+
+| Platform   | Key                                          | Value    |
+| ---------- | -------------------------------------------- | -------- |
+| Cloudflare | 512 bytes, not empty, not `.` or `..`        | 25 MB    |
+| AWS        | key and value share one 400 KB DynamoDB item | 400 KB   |
+| Bun        | no limit                                     | no limit |
+
 ## Blob
 
 ```ts

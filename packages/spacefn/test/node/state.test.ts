@@ -36,6 +36,8 @@ describe("state database", () => {
 			expect(yield* kv.get("b")).toEqual(Option.some("2"));
 			yield* kv.delete("b");
 			expect(yield* kv.get("b")).toEqual(Option.none());
+			expect(yield* Effect.flip(kv.set("c", "3", { ttl: 0 }))).toMatchObject({ _tag: "KvError" });
+			expect(yield* kv.get("c")).toEqual(Option.none());
 		}).pipe(Effect.provide(kvLayer.pipe(Layer.provide(stateAt("kv.db"))))),
 	);
 

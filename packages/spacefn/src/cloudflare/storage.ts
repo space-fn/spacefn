@@ -1,4 +1,4 @@
-import { Duration, Effect, Layer, Option } from "effect";
+import { Effect, Layer, Option } from "effect";
 import {
 	Blob,
 	BlobError,
@@ -37,22 +37,19 @@ export const kvLayer = (env: WorkerEnv): Layer.Layer<Kv> =>
 					Effect.map(Option.fromNullishOr),
 				),
 			set: (key, value, options) =>
-				Effect.tryPromise({
-					try: () =>
-						kv().put(
-							key,
-							value,
-							options?.ttl === undefined
-								? undefined
-								: {
-										expirationTtl: Math.max(
-											MIN_KV_TTL_SECONDS,
-											Math.ceil(Duration.toSeconds(Duration.fromInputUnsafe(options.ttl))),
-										),
-									},
-						),
-					catch: fail("set", key),
-				}),
+				Effect.flatMap(Kv.ttlMillis(key, options), (ttl) =>
+					Effect.tryPromise({
+						try: () =>
+							kv().put(
+								key,
+								value,
+								ttl === undefined
+									? undefined
+									: { expirationTtl: Math.max(MIN_KV_TTL_SECONDS, Math.ceil(ttl / 1000)) },
+							),
+						catch: fail("set", key),
+					}),
+				),
 			delete: (key) =>
 				Effect.tryPromise({ try: () => kv().delete(key), catch: fail("delete", key) }),
 		};

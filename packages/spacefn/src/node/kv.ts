@@ -1,4 +1,4 @@
-import { Clock, Duration, Effect, Layer, Option } from "effect";
+import { Clock, Effect, Layer, Option } from "effect";
 import { Kv, KvError } from "spacefn";
 
 import { SpaceState, throttled } from "./state.ts";
@@ -22,11 +22,9 @@ export const kvLayer: Layer.Layer<Kv, never, SpaceState> = Layer.effect(
 				}).pipe(Effect.mapError(fail("get", key))),
 			set: (key, value, options) =>
 				Effect.gen(function* () {
+					const ttl = yield* Kv.ttlMillis(key, options);
 					const now = yield* Clock.currentTimeMillis;
-					const expiresAt =
-						options?.ttl === undefined
-							? null
-							: now + Duration.toMillis(Duration.fromInputUnsafe(options.ttl));
+					const expiresAt = ttl === undefined ? null : now + ttl;
 					yield* sql`
 						INSERT INTO space_kv (key, value, expires_at) VALUES (${key}, ${value}, ${expiresAt})
 						ON CONFLICT (key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at`;
@@ -34,7 +32,9 @@ export const kvLayer: Layer.Layer<Kv, never, SpaceState> = Layer.effect(
 						now,
 						sql`DELETE FROM space_kv WHERE expires_at <= ${now}`.pipe(Effect.asVoid),
 					);
-				}).pipe(Effect.mapError(fail("set", key))),
+				}).pipe(
+					Effect.mapError((cause) => (cause instanceof KvError ? cause : fail("set", key)(cause))),
+				),
 			delete: (key) =>
 				sql`DELETE FROM space_kv WHERE key = ${key}`.pipe(
 					Effect.asVoid,

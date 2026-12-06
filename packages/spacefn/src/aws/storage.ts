@@ -3,17 +3,7 @@ import * as DynamoDB from "@distilled.cloud/aws/dynamodb";
 import * as Region from "@distilled.cloud/aws/Region";
 import * as S3 from "@distilled.cloud/aws/s3";
 import * as SQS from "@distilled.cloud/aws/sqs";
-import {
-	Clock,
-	Config,
-	type Context,
-	Duration,
-	Effect,
-	Layer,
-	Option,
-	Predicate,
-	Stream,
-} from "effect";
+import { Clock, Config, type Context, Effect, Layer, Option, Predicate, Stream } from "effect";
 import { FetchHttpClient, type HttpClient } from "effect/http";
 import {
 	Blob,
@@ -90,17 +80,18 @@ export const kvLayer = Layer.effect(
 				}).pipe(Effect.mapError(fail("get", key)), Effect.provide(context)),
 			set: (key, value, options) =>
 				Effect.gen(function* () {
+					const ttl = yield* Kv.ttlMillis(key, options);
 					const now = yield* Clock.currentTimeMillis;
 					const item: Record<string, DynamoDB.AttributeValue> = {
 						k: { S: kvItem(key) },
 						v: { S: value },
 					};
-					if (options?.ttl !== undefined) {
-						const ttl = Duration.toMillis(Duration.fromInputUnsafe(options.ttl));
-						item.exp = { N: String(Math.ceil((now + ttl) / 1000)) };
-					}
+					if (ttl !== undefined) item.exp = { N: String(Math.ceil((now + ttl) / 1000)) };
 					yield* DynamoDB.putItem({ TableName: table, Item: item });
-				}).pipe(Effect.mapError(fail("set", key)), Effect.provide(context)),
+				}).pipe(
+					Effect.mapError((cause) => (cause instanceof KvError ? cause : fail("set", key)(cause))),
+					Effect.provide(context),
+				),
 			delete: (key) =>
 				DynamoDB.deleteItem({ TableName: table, Key: { k: { S: kvItem(key) } } }).pipe(
 					Effect.asVoid,
