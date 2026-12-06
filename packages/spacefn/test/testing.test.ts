@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { Cause, Context, Effect, Exit, Layer, Option, Schema } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
@@ -18,7 +18,7 @@ import {
 	Queue,
 	type SpaceManifest,
 } from "../src/index.ts";
-import { memoryPlatform, testApp } from "../src/testing/index.ts";
+import { type ExitOf, memoryPlatform, testApp } from "../src/testing/index.ts";
 import { Command, FieldErrors, Query } from "../src/ui/define.ts";
 
 class NotesDb extends database<
@@ -129,6 +129,16 @@ const entry = app(manifest, {
 const env = { FROM: "notes@app.test" };
 
 describe("testApp", () => {
+	it("types a live Query's call as its first result", () => {
+		const Live = Query.make("LiveCount", {
+			success: Schema.Number,
+			errors: [FieldErrors],
+			access: "anyone",
+			refreshOn: ["NoteAdded"],
+		});
+		expectTypeOf<ExitOf<typeof Live>>().toEqualTypeOf<Exit.Exit<number, FieldErrors>>();
+	});
+
 	it.effect("serves the entry's routes on a migrated database", () =>
 		Effect.gen(function* () {
 			const app = yield* testApp(entry, { env });

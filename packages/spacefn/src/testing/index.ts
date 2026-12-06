@@ -14,6 +14,7 @@ import {
 	Predicate,
 	Schema,
 	type Scope,
+	type Stream,
 } from "effect";
 import { FetchHttpClient, HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
@@ -69,7 +70,10 @@ export type PayloadOf<S> = Implementation<S> extends (payload: infer P) => unkno
 export type ExitOf<S> =
 	Implementation<S> extends (payload: any) => Effect.Effect<infer A, infer E, any>
 		? Exit.Exit<A, E>
-		: never;
+		: // A live Query streams: the call ends with its first result.
+			Implementation<S> extends (payload: any) => Stream.Stream<infer A, infer E, any>
+			? Exit.Exit<A, E>
+			: never;
 
 /** A Job `dispatch` sent while the test ran, and how its inline run ended. */
 export interface DispatchedJob {
