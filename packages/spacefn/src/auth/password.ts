@@ -51,6 +51,28 @@ export interface PasswordCheck {
 	readonly needsRehash: boolean;
 }
 
+/**
+ * One spelling per password: a phone and a laptop can type the same "é" as one
+ * code point or as two, and NFKC makes them the same bytes.
+ */
+const normalize = (password: string) => password.normalize("NFKC");
+
+/** In characters as the user counts them, not UTF-16 units: an emoji is one. */
+const lengthOf = (password: string) => {
+	let count = 0;
+	for (const _ of password) count++;
+	return count;
+};
+
+/** The parts of a hash `Password.hash` made, or `undefined` for anything else. */
+const parse = (stored: string) => {
+	const [algorithm, count, salt, key, extra] = stored.split("$");
+	const saltBytes = fromBase64Url(salt ?? "");
+	const expected = fromBase64Url(key ?? "");
+	if (algorithm !== ALGORITHM || extra !== undefined || !saltBytes || !expected) return undefined;
+	return { iterations: Number(count), salt: saltBytes, expected };
+};
+
 /** Workers refuse more than `MAX_ITERATIONS`, with an error that doesn't say why. */
 const onWorkers = () =>
 	(globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent ===
@@ -89,14 +111,16 @@ const derive = (password: string, salt: Uint8Array, iterations: number, pepper?:
 /**
  * Hashes a password as `pbkdf2-sha256$<iterations>$<salt>$<hash>`. The format
  * records its parameters, so the count can change later without breaking old
- * hashes. Fails with `WeakPassword` outside the length policy.
+ * hashes. Fails with `WeakPassword` outside the length policy. The password is
+ * NFKC-normalized first, and its length counted in characters.
  */
 const hash = (
 	password: string,
 	options: PasswordOptions = {},
 ): Effect.Effect<string, WeakPassword> =>
 	Effect.gen(function* () {
-		if (password.length < MIN_PASSWORD_LENGTH)
+		password = normalize(password);
+		if (lengthOf(password) < MIN_PASSWORD_LENGTH)
 			return yield* new WeakPassword({
 				reason: "too-short",
 				message: `Use at least ${MIN_PASSWORD_LENGTH} characters`,
@@ -117,7 +141,9 @@ const hash = (
  * Checks a password against a stored hash in constant time. The length policy
  * isn't applied, so passwords set before a policy change keep working; an
  * oversized one is simply invalid. A malformed stored hash is a defect, so a
- * corrupted row can't pass as a wrong password.
+ * corrupted row can't pass as a wrong password: ask `Password.isHash` first
+ * where a row may hold another library's hash. A hash made before passwords
+ * were normalized still verifies as typed, and is due for a rehash.
  */
 const verify = (
 	password: string,
@@ -125,22 +151,31 @@ const verify = (
 	options: PasswordOptions = {},
 ): Effect.Effect<PasswordCheck> =>
 	Effect.gen(function* () {
-		const [algorithm, count, salt, key, extra] = stored.split("$");
-		const iterations = Number(count);
-		const saltBytes = fromBase64Url(salt ?? "");
-		const expected = fromBase64Url(key ?? "");
-		if (algorithm !== ALGORITHM || extra !== undefined || !saltBytes || !expected)
-			return yield* Effect.die(new Error("Stored password hash is malformed"));
+		const parsed = parse(stored);
+		if (!parsed) return yield* Effect.die(new Error("Stored password hash is malformed"));
+		const { iterations, salt, expected } = parsed;
 		checkIterations(iterations);
 		const target = options.iterations ?? MAX_ITERATIONS;
 		if (password.length === 0 || password.length > MAX_PASSWORD_LENGTH)
 			return { valid: false, needsRehash: false };
-		const actual = yield* derive(password, saltBytes, iterations, options.pepper);
-		return { valid: constantTimeEqual(actual, expected), needsRehash: iterations < target };
+		const normal = normalize(password);
+		const actual = yield* derive(normal, salt, iterations, options.pepper);
+		if (constantTimeEqual(actual, expected))
+			return { valid: true, needsRehash: iterations < target };
+		if (normal === password) return { valid: false, needsRehash: iterations < target };
+		const typed = yield* derive(password, salt, iterations, options.pepper);
+		return { valid: constantTimeEqual(typed, expected), needsRehash: true };
 	});
+
+/**
+ * Whether `stored` is a hash `Password.hash` made. For an App that imported
+ * users with another library's hashes: verify those with that library, then
+ * store `Password.hash` of the password that passed.
+ */
+const isHash = (stored: string): boolean => parse(stored) !== undefined;
 
 /**
  * Password hashing that runs on Workers, Node and Lambda alike (WebCrypto
  * PBKDF2). A hash of more than `MAX_ITERATIONS` is for Node and AWS only.
  */
-export const Password = { hash, verify } as const;
+export const Password = { hash, verify, isHash } as const;

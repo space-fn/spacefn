@@ -7,6 +7,25 @@ import { MAX_ITERATIONS, Password, RECOMMENDED_ITERATIONS } from "../src/auth/pa
 
 const fast = { iterations: 1000 };
 
+/** PBKDF2 of the bytes as given, with no normalizing. */
+const rawPbkdf2 = (password: string, salt: Uint8Array<ArrayBuffer>) =>
+	Effect.promise(async () => {
+		const key = await crypto.subtle.importKey(
+			"raw",
+			new TextEncoder().encode(password),
+			"PBKDF2",
+			false,
+			["deriveBits"],
+		);
+		return new Uint8Array(
+			await crypto.subtle.deriveBits(
+				{ name: "PBKDF2", salt, iterations: 1000, hash: "SHA-256" },
+				key,
+				256,
+			),
+		);
+	});
+
 describe("encoding", () => {
 	it("round-trips base64url without padding, + or /", () => {
 		const bytes = Uint8Array.from([0, 1, 254, 255, 63, 62]);
@@ -85,6 +104,40 @@ describe("Password", () => {
 			});
 		}),
 	);
+
+	it.effect("takes one password in either Unicode spelling, and counts characters", () =>
+		Effect.gen(function* () {
+			const nfc = "caf\u00e9 au lait chaud";
+			const nfd = "cafe\u0301 au lait chaud";
+			const stored = yield* Password.hash(nfc, fast);
+			expect((yield* Password.verify(nfd, stored, fast)).valid).toBe(true);
+			// Six emoji are twelve UTF-16 units but six characters.
+			expect(yield* Effect.flip(Password.hash("😀".repeat(6), fast))).toMatchObject({
+				reason: "too-short",
+			});
+			expect((yield* Password.hash("😀".repeat(12), fast)).split("$")).toHaveLength(4);
+		}),
+	);
+
+	it.effect("still verifies a hash made of the password as typed, due for a rehash", () =>
+		Effect.gen(function* () {
+			const typed = "cafe\u0301 au lait chaud";
+			// As `hash` made them before it normalized: PBKDF2 of the typed bytes.
+			const salt = new Uint8Array(16);
+			const key = rawPbkdf2(typed, salt);
+			const old = ["pbkdf2-sha256", 1000, toBase64Url(salt), toBase64Url(yield* key)].join("$");
+			expect(yield* Password.verify(typed, old, fast)).toEqual({ valid: true, needsRehash: true });
+			expect((yield* Password.verify("caf\u00e9 au lait chaud", old, fast)).valid).toBe(false);
+		}),
+	);
+
+	it("tells its own hashes from another library's", () => {
+		expect(Password.isHash("pbkdf2-sha256$1000$AAAA$AAAA")).toBe(true);
+		expect(Password.isHash("$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy")).toBe(
+			false,
+		);
+		expect(Password.isHash("")).toBe(false);
+	});
 
 	it.effect("takes OWASP's count off Workers, and refuses it on one", () =>
 		Effect.gen(function* () {
