@@ -127,6 +127,29 @@ const roundTrip = (connect: Effect.Effect<DbConnection, unknown, Scope.Scope>) =
 		expect(rows).toEqual([{ slug: "shut", open: false }]);
 	}).pipe(Effect.provide(ShopDb.layer(connect).pipe(Layer.fresh)));
 
+/** Values Postgres has and SQLite doesn't, in the shape a Model's field takes. */
+const values = (connect: Effect.Effect<DbConnection, unknown, Scope.Scope>) =>
+	Effect.gen(function* () {
+		const db = yield* connect;
+		const [row] = yield* unsafe(db, {
+			sql: `SELECT 12.50::numeric AS price, 12345678901234567890.5::numeric AS huge,
+				'infinity'::timestamptz AS never, '-infinity'::timestamp AS always,
+				9007199254740993::int8 AS big`,
+		});
+		expect(row).toEqual({
+			price: 12.5,
+			huge: "12345678901234567890.5",
+			never: "infinity",
+			always: "-infinity",
+			big: "9007199254740993",
+		});
+		const [back] = yield* unsafe(db, {
+			sql: "SELECT ?::numeric AS price, ?::timestamptz AS never",
+			params: [12.5, "infinity"],
+		});
+		expect(back).toEqual({ price: 12.5, never: "infinity" });
+	}).pipe(Effect.scoped);
+
 describe("Postgres on pglite", () => {
 	it.live(
 		"applies the schema builder's Postgres migrations, once",
@@ -142,6 +165,12 @@ describe("Postgres on pglite", () => {
 	);
 
 	it.live("runs Models and .sql queries", () => roundTrip(memoryPostgres()), 30_000);
+
+	it.live(
+		"gives numeric as a number and infinity as it is written",
+		() => values(pglite()),
+		30_000,
+	);
 
 	it.live(
 		"keeps jsonb's ? operator in a statement without parameters",
@@ -172,6 +201,12 @@ describe.skipIf(!url)("Postgres on a server", () => {
 					return db;
 				}),
 			),
+		30_000,
+	);
+
+	it.live(
+		"gives numeric as a number and infinity as it is written",
+		() => values(postgres({ url: Redacted.make(url!), maxConnections: 1 })),
 		30_000,
 	);
 });

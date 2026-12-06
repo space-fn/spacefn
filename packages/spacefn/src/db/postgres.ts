@@ -7,15 +7,41 @@ import { transactional, type DbConnection } from "./connection.ts";
 /**
  * Postgres type ids whose values come back in the shape SQLite gives them, so
  * a Model or a `.sql` query reads the same row on either dialect: `int8` as a
- * number, timestamps as ISO strings, `json`/`jsonb` as JSON text.
+ * number, `numeric` as a number, timestamps as ISO strings, `json`/`jsonb`
+ * as JSON text.
  */
-const OID = { int8: 20, json: 114, timestamp: 1114, timestamptz: 1184, jsonb: 3802 } as const;
+const OID = {
+	int8: 20,
+	json: 114,
+	timestamp: 1114,
+	timestamptz: 1184,
+	numeric: 1700,
+	jsonb: 3802,
+} as const;
 
 /** `BIGSERIAL` ids as numbers; past 2^53 they stay exact as a string. */
 const int8 = (value: bigint): number | string =>
 	value <= BigInt(Number.MAX_SAFE_INTEGER) && value >= BigInt(Number.MIN_SAFE_INTEGER)
 		? Number(value)
 		: value.toString();
+
+/**
+ * A `decimal` column as a number, as SQLite gives it. One with more digits than
+ * a number holds (15) stays exact as a string.
+ */
+const numeric = (text: string): number | string =>
+	text.replace(/\D/g, "").replace(/^0+/, "").length <= 15 ? Number(text) : text;
+
+/** Postgres' two timestamps without a date, which come back as it writes them. */
+const INFINITE = ["infinity", "-infinity"];
+const INT64 = { max: 2n ** 63n - 1n, min: -(2n ** 63n) };
+
+/** The binary timestamp that is `infinity` or `-infinity`. */
+const infinite = (bytes: Uint8Array): string | undefined => {
+	if (bytes.length !== 8) return undefined;
+	const micros = new DataView(bytes.buffer, bytes.byteOffset, 8).getBigInt64(0);
+	return micros === INT64.max ? "infinity" : micros === INT64.min ? "-infinity" : undefined;
+};
 
 const iso = (date: Date): string =>
 	Number.isNaN(date.getTime()) ? String(date) : date.toISOString();
@@ -25,10 +51,14 @@ export const textParsers: Readonly<Record<number, (text: string) => unknown>> = 
 	[OID.int8]: (text) => int8(BigInt(text)),
 	[OID.json]: (text) => text,
 	[OID.jsonb]: (text) => text,
+	[OID.numeric]: numeric,
 	// `2026-12-04 11:21:47.413+00` → `2026-12-04T11:21:47.413Z`
 	[OID.timestamptz]: (text) =>
-		iso(new Date(text.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00"))),
-	[OID.timestamp]: (text) => iso(new Date(`${text.replace(" ", "T")}Z`)),
+		INFINITE.includes(text)
+			? text
+			: iso(new Date(text.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00"))),
+	[OID.timestamp]: (text) =>
+		INFINITE.includes(text) ? text : iso(new Date(`${text.replace(" ", "T")}Z`)),
 };
 
 export interface PostgresOptions {
@@ -100,11 +130,28 @@ export const postgres = (
 			decode: mapped(OID.int8, int8),
 			encode: (value: number | string) => PgTypes.encode(BigInt(value), OID.int8),
 		});
-		for (const oid of [OID.timestamp, OID.timestamptz])
+		types.register(OID.numeric, {
+			decode: mapped(OID.numeric, numeric),
+			encode: (value: number | string) => PgTypes.encode(String(value), OID.numeric),
+		});
+		for (const oid of [OID.timestamp, OID.timestamptz]) {
+			const finite = mapped(oid, iso);
 			types.register(oid, {
-				decode: mapped(oid, iso),
-				encode: (value: string) => PgTypes.encode(new Date(value), oid),
+				decode: (bytes) => {
+					const end = infinite(bytes);
+					return end === undefined ? finite(bytes) : Result.succeed(end);
+				},
+				encode: (value: string) =>
+					PgTypes.encode(
+						value === "infinity"
+							? Number.POSITIVE_INFINITY
+							: value === "-infinity"
+								? Number.NEGATIVE_INFINITY
+								: new Date(value),
+						oid,
+					),
 			});
+		}
 		// Binary jsonb is a version byte, then the JSON text; json is the text.
 		const text = new TextDecoder();
 		for (const [oid, skip] of [
