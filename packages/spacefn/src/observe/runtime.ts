@@ -1,6 +1,6 @@
 // Observe at runtime: its App's `observe(...)`, the receiver its routes call, and
 // the gate in front of the dashboard. `spacefn/observe/runtime`.
-import { Config, Effect, Layer, Option, Redacted } from "effect";
+import { Config, Effect, Layer, Metric, Option, Redacted } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { app, type AppOptions, type SpaceApp } from "../app.ts";
@@ -187,6 +187,14 @@ export const gate = middleware((next) =>
 	}),
 );
 
+/**
+ * Batches Observe took and then could not store. The App that sent one is told
+ * it arrived, so it is not sent again: this is the only count of what was lost.
+ */
+export const droppedBatches = Metric.counter("observe.batches.dropped", {
+	description: "OTLP batches Observe accepted and could not store",
+});
+
 /** Receives one OTLP/HTTP JSON request: decode, then {@link ingest}. */
 export const receive = <A>(
 	decode: (body: any) => A,
@@ -201,7 +209,12 @@ export const receive = <A>(
 			return HttpServerResponse.jsonUnsafe({ error: "BadRequest" }, { status: 400 });
 		const runtime = yield* ObserveRuntime;
 		yield* ingest(runtime.connection, runtime.store, settingsOf(runtime), into(rows)).pipe(
-			Effect.catchCause((cause) => Effect.logError("Observe could not store a batch", cause)),
+			Effect.catchCause((cause) =>
+				Effect.andThen(
+					Metric.update(droppedBatches, 1),
+					Effect.logError("Observe could not store a batch", cause),
+				),
+			),
 		);
 		return HttpServerResponse.jsonUnsafe({ partialSuccess: {} });
 	});
