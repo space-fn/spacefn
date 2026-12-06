@@ -146,6 +146,8 @@ export {
 	type AuthService,
 	type SessionOptions,
 	type SessionPolicy,
+	type TokenInfo,
+	type TokenOptions,
 	type UserModel,
 } from "./auth/auth.ts";
 export {
