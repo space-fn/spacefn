@@ -264,8 +264,12 @@ export const signOut = Effect.gen(function* () {
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** A path on this site to go back to, or `/`: never another origin. */
-export const backTo = (to: string | undefined) => (to && /^\/(?![/\\])/.test(to) ? to : "/");
+/**
+ * A path on this site to go back to, or `/`: never another origin. Visible ASCII only:
+ * a browser drops a tab or line break from a URL, so `/\t/evil.test` is `//evil.test`.
+ */
+export const backTo = (to: string | undefined) =>
+	to && /^\/(?![/\\])[\x21-\x7e]*$/.test(to) ? to : "/";
 
 /** The token form, when Observe is opened with `token`: plain HTML, so it works before any script loads. */
 export const signInPage = (input: { readonly to?: string | undefined; readonly wrong?: boolean }) =>

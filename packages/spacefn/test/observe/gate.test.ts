@@ -86,7 +86,15 @@ describe("Observe's gate", () => {
 			const wrong = yield* run(signIn({ token: "nope", to: "/logs" }), { token: "secret" });
 			expect(wrong.headers.location).toBe("/login?wrong=1&to=%2Flogs");
 			expect(HttpServerResponse.isHttpServerResponse(wrong)).toBe(true);
-			for (const to of ["//evil.test", "/\\evil.test", "https://evil.test", ""])
+			// A browser drops a tab or line break from a URL: "/\t/evil.test" is "//evil.test".
+			for (const to of [
+				"//evil.test",
+				"/\\evil.test",
+				"https://evil.test",
+				"",
+				"/\t/evil.test",
+				"/\n/evil.test",
+			])
 				expect(backTo(to)).toBe("/");
 			expect(backTo("/exceptions?app=shops")).toBe("/exceptions?app=shops");
 		}),
