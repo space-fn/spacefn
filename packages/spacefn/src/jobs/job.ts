@@ -1,4 +1,15 @@
-import { Cause, Clock, Context, Duration, Effect, Exit, Option, Predicate, Schema } from "effect";
+import {
+	Cause,
+	Clock,
+	Context,
+	Duration,
+	Effect,
+	Exit,
+	Option,
+	Predicate,
+	Result,
+	Schema,
+} from "effect";
 
 import { AfterCommit } from "../db/after-commit.ts";
 import { isModelRef, refModel, type ModelRef, type RefRequirements } from "../db/model/ref.ts";
@@ -96,10 +107,11 @@ const Envelope = Schema.Struct({
 	due: Schema.optional(Schema.Number),
 });
 
-/** A payload whose rows were loaded, or the row that is gone. */
+/** A payload whose rows were loaded, the row that is gone, or why it doesn't fit the fields. */
 type Loaded =
 	| { readonly found: true; readonly payload: unknown }
-	| { readonly found: false; readonly missing: string };
+	| { readonly found: false; readonly missing: string }
+	| { readonly found: false; readonly unreadable: Schema.SchemaError };
 
 /** @internal What spacefn reads of a Job class. */
 export interface JobInfo {
@@ -196,7 +208,9 @@ export const payloadCodec = (fields: PayloadFields) => {
 	};
 	const load = (input: unknown) =>
 		Effect.gen(function* () {
-			const decoded: Record<string, unknown> = { ...(yield* decodeStruct(input)) };
+			const read = yield* Effect.result(decodeStruct(input));
+			if (Result.isFailure(read)) return { found: false, unreadable: read.failure } as const;
+			const decoded: Record<string, unknown> = { ...read.success };
 			for (const [key, model] of refs) {
 				const row = yield* model.find(decoded[key]);
 				if (Option.isNone(row))
@@ -240,7 +254,8 @@ export const JobDispatcher = Context.Reference<JobDispatcherShape | undefined>(
  * ```
  *
  * A failing Job is retried until it has run `tries` times, then moved to its
- * queue's failed queue (`emails-failed`) and logged. A run longer than
+ * queue's failed queue (`emails-failed`) and logged. A payload that doesn't
+ * fit the fields is moved there on its first run. A run longer than
  * `timeout` is interrupted and counts as failed. A row from `Model.ref`
  * that is gone by then drops the Job. Dispatched inside `Db.transaction`, a
  * Job is sent once the transaction commits, and not at all when it rolls back.
@@ -418,6 +433,7 @@ export const runEnvelope = (
 		const exit = yield* Effect.exit(
 			Effect.gen(function* () {
 				const loaded = yield* info.load(envelope.payload);
+				if ("unreadable" in loaded) return loaded;
 				if (!loaded.found) {
 					yield* Effect.logWarning(`Job ${info.tag}: ${loaded.missing} is gone, dropped`);
 					return "dropped" as const;
@@ -427,7 +443,15 @@ export const runEnvelope = (
 			}).pipe(Effect.timeoutOption(Duration.millis(most)), Effect.withSpan(`Job ${info.tag}`)),
 		);
 		if (Exit.isFailure(exit)) return yield* retryOr("failed", exit.cause);
-		if (Option.isSome(exit.value)) return exit.value.value;
+		if (Option.isSome(exit.value)) {
+			const outcome = exit.value.value;
+			if (typeof outcome === "string") return outcome;
+			// The same on every try (a payload from before a deploy changed the fields): kept now.
+			return yield* giveUp(
+				"has a payload that doesn't fit its fields",
+				Cause.fail(outcome.unreadable),
+			);
+		}
 		return yield* retryOr(
 			`ran longer than ${Duration.format(Duration.millis(most))}`,
 			Cause.fail("timeout"),

@@ -137,6 +137,27 @@ describe("Job", () => {
 		}).pipe(Effect.provide(Layer.mergeAll(withLog, queues))),
 	);
 
+	it.effect(
+		"keeps a payload that doesn't fit the fields on the failed queue, on its first run",
+		() =>
+			Effect.gen(function* () {
+				// As a deploy that changed the Job's fields leaves the messages queued before it.
+				const envelope = { job: "Greet", payload: { user: 1, hello: "Hi" }, tries: 3, backoff: [] };
+				expect(yield* run(envelope, 1)).toBe("failed");
+				expect(yield* lines).toEqual([]);
+				const [kept] = yield* (yield* QueueInbox).messages;
+				expect(kept?.queue).toBe("emails-failed");
+				expect(kept?.body).toMatchObject({
+					payload: { user: 1, hello: "Hi" },
+					failed: {
+						attempts: 1,
+						why: "has a payload that doesn't fit its fields",
+						error: expect.stringContaining("greeting"),
+					},
+				});
+			}).pipe(Effect.provide(Layer.mergeAll(withLog, queues))),
+	);
+
 	it.effect("leaves a given-up Job on its queue when it can't be moved", () => {
 		const down = Layer.succeed(Queue, {
 			send: (queue) => Effect.fail(new QueueError({ queue, message: "queue down" })),
