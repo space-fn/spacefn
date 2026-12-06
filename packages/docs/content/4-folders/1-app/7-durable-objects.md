@@ -5,56 +5,106 @@ icon: cube
 
 # app/durable-objects/
 
-Your own [Durable Objects](https://developers.cloudflare.com/durable-objects/), on Cloudflare only. Each file's default export is a Durable Object class. The file name gives the class its name and the Worker its binding:
+A [Durable Object](https://developers.cloudflare.com/durable-objects/) is a small server with its own storage, that Cloudflare runs once per name. Use one when many requests must meet in one place: a shared todo list that several people edit, a chat room, a game. This folder is for your own, and it works on Cloudflare only.
+
+Each file's default export is a Durable Object class. The file name gives the class its name and the Worker its binding:
 
 ```txt
 app/durable-objects/
-├── chat-room.ts       class ChatRoom, binding DO_CHAT_ROOM
+├── todo-room.ts       class TodoRoom, binding DO_TODO_ROOM
 └── counter.ts         class Counter, binding DO_COUNTER
 ```
 
-spacefn exports each class from the Worker, and the Cloudflare Platform binds it. Only files directly in the folder count, named in lowercase letters, digits and `-`. On Node, a file here stops `space gen`.
+spacefn exports each class from the Worker, and the Cloudflare Platform creates and binds it. You don't write a `wrangler.toml`.
 
-```ts [app/durable-objects/counter.ts]
+- Only files directly in the folder count. Their names are lowercase letters, digits and `-`, starting with a letter; anything else is `NAME_INVALID`.
+- On Node or AWS, a file here stops `space gen` with `PLATFORM_UNSUPPORTED`. Use a database row and a queue there instead.
+- Their types come from Cloudflare: add `@cloudflare/workers-types` to the app's dev dependencies, and to `types` in `configs/tsconfig.json`.
+
+## An object with its own database
+
+Each shared todo list here is one object, with its own SQLite database. The database is declared like any other, with the `durable-object` driver, and listed in the App's `uses`:
+
+```ts [infra/db.ts]
+import { Database } from "spacefn";
+
+export const Main = Database.make("main");
+// Each TodoRoom has its own copy, made from database/room/.
+export const Room = Database.make("room", { driver: "durable-object" });
+```
+
+Its migrations and queries sit in `database/room/`, as for every database:
+
+```sql [database/room/queries/add-item.sql]
+-- @param title string
+INSERT INTO items (title) VALUES (:title);
+```
+
+```sql [database/room/queries/items.sql]
+SELECT id, title FROM items ORDER BY id;
+```
+
+The object opens it in its constructor with `durableObjectSql(ctx.storage)`. The pending migrations run then, the first time each object starts:
+
+```ts [app/durable-objects/todo-room.ts]
 import { DurableObject } from "cloudflare:workers";
-import { Effect, ManagedRuntime, Option } from "effect";
-import { durableObjectSql } from "spacefn/cloudflare";
+import { Effect, ManagedRuntime } from "effect";
+import { durableObjectSql } from "spacefn/cloudflare/runtime";
 
-import CounterDb from "#space/db/counter.ts";
+import RoomDb from "#space/db/room.ts";
 
-export default class Counter extends DurableObject {
+/** One shared todo list. Each list is its own object, with its own SQLite database. */
+export default class TodoRoom extends DurableObject<unknown> {
 	readonly #runtime;
 
 	constructor(ctx: DurableObjectState, env: unknown) {
 		super(ctx, env);
-		// database/counter/ has "driver": "durable-object": each object has its own SQLite.
-		this.#runtime = ManagedRuntime.make(CounterDb.layer(durableObjectSql(ctx.storage)));
+		// Opens this object's database/room/ and runs its pending migrations.
+		this.#runtime = ManagedRuntime.make(RoomDb.layer(durableObjectSql(ctx.storage)));
 	}
 
-	override fetch() {
-		return this.#runtime.runPromise(
+	override async fetch(request: Request) {
+		const runtime = this.#runtime;
+		return runtime.runPromise(
 			Effect.gen(function* () {
-				yield* CounterDb.bump();
-				const total = yield* CounterDb.total();
-				return Response.json(Option.getOrThrow(total).n);
+				if (request.method === "POST") {
+					const { title } = (yield* Effect.promise(() => request.json())) as { title: string };
+					yield* RoomDb.addItem({ title });
+				}
+				return Response.json(yield* RoomDb.items());
 			}),
 		);
 	}
 }
 ```
 
-Reach it from a route through `CloudflareEnv`, which gives the Worker's bindings:
+An object runs outside spacefn's request handling, so it doesn't get the entry's services. It builds what it needs, here the database, with a runtime of its own.
 
-```ts [modules/counter/counter.ts]
+## Reaching it
+
+Your code reaches an object through its binding. `CloudflareEnv` gives the Worker's bindings, including the ones spacefn doesn't wrap:
+
+```ts [modules/rooms/rooms.ts]
 import { Effect } from "effect";
-import { CloudflareEnv } from "spacefn/cloudflare";
+import { CloudflareEnv } from "spacefn/cloudflare/runtime";
 
-export const bump = (name: string) =>
+/** Adds a todo to the shared list `room`, and answers the list's todos. */
+export const addToRoom = (room: string, title: string) =>
 	Effect.gen(function* () {
-		const { DO_COUNTER } = (yield* CloudflareEnv) as { DO_COUNTER: DurableObjectNamespace };
-		const stub = DO_COUNTER.get(DO_COUNTER.idFromName(name));
-		return yield* Effect.promise(async () => (await stub.fetch("https://counter/")).json());
+		const env = yield* CloudflareEnv;
+		const rooms = env.DO_TODO_ROOM as DurableObjectNamespace;
+		// The same name always reaches the same object, wherever the request comes from.
+		const stub = rooms.get(rooms.idFromName(room));
+		return yield* Effect.promise(() =>
+			stub
+				.fetch("https://room/", { method: "POST", body: JSON.stringify({ title }) })
+				.then((response) => response.json()),
+		);
 	});
 ```
 
-A database with `"driver": "durable-object"` lives inside each object, opened with `durableObjectSql(ctx.storage)`; it migrates as the object starts. spacefn's own `Bus` and `RateLimiter` are Durable Objects too, which the Cloudflare Platform binds beside yours.
+An Endpoint or a Command then calls `addToRoom(...)` like any function of the feature.
+
+spacefn's own `Bus` and `RateLimiter` are Durable Objects too, `SpaceBus` and `SpaceRateLimiter`. The Cloudflare Platform binds them beside yours, as `SPACE_BUS` and `SPACE_RATE_LIMITER`.
+
+Read more in [Database](../../6-guides/5-database.md#drivers) and [Cloudflare](../../5-deployment/1-cloudflare.md).
