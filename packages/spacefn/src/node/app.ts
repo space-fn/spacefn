@@ -1,7 +1,7 @@
 import { Cause, Effect, Fiber, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { formatSpaceError, Mail, SpaceError, type SpaceApp, type SpaceManifest } from "spacefn";
-import { appServices, DbConnector, webHandler } from "spacefn/internal/runtime";
+import { appServices, DbConnector, internalError, webHandler } from "spacefn/internal/runtime";
 
 import { blobLayer, bucketLayer } from "./blob.ts";
 import { busLayer } from "./bus.ts";
@@ -69,7 +69,7 @@ export const nodeApp = (space: SpaceApp, extra: Layer.Any = Layer.empty): NodeAp
 				return await http.handler(request, clientIp);
 			} catch (error) {
 				logError(error);
-				return Response.json({ error: "InternalServerError" }, { status: 500 });
+				return internalError(request);
 			}
 		},
 		startJobs: () => {

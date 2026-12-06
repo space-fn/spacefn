@@ -152,7 +152,10 @@ describe("worker", () => {
 		const original = console.error;
 		console.error = (...args: unknown[]) => void errors.push(args.join(" "));
 		try {
-			expect((await get(app, env)).status).toBe(500);
+			const response = await get(app, env);
+			expect(response.status).toBe(500);
+			expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+			expect(response.headers.get("strict-transport-security")).toContain("max-age");
 		} finally {
 			console.error = original;
 		}

@@ -7,6 +7,7 @@ import {
 	BasinPipelines,
 	consumeBatch,
 	DbConnector,
+	internalError,
 	jobsByQueue,
 	noConsumer,
 	pipelinesOf,
@@ -19,7 +20,7 @@ import { CloudflareEnv, configProvider, type WorkerEnv } from "./bindings.ts";
 import { busLayer } from "./bus.ts";
 import { connectFor } from "./db.ts";
 import { rateLimiterLayer } from "./rate-limiter.ts";
-import { blobLayer, bucketLayer, kvLayer, queueLayer } from "./storage.ts";
+import { blobLayer, bucketLayer, kvLayer, MAX_DELAY_MILLIS, queueLayer } from "./storage.ts";
 
 /**
  * What the Stack puts before each queue's name (`todo-prod-` for
@@ -97,7 +98,12 @@ const delivery = (message: Message): Delivery => ({
 	retry: (delay) =>
 		Effect.sync(() =>
 			message.retry(
-				delay === undefined ? undefined : { delaySeconds: Math.ceil(Duration.toSeconds(delay)) },
+				delay === undefined
+					? undefined
+					: {
+							// Queues refuses a longer one.
+							delaySeconds: Math.ceil(Math.min(Duration.toMillis(delay), MAX_DELAY_MILLIS) / 1000),
+						},
 			),
 		),
 });
@@ -134,7 +140,7 @@ export const worker = (space: SpaceApp): ExportedHandler<WorkerEnv> => {
 				return await app.http.handler(request as unknown as Request, ip);
 			} catch (error) {
 				logError(error);
-				return Response.json({ error: "InternalServerError" }, { status: 500 });
+				return internalError(request as unknown as Request);
 			} finally {
 				app.flush(ctx);
 			}

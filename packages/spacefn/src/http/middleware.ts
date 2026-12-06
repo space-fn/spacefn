@@ -75,6 +75,24 @@ export const SECURITY_HEADERS = {
 /** Over https, also sent: browsers keep to https for this host for a year. */
 export const HSTS = { "strict-transport-security": "max-age=31536000" } as const;
 
+/**
+ * What every Platform answers when the app itself can't (it didn't start, or
+ * its handler threw): a 500 that says nothing of why, with the same
+ * {@link SECURITY_HEADERS} as any other response.
+ */
+export const internalError = (request: Request): Response =>
+	Response.json(
+		{ error: "InternalServerError" },
+		{
+			status: 500,
+			headers:
+				request.url.startsWith("https:") ||
+				request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https"
+					? { ...SECURITY_HEADERS, ...HSTS }
+					: SECURITY_HEADERS,
+		},
+	);
+
 const isHttps = (request: HttpServerRequest.HttpServerRequest) =>
 	request.originalUrl.startsWith("https:") ||
 	request.headers["x-forwarded-proto"]?.split(",")[0]?.trim() === "https";
