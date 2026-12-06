@@ -158,4 +158,18 @@ describe("worker", () => {
 		}
 		expect(String(errors[0])).toContain("GREETING");
 	});
+
+	it("builds the app again on the next event after a start that failed", async () => {
+		const { app, env } = setup({});
+		const original = console.error;
+		console.error = () => {};
+		try {
+			expect((await get(app, env)).status).toBe(500);
+		} finally {
+			console.error = original;
+		}
+		// The same isolate, once what it lacked is there (a binding that answers again, say).
+		(env as Record<string, unknown>).GREETING = "hi";
+		expect((await get(app, env)).status).toBe(200);
+	});
 });

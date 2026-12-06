@@ -113,8 +113,15 @@ export const worker = (space: SpaceApp): ExportedHandler<WorkerEnv> => {
 	const apps = new WeakMap<object, ReturnType<typeof makeApp>>();
 	const appFor = (env: WorkerEnv) => {
 		let app = apps.get(env);
-		if (!app) apps.set(env, (app = makeApp(space, env)));
-		return app;
+		if (app) return app;
+		const made = makeApp(space, env);
+		apps.set(env, made);
+		// A runtime keeps a failed build for good. Dropped, the next event builds the app again.
+		made.runtime.context().catch(() => {
+			if (apps.get(env) === made) apps.delete(env);
+			void made.runtime.dispose().catch(() => {});
+		});
+		return made;
 	};
 
 	return {
