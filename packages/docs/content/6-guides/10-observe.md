@@ -53,6 +53,8 @@ app(manifest, {
 });
 ```
 
+About the people who use the App, a request span holds the signed-in `user.id`, the address the request came from (`client.address`) and the browser's user agent. It holds no request or response header and no body. An `SQL` span holds the statement with its placeholders, never the values. A `Mail` span holds the Mailable's name and how many recipients there were; the addresses, subject and HTML are on it only under `space dev`, for the previews. `Mail.log` writes the recipients and subject to the log, so with Telemetry they reach Observe's Logs: use it in production only if that is what you want. What your own code logs or puts on a span is stored as written.
+
 Each request starts a trace of its own. A `traceparent` or B3 header on the request is dropped, since any visitor can send one. For an App only your own services can reach, set `trustTraceParent: true` in the entry and a request joins its caller's trace.
 
 A deployed App writes each log as one line of JSON (Effect's `Logger.consoleJson`), so whatever collects its output reads whole lines; `space dev` keeps Effect's readable format. A `Logger.layer` in the entry's `services` takes its place. Each request writes one line, `Sent HTTP response`, with its method, path and status, and with Telemetry that line reaches Observe's Logs like any other. `requestLog: false` in the entry leaves it out.
