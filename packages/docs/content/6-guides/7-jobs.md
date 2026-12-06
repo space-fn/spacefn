@@ -113,7 +113,8 @@ export default app(manifest, {
 
 - `run(effect)` runs an Effect at that time; `dispatch(Job, payload)` queues a Job, which then needs its queue in `uses` as any dispatch does.
 - `Schedule.cron("0 3 * * MON-FRI")` takes five fields: minute, hour, day of month, month, day of week. Lists (`1,15`), ranges (`9-17`), steps (`*/5`) and names (`MON-FRI`, `JAN`) work; when both day fields are set, a day matching either runs it, as in cron. The helpers are `everyMinute`, `everyFiveMinutes`, `everyTenMinutes`, `everyFifteenMinutes`, `everyThirtyMinutes`, `hourly`, `hourlyAt(minute)`, `daily`, `dailyAt("HH:MM")`, `weeklyOn("monday", "HH:MM")` and `monthlyOn(day, "HH:MM")`.
-- Times are UTC unless given `.timezone(...)`. A timezone is converted to UTC when the App loads, at deploy, so a timezone with daylight saving time runs an hour off after a change until the next deploy. `space check` warns about each one.
+- Times are UTC unless given `.timezone(...)`. A task with a timezone keeps its local time through daylight saving changes: the Platforms trigger in UTC, so it gets a trigger for each offset its timezone has in a year, and runs on the one that is right that day. On the day of a change, a task set inside the hour that is skipped or repeated may miss that run or run twice.
+- In a cron expression the days of the week count from 0 for Sunday (7 is Sunday too), on every Platform. Cloudflare counts from 1, so the deploy writes the days as names.
 - Tasks at the same time run at once, and one failing doesn't stop the others; a failure is logged.
 
 On Cloudflare these are Cron Triggers on the Worker. On Node the schedule process runs them at the start of each matching minute; run only one, or each task runs once per process.
