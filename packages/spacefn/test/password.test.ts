@@ -15,6 +15,9 @@ describe("encoding", () => {
 		expect(fromBase64Url(text)).toEqual(bytes);
 		expect(fromBase64Url("not base64!")).toBeUndefined();
 		expect(fromBase64Url("a")).toBeUndefined();
+		// The last character's spare bits must be zero: one value, one spelling.
+		expect(fromBase64Url("AQIDBA")).toEqual(Uint8Array.from([1, 2, 3, 4]));
+		expect(fromBase64Url("AQIDBB")).toBeUndefined();
 	});
 
 	it("compares every byte and the length", () => {
