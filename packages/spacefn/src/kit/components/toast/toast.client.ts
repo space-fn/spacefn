@@ -29,8 +29,70 @@ const dismiss = (toast: Element) => {
 	if (section) show(section);
 };
 
+/**
+ * A countdown that can be held: `hold` stops it and keeps what is left,
+ * `run` starts it again from there. `now` and the timer are the caller's, so
+ * it runs without a browser.
+ */
+export const countdown = (
+	duration: number,
+	done: () => void,
+	clock: {
+		readonly now: () => number;
+		readonly set: (run: () => void, ms: number) => unknown;
+		readonly clear: (timer: any) => void;
+	} = { now: () => Date.now(), set: (run, ms) => setTimeout(run, ms), clear: clearTimeout },
+): { readonly run: () => void; readonly hold: () => void } => {
+	let left = duration;
+	let started = 0;
+	let timer: unknown;
+	return {
+		run: () => {
+			if (timer !== undefined) return;
+			started = clock.now();
+			timer = clock.set(done, left);
+		},
+		hold: () => {
+			if (timer === undefined) return;
+			clock.clear(timer);
+			timer = undefined;
+			left = Math.max(0, left - (clock.now() - started));
+		},
+	};
+};
+
+/**
+ * Dismisses the toast after `duration`. The time stops while the pointer or
+ * the focus is on the toast, and while the page is hidden, so it never leaves
+ * as someone reads it or reaches for its button.
+ */
 const schedule = (toast: Element, duration: number) => {
-	if (duration > 0) setTimeout(() => dismiss(toast), duration);
+	if (duration <= 0) return;
+	let held = false;
+	const hidden = () => {
+		// Closed by its button: nothing left to time.
+		if (!toast.isConnected) document.removeEventListener("visibilitychange", hidden);
+		else if (document.hidden) timer.hold();
+		else if (!held) timer.run();
+	};
+	const timer = countdown(duration, () => {
+		document.removeEventListener("visibilitychange", hidden);
+		dismiss(toast);
+	});
+	const hold = () => {
+		held = true;
+		timer.hold();
+	};
+	const release = () => {
+		held = toast.matches(":hover") || toast.contains(document.activeElement);
+		if (!held && !document.hidden) timer.run();
+	};
+	toast.addEventListener("pointerenter", hold);
+	toast.addEventListener("focusin", hold);
+	toast.addEventListener("pointerleave", release);
+	toast.addEventListener("focusout", () => queueMicrotask(release));
+	document.addEventListener("visibilitychange", hidden);
+	if (!document.hidden) timer.run();
 };
 
 const ICON: Record<string, string> = { success: "circle-check", error: "circle-exclamation-point" };
