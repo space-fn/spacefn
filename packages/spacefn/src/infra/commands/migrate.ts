@@ -12,13 +12,22 @@ import {
 	dbPretend,
 	dbSeed,
 	dbStatus,
+	dbTarget,
 	formatReport,
 	isUnhealthy,
 	type Connect,
 	type DbReport,
 } from "../db.ts";
 import { loadInfra } from "../load-infra.ts";
-import { dbFlag, describeFailure, exitWith, fail, loadDotEnv, yesFlag } from "./kit.ts";
+import {
+	dbFlag,
+	dbStageFlag,
+	describeFailure,
+	exitWith,
+	fail,
+	loadStageEnv,
+	yesFlag,
+} from "./kit.ts";
 
 type Run = (
 	dbs: readonly PlannedDb[],
@@ -42,11 +51,34 @@ const selectDbs = (root: string, name: Option.Option<string>) =>
 		});
 	});
 
-/** Runs each step on the selected databases, in order, and prints what happened. */
-const dbAction = (verb: string, name: Option.Option<string>, steps: readonly Run[]) =>
+interface Target {
+	readonly name: Option.Option<string>;
+	readonly stage: Option.Option<string>;
+}
+
+/** Each database with where its connection goes: `main (db.example.com/shop)`. */
+export const describeTargets = (
+	selected: readonly { readonly db: PlannedDb; readonly platform: AppPlan["platform"] }[],
+	root: string,
+): string =>
+	selected.map(({ db, platform }) => `${db.name} (${dbTarget(db, platform, root)})`).join(", ");
+
+/**
+ * Runs each step on the selected databases, in order, and prints what
+ * happened. `confirm` is asked first, with the databases and where they are,
+ * and can call it off.
+ */
+const dbAction = <R = never>(
+	verb: string,
+	{ name, stage }: Target,
+	steps: readonly Run[],
+	confirm?: (targets: string) => Effect.Effect<boolean, unknown, R>,
+) =>
 	Effect.gen(function* () {
 		const root = process.cwd();
-		loadDotEnv(root);
+		if (Option.isSome(stage) && !/^[\w-]+$/.test(stage.value))
+			return yield* exitWith(`space ${verb}: --stage takes a stage's name, e.g. prod`);
+		loadStageEnv(root, stage);
 		const selected = yield* selectDbs(root, name);
 		const dbs = selected.map(({ db }) => db);
 		if (dbs.length === 0)
@@ -57,6 +89,7 @@ const dbAction = (verb: string, name: Option.Option<string>, steps: readonly Run
 					onSome: (n) => `No App uses a database named ${n}`,
 				}),
 			);
+		if (confirm && !(yield* confirm(describeTargets(selected, root)))) return;
 		const connect = connectFor(selected[0]?.platform ?? "cloudflare", root);
 		for (const step of steps) {
 			const reports = yield* step(dbs, connect, root);
@@ -82,45 +115,67 @@ export const migrateCommand = Command.make(
 	"migrate",
 	{
 		db: dbFlag,
+		stage: dbStageFlag,
 		pretend: Flag.Boolean("pretend").pipe(
 			Flag.withDescription("Print the SQL of pending migrations instead of running it"),
 			Flag.withDefault(false),
 		),
 		seed: seedFlag,
 	},
-	({ db, pretend, seed: andSeed }) =>
+	({ db, stage, pretend, seed: andSeed }) =>
 		pretend && andSeed
 			? exitWith("space migrate: --pretend runs nothing, so it can't --seed")
-			: dbAction("migrate", db, pretend ? [dbPretend] : andSeed ? [dbMigrate, seed] : [dbMigrate]),
+			: dbAction(
+					"migrate",
+					{ name: db, stage },
+					pretend ? [dbPretend] : andSeed ? [dbMigrate, seed] : [dbMigrate],
+				),
 ).pipe(
 	Command.withDescription(
 		"Apply pending migrations to libSQL databases. D1 and Durable Object databases migrate when the app starts",
 	),
 );
 
-export const migrateStatusCommand = Command.make("migrate:status", { db: dbFlag }, ({ db }) =>
-	dbAction("migrate:status", db, [dbStatus]),
+export const migrateStatusCommand = Command.make(
+	"migrate:status",
+	{ db: dbFlag, stage: dbStageFlag },
+	({ db, stage }) => dbAction("migrate:status", { name: db, stage }, [dbStatus]),
 ).pipe(Command.withDescription("Compare migration files with each database's ledger"));
+
+const NOTHING_DROPPED = "space migrate:fresh: nothing dropped";
+
+/** Says which databases are about to lose every table, and where they are, then asks unless `--yes`. */
+const freshConfirm = (targets: string, yes: boolean) =>
+	Effect.gen(function* () {
+		if (yes) {
+			yield* Console.log(`space migrate:fresh: dropping every table of ${targets}`);
+			return true;
+		}
+		if (!process.stdin.isTTY) {
+			yield* exitWith(`space migrate:fresh: drops every table of ${targets}; pass --yes to go on`);
+			return false;
+		}
+		const sure = yield* Prompt.Confirm({
+			message: `Drop every table of ${targets} and migrate again?`,
+		});
+		if (!sure) yield* Console.log(NOTHING_DROPPED);
+		return sure;
+	}).pipe(Effect.catchTag("QuitError", () => Console.log(NOTHING_DROPPED).pipe(Effect.as(false))));
 
 export const migrateFreshCommand = Command.make(
 	"migrate:fresh",
-	{ db: dbFlag, seed: seedFlag, yes: yesFlag },
-	({ db, seed: andSeed, yes }) =>
-		Effect.gen(function* () {
-			if (!yes) {
-				if (!process.stdin.isTTY)
-					return yield* exitWith("space migrate:fresh: drops every table; pass --yes to go on");
-				const sure = yield* Prompt.Confirm({
-					message: `Drop every table of ${Option.getOrElse(db, () => "each database")} and migrate again?`,
-				});
-				if (!sure) return yield* Console.log("space migrate:fresh: nothing dropped");
-			}
-			yield* dbAction("migrate:fresh", db, andSeed ? [dbFresh, seed] : [dbFresh]);
-		}).pipe(
-			Effect.catchTag("QuitError", () => Console.log("space migrate:fresh: nothing dropped")),
+	{ db: dbFlag, stage: dbStageFlag, seed: seedFlag, yes: yesFlag },
+	({ db, stage, seed: andSeed, yes }) =>
+		dbAction(
+			"migrate:fresh",
+			{ name: db, stage },
+			andSeed ? [dbFresh, seed] : [dbFresh],
+			(targets) => freshConfirm(targets, yes),
 		),
 ).pipe(Command.withDescription("Drop every table, the ledger included, then migrate"));
 
-export const dbSeedCommand = Command.make("db:seed", { db: dbFlag }, ({ db }) =>
-	dbAction("db:seed", db, [seed]),
+export const dbSeedCommand = Command.make(
+	"db:seed",
+	{ db: dbFlag, stage: dbStageFlag },
+	({ db, stage }) => dbAction("db:seed", { name: db, stage }, [seed]),
 ).pipe(Command.withDescription("Run database/<name>/seed.ts on each migrated database"));

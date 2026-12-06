@@ -14,6 +14,7 @@ import {
 	dbPretend,
 	dbSeed,
 	dbStatus,
+	dbTarget,
 	formatReport,
 	isUnhealthy,
 } from "../../src/infra/db.ts";
@@ -41,6 +42,35 @@ const edge: PlannedDb = { ...main, name: "edge", driver: "d1", binding: "DB_EDGE
 
 const env = () =>
 	ConfigProvider.layer(ConfigProvider.fromUnknown({ DB_MAIN_URL: `file:${join(dir, "main.db")}` }));
+
+describe("dbTarget", () => {
+	const pg: PlannedDb = { ...main, name: "shop", driver: "postgres", binding: "DB_SHOP" };
+
+	it("names the host and database, never the credentials", () => {
+		const target = dbTarget(pg, "node", "/app", {
+			DB_SHOP_URL: "postgres://admin:hunter2@db.example.com:5432/shop?sslmode=require",
+		});
+		expect(target).toBe("db.example.com:5432/shop");
+		expect(
+			dbTarget(main, "cloudflare", "/app", { DB_MAIN_URL: "libsql://shop-acme.turso.io" }),
+		).toBe("shop-acme.turso.io");
+	});
+
+	it("names the file a libSQL database on Node opens", () => {
+		expect(dbTarget(main, "node", "/app", { DB_MAIN_URL: "file:/srv/main.db" })).toBe(
+			"/srv/main.db",
+		);
+		expect(dbTarget(main, "node", "/app", {})).toMatch(/main\.db$/);
+	});
+
+	it("says what is missing, and which databases the CLI can't reach", () => {
+		expect(dbTarget(main, "cloudflare", "/app", {})).toBe("DB_MAIN_URL is not set");
+		expect(dbTarget(pg, "node", "/app", { DB_SHOP_URL: "not a url" })).toBe(
+			"DB_SHOP_URL is not a URL",
+		);
+		expect(dbTarget(edge, "cloudflare", "/app", {})).toBe("d1, inside the app");
+	});
+});
 
 describe("space migrate", () => {
 	it.effect("migrates a libSQL database and reports its status", () =>

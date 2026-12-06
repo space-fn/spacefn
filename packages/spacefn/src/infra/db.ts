@@ -38,6 +38,36 @@ const connectPostgres = (db: PlannedDb) =>
 		Effect.flatMap((url) => postgres({ url, maxConnections: 1 })),
 	);
 
+/** The file a libSQL database on Node opens when it has no URL. */
+const localFile = (root: string, db: PlannedDb) =>
+	`file:${join(process.env.SPACE_DATA_DIR ?? join(root, ".space", "data"), `${db.name}.db`)}`;
+
+/**
+ * Where the CLI's connection to a database goes, to show before a command
+ * that can't be undone: a file's path or `host/database`, never credentials.
+ */
+export const dbTarget = (
+	db: PlannedDb,
+	platform: PlatformName,
+	root: string,
+	environment: Readonly<Record<string, string | undefined>> = process.env,
+): string => {
+	const libsql = db.driver === "libsql";
+	if (!libsql && db.driver !== "postgres" && db.driver !== "neon")
+		return `${db.driver}, inside the app`;
+	const url =
+		environment[`${db.binding}_URL`] ||
+		(libsql && platform === "node" ? localFile(root, db) : undefined);
+	if (!url) return `${db.binding}_URL is not set`;
+	if (url.startsWith("file:")) return url.slice("file:".length);
+	try {
+		const { host, pathname } = new URL(url);
+		return `${host}${pathname === "/" ? "" : pathname}`;
+	} catch {
+		return `${db.binding}_URL is not a URL`;
+	}
+};
+
 /**
  * libSQL from `<BINDING>_URL` and `<BINDING>_AUTH_TOKEN`. The CLI runs on Node,
  * so it uses the full client, which also opens local `file:` databases. On
@@ -50,10 +80,7 @@ export const connectFor =
 		if (db.driver === "postgres" || db.driver === "neon") return connectPostgres(db);
 		if (db.driver !== "libsql") return undefined;
 		return Effect.gen(function* () {
-			const fallback =
-				platform === "node"
-					? `file:${join(process.env.SPACE_DATA_DIR ?? join(root, ".space", "data"), `${db.name}.db`)}`
-					: undefined;
+			const fallback = platform === "node" ? localFile(root, db) : undefined;
 			const url = yield* Config.String(`${db.binding}_URL`).pipe(
 				fallback === undefined ? (config) => config : Config.withDefault(fallback),
 				Effect.mapError(

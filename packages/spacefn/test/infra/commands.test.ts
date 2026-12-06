@@ -4,13 +4,14 @@ import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import * as docsPackage from "spacefn-docs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { alchemyArgs, checkDevPort } from "../../src/infra/alchemy.ts";
+import { alchemyArgs, checkDevPort, envFileValues } from "../../src/infra/alchemy.ts";
 import { checkProject, formatChecks } from "../../src/infra/check.ts";
 import { clean } from "../../src/infra/clean.ts";
+import { loadStageEnv } from "../../src/infra/commands/kit.ts";
 import type { DocsModule } from "../../src/infra/docs.ts";
 import { addCommand, detectPackageManager } from "../../src/infra/package-manager.ts";
 import { installedSpacefn, upgradePlan, upgradeSteps } from "../../src/infra/upgrade.ts";
@@ -44,6 +45,41 @@ describe("alchemyArgs", () => {
 			"--yes",
 			"--no-input",
 		]);
+	});
+});
+
+describe("envFileValues", () => {
+	it("gives a deploy its stage's file, and lets the environment win", async () => {
+		await writeFile(join(root, ".env"), "LOCAL=1\n");
+		await writeFile(join(root, ".env.prod"), "API_KEY=from-file\nGREETING='hi there'\n");
+		expect(envFileValues(root, "deploy", "prod", {})).toEqual({
+			API_KEY: "from-file",
+			GREETING: "hi there",
+		});
+		expect(envFileValues(root, "deploy", "prod", { API_KEY: "from-ci" })).toEqual({
+			GREETING: "hi there",
+		});
+		expect(envFileValues(root, "deploy", "staging", {})).toEqual({});
+	});
+});
+
+describe("loadStageEnv", () => {
+	const names = ["SPACE_TEST_LOCAL", "SPACE_TEST_PROD"];
+	afterEach(() => {
+		for (const name of names) delete process.env[name];
+	});
+
+	it("reads .env without a stage, and only .env.<stage> with one", async () => {
+		await writeFile(join(root, ".env"), "SPACE_TEST_LOCAL=local\n");
+		await writeFile(join(root, ".env.prod"), "SPACE_TEST_PROD=prod\n");
+		loadStageEnv(root, Option.some("prod"));
+		expect(names.map((name) => process.env[name])).toEqual([undefined, "prod"]);
+		delete process.env.SPACE_TEST_PROD;
+		// A stage with no file of its own reads nothing: never the local values.
+		loadStageEnv(root, Option.some("staging"));
+		expect(names.map((name) => process.env[name])).toEqual([undefined, undefined]);
+		loadStageEnv(root, Option.none());
+		expect(names.map((name) => process.env[name])).toEqual(["local", undefined]);
 	});
 });
 

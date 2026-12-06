@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { Console, Effect } from "effect";
+import { Console, Effect, Option } from "effect";
 import { Flag } from "effect/cli";
 import { formatSpaceError, SpaceError } from "spacefn";
 
@@ -46,6 +46,23 @@ export const loadDotEnv = (root: string) => {
 	const file = join(root, ".env");
 	if (existsSync(file)) process.loadEnvFile(file);
 };
+
+/**
+ * Loads a stage's env file for a command that works on its databases:
+ * `.env` without a stage; with one `.env.<stage>` if it is there and never
+ * `.env`, as `space deploy` does, so local values don't reach that stage.
+ */
+export const loadStageEnv = (root: string, stage: Option.Option<string>) => {
+	const file = join(root, Option.isSome(stage) ? `.env.${stage.value}` : ".env");
+	if (existsSync(file)) process.loadEnvFile(file);
+};
+
+export const dbStageFlag = Flag.String("stage").pipe(
+	Flag.withDescription(
+		"The databases of this stage, e.g. prod: reads .env.<stage>, not .env. Default: .env",
+	),
+	Flag.optional,
+);
 
 export const appFlag = Flag.String("app").pipe(
 	Flag.withDescription(`Which App of the Stack in ${INFRA_FILE}. Default: the only one`),
