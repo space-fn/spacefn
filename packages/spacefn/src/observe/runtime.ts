@@ -166,7 +166,7 @@ export const mayView = Effect.gen(function* () {
 	);
 });
 
-const OPEN = /^\/(v1\/|login$|assets\/|favicon)/;
+const OPEN = /^\/(v1\/|login$|logout$|assets\/|favicon)/;
 
 /** In front of the dashboard: OTLP and the sign-in page pass, the rest needs {@link mayView}. */
 export const gate = middleware((next) =>
@@ -245,6 +245,21 @@ export const receiveClient = Effect.gen(function* () {
 		time: Date.now(),
 	});
 	return HttpServerResponse.empty({ status: 204 });
+});
+
+/**
+ * Ends the sign-in in this browser: the cookie is cleared. The signed token in
+ * it is not kept anywhere, so a copy of it works until it expires; a new
+ * `OBSERVE_TOKEN` ends every sign-in at once.
+ */
+export const signOut = Effect.gen(function* () {
+	const runtime = yield* ObserveRuntime;
+	return HttpServerResponse.redirect("/login", {
+		status: 303,
+		headers: {
+			"set-cookie": `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${runtime.dev ? "" : "; Secure"}`,
+		},
+	});
 });
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

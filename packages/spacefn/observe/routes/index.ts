@@ -39,6 +39,19 @@ export default Page.access("anyone")
 					about &&
 						`${about.platform} · ${about.store} · sampling ${percent(about.sample, 1)}${about.dev ? " · space dev" : ""}`,
 				),
+				about?.token
+					? h.form
+							.attr("method", "post")
+							.attr("action", "/logout")
+							.children(
+								h.button
+									.attr("type", "submit")
+									.attr("class", "ui-button")
+									.attr("data-variant", "outline")
+									.attr("data-size", "sm")
+									.children("Sign out"),
+							)
+					: null,
 				AsyncResult.match(h.queries.overview, {
 					onInitial: () => h.p.attr("class", "empty").children("Loading…"),
 					onFailure: () => h.p.attr("role", "alert").children("Couldn't load the overview."),

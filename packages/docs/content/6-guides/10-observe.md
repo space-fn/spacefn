@@ -36,6 +36,8 @@ Give it one or both of these:
 - `token: Env.secret("OBSERVE_TOKEN")`: the Apps send it with their telemetry, and without `access` the dashboard asks for it. Make one with `openssl rand -hex 24`. Outside `space dev`, Observe takes no telemetry without a token.
 - `access: (user) => user.isAdmin`: with [Auth](8-auth.md), signed-in users the function allows. Observe then runs your Auth: write `app/observe/entry.ts` as you write `app/entry.ts`, and list in Observe's `uses` the Resources your Auth reads. Give `token` too, so the Apps can report.
 
+With a token, the Overview has a Sign out button. It clears the cookie in that browser; the cookie lasts 30 days otherwise, and a new `OBSERVE_TOKEN` ends every sign-in at once.
+
 ## What it records
 
 Spans and metrics are named after what they are: `Page /products/:id`, `Endpoint POST /webhooks/stripe`, `Query FindShop`, `Command CreateShop`, `Job NotifyAdmin`, `Schedule prune`, `Mail ShopOpenedMail`, and `SQL main` for each statement on the `main` database. Each carries the App, the Platform and the signed-in `user.id`. Every concept span also records a duration histogram of the same name, for the Metrics screen. Add spans of your own with `Effect.withSpan`.

@@ -105,6 +105,8 @@ export const about = Effect.map(ObserveRuntime, (runtime) => ({
 	store: runtime.store.name,
 	sample: runtime.dev ? 1 : runtime.info.sample,
 	platform: runtime.platform,
+	// Opened with the token's cookie, which the dashboard can end.
+	token: runtime.token !== undefined && !runtime.access,
 }));
 
 export const overview = ({ hours }: { readonly hours: number }) =>

@@ -5,7 +5,7 @@ import { TestClock } from "effect/testing";
 
 import { Env } from "../../src/env.ts";
 import { Observe } from "../../src/observe/resource.ts";
-import { backTo, digest, mayReport, mayView, signIn } from "../../src/observe/runtime.ts";
+import { backTo, digest, mayReport, mayView, signIn, signOut } from "../../src/observe/runtime.ts";
 import { ObserveRuntime } from "../../src/observe/service.ts";
 import { INFRA } from "../../src/resource.ts";
 import { RateLimiter } from "../../src/services/rate-limiter.ts";
@@ -64,6 +64,17 @@ describe("Observe's gate", () => {
 			);
 			yield* TestClock.adjust("31 days");
 			expect(yield* run(mayView, { token: "secret", headers: { cookie } })).toBe("signin");
+		}),
+	);
+
+	it.effect("signs out by clearing the cookie", () =>
+		Effect.gen(function* () {
+			const response = HttpServerResponse.toWeb(yield* run(signOut, { token: "secret" }));
+			expect(response.status).toBe(303);
+			expect(response.headers.get("location")).toBe("/login");
+			expect(response.headers.get("set-cookie")).toBe(
+				"space_observe=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0; Secure",
+			);
 		}),
 	);
 

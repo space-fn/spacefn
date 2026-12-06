@@ -63,6 +63,7 @@ export const About = Query.make("About", {
 		store: Schema.String,
 		sample: Schema.Number,
 		platform: Schema.String,
+		token: Schema.Boolean,
 	}),
 	access: "anyone",
 	staleTime: "Infinity",
