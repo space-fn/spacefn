@@ -1151,21 +1151,20 @@ Found and fixed:
 - `b31a6b3`: D2's test passed with the fix taken out, because local SQLite takes 32,766 parameters.
   It now counts what each statement binds and fails above 100.
 
-Still open:
+Found open, then fixed:
 
-- K2 (`own()` in `infra/stack.ts`, with `renamedFrom` for a Stack of one App) has no automated test.
-  The ids were only proven by hand.
-- Suspected, low: the default `csrf()` isn't told Auth's cookie name, so a POST that carries the
-  session but neither `Origin` nor `Sec-Fetch-Site` passes. Every current browser sends one of them,
-  and `SameSite=Lax` also covers it. Passing `cookie` by default would close the gap.
-- Suspected, low: `staticFile` checks the resolved path, not its real one, so a symlink in
-  `dist/client` that points outside would be served. Only a build that puts one there is affected.
-- Needs a real deploy: `.well-known/` on Workers Assets, and the rows marked so above.
+- `5ebd38a`: the default `csrf()` wasn't told Auth's cookie name, so a POST that carried the
+  session but neither `Origin` nor `Sec-Fetch-Site` passed. `cookie` now defaults to `session`,
+  Auth's own; an App that renames it passes the name, as before.
+- `3c9f21f`: `staticFile` checked the resolved path, not its real one, so a symlink in
+  `dist/client` that pointed outside was served. Bun and Lambda now serve a file only when its real
+  path is inside the real root.
+- `c549dfc`: K2 (`own()` in `infra/stack.ts`, with `renamedFrom` for a Stack of one App) had no
+  automated test. `ownOf` is now its own function, and a test pins the App-named id and the bare id
+  a single App claims.
+- `dbadf5d`: the Step 4 Effect check and the E1 bullet called Effect's `Base64Url` strict, and the
+  check said `password.ts` is `crypto/Password`. Both now say what was done: `Base64Url` takes
+  padding and line breaks, so A17's canonical rule is `fromBase64Url`'s own check (pinned by
+  `85bda97`), and E2 runs on `Kdf` and `Mac`.
 
-Disagreements with this file:
-
-- The Step 4 Effect check and the E1 bullet call Effect's `Base64Url` strict. It isn't: it takes
-  padding and line breaks, and ignores spare bits. The canonical-only rule (A17) comes from
-  `fromBase64Url`'s own check, which `85bda97` now pins.
-- The Step 4 Effect check says `password.ts` is `crypto/Password`. E2 was done on `Kdf` and `Mac`
-  instead, as the later bullet says.
+Still open: `.well-known/` on Workers Assets, and the rows marked as needing a real deploy above.
