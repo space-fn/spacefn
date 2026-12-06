@@ -1,0 +1,287 @@
+# v1 audit
+
+Everything that runs in production is read file by file before v1, one step at a time.
+This file is the plan and the fix list. Findings are added under [Fix list](#fix-list) as each step is audited; nothing is fixed before its step is agreed.
+
+Status: **list written, no step started.** (Started 2026-12-06.)
+
+## How each step is audited
+
+Every step does the same five things, in this order.
+
+1. **Read** every file of the step, with its tests. Line counts below say how much that is.
+2. **Compare** with how the reference frameworks solve the same problem (see [References](#references)). The question is "what do they guard against that we don't", not "do we look the same".
+3. **Effect check.** For each hand-rolled piece, look for an official Effect module that does it. If one exists and fits, the fix is to use it and keep only spacefn's thin, conventional API over it. If it doesn't fit, write down why.
+4. **Run it** on all three platforms, against real services where the step touches one:
+   - **Node/Bun**: the built server of `examples/services-bun` and `examples/starter-bun`, under both `node` and `bun`.
+   - **Cloudflare**: the built Worker in local workerd (miniflare, `nodejs_compat`), with real bindings emulated: `examples/services-cloudflare`, `examples/starter-cloudflare`, `examples/datastar`.
+   - **AWS**: the Lambda handler called with real event shapes (API Gateway/Function URL, SQS, EventBridge): `examples/services-aws`. Nothing is deployed to a real account unless asked.
+   - **Databases**: the local docker compose stack: Postgres 18 (`services-postgres-1`), libSQL (`services-turso-1`), Redis 8 (`services-redis-1`); plus PGlite, D1 and Durable Object SQLite in workerd.
+5. **Record** each finding in the fix list with a severity, then fix the agreed ones in small commits (`pnpm check`, `pnpm test` after each).
+
+Severity: **P0** security hole or data loss · **P1** wrong behaviour in production · **P2** hardening, missing guard, platform difference · **P3** cleanup, duplication of Effect, docs.
+
+## Steps
+
+Ordered so the request path and Cloudflare (the primary deploy target) come first. `src/` is `packages/spacefn/src/`.
+
+### 1. Platform runtimes
+
+How an app boots, serves, consumes queues, runs schedules and shuts down on each platform.
+
+| Platform   | Files                                                                                                                                                    | Lines |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| Cloudflare | `src/cloudflare/` (bindings, bus, db, rate-limiter, storage, worker)                                                                                     | 600   |
+| Node/Bun   | `src/node/` (app, blob, bus, db, kv, queue, rate-limiter, scheduler, serve, state)                                                                       | 878   |
+| AWS        | `src/aws/` (lambda, storage)                                                                                                                             | 663   |
+| Shared     | `src/app.ts`, `app-layer.ts`, `app-config.ts`, `apps.ts`, `platform.ts`, `runtime.ts`, `entries.ts`, `manifest.ts`, `resource.ts`, `env.ts`, `errors.ts` | —     |
+
+Check:
+
+- Boot: build once, failed build is retried, config errors are readable, secrets never logged.
+- Shutdown: SIGTERM drains requests and in-flight jobs (Node/Bun); Lambda freeze/thaw keeps no dead sockets; Worker `waitUntil` work finishes.
+- Client IP and scheme: which proxy headers are trusted on each platform, and can a client forge them.
+- The same app behaves the same on all three: a capability matrix (Kv, Blob, Bucket, Queue, Bus, RateLimiter, Mail, Db, Schedule) with every gap written down.
+- File-backed Node services (`kv`, `blob`, `queue`, `state`): atomic writes, crash safety, more than one process.
+- Lambda: event parsing (base64 bodies, multi-value headers, cookies), partial batch failures for SQS, cold start cost, response size limits.
+- Unhandled errors: every fallback response carries the security headers.
+
+Compare: Laravel Octane (long-lived workers, state leaks between requests), Rails Puma/Rack boot and shutdown, NestJS lifecycle hooks and `enableShutdownHooks`, Hono's Workers and Lambda adapters, `@effect/platform-node` `NodeHttpServer`/`NodeRuntime`.
+
+Effect check: `node/serve.ts` vs `HttpServer` + `NodeRuntime.runMain`; `env.ts` vs `Config`/`ConfigProvider`; `node/kv.ts` vs `persistence/KeyValueStore` (file system layer); `node/queue.ts` vs `persistence/PersistedQueue`; `node/scheduler.ts` vs `Cron` + `Schedule`; `errors.ts` vs `http/ProblemDetails`.
+
+### 2. HTTP request path
+
+`src/http/` (access, api, app, bind, body, csrf, health, input, middleware, multipart, respond, route, static, ui) — 2,020 lines.
+
+Check:
+
+- Routing: path normalisation, encoded slashes, trailing slash, method override, HEAD/OPTIONS, 404 vs 405.
+- Body: size limits on every platform, content-type checks, JSON depth, slow bodies, decompression.
+- Multipart: file count, field count, size per file and total, filename handling, type sniffing.
+- CSRF: origin check, which requests are exempt, cookies' `SameSite`, `Secure`, `HttpOnly`, prefix.
+- Access: default deny, a route with no `access` cannot ship, per-method access.
+- Responses: security headers, CSP, cache headers on private pages, redirects (open redirect), error bodies (no stack, no SQL).
+- Static files: traversal, dotfiles, symlinks, range requests, ETag, immutable caching of hashed assets.
+- Health: `/up` leaks nothing and cannot be used to hammer resources.
+
+Compare: Laravel `Illuminate\Http`, `VerifyCsrfToken`, `ValidatePostSize`, `TrustProxies`, `TrustHosts`; Rails `ActionDispatch` (`HostAuthorization`, `RequestForgeryProtection`, `ActionDispatch::Static`), `rack`, `rack-protection`; NestJS + `helmet`, `multer`/`busboy`, `csrf-csrf`.
+
+Effect check: `multipart.ts` vs `http/Multipart`; `static.ts` vs `http/HttpStaticServer` + `Etag`; cookies vs `http/Cookies`; `middleware.ts` vs `http/HttpMiddleware`; `api.ts` vs `http-api` (`HttpApi`, `HttpApiSecurity`, `OpenApi`); tracing headers vs `http/HttpTraceContext`.
+
+### 3. Database
+
+`src/db/` (connection, database, libsql, pglite, postgres, migrate, resource, `model/`) — 1,831 lines; `src/sql/` (split, query-file, infer, params, error, `schema/`, `node/`) — 1,696 lines; `src/cloudflare/db.ts`, `src/node/db.ts`, `src/infra/db.ts`, `src/infra/neon.ts`.
+
+Driver × platform matrix, every cell run for real:
+
+|                          | Node/Bun | Cloudflare | AWS |
+| ------------------------ | -------- | ---------- | --- |
+| Postgres (compose)       |          |            |     |
+| Neon (HTTP)              |          |            |     |
+| libSQL / Turso (compose) |          |            |     |
+| PGlite                   |          | n/a        | n/a |
+| D1                       | n/a      |            | n/a |
+| Durable Object SQLite    | n/a      |            | n/a |
+
+Each cell: single statement, transaction, nested transaction (savepoint), rollback on failure, rollback on interruption, 20 concurrent requests, connection loss and recovery, no leaked connections, type round trip (int8, numeric, json, bytea/blob, timestamp with zone, boolean, null).
+
+Check:
+
+- Connections: pool size per platform, Lambda freeze, Workers per-request sockets, timeouts, TLS (`sslmode`, certificate checks).
+- Migrations: ordering, locking between instances, a failure half way, dollar quoting and statement splitting, down migrations, running on deploy vs on boot.
+- Model and query builder: every value is a bound parameter; identifiers (columns, order by, table names) can never come from request input; mass assignment; N+1; encrypted and translated columns.
+- SQLite vs Postgres differences the Model hides or leaks.
+- Errors: unique/foreign key violations map to typed errors; no SQL in responses.
+
+Compare: Laravel `Illuminate\Database` (Eloquent, Migrator, `DB::transaction` retries on deadlock), Rails ActiveRecord (connection pool reaper, advisory lock in migrations, `strong_parameters`), NestJS with Drizzle/Prisma/TypeORM, `postgres.js` and `pg` on Workers/Lambda.
+
+Effect check: `migrate.ts` vs `sql/Migrator`; `model/` vs `sql/SqlModel`, `SqlSchema`, `SqlResolver` (batching for N+1); `sql/split.ts` and `params.ts` vs `sql/Statement`; streaming vs `SqlStream`.
+
+### 4. Auth and crypto
+
+`src/auth/` (auth, encoding, oauth, password, signed-token, totp) — 1,186 lines; `src/services/crypt.ts`; `src/http/access.ts`; `src/infra/make/auth-templates.ts`; `src/infra/commands/key.ts`.
+
+Check:
+
+- Passwords: algorithm and cost against current OWASP numbers, cost on Workers CPU limits, rehash on login, timing-safe compare, length limits.
+- Sessions: id entropy, rotation on login, fixation, expiry (idle and absolute), revocation, cookie flags, storage per platform.
+- Signed tokens: constant-time verify, expiry, purpose binding, key rotation.
+- Password reset and email verification: single use, expiry, no user enumeration, rate limits.
+- TOTP: window, replay of a used code, secret storage, recovery codes.
+- OAuth: state, PKCE, nonce, redirect URI check, account linking by unverified email.
+- App key: generation, rotation with old keys still decrypting, what breaks if it leaks.
+- Brute force: login, reset and TOTP are rate limited by default.
+
+Compare: Laravel Fortify, Sanctum, Socialite, `Illuminate\Hashing`, `Illuminate\Encryption`; Rails `has_secure_password`, `ActiveSupport::MessageVerifier`/`MessageEncryptor`, Devise, `rotp`, OmniAuth; NestJS + Passport, `otplib`; Lucia/Oslo and Better Auth for the Workers-shaped answers.
+
+Effect check: `encoding.ts` vs `encoding/Base64Url`, `Hex`; `password.ts` vs `crypto/Password`, `Kdf`; `signed-token.ts` vs `crypto/Mac` or `jose/Jws`/`Jwt`; `totp.ts` HMAC vs `crypto/Mac`; random ids vs `crypto/SecureRandom`; OAuth ID tokens vs `jose/Jwks`.
+
+### 5. Services
+
+`src/services/` (blob, bucket, bus, cache, crypt, feature, http, kv, mail, queue, rate-limiter) — 1,642 lines, with each platform's implementation from step 1.
+
+Check:
+
+- Kv/Cache: TTL semantics equal on all platforms, stampede protection, key limits, serialisation.
+- Blob/Bucket: key traversal, content type and disposition on download, signed URLs (expiry, method), size limits, streaming without buffering.
+- Queue/Bus: at-least-once handling, message size limits per platform, ordering, poison messages.
+- RateLimiter: algorithm, atomicity under concurrency, the key (IP behind a proxy), fail open or closed.
+- Mail: header injection, HTML escaping in templates, dev mail never sends for real, provider errors and retries.
+- Outbound HTTP (`http.ts`): timeouts, retries only when safe, SSRF when the URL comes from a user, response size.
+- Feature flags: evaluation is consistent within a request, storage, default when the store is down.
+
+Compare: Laravel Cache, Filesystem (Flysystem), `RateLimiter`, Mail, HTTP client, Pennant; Rails ActiveStorage, `ActiveSupport::Cache`, Solid Cache, ActionMailer, Rack::Attack, Flipper; NestJS `@nestjs/throttler`, `cache-manager`.
+
+Effect check: `cache.ts` vs `Cache` / `persistence/PersistedCache`; `kv.ts` vs `persistence/KeyValueStore` (already imported: confirm how much is wrapped); `rate-limiter.ts` vs `persistence/RateLimiter`; `http.ts` vs `HttpClient` retry/timeouts and `persistence/CircuitBreaker`; `queue.ts` vs `persistence/PersistedQueue`; `bus.ts` vs `PubSub`.
+
+### 6. Jobs, events, schedule
+
+`src/jobs/` (job, event, schedule) — 939 lines; consumers in `cloudflare/worker.ts`, `node/queue.ts`, `node/scheduler.ts`, `aws/lambda.ts`, `infra/aws-cron.ts`.
+
+Check:
+
+- Jobs: retries and backoff, max tries, failed-job record, idempotency, timeout, payload schema changes between deploys, a job dispatched inside a transaction that rolls back.
+- Batches: one bad message does not fail or re-run the rest (per platform).
+- Schedule: cron parsing, timezones and DST, a missed tick, overlap of a slow task, two instances firing the same tick (Node/Bun).
+- Events: listener failure isolation, sync vs queued listeners.
+
+Compare: Laravel Queue, Horizon, Scheduler (`withoutOverlapping`, `onOneServer`), `ShouldBeUnique`, `afterCommit`; Rails ActiveJob, Solid Queue, GoodJob; NestJS BullMQ, `@nestjs/schedule`.
+
+Effect check: `schedule.ts` cron parsing and matching vs `Cron`; node scheduler vs `Schedule.cron`; job durability vs `workflow` (`Activity`, `DurableClock`), `persistence/PersistedQueue`, `cluster/ClusterCron`; `event.ts` vs `PubSub` / `eventlog`.
+
+### 7. Frontend
+
+`src/ui/` 1,071 · `src/pages/datastar.ts` 196 · `src/datastar.ts`, `html.ts`, `assets.ts`, `ui.ts` · `src/lang/` 658 · `src/kit/` 17,236 (141 files: components, blocks, client, core, styles).
+
+Check:
+
+- Escaping: every interpolation into HTML, attributes, URLs, inline JSON and `<script>`; the raw/trusted escape hatch and who can reach it.
+- Forms: CSRF on every form, validation errors, old input, file inputs, double submit.
+- Datastar/SSE: stream teardown when the client leaves, back-pressure, signals from the client treated as untrusted, per-platform streaming limits (Lambda, Workers).
+- Assets: manifest lookup, hashed names, CSP compatibility (inline scripts/styles, nonces), source maps not shipped.
+- Kit: accessibility of each component (keyboard, focus, ARIA), no native date/time inputs, client script size, polyfills, behaviour without JS, RTL and long text.
+- Lang: locale negotiation, missing keys, plural rules, interpolation escaping, date/number formatting per locale.
+- Browsers: checked in a real browser, not only in tests.
+
+Compare: Rails ActionView (`html_safe`, `sanitize`), Hotwire/Turbo; Laravel Blade (`{{ }}` vs `{!! !!}`), Livewire, Inertia; Phoenix LiveView for the streaming model; WAI-ARIA APG and Base UI/Radix for Kit.
+
+Effect check: `html.ts` vs `effect/ui/html` (already used: confirm no second escaper); SSE framing vs `encoding/Sse`; `lang/format.ts` vs `Intl` (platform, not Effect).
+
+### 8. Observe
+
+`src/observe/` (basin, clickhouse, client, dashboard, db, ingest, otlp, resource, runtime, service, store) — 2,101 lines; `src/telemetry.ts`, `src/observe.ts`.
+
+Check:
+
+- Ingest: who may post telemetry (auth), body limits, a flood from one app, malformed OTLP, the browser endpoint (origin, abuse).
+- Dashboard: access control, every query bounded and parameterised, stored telemetry rendered as text (stack traces, SQL, mail HTML previews are attacker-influenced).
+- Data: PII and secrets in spans/logs (headers, query text, params), sampling, retention and pruning, rollup correctness (percentiles, hour buckets, timezones).
+- Stores: each of db, Basin, ClickHouse on the platforms it claims; behaviour when the store is down (the app must not slow or fail).
+- Export: flush on Workers/Lambda, batch size, back-off, no telemetry loss on shutdown.
+
+Compare: Laravel Telescope, Pulse, Nightwatch; Rails `ActiveSupport::Notifications`, Mission Control; Sentry and OpenTelemetry Collector for ingest rules.
+
+Effect check: `otlp.ts` (hand-written OTLP JSON, no imports) vs `observability/OtlpSerialization`, `OtlpTracer`, `OtlpLogger`, `OtlpMetrics`, `OtlpResource`; metrics vs `Metric` + `PrometheusMetrics`.
+
+### 9. Build, deploy and CLI
+
+`src/infra/` (52 files, 5,880 lines: alchemy, aws, aws-cron, build, check, clean, cli, cloudflare, console, db, dev-bun, neon, stack, vite, vite-kit, `commands/`, `make/`) and `src/codegen/` (16 files, 1,964 lines). Not all of it runs in production, but it decides what does.
+
+Check:
+
+- What the build ships: no source, tests, `.env` or dev-only routes in the output; server code never reaches the client bundle.
+- Deploy: least privilege (IAM on AWS, bindings on Cloudflare), secrets as secrets and not plain vars, stage isolation, a failed deploy leaves the old version serving, migrations vs deploy order.
+- Dev-only code is unreachable in production (`dev` flag, mail previews, Observe dev mode).
+- Codegen: output is deterministic, route file names cannot inject code, generated types match runtime.
+- CLI: destructive commands confirm, `space console` and `migrate` against production.
+
+Compare: Laravel Vapor and Artisan, Rails Kamal and `bin/rails`, SST, Wrangler, Nest CLI.
+
+Effect check: `cli.ts` already on `effect/cli`: confirm no hand-rolled argument parsing or prompts left; process spawning vs `process/ChildProcess`.
+
+### 10. Testing kit, scaffolds and dependencies
+
+`src/testing/` 516 · `packages/create-spacefn` · `packages/vscode-spacefn` · `packages/docs` · the examples.
+
+Check:
+
+- Testing helpers cannot be imported into production code; fakes behave like the real services (step 5).
+- A freshly scaffolded app on each platform builds, passes its own tests and has safe defaults (no placeholder secrets).
+- Dependencies: `pnpm audit`, pinned beta packages (Alchemy `2.0.0-beta`, `@distilled.cloud/aws` rc), licences, what is in `dependencies` vs `devDependencies`, package `exports` and published files.
+- Docs say what the code does for every finding fixed in steps 1–9.
+
+Effect check: test clock and console vs `effect/testing` (`TestClock`, `TestConsole`).
+
+## References
+
+Shallow clones go in `~/temp/`, fetched when a step first needs them. They are read, never run.
+
+| Framework   | Repos                                                                                                                                              |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Laravel     | `laravel/framework`, `fortify`, `sanctum`, `socialite`, `horizon`, `telescope`, `pulse`, `octane`, `pennant`                                       |
+| Rails       | `rails/rails`, `rails/solid_queue`, `rails/solid_cache`, `rack/rack`, `rack/rack-attack`, `heartcombo/devise`                                      |
+| NestJS      | `nestjs/nest`, `nestjs/throttler`, `nestjs/schedule`, `nestjs/bull`, `helmetjs/helmet`, `jaredhanson/passport`                                     |
+| Edge-native | `honojs/hono`, `pilcrowonpaper/oslo`, `better-auth/better-auth`, `porsager/postgres`                                                               |
+| Effect      | `effect@4.2.0` source in `node_modules` (crypto, encoding, jose, persistence, sql, http, http-api, observability, workflow, cluster, cli, testing) |
+
+## Fix list
+
+### Fixed and committed
+
+| Area       | Fix                                                        | Commit    |
+| ---------- | ---------------------------------------------------------- | --------- |
+| http       | `/up?deep` pings resources at most every 5 seconds         | `232f202` |
+| rate-limit | count per process when no RateLimiter answers              | `1f78bd1` |
+| observe    | isolate browser error groups, upsert rollups               | `27f7f93` |
+| sql        | keep Postgres dollar-quoted bodies whole in migrations     | `6af6af9` |
+| db         | go on when another instance applies a migration first      | `77a12ea` |
+| crypt      | bind an encrypted Model field to its column                | `9bba152` |
+| http       | drop a claimed upload type its bytes do not prove          | `e2c580a` |
+| http       | refuse an http origin for an https app in csrf             | `246e5be` |
+| http       | send Referrer-Policy, and HSTS over https, by default      | `02f5a84` |
+| auth       | expire the caller's cookie when logoutAll ends its session | `1ef6eaf` |
+| auth       | spend the OAuth state cookie, hide the provider's error    | `754f065` |
+| node       | do not serve dotfiles from the client build                | `e13e122` |
+| ci         | pin workflow actions to commits                            | `3dbbd9e` |
+| build      | override minimatch for vsce                                | `5c26e05` |
+
+### Fixed, not committed yet
+
+| #   | Sev | Area          | Fix                                                                                                                                                                                                      |
+| --- | --- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1  | P1  | cloudflare    | A Worker whose first start failed answered 500 until the isolate died; it now builds the app again on the next event                                                                                     |
+| C2  | P1  | cloudflare    | Static assets skipped the Worker and so had no security headers, and `.vite/manifest.json` was public; the client build now emits `_headers` and `.assetsignore`                                         |
+| C3  | P2  | cloudflare    | No way to set a custom domain or turn off `workers.dev`; `Cloudflare.with({ domain, workersDev })`                                                                                                       |
+| C4  | P1  | cloudflare/db | Postgres on Workers pooled sockets across requests, so every second request hung; each statement or transaction now opens its own connection (proven in workerd against Postgres; no automated test yet) |
+| C5  | P2  | cloudflare    | Compatibility date is pinned and can be set                                                                                                                                                              |
+
+### Open
+
+| #   | Sev | Step | Finding                                                                                                                                                            | Status |
+| --- | --- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| O1  | P2  | 1    | The Worker's last-resort 500 (`cloudflare/worker.ts` fetch catch) has no security headers                                                                          | open   |
+| O2  | P2  | 9    | `infra/cloudflare.ts` spreads `app.variables` after the built-in bindings, so a variable named `KV`, `BLOB`, `SPACE_BUS` or `SPACE_RATE_LIMITER` shadows a binding | open   |
+| O3  | P2  | 3    | C4 has no automated test: add a workerd + Postgres test                                                                                                            | open   |
+| O4  | P2  | 3    | Per-statement connections are costly with the plain `postgres` driver on Workers: measure, and look at Hyperdrive                                                  | open   |
+| O5  | P2  | 9    | A Stack-level `domain` with several Cloudflare Apps would collide (documented only)                                                                                | open   |
+
+### Effect duplication candidates
+
+Leads from the imports alone, to be confirmed or dismissed in the step named.
+
+| #   | Step | spacefn                                                | Effect module to weigh                                             |
+| --- | ---- | ------------------------------------------------------ | ------------------------------------------------------------------ |
+| E1  | 4    | `auth/encoding.ts` (no imports)                        | `effect/encoding` `Base64Url`, `Hex`                               |
+| E2  | 4    | `auth/password.ts` (own KDF calls)                     | `effect/crypto` `Password`, `Kdf`                                  |
+| E3  | 4    | `auth/signed-token.ts` (own HMAC)                      | `effect/crypto` `Mac`, `effect/jose` `Jws`/`Jwt`                   |
+| E4  | 4    | `auth/totp.ts` (own HMAC)                              | `effect/crypto` `Mac`                                              |
+| E5  | 6    | `jobs/schedule.ts` `cronMatches` and cron parsing      | `effect` `Cron`                                                    |
+| E6  | 5    | `services/cache.ts`                                    | `effect` `Cache`, `persistence/PersistedCache`                     |
+| E7  | 5    | `services/rate-limiter.ts` and the platforms' limiters | `persistence/RateLimiter`                                          |
+| E8  | 3    | `db/migrate.ts`                                        | `sql/Migrator`                                                     |
+| E9  | 3    | `db/model/`                                            | `sql/SqlModel`, `SqlSchema`, `SqlResolver`                         |
+| E10 | 8    | `observe/otlp.ts` (no imports)                         | `observability/OtlpSerialization` and the Otlp exporters           |
+| E11 | 1    | `node/queue.ts`, `node/kv.ts`, `node/scheduler.ts`     | `persistence/PersistedQueue`, `KeyValueStore`, `Cron` + `Schedule` |
+| E12 | 2    | `http/static.ts`, cookies                              | `http/HttpStaticServer`, `Etag`, `Cookies`                         |
+| E13 | 7    | Datastar SSE framing                                   | `encoding/Sse`                                                     |
