@@ -1,13 +1,30 @@
+import { join } from "node:path";
+
 import { describe, expect, it } from "@effect/vitest";
+import { createClient } from "@libsql/client";
 import { Effect, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
 import { Kv, RateLimiter } from "spacefn";
 
 import { kvLayer } from "../../src/node/kv.ts";
 import { rateLimiterLayer } from "../../src/node/rate-limiter.ts";
-import { stateAt } from "./helpers.ts";
+import { dir, stateAt } from "./helpers.ts";
 
 describe("state database", () => {
+	it.live("opens a new file while another server holds its lock", () =>
+		Effect.gen(function* () {
+			// Not in WAL mode yet, and locked: the state of a first start by two servers at once.
+			const other = createClient({ url: `file:${join(dir, "together.db")}` });
+			yield* Effect.promise(async () => {
+				await other.execute("CREATE TABLE held (a)");
+				const write = await other.transaction("write");
+				await write.execute("INSERT INTO held VALUES (1)");
+				setTimeout(() => void write.commit().then(() => other.close()), 300);
+			});
+			yield* Layer.build(stateAt("together.db"));
+		}).pipe(Effect.scoped),
+	);
+
 	it.effect("Kv expires keys", () =>
 		Effect.gen(function* () {
 			const kv = yield* Kv;

@@ -17,6 +17,24 @@ export const dataDir = Config.String("SPACE_DATA_DIR").pipe(Config.withDefault("
 /** How long a write waits for another process to release the lock of a `file:` database. */
 const BUSY_TIMEOUT_MS = 5_000;
 
+/**
+ * Runs `run` again while another process holds the database's lock. SQLite
+ * waits by itself for a read or a write, but not to switch the journal mode:
+ * the first start of two servers at once would fail without this.
+ */
+const whenFree = async <A>(run: () => Promise<A>): Promise<A> => {
+	const until = Date.now() + BUSY_TIMEOUT_MS;
+	for (;;) {
+		try {
+			return await run();
+		} catch (error) {
+			const busy = (error as { code?: unknown })?.code === "SQLITE_BUSY";
+			if (!busy || Date.now() >= until) throw error;
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		}
+	}
+};
+
 const connectError = (url: string, cause: unknown) =>
 	new SpaceError({
 		code: "DB_CONNECT",
@@ -44,7 +62,7 @@ export const libsqlDatabase = (options: {
 					...(options.authToken ? { authToken: Redacted.value(options.authToken) } : {}),
 				});
 				if (local) {
-					await client.execute("PRAGMA journal_mode = WAL");
+					await whenFree(() => client.execute("PRAGMA journal_mode = WAL"));
 					await client.execute("PRAGMA synchronous = NORMAL");
 				}
 				return client;
