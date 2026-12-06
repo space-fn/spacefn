@@ -1,4 +1,4 @@
-import { Config, Effect, Result, type Redacted, type Scope } from "effect";
+import { Config, Duration, Effect, Redacted, Result, type Scope } from "effect";
 import { Reactivity } from "effect/reactivity";
 import { SqlClient, type SqlError } from "effect/sql";
 
@@ -43,7 +43,41 @@ export interface PostgresOptions {
 	 * pooler such as Hyperdrive in front, so opening one is cheap.
 	 */
 	readonly pool?: boolean | undefined;
+	/**
+	 * `true` refuses a server without TLS; `false` connects in plain text. Left
+	 * out, the URL's `sslmode` decides, and a URL without one gets `prefer`:
+	 * TLS with a checked certificate, plain text only when the server has no TLS.
+	 * Someone who can change the traffic can still force plain text under
+	 * `prefer`, so give a database across a public network `true` or
+	 * `sslmode=require`.
+	 */
+	readonly ssl?: boolean | undefined;
+	/**
+	 * How long one statement of a Model or query file may take before it fails
+	 * with a `StatementTimeoutError` and is cancelled. Default 30 seconds;
+	 * `false` for no limit. A migration has none.
+	 */
+	readonly timeout?: Duration.Input | false | undefined;
+	/** A pooled connection unused this long is closed. Default 1 minute. */
+	readonly idleTimeout?: Duration.Input | undefined;
+	/** A pooled connection is replaced once this old. Default: never. */
+	readonly maxLifetime?: Duration.Input | undefined;
+	/**
+	 * `false` sends no named prepared statements, for a pooler that gives each
+	 * transaction another server connection (PgBouncer in transaction mode).
+	 */
+	readonly prepare?: boolean | undefined;
 }
+
+/** The statement limit of a Postgres database without a `timeout` of its own. */
+export const DEFAULT_TIMEOUT = Duration.seconds(30);
+
+/** `url`, asking for TLS when the server has it unless the URL or `ssl` already says. */
+export const withTls = (url: Redacted.Redacted, ssl: boolean | undefined): Redacted.Redacted => {
+	const value = Redacted.value(url);
+	if (ssl !== undefined || /[?&]sslmode=/.test(value)) return url;
+	return Redacted.make(`${value}${value.includes("?") ? "&" : "?"}sslmode=prefer`);
+};
 
 /**
  * A Postgres database over the wire protocol (`@effect/sql-pg`, loaded only
@@ -81,10 +115,18 @@ export const postgres = (
 				decode: (bytes) => Result.succeed(text.decode(bytes.subarray(skip))),
 				encode: (value: string) => PgTypes.encode(JSON.parse(value), oid),
 			});
+		const url = withTls(options.url, options.ssl);
+		const connection = { url, types, ssl: options.ssl, prepare: options.prepare };
+		const timeout =
+			options.timeout === false
+				? undefined
+				: options.timeout === undefined
+					? DEFAULT_TIMEOUT
+					: Duration.fromInputUnsafe(options.timeout);
 		if (options.pool === false) {
 			// One connection, closed with the scope of the statement or transaction it serves.
 			const reactivity = yield* Reactivity.Reactivity;
-			const one = PgClient.makeClient({ url: options.url, types }).pipe(
+			const one = PgClient.makeClient(connection).pipe(
 				Effect.flatMap((client) => client.reserve),
 				Effect.provideService(Reactivity.Reactivity, reactivity),
 			);
@@ -96,19 +138,56 @@ export const postgres = (
 				spanAttributes: [["db.system.name", "postgresql"]],
 				releaseSavepoint: (name) => `RELEASE SAVEPOINT ${name}`,
 			});
-			return transactional(sql, "postgres");
+			return transactional(sql, "postgres", { timeout });
 		}
 		const sql = yield* PgClient.make({
-			url: options.url,
-			types,
+			...connection,
 			maxConnections: options.maxConnections,
+			idleTimeout: options.idleTimeout,
+			connectionTTL: options.maxLifetime,
 		});
-		return transactional(sql, "postgres");
+		return transactional(sql, "postgres", { timeout });
 	}).pipe(Effect.provide(Reactivity.layer));
 
-/** A Postgres database configured by `<BINDING>_URL`, e.g. `DB_SHOP_URL` for the `shop` database. */
+const optional = <A>(config: Config.Config<A>) =>
+	Effect.gen(function* () {
+		const value = yield* Config.option(config);
+		return value._tag === "Some" ? value.value : undefined;
+	});
+
+/**
+ * A Postgres database configured by `<BINDING>_URL`, e.g. `DB_SHOP_URL` for the
+ * `shop` database. Beside it, each optional and over `options`:
+ *
+ * - `<BINDING>_POOL_MAX`: at most this many connections
+ * - `<BINDING>_QUERY_TIMEOUT`: a statement's limit (`10 seconds`), or `off`
+ * - `<BINDING>_IDLE_TIMEOUT`, `<BINDING>_MAX_LIFETIME`: when a pooled connection closes
+ * - `<BINDING>_PREPARE`: `false` behind PgBouncer in transaction mode
+ * - `<BINDING>_SSL`: `true` refuses a server without TLS
+ */
 export const postgresFromConfig = (
 	binding: string,
 	options: Omit<PostgresOptions, "url"> = {},
 ): Effect.Effect<DbConnection, SqlError.SqlError | Config.ConfigError, Scope.Scope> =>
-	Effect.flatMap(Config.Redacted(`${binding}_URL`), (url) => postgres({ ...options, url }));
+	Effect.gen(function* () {
+		const url = yield* Config.Redacted(`${binding}_URL`);
+		const timeout = yield* optional(Config.String(`${binding}_QUERY_TIMEOUT`));
+		return yield* postgres({
+			...options,
+			url,
+			maxConnections:
+				(yield* optional(Config.Int(`${binding}_POOL_MAX`))) ?? options.maxConnections,
+			timeout:
+				timeout === undefined
+					? options.timeout
+					: timeout === "off" || timeout === "false"
+						? false
+						: yield* Config.Duration(`${binding}_QUERY_TIMEOUT`),
+			idleTimeout:
+				(yield* optional(Config.Duration(`${binding}_IDLE_TIMEOUT`))) ?? options.idleTimeout,
+			maxLifetime:
+				(yield* optional(Config.Duration(`${binding}_MAX_LIFETIME`))) ?? options.maxLifetime,
+			prepare: (yield* optional(Config.Boolean(`${binding}_PREPARE`))) ?? options.prepare,
+			ssl: (yield* optional(Config.Boolean(`${binding}_SSL`))) ?? options.ssl,
+		});
+	});

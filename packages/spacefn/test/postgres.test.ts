@@ -6,7 +6,7 @@ import { database } from "../src/db/database.ts";
 import { applyMigrations, migrationStatus } from "../src/db/migrate.ts";
 import * as Model from "../src/db/model/index.ts";
 import { pglite } from "../src/db/pglite.ts";
-import { postgres } from "../src/db/postgres.ts";
+import { postgres, withTls } from "../src/db/postgres.ts";
 import { Database } from "../src/db/resource.ts";
 import { compileScript, Migration } from "../src/sql/schema/index.ts";
 import { memoryPostgres } from "../src/testing/platform.ts";
@@ -25,6 +25,26 @@ describe("placeholders", () => {
 				`SELECT '?', 'it''s ?', "col?" FROM t -- why?\nWHERE a = ? /* or ? */ AND b = ?`,
 			),
 		).toBe(`SELECT '?', 'it''s ?', "col?" FROM t -- why?\nWHERE a = $1 /* or ? */ AND b = $2`);
+	});
+});
+
+describe("withTls", () => {
+	const made = (url: string, ssl?: boolean) => Redacted.value(withTls(Redacted.make(url), ssl));
+
+	it("asks for TLS when neither the URL nor ssl says", () => {
+		expect(made("postgres://u:p@db.example/app")).toBe(
+			"postgres://u:p@db.example/app?sslmode=prefer",
+		);
+		expect(made("postgres://u:p@db.example/app?connect_timeout=3")).toBe(
+			"postgres://u:p@db.example/app?connect_timeout=3&sslmode=prefer",
+		);
+	});
+
+	it("leaves a URL with an sslmode, or with ssl set, as it is", () => {
+		for (const url of ["postgres://h/app?sslmode=disable", "postgres://h/app?a=1&sslmode=require"])
+			expect(made(url)).toBe(url);
+		expect(made("postgres://h/app", true)).toBe("postgres://h/app");
+		expect(made("postgres://h/app", false)).toBe("postgres://h/app");
 	});
 });
 
