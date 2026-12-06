@@ -70,6 +70,8 @@ Observe.make({
 });
 ```
 
+`sample` thins logs too. A log in a trace is kept when its trace is, a log outside any trace is kept at the same share, and warnings and errors are always kept.
+
 Raw spans, logs and metrics are kept for `retain.raw`. Hourly rollups of requests and concepts (counts, errors, percentiles) are kept for `retain.rollups`, so the Overview shows trends for longer than the raw data lasts. On Cloudflare's Basin store `retain.raw` is not applied yet: raw rows stay until you remove them from its R2 bucket.
 
 Observe answers an App's batch with success even when it cannot store it, so an App stays fast while the store is down. That batch is gone: Observe logs `Observe could not store a batch` and adds one to its own `observe.batches.dropped` counter. Rollups are added before the raw rows are written, so a batch whose write times out and is sent again is counted twice in the Overview's totals for that hour.

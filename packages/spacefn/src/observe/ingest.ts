@@ -55,6 +55,31 @@ export const sample = (spans: readonly SpanRow[], settings: Settings): SpanRow[]
 	);
 };
 
+/** Levels kept whatever the sample: what went wrong is worth more than its volume. */
+const ALWAYS_KEPT = new Set(["WARN", "WARNING", "ERROR", "FATAL"]);
+
+/**
+ * The logs kept: warnings and errors, the logs of a trace that is kept (one
+ * of `traces`, or by the same hash of its id that keeps its spans, since logs
+ * and spans come in separate batches), and of the logs outside any trace the
+ * same share, by a hash of their time and message.
+ */
+export const sampleLogs = (
+	logs: readonly LogRow[],
+	traces: ReadonlySet<string>,
+	settings: Settings,
+): LogRow[] => {
+	if (settings.sample >= 1) return [...logs];
+	const sampled = (text: string) => hash(text) / 0x100000000 < settings.sample;
+	return logs.filter(
+		(log) =>
+			ALWAYS_KEPT.has(log.level) ||
+			(log.traceId
+				? traces.has(log.traceId) || sampled(log.traceId)
+				: sampled(`${log.time} ${log.message}`)),
+	);
+};
+
 /** The first stack frame outside node_modules and Effect: where the exception came from. */
 export const topFrame = (stack: string | null) =>
 	stack
@@ -338,10 +363,7 @@ export const ingest = (
 		const traces = new Set(kept.map((s) => s.traceId));
 		yield* store.write({
 			spans: kept,
-			// A sampled-out trace's logs go with it.
-			logs: (batch.logs ?? []).filter(
-				(l) => !l.traceId || traces.has(l.traceId) || settings.sample >= 1,
-			),
+			logs: sampleLogs(batch.logs ?? [], traces, settings),
 			metrics: batch.metrics ?? [],
 		});
 	});

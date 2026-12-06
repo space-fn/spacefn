@@ -26,6 +26,7 @@ import {
 	recordRollups,
 	rollups,
 	sample,
+	sampleLogs,
 	topFrame,
 } from "../../src/observe/ingest.ts";
 import {
@@ -33,6 +34,7 @@ import {
 	decodeMetrics,
 	decodeTraces,
 	tryDecode,
+	type LogRow,
 	type SpanRow,
 } from "../../src/observe/otlp.ts";
 import { Observe } from "../../src/observe/resource.ts";
@@ -347,6 +349,51 @@ describe("recordRollups", () => {
 			),
 		),
 	);
+});
+
+describe("sampling logs", () => {
+	const log = (overrides: Partial<LogRow> = {}): LogRow => ({
+		time: 1,
+		app: "shops",
+		platform: "node",
+		level: "INFO",
+		message: "hello",
+		traceId: null,
+		spanId: null,
+		attributes: {},
+		...overrides,
+	});
+	const none = { sample: 0, slowMs: 1000 };
+
+	it("keeps warnings and errors and a kept trace's logs, and drops the rest at 0", () => {
+		const logs = [
+			log({ message: "plain" }),
+			log({ message: "traced", traceId: "kept" }),
+			log({ message: "other trace", traceId: "dropped" }),
+			log({ message: "bad", level: "ERROR" }),
+			log({ message: "odd", level: "WARN", traceId: "dropped" }),
+		];
+		expect(sampleLogs(logs, new Set(["kept"]), none).map((l) => l.message)).toEqual([
+			"traced",
+			"bad",
+			"odd",
+		]);
+		expect(sampleLogs(logs, new Set(), { ...none, sample: 1 })).toHaveLength(5);
+	});
+
+	it("keeps about the sampled share of logs outside a trace, and a trace's logs whole", () => {
+		const half = { ...none, sample: 0.5 };
+		const plain = Array.from({ length: 1000 }, (_, i) => log({ time: i, message: `line ${i}` }));
+		const kept = sampleLogs(plain, new Set(), half).length;
+		expect(kept).toBeGreaterThan(400);
+		expect(kept).toBeLessThan(600);
+		// With no spans in the batch, a trace's logs follow the hash that keeps its spans.
+		const traced = Array.from({ length: 200 }, (_, i) => log({ traceId: `trace-${i % 20}` }));
+		const traces = new Set(sampleLogs(traced, new Set(), half).map((l) => l.traceId));
+		expect(traces.size).toBeGreaterThan(0);
+		expect(traces.size).toBeLessThan(20);
+		for (const id of traces) expect(sample([span({ traceId: id! })], half)).toHaveLength(1);
+	});
 });
 
 describe("browser exception groups", () => {
