@@ -26,11 +26,21 @@ export const badRequestFrom = (what: string, error: Schema.SchemaError): BadRequ
 		})),
 	});
 
-/** A redirect. The default 303 makes the browser GET `to`, which is right after a form post. */
+/**
+ * A redirect. The default 303 makes the browser GET `to`, which is right after a form post.
+ * What a header can't carry in `to` (a line break, a space, a letter outside ASCII) is
+ * percent-encoded, so text from the request never breaks the `Location` header.
+ */
 export const redirect = (
 	to: string,
 	status: 301 | 302 | 303 | 307 | 308 = 303,
-): HttpServerResponse.HttpServerResponse => HttpServerResponse.redirect(to, { status });
+): HttpServerResponse.HttpServerResponse =>
+	HttpServerResponse.redirect(
+		to.replace(/\p{Cs}/gu, "\ufffd").replace(/[^\x21-\x7e]+/g, encodeURIComponent),
+		{
+			status,
+		},
+	);
 
 /**
  * Turns a handler's value into a response: a response passes through, `html`
@@ -73,7 +83,8 @@ export const errorResponse = (error: HttpError): HttpServerResponse.HttpServerRe
 		: response;
 };
 
-const INTERNAL = HttpServerResponse.jsonUnsafe(
+/** The opaque 500, as JSON. */
+export const INTERNAL = HttpServerResponse.jsonUnsafe(
 	{ error: "InternalError", message: "Something went wrong" },
 	{ status: 500 },
 );
