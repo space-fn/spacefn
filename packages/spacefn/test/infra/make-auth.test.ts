@@ -88,6 +88,33 @@ describe("space make:auth", () => {
 		expect(existsSync(join(root, "app/routes/login.ts"))).toBe(true);
 	});
 
+	it("puts the Pages in the App's folder when the Stack has several Apps", async () => {
+		const root = mkdtempSync(join(tmpdir(), "make-auth-"));
+		mkdirSync(join(root, "database/main/migrations"), { recursive: true });
+		for (const app of ["web", "admin"]) {
+			mkdirSync(join(root, "app", app), { recursive: true });
+			writeFileSync(join(root, "app", app, "entry.ts"), "");
+		}
+		mkdirSync(join(root, "infra"));
+		writeFileSync(
+			join(root, "infra/app.ts"),
+			'export const Admin = App.make("admin", {});\nexport const Web = App.make("web", {});',
+		);
+		await expect(makeAuth(root)).rejects.toThrow("--app: ");
+		await expect(makeAuth(root, { app: "shop" })).rejects.toThrow("app/shop/entry.ts");
+
+		const result = await makeAuth(root, { app: "web" });
+		expect(result.written).toContain("app/web/routes/login.ts");
+		expect(existsSync(join(root, "app/routes"))).toBe(false);
+		expect(readFileSync(join(root, "modules/users/models.ts"), "utf8")).toContain(
+			'import Db from "#space/web/db/main.ts";',
+		);
+		expect(readFileSync(join(root, "modules/users/users.test.ts"), "utf8")).toContain(
+			'import { Web } from "#infra/app.ts";',
+		);
+		expect(result.nextSteps).toContain("app/web/entry.ts");
+	});
+
 	it("asks which database when there are several", async () => {
 		const root = mkdtempSync(join(tmpdir(), "make-auth-"));
 		mkdirSync(join(root, "database/a"), { recursive: true });

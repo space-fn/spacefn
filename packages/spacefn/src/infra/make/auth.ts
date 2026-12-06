@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { Effect, Option } from "effect";
+import { Flag } from "effect/cli";
 
 import { AUTH_TEMPLATES } from "./auth-templates.ts";
 import { generator, makeError, type Written } from "./generator.ts";
@@ -39,30 +40,68 @@ const pickDb = async (root: string, db: string | undefined) => {
 	);
 };
 
-/** The App the test boots: the first `App.make` in infra/app.ts, else `Web`, as create-spacefn names it. */
-const pickApp = async (root: string) => {
-	const source = await readFile(join(root, "infra/app.ts"), "utf8").catch(() => "");
-	return /export const (\w+) = App\.make\(/.exec(source)?.[1] ?? "Web";
+/** The Apps with a folder of their own, `app/<name>/entry.ts`: none when the Stack has one App. */
+const appFolders = async (root: string) =>
+	(await readdir(join(root, "app"), { withFileTypes: true }).catch(() => []))
+		.filter((entry) => entry.isDirectory() && existsSync(join(root, "app", entry.name, "entry.ts")))
+		.map((entry) => entry.name);
+
+/** The App's folder: the one given, else none with one App. Several Apps need `--app`. */
+const pickFolder = async (root: string, app: string | undefined) => {
+	const folders = await appFolders(root);
+	if (app !== undefined) {
+		if (!folders.includes(app))
+			throw new Error(`There is no app/${app}/entry.ts. Pick one of: ${folders.join(", ")}`);
+		return app;
+	}
+	if (folders.length === 0) return undefined;
+	throw new Error(`Pick the App for the sign-in Pages with --app: ${folders.join(", ")}`);
 };
 
-/** The template files for `db` and the App `app`, at their paths from the app root. */
+/**
+ * The App the test boots: the `App.make` of `folder` in infra/app.ts, else the first one,
+ * else `Web`, as create-spacefn names it.
+ */
+const pickApp = async (root: string, folder: string | undefined) => {
+	const source = await readFile(join(root, "infra/app.ts"), "utf8").catch(() => "");
+	const named =
+		folder === undefined
+			? undefined
+			: new RegExp(`export const (\\w+) = App\\.make\\(\\s*["']${folder}["']`).exec(source)?.[1];
+	return named ?? /export const (\w+) = App\.make\(/.exec(source)?.[1] ?? "Web";
+};
+
+/**
+ * The template files for `db` and the App `app`, at their paths from the app root. With
+ * several Apps, `folder` is the App's folder in `app/`: its routes and generated files.
+ */
 export const renderAuth = (
 	db: string,
 	app: string,
 	now = new Date(),
+	folder?: string,
 ): Readonly<Record<string, string>> =>
 	Object.fromEntries(
 		Object.entries(AUTH_TEMPLATES).map(([path, text]) => [
 			path === MIGRATION_TEMPLATE
 				? `database/${db}/migrations/${timestamp(now)}_create_users.ts`
-				: path.replaceAll("{{db}}", db),
-			text.replaceAll("{{db}}", db).replaceAll("{{app}}", app),
+				: path
+						.replaceAll("{{db}}", db)
+						.replace(/^app\//, folder === undefined ? "app/" : `app/${folder}/`),
+			text
+				.replaceAll("{{db}}", db)
+				.replaceAll("{{app}}", app)
+				.replaceAll("#space/db/", folder === undefined ? "#space/db/" : `#space/${folder}/db/`)
+				.replaceAll(
+					"app/entry.ts",
+					folder === undefined ? "app/entry.ts" : `app/${folder}/entry.ts`,
+				),
 		]),
 	);
 
-const nextSteps = (db: string) => `Next, in the files that are yours:
+const nextSteps = (db: string, folder: string | undefined) => `Next, in the files that are yours:
 
-  app/entry.ts
+  ${folder === undefined ? "app" : `app/${folder}`}/entry.ts
     import { Auth, Schedule } from "spacefn";
     import { SendPasswordReset, SendVerification } from "#modules/users/jobs.ts";
     import { User } from "#modules/users/models.ts";
@@ -89,16 +128,23 @@ Then: space migrate --db ${db}`;
  */
 export const makeAuth = async (
 	root: string,
-	options: { readonly db?: string | undefined; readonly now?: Date } = {},
+	options: {
+		readonly db?: string | undefined;
+		readonly app?: string | undefined;
+		readonly now?: Date;
+	} = {},
 ): Promise<MakeAuthResult> => {
 	const db = await pickDb(root, options.db);
+	const folder = await pickFolder(root, options.app);
 	const migrations = join(root, "database", db, "migrations");
 	const hasUsers = (await readdir(migrations).catch(() => [] as string[])).some((file) =>
 		file.endsWith("_create_users.ts"),
 	);
 	const written: string[] = [];
 	const skipped: string[] = [];
-	for (const [path, text] of Object.entries(renderAuth(db, await pickApp(root), options.now))) {
+	for (const [path, text] of Object.entries(
+		renderAuth(db, await pickApp(root, folder), options.now, folder),
+	)) {
 		const target = join(root, path);
 		if (existsSync(target) || (hasUsers && path.endsWith("_create_users.ts"))) {
 			skipped.push(path);
@@ -108,16 +154,24 @@ export const makeAuth = async (
 		await writeFile(target, text);
 		written.push(path);
 	}
-	return { db, written, skipped, nextSteps: nextSteps(db) };
+	return { db, written, skipped, nextSteps: nextSteps(db, folder) };
 };
 
 export default generator({
 	name: "auth",
 	description: "A users module: sign-up, sign-in, password reset and email verification",
-	config: { db: dbOption },
-	run: (root, { db }) =>
+	config: {
+		db: dbOption,
+		app: Flag.String("app").pipe(
+			Flag.withDescription(
+				"The App for the sign-in Pages, when there are several: app/<app>/routes/",
+			),
+			Flag.optional,
+		),
+	},
+	run: (root, { db, app }) =>
 		Effect.tryPromise({
-			try: () => makeAuth(root, { db: Option.getOrUndefined(db) }),
+			try: () => makeAuth(root, { db: Option.getOrUndefined(db), app: Option.getOrUndefined(app) }),
 			catch: (cause) =>
 				makeError(
 					cause instanceof Error ? cause.message : String(cause),
