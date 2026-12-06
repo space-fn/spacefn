@@ -262,7 +262,8 @@ export const Lang = {
 	): Effect.Effect<void, KvError | SpaceError, Kv> => setOverride(locale as string, key, text),
 	/** In the browser: makes `locale` stick, in the `lang` cookie, and reloads the page in it. */
 	switch: (locale: LocaleName): void => {
-		document.cookie = `${LANG_COOKIE}=${encodeURIComponent(locale as string)}; path=/; max-age=31536000; samesite=lax`;
+		const secure = location.protocol === "https:" ? "; secure" : "";
+		document.cookie = `${LANG_COOKIE}=${encodeURIComponent(locale as string)}; path=/; max-age=31536000; samesite=lax${secure}`;
 		location.reload();
 	},
 } as const;
