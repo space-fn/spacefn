@@ -168,7 +168,10 @@ const fromServerError = (error: unknown): HttpError | undefined => {
 	if (!HttpServerError.isHttpServerError(error)) return undefined;
 	const { reason } = error;
 	if (reason._tag === "RouteNotFound")
-		return new NotFound({ message: `No route for ${reason.request.method} ${reason.request.url}` });
+		// The path only: a query can hold a token, which an error page should not repeat.
+		return new NotFound({
+			message: `No route for ${reason.request.method} ${reason.request.url.split("?")[0]}`,
+		});
 	if (reason._tag === "RequestParseError")
 		return new BadRequest({ message: "Could not parse the request" });
 	return undefined;
