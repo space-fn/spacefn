@@ -4,41 +4,51 @@ icon: list-tree
 
 # Conventions
 
-An app is a folder. spacefn reads it (without running your code) and writes the wiring into `.space/`: `space gen` does it once, `space dev` on every change.
+A spacefn app is a folder. Where a file sits tells spacefn what it is, so you write very little configuration: a file in `app/routes/todos/` answers `/todos`, and a file in `database/main/queries/` becomes a typed function.
+
+spacefn reads the folder **without running your code**, and writes the wiring into `.space/`. `space gen` does this once; `space dev` does it again on every save. Because nothing runs, generation is fast, and a mistake such as two files for the same URL is reported with its file name before the app starts.
+
+## The folders
 
 ```txt
 my-app/
-├── infra/
-│   ├── app.ts               the Stack: Apps and Platform → Infrastructure
-│   └── env.ts, db.ts, ...   Resources: variables, databases, queues
-├── app/
-│   ├── entry.ts             what runs with the rest      → The entry
-│   ├── routes/              pages and HTTP endpoints     → Pages, Routes
-│   ├── db/<name>/           migrations/ and queries/     → Database
-│   ├── assets/              browser scripts and styles   → Frontend
-│   ├── durable-objects/     Durable Object classes       (Cloudflare only)
-│   └── workflows/           Workflow classes             (Cloudflare only)
-├── modules/<feature>/       a feature's code: logic, queries and commands, components, tests
-├── lib/                     code features share: UI kit, design tokens, helpers
-├── public/                  files served as they are at /  → Frontend
-├── configs/
-│   ├── vite.ts, vitest.ts, tsconfig.json
-│   └── Dockerfile           on Node
-└── .space/                  generated
+├── infra/                   what the app is made of
+│   ├── app.ts               the Stack: the Apps, what each uses, the Platform
+│   └── env.ts, db.ts, ...   Resources: env variables, databases, queues, buckets
+├── app/                     what spacefn reads, and only wiring
+│   ├── entry.ts             what runs around everything      → The entry
+│   ├── head.ts              the <head> every page starts from
+│   ├── routes/              pages and HTTP endpoints, by URL  → Pages, Routes
+│   ├── assets/              browser scripts and styles         → Frontend
+│   ├── durable-objects/     Durable Object classes             (Cloudflare only)
+│   └── workflows/           Workflow classes                   (Cloudflare only)
+├── database/<name>/         one database: migrations/, queries/, seed.ts
+├── modules/<feature>/       one feature: logic, Models, Queries and Commands, tests
+├── lib/                     code features share: UI pieces, helpers, services
+├── console/                 the app's own commands: console/a/b.ts is `space a:b`
+├── public/                  files served as they are, at /
+├── docs/                    the app's own docs
+├── configs/                 Vite, Vitest, TypeScript (and Dockerfile on Node)
+└── .space/                  generated: never edit or commit it
 ```
 
 [Folders](4-folders/index.md) has a page for each of these, with what goes in it and an example.
 
-Each convention file has one default export, made with a helper: a `Page`, an `Endpoint` or `middleware(...)`. Exporting something else is an error that names the file.
+Only `infra/`, `app/` and `database/` have rules spacefn checks. `modules/` and `lib/` are a layout, not a rule: spacefn never reads them. But the docs, the new app and the examples all use it, so every example applies to your app as is.
 
 ## Where code goes
 
-`app/` is what spacefn reads, so keep it to wiring: a file there connects code from `modules/` and `lib/` to a URL, a queue or the entry, and has no logic or markup of its own. The code itself goes in two folders:
+Code goes in one of three places, and imports run one way: `app/` → `modules/` → `lib/`.
 
-- **`modules/<feature>/`**, one folder per feature: what it does (Effects over the databases and services), the Queries and Commands its Pages run, its components and its tests. `modules/todos/`, `modules/billing/`.
-- **`lib/`** for what features share and that belongs to none of them: a UI kit with its design tokens, formatting and auth helpers. `lib/` doesn't import `modules/`.
+| Folder               | Holds                                                                   | Imports                |
+| -------------------- | ----------------------------------------------------------------------- | ---------------------- |
+| `app/`               | Wiring: which function answers which URL, which Job runs, which service | `modules/`, `lib/`     |
+| `modules/<feature>/` | One feature: what it does with the database and services, its tests     | `lib/`, other features |
+| `lib/`               | What several features share and none owns: UI pieces, formatting        | nothing of the app's   |
 
-spacefn doesn't enforce this; it's the layout the docs, the new app and the examples use, so each kind of code has one place to look. A page file then reads as a list of what's connected:
+Why split it this way? Because each kind of code then has one place to look. When a page misbehaves, its file in `app/routes/` shows in a few lines which functions it calls, and those functions are in the feature's folder, with their tests. Deleting a feature is deleting its folder and the `app/` files that point at it.
+
+Here is the todo list from the new app, split across those places. The page file only says what is connected:
 
 ```ts [app/routes/index.ts]
 import { Schema } from "effect";
@@ -81,6 +91,8 @@ export default Page.access("anyone")
 	});
 ```
 
+The feature declares what the page may ask the server for. The browser imports this file too, so it holds only schemas and names:
+
 ```ts [modules/todos/api.ts]
 import { Schema } from "effect";
 import { Command, Query } from "spacefn/ui";
@@ -104,6 +116,8 @@ export const AddTodo = Command.make("AddTodo", {
 });
 ```
 
+`api.server.ts`, beside it, says what each one runs on the server. Only the server loads it:
+
 ```ts [modules/todos/api.server.ts]
 import { Api } from "spacefn";
 
@@ -112,40 +126,95 @@ import * as Todos from "./todos.ts";
 export default Api.handle({ ListTodos: () => Todos.list, AddTodo: Todos.add });
 ```
 
+And the feature's logic is plain Effects over the database, named in the feature's words:
+
 ```ts [modules/todos/todos.ts]
-import MainDb from "#space/db/main.ts";
+import { Todo } from "./models.ts";
 
-export const list = MainDb.listTodos();
+export const list = Todo.query().orderBy(Todo.id.asc()).get();
 
-export const add = ({ title }: { readonly title: string }) => MainDb.addTodo({ title });
+export const add = ({ title }: { readonly title: string }) => Todo.create({ title, done: false });
 ```
 
-`api.ts` only declares the Queries and Commands, because the browser imports it too. `api.server.ts` beside it implements them with `Api.handle`, by name, and only the server loads it. See [Server queries and commands](6-guides/4-frontend.md#queries-and-commands).
+See [Server queries and commands](6-guides/4-frontend.md#queries-and-commands) for how the page and the server talk.
 
-## File names
+## Route files
 
-In `app/routes/`, the path of a file is its URL. Its export decides what it is: a `Page` is rendered by the server and hydrated by the browser, an `Endpoint` answers one HTTP method.
+In `app/routes/`, a file's path is its URL:
 
-| File                 | URL                                         |
-| -------------------- | ------------------------------------------- |
-| `index.ts`           | `/`                                         |
-| `about.ts`           | `/about`                                    |
-| `todos/index.ts`     | `/todos`                                    |
-| `todos/[id].ts`      | `/todos/:id`, bound with `.params`          |
-| `files/[...path].ts` | `/files/*`, the rest of the path as `path`  |
-| `(admin)/users.ts`   | `/users`: a `(group)` folder only organizes |
+| File                 | URL          | Notes                                              |
+| -------------------- | ------------ | -------------------------------------------------- |
+| `index.ts`           | `/`          | `index` is the folder's own URL                    |
+| `about.ts`           | `/about`     |                                                    |
+| `todos/index.ts`     | `/todos`     |                                                    |
+| `todos/[id].ts`      | `/todos/:id` | one segment, bound with `.params`                  |
+| `files/[...path].ts` | `/files/*`   | the rest of the path, as the param `path`          |
+| `(admin)/users.ts`   | `/users`     | a `(group)` folder organizes files without a URL   |
+| `debug.dev.ts`       | `/debug`     | only under `space dev`; `name.prod.ts` only builds |
 
-Parameter names must be identifiers (`[userId]`, not `[user-id]`). Two files for the same URL shape, such as `[id].ts` and `[slug].ts`, are an error.
+A few rules, each checked by `space gen`:
 
-- **Private files:** a file or folder starting with `_` is never a Page, Endpoint or job, such as `app/routes/_shared.ts`. Most such code belongs in `modules/` or `lib/` instead.
-- **Tests:** `*.test.ts` and `*.spec.ts` files are skipped too, so tests sit next to what they test.
-- **Dev-only and prod-only files:** `debug.dev.ts` exists only in `space dev`, `banner.prod.ts` only in builds and deploys.
-- **Middleware:** `_middleware.ts` in `app/routes/` wraps every request; in a folder below, it wraps that folder's pages and routes. See [Routes](6-guides/2-routes.md#middleware).
-- **Jobs and Events** are classes in their module, `Job.Class` and `Event.Class`; a Job runs on a queue, a Resource in `infra/` (`Queue.make("emails")`). `app/entry.ts` lists the Jobs in `jobs`, the listeners in `listen` and the scheduled tasks in `schedule`.
+- **Param names are identifiers:** `[userId]`, not `[user-id]`. The router reads `-` as a separator.
+- **A catch-all is the last segment:** `files/[...path].ts`, not `[...path]/raw.ts`.
+- **One file per URL shape.** `todos/[id].ts` and `todos/[slug].ts` both answer `/todos/:x`, so they are an error (`ROUTE_DUP`).
+- **Static names stay plain:** letters, digits and `. _ ~ @ + -`. No spaces or `:`.
+
+When two files could match a URL, the most specific wins: a static segment beats `[param]`, which beats `[...rest]`. So `todos/new.ts` answers `/todos/new`, and `todos/[id].ts` answers every other `/todos/...`.
+
+### Page or Endpoint?
+
+Every route file has one default export. What it is decides how the URL is served:
+
+- **A `Page`** (from `spacefn/ui`) is an Effect UI page. The server renders it, and the browser takes over and moves between pages without a full reload.
+- **An `Endpoint`** (from `spacefn`) answers one HTTP method: an API, a webhook, a Datastar page. Export an array to answer several methods from one file.
+
+```ts [app/routes/todos/[id].ts]
+import { Schema } from "effect";
+import { Endpoint } from "spacefn";
+
+import * as Todos from "#modules/todos/todos.ts";
+
+// GET /todos/42 answers the todo as JSON; /todos/abc is a 404, because "abc" isn't a number.
+const params = { id: Schema.FiniteFromString };
+
+export default [
+	Endpoint.get({ params, access: "anyone" }).handle(({ params }) => Todos.find(params.id)),
+	Endpoint.delete({ params, access: "authenticated" }).handle(({ params }) =>
+		Todos.remove(params.id),
+	),
+];
+```
+
+> [!IMPORTANT] How spacefn tells them apart
+> spacefn doesn't run the file to find out. A route file that imports from `spacefn/ui` or `effect/ui` is a **Page**; any other is an **Endpoint** file. So an Endpoint file must not import from those two. Exporting anything else, or two Endpoints for the same method, is a `ROUTE_EXPORT` error that names the file.
+
+## Special files
+
+- **`_` means private.** A file or folder whose name starts with `_` is never a route, a migration or a query: `app/routes/_shared.ts`. Most such code belongs in `modules/` or `lib/` instead. The one exception is `_middleware.ts`.
+- **`_middleware.ts`** wraps every request to its folder and the folders below it. The one directly in `app/routes/` wraps every request, even a 404. See [Middleware](6-guides/2-routes.md#middleware).
+- **Tests sit beside their code.** `*.test.ts` and `*.spec.ts` are never routes, so `app/routes/counter.test.ts` can test `counter.ts`.
+- **Dev-only and prod-only files.** `debug.dev.ts` exists only under `space dev`; `banner.prod.ts` only in builds and deploys. Use it for a page that shows test data or seeds a user.
+
+```ts [app/routes/_middleware.ts]
+import { csrf } from "spacefn";
+
+// Refuses form posts from other sites, on every request.
+export default csrf({ cookie: "session" });
+```
+
+## Things that aren't files in `app/`
+
+Some parts of an app are classes or values in its modules, and `app/entry.ts` lists them:
+
+- **Jobs** (`Job.Class`) run in the background, on a queue that `infra/` declares, such as `Queue.make("emails")`. The entry lists them in `jobs`.
+- **Events** (`Event.Class`) are things that happened; the entry wires them to listeners in `listen`.
+- **The schedule**, such as `Schedule.dailyAt("03:00").run(...)`, is in the entry's `schedule`.
+
+See [Jobs, Events and the schedule](6-guides/7-jobs.md).
 
 ## Imports
 
-Imports from the app root are [subpath imports](https://nodejs.org/api/packages.html#subpath-imports), declared in `package.json`. Node, TypeScript, Vite, Vitest and Bun all read them, so nothing else needs configuring:
+Imports from the app's root use [subpath imports](https://nodejs.org/api/packages.html#subpath-imports), declared in `package.json`. Node, TypeScript, Vite, Vitest and Bun all read them, so there is no path alias to configure anywhere else:
 
 ```json [package.json]
 {
@@ -158,9 +227,17 @@ Imports from the app root are [subpath imports](https://nodejs.org/api/packages.
 }
 ```
 
-- `#space/db/<name>.ts` is the generated database for `database/<name>/`.
-- `#infra/env.ts` and the rest of `infra/` are the Resources, such as `Greeting`.
-- `#modules/...` and `#lib/...` are your own code. Add a line for another folder, such as `"#ui/*": "./src/ui/*"`.
-- `spacefn/assets` gives `assets("main", ...)`, the `<script>` and `<link>` tags of `app/assets/` entries (see [Frontend](6-guides/4-frontend.md#loading-entries)). The Vite plugin provides it.
+```ts [modules/todos/todos.ts]
+import { Greeting } from "#infra/env.ts"; // a Resource from infra/
+import { formatDate } from "#lib/format.ts"; // shared code
+import MainDb from "#space/db/main.ts"; // the generated database for database/main/
 
-Use relative imports with the `.ts` extension inside a folder.
+import { Todo } from "./models.ts"; // inside the feature: a relative import
+```
+
+- `#space/db/<name>.ts` is the generated database for `database/<name>/`.
+- `#infra/...` is a Resource, such as `Greeting` or `Main`.
+- `#modules/...` and `#lib/...` are your own code. Add a line for another folder if you need one, such as `"#ui/*": "./src/ui/*"`.
+- `spacefn/assets` gives `assets("site", ...)`, the `<script>` and `<link>` tags of `app/assets/` entries, for a Datastar page (see [Frontend](6-guides/4-frontend.md#loading-entries)). The Vite plugin provides it.
+
+Inside a folder, import with a relative path and the `.ts` extension.
