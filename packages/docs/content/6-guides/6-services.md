@@ -157,7 +157,7 @@ export const AppKey = Crypt.Key;
 export const AppPreviousKeys = Crypt.PreviousKeys;
 ```
 
-List both in the App's `uses`. `space key:generate` writes a new `APP_KEY` to `.env`; `--rotate` moves the old one to `APP_PREVIOUS_KEYS`, which still decrypts what it encrypted. An encrypted field can't be searched, since equal values encrypt differently. `Crypt.encrypt` and `Crypt.decrypt` cover other values. `testApp` gives each test App a fresh key unless `env` sets one.
+List both in the App's `uses`. `space key:generate` writes a new `APP_KEY` to `.env`; `--rotate` moves the old one to `APP_PREVIOUS_KEYS`, which still decrypts what it encrypted. It writes `.env` only (a new one readable by you alone): set the same two values as secrets where the App deploys, or the deployed App can't read what the local one wrote. Every key in `APP_PREVIOUS_KEYS` must be a key: one that isn't stops `Crypt`, with an error that says which. An encrypted field can't be searched, since equal values encrypt differently. `Crypt.encrypt` and `Crypt.decrypt` cover other values. `testApp` gives each test App a fresh key unless `env` sets one.
 
 ## Queue
 

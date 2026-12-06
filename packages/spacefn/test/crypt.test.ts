@@ -94,6 +94,17 @@ describe("Crypt", () => {
 		),
 	);
 
+	it.effect("names the previous key that isn't one", () =>
+		Effect.gen(function* () {
+			const exit = yield* Effect.exit(
+				Crypt.encrypt("x").pipe(Effect.provide(keys(first, `${second},oops`))),
+			);
+			expect(Exit.isFailure(exit) && String(Cause.squash(exit.cause))).toContain(
+				"Key 2 of APP_PREVIOUS_KEYS isn't a key",
+			);
+		}),
+	);
+
 	it.effect("dies without APP_KEY, saying how to make one", () =>
 		Effect.gen(function* () {
 			const exit = yield* Effect.exit(Crypt.encrypt("x"));

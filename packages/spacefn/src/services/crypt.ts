@@ -71,13 +71,13 @@ const aeadService = Effect.suspend(() =>
 );
 
 const keys = new Map<string, Aead.Key>();
-const keyOf = (text: string) =>
+const keyOf = (text: string, name = "APP_KEY") =>
 	Effect.suspend(() => {
 		const known = keys.get(text);
 		if (known) return Effect.succeed(known);
 		const bytes = fromBase64Url(text);
 		if (!bytes || bytes.length !== KEY_BYTES)
-			return Effect.die(keyError("APP_KEY isn't a key: 32 bytes, base64url"));
+			return Effect.die(keyError(`${name} isn't a key: 32 bytes, base64url`));
 		return Aead.key(Aead.aes256Gcm, bytes).pipe(
 			Effect.orDie,
 			Effect.tap((key) => Effect.sync(() => keys.set(text, key))),
@@ -95,7 +95,9 @@ const appKeys = Effect.gen(function* () {
 	]
 		.map((text) => text.trim())
 		.filter((text) => text !== "");
-	return yield* Effect.forEach(texts, keyOf);
+	return yield* Effect.forEach(texts, (text, index) =>
+		keyOf(text, index === 0 ? "APP_KEY" : `Key ${index} of APP_PREVIOUS_KEYS`),
+	);
 });
 
 const encoder = new TextEncoder();

@@ -63,10 +63,11 @@ export const keyGenerateCommand = Command.make(
 				return yield* exitWith(
 					"space key:generate: .env has an APP_KEY already. Pass --rotate to replace it, keeping the old one to decrypt with",
 				);
-			writeFileSync(file, next);
+			// A new .env is the owner's alone to read; one there already keeps its mode.
+			writeFileSync(file, next, { mode: 0o600 });
 			yield* Console.log(
 				rotate
-					? "space key:generate: a new APP_KEY in .env; the old one is in APP_PREVIOUS_KEYS"
+					? "space key:generate: a new APP_KEY in .env; the old one is in APP_PREVIOUS_KEYS. Set both as secrets where the App deploys, too"
 					: "space key:generate: APP_KEY is in .env. Set it as a secret where the App deploys, too",
 			);
 		}),
