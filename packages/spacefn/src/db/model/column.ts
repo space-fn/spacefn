@@ -92,6 +92,22 @@ export const makeTranslatedColumn = <M, A>(
 	};
 };
 
+/**
+ * The longest `IN` list sent as one parameter per value. D1 and Durable Object
+ * SQLite take 100 parameters a query, so a longer list goes as one JSON array
+ * on SQLite. Postgres takes 65,535 parameters and keeps the plain list.
+ */
+const IN_LIST_MAX = 30;
+
+const sqlite = (sql: Statement.Constructor) =>
+	sql.onDialectOrElse({ sqlite: () => true, orElse: () => false });
+
+/** A value JSON carries as it is: SQLite reads it back as the same text or number. */
+const jsonScalar = (value: unknown) =>
+	value === null ||
+	typeof value === "string" ||
+	(typeof value === "number" && Number.isFinite(value));
+
 const expression = <M, A>(
 	field: string,
 	column: string,
@@ -120,10 +136,13 @@ const expression = <M, A>(
 		lt: compare("<"),
 		lte: compare("<="),
 		in: (values) => ({
-			render: (sql) =>
-				values.length === 0
-					? sql.literal("1 = 0")
-					: sql`${ref(sql)} IN ${sql.in(values.map((v) => encode(v)))}`,
+			render: (sql) => {
+				if (values.length === 0) return sql.literal("1 = 0");
+				const encoded = values.map((v) => encode(v));
+				return encoded.length > IN_LIST_MAX && sqlite(sql) && encoded.every(jsonScalar)
+					? sql`${ref(sql)} IN (SELECT value FROM json_each(${JSON.stringify(encoded)}))`
+					: sql`${ref(sql)} IN ${sql.in(encoded)}`;
+			},
 		}),
 		like: (pattern) => ({ render: (sql) => sql`${ref(sql)} LIKE ${pattern}` }),
 		isNull: is("IS NULL"),
