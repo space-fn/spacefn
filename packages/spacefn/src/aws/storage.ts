@@ -146,15 +146,19 @@ export const rateLimiterLayer = Layer.effect(
 );
 
 const bytesOf = (stream: Stream.Stream<Uint8Array, Error>) =>
-	Stream.runFold(
-		stream,
-		() => new Uint8Array(0),
-		(all, chunk) => {
-			const joined = new Uint8Array(all.byteLength + chunk.byteLength);
-			joined.set(all);
-			joined.set(chunk, all.byteLength);
+	// Joined once at the end: copying what was read so far for each chunk is quadratic.
+	Stream.runCollect(stream).pipe(
+		Effect.map((chunks) => {
+			let size = 0;
+			for (const chunk of chunks) size += chunk.byteLength;
+			const joined = new Uint8Array(size);
+			let offset = 0;
+			for (const chunk of chunks) {
+				joined.set(chunk, offset);
+				offset += chunk.byteLength;
+			}
 			return joined;
-		},
+		}),
 	);
 
 /** The objects of the S3 bucket `bucket`. */
