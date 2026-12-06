@@ -93,6 +93,13 @@ export const internalError = (request: Request): Response =>
 		},
 	);
 
+/**
+ * Sent with every response that sets no `Cache-Control` of its own: a shared cache (a CDN,
+ * a proxy) must not keep it, and the browser asks again before it reuses it. A Page or an
+ * answer often holds what only its visitor may see. Set your own to let one be cached.
+ */
+export const CACHE_CONTROL = { "cache-control": "private, no-cache" } as const;
+
 const isHttps = (request: HttpServerRequest.HttpServerRequest) =>
 	request.originalUrl.startsWith("https:") ||
 	request.headers["x-forwarded-proto"]?.split(",")[0]?.trim() === "https";
@@ -101,7 +108,11 @@ const withSecurityHeaders = (
 	response: HttpServerResponse.HttpServerResponse,
 	request: HttpServerRequest.HttpServerRequest,
 ) =>
-	Object.entries(isHttps(request) ? { ...SECURITY_HEADERS, ...HSTS } : SECURITY_HEADERS).reduce(
+	Object.entries({
+		...SECURITY_HEADERS,
+		...CACHE_CONTROL,
+		...(isHttps(request) ? HSTS : {}),
+	}).reduce(
 		(out, [name, value]) =>
 			out.headers[name] === undefined ? HttpServerResponse.setHeader(out, name, value) : out,
 		response,
@@ -133,6 +144,19 @@ const sendable = (
 	);
 };
 
+/**
+ * The path without doubled or trailing slashes, when the request's has them: `//admin/`
+ * is `/admin`. Undefined when it is already so. A backslash is left alone: browsers read
+ * `/\host` as another site.
+ */
+export const canonicalUrl = (url: string): string | undefined => {
+	const at = url.search(/[?#]/);
+	const path = at < 0 ? url : url.slice(0, at);
+	if (!path.startsWith("/") || path.includes("\\")) return undefined;
+	const canonical = path.replace(/\/{2,}/g, "/").replace(/(?<=.)\/$/, "");
+	return canonical === path ? undefined : canonical + (at < 0 ? "" : url.slice(at));
+};
+
 const chainOf =
 	(chain: readonly Middleware[]) =>
 	(app: HttpApp): HttpApp =>
@@ -141,7 +165,7 @@ const chainOf =
 /**
  * Applies `before` (the entry's), then `app/routes/_middleware.ts`, to every request, with
  * {@link SECURITY_HEADERS} and error handling outermost: a failure in middleware, a handler or the router itself (no
- * matching route) becomes a proper response. So does a response with a header that can't be sent. `GET /up` skips the chain, so a
+ * matching route) becomes a proper response. So does a response with a header that can't be sent. A path with doubled or trailing slashes is redirected (308) to the one without. `GET /up` skips the chain, so a
  * health check needs no session. `services` is provided to the
  * middleware (the routes get the same context from `httpLayer`).
  */
@@ -159,15 +183,19 @@ export const middlewareLayer = (
 			return HttpRouter.middleware(
 				(app) =>
 					Effect.provideContext(
-						Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
-							Effect.map(
-								Effect.flatMap(
-									handleErrors(request.url.split("?")[0] === UP_PATH ? app : apply(app)),
-									(response) => sendable(response, request),
-								),
+						Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
+							// One URL per route, so a path rule in front (a WAF, a cache) sees what the App serves.
+							const canonical = canonicalUrl(request.url);
+							return Effect.map(
+								canonical !== undefined
+									? Effect.succeed(HttpServerResponse.redirect(canonical, { status: 308 }))
+									: Effect.flatMap(
+											handleErrors(request.url.split("?")[0] === UP_PATH ? app : apply(app)),
+											(response) => sendable(response, request),
+										),
 								(response) => withSecurityHeaders(response, request),
-							),
-						),
+							);
+						}),
 						services,
 					) as never,
 				{ global: true },

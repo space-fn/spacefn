@@ -3,8 +3,8 @@ import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { Unauthorized } from "../src/errors.ts";
-import { httpLayer } from "../src/http/app.ts";
-import { middleware } from "../src/http/middleware.ts";
+import { httpLayer, routerConfig } from "../src/http/app.ts";
+import { canonicalUrl, middleware } from "../src/http/middleware.ts";
 import { Endpoint } from "../src/http/route.ts";
 import type { ManifestMiddleware, ManifestRoute } from "../src/manifest.ts";
 import { captureLogs } from "./logs.ts";
@@ -36,7 +36,7 @@ const use = (folder: string, value: unknown) =>
 const serve = (mw: readonly ManifestMiddleware[], routes: readonly ManifestRoute[] = [hello]) => {
 	const app = HttpRouter.toWebHandler(
 		httpLayer({ routes, middleware: mw }).pipe(Layer.provide(HttpServer.layerServices)),
-		{ disableLogger: true },
+		{ disableLogger: true, routerConfig },
 	);
 	dispose = app.dispose;
 	return async (path: string, headers?: Record<string, string>) => {
@@ -59,6 +59,34 @@ const trace = (name: string) =>
 	);
 
 describe("middleware", () => {
+	it("keeps answers out of shared caches unless they set their own Cache-Control", async () => {
+		const fetch = serve([]);
+		expect((await fetch("/hello")).headers.get("cache-control")).toBe("private, no-cache");
+		expect((await fetch("/nope")).headers.get("cache-control")).toBe("private, no-cache");
+		await dispose?.();
+		const cached = middleware((next) =>
+			Effect.map(next, HttpServerResponse.setHeader("cache-control", "public, max-age=60")),
+		);
+		const own = await serve([use("app/routes", cached)])("/hello");
+		expect(own.headers.get("cache-control")).toBe("public, max-age=60");
+	});
+
+	it("redirects doubled and trailing slashes to the one path, and matches case exactly", async () => {
+		const fetch = serve([]);
+		const to = async (path: string) => {
+			const response = await fetch(path);
+			return [response.status, response.headers.get("location")];
+		};
+		expect(await to("/hello/")).toEqual([308, "/hello"]);
+		expect(await to("//hello//?a=1/")).toEqual([308, "/hello?a=1/"]);
+		expect(await to("//evil.example/")).toEqual([308, "/evil.example"]);
+		expect(await to("/")).toEqual([404, null]);
+		expect(await to("/hello")).toEqual([200, null]);
+		expect(await to("/Hello")).toEqual([404, null]);
+		expect(canonicalUrl("/a/%5Cb/")).toBe("/a/%5Cb");
+		expect(canonicalUrl("/\\evil.example/")).toBeUndefined();
+	});
+
 	it("answers a logged 500 for a response whose header can't be sent", async () => {
 		const named = (name: string) =>
 			middleware((next) =>
