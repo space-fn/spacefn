@@ -132,6 +132,8 @@ Raised when the App starts or while it runs.
 | `DEV_PORT_UNAVAILABLE` | `space dev` can't listen on the port: something else has it.                                                                    |
 | `BUILD_TEST_MODE`      | A build was started with `--mode test`, which would ship the memory Platform.                                                   |
 | `DEPLOY_ENV_INVALID`   | A deploy was stopped because the App can't start with the stage's variables.                                                    |
+| `DEPLOY_ENV_RESERVED`  | On Cloudflare, a variable has the name of one of the Worker's bindings (`KV`, `BLOB`, a database's or a queue's).               |
+| `DEPLOY_DOMAIN_SHARED` | On Cloudflare, two Apps would deploy to the `domain` of one Platform: give each App its own.                                    |
 | `DEPLOY_UNHEALTHY`     | On Node, the new container didn't pass its health check: `docker logs <container>` says why.                                    |
 | `UPGRADE_NO_APP`       | `space upgrade` can't read `package.json`: run it from the app's root.                                                          |
 | `UPGRADE_NO_SPACEFN`   | `spacefn` isn't in `package.json`.                                                                                              |

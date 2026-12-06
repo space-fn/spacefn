@@ -13,6 +13,7 @@
 import * as CF from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import { Effect } from "effect";
+import { SpaceError } from "spacefn";
 import { cloudflareCron, failedQueue, queueBinding } from "spacefn/internal/runtime";
 
 import { neonProject } from "./neon.ts";
@@ -51,8 +52,56 @@ export const workerSettings = (options: CloudflareDeployOptions, dev: boolean) =
 	...(options.workersDev !== undefined && !dev ? { workersDev: options.workersDev } : {}),
 });
 
-const deploy = (options: CloudflareDeployOptions) => (app: DeployApp) =>
+/** A variable named as a binding would take its place in the Worker's env: the deploy stops. */
+export const shadowedBindings = (
+	app: string,
+	variables: Readonly<Record<string, unknown>>,
+	bindings: Readonly<Record<string, unknown>>,
+) => {
+	const taken = Object.keys(variables).filter((name) => name in bindings);
+	return taken.length === 0
+		? Effect.void
+		: Effect.fail(
+				new SpaceError({
+					code: "DEPLOY_ENV_RESERVED",
+					message: `App ${app} has variables named as its Worker's bindings: ${taken.join(", ")}`,
+					file: "infra/env.ts",
+					hint: "Give each another name: a Worker's variables and bindings share one env.",
+				}),
+			);
+};
+
+/** Two Workers can't answer on one domain: the second App of a Platform with a `domain` stops the deploy. */
+export const oneAppPerDomain = (domain: string | undefined) => {
+	let first: string | undefined;
+	return (app: string) => {
+		if (domain === undefined || process.env.ALCHEMY_DEV) return Effect.void;
+		first ??= app;
+		return first === app
+			? Effect.void
+			: Effect.fail(
+					new SpaceError({
+						code: "DEPLOY_DOMAIN_SHARED",
+						message: `Apps ${first} and ${app} would both deploy to ${domain}`,
+						file: "infra/app.ts",
+						hint: "Give each App its own: App.make(name, { platform: Cloudflare.with({ domain }) }), and leave the domain off the Stack's Platform.",
+					}),
+				);
+	};
+};
+
+const deploy = (options: CloudflareDeployOptions) => {
+	const claim = oneAppPerDomain(options.domain);
+	return (app: DeployApp) => deployApp(options, app, claim);
+};
+
+const deployApp = (
+	options: CloudflareDeployOptions,
+	app: DeployApp,
+	claim: ReturnType<typeof oneAppPerDomain>,
+) =>
 	Effect.gen(function* () {
+		yield* claim(app.name);
 		const stage = yield* Alchemy.Stage;
 		const bindings: Record<string, any> = {
 			// Kv and Blob. R2 must be enabled on the account.
@@ -61,7 +110,6 @@ const deploy = (options: CloudflareDeployOptions) => (app: DeployApp) =>
 			// The Durable Objects behind Bus and RateLimiter.
 			SPACE_BUS: CF.DurableObject("SpaceBus"),
 			SPACE_RATE_LIMITER: CF.DurableObject("SpaceRateLimiter"),
-			...app.variables,
 		};
 
 		for (const db of app.databases)
@@ -106,6 +154,9 @@ const deploy = (options: CloudflareDeployOptions) => (app: DeployApp) =>
 			bindings[binding] = CF.DurableObject(className);
 		for (const { className, binding } of app.workflows)
 			bindings[binding] = CF.Workflow(className, { className });
+
+		yield* shadowedBindings(app.name, app.variables, bindings);
+		Object.assign(bindings, app.variables);
 
 		const space = app.out ? `.space/${app.out}` : ".space";
 		const up = app.out ? "../../" : "../";
