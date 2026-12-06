@@ -7,6 +7,12 @@ import { SpaceState, throttled } from "./state.ts";
 const POLL = Duration.millis(250);
 /** Published messages older than this are deleted; nobody is waiting for them. */
 const KEEP_MILLIS = 60_000;
+/**
+ * How many messages of a topic wait for a subscriber that reads slower than they
+ * arrive (a page on a stalled connection). Past it the oldest are dropped, so
+ * one such subscriber can't fill the memory.
+ */
+export const BUFFER = 1024;
 
 /**
  * Bus across processes. Subscribers in this process get a message at once;
@@ -67,7 +73,7 @@ export const busLayer: Layer.Layer<Bus, never, SpaceState> = Layer.effect(
 							subscribers++;
 							let entry = topics.get(topic);
 							if (!entry) {
-								entry = { pubsub: yield* PubSub.unbounded<string>(), subscribers: 0 };
+								entry = { pubsub: yield* PubSub.sliding<string>(BUFFER), subscribers: 0 };
 								topics.set(topic, entry);
 							}
 							entry.subscribers++;

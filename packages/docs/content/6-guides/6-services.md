@@ -172,7 +172,7 @@ A queue is a Resource, `export const Emails = Queue.make("emails")` in `infra/qu
 yield* Bus.publish("todos", "changed");
 ```
 
-Every subscriber to the topic gets the message; nothing is stored, so only those subscribed right now see it. `Bus.watch(topics, effect)` is a Stream of `effect`'s result, then again after each message on `topics`; it subscribes before the first run, so no change in between is missed. Datastar pages use it through `Datastar.watch` (see [Pages](3-pages.md#live-updates)), and Queries through `refreshOn` (see [Pages](3-pages.md#live-queries)); a dispatched Event is published on the topic `event:<Tag>`. On Node, subscribers in the same process get it at once and those in other processes within about a quarter of a second.
+Every subscriber to the topic gets the message; nothing is stored, so only those subscribed right now see it. `Bus.watch(topics, effect)` is a Stream of `effect`'s result, then again after each message on `topics`; it subscribes before the first run, so no change in between is missed. Datastar pages use it through `Datastar.watch` (see [Pages](3-pages.md#live-updates)), and Queries through `refreshOn` (see [Pages](3-pages.md#live-queries)); a dispatched Event is published on the topic `event:<Tag>`. On Node, subscribers in the same process get it at once and those in other processes within about a quarter of a second; a subscriber more than 1,024 messages behind on a topic loses the oldest.
 
 ## RateLimiter
 
