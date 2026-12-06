@@ -92,7 +92,7 @@ describe("OAuth", () => {
 			scope: "openid email profile",
 			code_challenge_method: "S256",
 		});
-		const [state, verifier] = cookie.replace("oauth_google=", "").split(".");
+		const [state, verifier] = cookie.replace("__Host-oauth_google=", "").split(".");
 		expect(location.searchParams.get("state")).toBe(state);
 		const challenge = toBase64Url(
 			new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))),

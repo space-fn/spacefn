@@ -104,8 +104,9 @@ const getJson = <S extends Schema.Top>(url: string, accessToken: string, schema:
  * ```
  */
 export const oauthProvider = (spec: OAuthProviderSpec, client: OAuthClient) => {
-	const cookie = `oauth_${spec.name}`;
 	const secure = client.secure ?? true;
+	// `__Host-`: a browser takes it only from this host over https, so a sibling subdomain can't plant one.
+	const cookie = `${secure ? "__Host-" : ""}oauth_${spec.name}`;
 	const fail = (reason: OAuthError["reason"], message: string, cause?: unknown) =>
 		new OAuthError({
 			provider: spec.name,
