@@ -94,6 +94,7 @@ export {
 	type QueueSendOptions,
 	type QueueShape,
 } from "./services/queue.ts";
+export { cors, type CorsOptions } from "./http/cors.ts";
 export { csrf, type CsrfOptions } from "./http/csrf.ts";
 export { Input } from "./http/input.ts";
 export { middleware, type HttpApp, type Middleware } from "./http/middleware.ts";

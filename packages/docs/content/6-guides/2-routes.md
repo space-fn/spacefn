@@ -193,3 +193,17 @@ export default app(manifest, {
 ```
 
 `csrf(...)` is also a middleware, for a folder that needs stricter options than the rest.
+
+### CORS
+
+A browser doesn't let a page on another origin read your responses unless the App says it may. `cors` is the middleware that says so, for a folder: it answers the browser's preflight (`OPTIONS`) and adds the `access-control-*` headers.
+
+```ts [app/routes/api/_middleware.ts]
+import { cors } from "spacefn";
+
+export default cors({ origins: ["https://admin.example.com"] });
+```
+
+`origins: "*"` allows any origin; `credentials: true` lets the page send cookies and needs the origins named. `methods`, `headers`, `exposedHeaders` and `maxAge` (seconds) narrow or extend what a preflight allows.
+
+CORS only opens reading. A change (`POST` and the like) from another origin still meets the CSRF check, so name the same origins in the entry's `csrf.origins`.

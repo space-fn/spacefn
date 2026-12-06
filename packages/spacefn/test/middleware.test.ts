@@ -4,6 +4,7 @@ import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "e
 
 import { Unauthorized } from "../src/errors.ts";
 import { httpLayer, routerConfig } from "../src/http/app.ts";
+import { cors } from "../src/http/cors.ts";
 import { canonicalUrl, middleware } from "../src/http/middleware.ts";
 import { Endpoint } from "../src/http/route.ts";
 import type { ManifestMiddleware, ManifestRoute } from "../src/manifest.ts";
@@ -250,4 +251,42 @@ describe("middleware", () => {
 			}
 		}),
 	);
+});
+
+describe("cors", () => {
+	const api = cors({ origins: ["https://admin.test", "https://other.test"], maxAge: 600 });
+
+	it("answers the preflight and marks the responses for an allowed origin", async () => {
+		const app = HttpRouter.toWebHandler(
+			httpLayer({ routes: [hello], middleware: [use("app/routes", api)] }).pipe(
+				Layer.provide(HttpServer.layerServices),
+			),
+			{ disableLogger: true, routerConfig },
+		);
+		dispose = app.dispose;
+		const preflight = await app.handler(
+			new Request("http://app.test/hello", {
+				method: "OPTIONS",
+				headers: {
+					origin: "https://admin.test",
+					"access-control-request-method": "POST",
+					"access-control-request-headers": "content-type",
+				},
+			}),
+		);
+		expect(preflight.status).toBe(204);
+		expect(preflight.headers.get("access-control-allow-origin")).toBe("https://admin.test");
+		expect(preflight.headers.get("access-control-allow-headers")).toBe("content-type");
+		expect(preflight.headers.get("access-control-max-age")).toBe("600");
+
+		const read = await app.handler(
+			new Request("http://app.test/hello", { headers: { origin: "https://admin.test" } }),
+		);
+		expect(read.headers.get("access-control-allow-origin")).toBe("https://admin.test");
+		const stranger = await app.handler(
+			new Request("http://app.test/hello", { headers: { origin: "https://evil.test" } }),
+		);
+		expect(stranger.headers.get("access-control-allow-origin")).toBeNull();
+		expect(stranger.headers.get("vary")).toContain("Origin");
+	});
 });
