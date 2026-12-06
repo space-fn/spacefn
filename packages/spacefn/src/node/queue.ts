@@ -1,5 +1,3 @@
-import { deserialize } from "node:v8";
-
 import { Clock, Duration, Effect, Fiber, Layer } from "effect";
 import { Queue, QueueError, type AnyJob } from "spacefn";
 import {
@@ -51,20 +49,19 @@ export const queueLayer: Layer.Layer<Queue, never, SpaceState> = Layer.effect(
 
 interface Claimed {
 	readonly id: string;
-	readonly body: string | ArrayBuffer | Uint8Array;
+	readonly body: unknown;
 	readonly attempts: number;
 	readonly sent_at: number;
 }
 
 /**
  * The stored body; one that can't be read is undefined, which isn't a Job, so
- * it is dropped. Bytes are a message from before bodies were JSON text.
+ * it is dropped. Only JSON text is read: bytes were an earlier format,
+ * and are not deserialized.
  */
 const bodyOf = (row: Claimed): unknown => {
 	try {
-		return typeof row.body === "string"
-			? JSON.parse(row.body)
-			: deserialize(new Uint8Array(row.body));
+		return typeof row.body === "string" ? JSON.parse(row.body) : undefined;
 	} catch {
 		return undefined;
 	}

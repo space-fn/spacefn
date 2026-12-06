@@ -11,7 +11,7 @@ import { build, stateAt } from "./helpers.ts";
 
 const Emails = Queue.make("emails");
 
-const logged = captureLogs(/Job (Send|Stuck) (failed|ran longer)/);
+const logged = captureLogs(/Job (Send|Stuck) (failed|ran longer)/, /is not a Job, dropped/);
 
 const seen: string[] = [];
 class Send extends Job.Class<Send>("Send")(
@@ -105,7 +105,7 @@ describe("queue", () => {
 		}).pipe(Effect.scoped),
 	);
 
-	it.live("reads a message stored before bodies were JSON text", () =>
+	it.live("drops a message stored as bytes, without deserializing it", () =>
 		Effect.gen(function* () {
 			const state = stateAt("queue-old.db");
 			const sql = yield* build(SpaceState, state);
@@ -114,7 +114,9 @@ describe("queue", () => {
 				INSERT INTO space_queue (id, queue, body, visible_at, sent_at)
 				VALUES ('old', 'emails', ${new Uint8Array(old)}, 0, 0)`;
 			yield* Effect.provide(consumeQueue("emails", [Send], Effect.sleep("200 millis")), state);
-			expect(seen).toContain("old#1");
+			expect(seen).not.toContain("old#1");
+			expect(logged.at(-1)).toContain("message old is not a Job, dropped");
+			expect(yield* sql`SELECT id FROM space_queue WHERE id = 'old'`).toEqual([]);
 		}).pipe(Effect.scoped),
 	);
 });
