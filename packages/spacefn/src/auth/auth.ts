@@ -64,6 +64,17 @@ export interface TokenOptions {
 	readonly expiresIn?: Duration.Input;
 }
 
+/** One API token of a user, as `Auth.tokens` lists it. The token itself is not kept. */
+export interface TokenInfo {
+	/** The token's hash: what `Auth.revokeToken` takes. It can't be used to sign in. */
+	readonly id: string;
+	readonly name: string;
+	readonly abilities: readonly string[];
+	readonly expiresAt: Date | undefined;
+	/** Kept to the hour. */
+	readonly lastUsedAt: Date | undefined;
+}
+
 export interface LogoutAllOptions {
 	/** Also revoke the user's API tokens. Default `false`. */
 	readonly tokens?: boolean;
@@ -82,7 +93,7 @@ export interface AuthService {
 	 * With `tokens: true` their API tokens are revoked too, where the App has them.
 	 */
 	readonly logoutAll: (user: unknown, options?: LogoutAllOptions) => Effect.Effect<void>;
-	/** Deletes the sessions past either timeout, e.g. daily from `schedule`. */
+	/** Deletes the sessions past either timeout and the expired API tokens, e.g. daily from `schedule`. */
 	readonly deleteExpiredSessions: Effect.Effect<void>;
 	/**
 	 * Whether the request may do `ability`: a token must list it (or `"*"`);
@@ -97,6 +108,10 @@ export interface AuthService {
 	readonly token: (user: unknown, options: TokenOptions) => Effect.Effect<string, Forbidden>;
 	/** Revokes every API token of `user`. */
 	readonly revokeTokens: (user: unknown) => Effect.Effect<void>;
+	/** The API tokens of `user`, expired ones too until they are swept. */
+	readonly tokens: (user: unknown) => Effect.Effect<readonly TokenInfo[]>;
+	/** Revokes the one token of `user` with this `id`; another user's is left alone. */
+	readonly revokeToken: (user: unknown, id: string) => Effect.Effect<void>;
 }
 
 const millis = (input: Duration.Input | undefined, fallback: Duration.Duration) =>
@@ -305,6 +320,50 @@ const makeSession = <M extends UserModel>(
 		const revokeTokens = (user: unknown) =>
 			Effect.flatMap(tokenTable, (table) => revokeTokensIn(table, user));
 
+		const date = (millis: number | bigint | null) =>
+			millis === null ? undefined : new Date(Number(millis));
+
+		const listTokens = (user: unknown) =>
+			Effect.gen(function* () {
+				const table = yield* tokenTable;
+				const userId = encodeKey((user as Record<string, unknown>)[Users.primaryKey]);
+				const rows = yield* run(
+					Effect.flatMap(
+						sqlFor(Users),
+						(sql) =>
+							sql<
+								TokenRow & { readonly id: string; readonly name: string }
+							>`SELECT id, name, abilities, expires_at, last_used_at FROM ${sql(table)} WHERE user_id = ${userId as never} ORDER BY name, id`,
+					),
+				);
+				return rows.map((row): TokenInfo => ({
+					id: row.id,
+					name: row.name,
+					abilities: JSON.parse(row.abilities) as string[],
+					expiresAt: date(row.expires_at),
+					lastUsedAt: date(row.last_used_at),
+				}));
+			});
+
+		const revokeToken = (user: unknown, id: string) =>
+			Effect.gen(function* () {
+				const table = yield* tokenTable;
+				const userId = encodeKey((user as Record<string, unknown>)[Users.primaryKey]);
+				yield* run(
+					Effect.flatMap(
+						sqlFor(Users),
+						(sql) =>
+							sql`DELETE FROM ${sql(table)} WHERE id = ${id} AND user_id = ${userId as never}`,
+					),
+				);
+				// The request's own token, if that was it, is nobody for the rest of the request.
+				const found = yield* request;
+				if (Option.isNone(found) || !resolved.get(found.value)?.abilities) return;
+				const bearer = bearerOf(found.value);
+				if (bearer !== undefined && (yield* hashToken(bearer)) === id)
+					resolved.set(found.value, NOBODY);
+			});
+
 		/** Deletes the request's session row, if it has one. */
 		const forget = (found: HttpServerRequest.HttpServerRequest) =>
 			Effect.gen(function* () {
@@ -377,15 +436,27 @@ const makeSession = <M extends UserModel>(
 		const deleteExpiredSessions = Effect.gen(function* () {
 			const now = yield* Clock.currentTimeMillis;
 			yield* run(
-				Effect.flatMap(
-					sqlFor(Users),
-					(sql) =>
-						sql`DELETE FROM ${sql(table)} WHERE expires_at <= ${now} OR last_seen_at <= ${now - idle}`,
-				),
+				Effect.gen(function* () {
+					const sql = yield* sqlFor(Users);
+					yield* sql`DELETE FROM ${sql(table)} WHERE expires_at <= ${now} OR last_seen_at <= ${now - idle}`;
+					if (tokens !== undefined)
+						yield* sql`DELETE FROM ${sql(tokens)} WHERE expires_at <= ${now}`;
+				}),
 			);
 		});
 
-		return { current, login, logout, logoutAll, deleteExpiredSessions, can, token, revokeTokens };
+		return {
+			current,
+			login,
+			logout,
+			logoutAll,
+			deleteExpiredSessions,
+			can,
+			token,
+			revokeTokens,
+			tokens: listTokens,
+			revokeToken,
+		};
 	});
 
 /**
@@ -458,6 +529,18 @@ export class Auth extends Context.Service<Auth, AuthService>()("spacefn/Auth") {
 		Auth.use((auth) => auth.revokeTokens(user));
 
 	/**
+	 * The API tokens of `user`, for a page where they manage them: each one's
+	 * `id`, `name`, `abilities`, `expiresAt` and `lastUsedAt`. The `id` is the
+	 * token's hash, which signs nobody in, so it can be shown.
+	 */
+	static tokens = (user: User): Effect.Effect<readonly TokenInfo[], never, Auth> =>
+		Auth.use((auth) => auth.tokens(user));
+
+	/** Revokes one API token of `user`, by the `id` `Auth.tokens` lists. */
+	static revokeToken = (user: User, id: string): Effect.Effect<void, never, Auth> =>
+		Auth.use((auth) => auth.revokeToken(user, id));
+
+	/**
 	 * `access` for a signed-in user whose request may do `ability`: an API
 	 * token that lists it, or a session, which may do everything. Nobody signed
 	 * in is a 401; a token without the ability is a 403.
@@ -473,7 +556,7 @@ export class Auth extends Context.Service<Auth, AuthService>()("spacefn/Auth") {
 			),
 	});
 
-	/** Deletes expired sessions: `Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)`. */
+	/** Deletes expired sessions and API tokens: `Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)`. */
 	static deleteExpiredSessions: Effect.Effect<void, never, Auth> = Auth.use(
 		(auth) => auth.deleteExpiredSessions,
 	);

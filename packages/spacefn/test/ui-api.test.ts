@@ -97,6 +97,8 @@ const users = Layer.succeed(
 		can: () => Effect.succeed(true),
 		token: () => Effect.succeed(""),
 		revokeTokens: () => Effect.void,
+		tokens: () => Effect.succeed([]),
+		revokeToken: () => Effect.void,
 	}),
 );
 

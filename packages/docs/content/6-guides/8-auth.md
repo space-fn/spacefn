@@ -61,7 +61,7 @@ Then, in any handler:
 - `Auth.login(user)`: a new session, and its cookie on the response.
 - `Auth.logout`: ends this session and expires the cookie.
 - `Auth.logoutAll(user)`: ends every session of the user. After a password reset pass `{ tokens: true }`, which also revokes their API tokens.
-- `Auth.deleteExpiredSessions`: deletes the sessions past either timeout; run it from `schedule`.
+- `Auth.deleteExpiredSessions`: deletes the sessions past either timeout, and the expired API tokens; run it from `schedule`.
 
 These read `Auth` from the context, so a handler that uses them needs `Auth.session` in the entry's `services`; nothing is global.
 
@@ -95,6 +95,8 @@ const token = yield* Auth.token({ user, abilities: ["shops:read"], name: "CI" })
 ```
 
 Give the token to the user then: only its hash is kept. An Endpoint, Query or Command with `access: Auth.can("shops:read")` takes a signed-in user whose request may do it: a token that lists the ability (or `"*"`), or a session, which may do everything. Nobody signed in is a 401; a token without the ability is a 403.
+
+`Auth.tokens(user)` lists a user's tokens for a page where they manage them: each one's `id`, `name`, `abilities`, `expiresAt` and `lastUsedAt`. The `id` is the token's hash, which signs nobody in. `Auth.revokeToken(user, id)` revokes that one and `Auth.revokeTokens(user)` all of them. `Auth.deleteExpiredSessions` also deletes the tokens past their `expiresIn`.
 
 Abilities are checked only where a route asks with `Auth.can`: `access: "authenticated"` takes any token of the user, whatever it lists. So give every route a token should not reach an `Auth.can`. `Auth.token` called in a request that a token signed in fails with `Forbidden` for abilities that token lacks, so a token can't issue itself a stronger one.
 

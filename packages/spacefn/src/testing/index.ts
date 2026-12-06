@@ -277,6 +277,8 @@ export const testApp = <R = never>(
 						}),
 					token: (user, tokenOptions) => app((auth) => auth.token(user, tokenOptions)),
 					revokeTokens: (user) => app((auth) => auth.revokeTokens(user)),
+					tokens: (user) => app((auth) => auth.tokens(user)),
+					revokeToken: (user, id) => app((auth) => auth.revokeToken(user, id)),
 				});
 			}),
 		);

@@ -141,6 +141,19 @@ const makeApp = (policy: SessionPolicy = {}) =>
 						Effect.as(Auth.revokeTokens(user), { ok: true }),
 					),
 				),
+				at("/tokens/mine", [
+					Endpoint.get({ access: "authenticated" }).handle(({ user }) => Auth.tokens(user)),
+					Endpoint.post({ access: "authenticated" }).handle(({ user }) =>
+						Effect.gen(function* () {
+							const short = yield* Auth.token({ user, abilities: ["*"], expiresIn: "0 millis" });
+							return { short };
+						}),
+					),
+					Endpoint.delete({
+						access: "authenticated",
+						query: Schema.Struct({ id: Schema.String }),
+					}).handle(({ user, query }) => Effect.as(Auth.revokeToken(user, query.id), { ok: true })),
+				]),
 				at(
 					"/sweep",
 					Endpoint.post({ access: "anyone" }).handle(() =>
@@ -315,6 +328,41 @@ describe("Auth.session", () => {
 		};
 		expect(await signedOut("/sign-out-everywhere")).toBe(200);
 		expect(await signedOut("/reset")).toBe(401);
+	});
+
+	it("lists a user's tokens, revokes one and sweeps the expired", async () => {
+		await using app = makeApp();
+		const cookie = cookieOf(await app.fetch("/sign-in", { method: "POST" }));
+		const mint = async (path: string) =>
+			(await (await app.fetch(path, { method: "POST", headers: { cookie } })).json()) as {
+				token: string;
+			};
+		const ci = (await mint("/tokens")).token;
+		const all = (await mint("/tokens/all")).token;
+		await mint("/tokens/mine");
+		const list = async () =>
+			(await (await app.fetch("/tokens/mine", { headers: { cookie } })).json()) as {
+				id: string;
+				name: string;
+				abilities: string[];
+			}[];
+		const before = await list();
+		expect(before.map((token) => [token.name, token.abilities])).toEqual([
+			["CI", ["orders:read"]],
+			["api", ["*"]],
+			["api", ["*"]],
+		]);
+		// The id is the hash, never the token.
+		expect(before.map((token) => token.id)).not.toContain(ci);
+
+		await app.fetch(`/tokens/mine?id=${before[0]!.id}`, { method: "DELETE", headers: { cookie } });
+		const status = async (token: string) =>
+			(await app.fetch("/orders", { headers: { authorization: `Bearer ${token}` } })).status;
+		expect([await status(ci), await status(all)]).toEqual([401, 200]);
+
+		await app.fetch("/sweep", { method: "POST" });
+		expect((await list()).map((token) => token.name)).toEqual(["api"]);
+		expect(await status(all)).toBe(200);
 	});
 
 	it("types the handler's user by access", () => {
