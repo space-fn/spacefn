@@ -62,16 +62,38 @@ export const el = (
 export const cx = (...names: ReadonlyArray<string | false | null | undefined>): string =>
 	names.filter(Boolean).join(" ");
 
+/** The attributes a browser follows as a URL. */
+const URL_ATTRS: ReadonlySet<string> = new Set([
+	"href",
+	"xlink:href",
+	"src",
+	"action",
+	"formaction",
+]);
+
+/**
+ * Whether a browser would run `url` as script: `javascript:` or `vbscript:`,
+ * read as the browser reads a URL (leading spaces and control characters
+ * dropped, tabs and line breaks dropped anywhere, any case).
+ */
+export const isScriptUrl = (url: string): boolean =>
+	/^(?:javascript|vbscript):/i.test(
+		// oxlint-disable-next-line no-control-regex
+		url.replace(/^[\u0000-\u0020]+/, "").replace(/[\t\n\r]/g, ""),
+	);
+
 /**
  * The attributes as the markup writes them: `true` becomes `""`, numbers become
- * strings, and `false`, `null`, `undefined` are dropped.
+ * strings, and `false`, `null`, `undefined` are dropped. A link, source or
+ * form action that would run script is written as `#`: a Kit component given a
+ * visitor's URL never runs it.
  */
 export const attrEntries = (attrs: Attrs): Array<readonly [string, string]> =>
-	Object.entries(attrs).flatMap(([name, value]) =>
-		value === false || value === null || value === undefined
-			? []
-			: [[name, value === true ? "" : String(value)] as const],
-	);
+	Object.entries(attrs).flatMap(([name, value]) => {
+		if (value === false || value === null || value === undefined) return [];
+		const text = value === true ? "" : String(value);
+		return [[name, URL_ATTRS.has(name.toLowerCase()) && isScriptUrl(text) ? "#" : text] as const];
+	});
 
 /** The elements that take no children. */
 export const VOID_TAGS: ReadonlySet<string> = new Set([
