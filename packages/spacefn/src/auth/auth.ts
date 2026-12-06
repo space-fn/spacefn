@@ -11,7 +11,7 @@ import type { SqlError } from "effect/sql";
 import type { DbService } from "../db/model/model.ts";
 import { sqlFor } from "../db/model/query.ts";
 import type { ModelLike } from "../db/model/relation.ts";
-import { SpaceError, Unauthorized } from "../errors.ts";
+import { Forbidden, SpaceError, Unauthorized } from "../errors.ts";
 import type { Ability, Policy, User } from "../ui/access.ts";
 import { fromBase64Url, randomBytes, toBase64Url } from "./encoding.ts";
 
@@ -64,6 +64,11 @@ export interface TokenOptions {
 	readonly expiresIn?: Duration.Input;
 }
 
+export interface LogoutAllOptions {
+	/** Also revoke the user's API tokens. Default `false`. */
+	readonly tokens?: boolean;
+}
+
 /** What `Auth` does; read it through `Auth.user`, `Auth.login` and the rest. */
 export interface AuthService {
 	/** The request's signed-in user, if any. Outside a request nobody is. */
@@ -72,8 +77,11 @@ export interface AuthService {
 	readonly login: (user: unknown) => Effect.Effect<void>;
 	/** Ends the request's session and expires its cookie. */
 	readonly logout: Effect.Effect<void>;
-	/** Ends every session of `user`, on every device, e.g. after a password reset. */
-	readonly logoutAll: (user: unknown) => Effect.Effect<void>;
+	/**
+	 * Ends every session of `user`, on every device, e.g. after a password reset.
+	 * With `tokens: true` their API tokens are revoked too, where the App has them.
+	 */
+	readonly logoutAll: (user: unknown, options?: LogoutAllOptions) => Effect.Effect<void>;
 	/** Deletes the sessions past either timeout, e.g. daily from `schedule`. */
 	readonly deleteExpiredSessions: Effect.Effect<void>;
 	/**
@@ -81,8 +89,12 @@ export interface AuthService {
 	 * a session may do everything. Nobody signed in may do nothing.
 	 */
 	readonly can: (ability: string) => Effect.Effect<boolean>;
-	/** Issues an API token for `user`, given back once: only its hash is stored. */
-	readonly token: (user: unknown, options: TokenOptions) => Effect.Effect<string>;
+	/**
+	 * Issues an API token for `user`, given back once: only its hash is stored.
+	 * A request signed in by a token can't issue one that may do more than it
+	 * may: that is `Forbidden`.
+	 */
+	readonly token: (user: unknown, options: TokenOptions) => Effect.Effect<string, Forbidden>;
 	/** Revokes every API token of `user`. */
 	readonly revokeTokens: (user: unknown) => Effect.Effect<void>;
 }
@@ -247,6 +259,12 @@ const makeSession = <M extends UserModel>(
 		const token = (user: unknown, tokenOptions: TokenOptions) =>
 			Effect.gen(function* () {
 				const table = yield* tokenTable;
+				// A token can't mint a stronger one: "authenticated" alone lets any token in.
+				const mine = (yield* signed).abilities;
+				if (mine && !mine.has("*") && tokenOptions.abilities.some((ability) => !mine.has(ability)))
+					return yield* new Forbidden({
+						message: "This token can't issue a token that may do more than it may",
+					});
 				const plain = toBase64Url(randomBytes(TOKEN_BYTES));
 				const tokenHash = (yield* hashToken(plain)) as string;
 				const now = yield* Clock.currentTimeMillis;
@@ -270,9 +288,8 @@ const makeSession = <M extends UserModel>(
 				return plain;
 			});
 
-		const revokeTokens = (user: unknown) =>
+		const revokeTokensIn = (table: string, user: unknown) =>
 			Effect.gen(function* () {
-				const table = yield* tokenTable;
 				const userId = encodeKey((user as Record<string, unknown>)[Users.primaryKey]);
 				yield* run(
 					Effect.flatMap(
@@ -284,6 +301,9 @@ const makeSession = <M extends UserModel>(
 				if (Option.isSome(found) && resolved.get(found.value)?.abilities)
 					resolved.set(found.value, NOBODY);
 			});
+
+		const revokeTokens = (user: unknown) =>
+			Effect.flatMap(tokenTable, (table) => revokeTokensIn(table, user));
 
 		/** Deletes the request's session row, if it has one. */
 		const forget = (found: HttpServerRequest.HttpServerRequest) =>
@@ -333,9 +353,10 @@ const makeSession = <M extends UserModel>(
 			);
 		});
 
-		const logoutAll = (user: unknown) =>
+		const logoutAll = (user: unknown, logoutOptions: LogoutAllOptions = {}) =>
 			Effect.gen(function* () {
 				const userId = encodeKey((user as Record<string, unknown>)[Users.primaryKey]);
+				if (logoutOptions.tokens && tokens !== undefined) yield* revokeTokensIn(tokens, user);
 				yield* run(
 					Effect.flatMap(
 						sqlFor(Users),
@@ -410,13 +431,18 @@ export class Auth extends Context.Service<Auth, AuthService>()("spacefn/Auth") {
 	/** Signs the request's user out. */
 	static logout: Effect.Effect<void, never, Auth> = Auth.use((auth) => auth.logout);
 
-	/** Signs `user` out everywhere: every session of theirs ends. */
-	static logoutAll = (user: User): Effect.Effect<void, never, Auth> =>
-		Auth.use((auth) => auth.logoutAll(user));
+	/**
+	 * Signs `user` out everywhere: every session of theirs ends. After a
+	 * password reset pass `{ tokens: true }`, so their API tokens end too.
+	 */
+	static logoutAll = (user: User, options?: LogoutAllOptions): Effect.Effect<void, never, Auth> =>
+		Auth.use((auth) => auth.logoutAll(user, options));
 
 	/**
 	 * Issues an API token for `user`, which a client sends as
 	 * `Authorization: Bearer <token>`. Give it to them now: only its hash is kept.
+	 * Called in a request that a token signed in, it fails with `Forbidden` (a
+	 * 403) for abilities that token lacks.
 	 *
 	 * ```ts
 	 * const token = yield* Auth.token({ user, abilities: ["orders:read"], name: "CI" });
@@ -424,7 +450,8 @@ export class Auth extends Context.Service<Auth, AuthService>()("spacefn/Auth") {
 	 */
 	static token = (
 		options: TokenOptions & { readonly user: User },
-	): Effect.Effect<string, never, Auth> => Auth.use((auth) => auth.token(options.user, options));
+	): Effect.Effect<string, Forbidden, Auth> =>
+		Auth.use((auth) => auth.token(options.user, options));
 
 	/** Revokes every API token of `user`. */
 	static revokeTokens = (user: User): Effect.Effect<void, never, Auth> =>

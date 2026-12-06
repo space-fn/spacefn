@@ -115,6 +115,18 @@ const makeApp = (policy: SessionPolicy = {}) =>
 						})),
 					),
 				),
+				at(
+					"/tokens/all",
+					Endpoint.post({ access: "authenticated" }).handle(({ user }) =>
+						Effect.map(Auth.token({ user, abilities: ["*"] }), (token) => ({ token })),
+					),
+				),
+				at(
+					"/reset",
+					Endpoint.post({ access: "authenticated" }).handle(({ user }) =>
+						Effect.as(Auth.logoutAll(user, { tokens: true }), { ok: true }),
+					),
+				),
 				at("/orders", [
 					Endpoint.get({ access: Auth.can("orders:read") }).handle(({ user }) =>
 						Effect.succeed({ orders: [], for: (user as User).name }),
@@ -273,6 +285,36 @@ describe("Auth.session", () => {
 
 		await app.fetch("/revoke", { method: "POST", headers: { cookie } });
 		expect((await app.fetch("/orders", { headers: bearer })).status).toBe(401);
+	});
+
+	it("refuses a token that issues itself more abilities", async () => {
+		await using app = makeApp();
+		const cookie = cookieOf(await app.fetch("/sign-in", { method: "POST" }));
+		const mint = async (path: string, headers: Record<string, string>) => {
+			const response = await app.fetch(path, { method: "POST", headers });
+			return { status: response.status, body: (await response.json()) as { token?: string } };
+		};
+		const narrow = { authorization: `Bearer ${(await mint("/tokens", { cookie })).body.token}` };
+		// It may issue what it may do itself, and nothing more.
+		expect((await mint("/tokens", narrow)).status).toBe(200);
+		expect((await mint("/tokens/all", narrow)).status).toBe(403);
+		const wide = { authorization: `Bearer ${(await mint("/tokens/all", { cookie })).body.token}` };
+		expect((await mint("/tokens", wide)).status).toBe(200);
+	});
+
+	it("ends the user's API tokens with their sessions when asked to", async () => {
+		const signedOut = async (path: string) => {
+			await using app = makeApp();
+			const cookie = cookieOf(await app.fetch("/sign-in", { method: "POST" }));
+			const { token } = (await (
+				await app.fetch("/tokens", { method: "POST", headers: { cookie } })
+			).json()) as { token: string };
+			await app.fetch(path, { method: "POST", headers: { cookie } });
+			expect((await app.fetch("/me", { headers: { cookie } })).status).toBe(401);
+			return (await app.fetch("/orders", { headers: { authorization: `Bearer ${token}` } })).status;
+		};
+		expect(await signedOut("/sign-out-everywhere")).toBe(200);
+		expect(await signedOut("/reset")).toBe(401);
 	});
 
 	it("types the handler's user by access", () => {

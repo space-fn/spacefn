@@ -246,7 +246,7 @@ export const testApp = <R = never>(
 			Auth,
 			Effect.gen(function* () {
 				const own = yield* Effect.serviceOption(Auth);
-				const app = <A>(use: (auth: Auth["Service"]) => Effect.Effect<A>) =>
+				const app = <A, E = never>(use: (auth: Auth["Service"]) => Effect.Effect<A, E>) =>
 					Option.isSome(own)
 						? use(own.value)
 						: Effect.die(
@@ -265,7 +265,7 @@ export const testApp = <R = never>(
 					}),
 					login: (user) => app((auth) => auth.login(user)),
 					logout: app((auth) => auth.logout),
-					logoutAll: (user) => app((auth) => auth.logoutAll(user)),
+					logoutAll: (user, options) => app((auth) => auth.logoutAll(user, options)),
 					deleteExpiredSessions: app((auth) => auth.deleteExpiredSessions),
 					// `actingAs` signs in as a session does, which may do everything.
 					can: (ability) =>
