@@ -1,3 +1,4 @@
+import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "@effect/vitest";
@@ -21,5 +22,45 @@ describe("blob", () => {
 			yield* blob.delete("avatars/ada.png");
 			expect(yield* blob.get("avatars/ada.png")).toEqual(Option.none());
 		}).pipe(Effect.provide(blobLayer(join(dir, "blob")))),
+	);
+
+	it.live("stores a key longer than a file name, and replaces an object whole", () =>
+		Effect.gen(function* () {
+			const blob = yield* Blob;
+			const long = `uploads/${"é".repeat(120)}.txt`;
+			yield* blob.put(long, "one", { contentType: "text/plain" });
+			yield* blob.put(long, "two\nlines", { contentType: "text/markdown" });
+			const object = Option.getOrThrow(yield* blob.get(long));
+			expect(new TextDecoder().decode(object.body)).toBe("two\nlines");
+			expect(object.contentType).toBe("text/markdown");
+			expect(yield* blob.list({ prefix: "uploads/" })).toEqual([long]);
+			// One file per object, and nothing left of the writes.
+			expect(readdirSync(join(dir, "blob-long"))).toHaveLength(1);
+			yield* blob.delete(long);
+			expect(readdirSync(join(dir, "blob-long"))).toEqual([]);
+		}).pipe(Effect.provide(blobLayer(join(dir, "blob-long")))),
+	);
+
+	it.live("reads objects stored as two files, and removes what a dead write left", () =>
+		Effect.gen(function* () {
+			const root = join(dir, "blob-old");
+			mkdirSync(root);
+			writeFileSync(join(root, "old.txt.blob"), "old");
+			writeFileSync(
+				join(root, "old.txt.json"),
+				JSON.stringify({ contentType: "text/plain", uploadedAt: 5 }),
+			);
+			writeFileSync(join(root, "dead.123.tmp"), "half");
+			utimesSync(join(root, "dead.123.tmp"), 0, 0);
+			const blob = yield* Blob;
+			const old = Option.getOrThrow(yield* blob.get("old.txt"));
+			expect([new TextDecoder().decode(old.body), old.contentType]).toEqual(["old", "text/plain"]);
+			expect(yield* blob.list()).toEqual(["old.txt"]);
+			yield* blob.put("old.txt", "new");
+			expect(new TextDecoder().decode(Option.getOrThrow(yield* blob.get("old.txt")).body)).toBe(
+				"new",
+			);
+			expect(readdirSync(root)).toEqual(["old.txt.obj"]);
+		}).pipe(Effect.provide(blobLayer(join(dir, "blob-old")))),
 	);
 });
