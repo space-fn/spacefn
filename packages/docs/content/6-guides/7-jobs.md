@@ -129,7 +129,15 @@ export default app(manifest, {
 - In a cron expression the days of the week count from 0 for Sunday (7 is Sunday too), on every Platform. Cloudflare counts from 1, so the deploy writes the days as names.
 - Tasks at the same time run at once, and one failing doesn't stop the others; a failure is logged.
 
-On Cloudflare these are Cron Triggers on the Worker. On Node the schedule process runs them at the start of each matching minute; run only one, or each task runs once per process.
+On Cloudflare these are Cron Triggers on the Worker, and on AWS EventBridge rules that invoke the Function. On Node the schedule process runs them at the start of each matching minute.
+
+What keeps a task from running twice differs by Platform:
+
+- **Node** claims each minute in the state database, so processes that share it run a task once between them, and a task still running when it is due again skips that run, with a warning.
+- **Cloudflare** runs a trigger that is delivered twice once: the first delivery claims it in the RateLimiter. A task slower than its interval does run beside itself.
+- **AWS** has neither: EventBridge delivers a trigger at least once, and a slow task overlaps its next run.
+
+So keep a task shorter than its interval and safe to run twice, or have it only dispatch a Job.
 
 ## Mail
 

@@ -17,11 +17,13 @@ import {
 	cloudflareCron,
 	cronMatches,
 	runSchedule,
+	runScheduleOnce,
 	Schedule,
 	scheduleCrons,
 	toUtc,
 } from "../src/jobs/schedule.ts";
 import { Queue, QueueError, QueueInbox } from "../src/services/queue.ts";
+import { RateLimiter, RateLimiterError } from "../src/services/rate-limiter.ts";
 
 class Log extends Context.Service<Log, Ref.Ref<string[]>>()("test/Log") {}
 const withLog = Layer.effect(Log, Ref.make<string[]>([]));
@@ -378,6 +380,27 @@ describe("Schedule", () => {
 			];
 			yield* runSchedule(tasks, "0 3 * * *");
 			expect([...(yield* lines)].sort()).toEqual(["a", "b"]);
+		}).pipe(Effect.provide(withLog)),
+	);
+
+	it.effect("runs a trigger delivered twice once, and a trigger it can't claim anyway", () =>
+		Effect.gen(function* () {
+			const tasks = [Schedule.dailyAt("03:00").run(note("ran"))];
+			const at = (day: number) => new Date(Date.UTC(2026, 10, day, 3));
+			const once = (day: number) => runScheduleOnce(tasks, "0 3 * * *", at(day));
+			const counted = Effect.provide(
+				Effect.all([once(18), once(18), once(19)]),
+				RateLimiter.memory,
+			);
+			yield* counted;
+			expect(yield* lines).toEqual(["ran", "ran"]);
+			// No RateLimiter, and one that is down: run, since twice is better than never.
+			yield* once(18);
+			const down = Layer.succeed(RateLimiter, {
+				hit: (key) => Effect.fail(new RateLimiterError({ key })),
+			});
+			yield* Effect.provide(Effect.all([once(18), once(18)]), down);
+			expect(yield* lines).toHaveLength(5);
 		}).pipe(Effect.provide(withLog)),
 	);
 

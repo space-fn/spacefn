@@ -1,5 +1,6 @@
-import { Effect, Exit, Predicate } from "effect";
+import { Effect, Exit, Option, Predicate } from "effect";
 
+import { RateLimiter } from "../services/rate-limiter.ts";
 import type { AnyJob, DispatchOptions } from "./job.ts";
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -398,6 +399,39 @@ export const runSchedule = (
 		}),
 	);
 };
+
+/** How long a trigger's claim is kept: far longer than a Platform takes to deliver it again. */
+const CLAIM_MILLIS = 60 * 60_000;
+
+/**
+ * {@link runSchedule}, once for the trigger of `cron` at `at`: a Platform may
+ * deliver a trigger twice, and the second finds the first's claim in the
+ * RateLimiter and runs nothing. `at` must be the time the trigger was for, the
+ * same on each delivery. With no RateLimiter, or one that can't answer, the
+ * tasks run: twice is better than never.
+ */
+export const runScheduleOnce = (
+	tasks: ReadonlyArray<Scheduled>,
+	cron: string,
+	at: Date,
+): Effect.Effect<void, never, any> =>
+	Effect.gen(function* () {
+		const limiter = yield* Effect.serviceOption(RateLimiter);
+		if (Option.isSome(limiter)) {
+			const key = `space:schedule:${cron}:${at.getTime()}`;
+			const hit = yield* Effect.exit(limiter.value.hit(key, CLAIM_MILLIS));
+			if (Exit.isFailure(hit))
+				yield* Effect.logWarning(
+					`The schedule's ${cron} wasn't claimed, so it may run twice`,
+					hit.cause,
+				);
+			else if (hit.value.count > 1)
+				return yield* Effect.logWarning(
+					`The schedule's ${cron} at ${at.toISOString()} was delivered again, so not run again`,
+				);
+		}
+		yield* runSchedule(tasks, cron, at);
+	});
 
 /** The distinct UTC cron expressions of `tasks`: the Platform's triggers. */
 export const scheduleCrons = (tasks: ReadonlyArray<Scheduled>): string[] => [

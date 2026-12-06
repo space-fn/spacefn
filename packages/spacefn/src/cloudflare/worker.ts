@@ -13,6 +13,7 @@ import {
 	noConsumer,
 	pipelinesOf,
 	runSchedule,
+	runScheduleOnce,
 	scheduleCrons,
 	webHandler,
 	type Delivery,
@@ -177,8 +178,11 @@ export const worker = (space: SpaceApp): ExportedHandler<WorkerEnv> => {
 				const cron =
 					scheduleCrons(tasks).find((cron) => cloudflareCron(cron).toUpperCase() === fired) ??
 					controller.cron;
+				// The time the trigger was for is the same on a second delivery, so it is told apart.
 				await app.runtime.runPromise(
-					runSchedule(tasks, cron, new Date(controller.scheduledTime || Date.now())),
+					controller.scheduledTime
+						? runScheduleOnce(tasks, cron, new Date(controller.scheduledTime))
+						: runSchedule(tasks, cron, new Date()),
 				);
 			} catch (error) {
 				// Logged readably, then rethrown so the platform records the failure.

@@ -20,6 +20,7 @@ const logged = captureLogs(
 	REQUEST_LOG,
 	/Job SendEmail failed, retrying[^]*smtp down/,
 	/QUEUE_NO_CONSUMER.*"other"/,
+	/The schedule's 0 3 \* \* \* at .* was delivered again/,
 );
 
 const Greeting = Env.string("GREETING");
@@ -158,6 +159,34 @@ describe("worker", () => {
 		expect(values.has("last")).toBe(false);
 		await app.scheduled!({ cron: "0 3 * * *", scheduledTime: 0, noRetry() {} }, env, ctx);
 		expect(values.get("last")?.value).toBe("nightly ran");
+	});
+
+	it("runs a trigger that Cloudflare delivers twice once", async () => {
+		const { app, env, values } = setup();
+		const counts = new Map<string, number>();
+		const limiter = {
+			idFromName: (name: string) => name,
+			get: (name: string) => ({
+				fetch: async () => {
+					counts.set(name, (counts.get(name) ?? 0) + 1);
+					return Response.json({ count: counts.get(name), resetAt: 0 });
+				},
+			}),
+		};
+		const fire = async (scheduledTime: number) => {
+			const { ctx } = fakeContext();
+			const trigger = { cron: "0 3 * * *", scheduledTime, noRetry() {} };
+			await app.scheduled!(trigger, { ...env, SPACE_RATE_LIMITER: limiter }, ctx);
+		};
+		const day = 24 * 60 * 60_000;
+		await fire(day);
+		expect(values.get("last")?.value).toBe("nightly ran");
+		values.delete("last");
+		await fire(day);
+		expect(values.has("last")).toBe(false);
+		await fire(2 * day);
+		expect(values.get("last")?.value).toBe("nightly ran");
+		expect(logged).toEqual([expect.stringContaining("was delivered again")]);
 	});
 
 	it("runs a weekly task on its trigger, which names the day", async () => {

@@ -14,6 +14,7 @@ export {
 	cronMatches,
 	isScheduled,
 	runSchedule,
+	runScheduleOnce,
 	scheduleCrons,
 } from "./jobs/schedule.ts";
 export {
