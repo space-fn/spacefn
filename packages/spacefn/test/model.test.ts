@@ -85,6 +85,24 @@ describe("Model", () => {
 		}).pipe(Effect.provide(Db)),
 	);
 
+	it.effect("matches a user's text as written, wildcards included", () =>
+		Effect.gen(function* () {
+			yield* Shop.create({ slug: "half", name: "50% off_now", open: true });
+			yield* Shop.create({ slug: "plain", name: "50 off now", open: true });
+			const slugs = (condition: Model.Condition<Shop>) =>
+				Effect.map(Shop.query().where(condition).orderBy(Shop.id.asc()).get(), (rows) =>
+					rows.map((shop) => shop.slug),
+				);
+			const name = Shop.columns.name;
+			expect(yield* slugs(name.like("50%"))).toEqual(["half", "plain"]);
+			expect(yield* slugs(name.contains("%"))).toEqual(["half"]);
+			expect(yield* slugs(name.contains("f_n"))).toEqual(["half"]);
+			expect(yield* slugs(name.startsWith("50%"))).toEqual(["half"]);
+			expect(yield* slugs(name.endsWith("_now"))).toEqual(["half"]);
+			expect(Model.escapeLike(String.raw`a\b%_`)).toBe(String.raw`a\\b\%\_`);
+		}).pipe(Effect.provide(Db)),
+	);
+
 	it.effect("filters, orders, limits and counts", () =>
 		Effect.gen(function* () {
 			yield* ShopFactory.createMany(3);

@@ -10,6 +10,7 @@ export {
 } from "./model.ts";
 export {
 	and,
+	escapeLike,
 	or,
 	type Column,
 	type Condition,

@@ -16,6 +16,13 @@ export const camel = (name: string): string => name.charAt(0).toLowerCase() + na
 
 type Render = (sql: Statement.Constructor) => Statement.Fragment;
 
+/**
+ * `text` with `%`, `_` and `\` escaped, to put in a `LIKE` pattern that ends
+ * in `ESCAPE '\'`: a search for `50%` then finds only rows with "50%".
+ * A column's `contains`, `startsWith` and `endsWith` do both.
+ */
+export const escapeLike = (text: string): string => text.replace(/[\\%_]/g, "\\$&");
+
 /** A `WHERE` clause for rows of `M`, from a column such as `Shop.slug.eq(slug)`. */
 export interface Condition<M> {
 	readonly "~model"?: M;
@@ -42,7 +49,12 @@ export interface Column<M, A> {
 	readonly lt: (value: A) => Condition<M>;
 	readonly lte: (value: A) => Condition<M>;
 	readonly in: (values: readonly A[]) => Condition<M>;
+	/** `LIKE` with the pattern as it is: a `%` or `_` in it is a wildcard. For a user's text, `contains`. */
 	readonly like: (pattern: string) => Condition<M>;
+	/** Rows whose value has `text` in it, a `%` or `_` of the text included as written. */
+	readonly contains: (text: string) => Condition<M>;
+	readonly startsWith: (text: string) => Condition<M>;
+	readonly endsWith: (text: string) => Condition<M>;
 	readonly isNull: () => Condition<M>;
 	readonly isNotNull: () => Condition<M>;
 	readonly asc: () => Order<M>;
@@ -123,6 +135,9 @@ const expression = <M, A>(
 	const is = (op: string) => (): Condition<M> => ({
 		render: (sql) => sql`${ref(sql)} ${sql.literal(op)}`,
 	});
+	const literally = (pattern: string): Condition<M> => ({
+		render: (sql) => sql`${ref(sql)} LIKE ${pattern} ESCAPE '\\'`,
+	});
 	const order = (dir: string) => (): Order<M> => ({
 		render: (sql) => sql`${ref(sql)} ${sql.literal(dir)}`,
 	});
@@ -145,6 +160,9 @@ const expression = <M, A>(
 			},
 		}),
 		like: (pattern) => ({ render: (sql) => sql`${ref(sql)} LIKE ${pattern}` }),
+		contains: (text) => literally(`%${escapeLike(text)}%`),
+		startsWith: (text) => literally(`${escapeLike(text)}%`),
+		endsWith: (text) => literally(`%${escapeLike(text)}`),
 		isNull: is("IS NULL"),
 		isNotNull: is("IS NOT NULL"),
 		asc: order("ASC"),
