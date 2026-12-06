@@ -84,6 +84,24 @@ describe("SignedToken", () => {
 		}),
 	);
 
+	it.effect("verifies a token signed before it ran on Effect's Mac", () =>
+		Effect.gen(function* () {
+			// Signed by the WebCrypto code this replaced, at 1_700_000_000_000 for an hour.
+			const token =
+				"eyJwdXJwb3NlIjoicGFzc3dvcmQtcmVzZXQiLCJzdWJqZWN0IjoiNDIiLCJqdGkiOiJPYS1oX1N1TEROZWxIYVo4REkzeUZRIiwiZXhwaXJlc0F0IjoxNzAwMDAzNjAwMDAwfQ.LqWSZI-vO0tZp2YxnSwDr7dkn2ghTz6_wCu1WBqc-0g";
+			yield* TestClock.setTime(1_700_000_000_000);
+			expect(yield* SignedToken.verify(token, "k".repeat(32), "password-reset")).toEqual({
+				purpose: "password-reset",
+				subject: "42",
+				jti: "Oa-h_SuLDNelHaZ8DI3yFQ",
+				expiresAt: 1_700_003_600_000,
+			});
+			expect(
+				yield* Effect.flip(SignedToken.verify(token, "j".repeat(32), "password-reset")),
+			).toMatchObject({ reason: "signature" });
+		}),
+	);
+
 	it.effect("refuses forged and malformed tokens", () =>
 		Effect.gen(function* () {
 			const token = yield* SignedToken.sign(

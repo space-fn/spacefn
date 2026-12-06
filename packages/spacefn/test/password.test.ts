@@ -37,12 +37,27 @@ describe("encoding", () => {
 		// The last character's spare bits must be zero: one value, one spelling.
 		expect(fromBase64Url("AQIDBA")).toEqual(Uint8Array.from([1, 2, 3, 4]));
 		expect(fromBase64Url("AQIDBB")).toBeUndefined();
+		// Effect's decoder takes these; spacefn takes one spelling only.
+		for (const other of [
+			"AQIDBA==",
+			"AQIDBA=",
+			"AQID\nBA",
+			"AQID BA",
+			"AQIDBA\n",
+			"AQ+DBA",
+			"AQ/DBA",
+		])
+			expect(fromBase64Url(other), other).toBeUndefined();
+		expect(fromBase64Url("")).toEqual(new Uint8Array());
 	});
 
 	it("compares every byte and the length", () => {
 		expect(constantTimeEqual(Uint8Array.from([1, 2]), Uint8Array.from([1, 2]))).toBe(true);
 		expect(constantTimeEqual(Uint8Array.from([1, 2]), Uint8Array.from([1, 3]))).toBe(false);
 		expect(constantTimeEqual(Uint8Array.from([1]), Uint8Array.from([1, 2]))).toBe(false);
+		expect(constantTimeEqual(Uint8Array.from([1, 2]), Uint8Array.from([1]))).toBe(false);
+		expect(constantTimeEqual(new Uint8Array(), Uint8Array.from([0]))).toBe(false);
+		expect(constantTimeEqual(new Uint8Array(), new Uint8Array())).toBe(true);
 	});
 });
 
@@ -128,6 +143,21 @@ describe("Password", () => {
 			const old = ["pbkdf2-sha256", 1000, toBase64Url(salt), toBase64Url(yield* key)].join("$");
 			expect(yield* Password.verify(typed, old, fast)).toEqual({ valid: true, needsRehash: true });
 			expect((yield* Password.verify("caf\u00e9 au lait chaud", old, fast)).valid).toBe(false);
+		}),
+	);
+
+	it.effect("verifies hashes made before it ran on Effect's Kdf and Mac", () =>
+		Effect.gen(function* () {
+			// Made by the WebCrypto code this replaced.
+			const plain =
+				"pbkdf2-sha256$1000$t9yfBoI2WUVHi-V0u4Yl4A$ExLY-HD7wvXSMTaTtgZpKQusAVljid3hNe9cmjNLxaM";
+			const peppered =
+				"pbkdf2-sha256$1000$tB4u14-gHk2dfHNk3UuHlQ$fnjUQszdBN6YvNLaXUrTAmR9fojawOog9K3cs3_SkYI";
+			const pepper = { ...fast, pepper: "a server-side pepper" };
+			expect((yield* Password.verify("correct horse battery", plain, fast)).valid).toBe(true);
+			expect((yield* Password.verify("correct horse batterY", plain, fast)).valid).toBe(false);
+			expect((yield* Password.verify("correct horse battery", peppered, pepper)).valid).toBe(true);
+			expect((yield* Password.verify("correct horse battery", peppered, fast)).valid).toBe(false);
 		}),
 	);
 
