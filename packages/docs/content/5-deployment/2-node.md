@@ -83,7 +83,8 @@ On Kubernetes that is three Deployments of the same image, differing only in `SP
 
 ```sh
 space build
+bun install --cwd dist/server
 bun dist/server/index.js
 ```
 
-runs the same thing, with the data in `.space/data` unless `SPACE_DATA_DIR` says otherwise.
+runs the same thing, with the data in `.space/data` unless `SPACE_DATA_DIR` says otherwise. The install is for the packages with native code (`@libsql/client`), which the bundle leaves out and `dist/server/package.json` names; the image does the same.
