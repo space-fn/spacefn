@@ -1,4 +1,4 @@
-import { Layer } from "effect";
+import { Layer, Logger } from "effect";
 import { Statement } from "effect/sql";
 
 import type { CsrfOptions } from "./http/csrf.ts";
@@ -91,6 +91,13 @@ export interface AppOptions {
 	 * for an App that nothing but your own services can reach.
 	 */
 	readonly trustTraceParent?: boolean;
+	/**
+	 * Whether each request writes a log line (`Sent HTTP response`, with its
+	 * method, path and status). Default true. Turn it off when the platform
+	 * already logs requests, or the traces are enough; a request that fails
+	 * is then not logged here either, so keep `onError` or the traces.
+	 */
+	readonly requestLog?: boolean;
 	readonly node?: NodeOptions;
 	readonly cloudflare?: CloudflareOptions;
 }
@@ -149,8 +156,17 @@ const sqlSpanNames = Layer.succeed(
 		`SQL ${Statement.spanName(attributes)}`,
 );
 
+/**
+ * One JSON object per log, on one line, for whatever collects a deployed
+ * App's output; `space dev` keeps Effect's readable format. A `Logger.layer`
+ * in the App's `services` takes its place.
+ */
+const jsonLogs = Logger.layer([Logger.consoleJson]);
+
 export const appServices = (app: SpaceApp): Layer.Layer<any, unknown, any> => {
-	let services = sqlSpanNames as Layer.Any as Layer.Layer<any, unknown, any>;
+	let services = (app.manifest.dev
+		? sqlSpanNames
+		: Layer.merge(sqlSpanNames, jsonLogs)) as Layer.Any as Layer.Layer<any, unknown, any>;
 	for (const layer of app.options.services ?? [])
 		services = Layer.provideMerge(layer as Layer.Layer<any, unknown, any>, services);
 	if (app.options.onError)

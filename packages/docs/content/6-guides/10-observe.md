@@ -53,6 +53,8 @@ app(manifest, {
 
 Each request starts a trace of its own. A `traceparent` or B3 header on the request is dropped, since any visitor can send one. For an App only your own services can reach, set `trustTraceParent: true` in the entry and a request joins its caller's trace.
 
+A deployed App writes each log as one line of JSON (Effect's `Logger.consoleJson`), so whatever collects its output reads whole lines; `space dev` keeps Effect's readable format. A `Logger.layer` in the entry's `services` takes its place. Each request writes one line, `Sent HTTP response`, with its method, path and status, and with Telemetry that line reaches Observe's Logs like any other. `requestLog: false` in the entry leaves it out.
+
 Exceptions are grouped by type, message (with ids and numbers taken out) and the first frame of your own code. Resolve a group when it is fixed, or ignore it; a resolved group that happens again opens again. Errors in the browser are reported too, from Pages of an App that uses Observe, to its `/__space/client-errors` Endpoint. Anyone can post to that Endpoint, so Observe opens at most 30 new groups of browser errors an hour for one App, and drops a browser group not seen for `retain.raw`.
 
 ## Options

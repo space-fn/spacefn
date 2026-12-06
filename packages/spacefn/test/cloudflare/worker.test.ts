@@ -111,6 +111,22 @@ describe("worker", () => {
 		]);
 	});
 
+	it("logs a request as one line of JSON, unless the entry turns the request log off", async () => {
+		const { app, env } = setup();
+		await get(app, env);
+		expect(logged).toHaveLength(1);
+		expect(JSON.parse(logged[0]!)).toMatchObject({
+			message: "Sent HTTP response",
+			level: "INFO",
+			annotations: { "http.method": "GET", "http.url": "/hello", "http.status": 200 },
+		});
+		const quiet = worker(
+			entryOf({ services: [platform(manifest), resources(manifest)], requestLog: false }),
+		);
+		await get(quiet, env);
+		expect(logged).toHaveLength(1);
+	});
+
 	it("refuses a cross-site post unless the entry turns the check off", async () => {
 		const { app, env } = setup();
 		const evil = { method: "POST", headers: { origin: "https://evil.test" } };

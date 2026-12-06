@@ -30,4 +30,4 @@ export const captureLogs = (...expected: readonly RegExp[]): readonly string[] =
 };
 
 /** The line `HttpMiddleware.logger` writes for each request. */
-export const REQUEST_LOG = /INFO .*Sent HTTP response/;
+export const REQUEST_LOG = /INFO .*Sent HTTP response|"Sent HTTP response"/;

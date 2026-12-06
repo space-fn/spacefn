@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, type ManagedRuntime, Option, Tracer } from "effect";
+import { Context, Effect, Layer, Logger, type ManagedRuntime, Option, Tracer } from "effect";
 import {
 	HttpMiddleware,
 	HttpRouter,
@@ -260,8 +260,9 @@ export const httpLayer = <E = never>(
 					...REDACTED_PARAMS,
 					...Context.get(built, UrlParams.CurrentRedactedNames),
 				]),
-				// The server's request span starts outside `provided`: it needs the services' Tracer too.
-				Layer.succeedContext(Context.pick(Tracer.Tracer)(built)),
+				// The server's request span and log start outside `provided`: they need the
+				// services' Tracer and loggers too.
+				Layer.succeedContext(Context.pick(Tracer.Tracer, Logger.CurrentLoggers)(built)),
 			) as Layer.Layer<never, SpaceError, HttpRouter.HttpRouter>;
 		}),
 	);
@@ -311,6 +312,7 @@ export const webHandler = (
 		{
 			memoMap: runtime.memoMap,
 			routerConfig,
+			disableLogger: space.options.requestLog === false,
 			middleware: (handle) =>
 				Effect.gen(function* () {
 					const ip = yield* ClientIp;
