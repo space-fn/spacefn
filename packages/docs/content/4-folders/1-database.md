@@ -5,7 +5,9 @@ icon: database
 
 # database/
 
-One folder per database. Its name is the database's: `database/main/` is `main`, imported as `MainDb` from `#space/db/main.ts`. You write its schema as TypeScript migrations and the queries a Model can't say in SQL, and `space gen` turns them into a typed service.
+`database/` has one folder per database. In it you write the database's tables, as migrations, and the SQL a Model can't say, as query files. `space gen` reads both, checks each query against the tables, and writes a typed service for it.
+
+The folder's name is the database's: `database/main/` is `main`, and its service is `MainDb`, imported from `#space/db/main.ts`.
 
 ```txt
 database/
@@ -14,35 +16,38 @@ database/
 │   │   ├── 2026_01_01_000000_create_todos.ts     Migration.make(...)
 │   │   └── 2026_02_01_000000_add_due_dates.ts
 │   ├── queries/
-│   │   ├── toggle-todo.sql        MainDb.toggleTodo({ id })
+│   │   ├── find-todo.sql          MainDb.findTodo({ id })
 │   │   └── todos/
 │   │       └── mark-done.sql      MainDb.todos.markDone({ id })
-│   └── seed.ts                    space db:seed
+│   └── seed.ts                    run by space db:seed
 └── analytics/                     a second database, AnalyticsDb
     └── ...
 ```
 
-The **Models** over its tables live with the features that own them, in `modules/<feature>/models.ts`.
+The **Models** over its tables live with the features that own them, in `modules/<feature>/models.ts`. Files and folders starting with `_` are skipped in `migrations/` and `queries/`, so you can keep a draft there.
 
-## `Database.make`
+## Declared in `infra/db.ts`
 
-Each folder is a database [`infra/db.ts`](0-infra.md#dbts) declares, with how it's reached and when it migrates. A folder with no declaration stops `space gen` with `DB_UNDECLARED`:
+Each folder is a database that [`infra/db.ts`](0-infra.md#dbts) declares, with how it's reached and when it migrates. A folder without one stops `space gen` with `DB_UNDECLARED`:
 
 ```ts [infra/db.ts]
 import { Database } from "spacefn";
 
-export const Main = Database.make("main", { driver: "d1", migrateOn: "startup" });
+export const Main = Database.make("main");
 ```
 
-| Key         | Values                                                                                    |
-| ----------- | ----------------------------------------------------------------------------------------- |
-| `driver`    | `d1` or `durable-object` (Cloudflare), `libsql` (both Platforms)                          |
-| `migrateOn` | `startup`: pending migrations run as the app starts. `call`: you run them                 |
-| `open`      | `startup` (the default): the entry opens it. `manual`: your code does, for one per tenant |
+| Option      | Values                                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------- |
+| `dialect`   | `sqlite` (the default) or `postgres`                                                                          |
+| `driver`    | SQLite: `d1` or `durable-object` (Cloudflare only), `libsql` (every Platform). Postgres: `postgres` or `neon` |
+| `migrateOn` | `startup` (the default): pending migrations run as the App starts. `call`: only when you run them             |
+| `open`      | `startup` (the default): the entry opens it. `manual`: your code does, as for one database per tenant         |
+
+The App that reads it lists it in its `uses`, in `infra/app.ts`. See [Database](../6-guides/5-database.md#drivers) for each driver.
 
 ## `migrations/`
 
-`<YYYY_MM_DD_HHMMSS>_<name>.ts`, applied in name order, each once and only forward:
+A migration changes the tables. Its name starts with the date and time, `<YYYY_MM_DD_HHMMSS>_<name>.ts`, so name order is the order you wrote them in:
 
 ```ts [database/main/migrations/2026_01_01_000000_create_todos.ts]
 import { Migration } from "spacefn";
@@ -56,11 +61,15 @@ export default Migration.make((schema) =>
 );
 ```
 
-A migration edited after it ran is refused, so change the schema with a new one. `space migrate --pretend` prints the SQL.
+Each migration runs once, in name order, and only forward. spacefn keeps a checksum of each one it ran. Edit a migration that already ran on a database, and migrating that database stops with an error that says so. To change a table, add a new migration.
+
+`space migrate --pretend` prints the SQL of the pending migrations without running it, and `space migrate:status` lists which have run.
 
 ## `queries/`
 
-One statement per file. The file name is the function's, `find-todo.sql` is `findTodo`, and a folder groups its queries under its name. Comments type what SQL can't say:
+One SQL statement per file. The file's name is the function's: `find-todo.sql` is `MainDb.findTodo`. A folder groups its queries under its name: `todos/mark-done.sql` is `MainDb.todos.markDone`.
+
+Comments say what SQL can't: `@param` types each `:name`, and `-- :one` returns a single row, as an `Option`:
 
 ```sql [database/main/queries/find-todo.sql]
 -- :one
@@ -68,24 +77,58 @@ One statement per file. The file name is the function's, `find-todo.sql` is `fin
 SELECT id, title, done FROM todos WHERE id = :id;
 ```
 
-`space gen` checks every query against the migrations, and reports a wrong table or column with its file.
+```sql [database/main/queries/todos/mark-done.sql]
+-- @param id number
+UPDATE todos SET done = 1 WHERE id = :id;
+```
+
+Without `-- :one`, a `SELECT` returns its rows, and an `UPDATE`, `INSERT` or `DELETE` returns nothing (unless it has `RETURNING`). `space gen` checks every query against the tables the migrations make, and reports a wrong table or column with its file.
 
 ## `seed.ts`
 
-Rows to try the app with: its default export is an Effect, usually calling factories. `space db:seed` runs it.
+Rows to try the app with. Its default export is an Effect, which usually calls a Model's factory. `space db:seed` runs it on each migrated database:
+
+```ts [modules/todos/factories.ts]
+import { Model } from "spacefn";
+
+import { Todo } from "./models.ts";
+
+/** Todos for tests and the seed: "Todo 1", "Todo 2", and so on, not done. */
+export const TodoFactory = Model.factory(Todo, {
+	definition: (n) => ({ title: `Todo ${n}`, done: false }),
+	states: { done: { done: true } },
+});
+```
+
+```ts [database/main/seed.ts]
+import { Effect } from "effect";
+
+import { TodoFactory } from "#modules/todos/factories.ts";
+
+export default Effect.gen(function* () {
+	yield* TodoFactory.createMany(5);
+	yield* TodoFactory.state("done").create({ title: "Install spacefn" });
+});
+```
 
 ## Using it
 
+A feature reads and writes one table's rows through its Model, and calls the query files for the rest:
+
 ```ts [modules/todos/todos.ts]
+import { Effect, Option } from "effect";
+
 import MainDb from "#space/db/main.ts";
 
 import { Todo } from "./models.ts";
 
 export const list = Todo.query().orderBy(Todo.id.asc()).get();
-export const add = (title: string) => Todo.create({ title, done: false });
-export const toggle = (id: number) => MainDb.toggleTodo({ id });
-```
+export const add = ({ title }: { readonly title: string }) => Todo.create({ title, done: false });
 
-Files and folders starting with `_` are drafts, skipped in all three places.
+/** The todo's title, if there is a todo with this id. */
+export const title = (id: number) =>
+	Effect.map(MainDb.findTodo({ id }), Option.map((todo) => todo.title));
+export const markDone = (id: number) => MainDb.todos.markDone({ id });
+```
 
 Read more in [Database](../6-guides/5-database.md).
