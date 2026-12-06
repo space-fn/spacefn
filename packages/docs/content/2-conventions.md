@@ -34,7 +34,7 @@ my-app/
 
 [Folders](4-folders/index.md) has a page for each of these, with what goes in it and an example.
 
-Only `infra/`, `app/` and `database/` have rules spacefn checks. `modules/` and `lib/` are a layout, not a rule: spacefn never reads them. But the docs, the new app and the examples all use it, so every example applies to your app as is.
+Only `infra/`, `app/` and `database/` have rules spacefn checks. `modules/` and `lib/` are a layout, not a rule: spacefn only looks in them for `*.server.ts` files. But the docs, the new app and the examples all use it, so every example applies to your app as is.
 
 ## Where code goes
 

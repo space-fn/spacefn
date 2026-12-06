@@ -50,4 +50,4 @@ my-app/
 | [`.env`](8-env.md)                                   | Variables for dev and for each deploy stage     |
 | [`package.json`](9-package-json.md)                  | Scripts, dependencies, `#` imports              |
 
-Only `infra/`, `app/` and `database/` have rules spacefn checks: `space gen` reads them, and stops with an error that names the file when one is wrong. `modules/` and `lib/` are a layout, not a rule. spacefn never reads them, but the docs, the new app and the examples all use them, so every kind of code has one place to look; see [Best practices](../3-best-practices.md).
+Only `infra/`, `app/` and `database/` have rules spacefn checks: `space gen` reads them, and stops with an error that names the file when one is wrong. `modules/` and `lib/` are a layout, not a rule. spacefn only looks in them for `*.server.ts` files, but the docs, the new app and the examples all use them, so every kind of code has one place to look; see [Best practices](../3-best-practices.md).
