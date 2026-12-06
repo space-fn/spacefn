@@ -131,6 +131,7 @@ export { escapeHtml, html, Html, once, raw, type HtmlValue } from "./html.ts";
 export { redirect, type RedirectOptions } from "./http/respond.ts";
 export {
 	MAX_ITERATIONS,
+	RECOMMENDED_ITERATIONS,
 	MAX_PASSWORD_LENGTH,
 	MIN_PASSWORD_LENGTH,
 	Password,

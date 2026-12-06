@@ -3,10 +3,19 @@ import { Effect, Schema } from "effect";
 import { constantTimeEqual, fromBase64Url, randomBytes, toBase64Url } from "./encoding.ts";
 
 /**
- * The most PBKDF2 iterations Workers accept; more fail at run time. It is
- * below OWASP's 600,000, so pair passwords with rate limiting on sign-in.
+ * The most PBKDF2 iterations Workers accept, and the default everywhere, so a
+ * hash made on one Platform verifies on the others. It is below OWASP's
+ * 600,000, so pair passwords with rate limiting on sign-in and a `pepper`.
  */
 export const MAX_ITERATIONS = 100_000;
+/**
+ * OWASP's count for PBKDF2-SHA256. Pass it as `iterations` on Node and AWS;
+ * a Worker can neither make nor verify such a hash, so an App that may move
+ * to Cloudflare keeps the default.
+ */
+export const RECOMMENDED_ITERATIONS = 600_000;
+/** Past this a count is a mistake or a corrupted row, not a cost. */
+const ITERATIONS_LIMIT = 10_000_000;
 export const MIN_PASSWORD_LENGTH = 12;
 /** Limits the work one request can ask for. */
 export const MAX_PASSWORD_LENGTH = 1024;
@@ -22,7 +31,11 @@ export class WeakPassword extends Schema.TaggedError<WeakPassword>()("WeakPasswo
 }) {}
 
 export interface PasswordOptions {
-	/** Iterations for new hashes, and the target `needsRehash` compares with. Default `MAX_ITERATIONS`. */
+	/**
+	 * Iterations for new hashes, and the target `needsRehash` compares with.
+	 * Default `MAX_ITERATIONS`, which is also the most a Worker takes; on Node
+	 * and AWS use `RECOMMENDED_ITERATIONS`.
+	 */
 	readonly iterations?: number;
 	/**
 	 * A server secret mixed in before PBKDF2. Keep it outside the database (an
@@ -38,9 +51,17 @@ export interface PasswordCheck {
 	readonly needsRehash: boolean;
 }
 
+/** Workers refuse more than `MAX_ITERATIONS`, with an error that doesn't say why. */
+const onWorkers = () =>
+	(globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent ===
+	"Cloudflare-Workers";
+
 const checkIterations = (iterations: number) => {
-	if (!Number.isInteger(iterations) || iterations < 1 || iterations > MAX_ITERATIONS)
-		throw new RangeError(`Iterations must be an integer from 1 to ${MAX_ITERATIONS}`);
+	const most = onWorkers() ? MAX_ITERATIONS : ITERATIONS_LIMIT;
+	if (!Number.isInteger(iterations) || iterations < 1 || iterations > most)
+		throw new RangeError(
+			`Iterations must be an integer from 1 to ${most}${onWorkers() ? ", the most a Worker takes" : ""}`,
+		);
 };
 
 const derive = (password: string, salt: Uint8Array, iterations: number, pepper?: string) =>
@@ -118,5 +139,8 @@ const verify = (
 		return { valid: constantTimeEqual(actual, expected), needsRehash: iterations < target };
 	});
 
-/** Password hashing that runs on Workers and Bun alike (WebCrypto PBKDF2). */
+/**
+ * Password hashing that runs on Workers, Node and Lambda alike (WebCrypto
+ * PBKDF2). A hash of more than `MAX_ITERATIONS` is for Node and AWS only.
+ */
 export const Password = { hash, verify } as const;

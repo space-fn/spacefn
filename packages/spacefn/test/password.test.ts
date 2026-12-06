@@ -1,8 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Effect, Exit } from "effect";
+import { vi } from "vitest";
 
 import { constantTimeEqual, fromBase64Url, toBase64Url } from "../src/auth/encoding.ts";
-import { MAX_ITERATIONS, Password } from "../src/auth/password.ts";
+import { MAX_ITERATIONS, Password, RECOMMENDED_ITERATIONS } from "../src/auth/password.ts";
 
 const fast = { iterations: 1000 };
 
@@ -79,6 +80,36 @@ describe("Password", () => {
 			expect(yield* Effect.flip(Password.hash("x".repeat(1025)))).toMatchObject({
 				reason: "too-long",
 			});
+		}),
+	);
+
+	it.effect("takes OWASP's count off Workers, and refuses it on one", () =>
+		Effect.gen(function* () {
+			const strong = { iterations: RECOMMENDED_ITERATIONS };
+			const hash = yield* Password.hash("correct horse battery", strong);
+			expect(hash.split("$")[1]).toBe("600000");
+			expect(yield* Password.verify("correct horse battery", hash, strong)).toEqual({
+				valid: true,
+				needsRehash: false,
+			});
+			// A hash at the default is due for a rehash once the App asks for more.
+			const old = yield* Password.hash("correct horse battery");
+			expect((yield* Password.verify("correct horse battery", old, strong)).needsRehash).toBe(true);
+
+			vi.stubGlobal("navigator", { userAgent: "Cloudflare-Workers" });
+			try {
+				const refused = [
+					Password.hash("correct horse battery", strong),
+					Password.verify("x", hash),
+				];
+				for (const effect of refused) {
+					const exit = yield* Effect.exit(effect as Effect.Effect<unknown, unknown>);
+					expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
+				}
+				expect((yield* Password.verify("correct horse battery", old)).valid).toBe(true);
+			} finally {
+				vi.unstubAllGlobals();
+			}
 		}),
 	);
 
