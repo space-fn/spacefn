@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Clock, Effect, Fiber } from "effect";
+import { Clock, Deferred, Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { Schedule } from "spacefn";
 
@@ -52,5 +52,27 @@ describe("runScheduler", () => {
 			yield* Fiber.interruptAll(fibers);
 			expect(ran.length).toBe(3);
 		}),
+	);
+
+	it.effect("skips a task that is still running, and finishes it when told to stop", () =>
+		Effect.gen(function* () {
+			const ran: string[] = [];
+			const stop = yield* Deferred.make<void>();
+			const slow = Effect.gen(function* () {
+				ran.push("start");
+				yield* Effect.sleep("150 seconds");
+				ran.push("end");
+			});
+			const fiber = yield* Effect.forkChild(
+				runScheduler([Schedule.everyMinute().run(slow)], Deferred.await(stop)),
+			);
+			// Due at minutes 1, 2 and 3: the first run ends at 3.5, so 2 and 3 are skipped.
+			yield* minutes(3);
+			expect(ran).toEqual(["start"]);
+			yield* Deferred.succeed(stop, undefined);
+			yield* minutes(1);
+			yield* Fiber.join(fiber);
+			expect(ran).toEqual(["start", "end"]);
+		}).pipe(Effect.provide(stateAt("schedule-alone.db"))),
 	);
 });

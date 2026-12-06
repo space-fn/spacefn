@@ -22,6 +22,9 @@ const SCHEMA = [
 	`CREATE TABLE IF NOT EXISTS space_schedule (
 		cron TEXT NOT NULL, minute INTEGER NOT NULL, PRIMARY KEY (cron, minute)
 	) WITHOUT ROWID`,
+	`CREATE TABLE IF NOT EXISTS space_lock (
+		key TEXT PRIMARY KEY, owner TEXT NOT NULL, expires_at INTEGER NOT NULL
+	) WITHOUT ROWID`,
 ];
 
 /**
