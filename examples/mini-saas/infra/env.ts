@@ -8,3 +8,5 @@ export const AppPreviousKeys = Crypt.PreviousKeys;
 export const FreeProjects = Env.int("FREE_PROJECTS", { default: 3 });
 /** Who may sign in to the admin App, as `Authorization: Bearer`. */
 export const AdminToken = Env.secret("ADMIN_TOKEN");
+/** Where issue changes are POSTed as JSON, if anywhere. */
+export const IssueWebhook = Env.string("ISSUE_WEBHOOK_URL", { optional: true });
