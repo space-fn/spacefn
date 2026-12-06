@@ -114,6 +114,31 @@ describe("Model", () => {
 		}).pipe(Effect.provide(Db)),
 	);
 
+	it.effect("writes only the changed fields, so a stale instance undoes nothing", () =>
+		Effect.gen(function* () {
+			const shop = yield* ShopFactory.create();
+			const stale = yield* Shop.findOrFail(shop.id);
+			yield* shop.update({ name: "Renamed" });
+			const closed = yield* stale.update({ open: false });
+			expect([closed.name, closed.open]).toEqual(["Renamed", false]);
+			// Nothing to change still answers the row as it is now.
+			expect((yield* stale.update({})).name).toBe("Renamed");
+		}).pipe(Effect.provide(Db)),
+	);
+
+	it.effect("takes a list longer than D1's 100 parameters, in in() and with()", () =>
+		Effect.gen(function* () {
+			const shops = yield* ShopFactory.createMany(150);
+			yield* Product.create({ shopId: shops[149]!.id, name: "Mug", price: 900 });
+			const ids = shops.map((s) => s.id);
+			expect(yield* Shop.query().where(Shop.id.in(ids)).count()).toBe(150);
+			const slugs = shops.map((s) => s.slug);
+			expect(yield* Shop.query().where(Shop.slug.in(slugs)).count()).toBe(150);
+			const loaded = yield* Shop.query().where(Shop.id.in(ids)).with(Shop.products).get();
+			expect(loaded.flatMap((s) => s.products.map((p) => p.name))).toEqual(["Mug"]);
+		}).pipe(Effect.provide(Db)),
+	);
+
 	it.effect("eager-loads relations with one query each", () =>
 		Effect.gen(function* () {
 			const [a, b] = yield* ShopFactory.createMany(2);

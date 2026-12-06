@@ -283,14 +283,22 @@ export const Class =
 					ctor.update as unknown as Schema.Codec<unknown, Record<string, unknown>>,
 				)(made).pipe(Effect.catch(fail("update")));
 				const sets: Statement.Fragment[] = [];
+				// Only what changed, and what sets itself (`updatedAt`): the instance may be stale,
+				// and writing its other fields back would undo an edit made since it was read.
 				const plain = Object.fromEntries(
-					Object.entries(row).filter(([field]) => !translated.has(field)),
+					Object.entries(row).filter(
+						([field]) =>
+							!translated.has(field) &&
+							(field in changes || hasDefault(ctor.update.fields[field] as Schema.Top)),
+					),
 				);
 				if (Object.keys(plain).length) sets.push(sql`${sql.update(toColumns(plain))}`);
 				for (const field of Object.keys(patches))
 					sets.push(merge(sql, snake(field), JSON.parse(row[field] as string)));
-				const rows =
-					yield* sql`UPDATE ${sql(table)} SET ${sql.csv(sets)} WHERE ${sql(snake(primaryKey))} = ${encodeKey(self[primaryKey])} RETURNING *`;
+				const key = sql`${sql(snake(primaryKey))} = ${encodeKey(self[primaryKey])}`;
+				const rows = sets.length
+					? yield* sql`UPDATE ${sql(table)} SET ${sql.csv(sets)} WHERE ${key} RETURNING *`
+					: yield* sql`SELECT * FROM ${sql(table)} WHERE ${key}`;
 				return one(yield* decodeRows(ctor, rows));
 			});
 		};
