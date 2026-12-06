@@ -30,6 +30,11 @@ const MAX_RECEIVES = 100;
 export interface AwsOptions {
 	/** The Function's memory in MB; Lambda gives CPU in proportion. Default 1024. */
 	readonly memorySize?: number;
+	/**
+	 * How long CloudWatch keeps each Function's logs, such as `"90 days"`;
+	 * `"forever"` never expires them. Default `"30 days"`.
+	 */
+	readonly logRetention?: Duration.Input | "forever";
 }
 
 const allow = (actions: readonly string[], resources: readonly unknown[]) => ({
@@ -44,14 +49,19 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 		// Kv and RateLimiter; `exp` is each item's expiry, in epoch seconds.
 		const table = yield* app.shared(
 			"KV",
-			AWS.DynamoDB.Table("KV", {
-				partitionKey: "k",
-				attributes: { k: "S" },
-				billingMode: "PAY_PER_REQUEST",
-				timeToLiveSpecification: { AttributeName: "exp", Enabled: true },
-			}),
+			app.keep(
+				AWS.DynamoDB.Table("KV", {
+					partitionKey: "k",
+					attributes: { k: "S" },
+					billingMode: "PAY_PER_REQUEST",
+					timeToLiveSpecification: { AttributeName: "exp", Enabled: true },
+				}),
+			),
 		);
-		const blob = yield* app.shared("BLOB", AWS.S3.Bucket("BLOB", { forceDestroy: false }));
+		const blob = yield* app.shared(
+			"BLOB",
+			app.keep(AWS.S3.Bucket("BLOB", { forceDestroy: false })),
+		);
 		const env: Record<string, unknown> = {
 			SPACE_KV_TABLE: table.tableName,
 			SPACE_BLOB_BUCKET: blob.bucketName,
@@ -67,7 +77,7 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 
 		// One S3 bucket per bucket Resource, reachable only by the Apps that list it.
 		for (const { binding } of app.buckets) {
-			const bucket = yield* app.shared(binding, AWS.S3.Bucket(binding, {}));
+			const bucket = yield* app.shared(binding, app.keep(AWS.S3.Bucket(binding, {})));
 			env[binding] = bucket.bucketName;
 			buckets.push(bucket);
 		}
@@ -148,46 +158,56 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 			);
 
 		// `vite build` wrote the Function and its client files there; `space deploy` runs it first.
-		const fn = yield* AWS.Lambda.Function(app.id("Function"), {
-			main: `${lambdaDir(app.out)}/index.js`,
-			bundle: false,
-			handler: "handler",
-			functionUrl: true,
-			timeout: TIMEOUT,
-			// Only the schedule invokes it asynchronously. A retry would run every task of the cron
-			// again, those that succeeded too; a task that failed waits for its next time.
-			eventInvokeConfig: { maximumRetryAttempts: 0 },
-			memorySize: options.memorySize ?? 1024,
-			env,
-		});
+		const fn = yield* app.own("Function", (id) =>
+			AWS.Lambda.Function(id, {
+				main: `${lambdaDir(app.out)}/index.js`,
+				bundle: false,
+				handler: "handler",
+				functionUrl: true,
+				timeout: TIMEOUT,
+				// Only the schedule invokes it asynchronously. A retry would run every task of the cron
+				// again, those that succeeded too; a task that failed waits for its next time.
+				eventInvokeConfig: { maximumRetryAttempts: 0 },
+				memorySize: options.memorySize ?? 1024,
+				// Lambda's own log group never expires.
+				logging: { retention: options.logRetention ?? "30 days" },
+				env,
+			}),
+		);
 		yield* fn.bind("SpaceResources", { policyStatements: statements });
 
 		for (const { binding } of app.consumes)
-			yield* AWS.Lambda.EventSourceMapping(app.id(`${binding}_CONSUMER`), {
-				functionName: fn.functionName,
-				eventSourceArn: queues.get(binding)!.queueArn,
-				batchSize: 10,
-				// A message its Job retries comes back on its own, not with the whole batch.
-				functionResponseTypes: ["ReportBatchItemFailures"],
-			});
+			yield* app.own(`${binding}_CONSUMER`, (id) =>
+				AWS.Lambda.EventSourceMapping(id, {
+					functionName: fn.functionName,
+					eventSourceArn: queues.get(binding)!.queueArn,
+					batchSize: 10,
+					// A message its Job retries comes back on its own, not with the whole batch.
+					functionResponseTypes: ["ReportBatchItemFailures"],
+				}),
+			);
 
 		for (const [index, cron] of app.crons.entries()) {
-			const rule = yield* AWS.EventBridge.Rule(app.id(`Schedule${index}`), {
-				scheduleExpression: awsCron(cron),
-				targets: [
-					{
-						Id: "spacefn",
-						Arn: fn.functionArn,
-						Input: JSON.stringify({ spacefn: "schedule", cron }),
-					},
-				],
-			});
-			yield* AWS.Lambda.Permission(app.id(`Schedule${index}Invoke`), {
-				action: "lambda:InvokeFunction",
-				functionName: fn.functionName,
-				principal: "events.amazonaws.com",
-				sourceArn: rule.ruleArn,
-			});
+			const rule = yield* app.own(`Schedule${index}`, (id) =>
+				AWS.EventBridge.Rule(id, {
+					scheduleExpression: awsCron(cron),
+					targets: [
+						{
+							Id: "spacefn",
+							Arn: fn.functionArn,
+							Input: JSON.stringify({ spacefn: "schedule", cron }),
+						},
+					],
+				}),
+			);
+			yield* app.own(`Schedule${index}Invoke`, (id) =>
+				AWS.Lambda.Permission(id, {
+					action: "lambda:InvokeFunction",
+					functionName: fn.functionName,
+					principal: "events.amazonaws.com",
+					sourceArn: rule.ruleArn,
+				}),
+			);
 		}
 
 		return { url: fn.functionUrl };
@@ -201,5 +221,5 @@ const make = (options: AwsOptions = {}): Platform => ({
 	deploy: deploy(options),
 });
 
-/** The AWS Platform; `Aws.make({ memorySize })` sizes the Functions. */
+/** The AWS Platform; `Aws.make({ memorySize, logRetention })` sizes the Functions and keeps their logs longer. */
 export const Aws: Platform & { readonly make: typeof make } = { ...make(), make };

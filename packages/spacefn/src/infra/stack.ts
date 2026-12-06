@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import * as Alchemy from "alchemy";
-import { Effect, Layer, type Redacted } from "effect";
+import { passphraseEncryption } from "alchemy/State/PassphraseEncryption";
+import { Effect, Layer, type Config, type Redacted } from "effect";
 import { SpaceError, type DbDriver, type PlatformName, type PlatformRef } from "spacefn";
 import {
 	APP,
@@ -21,7 +22,7 @@ import {
 
 import { loadBackground } from "./load-entry.ts";
 import { neonProviders } from "./neon.ts";
-import { variables } from "./variables.ts";
+import { DEPLOYING, unreadable, variables } from "./variables.ts";
 
 /** A database an App opens at startup, with its driver resolved for the App's Platform. */
 export interface DeployDatabase {
@@ -67,8 +68,23 @@ export interface DeployApp {
 	readonly observe: ObserveInfo | undefined;
 	/** `space dev`'s port for this App, when set. */
 	readonly devPort: number | undefined;
-	/** A logical id unique in the Stack: `id("Worker")` is `Worker` alone, `web-Worker` among several. */
-	readonly id: (name: string) => string;
+	/**
+	 * Makes a resource of this App alone, under a logical id that holds its
+	 * name: `own("Worker", make)` calls `make("web-Worker")`. The id is the
+	 * same whether the Stack has one App or several, so adding an App never
+	 * replaces what the first one deployed. A Stack of one App also claims the
+	 * bare id (`Worker`) spacefn gave it before, so its state moves over.
+	 */
+	readonly own: <A, E, R>(
+		id: string,
+		make: (id: string) => Effect.Effect<A, E, R>,
+	) => Effect.Effect<A, E, R>;
+	/**
+	 * Marks a resource that holds data (a database, a bucket, a volume): on a
+	 * stage the Stack `retain`s, removing it from the Stack or destroying the
+	 * stage leaves it in the account.
+	 */
+	readonly keep: <A, E, R>(resource: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 	/** Makes a resource the Stack's Apps share (a queue, a database) once, by logical id. */
 	readonly shared: <A, E, R>(id: string, make: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 }
@@ -88,9 +104,35 @@ export interface StackOptions {
 	/** The default Platform of its Apps; `App.make`'s `platform` overrides it. */
 	readonly platform: Platform;
 	readonly apps: readonly App[];
-	/** Where deploy state is kept. Default: the Platform's. */
+	/**
+	 * Where deploy state is kept. Default: the Platform's. State holds every
+	 * secret the Stack deploys; with `ALCHEMY_STATE_PASSPHRASE` set they are
+	 * encrypted in it.
+	 */
 	readonly state?: Layer.Layer<any, never, any>;
+	/**
+	 * The stages whose data outlives the Stack: there, `space destroy` and
+	 * dropping a database, bucket or Kv from `infra/` leave the resource (and
+	 * what it holds) in the account, to delete by hand. Default `["prod"]`;
+	 * `[]` deletes data with the Stack everywhere.
+	 */
+	readonly retain?: readonly string[];
 }
+
+/** The variable whose value encrypts the secrets in deploy state. Alchemy's own name for it. */
+export const STATE_PASSPHRASE = "ALCHEMY_STATE_PASSPHRASE";
+
+/**
+ * Deploy state holds each secret the Stack deploys, in plaintext unless the
+ * store is given a key. With the passphrase set, secrets are written
+ * encrypted (AES-256-GCM); state written before is read as it is and
+ * encrypted on the next deploy. Once on, every deploy needs the same value.
+ */
+export const encrypted = (
+	state: Layer.Layer<any, never, any>,
+	environment: Readonly<Record<string, string | undefined>> = process.env,
+): Layer.Layer<any, any, any> =>
+	environment[STATE_PASSPHRASE] ? state.pipe(Layer.provide(passphraseEncryption())) : state;
 
 /** What `space gen` writes to `.space/<app>/infra.json` for the deploy. */
 interface GeneratedInfra {
@@ -139,6 +181,27 @@ const platformsOf = (options: StackOptions): Platform[] => {
 const observeToken = (info: ObserveInfo | undefined): EnvInfo[] =>
 	info?.token ? [info.token] : [];
 
+/** Fails a deploy that would ship an App without a variable it needs to start. */
+const requireVariables = Effect.fn(function* (name: string, app: App) {
+	const missing = yield* unreadable(
+		app[APP].uses
+			.filter((resource) => resource[INFRA].kind === "env")
+			.map((resource) => ({
+				name: resource[INFRA].name,
+				config: (resource as unknown as { config: Config.Config<unknown> }).config,
+			})),
+	);
+	if (missing.length > 0)
+		return yield* new SpaceError({
+			code: "DEPLOY_ENV_INVALID",
+			message: `App ${name} can't start with these variables: ${missing
+				.map(({ name, reason }) => `${name} (${reason})`)
+				.join(", ")}`,
+			file: "infra/env.ts",
+			hint: "Set them in .env.<stage> or the environment of space deploy, or give them a default.",
+		});
+});
+
 const deployOf = (
 	stack: string,
 	app: App,
@@ -146,6 +209,7 @@ const deployOf = (
 	single: boolean,
 	platform: Platform,
 	shared: DeployApp["shared"],
+	retain: boolean,
 	observeUrl: unknown,
 ) =>
 	Effect.gen(function* () {
@@ -159,6 +223,7 @@ const deployOf = (
 			...used.filter((info): info is EnvInfo => info.kind === "env"),
 			...observeToken(own ?? reportsTo),
 		];
+		if (process.env[DEPLOYING]) yield* requireVariables(name, app);
 		const observeDb: DeployDatabase[] = own
 			? [
 					{
@@ -233,7 +298,17 @@ const deployOf = (
 			workflows: generated.workflows,
 			observe: own,
 			devPort: devPort ? Number(devPort) + index : undefined,
-			id: (id: string) => (single && !own ? id : `${name}-${id}`),
+			own: (id, make) => {
+				const resource = make(`${name}-${id}`);
+				// Until 0.12 a Stack of one App used the bare id.
+				return single && !own ? resource.pipe(Alchemy.renamedFrom(id)) : resource;
+			},
+			keep: (resource) =>
+				Effect.provideService(
+					resource,
+					Alchemy.RemovalPolicy.RemovalPolicy,
+					retain ? "retain" : "destroy",
+				),
 			shared,
 		} satisfies DeployApp;
 	});
@@ -273,13 +348,23 @@ export const Stack = {
 		);
 		const stack = Alchemy.Stack(
 			name,
-			{ providers, state: options.state ?? options.platform.state() } as any,
+			{ providers, state: encrypted(options.state ?? options.platform.state()) } as any,
 			Effect.gen(function* () {
+				const retain = (options.retain ?? ["prod"]).includes(yield* Alchemy.Stage);
 				const urls: Record<string, unknown> = {};
 				let observeUrl: unknown;
 				for (const [index, app] of ordered) {
 					const platform = (app[APP].platform as Platform | undefined) ?? options.platform;
-					const deploy = yield* deployOf(name, app, index, single, platform, shared, observeUrl);
+					const deploy = yield* deployOf(
+						name,
+						app,
+						index,
+						single,
+						platform,
+						shared,
+						retain,
+						observeUrl,
+					);
 					const { url } = yield* platform.deploy(deploy);
 					if (isObserve(app)) observeUrl = url;
 					urls[single && !isObserve(app) ? "url" : app[APP].name] = url;

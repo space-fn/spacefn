@@ -56,8 +56,8 @@ const deploy = (options: CloudflareDeployOptions) => (app: DeployApp) =>
 		const stage = yield* Alchemy.Stage;
 		const bindings: Record<string, any> = {
 			// Kv and Blob. R2 must be enabled on the account.
-			KV: yield* app.shared("KV", CF.KV.Namespace("KV")),
-			BLOB: yield* app.shared("BLOB", CF.R2.Bucket("BLOB")),
+			KV: yield* app.shared("KV", app.keep(CF.KV.Namespace("KV"))),
+			BLOB: yield* app.shared("BLOB", app.keep(CF.R2.Bucket("BLOB"))),
 			// The Durable Objects behind Bus and RateLimiter.
 			SPACE_BUS: CF.DurableObject("SpaceBus"),
 			SPACE_RATE_LIMITER: CF.DurableObject("SpaceRateLimiter"),
@@ -66,7 +66,7 @@ const deploy = (options: CloudflareDeployOptions) => (app: DeployApp) =>
 
 		for (const db of app.databases)
 			if (db.driver === "d1")
-				bindings[db.binding] = yield* app.shared(db.binding, CF.D1.Database(db.binding));
+				bindings[db.binding] = yield* app.shared(db.binding, app.keep(CF.D1.Database(db.binding)));
 			else if (db.driver === "neon") {
 				// Neon behind Hyperdrive, which pools and caches the Worker's connections.
 				const project = yield* neonProject(app, db);
@@ -81,7 +81,7 @@ const deploy = (options: CloudflareDeployOptions) => (app: DeployApp) =>
 
 		// One R2 bucket per bucket Resource, bound only to the Apps that list it.
 		for (const { binding } of app.buckets)
-			bindings[binding] = yield* app.shared(binding, CF.R2.Bucket(binding));
+			bindings[binding] = yield* app.shared(binding, app.keep(CF.R2.Bucket(binding)));
 
 		// Queue names are unique per account, so they carry the Stack and stage.
 		const prefix = `${app.stack}-${stage}-`.toLowerCase();
@@ -109,7 +109,7 @@ const deploy = (options: CloudflareDeployOptions) => (app: DeployApp) =>
 
 		const space = app.out ? `.space/${app.out}` : ".space";
 		const up = app.out ? "../../" : "../";
-		const worker = yield* CF.Website.Vite(app.id("Worker"), {
+		const settings = {
 			// Vite runs in .space/: its vite.config.ts is configs/vite.ts, and entry.ts runs the App's entry.ts.
 			rootDir: space,
 			main: "./entry.ts",
@@ -130,17 +130,20 @@ const deploy = (options: CloudflareDeployOptions) => (app: DeployApp) =>
 				exclude: ["data/**"],
 				lockfile: true,
 			},
-		});
+		};
+		const worker = yield* app.own("Worker", (id) => CF.Website.Vite(id, settings));
 
 		for (const { name, binding } of app.consumes)
-			yield* CF.Queues.Consumer(app.id(`${binding}_CONSUMER`), {
-				queueId: queues.get(binding)!.queueId,
-				scriptName: worker.workerName,
-				// Each Job's tries and backoff decide its retries; this only stops a runaway,
-				// which ends in the failed queue too.
-				deadLetterQueue: prefix + failedQueue(name),
-				settings: { maxRetries: 100 },
-			});
+			yield* app.own(`${binding}_CONSUMER`, (id) =>
+				CF.Queues.Consumer(id, {
+					queueId: queues.get(binding)!.queueId,
+					scriptName: worker.workerName,
+					// Each Job's tries and backoff decide its retries; this only stops a runaway,
+					// which ends in the failed queue too.
+					deadLetterQueue: prefix + failedQueue(name),
+					settings: { maxRetries: 100 },
+				}),
+			);
 
 		return { url: worker.url };
 	});

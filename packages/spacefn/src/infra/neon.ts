@@ -15,5 +15,5 @@ export const neonProviders = (): Layer.Layer<any, never, any> =>
 /** The database's Neon project, shared by the Stack's Apps. */
 export const neonProject = (app: DeployApp, db: DeployDatabase) =>
 	Effect.flatMap(Effect.promise(load), (Neon) =>
-		app.shared(`${db.binding}_NEON`, Neon.Project(`${db.binding}_NEON`)),
+		app.shared(`${db.binding}_NEON`, app.keep(Neon.Project(`${db.binding}_NEON`))),
 	);
