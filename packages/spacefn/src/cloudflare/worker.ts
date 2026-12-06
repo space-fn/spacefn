@@ -5,6 +5,7 @@ import { formatSpaceError, Mail, SpaceError, type SpaceApp, type SpaceManifest }
 import {
 	appServices,
 	BasinPipelines,
+	cloudflareCron,
 	consumeBatch,
 	DbConnector,
 	internalError,
@@ -12,6 +13,7 @@ import {
 	noConsumer,
 	pipelinesOf,
 	runSchedule,
+	scheduleCrons,
 	webHandler,
 	type Delivery,
 } from "spacefn/internal/runtime";
@@ -169,7 +171,15 @@ export const worker = (space: SpaceApp): ExportedHandler<WorkerEnv> => {
 		async scheduled(controller, env, ctx) {
 			const app = appFor(env);
 			try {
-				await app.runtime.runPromise(runSchedule(space.options.schedule ?? [], controller.cron));
+				const tasks = space.options.schedule ?? [];
+				// The trigger has its days of the week as names: see `cloudflareCron`.
+				const fired = controller.cron.toUpperCase();
+				const cron =
+					scheduleCrons(tasks).find((cron) => cloudflareCron(cron).toUpperCase() === fired) ??
+					controller.cron;
+				await app.runtime.runPromise(
+					runSchedule(tasks, cron, new Date(controller.scheduledTime || Date.now())),
+				);
 			} catch (error) {
 				// Logged readably, then rethrown so the platform records the failure.
 				logError(error);

@@ -15,7 +15,7 @@ const LOCK_MILLIS = 60_000;
 
 /**
  * Runs the schedule in this process: at the start of each minute, every task
- * whose cron (in UTC) matches, each in the background so a slow one doesn't
+ * whose cron matches (in UTC, or in its own timezone), each in the background so a slow one doesn't
  * delay the next minute. A cron's minute is first claimed in the state
  * database, so servers that share it run each task once between them. A minute
  * the process was down for is skipped.
@@ -90,7 +90,10 @@ export const runScheduler = (
 				const at = new Date(minute);
 				for (const cron of crons)
 					if (cronMatches(cron, at) && (yield* claim(cron, minute)))
-						yield* FiberSet.run(running, Effect.asVoid(Effect.exit(runSchedule(guarded, cron))));
+						yield* FiberSet.run(
+							running,
+							Effect.asVoid(Effect.exit(runSchedule(guarded, cron, at))),
+						);
 				yield* sweep(
 					minute,
 					sql`DELETE FROM space_schedule WHERE minute < ${minute - CLAIMS_KEPT}`.pipe(

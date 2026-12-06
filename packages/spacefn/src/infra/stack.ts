@@ -203,7 +203,7 @@ const deployOf = (
 			.map((info) => ({ name: info.name, binding: info.binding }));
 		const background = yield* loadBackground(process.cwd(), generated.entry);
 		const consumes = background.queues.map(queue);
-		const crons = [...new Set(background.schedule.map((task) => task.cron))];
+		const crons = [...new Set(background.schedule.flatMap((task) => task.crons))];
 		const devPort = process.env.SPACE_DEV_PORT;
 		return {
 			stack,

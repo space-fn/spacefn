@@ -18,10 +18,11 @@ import type { Plugin } from "vite";
 export interface Background {
 	/** The queues its `jobs` run on, once each: it consumes them. */
 	readonly queues: readonly QueueInfo[];
-	/** Its `schedule`, in UTC, once each cron. */
+	/** Its `schedule`, in UTC: each task with every cron it has in a year. */
 	readonly schedule: readonly {
 		readonly name: string;
 		readonly cron: string;
+		readonly crons: readonly string[];
 		readonly timezone: string | undefined;
 	}[];
 }
@@ -102,6 +103,6 @@ export const loadBackground = (
 		}
 		const schedule = (app.options.schedule ?? [])
 			.filter(isScheduled)
-			.map(({ name, cron, timezone }) => ({ name, cron, timezone }));
+			.map(({ name, cron, crons, timezone }) => ({ name, cron, crons, timezone }));
 		return { queues: [...queues.values()], schedule };
 	});

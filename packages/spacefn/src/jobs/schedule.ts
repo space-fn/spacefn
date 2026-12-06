@@ -103,11 +103,19 @@ const ScheduledTypeId = "~spacefn/Scheduled";
 /** A task of the App's `schedule`: when it runs, as a UTC cron expression, and what runs. */
 export interface Scheduled<R = any> {
 	readonly [ScheduledTypeId]: typeof ScheduledTypeId;
-	/** The five-field UTC cron expression the Platform triggers it on. */
+	/** Its five-field cron expression in UTC, as of when the App loaded. */
 	readonly cron: string;
+	/**
+	 * Every UTC expression it has in a year: one, or one per offset of its
+	 * timezone (two with daylight saving time). The Platform triggers on each,
+	 * and `runSchedule` runs the task on the one that is right that day.
+	 */
+	readonly crons: readonly string[];
+	/** The expression as given, in its own timezone. */
+	readonly expression: string;
 	/** What logs and spans call it: the Job's name, or `run`'s `name`. */
 	readonly name: string;
-	/** The timezone it was given in, if any, for `space check`'s DST warning. */
+	/** The timezone it was given in, if any. */
 	readonly timezone: string | undefined;
 	readonly effect: Effect.Effect<void, unknown, R>;
 }
@@ -122,10 +130,9 @@ export interface ScheduleBuilder {
 	/** The cron expression so far, in the schedule's own timezone. */
 	readonly expression: string;
 	/**
-	 * Reads the times in `timezone` (an IANA name such as `"Asia/Yangon"`),
-	 * converted to UTC when the App is loaded, i.e. at deploy. The Platforms
-	 * trigger in UTC, so a timezone with daylight saving time drifts by an hour
-	 * until the next deploy after a change: `space check` warns about it.
+	 * Reads the times in `timezone` (an IANA name such as `"Asia/Yangon"`).
+	 * The Platforms trigger in UTC, so a timezone with daylight saving time gets
+	 * a trigger per offset, and the task runs on the one that is right that day.
 	 */
 	readonly timezone: (timezone: string) => ScheduleBuilder;
 	/** Runs `effect` on the schedule, inline. */
@@ -175,10 +182,15 @@ export const timezoneOffset = (timezone: string, at: Date): number => {
 	return Math.round((local - utc) / 60_000);
 };
 
-/** Whether `timezone`'s offset changes during the year: it has daylight saving time. */
-export const observesDst = (timezone: string, year = new Date().getUTCFullYear()): boolean =>
-	timezoneOffset(timezone, new Date(Date.UTC(year, 0, 1))) !==
-	timezoneOffset(timezone, new Date(Date.UTC(year, 6, 1)));
+const WEEK = 7 * 24 * 60 * 60_000;
+
+/** The offsets `timezone` has in the year after `from`: one, or two with daylight saving time. */
+export const timezoneOffsets = (timezone: string, from: Date): number[] => {
+	const offsets = new Set<number>();
+	for (let week = 0; week <= 53; week++)
+		offsets.add(timezoneOffset(timezone, new Date(from.getTime() + week * WEEK)));
+	return [...offsets];
+};
 
 const list = (values: Iterable<number>) => [...values].sort((a, b) => a - b).join(",");
 
@@ -242,15 +254,22 @@ const time = (at: string): [number, number] => {
 };
 
 const builder = (expression: string, timezone: string | undefined): ScheduleBuilder => {
-	const cron = () =>
-		timezone === undefined ? expression : toUtc(expression, timezoneOffset(timezone, new Date()));
-	const scheduled = <R>(name: string, effect: Effect.Effect<void, unknown, R>): Scheduled<R> => ({
-		[ScheduledTypeId]: ScheduledTypeId,
-		cron: cron(),
-		name,
-		timezone,
-		effect,
-	});
+	const scheduled = <R>(name: string, effect: Effect.Effect<void, unknown, R>): Scheduled<R> => {
+		const now = new Date();
+		const crons =
+			timezone === undefined
+				? [expression]
+				: [...new Set(timezoneOffsets(timezone, now).map((offset) => toUtc(expression, offset)))];
+		return {
+			[ScheduledTypeId]: ScheduledTypeId,
+			cron: timezone === undefined ? expression : toUtc(expression, timezoneOffset(timezone, now)),
+			crons,
+			expression,
+			name,
+			timezone,
+			effect,
+		};
+	};
 	return {
 		expression,
 		timezone: (tz) => {
@@ -323,15 +342,28 @@ export const Schedule = {
 } as const;
 
 /**
- * Runs every task whose UTC cron expression is `cron`, at once, each in a
- * `schedule.run` span. One failing doesn't stop the others; if any failed,
- * the run dies after all finish, so the Platform records it as failed.
+ * A task's UTC cron expression at `at`: for one with a timezone, the
+ * expression under the offset the timezone has then.
+ */
+export const cronAt = (task: Scheduled, at: Date): string =>
+	task.timezone === undefined
+		? task.cron
+		: toUtc(task.expression, timezoneOffset(task.timezone, at));
+
+/**
+ * Runs every task whose UTC cron expression at `at` (when the trigger fired)
+ * is `cron`, at once, each in a `schedule.run` span. A task with a timezone
+ * has a trigger per offset and runs on the one that is right at `at`, so it
+ * keeps its local time through daylight saving changes. One failing doesn't
+ * stop the others; if any failed, the run dies after all finish, so the
+ * Platform records it as failed.
  */
 export const runSchedule = (
 	tasks: ReadonlyArray<Scheduled>,
 	cron: string,
+	at: Date = new Date(),
 ): Effect.Effect<void, never, any> => {
-	const due = tasks.filter((task) => task.cron === cron);
+	const due = tasks.filter((task) => cronAt(task, at) === cron);
 	return Effect.forEach(
 		due,
 		({ name, effect }) =>
@@ -360,5 +392,22 @@ export const runSchedule = (
 
 /** The distinct UTC cron expressions of `tasks`: the Platform's triggers. */
 export const scheduleCrons = (tasks: ReadonlyArray<Scheduled>): string[] => [
-	...new Set(tasks.map((task) => task.cron)),
+	...new Set(tasks.flatMap((task) => task.crons ?? [task.cron])),
 ];
+
+const CLOUDFLARE_DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+
+/**
+ * A UTC cron expression as a Cloudflare cron trigger. Cloudflare counts the
+ * days of the week from 1 for Sunday, where cron (and spacefn) count from 0,
+ * so the days are written as names, which mean the same on both.
+ */
+export const cloudflareCron = (cron: string): string => {
+	const fields = cron.trim().split(/\s+/);
+	const days = fields[4];
+	if (fields.length !== 5 || days === undefined || days === "*") return fields.join(" ");
+	const parsed = parseSchedule(fields.join(" "));
+	if (!parsed) return fields.join(" ");
+	const names = [...parsed.fields[4]!].sort((a, b) => a - b).map((day) => CLOUDFLARE_DAYS[day]);
+	return [...fields.slice(0, 4), names.join(",")].join(" ");
+};

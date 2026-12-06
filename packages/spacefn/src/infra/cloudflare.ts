@@ -13,6 +13,7 @@
 import * as CF from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import { Effect } from "effect";
+import { cloudflareCron } from "spacefn/internal/runtime";
 
 import { neonProject } from "./neon.ts";
 import type { DeployApp, Platform } from "./stack.ts";
@@ -103,7 +104,7 @@ const deploy = (options: CloudflareDeployOptions) => (app: DeployApp) =>
 			// Vite runs in .space/: its vite.config.ts is configs/vite.ts, and entry.ts runs the App's entry.ts.
 			rootDir: space,
 			main: "./entry.ts",
-			crons: [...app.crons],
+			crons: app.crons.map(cloudflareCron),
 			env: bindings,
 			...workerSettings(options, Boolean(process.env.ALCHEMY_DEV)),
 			...(app.devPort ? { dev: { port: app.devPort, strictPort: true } } : {}),

@@ -13,7 +13,14 @@ import {
 	runEnvelope,
 	type Delivery,
 } from "../src/jobs/job.ts";
-import { cronMatches, observesDst, runSchedule, Schedule, toUtc } from "../src/jobs/schedule.ts";
+import {
+	cloudflareCron,
+	cronMatches,
+	runSchedule,
+	Schedule,
+	scheduleCrons,
+	toUtc,
+} from "../src/jobs/schedule.ts";
 import { Queue, QueueInbox } from "../src/services/queue.ts";
 
 class Log extends Context.Service<Log, Ref.Ref<string[]>>()("test/Log") {}
@@ -321,10 +328,43 @@ describe("Schedule", () => {
 		expect(() => Schedule.daily().timezone("Mars/Base")).toThrow();
 	});
 
-	it("tells which timezones observe daylight saving time", () => {
-		expect(observesDst("Asia/Yangon")).toBe(false);
-		expect(observesDst("Europe/Berlin")).toBe(true);
-		expect(observesDst("UTC")).toBe(false);
+	it.effect("keeps a timezone's local time through daylight saving changes", () =>
+		Effect.gen(function* () {
+			// 09:00 in New York is 14:00 UTC in winter and 13:00 UTC in summer.
+			const task = Schedule.dailyAt("09:00").timezone("America/New_York").run(note("ny"));
+			expect([...task.crons].sort()).toEqual(["0 13 * * *", "0 14 * * *"]);
+			expect(scheduleCrons([task, Schedule.daily().run(Effect.void)]).sort()).toEqual([
+				"0 0 * * *",
+				"0 13 * * *",
+				"0 14 * * *",
+			]);
+			const winter = new Date("2026-01-15T14:00:00Z");
+			const summer = new Date("2026-07-15T13:00:00Z");
+			// Both triggers fire every day; the task runs on the one that is 09:00 there.
+			yield* runSchedule([task], "0 13 * * *", winter);
+			expect(yield* lines).toEqual([]);
+			yield* runSchedule([task], "0 14 * * *", winter);
+			expect(yield* lines).toEqual(["ny"]);
+			yield* runSchedule([task], "0 14 * * *", summer);
+			expect(yield* lines).toEqual(["ny"]);
+			yield* runSchedule([task], "0 13 * * *", summer);
+			expect(yield* lines).toEqual(["ny", "ny"]);
+			// No daylight saving time, one trigger.
+			expect(Schedule.daily().timezone("Asia/Yangon").run(Effect.void).crons).toEqual([
+				"30 17 * * *",
+			]);
+		}).pipe(Effect.provide(withLog)),
+	);
+
+	it("writes a Cloudflare trigger's days of the week as names", () => {
+		// Cloudflare counts 1 as Sunday, so a number would run a day early.
+		expect(cloudflareCron("0 8 * * 1")).toBe("0 8 * * MON");
+		expect(cloudflareCron("0 9 * * 1-5")).toBe("0 9 * * MON,TUE,WED,THU,FRI");
+		expect(cloudflareCron("0 0 * * 0")).toBe("0 0 * * SUN");
+		expect(cloudflareCron("0 0 * * 7")).toBe("0 0 * * SUN");
+		expect(cloudflareCron("0 0 * * */2")).toBe("0 0 * * SUN,TUE,THU,SAT");
+		expect(cloudflareCron("0 9 * * mon-fri")).toBe("0 9 * * MON,TUE,WED,THU,FRI");
+		expect(cloudflareCron("*/5 * 1 * *")).toBe("*/5 * 1 * *");
 	});
 
 	it("matches cron expressions by UTC minute", () => {

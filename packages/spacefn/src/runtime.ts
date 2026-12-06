@@ -10,9 +10,9 @@ export { OnError } from "./http/respond.ts";
 export { internalError } from "./http/middleware.ts";
 export { clientPath, fileResponse, StaticFiles, type RequestHeaders } from "./http/static.ts";
 export {
+	cloudflareCron,
 	cronMatches,
 	isScheduled,
-	observesDst,
 	runSchedule,
 	scheduleCrons,
 } from "./jobs/schedule.ts";

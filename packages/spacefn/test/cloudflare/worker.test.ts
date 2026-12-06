@@ -76,7 +76,10 @@ const setup = (vars: Record<string, string> = { GREETING: "hi" }) => {
 	const entry = app(manifest, {
 		services: [platform(manifest), resources(manifest)],
 		jobs: [SendEmail],
-		schedule: [Schedule.dailyAt("03:00").run(Kv.set("last", "nightly ran"))],
+		schedule: [
+			Schedule.dailyAt("03:00").run(Kv.set("last", "nightly ran")),
+			Schedule.weeklyOn("monday", "08:00").run(Kv.set("last", "weekly ran")),
+		],
 	});
 	return { app: worker(entry), env, values, sent };
 };
@@ -149,6 +152,14 @@ describe("worker", () => {
 		expect(values.has("last")).toBe(false);
 		await app.scheduled!({ cron: "0 3 * * *", scheduledTime: 0, noRetry() {} }, env, ctx);
 		expect(values.get("last")?.value).toBe("nightly ran");
+	});
+
+	it("runs a weekly task on its trigger, which names the day", async () => {
+		const { app, env, values } = setup();
+		const { ctx } = fakeContext();
+		// What the Stack deploys for `0 8 * * 1`: to Cloudflare 1 is Sunday.
+		await app.scheduled!({ cron: "0 8 * * MON", scheduledTime: 0, noRetry() {} }, env, ctx);
+		expect(values.get("last")?.value).toBe("weekly ran");
 	});
 
 	it("adds the entry's other Worker handlers beside spacefn's", () => {
