@@ -53,7 +53,11 @@ export interface FormFieldOptions<In extends Fields, M> {
 	readonly label?: string;
 	/** Default: the schema's `description`. */
 	readonly description?: string;
-	/** An input's `type`: `"email"`, `"password"`, `"date"`, … Default from the schema and name. */
+	/**
+	 * An input's `type`: `"email"`, `"password"`, `"url"`, … Default from the
+	 * schema and name. `"date"`, `"datetime-local"` and `"time"` draw the Kit's
+	 * own date field and time picker, not the browser's.
+	 */
 	readonly type?: string;
 	readonly autocomplete?: string;
 	readonly placeholder?: string;
@@ -160,8 +164,27 @@ const draw = <M>(
 	const aria = { "aria-describedby": describedBy };
 	const value = field.field.value as unknown;
 	const blur = field.onBlur;
-	const controlView =
-		control.kind === "checkbox"
+	const type = o.type ?? (control.kind === "input" ? control.type : "text");
+	// The Kit draws its own date and time controls; the browser's differ by browser and by system.
+	const segmented = {
+		id: field.id,
+		name: field.name,
+		value: text(value),
+		required: field.field.required,
+		invalid,
+		onInput: (typed: string) => field.onChange(typed as never),
+	};
+	const timed =
+		o.options || o.rows !== undefined || control.kind !== "input"
+			? undefined
+			: type === "time"
+				? Ui.timePicker(h, segmented)
+				: type === "date" || type === "datetime-local"
+					? Ui.dateField(h, { ...segmented, time: type === "datetime-local" })
+					: undefined;
+	const controlView = timed
+		? timed.attrs(aria).on("focusout", blur)
+		: control.kind === "checkbox"
 			? Ui.checkbox(h, { id: field.id, name: field.name })
 					.attrs(aria)
 					.checked(value === true)
@@ -196,7 +219,7 @@ const draw = <M>(
 					: Ui.input(h, {
 							id: field.id,
 							name: field.name,
-							type: o.type ?? (control.kind === "input" ? control.type : "text"),
+							type,
 							placeholder: o.placeholder,
 							invalid,
 						})

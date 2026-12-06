@@ -84,4 +84,20 @@ describe("Ui.form", () => {
 		expect(out).toContain('role="alert"');
 		expect(out).not.toContain('name="notify"');
 	});
+
+	it("draws the Kit's own date field and time picker, never the browser's", async () => {
+		const out = await render((h) =>
+			form(h, InviteForm, {
+				state,
+				onChange: () => "x",
+				onBlur: () => "x",
+				onSubmit: "x",
+				fields: { fullName: { type: "date" }, email: { type: "time" } },
+			}),
+		);
+		expect(out).not.toMatch(/type="(date|time|datetime-local)"/);
+		expect(out).toMatch(/<input[^>]*type="hidden"[^>]*name="fullName"/);
+		expect(out).toMatch(/<input[^>]*type="hidden"[^>]*name="email"/);
+		expect(out).toContain("ui-date-field");
+	});
 });
