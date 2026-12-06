@@ -17,7 +17,7 @@ import { addressOverLimit } from "../services/rate-limiter.ts";
 import { clickhouseStore } from "./clickhouse.ts";
 import { ObserveDb, observeConnection } from "./db.ts";
 import { expire, ingest, recordClientException } from "./ingest.ts";
-import type { ClientException } from "./otlp.ts";
+import { tryDecode, type ClientException } from "./otlp.ts";
 import type { Observe, ObserveInfo } from "./resource.ts";
 import { ObserveRuntime } from "./service.ts";
 import { sqliteStore, TelemetryStore } from "./store.ts";
@@ -196,8 +196,11 @@ export const receive = <A>(
 		if (!(yield* mayReport))
 			return HttpServerResponse.jsonUnsafe({ error: "Unauthorized" }, { status: 401 });
 		const body = yield* readWith(OTLP_LIMIT, (r) => r.json(), "OTLP");
+		const rows = tryDecode(decode, body);
+		if (rows === undefined)
+			return HttpServerResponse.jsonUnsafe({ error: "BadRequest" }, { status: 400 });
 		const runtime = yield* ObserveRuntime;
-		yield* ingest(runtime.connection, runtime.store, settingsOf(runtime), into(decode(body))).pipe(
+		yield* ingest(runtime.connection, runtime.store, settingsOf(runtime), into(rows)).pipe(
 			Effect.catchCause((cause) => Effect.logError("Observe could not store a batch", cause)),
 		);
 		return HttpServerResponse.jsonUnsafe({ partialSuccess: {} });

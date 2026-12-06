@@ -118,6 +118,19 @@ const source = (resource: Json | undefined) => {
 	};
 };
 
+/**
+ * `decode(body)`, or nothing when the body is JSON but not OTLP's shape (`null`,
+ * a span that is no object, attributes that are no list): the decoders read
+ * what an exporter sends and throw on anything else.
+ */
+export const tryDecode = <A>(decode: (body: any) => A, body: unknown): A | undefined => {
+	try {
+		return decode(body);
+	} catch {
+		return undefined;
+	}
+};
+
 export const decodeTraces = (body: Json): SpanRow[] => {
 	const rows: SpanRow[] = [];
 	for (const resourceSpans of body.resourceSpans ?? []) {
