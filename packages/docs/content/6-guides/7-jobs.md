@@ -54,11 +54,23 @@ export default app(manifest, {
 The payload's fields are Schemas, and `Model.ref(User)` for a row: the row is queued by its key and read again when the Job runs, so the Job sees it as it is then. If it was deleted in between, the Job is dropped, with a line in the log. The payload is encoded when it is dispatched, so a bad one fails there and not later.
 
 - The App that dispatches lists the queue in `uses`, in `infra/app.ts`. Dispatching to a queue it doesn't use, or listing a Job whose queue it doesn't use, is a type error at `App.make`.
-- A failing Job is retried until it has run `tries` times (default 3), then dropped and logged. `backoff` is the wait before each retry: one duration, or one per retry with the last repeated. `dispatch` can override both, and `delay` holds the first run back.
+- A failing Job is retried until it has run `tries` times (default 3), then given up: moved to the queue's failed queue and logged. A run that never finished, because its process died, counts as a try too. `backoff` is the wait before each retry: one duration, or one per retry with the last repeated. `dispatch` can override both, and `delay` holds the first run back.
+- A run longer than the Job's `timeout` (default 1 minute) is interrupted and counts as failed, so one stuck Job doesn't hold up its queue. On AWS a run also ends with the Function's own timeout of 30 seconds.
+- Dispatched inside `Db.transaction`, a Job is sent once the transaction commits, so its worker finds the rows, and not at all when it rolls back. This goes for Jobs that listen to an Event too. If the send fails after the commit, the request fails while the rows stay.
 - The handler gets the run as a second argument: `run.attempts` is 1 on the first, `run.id` identifies the message in logs.
 - Several Jobs can share a queue. Delivery is at least once, so make Jobs safe to run twice.
 
 On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Node it is a table in the state database, and the jobs process runs it; a message whose process died is delivered again about a minute later.
+
+### Failed Jobs
+
+A Job that is given up is kept on a queue of its own, which nothing consumes: `emails-failed` for the queue `emails`. Its message is the Job as it was queued, plus `failed`: when, after how many tries, and the error. So don't name a queue of your own `<name>-failed`.
+
+There is no command yet to list or retry them. Until there is:
+
+- **Cloudflare**: the queue `<stack>-<stage>-emails-failed` in the dashboard, where its messages can be read. It is also the dead letter queue of `emails`.
+- **AWS**: the SQS queue of the same name, kept for 14 days. A redrive in the SQS console sends its messages back to `emails`.
+- **Node**: rows of `space_queue` in the state database whose `queue` is `emails-failed`. Setting a row's `queue` back to `emails` and its `attempts` to 0 runs it again.
 
 ## Events
 

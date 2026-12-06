@@ -84,7 +84,7 @@ expect(yield* app.run(Shops.list)).toHaveLength(3);
 `testApp` puts fakes over the entry's services. Each records what the App does, for the test to assert on:
 
 - **Mail** goes to `Mail.memory`: nothing is sent. `app.mail.sent(WelcomeMail)` lists each message, rendered, with its `to`, `subject` and `html`.
-- **Jobs** run inline: `dispatch` runs the Job at once, once, in the fiber that dispatched it, so a Command's test sees what its Jobs did. `app.jobs.dispatched(NotifyAdmin)` lists each, with its `outcome` (`"done"`, or `"dropped"` when its run failed). `testApp(Web, { jobs: "record" })` only records them.
+- **Jobs** run inline: `dispatch` runs the Job at once, once, in the fiber that dispatched it, so a Command's test sees what its Jobs did. `app.jobs.dispatched(NotifyAdmin)` lists each, with its `outcome` (`"done"`, or `"failed"` when its run failed). `testApp(Web, { jobs: "record" })` only records them.
 - **Events** run their listeners, from the entry's `listen`, as in the app; `app.events.dispatched(ShopCreated)` lists each.
 
 ```ts
