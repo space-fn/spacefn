@@ -3,6 +3,7 @@ import { SqlError } from "effect/sql";
 
 import { SpaceError } from "../errors.ts";
 import type { QueryMode } from "../sql/index.ts";
+import { deferring } from "./after-commit.ts";
 import { guarded, sameReason, unsafe, type DbConnection, type DbDialect } from "./connection.ts";
 import { applyMigrations, type MigrationError, type MigrationScript } from "./migrate.ts";
 
@@ -325,7 +326,7 @@ export const database =
 				const db = yield* Service;
 				const run = connections.get(db as object)!.transaction;
 				return yield* run
-					? Effect.mapError(run(effect), (error) =>
+					? Effect.mapError(deferring(run, effect), (error) =>
 							SqlError.isSqlError(error) ? sameReason(error) : error,
 						)
 					: Effect.die(
