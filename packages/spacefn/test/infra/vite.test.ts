@@ -8,6 +8,7 @@ import { createBuilder, createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
+	appToPick,
 	assetsModule,
 	cloudflareAssetFiles,
 	DEV_HEAD_URL,
@@ -81,6 +82,21 @@ describe("cloudflareAssetFiles", () => {
 			"docs/.well-known/x",
 		])
 			expect(uploaded(path), path).toBe(true);
+	});
+});
+
+describe("appToPick", () => {
+	const apps = [{ name: "web" }, { name: "admin" }, { name: "observe", observe: true }];
+
+	it("needs no name for a Stack of one App, and takes a name given", () => {
+		expect(appToPick([apps[0]!, apps[2]!], undefined, false)).toBeUndefined();
+		expect(appToPick([apps[0]!, apps[2]!], "observe", false)).toBe("observe");
+		expect(appToPick(apps, "admin", true)).toBe("admin");
+	});
+
+	it("takes the first App under Vitest when there are several, and none otherwise", () => {
+		expect(appToPick(apps, undefined, true)).toBe("web");
+		expect(appToPick(apps, undefined, false)).toBeUndefined();
 	});
 });
 

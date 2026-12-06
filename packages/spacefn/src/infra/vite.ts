@@ -69,20 +69,35 @@ const appOfRoot = (root: string, viteRoot: string | undefined) => {
 };
 
 /**
+ * The App name for `pickApp`: none when the Stack has one App of its own.
+ * Under Vitest, with no name given, the first App does: `testApp(App)`
+ * imports whichever App's entry a test asks for.
+ */
+export const appToPick = (
+	apps: readonly { readonly name: string; readonly observe?: unknown }[],
+	name: string | undefined,
+	testing: boolean,
+): string | undefined => {
+	const own = apps.filter((app) => !app.observe);
+	if (own.length === 1 && name !== "observe") return undefined;
+	return name ?? (testing ? own[0]?.name : undefined);
+};
+
+/**
  * Reads the Stack and writes `.space/` before Vite resolves anything, so a
  * plain `vite build` or `vitest` is current too. Gives the App's plan, and
  * every App's `entry.ts` by name, for `testApp`.
  */
-const generate = async (root: string, mode: "dev" | "prod", name: string | undefined) => {
+const generate = async (
+	root: string,
+	mode: "dev" | "prod",
+	name: string | undefined,
+	testing: boolean,
+) => {
 	const exit = await Effect.runPromiseExit(
 		Effect.gen(function* () {
 			const stack = yield* loadInfra(root);
-			const app = yield* pickApp(
-				stack,
-				stack.apps.filter((app) => !app.observe).length === 1 && name !== "observe"
-					? undefined
-					: name,
-			);
+			const app = yield* pickApp(stack, appToPick(stack.apps, name, testing));
 			const { plans } = yield* genPlan(root, mode, stack);
 			const entries = Object.fromEntries(plans.map((plan) => [plan.name, join(root, plan.entry)]));
 			return { ...plans.find((plan) => plan.name === app.name)!, entries };
@@ -325,7 +340,12 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			app.root = options.root ?? nearestPackage(user.root ?? process.cwd());
 			const { root } = app;
 			const name = options.app ?? process.env.SPACE_APP ?? appOfRoot(root, user.root);
-			const plan = await generate(root, env.command === "build" ? "prod" : "dev", name);
+			const plan = await generate(
+				root,
+				env.command === "build" ? "prod" : "dev",
+				name,
+				env.mode === "test",
+			);
 			app.platform = plan.platform;
 			app.out = plan.out;
 			app.dir = plan.dir;
