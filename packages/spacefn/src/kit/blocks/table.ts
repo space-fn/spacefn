@@ -249,7 +249,7 @@ export const table = <Row, E, M>(
 		Ui.tableRow(h).children(
 			selectAll,
 			...columns.map(sortHeader),
-			o.rowActions ? Ui.tableHead(h).attrs({ "aria-label": "Actions" }) : null,
+			o.rowActions ? Ui.tableHead(h).attrs({ "aria-label": kitText("table.actions") }) : null,
 		),
 	);
 
@@ -457,7 +457,7 @@ export const table = <Row, E, M>(
 			total !== undefined && pages > 1 && change
 				? h.nav
 						.class("ui-table-pager")
-						.attrs({ "aria-label": "Pages" })
+						.attrs({ "aria-label": kitText("pagination.pages") })
 						.children(
 							h.span.attrs({ "aria-live": "polite" }).children(`Page ${page} of ${pages}`),
 							Ui.button(h, { variant: "outline", size: "sm" })

@@ -37,7 +37,7 @@ const step = (label: string, icon: string, href: string | undefined, rel: string
 export const paginationNode = (o: PaginationOptions): Node =>
 	el(
 		"nav",
-		{ class: "ui-pagination", "aria-label": "Pagination" },
+		{ class: "ui-pagination", "aria-label": kitText("pagination.label") },
 		el(
 			"ul",
 			{ class: "ui-pagination-list" },

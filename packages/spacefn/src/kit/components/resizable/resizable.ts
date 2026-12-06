@@ -1,4 +1,5 @@
 import { el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface ResizableOptions {
 	readonly direction?: "horizontal" | "vertical";
@@ -41,7 +42,7 @@ export const resizableHandleNode = (o: ResizableHandleOptions = {}): Node =>
 			class: "ui-resizable-handle",
 			role: "separator",
 			tabindex: "0",
-			"aria-label": "Resize",
+			"aria-label": kitText("split.resize"),
 		},
 		o.withHandle && el("div", { class: "ui-resizable-grip" }, iconNode("grip-vertical")),
 	);

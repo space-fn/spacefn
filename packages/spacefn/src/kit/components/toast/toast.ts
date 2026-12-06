@@ -1,4 +1,5 @@
 import { el, iconNode, variant, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface ToastOptions {
 	readonly title: string;
@@ -25,7 +26,7 @@ export const toastNode = (o: ToastOptions): Node =>
 		),
 		el(
 			"button",
-			{ class: "ui-toast-close", type: "button", "aria-label": "Dismiss" },
+			{ class: "ui-toast-close", type: "button", "aria-label": kitText("toast.dismiss") },
 			iconNode("x"),
 		),
 	);
@@ -36,4 +37,10 @@ export const toastNode = (o: ToastOptions): Node =>
  * `defineUi()` shows them and adds more with `toast()`.
  */
 export const toasterNode = (): Node =>
-	el("section", { class: "ui-toaster", popover: "manual", "aria-label": "Notifications" });
+	el("section", {
+		class: "ui-toaster",
+		popover: "manual",
+		"aria-label": kitText("notifications.label"),
+		// For the toasts the browser script adds.
+		"data-dismiss": kitText("toast.dismiss"),
+	});

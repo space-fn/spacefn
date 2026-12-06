@@ -1,4 +1,5 @@
 import { el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 import { SCHEME_KEY, type Scheme } from "./theme-toggle.client.ts";
 
 export { applyScheme, nextScheme, SCHEME_KEY, type Scheme } from "./theme-toggle.client.ts";
@@ -17,7 +18,7 @@ export const themeToggleNode = (o: { readonly scheme?: Scheme } = {}): Node =>
 			"data-variant": "ghost",
 			"data-size": "icon",
 			"data-scheme": o.scheme ?? "system",
-			"aria-label": "Colour scheme",
+			"aria-label": kitText("theme.label"),
 		},
 		iconNode("sun", { class: "ui-theme-toggle-light" }),
 		iconNode("moon", { class: "ui-theme-toggle-dark" }),

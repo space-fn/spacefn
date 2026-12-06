@@ -1,4 +1,5 @@
 import { el, iconNode, type Node } from "../../core/node.ts";
+import { kitText } from "../../lang.ts";
 
 export interface Crumb {
 	readonly label: string;
@@ -10,7 +11,7 @@ export interface Crumb {
 export const breadcrumbNode = (o: { readonly items: ReadonlyArray<Crumb> }): Node =>
 	el(
 		"nav",
-		{ class: "ui-breadcrumb", "aria-label": "Breadcrumb" },
+		{ class: "ui-breadcrumb", "aria-label": kitText("breadcrumb.label") },
 		el(
 			"ol",
 			{ class: "ui-breadcrumb-list" },

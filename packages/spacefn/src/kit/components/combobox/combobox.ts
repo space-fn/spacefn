@@ -52,7 +52,7 @@ export const comboboxNode = (o: ComboboxOptions): Node => {
 					type: "button",
 					class: "ui-input-group-button",
 					tabindex: "-1",
-					"aria-label": "Show options",
+					"aria-label": kitText("combobox.showOptions"),
 				},
 				iconNode("chevrons-up-down"),
 			),

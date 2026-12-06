@@ -221,7 +221,7 @@ const draw = <M>(
 		description ? Ui.fieldDescription(h, { id: descriptionId }).children(description) : null,
 		invalid ? Ui.fieldError(h, { id: field.errorId }).children(field.error!) : null,
 		field.field._tag === "Validating"
-			? Ui.fieldDescription(h).attrs({ "aria-live": "polite" }).children("Checking…")
+			? Ui.fieldDescription(h).attrs({ "aria-live": "polite" }).children(kitText("form.checking"))
 			: null,
 	);
 };

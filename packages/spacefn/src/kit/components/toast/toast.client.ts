@@ -63,7 +63,7 @@ export const toast = (input: ToastInput): void => {
 	const close = document.createElement("button");
 	close.className = "ui-toast-close";
 	close.type = "button";
-	close.ariaLabel = "Dismiss";
+	close.ariaLabel = section.dataset.dismiss ?? "Dismiss";
 	close.innerHTML = svg("x");
 	if (icon) item.insertAdjacentHTML("afterbegin", svg(icon));
 	item.append(content, close);

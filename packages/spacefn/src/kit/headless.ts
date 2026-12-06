@@ -213,7 +213,11 @@ export const combobox = <M>(h: H<M>, o: ComboboxOptions<M>) =>
 						}),
 					),
 					parts
-						.trigger(h.button.class("ui-input-group-button").attr("aria-label", "Show options"))
+						.trigger(
+							h.button
+								.class("ui-input-group-button")
+								.attr("aria-label", kitText("combobox.showOptions")),
+						)
 						.children(icon(h, "chevrons-up-down")),
 				),
 				parts

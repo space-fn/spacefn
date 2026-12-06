@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { banner, errorPage, notifications, relativeTime, stat } from "../../src/kit/html.ts";
+import {
+	banner,
+	breadcrumb,
+	errorPage,
+	notifications,
+	relativeTime,
+	stat,
+	themeToggle,
+	toaster,
+} from "../../src/kit/html.ts";
 import { clearActiveLang, setActiveLang } from "../../src/lang/active.ts";
 
 afterEach(clearActiveLang);
@@ -26,6 +35,23 @@ describe("the Kit's words", () => {
 		expect(notFound).toContain("doesn&#39;t exist or has moved");
 		const bell = notifications({ id: "n", items: [{ id: "a", title: "Payé", at: 0 }], now: 0 });
 		expect(bell.toString()).toContain('aria-label="Notifications : 1 non lues"');
+	});
+
+	it("name their landmarks and buttons in the Page's Locale", () => {
+		setActiveLang({
+			locale: "fr",
+			messages: {
+				"kit.breadcrumb.label": "Fil d'Ariane",
+				"kit.theme.label": "Thème",
+				"kit.toast.dismiss": "Fermer",
+			},
+		});
+		expect(breadcrumb({ items: [{ label: "Accueil" }] }).toString()).toContain(
+			'aria-label="Fil d&#39;Ariane"',
+		);
+		expect(themeToggle().toString()).toContain('aria-label="Thème"');
+		// The browser script names the toasts it adds from this.
+		expect(toaster().toString()).toContain('data-dismiss="Fermer"');
 	});
 
 	it("write dates and numbers the Page's Locale's way", () => {

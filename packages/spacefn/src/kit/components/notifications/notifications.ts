@@ -67,7 +67,11 @@ export const notificationNode = (n: Notification, o: NotificationsOptions): Node
 				...(o.locale === undefined ? {} : { locale: o.locale }),
 			}),
 		),
-		!n.read && el("span", { class: "ui-notification-dot", "aria-label": "Unread" }),
+		!n.read &&
+			el("span", {
+				class: "ui-notification-dot",
+				"aria-label": kitText("notifications.unreadOne"),
+			}),
 	);
 
 export const notificationsReadAllNode = (unread: number): Node =>

@@ -33,6 +33,7 @@ import { applyScheme, nextScheme } from "../components/theme-toggle/theme-toggle
 import type { H } from "../core/effect.ts";
 import { menu, type MenuEntry } from "../headless.ts";
 import type { IconName } from "../icons/names.ts";
+import { kitText } from "../lang.ts";
 
 /** What the shell keeps between messages: the palette, the account menu, the scheme. */
 export const ShellState = Schema.Struct({
@@ -222,9 +223,9 @@ const paletteView = <M>(h: H<M>, o: ShellOptions<M>) => {
 										"aria-controls": `${id}-list`,
 										"aria-autocomplete": "list",
 										"aria-activedescendant": matches.length > 0 ? itemId(active) : undefined,
-										"aria-label": "Search pages",
+										"aria-label": kitText("shell.searchPages"),
 										autocomplete: "off",
-										placeholder: "Search pages…",
+										placeholder: kitText("shell.searchPlaceholder"),
 									})
 									.value(state.query)
 									.on("input", ({ value }) => o.onChange({ ...state, query: value, active: 0 }))
@@ -247,7 +248,11 @@ const paletteView = <M>(h: H<M>, o: ShellOptions<M>) => {
 							),
 							h.div
 								.class("ui-command-list")
-								.attrs({ id: `${id}-list`, role: "listbox", "aria-label": "Pages" })
+								.attrs({
+									id: `${id}-list`,
+									role: "listbox",
+									"aria-label": kitText("pagination.pages"),
+								})
 								.children(
 									...matches.map((link, index) =>
 										h.a
@@ -313,7 +318,7 @@ const topBarView = <M>(h: H<M>, o: ShellOptions<M>) => {
 const toastsView = <M>(h: H<M>, o: ShellOptions<M>) =>
 	h.section
 		.class("ui-toaster", "ui-shell-toaster")
-		.attrs({ "aria-label": "Notifications" })
+		.attrs({ "aria-label": kitText("notifications.label") })
 		.children(
 			...(o.toasts ?? []).map((toast) =>
 				h.div
@@ -340,7 +345,7 @@ const toastsView = <M>(h: H<M>, o: ShellOptions<M>) =>
 						o.onDismiss
 							? h.button
 									.class("ui-toast-close")
-									.attrs({ type: "button", "aria-label": "Dismiss" })
+									.attrs({ type: "button", "aria-label": kitText("toast.dismiss") })
 									.on("click", o.onDismiss(toast.id))
 									.children(Ui.icon(h, "x"))
 							: null,

@@ -29,7 +29,12 @@ export const tableBulkNode = (o: TableBulkOptions = {}): Node => {
 	const count = o.count ?? 0;
 	return el(
 		"div",
-		{ class: "ui-table-bulk", role: "group", "aria-label": "Selected rows", hidden: count === 0 },
+		{
+			class: "ui-table-bulk",
+			role: "group",
+			"aria-label": kitText("table.selectedRows"),
+			hidden: count === 0,
+		},
 		el("span", { class: "ui-table-bulk-count", "aria-live": "polite" }, `${count} selected`),
 	);
 };
