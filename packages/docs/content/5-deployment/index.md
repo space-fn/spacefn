@@ -42,7 +42,7 @@ What the Stack creates from each App's Resources is in [Infrastructure](4-infras
 
 ## Health
 
-Every App answers `GET /up` with 200 while it serves requests, for a load balancer or an uptime check. `GET /up?deep` also pings each database (`select 1`) and bucket the App started with, and answers 503 with each one's status when one is down:
+Every App answers `GET /up` with 200 while it serves requests, for a load balancer or an uptime check. `GET /up?deep` also pings each database (`select 1`) and bucket the App started with, and answers 503 when one is down. Anyone can ask `/up`, so a deployed App answers `{ "status": "down" }` and names the Resource in its log (`Health: bucket:uploads is down`). Under `space dev` the answer has each one's status:
 
 ```json
 { "status": "down", "checks": { "database:main": "up", "bucket:uploads": "down" } }

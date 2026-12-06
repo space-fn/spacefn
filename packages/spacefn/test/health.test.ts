@@ -31,7 +31,7 @@ describe("GET /up", () => {
 		} as unknown as ManifestMiddleware;
 		const fetch = handler(httpLayer({ routes: [], middleware: [refuse] }));
 		expect(await fetch("/up")).toEqual({ status: 200, body: { status: "up" } });
-		expect(await fetch("/up?deep")).toEqual({ status: 200, body: { status: "up", checks: {} } });
+		expect(await fetch("/up?deep")).toEqual({ status: 200, body: { status: "up" } });
 		expect((await fetch("/elsewhere")).status).toBe(401);
 	});
 
@@ -39,7 +39,9 @@ describe("GET /up", () => {
 		let pinged = 0;
 		const fetch = handler(
 			Layer.effectDiscard(
-				healthRoute([{ key: "database:main", ping: Effect.sync(() => pinged++) }]),
+				healthRoute([{ key: "database:main", ping: Effect.sync(() => pinged++) }], {
+					names: true,
+				}),
 			),
 		);
 		const answers = await Promise.all(Array.from({ length: 20 }, () => fetch("/up?deep")));
@@ -52,16 +54,19 @@ describe("GET /up", () => {
 		expect(pinged).toBe(1);
 	});
 
-	it("answers 503 with ?deep when a Resource doesn't answer", async () => {
-		const fetch = handler(
-			Layer.effectDiscard(
-				healthRoute([
-					{ key: "database:main", ping: Effect.void },
-					{ key: "bucket:uploads", ping: Effect.fail("unreachable") },
-				]),
-			),
-		);
+	const pings = [
+		{ key: "database:main", ping: Effect.void },
+		{ key: "bucket:uploads", ping: Effect.fail("unreachable") },
+	];
+
+	it("answers 503 with ?deep when a Resource doesn't answer, without naming it", async () => {
+		const fetch = handler(Layer.effectDiscard(healthRoute(pings)));
 		expect(await fetch("/up")).toEqual({ status: 200, body: { status: "up" } });
+		expect(await fetch("/up?deep")).toEqual({ status: 503, body: { status: "down" } });
+	});
+
+	it("names each Resource's status under space dev", async () => {
+		const fetch = handler(Layer.effectDiscard(healthRoute(pings, { names: true })));
 		expect(await fetch("/up?deep")).toEqual({
 			status: 503,
 			body: { status: "down", checks: { "database:main": "up", "bucket:uploads": "down" } },

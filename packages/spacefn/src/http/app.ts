@@ -193,6 +193,7 @@ export const httpLayer = <E = never>(
 		readonly name?: string;
 		readonly resources?: readonly Resource[] | undefined;
 		readonly lang?: ManifestLang | undefined;
+		readonly dev?: boolean | undefined;
 	},
 	services?: Layer.Layer<any, E>,
 	extra: {
@@ -241,7 +242,9 @@ export const httpLayer = <E = never>(
 				uiLayer(manifest.ui, around, errors?.script, lang !== undefined).pipe(provided),
 				...(errors ? [errors.routes.pipe(provided)] : []),
 				Layer.effectDiscard(serveRpc(api)).pipe(provided),
-				Layer.effectDiscard(healthRoute(pingsOf(manifest, built))),
+				Layer.effectDiscard(
+					healthRoute(pingsOf(manifest, built), { names: manifest.dev === true }),
+				),
 				...(lang && manifest.ui ? [Layer.effectDiscard(overridesRoute(lang)).pipe(provided)] : []),
 				middlewareLayer(root, context, [
 					...(lang ? [localeMiddleware(lang)] : []),

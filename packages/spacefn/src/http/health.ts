@@ -5,7 +5,9 @@
  * 503 when one fails. No middleware runs around it, so a load balancer needs
  * no session or sign-in to ask; so that anyone asking can't load the
  * Resources, the pings run at most once every few seconds, and requests in
- * between get the last answer.
+ * between get the last answer. Anyone can ask, so a deployed App answers with
+ * the status alone: which Resource is down is in its log, and in the answer
+ * only under `space dev`.
  */
 import { Context, Duration, Effect, Option, Predicate } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -76,8 +78,11 @@ const check = ({ key, ping }: Ping) =>
 		Effect.map((status) => [key, status] as const),
 	);
 
-/** The `/up` route: `{ status: "up" }`, and with `?deep` each Resource's status beside it. */
-export const healthRoute = (pings: readonly Ping[]) =>
+/**
+ * The `/up` route: `{ status: "up" }`, which `?deep` makes "down" when a Resource is. With
+ * `names`, each Resource's status is beside it.
+ */
+export const healthRoute = (pings: readonly Ping[], options: { readonly names?: boolean } = {}) =>
 	Effect.gen(function* () {
 		const router = yield* HttpRouter.HttpRouter;
 		// One run at a time, shared by the requests that ask meanwhile.
@@ -95,7 +100,7 @@ export const healthRoute = (pings: readonly Ping[]) =>
 				const checks: Record<string, "up" | "down"> = yield* deep;
 				const up = Object.values(checks).every((status) => status === "up");
 				return HttpServerResponse.jsonUnsafe(
-					{ status: up ? "up" : "down", checks },
+					{ status: up ? "up" : "down", ...(options.names ? { checks } : {}) },
 					{ status: up ? 200 : 503 },
 				);
 			}).pipe(

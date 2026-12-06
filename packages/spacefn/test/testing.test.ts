@@ -143,10 +143,7 @@ describe("testApp", () => {
 			const app = yield* testApp(entry, { env });
 			const response = yield* app.fetch("/up?deep");
 			expect(response.status).toBe(200);
-			expect(yield* Effect.promise(() => response.json())).toEqual({
-				status: "up",
-				checks: { "database:notes": "up" },
-			});
+			expect(yield* Effect.promise(() => response.json())).toEqual({ status: "up" });
 		}),
 	);
 
