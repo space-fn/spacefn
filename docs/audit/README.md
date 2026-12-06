@@ -1104,3 +1104,68 @@ without a fresh attack on it. Nothing was deployed to AWS or Cloudflare.
 | E1, E16                                    | taken, agreed                            |                                                                                                                                                                                                                           |
 | E2–E5, E7, E11, E13–E15, E17               | not re-audited                           | Reworked after this pass: E2–E5 taken, the rest skipped (above)                                                                                                                                                           |
 | E6, E8, E9, E10, E12 (cookies)             | dismissed, agreed                        | Cookies go through `setCookieUnsafe`, except Observe's own two, written by hand with the right attributes                                                                                                                 |
+
+## Final audit
+
+An independent pass over `main` at `1a63442`, before v1. Nothing was deployed to AWS or Cloudflare.
+
+What was checked:
+
+- **The newest fixes.** `20ffc98` (Observe's `backTo`): only `/` and visible ASCII after it pass, so
+  `//`, `/\`, a tab or a line break fall back to `/`. `798768a`: a token-minted token never outlives its
+  creator, while a session still gives what is asked. `33aab18`: `.assetsignore` read with the
+  gitignore rules of Alchemy's own upload walk (`walkIgnoring`, `parseIgnoreRules`): every dotfile at
+  any depth stays out, `.well-known/` at any depth goes up, and a dotfile inside it stays out. That
+  matches `clientPath` on Bun and Lambda, nested `docs/.well-known/` included. Cloudflare serving
+  `.well-known/` is not seen on a real deploy.
+- **The Effect refactor** (`5403791`, `7862e87`, `b0b3de8`, `39841dd`, `6da8b50`), run side by side with
+  the code it replaced:
+  - Base64url, over 200k fuzzed strings and 20k random byte arrays: no difference.
+  - Passwords, signed tokens and TOTP: hashes and tokens from each version verify with the other, with
+    and without a pepper and over key rotation. Tokens and codes are byte-identical, and the RFC 6238
+    vectors pass. Errors on an empty key or a short secret are the same.
+  - Cron, over 66.7k valid schedules with random times, ten offsets for `toUtc`, and `cloudflareCron`:
+    no difference in matches. The only reachable change is E5's: a step larger than its field is
+    refused, and that covers more than `*/60` and `5/20` (`0 */24 * * *`, `0 0 * * */8`). A tab
+    inside a field would now read as a 6-field cron, but `Schedule.cron` folds whitespace first, so
+    nothing reaches it.
+- **The merge.** History is linear. No conflict marker (`<<<<<<<`, `|||||||`, `=======`, `>>>>>>>`) is
+  left in any tracked file. Every one of the 123 hashes this file cites is on `main`. No row id
+  repeats within a section.
+- **Security sweep.** Static files: decoded paths, `..`, encoded slashes, `.well-known/..` and paths
+  outside the root on Bun and Lambda. CSRF: `Origin: null`, an empty Origin, `same-site`, and bearer
+  with a cookie. Sessions: rotation on login, logout, `logoutAll`, and token hashing and expiry.
+  Redirects and `canonicalUrl` (`//host`, `/\host`). Header injection through `sendable`, and the
+  blob's `content-disposition` and content type. Env errors, and `awsCron` against what `Cron` now
+  takes.
+- **Fixed rows.** Every P1 (S1–S4, H1, D1, D2, J1–J3, K1, K2, C1, C2, C4) and a sample of each other
+  step (A1, H2, V1, F2, B1, T1): the commit is on `main` and a test exists.
+
+Found and fixed:
+
+- `85bda97`: tests pin a hash and a token made by the code before the refactor. They also pin the
+  base64url spellings Effect's decoder takes but spacefn refuses (padding, line breaks, spaces, `+`
+  and `/`), and `timingSafeEqual` on lengths that differ.
+- `ab669ea`: tests pin the cron refusals (oversized steps, `L`, `#`, `?`, a seconds field) and a
+  match late in the minute.
+- `b31a6b3`: D2's test passed with the fix taken out, because local SQLite takes 32,766 parameters.
+  It now counts what each statement binds and fails above 100.
+
+Still open:
+
+- K2 (`own()` in `infra/stack.ts`, with `renamedFrom` for a Stack of one App) has no automated test.
+  The ids were only proven by hand.
+- Suspected, low: the default `csrf()` isn't told Auth's cookie name, so a POST that carries the
+  session but neither `Origin` nor `Sec-Fetch-Site` passes. Every current browser sends one of them,
+  and `SameSite=Lax` also covers it. Passing `cookie` by default would close the gap.
+- Suspected, low: `staticFile` checks the resolved path, not its real one, so a symlink in
+  `dist/client` that points outside would be served. Only a build that puts one there is affected.
+- Needs a real deploy: `.well-known/` on Workers Assets, and the rows marked so above.
+
+Disagreements with this file:
+
+- The Step 4 Effect check and the E1 bullet call Effect's `Base64Url` strict. It isn't: it takes
+  padding and line breaks, and ignores spare bits. The canonical-only rule (A17) comes from
+  `fromBase64Url`'s own check, which `85bda97` now pins.
+- The Step 4 Effect check says `password.ts` is `crypto/Password`. E2 was done on `Kdf` and `Mac`
+  instead, as the later bullet says.
