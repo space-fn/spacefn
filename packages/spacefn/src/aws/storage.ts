@@ -1,5 +1,3 @@
-import { serialize } from "node:v8";
-
 import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as DynamoDB from "@distilled.cloud/aws/dynamodb";
 import * as Region from "@distilled.cloud/aws/Region";
@@ -30,7 +28,7 @@ import {
 	type BlobObject,
 	type BlobShape,
 } from "spacefn";
-import { bucketBinding, queueBinding } from "spacefn/internal/runtime";
+import { bucketBinding, delayMillis, encodeBody, queueBinding } from "spacefn/internal/runtime";
 
 /** The Lambda's own credentials and region, from its environment, and fetch to reach AWS. */
 export const clients = Layer.mergeAll(
@@ -52,6 +50,16 @@ const text = (attribute: Attribute) =>
 const number = (attribute: Attribute) =>
 	attribute && "N" in attribute ? Number(attribute.N) : undefined;
 
+const RATE = "rate:";
+const ESCAPED = "kv:";
+/**
+ * The item of a Kv key. The rate limiter's counters live in the same table
+ * under `rate:`, so a Kv key that starts like one (or like an escaped key) is
+ * stored behind `kv:`, and no Kv key can read or overwrite a counter.
+ */
+const kvItem = (key: string) =>
+	key.startsWith(RATE) || key.startsWith(ESCAPED) ? ESCAPED + key : key;
+
 /**
  * Kv on a DynamoDB table keyed by `k`: the value is `v`, its expiry `exp` in
  * epoch seconds, which is also the table's TTL attribute. DynamoDB deletes
@@ -69,7 +77,7 @@ export const kvLayer = Layer.effect(
 				Effect.gen(function* () {
 					const { Item } = yield* DynamoDB.getItem({
 						TableName: table,
-						Key: { k: { S: key } },
+						Key: { k: { S: kvItem(key) } },
 						ConsistentRead: true,
 					});
 					const value = text(Item?.v);
@@ -83,7 +91,10 @@ export const kvLayer = Layer.effect(
 			set: (key, value, options) =>
 				Effect.gen(function* () {
 					const now = yield* Clock.currentTimeMillis;
-					const item: Record<string, DynamoDB.AttributeValue> = { k: { S: key }, v: { S: value } };
+					const item: Record<string, DynamoDB.AttributeValue> = {
+						k: { S: kvItem(key) },
+						v: { S: value },
+					};
 					if (options?.ttl !== undefined) {
 						const ttl = Duration.toMillis(Duration.fromInputUnsafe(options.ttl));
 						item.exp = { N: String(Math.ceil((now + ttl) / 1000)) };
@@ -91,7 +102,7 @@ export const kvLayer = Layer.effect(
 					yield* DynamoDB.putItem({ TableName: table, Item: item });
 				}).pipe(Effect.mapError(fail("set", key)), Effect.provide(context)),
 			delete: (key) =>
-				DynamoDB.deleteItem({ TableName: table, Key: { k: { S: key } } }).pipe(
+				DynamoDB.deleteItem({ TableName: table, Key: { k: { S: kvItem(key) } } }).pipe(
 					Effect.asVoid,
 					Effect.mapError(fail("delete", key)),
 					Effect.provide(context),
@@ -117,7 +128,7 @@ export const rateLimiterLayer = Layer.effect(
 					const resetAt = start + windowMillis;
 					const { Attributes } = yield* DynamoDB.updateItem({
 						TableName: table,
-						Key: { k: { S: `rate:${key}:${start}` } },
+						Key: { k: { S: `${RATE}${key}:${start}` } },
 						UpdateExpression: "ADD c :one SET exp = if_not_exists(exp, :exp)",
 						ExpressionAttributeValues: {
 							":one": { N: "1" },
@@ -236,17 +247,19 @@ export const bucketLayer = Layer.effect(
 );
 
 /** SQS holds a message for at most 15 minutes before delivering it. */
-const MAX_DELAY_SECONDS = 900;
+const MAX_DELAY_MILLIS = 900_000;
 
 /**
  * Queue on SQS: each queue's URL is in its binding, e.g. `QUEUE_EMAILS`. A
- * body is structured-cloned, as on the other Platforms, then base64 text.
+ * body is JSON text, as on the other Platforms. A longer delay than SQS holds
+ * fails for a plain message; a Job is delayed again until it is due.
  */
 export const queueLayer = Layer.effect(
 	Queue,
 	Effect.gen(function* () {
 		const context = yield* Effect.context<Clients>();
 		return {
+			maxDelay: MAX_DELAY_MILLIS,
 			send: (queue, body, options) =>
 				Effect.gen(function* () {
 					const url = yield* Config.String(queueBinding(queue)).pipe(
@@ -255,19 +268,12 @@ export const queueLayer = Layer.effect(
 								new QueueError({ queue, message: `${queueBinding(queue)} isn't set`, cause }),
 						),
 					);
-					const message = yield* Effect.try({
-						try: () => serialize(body).toString("base64"),
-						catch: (cause) =>
-							new QueueError({ queue, message: "The message body cannot be serialized", cause }),
-					});
-					const delay =
-						options?.delay === undefined
-							? 0
-							: Math.ceil(Duration.toSeconds(Duration.fromInputUnsafe(options.delay)));
+					const message = yield* encodeBody(queue, body);
+					const delay = Math.ceil((yield* delayMillis(queue, options, MAX_DELAY_MILLIS)) / 1000);
 					yield* SQS.sendMessage({
 						QueueUrl: url,
 						MessageBody: message,
-						...(delay > 0 ? { DelaySeconds: Math.min(delay, MAX_DELAY_SECONDS) } : {}),
+						...(delay > 0 ? { DelaySeconds: delay } : {}),
 					}).pipe(
 						Effect.mapError(
 							(cause) => new QueueError({ queue, message: "The message wasn't sent", cause }),

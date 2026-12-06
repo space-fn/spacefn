@@ -10,7 +10,7 @@ import {
 	QueueError,
 	type BlobShape,
 } from "spacefn";
-import { queueBinding } from "spacefn/internal/runtime";
+import { delayMillis, encodeBody, queueBinding } from "spacefn/internal/runtime";
 
 import { binding, type WorkerEnv } from "./bindings.ts";
 
@@ -124,23 +124,30 @@ export const bucketLayer = (env: WorkerEnv): Layer.Layer<Bucket> =>
 		open: (name) => r2(() => binding<R2Bucket>(env, bucketBinding(name), "R2")),
 	});
 
-/** `Queue` on Cloudflare Queues: each queue Resource has a producer binding `QUEUE_<NAME>`. */
+/** Cloudflare Queues holds a message for at most 12 hours before delivering it. */
+export const MAX_DELAY_MILLIS = 43_200_000;
+
+/**
+ * `Queue` on Cloudflare Queues: each queue Resource has a producer binding
+ * `QUEUE_<NAME>`. A body is sent as JSON, the binding's default. A longer
+ * delay than Queues holds fails for a plain message; a Job is delayed again
+ * until it is due.
+ */
 export const queueLayer = (env: WorkerEnv): Layer.Layer<Queue> =>
 	Layer.succeed(Queue, {
+		maxDelay: MAX_DELAY_MILLIS,
 		send: (name, body, options) =>
-			Effect.tryPromise({
-				try: () =>
-					binding<globalThis.Queue>(env, queueBinding(name), "Queues").send(
-						body,
-						options?.delay === undefined
-							? undefined
-							: {
-									delaySeconds: Math.ceil(
-										Duration.toSeconds(Duration.fromInputUnsafe(options.delay)),
-									),
-								},
-					),
-				catch: (cause) =>
-					new QueueError({ queue: name, message: "The message wasn't sent", cause }),
-			}).pipe(Effect.asVoid),
+			Effect.gen(function* () {
+				const json = yield* encodeBody(name, body);
+				const delay = Math.ceil((yield* delayMillis(name, options, MAX_DELAY_MILLIS)) / 1000);
+				yield* Effect.tryPromise({
+					try: () =>
+						binding<globalThis.Queue>(env, queueBinding(name), "Queues").send(
+							JSON.parse(json),
+							options?.delay === undefined ? undefined : { delaySeconds: delay },
+						),
+					catch: (cause) =>
+						new QueueError({ queue: name, message: "The message wasn't sent", cause }),
+				});
+			}),
 	});

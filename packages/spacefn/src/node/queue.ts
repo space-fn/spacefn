@@ -1,8 +1,14 @@
-import { deserialize, serialize } from "node:v8";
+import { deserialize } from "node:v8";
 
-import { Clock, Duration, Effect, Layer } from "effect";
+import { Clock, Duration, Effect, Fiber, Layer } from "effect";
 import { Queue, QueueError, type AnyJob } from "spacefn";
-import { consumeBatch, jobsByQueue, type Delivery } from "spacefn/internal/runtime";
+import {
+	consumeBatch,
+	delayMillis,
+	encodeBody,
+	jobsByQueue,
+	type Delivery,
+} from "spacefn/internal/runtime";
 
 import { SpaceState } from "./state.ts";
 
@@ -19,7 +25,7 @@ const IDLE_POLL = Duration.seconds(1);
 
 /**
  * Queue on the state database: a message is a row, visible once its delay
- * passes. Bodies are stored structured-cloned, as Cloudflare Queues stores them.
+ * passes, for any delay. Bodies are stored as JSON text, as on the other Platforms.
  */
 export const queueLayer: Layer.Layer<Queue, never, SpaceState> = Layer.effect(
 	Queue,
@@ -28,19 +34,12 @@ export const queueLayer: Layer.Layer<Queue, never, SpaceState> = Layer.effect(
 		return {
 			send: (queue, body, options) =>
 				Effect.gen(function* () {
-					const bytes = yield* Effect.try({
-						try: () => serialize(body),
-						catch: (cause) =>
-							new QueueError({ queue, message: "The message body cannot be serialized", cause }),
-					});
+					const json = yield* encodeBody(queue, body);
+					const delay = yield* delayMillis(queue, options);
 					const now = yield* Clock.currentTimeMillis;
-					const delay =
-						options?.delay === undefined
-							? 0
-							: Duration.toMillis(Duration.fromInputUnsafe(options.delay));
 					yield* sql`
 							INSERT INTO space_queue (id, queue, body, visible_at, sent_at)
-							VALUES (${crypto.randomUUID()}, ${queue}, ${new Uint8Array(bytes)}, ${now + delay}, ${now})`.pipe(
+							VALUES (${crypto.randomUUID()}, ${queue}, ${json}, ${now + delay}, ${now})`.pipe(
 						Effect.mapError(
 							(cause) => new QueueError({ queue, message: "The message wasn't stored", cause }),
 						),
@@ -52,15 +51,20 @@ export const queueLayer: Layer.Layer<Queue, never, SpaceState> = Layer.effect(
 
 interface Claimed {
 	readonly id: string;
-	readonly body: ArrayBuffer | Uint8Array;
+	readonly body: string | ArrayBuffer | Uint8Array;
 	readonly attempts: number;
 	readonly sent_at: number;
 }
 
-/** The stored body; one that can't be read is undefined, which isn't a Job, so it is dropped. */
+/**
+ * The stored body; one that can't be read is undefined, which isn't a Job, so
+ * it is dropped. Bytes are a message from before bodies were JSON text.
+ */
 const bodyOf = (row: Claimed): unknown => {
 	try {
-		return deserialize(new Uint8Array(row.body));
+		return typeof row.body === "string"
+			? JSON.parse(row.body)
+			: deserialize(new Uint8Array(row.body));
 	} catch {
 		return undefined;
 	}
@@ -70,10 +74,25 @@ const bodyOf = (row: Claimed): unknown => {
  * Claims due messages of `queue` and runs them with its `jobs`, forever.
  * Several processes can run this: a claim is one UPDATE, so each message goes
  * to one of them. How often a failing Job is retried is the Job's `tries`.
+ *
+ * It ends once `stop` completes: the Job in hand finishes, and the claimed
+ * messages not started yet are handed back.
  */
-export const consumeQueue = (queue: string, jobs: readonly AnyJob[]) =>
+export const consumeQueue = (
+	queue: string,
+	jobs: readonly AnyJob[],
+	stop: Effect.Effect<void> = Effect.never,
+) =>
 	Effect.gen(function* () {
 		const sql = yield* SpaceState;
+		let stopping = false;
+		const watch = yield* Effect.forkChild(
+			Effect.andThen(
+				stop,
+				Effect.sync(() => void (stopping = true)),
+			),
+		);
+		const idle = Effect.raceFirst(Effect.sleep(IDLE_POLL), stop);
 		const claim = Effect.gen(function* () {
 			const now = yield* Clock.currentTimeMillis;
 			const rows = yield* sql<Claimed>`
@@ -119,35 +138,36 @@ export const consumeQueue = (queue: string, jobs: readonly AnyJob[]) =>
 					sql`UPDATE space_queue SET visible_at = 0, attempts = attempts - 1 WHERE id = ${id}`,
 				{ discard: true },
 			).pipe(Effect.ignore);
-		return yield* Effect.forever(
-			Effect.gen(function* () {
-				const rows = yield* claim;
-				if (rows.length === 0) return yield* Effect.sleep(IDLE_POLL);
-				const unsettled = new Set(rows.map((row) => row.id));
-				yield* Effect.forkScoped(renew(unsettled));
-				yield* consumeBatch(
-					queue,
-					jobs,
-					rows.map((row) => delivery(row, unsettled)),
-				).pipe(
-					// Stopping mid-batch hands the rest back now instead of when the lease ends.
-					Effect.onInterrupt(() => release([...unsettled])),
-				);
-			}).pipe(
-				Effect.scoped,
-				// A database hiccup shouldn't end the consumer.
-				Effect.catchCause((cause) =>
-					Effect.logError(`Queue ${queue}: polling failed`, cause).pipe(
-						Effect.andThen(Effect.sleep(IDLE_POLL)),
-					),
-				),
+		const once = Effect.gen(function* () {
+			const rows = yield* claim;
+			if (rows.length === 0) return yield* idle;
+			const unsettled = new Set(rows.map((row) => row.id));
+			yield* Effect.forkScoped(renew(unsettled));
+			yield* consumeBatch(
+				queue,
+				jobs,
+				rows.map((row) => delivery(row, unsettled)),
+				() => stopping,
+			).pipe(
+				// Interrupted mid-batch, the rest is handed back now instead of when the lease ends.
+				Effect.onInterrupt(() => release([...unsettled])),
+			);
+			// Stopped mid-batch: the same for the messages it didn't start.
+			yield* release([...unsettled]);
+		}).pipe(
+			Effect.scoped,
+			// A database hiccup shouldn't end the consumer.
+			Effect.catchCause((cause) =>
+				Effect.logError(`Queue ${queue}: polling failed`, cause).pipe(Effect.andThen(idle)),
 			),
 		);
+		while (!stopping) yield* once;
+		yield* Fiber.interrupt(watch);
 	});
 
 /** The queues of the entry's `jobs`, each with its Jobs, at once. */
-export const consumeQueues = (jobs: readonly AnyJob[]) =>
-	Effect.forEach(jobsByQueue(jobs), ([queue, queueJobs]) => consumeQueue(queue, queueJobs), {
+export const consumeQueues = (jobs: readonly AnyJob[], stop: Effect.Effect<void> = Effect.never) =>
+	Effect.forEach(jobsByQueue(jobs), ([queue, queueJobs]) => consumeQueue(queue, queueJobs, stop), {
 		concurrency: "unbounded",
 		discard: true,
 	});
