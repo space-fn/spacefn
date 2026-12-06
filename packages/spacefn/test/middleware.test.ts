@@ -7,6 +7,9 @@ import { httpLayer } from "../src/http/app.ts";
 import { middleware } from "../src/http/middleware.ts";
 import { Endpoint } from "../src/http/route.ts";
 import type { ManifestMiddleware, ManifestRoute } from "../src/manifest.ts";
+import { captureLogs } from "./logs.ts";
+
+const logged = captureLogs(/"content-disposition" header can't be sent/);
 
 let dispose: (() => Promise<void>) | undefined;
 afterEach(() => dispose?.());
@@ -56,6 +59,25 @@ const trace = (name: string) =>
 	);
 
 describe("middleware", () => {
+	it("answers a logged 500 for a response whose header can't be sent", async () => {
+		const named = (name: string) =>
+			middleware((next) =>
+				Effect.map(next, HttpServerResponse.setHeader("content-disposition", `inline; ${name}`)),
+			);
+		for (const name of ["a\r\nset-cookie: x=1", "r\u00e9sum\u00e9\u2713.pdf"]) {
+			const response = await serve([use("app/routes", named(name))])("/hello");
+			expect(response.status).toBe(500);
+			expect(response.body).toBe('{"error":"InternalError","message":"Something went wrong"}');
+			expect(response.headers.get("content-disposition")).toBeNull();
+			expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+			await dispose?.();
+		}
+		expect(logged).toHaveLength(2);
+		// Latin-1 is sent as it is.
+		const latin = await serve([use("app/routes", named("r\u00e9sum\u00e9.pdf"))])("/hello");
+		expect(latin.status).toBe(200);
+	});
+
 	it("runs an exported array in order, the first outermost", async () => {
 		const fetch = serve([use("app/routes", [trace("a"), trace("b")])]);
 		const response = await fetch("/hello");

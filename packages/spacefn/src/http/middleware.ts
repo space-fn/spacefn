@@ -4,7 +4,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { SpaceError } from "../errors.ts";
 import type { ManifestMiddleware, Unchecked } from "../manifest.ts";
 import { UP_PATH } from "./health.ts";
-import { handleErrors } from "./respond.ts";
+import { errorPageResponse, handleErrors, INTERNAL, wantsHtml } from "./respond.ts";
 
 /** The rest of the request: later middleware, then the matched route. */
 export type HttpApp = Effect.Effect<HttpServerResponse.HttpServerResponse, unknown, any>;
@@ -107,6 +107,32 @@ const withSecurityHeaders = (
 		response,
 	);
 
+const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+// A tab, visible ASCII and Latin-1: what every runtime's `Headers` takes.
+const HEADER_VALUE = /^[\t\x20-\x7e\x80-\xff]*$/;
+
+/**
+ * The response, or a logged 500 in its place when a header of it can't be sent: a line
+ * break in a value, or a character outside Latin-1 (a file's name in `content-disposition`,
+ * say). The runtime refuses such a header where nothing catches it, which would leave the
+ * request without an answer.
+ */
+const sendable = (
+	response: HttpServerResponse.HttpServerResponse,
+	request: HttpServerRequest.HttpServerRequest,
+): Effect.Effect<HttpServerResponse.HttpServerResponse> => {
+	const bad = Object.entries(response.headers).find(
+		([name, value]) => !HEADER_NAME.test(name) || !HEADER_VALUE.test(value),
+	);
+	if (!bad) return Effect.succeed(response);
+	return Effect.as(
+		Effect.logError(
+			`The response's "${bad[0]}" header can't be sent: its value has a line break or a character outside Latin-1. Answered 500 instead`,
+		),
+		wantsHtml(request) ? errorPageResponse(500, undefined) : INTERNAL,
+	);
+};
+
 const chainOf =
 	(chain: readonly Middleware[]) =>
 	(app: HttpApp): HttpApp =>
@@ -115,7 +141,7 @@ const chainOf =
 /**
  * Applies `before` (the entry's), then `app/routes/_middleware.ts`, to every request, with
  * {@link SECURITY_HEADERS} and error handling outermost: a failure in middleware, a handler or the router itself (no
- * matching route) becomes a proper response. `GET /up` skips the chain, so a
+ * matching route) becomes a proper response. So does a response with a header that can't be sent. `GET /up` skips the chain, so a
  * health check needs no session. `services` is provided to the
  * middleware (the routes get the same context from `httpLayer`).
  */
@@ -135,7 +161,10 @@ export const middlewareLayer = (
 					Effect.provideContext(
 						Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
 							Effect.map(
-								handleErrors(request.url.split("?")[0] === UP_PATH ? app : apply(app)),
+								Effect.flatMap(
+									handleErrors(request.url.split("?")[0] === UP_PATH ? app : apply(app)),
+									(response) => sendable(response, request),
+								),
 								(response) => withSecurityHeaders(response, request),
 							),
 						),
