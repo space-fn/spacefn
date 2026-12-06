@@ -9,16 +9,19 @@ import { Env } from "../../src/env.ts";
 import { requestSpanName } from "../../src/http/app.ts";
 import { basin } from "../../src/observe/basin.ts";
 import { parseUrl } from "../../src/observe/clickhouse.ts";
-import { isRequest, quantile, summarize } from "../../src/observe/dashboard.ts";
+import { quantile, summarize } from "../../src/observe/dashboard.ts";
 import {
 	BOUNDS,
 	bucketOf,
 	clientOccurrence,
 	expire,
+	CLIENT_GROUPS_PER_HOUR,
 	fingerprint,
 	HOUR,
+	isRequest,
 	normalize,
 	occurrences,
+	recordClientException,
 	recordRollups,
 	rollups,
 	sample,
@@ -157,11 +160,26 @@ describe("sampling", () => {
 		];
 		expect(sample(spans, settings).map((s) => s.spanId)).toEqual(["a", "b", "c"]);
 	});
+
+	it("keeps a slow request that joined its caller's trace", () => {
+		const joined = span({ traceId: "slow", parentId: "caller", duration: 1500 });
+		const inner = span({
+			traceId: "long",
+			parentId: "a",
+			name: "todos.add",
+			kind: 1,
+			duration: 1500,
+		});
+		expect(sample([joined, inner], settings)).toEqual([joined]);
+	});
 });
 
 describe("Exception groups", () => {
 	it("groups messages that differ only in ids and numbers", () => {
 		expect(normalize(`Shop "acme" 42 not found`)).toBe("Shop <s> <n> not found");
+		expect(normalize("Failed to load https://cdn.test/a/b.js?v=3: timeout")).toBe(
+			"Failed to load <url> timeout",
+		);
 		expect(fingerprint("shops", "NotFound", "order 12", null)).toBe(
 			fingerprint("shops", "NotFound", "order 99", null),
 		);
@@ -220,6 +238,9 @@ describe("rollups", () => {
 			[HOUR, "Query FindShop", 1, 0],
 		]);
 		expect(list[0]?.buckets[bucketOf(3)]).toBe(1);
+		// A request that joined its caller's trace has a parent, and still counts.
+		const joined = rollups([span({ parentId: "caller" }), span({ parentId: "a", kind: 1 })]);
+		expect(joined.map((r) => [r.name, r.count])).toEqual([["Page /", 1]]);
 		expect(bucketOf(99_999)).toBe(BOUNDS.length);
 	});
 
@@ -282,6 +303,55 @@ describe("recordRollups", () => {
 	);
 });
 
+describe("browser exception groups", () => {
+	const groups = `CREATE TABLE exception_groups (fingerprint TEXT PRIMARY KEY, app TEXT NOT NULL, type TEXT NOT NULL, message TEXT NOT NULL, frame TEXT, stack TEXT, count INTEGER NOT NULL, first_seen REAL NOT NULL, last_seen REAL NOT NULL, last_trace_id TEXT, status TEXT NOT NULL DEFAULT 'open')`;
+	const thrown = (message: string, app = "shops") => ({
+		app,
+		type: "Error",
+		message,
+		stack: null,
+		url: "/",
+		time: 0,
+	});
+
+	it.effect("opens only so many new groups an hour for one App", () =>
+		Effect.gen(function* () {
+			const db = transactional(yield* SqlClient.SqlClient);
+			yield* db.atomic([{ sql: groups }]);
+			const count = db.sql
+				.unsafe<{ groups: number; seen: number }>(
+					"SELECT COUNT(*) AS groups, SUM(count) AS seen FROM exception_groups",
+				)
+				.pipe(Effect.map((rows) => rows[0]));
+			const now = 10 * HOUR;
+			const words = (i: number) =>
+				`${"abcdefghij"[i % 10]}${"klmnopqrst"[Math.floor(i / 10)]} failed`;
+			for (let i = 0; i < CLIENT_GROUPS_PER_HOUR + 5; i++)
+				yield* recordClientException(db, thrown(words(i)), now);
+			expect(yield* count).toEqual({
+				groups: CLIENT_GROUPS_PER_HOUR,
+				seen: CLIENT_GROUPS_PER_HOUR,
+			});
+
+			// One more of a group that is there still counts, and another App has its own room.
+			yield* recordClientException(db, thrown(words(0)), now);
+			yield* recordClientException(db, thrown("other app", "blog"), now);
+			expect(yield* count).toEqual({
+				groups: CLIENT_GROUPS_PER_HOUR + 1,
+				seen: CLIENT_GROUPS_PER_HOUR + 2,
+			});
+
+			// The hour over, new groups open again.
+			yield* recordClientException(db, thrown("later failed"), now + HOUR + 1);
+			expect((yield* count)?.groups).toBe(CLIENT_GROUPS_PER_HOUR + 2);
+		}).pipe(
+			Effect.provide(
+				SqliteClient.layer({ filename: ":memory:" }).pipe(Layer.provide(Reactivity.layer)),
+			),
+		),
+	);
+});
+
 describe("retention", () => {
 	it.effect("deletes raw rows and rollups each past their own retention", () =>
 		Effect.gen(function* () {
@@ -307,6 +377,7 @@ describe("retention", () => {
 				`raw < ${100 * 24 * HOUR - 2 * HOUR}`,
 				`DELETE FROM rollups WHERE hour < ? [${70 * 24 * HOUR}]`,
 				`DELETE FROM exception_groups WHERE last_seen < ? [${70 * 24 * HOUR}]`,
+				`DELETE FROM exception_groups WHERE LENGTH(fingerprint) = 9 AND last_seen < ? [${100 * 24 * HOUR - 2 * HOUR}]`,
 			]);
 		}),
 	);

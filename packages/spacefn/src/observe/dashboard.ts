@@ -3,7 +3,7 @@
 import { Effect } from "effect";
 
 import { query } from "./db.ts";
-import { BOUNDS, HOUR } from "./ingest.ts";
+import { BOUNDS, HOUR, isRequest } from "./ingest.ts";
 import type { SpanRow } from "./otlp.ts";
 import { ObserveRuntime } from "./service.ts";
 
@@ -11,8 +11,7 @@ export type ExceptionStatus = "open" | "resolved" | "ignored";
 
 const sinceHours = (hours: number) => Date.now() - Math.max(1, hours) * HOUR;
 
-/** A request: a root span the HTTP server named, not a Job, Schedule or queue run. */
-export const isRequest = (name: string) => /^(Page |Endpoint |RPC$|[A-Z]+ \*$)/.test(name);
+export { isRequest };
 
 interface RollupRow {
 	readonly hour: number;

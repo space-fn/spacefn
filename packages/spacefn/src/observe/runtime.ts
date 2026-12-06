@@ -16,7 +16,7 @@ import { INFRA } from "../resource.ts";
 import { addressOverLimit } from "../services/rate-limiter.ts";
 import { clickhouseStore } from "./clickhouse.ts";
 import { ObserveDb, observeConnection } from "./db.ts";
-import { clientOccurrence, expire, ingest, recordExceptions } from "./ingest.ts";
+import { expire, ingest, recordClientException } from "./ingest.ts";
 import type { ClientException } from "./otlp.ts";
 import type { Observe, ObserveInfo } from "./resource.ts";
 import { ObserveRuntime } from "./service.ts";
@@ -220,16 +220,14 @@ export const receiveClient = Effect.gen(function* () {
 	if (typeof body.app !== "string" || typeof body.message !== "string")
 		return HttpServerResponse.jsonUnsafe({ error: "BadRequest" }, { status: 400 });
 	const runtime = yield* ObserveRuntime;
-	yield* recordExceptions(runtime.connection, [
-		clientOccurrence({
-			app: body.app,
-			type: typeof body.type === "string" ? body.type : "Error",
-			message: body.message,
-			stack: typeof body.stack === "string" ? body.stack : null,
-			url: typeof body.url === "string" ? body.url : "",
-			time: typeof body.time === "number" ? body.time : Date.now(),
-		}),
-	]);
+	yield* recordClientException(runtime.connection, {
+		app: body.app,
+		type: typeof body.type === "string" ? body.type : "Error",
+		message: body.message,
+		stack: typeof body.stack === "string" ? body.stack : null,
+		url: typeof body.url === "string" ? body.url : "",
+		time: Date.now(),
+	});
 	return HttpServerResponse.empty({ status: 204 });
 });
 

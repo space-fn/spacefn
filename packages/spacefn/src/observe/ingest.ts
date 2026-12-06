@@ -26,6 +26,20 @@ export const hash = (text: string) => {
 	return h >>> 0;
 };
 
+/** OTLP's span kind of a request a server answers. */
+const SERVER = 2;
+
+/** A request: a root span the HTTP server named, not a Job, Schedule or queue run. */
+export const isRequest = (name: string) => /^(Page |Endpoint |RPC$|[A-Z]+ \*$)/.test(name);
+
+/**
+ * Whether a span is where its App's part of a trace starts: one with no
+ * parent, or a request the server answered for a caller whose trace it
+ * joined (`trustTraceParent`), which has the caller's span as its parent.
+ */
+export const isRoot = (span: SpanRow) =>
+	span.parentId === null || (span.kind === SERVER && isRequest(span.name));
+
 /**
  * The spans kept: every span of a sampled trace, and of any trace with an
  * error or a slow root in this batch. The hash is of the trace id, so a trace
@@ -35,8 +49,7 @@ export const sample = (spans: readonly SpanRow[], settings: Settings): SpanRow[]
 	if (settings.sample >= 1) return [...spans];
 	const keep = new Set<string>();
 	for (const span of spans)
-		if (span.error || (span.parentId === null && span.duration >= settings.slowMs))
-			keep.add(span.traceId);
+		if (span.error || (isRoot(span) && span.duration >= settings.slowMs)) keep.add(span.traceId);
 	return spans.filter(
 		(span) => keep.has(span.traceId) || hash(span.traceId) / 0x100000000 < settings.sample,
 	);
@@ -54,6 +67,7 @@ export const topFrame = (stack: string | null) =>
 /** The message without what differs between occurrences: ids, numbers, quoted values. */
 export const normalize = (message: string) =>
 	message
+		.replace(/\bhttps?:\/\/[^\s"')]+/gi, "<url>")
 		.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "<id>")
 		.replace(/\b[0-9a-f]{16,}\b/gi, "<id>")
 		.replace(/\d+/g, "<n>")
@@ -125,6 +139,52 @@ export const clientOccurrence = (exception: ClientException): Occurrence => {
 	};
 };
 
+/** How many new groups of browser exceptions one App can open in an hour: anyone can report one. */
+export const CLIENT_GROUPS_PER_HOUR = 30;
+
+/** Which groups are a browser's: {@link clientOccurrence} gives them one character more. */
+const IS_CLIENT = "LENGTH(fingerprint) = 9";
+
+/**
+ * Adds a browser's exception to its group. A new group is opened only while
+ * its App has opened fewer than {@link CLIENT_GROUPS_PER_HOUR} in the last
+ * hour; one more of a group that exists always counts.
+ */
+export const recordClientException = (
+	connection: DbConnection,
+	exception: ClientException,
+	now = Date.now(),
+) => {
+	const o = clientOccurrence(exception);
+	return connection.atomic([
+		{
+			sql: `INSERT INTO exception_groups (fingerprint, app, type, message, frame, stack, count, first_seen, last_seen, last_trace_id, status)
+SELECT ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, 'open'
+WHERE EXISTS (SELECT 1 FROM exception_groups WHERE fingerprint = ?)
+	OR (SELECT COUNT(*) FROM exception_groups WHERE app = ? AND ${IS_CLIENT} AND first_seen >= ?) < ?
+ON CONFLICT (fingerprint) DO UPDATE SET
+	count = count + 1,
+	stack = COALESCE(excluded.stack, stack),
+	last_seen = MAX(last_seen, excluded.last_seen),
+	status = CASE WHEN status = 'resolved' THEN 'open' ELSE status END`,
+			params: [
+				o.fingerprint,
+				o.app,
+				o.type,
+				o.message,
+				o.frame,
+				o.stack,
+				now,
+				now,
+				o.fingerprint,
+				o.app,
+				now - HOUR,
+				CLIENT_GROUPS_PER_HOUR,
+			],
+		},
+	]);
+};
+
 /** Adds occurrences to their Exception groups; a resolved group that recurs opens again. */
 export const recordExceptions = (connection: DbConnection, list: readonly Occurrence[]) =>
 	list.length === 0
@@ -157,7 +217,7 @@ ON CONFLICT (fingerprint) DO UPDATE SET
 
 /** Whether a span is rolled up: a request (a root span), or a Job, Schedule, Query, Command or Event. */
 export const rolledUp = (span: SpanRow) =>
-	span.parentId === null || /^(Job|Schedule|Query|Command|Event) /.test(span.name);
+	isRoot(span) || /^(Job|Schedule|Query|Command|Event) /.test(span.name);
 
 export const HOUR = 3_600_000;
 
@@ -253,7 +313,8 @@ export const ingest = (
 
 /**
  * Deletes rollups past their retention, and raw rows past theirs. An
- * Exception group last seen before the rollups' retention goes with them.
+ * Exception group last seen before the rollups' retention goes with them,
+ * and a browser's group, which anyone can open, with the raw rows.
  */
 export const expire = (
 	connection: DbConnection,
@@ -268,6 +329,10 @@ export const expire = (
 			{
 				sql: "DELETE FROM exception_groups WHERE last_seen < ?",
 				params: [now - retain.rollupsMs],
+			},
+			{
+				sql: `DELETE FROM exception_groups WHERE ${IS_CLIENT} AND last_seen < ?`,
+				params: [now - retain.rawMs],
 			},
 		]),
 	);
