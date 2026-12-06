@@ -29,6 +29,38 @@ describe("Cache", () => {
 		}).pipe(Effect.provide(Kv.memory)),
 	);
 
+	it.live("runs the effect once for callers that miss together", () =>
+		Effect.gen(function* () {
+			const runs = yield* Ref.make(0);
+			const slow = Ref.update(runs, (n) => n + 1).pipe(
+				Effect.andThen(Effect.sleep("30 millis")),
+				Effect.as([acme] as const),
+			);
+			const all = yield* Effect.all(
+				Array.from({ length: 25 }, () => Shops.remember(slow)),
+				{ concurrency: "unbounded" },
+			);
+			expect(yield* Ref.get(runs)).toBe(1);
+			expect(all.every((shops) => shops[0] instanceof Shop)).toBe(true);
+		}).pipe(Effect.provide(Kv.memory)),
+	);
+
+	it.live("lets a waiter run its own when the first run fails", () =>
+		Effect.gen(function* () {
+			const runs = yield* Ref.make(0);
+			const flaky = Ref.updateAndGet(runs, (n) => n + 1).pipe(
+				Effect.tap(() => Effect.sleep("30 millis")),
+				Effect.flatMap((n) => (n === 1 ? Effect.fail("down") : Effect.succeed([acme] as const))),
+			);
+			const [first, second] = yield* Effect.all(
+				[Effect.exit(Shops.remember(flaky)), Effect.exit(Shops.remember(flaky))],
+				{ concurrency: "unbounded" },
+			);
+			expect([first._tag, second._tag]).toEqual(["Failure", "Success"]);
+			expect(yield* Ref.get(runs)).toBe(2);
+		}).pipe(Effect.provide(Kv.memory)),
+	);
+
 	it.effect("runs it again after the TTL or forget", () =>
 		Effect.gen(function* () {
 			const runs = yield* Ref.make(0);

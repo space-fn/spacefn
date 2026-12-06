@@ -1,4 +1,4 @@
-import { type Duration, Effect, Option, Schema } from "effect";
+import { type Duration, Effect, Exit, Option, Schema } from "effect";
 
 import { Kv, kvPersistence, type KvError } from "./kv.ts";
 
@@ -14,7 +14,8 @@ export interface CacheKey<A> {
 	/**
 	 * The cached value, else `effect`'s, which is then cached. A Kv failure, or
 	 * an entry that no longer decodes (its schema changed), counts as a miss,
-	 * and a failed write is logged: the cache never fails the read.
+	 * and a failed write is logged: the cache never fails the read. Callers that
+	 * miss together, in one isolate or process, share one run of `effect`.
 	 */
 	readonly remember: <E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R | Kv>;
 	/** The cached value, if there is one and it decodes. */
@@ -23,6 +24,16 @@ export interface CacheKey<A> {
 	/** Drops the entry, so the next `remember` runs its effect: after a write that changes it. */
 	readonly forget: Effect.Effect<void, KvError, Kv>;
 }
+
+/** A run of `remember`'s effect that other callers of the same entry wait for. */
+interface Flight<A> {
+	done: boolean;
+	value: Option.Option<A>;
+}
+
+const POLL_MILLIS = 20;
+/** A caller stops waiting for another's run after this long and runs its own. */
+const MAX_WAIT_MILLIS = 10_000;
 
 const key = <S extends Schema.Top>(
 	name: string,
@@ -50,6 +61,8 @@ const key = <S extends Schema.Top>(
 			Effect.orDie,
 			Effect.flatMap((json) => Kv.set(at, JSON.stringify(json), kvOptions)),
 		);
+	// The run in flight in this isolate or process, so a miss many requests share runs once.
+	let flight: Flight<S["Type"]> | undefined;
 	return {
 		key: at,
 		get,
@@ -59,11 +72,31 @@ const key = <S extends Schema.Top>(
 			Effect.gen(function* () {
 				const cached = yield* get;
 				if (Option.isSome(cached)) return cached.value;
-				const value = yield* effect;
-				yield* put(value).pipe(
-					Effect.catchCause((cause) => Effect.logWarning(`cache ${name}: not stored`, cause)),
+				const running = flight;
+				if (running) {
+					// Polled, not awaited: on a Worker, a request woken by another request's
+					// fiber runs in that request's context and is canceled with it.
+					for (let waited = 0; !running.done && waited < MAX_WAIT_MILLIS; waited += POLL_MILLIS)
+						yield* Effect.sleep(POLL_MILLIS);
+					if (Option.isSome(running.value)) return running.value.value;
+					// It failed, or its request was dropped: this caller runs its own.
+				}
+				const mine: Flight<S["Type"]> = { done: false, value: Option.none() };
+				flight = mine;
+				return yield* effect.pipe(
+					Effect.tap((value) =>
+						put(value).pipe(
+							Effect.catchCause((cause) => Effect.logWarning(`cache ${name}: not stored`, cause)),
+						),
+					),
+					Effect.onExit((exit) =>
+						Effect.sync(() => {
+							if (Exit.isSuccess(exit)) mine.value = Option.some(exit.value);
+							mine.done = true;
+							if (flight === mine) flight = undefined;
+						}),
+					),
 				);
-				return value;
 			}),
 	};
 };
