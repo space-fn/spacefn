@@ -3,7 +3,17 @@
  * circuit breaker per host, and `Http.fake` stands in for the network in
  * `testApp`, recording what the App sent.
  */
-import { Context, Duration, Effect, Exit, Layer, Metric, Option, type Scope } from "effect";
+import {
+	Context,
+	Duration,
+	Effect,
+	Exit,
+	Layer,
+	Metric,
+	Option,
+	Schedule,
+	type Scope,
+} from "effect";
 import {
 	FetchHttpClient,
 	HttpClient,
@@ -46,7 +56,7 @@ export interface HttpFake {
 
 /**
  * The fake `testApp` was given, read by the memory Platform's `HttpClient`.
- * Without one it sends real requests.
+ * `testApp` always gives one: without the option, a fake that answers nothing.
  */
 export class TestHttp extends Context.Service<TestHttp, HttpFake>()("spacefn/TestHttp") {}
 
@@ -67,7 +77,7 @@ const unmatched = (method: string, url: URL, patterns: readonly string[]) =>
 		message: `No fake answers ${method} ${url.host}${url.pathname}`,
 		hint:
 			patterns.length === 0
-				? 'Pass the request\'s answer to testApp: http: Http.fake({ "host/path*": Http.json(...) }).'
+				? 'Pass the request\'s answer to testApp: http: Http.fake({ "host/path*": Http.json(...) }). For a test that means to reach the network, pass http: Http.real().'
 				: `The fakes are: ${patterns.join(", ")}. Add one that matches, with * for any characters.`,
 	});
 
@@ -91,14 +101,7 @@ export const fake = (routes: Readonly<Record<string, FakeAnswer>>): HttpFake => 
 	const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const request = new Request(input, init);
 		const url = new URL(request.url);
-		const body = await request.clone().text();
-		let json: unknown;
-		try {
-			json = body === "" ? undefined : JSON.parse(body);
-		} catch {
-			json = undefined;
-		}
-		sent.push({ method: request.method, url, headers: new Headers(request.headers), body, json });
+		sent.push(await record(request));
 		const route = table.find(
 			({ method, regex }) =>
 				(method === undefined || method === request.method) &&
@@ -109,21 +112,57 @@ export const fake = (routes: Readonly<Record<string, FakeAnswer>>): HttpFake => 
 		// A Response's body reads once; each request gets its own copy.
 		return answer.clone();
 	}) as typeof globalThis.fetch;
+	return { ...make(sent), fetch };
+};
+
+const make = (sent: SentRequest[]): Omit<HttpFake, "fetch"> => ({
+	"~spacefn/HttpFake": true,
+	sent: () => [...sent],
+	assertSent: (predicate) => {
+		if (sent.some(predicate)) return;
+		throw new SpaceError({
+			code: "HTTP_FAKE",
+			message:
+				sent.length === 0
+					? "No request was sent"
+					: `No request sent matches. Sent: ${sent.map((r) => `${r.method} ${r.url.href}`).join(", ")}`,
+			hint: "Check the request's method, URL and body in the predicate.",
+		});
+	},
+});
+
+const record = async (request: Request): Promise<SentRequest> => {
+	const body = await request.clone().text();
+	let json: unknown;
+	try {
+		json = body === "" ? undefined : JSON.parse(body);
+	} catch {
+		json = undefined;
+	}
 	return {
-		"~spacefn/HttpFake": true,
-		fetch,
-		sent: () => [...sent],
-		assertSent: (predicate) => {
-			if (sent.some(predicate)) return;
-			throw new SpaceError({
-				code: "HTTP_FAKE",
-				message:
-					sent.length === 0
-						? "No request was sent"
-						: `No request sent matches. Sent: ${sent.map((r) => `${r.method} ${r.url.href}`).join(", ")}`,
-				hint: "Check the request's method, URL and body in the predicate.",
-			});
-		},
+		method: request.method,
+		url: new URL(request.url),
+		headers: new Headers(request.headers),
+		body,
+		json,
+	};
+};
+
+/**
+ * The real network for `testApp(App, { http: Http.real() })`: each request is
+ * sent, and recorded for `assertSent`. Without it a test's stray request fails
+ * the test instead of reaching a real service.
+ */
+export const real = (): HttpFake => {
+	const sent: SentRequest[] = [];
+	const fake = make(sent);
+	return {
+		...fake,
+		fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+			const request = new Request(input, init);
+			sent.push(await record(request));
+			return globalThis.fetch(request);
+		}) as typeof globalThis.fetch,
 	};
 };
 
@@ -213,7 +252,18 @@ export interface ClientOptions {
 	 * Reading a streamed body afterwards is not timed.
 	 */
 	readonly timeout?: Duration.Input | false;
-	/** A circuit per host: a 5xx answer or no answer counts as a failure. */
+	/**
+	 * How often a request is sent again after a 408, 429 or 5xx answer, a
+	 * timeout or a network error, waiting 250 ms, then twice as long each time.
+	 * 0 by default: a request the server did act on is sent twice by a retry, so
+	 * turn it on for calls that are safe to repeat.
+	 */
+	readonly retries?: number;
+	/**
+	 * A circuit per host: a 5xx answer or no answer counts as a failure. Its
+	 * state lives in the process or isolate, and there is one circuit and one
+	 * metric series per host, so don't use one client for hosts users choose.
+	 */
 	readonly breaker?: BreakerOptions;
 }
 
@@ -240,7 +290,17 @@ export const client = (
 		const platform = yield* HttpClient.HttpClient;
 		const timeout = options.timeout ?? DEFAULT_TIMEOUT;
 		// Inside the breaker, so a host that stops answering opens its circuit.
-		const base = timeout === false ? platform : HttpClient.timeout(platform, timeout);
+		const timed = timeout === false ? platform : HttpClient.timeout(platform, timeout);
+		// Outside the timeout, so each try has it; inside the breaker, so a call
+		// that failed every try counts once.
+		const retries = options.retries ?? 0;
+		const base =
+			retries > 0
+				? HttpClient.retryTransient(timed, {
+						times: retries,
+						schedule: Schedule.exponential("250 millis"),
+					})
+				: timed;
 		if (!options.breaker) return base;
 		const breaker = yield* CircuitBreaker.make({
 			tripPolicy: CircuitBreaker.consecutive(options.breaker.failures),
@@ -292,4 +352,4 @@ const hostOf = (url: string) => {
  * Outgoing HTTP: `Http.client` for a client with a circuit breaker per host,
  * and `Http.fake` with `Http.json`, `Http.text` and `Http.status` for tests.
  */
-export const Http = { client, fake, json, text, status } as const;
+export const Http = { client, fake, real, json, text, status } as const;

@@ -97,7 +97,7 @@ expect(app.mail.sent(ShopOpenedMail)).toMatchObject([{ subject: "New shop: Acme"
 
 ## The network
 
-`testApp(App, { http: Http.fake({...}) })` answers the App's outgoing requests: the first pattern that matches answers, and a request none matches fails the test. A pattern is `"host/path"`, with `*` for any run of characters and an optional method.
+`testApp(App, { http: Http.fake({...}) })` answers the App's outgoing requests: the first pattern that matches answers, and a request none matches fails the test. Without `http`, every outgoing request fails the test, so no test reaches a real service by accident; `http: Http.real()` sends them for real and still records them. A pattern is `"host/path"`, with `*` for any run of characters and an optional method.
 
 ```ts
 const app =

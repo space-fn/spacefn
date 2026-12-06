@@ -34,7 +34,7 @@ import {
 	type RunOutcome,
 } from "../jobs/job.ts";
 import { generateKey } from "../services/crypt.ts";
-import { TestHttp, type HttpFake, type SentRequest } from "../services/http.ts";
+import { fake as fakeHttp, TestHttp, type HttpFake, type SentRequest } from "../services/http.ts";
 import { Mail, MailOutbox, type SentMail } from "../services/mail.ts";
 import { apiGroup, apiServices, RPC_PATH, rpcProtocol, type ApiService } from "../ui/api.ts";
 import { fieldErrorsOf } from "../ui/define.ts";
@@ -98,7 +98,8 @@ export interface TestAppOptions<R = never> {
 	/**
 	 * The network, faked: `Http.fake({ "api.stripe.com/v1/*": Http.json({...}) })`.
 	 * The App's `HttpClient` answers from it, and a request it doesn't match fails the test.
-	 * Default: real requests.
+	 * Default: a fake that answers nothing, so no test reaches a real service by
+	 * accident; `Http.real()` sends the requests for real.
 	 */
 	readonly http?: HttpFake;
 }
@@ -283,6 +284,7 @@ export const testApp = <R = never>(
 			}),
 		);
 		const fakes = Layer.mergeAll(Mail.memory, dispatcher, recordEvents, actingAs);
+		const http = options.http ?? fakeHttp({});
 		const entry = Layer.provideMerge(
 			(options.services ?? Layer.empty) as Layer.Layer<any, unknown, any>,
 			appServices(space),
@@ -294,7 +296,7 @@ export const testApp = <R = never>(
 					ConfigProvider.layer(
 						ConfigProvider.fromUnknown({ APP_KEY: generateKey(), ...options.env }),
 					),
-					options.http ? Layer.succeed(TestHttp, options.http) : Layer.empty,
+					Layer.succeed(TestHttp, http),
 				),
 			),
 		)) as Context.Context<any>;
@@ -405,15 +407,8 @@ export const testApp = <R = never>(
 					return view({ ...headers, [ACTING_AS]: id });
 				},
 				http: {
-					sent: () => options.http?.sent() ?? [],
-					assertSent: (predicate) => {
-						if (!options.http)
-							throw testError(
-								"This test has no Http fake",
-								'Pass one to testApp: testApp(App, { http: Http.fake({ "host/path*": Http.json(...) }) }).',
-							);
-						options.http.assertSent(predicate);
-					},
+					sent: () => http.sent(),
+					assertSent: (predicate) => http.assertSent(predicate),
 				},
 				mail: {
 					sent: (mailable) => {

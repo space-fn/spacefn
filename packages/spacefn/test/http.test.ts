@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Cause, Effect, Exit, Metric } from "effect";
-import { HttpClient } from "effect/http";
+import { Cause, Effect, Exit, Fiber, Metric } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 
 import { app } from "../src/app.ts";
@@ -59,9 +59,67 @@ describe("Http.fake", () => {
 			);
 		}),
 	);
+
+	it.effect("fails a stray request of a test that names no fake", () =>
+		Effect.gen(function* () {
+			const app = yield* testApp(entry);
+			const exit = yield* Effect.exit(app.run(charge));
+			expect(String(Cause.squash((exit as Exit.Failure<unknown, unknown>).cause))).toMatch(
+				/No fake answers POST api.stripe.com\/v1\/charges/,
+			);
+			expect(app.http.sent()).toHaveLength(1);
+		}),
+	);
+
+	it.effect("sends for real, and records it, with Http.real", () =>
+		Effect.gen(function* () {
+			const original = globalThis.fetch;
+			globalThis.fetch = (async () => Response.json({ id: "real" })) as unknown as typeof fetch;
+			try {
+				const app = yield* testApp(entry, { http: Http.real() });
+				expect(yield* app.run(charge)).toEqual({ status: 200, body: { id: "real" } });
+				app.http.assertSent((request) => request.url.host === "api.stripe.com");
+			} finally {
+				globalThis.fetch = original;
+			}
+		}),
+	);
 });
 
 describe("Http.client", () => {
+	it.effect("sends a request again after a 503 when retries are on", () =>
+		Effect.gen(function* () {
+			const answering = (statuses: number[]) => {
+				let calls = 0;
+				const layer = Effect.provideService(
+					HttpClient.HttpClient,
+					HttpClient.make((request) =>
+						Effect.sync(() =>
+							HttpClientResponse.fromWeb(
+								request,
+								new Response(null, { status: statuses[calls++] ?? 200 }),
+							),
+						),
+					),
+				);
+				return { layer, calls: () => calls };
+			};
+			const get = (options: Parameters<typeof Http.client>[0], statuses: number[]) =>
+				Effect.gen(function* () {
+					const upstream = answering(statuses);
+					const fiber = yield* Effect.gen(function* () {
+						const client = yield* Http.client(options);
+						return (yield* client.get("https://api.test/")).status;
+					}).pipe(Effect.scoped, upstream.layer, Effect.forkChild);
+					yield* TestClock.adjust("10 seconds");
+					return [yield* Fiber.join(fiber), upstream.calls()];
+				});
+			expect(yield* get({}, [503, 503])).toEqual([503, 1]);
+			expect(yield* get({ retries: 2 }, [503, 503])).toEqual([200, 3]);
+			expect(yield* get({ retries: 1 }, [503, 503])).toEqual([503, 2]);
+		}),
+	);
+
 	it.effect("opens the circuit after the failures in a row, and probes after reset", () =>
 		Effect.gen(function* () {
 			const fake = Http.fake({ "down.test/*": Http.status(503), "up.test/*": Http.text("ok") });

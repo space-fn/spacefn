@@ -135,6 +135,10 @@ const response = yield* client.get("https://api.stripe.com/v1/charges");
 
 A call waits 30 seconds for the response's headers, then fails with a transport error; `timeout` changes that (`Http.client({ timeout: "5 seconds" })`), and `timeout: false` waits for as long as the Platform does. A timeout counts as a failure for the breaker.
 
+`Http.client({ retries: 2 })` sends a request again after a 408, 429 or 5xx answer, a timeout or a network error, waiting 250 ms and then twice as long each time. It is off by default: a retry sends twice what the server did act on, so turn it on for calls that are safe to repeat, or that carry an idempotency key.
+
+The client does not check where a request goes or how large the answer is. When the URL comes from a user (a webhook, an avatar to fetch), check it yourself before the call: `https` only, a host from your own list where you can, and never an address inside your network (`localhost`, `10.*`, `169.254.169.254`). A redirect is followed as the runtime follows it, so a checked URL can still lead elsewhere. Read such an answer as a stream, and stop at the size you allow. A breaker keeps one circuit and one metric series per host, in the process or isolate, so don't put hosts that users choose through a client with one.
+
 Each breaker's state is the `http.breaker.state` gauge, with a `host` attribute: 0 closed, 1 half-open, 2 open. Tests fake the network with `Http.fake`; see [Testing](9-testing.md#the-network).
 
 ## Features
