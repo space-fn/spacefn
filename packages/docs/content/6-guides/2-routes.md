@@ -70,6 +70,16 @@ Declare what the Endpoint reads, and the handler gets it decoded as `{ params, q
 - `query`: a Schema for the query string. Repeated keys arrive as arrays.
 - `body`: a Schema for JSON, a URL-encoded form, or multipart, with `limits` for uploads. Files arrive as `Upload`s; check them with the `Upload` schema. Too large is `413`, an unexpected content or file type `415`, anything that doesn't match `400` with the issues listed by field. The defaults: a body of 1 MiB, or 11 MiB for multipart (`maxBytes`), 10 files of 10 MiB each (`maxFiles`, `maxFileBytes`), 1000 fields in a form (`maxFields`) and 1 MiB for a multipart text field (`maxFieldBytes`).
 
+The Platform has a limit of its own before these, which raising `limits` can't pass:
+
+| Platform   | Largest request                                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+| AWS        | 6 MB, counted after Lambda encodes a binary body as base64: about 4.5 MB of file. The 10 MiB file default can't be reached |
+| Cloudflare | 100 MB on the Free and Pro plans, more on Business and Enterprise                                                          |
+| Node       | 128 MiB, Bun's default                                                                                                     |
+
+For larger files, have the browser upload straight to the bucket instead of through the App.
+
 Use `Schema.FiniteFromString` for numbers in params and forms. `Input.params`, `Input.query` and `Input.body` read the same from anywhere in the request, such as middleware.
 
 ## Access
