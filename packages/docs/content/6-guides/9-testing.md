@@ -64,6 +64,8 @@ A defect, a refused `access` included, is a `Die` in the `Exit`, as the page see
 
 To test signing in itself, call the Commands: like a browser, the App keeps the cookies its responses set and sends them back, so after `app.rpc(SignIn, ...)` the next calls are the user's, until `app.rpc(SignOut)` expires the cookie. `make:auth`'s `modules/users/users.test.ts` does this.
 
+The App keeps each cookie's name and value, and drops one that has expired (`Max-Age=0`, or an `Expires` in the past). It does not follow `Path`, `Domain` or `Secure`: every cookie goes back on every request, also over the test's plain `http://`. So a test can't show that a cookie is scoped to a path or left off an insecure request. Assert on the `set-cookie` header of the response for that.
+
 ```ts
 const user = yield* app.run(UserFactory.create());
 const exit = yield* app.actingAs(user).rpc(CreateShop, { slug: "acme", name: "Acme" });
@@ -84,7 +86,7 @@ expect(yield* app.run(Shops.list)).toHaveLength(3);
 `testApp` puts fakes over the entry's services. Each records what the App does, for the test to assert on:
 
 - **Mail** goes to `Mail.memory`: nothing is sent. `app.mail.sent(WelcomeMail)` lists each message, rendered, with its `to`, `subject` and `html`.
-- **Jobs** run inline: `dispatch` runs the Job at once, once, in the fiber that dispatched it, so a Command's test sees what its Jobs did. `app.jobs.dispatched(NotifyAdmin)` lists each, with its `outcome` (`"done"`, or `"failed"` when its run failed). `testApp(Web, { jobs: "record" })` only records them.
+- **Jobs** run inline: `dispatch` runs the Job at once, once, in the fiber that dispatched it, so a Command's test sees what its Jobs did. `app.jobs.dispatched(NotifyAdmin)` lists each, with its `outcome` (`"done"`, or `"failed"` when its run failed). `testApp(Web, { jobs: "record" })` only records them. Inline is not how a queue runs a Job: a `delay` is ignored, a Job that fails is not tried again (no `tries`, no `backoff`), and it runs inside the dispatcher's transaction, where a deployed Job runs later and on its own. Test what a Job does on failure by running it yourself, and use `jobs: "record"` when the code after `dispatch` must not see the Job's work.
 - **Events** run their listeners, from the entry's `listen`, as in the app; `app.events.dispatched(ShopCreated)` lists each.
 
 ```ts
