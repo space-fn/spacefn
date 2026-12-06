@@ -1,4 +1,13 @@
-import { Context, type Duration, Effect, Layer, Predicate, Redacted, Schema } from "effect";
+import {
+	Context,
+	type Duration,
+	Effect,
+	Layer,
+	Predicate,
+	Redacted,
+	Schedule,
+	Schema,
+} from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import type { View } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
@@ -20,6 +29,16 @@ export interface MailMessage {
 	readonly text?: string;
 	/** The Mailable it was rendered from, e.g. `WelcomeMail`. */
 	readonly mailable?: string;
+	/** Names this send, so a driver that can sends it once however often it is asked. */
+	readonly idempotencyKey?: string;
+}
+
+export interface SendOptions {
+	/**
+	 * A name for this send, the same on each try: a Job that runs again after a
+	 * lost answer then doesn't mail twice. Resend remembers a key for 24 hours.
+	 */
+	readonly idempotencyKey?: string;
 }
 
 export interface MailShape {
@@ -177,8 +196,10 @@ export interface ResendOptions<E, R> {
 		| Effect.Effect<string | Redacted.Redacted<string>, E, R>;
 	/** The sender when a Mailable doesn't name one: `"Shop <hello@example.com>"`. */
 	readonly from: string;
-	/** How long Resend may take to answer: 30 seconds by default. */
+	/** How long a send may take, with its retries: 30 seconds by default. */
 	readonly timeout?: Duration.Input;
+	/** How often a send is tried again after a 429, a 5xx or a network error: 2 by default. */
+	readonly retries?: number;
 }
 
 /**
@@ -213,11 +234,18 @@ const unsent = (options: { readonly preview: boolean; readonly warn: boolean }):
  */
 export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 	/** Renders `mail` and sends it now. To send it later, send it from a Job. */
-	static readonly send = (mail: object): Effect.Effect<void, MailError, Mail> =>
+	static readonly send = (
+		mail: object,
+		options?: SendOptions,
+	): Effect.Effect<void, MailError, Mail> =>
 		Effect.gen(function* () {
 			const message = yield* renderMail(mail);
 			const driver = yield* Mail;
-			yield* driver.send(message);
+			yield* driver.send(
+				options?.idempotencyKey === undefined
+					? message
+					: { ...message, idempotencyKey: options.idempotencyKey },
+			);
 		}).pipe(
 			Effect.withSpan(`Mail ${infoOf(mail).tag}`, {
 				attributes: { "mail.mailable": infoOf(mail).tag },
@@ -255,7 +283,11 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 		}),
 	);
 
-	/** Sends through Resend's HTTP API. */
+	/**
+	 * Sends through Resend's HTTP API. A send that fails for a while (a 429, a
+	 * 5xx, a network error) is tried again, under one `Idempotency-Key` so Resend
+	 * mails it once.
+	 */
 	static readonly resend = <E = never, R = never>(
 		options: ResendOptions<E, R>,
 	): Layer.Layer<Mail, E, R | HttpClient.HttpClient> =>
@@ -266,12 +298,23 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 				const token = Redacted.isRedacted(key) ? Redacted.value(key) : key;
 				const client = (yield* HttpClient.HttpClient).pipe(
 					HttpClient.filterStatusOk,
+					HttpClient.retryTransient({
+						times: options.retries ?? 2,
+						schedule: Schedule.exponential("250 millis").pipe(
+							Schedule.while(HttpClient.retryAfterAtMost("10 seconds")),
+						),
+					}),
+					// After the retries, so it bounds a send with all its tries.
 					HttpClient.timeout(options.timeout ?? "30 seconds"),
 				);
 				return {
 					send: (message) =>
 						HttpClientRequest.post("https://api.resend.com/emails").pipe(
 							HttpClientRequest.bearerToken(token),
+							HttpClientRequest.setHeader(
+								"idempotency-key",
+								message.idempotencyKey ?? crypto.randomUUID(),
+							),
 							HttpClientRequest.bodyJsonUnsafe({
 								from: message.from ?? options.from,
 								to: message.to,

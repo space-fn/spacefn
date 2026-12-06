@@ -179,4 +179,4 @@ export default app(manifest, {
 | `Mail.memory`        | nothing: records each message in `MailOutbox`, for tests |
 | `Mail.resend({...})` | through [Resend](https://resend.com)'s HTTP API          |
 
-`Mail.resend` gives Resend 30 seconds to answer (`timeout` changes it), then fails with a `MailError`.
+After a 429, a 5xx or a network error `Mail.resend` tries twice more (`retries` changes it), then fails with a `MailError`. A send has 30 seconds in all (`timeout` changes it). Each send carries an `Idempotency-Key`, so Resend mails it once however often it is tried. The key is new for each `Mail.send`: in a Job, which can run again after a failure, pass your own with `Mail.send(mail, { idempotencyKey: `welcome/${user.id}` })`, and Resend drops a repeat for 24 hours.

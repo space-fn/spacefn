@@ -121,8 +121,13 @@ describe("Mail", () => {
 	);
 
 	describe("resend", () => {
-		const requests: { url: string; auth: string | undefined; body: unknown }[] = [];
-		const client = (status: number) =>
+		const requests: {
+			url: string;
+			auth: string | undefined;
+			key: string | undefined;
+			body: unknown;
+		}[] = [];
+		const client = (...statuses: number[]) =>
 			Layer.succeed(
 				HttpClient.HttpClient,
 				HttpClient.make((request) =>
@@ -131,18 +136,20 @@ describe("Mail", () => {
 						requests.push({
 							url: request.url,
 							auth: request.headers.authorization,
+							key: request.headers["idempotency-key"],
 							body:
 								body._tag === "Uint8Array"
 									? JSON.parse(new TextDecoder().decode(body.body))
 									: undefined,
 						});
+						const status = statuses[Math.min(requests.length, statuses.length) - 1]!;
 						return HttpClientResponse.fromWeb(request, new Response("{}", { status }));
 					}),
 				),
 			);
-		const resend = (status: number) =>
+		const resend = (...statuses: number[]) =>
 			Mail.resend({ apiKey: Redacted.make("re_test"), from: "Shop <hello@example.com>" }).pipe(
-				Layer.provide(client(status)),
+				Layer.provide(client(...statuses)),
 			);
 
 		it.effect("posts the message to Resend's API", () =>
@@ -184,13 +191,45 @@ describe("Mail", () => {
 			),
 		);
 
-		it.effect("fails with a MailError when Resend refuses", () =>
+		it.effect("fails with a MailError when Resend refuses, without trying again", () =>
 			Effect.gen(function* () {
+				requests.length = 0;
 				const error = yield* Effect.flip(
 					Mail.send(new WelcomeMail({ to: "ada@example.com", name: "Ada" })),
 				);
 				expect(error).toBeInstanceOf(MailError);
+				expect(requests).toHaveLength(1);
 			}).pipe(Effect.provide(resend(422))),
+		);
+
+		it.effect("tries a 429 and a 503 again, under one idempotency key", () =>
+			Effect.gen(function* () {
+				requests.length = 0;
+				const fiber = yield* Effect.forkChild(
+					Mail.send(new WelcomeMail({ to: "ada@example.com", name: "Ada" })),
+				);
+				yield* TestClock.adjust("5 seconds");
+				yield* Fiber.join(fiber);
+				expect(requests).toHaveLength(3);
+				expect(requests[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+				expect(new Set(requests.map((request) => request.key)).size).toBe(1);
+			}).pipe(Effect.provide(resend(429, 503, 200))),
+		);
+
+		it.effect("gives up after two more tries, and sends the caller's key", () =>
+			Effect.gen(function* () {
+				requests.length = 0;
+				const fiber = yield* Effect.forkChild(
+					Effect.flip(
+						Mail.send(new WelcomeMail({ to: "ada@example.com", name: "Ada" }), {
+							idempotencyKey: "welcome/7",
+						}),
+					),
+				);
+				yield* TestClock.adjust("5 seconds");
+				expect(yield* Fiber.join(fiber)).toBeInstanceOf(MailError);
+				expect(requests.map((request) => request.key)).toEqual(Array(3).fill("welcome/7"));
+			}).pipe(Effect.provide(resend(503))),
 		);
 	});
 });
