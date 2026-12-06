@@ -153,6 +153,11 @@ export default Page.access("anyone")
 														.children(action.label),
 												),
 											),
+											group.lastUrl
+												? h.p
+														.attr("class", "note")
+														.children("Last seen on ", h.code.children(group.lastUrl))
+												: null,
 											h.pre
 												.attr("class", "stack")
 												.children(group.stack ?? `${group.type}: ${group.message}`),

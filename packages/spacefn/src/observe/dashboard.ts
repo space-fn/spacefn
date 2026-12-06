@@ -175,6 +175,7 @@ export const exceptions = ({ status }: { readonly status: ExceptionStatus }) =>
 			first_seen: number;
 			last_seen: number;
 			last_trace_id: string | null;
+			last_url: string | null;
 			status: ExceptionStatus;
 		}>(
 			connection,
@@ -192,6 +193,7 @@ export const exceptions = ({ status }: { readonly status: ExceptionStatus }) =>
 			firstSeen: Number(r.first_seen),
 			lastSeen: Number(r.last_seen),
 			lastTraceId: r.last_trace_id,
+			lastUrl: r.last_url ?? null,
 			status: r.status,
 		}));
 	});

@@ -139,6 +139,19 @@ export const clientOccurrence = (exception: ClientException): Occurrence => {
 	};
 };
 
+/**
+ * The page a browser's exception came from: its origin and path, without the
+ * query and fragment, which can hold what a visitor typed or a token.
+ */
+export const pageOf = (url: string) => {
+	try {
+		const { origin, pathname } = new URL(url);
+		return `${origin}${pathname}`.slice(0, 500);
+	} catch {
+		return null;
+	}
+};
+
 /** How many new groups of browser exceptions one App can open in an hour: anyone can report one. */
 export const CLIENT_GROUPS_PER_HOUR = 30;
 
@@ -158,14 +171,15 @@ export const recordClientException = (
 	const o = clientOccurrence(exception);
 	return connection.atomic([
 		{
-			sql: `INSERT INTO exception_groups (fingerprint, app, type, message, frame, stack, count, first_seen, last_seen, last_trace_id, status)
-SELECT ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, 'open'
+			sql: `INSERT INTO exception_groups (fingerprint, app, type, message, frame, stack, count, first_seen, last_seen, last_trace_id, status, last_url)
+SELECT ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, 'open', ?
 WHERE EXISTS (SELECT 1 FROM exception_groups WHERE fingerprint = ?)
 	OR (SELECT COUNT(*) FROM exception_groups WHERE app = ? AND ${IS_CLIENT} AND first_seen >= ?) < ?
 ON CONFLICT (fingerprint) DO UPDATE SET
 	count = count + 1,
 	stack = COALESCE(excluded.stack, stack),
 	last_seen = MAX(last_seen, excluded.last_seen),
+	last_url = COALESCE(excluded.last_url, last_url),
 	status = CASE WHEN status = 'resolved' THEN 'open' ELSE status END`,
 			params: [
 				o.fingerprint,
@@ -176,6 +190,7 @@ ON CONFLICT (fingerprint) DO UPDATE SET
 				o.stack,
 				now,
 				now,
+				pageOf(exception.url),
 				o.fingerprint,
 				o.app,
 				now - HOUR,

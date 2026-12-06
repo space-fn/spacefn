@@ -350,7 +350,7 @@ describe("recordRollups", () => {
 });
 
 describe("browser exception groups", () => {
-	const groups = `CREATE TABLE exception_groups (fingerprint TEXT PRIMARY KEY, app TEXT NOT NULL, type TEXT NOT NULL, message TEXT NOT NULL, frame TEXT, stack TEXT, count INTEGER NOT NULL, first_seen REAL NOT NULL, last_seen REAL NOT NULL, last_trace_id TEXT, status TEXT NOT NULL DEFAULT 'open')`;
+	const groups = `CREATE TABLE exception_groups (fingerprint TEXT PRIMARY KEY, app TEXT NOT NULL, type TEXT NOT NULL, message TEXT NOT NULL, frame TEXT, stack TEXT, count INTEGER NOT NULL, first_seen REAL NOT NULL, last_seen REAL NOT NULL, last_trace_id TEXT, status TEXT NOT NULL DEFAULT 'open', last_url TEXT)`;
 	const thrown = (message: string, app = "shops") => ({
 		app,
 		type: "Error",
@@ -359,6 +359,28 @@ describe("browser exception groups", () => {
 		url: "/",
 		time: 0,
 	});
+
+	it.effect("keeps the page a group was last seen on, without its query", () =>
+		Effect.gen(function* () {
+			const db = transactional(yield* SqlClient.SqlClient);
+			yield* db.atomic([{ sql: groups }]);
+			const page = db.sql
+				.unsafe<{ last_url: string | null }>("SELECT last_url FROM exception_groups")
+				.pipe(Effect.map((rows) => rows[0]?.last_url));
+			const at = (url: string) => recordClientException(db, { ...thrown("x failed"), url }, 0);
+			yield* at("https://shop.test/cart?token=abc#pay");
+			expect(yield* page).toBe("https://shop.test/cart");
+			// A report with no page it can read leaves the last one.
+			yield* at("not a url");
+			expect(yield* page).toBe("https://shop.test/cart");
+			yield* at("https://shop.test/checkout");
+			expect(yield* page).toBe("https://shop.test/checkout");
+		}).pipe(
+			Effect.provide(
+				SqliteClient.layer({ filename: ":memory:" }).pipe(Layer.provide(Reactivity.layer)),
+			),
+		),
+	);
 
 	it.effect("opens only so many new groups an hour for one App", () =>
 		Effect.gen(function* () {

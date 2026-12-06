@@ -73,6 +73,10 @@ CREATE TABLE rollups (
 	PRIMARY KEY (hour, app, name)
 );`,
 	},
+	{
+		id: "0002_exception_page",
+		sql: `ALTER TABLE exception_groups ADD COLUMN last_url TEXT;`,
+	},
 ] as const;
 
 /** Observe's Database, `observe`: binding `DB_OBSERVE`, D1 on Cloudflare, libSQL elsewhere. */

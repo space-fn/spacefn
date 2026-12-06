@@ -109,6 +109,8 @@ export const ExceptionGroup = Schema.Struct({
 	firstSeen: Schema.Number,
 	lastSeen: Schema.Number,
 	lastTraceId: Schema.NullOr(Schema.String),
+	/** The page a browser's exception last came from. */
+	lastUrl: Schema.NullOr(Schema.String),
 	status: ExceptionStatus,
 });
 export type ExceptionGroup = typeof ExceptionGroup.Type;
