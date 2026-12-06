@@ -4,114 +4,269 @@ icon: flag
 
 # Getting started
 
+This page takes you from nothing to a running app, then walks you through one small change end to end. It takes about ten minutes.
+
+## Before you start
+
+You need:
+
+- **Node 22 or later.** The `space` CLI runs on it.
+- **[Bun](https://bun.sh)**, only for an app that runs on Node: its server runs on Bun.
+- **Docker**, only to deploy an app that runs on Node.
+
+Not sure what you have? Inside an app, `npx space check` checks all of this and says what to install.
+
 ## Create an app
 
-```sh
+<code-group>
+
+```sh [npm]
 npm create spacefn@latest my-app
 ```
 
-It asks where the app runs: **Cloudflare** (Workers, D1, KV, R2, Queues, Durable Objects) or **Node** (one Docker container, with local SQLite files or a remote libSQL database). Pass `--platform cloudflare` or `--platform node` to skip the question. You can change it later: it's the `platform` in `infra/app.ts`.
+```sh [pnpm]
+pnpm create spacefn my-app
+```
+
+```sh [bun]
+bun create spacefn my-app
+```
+
+</code-group>
+
+It asks two questions:
+
+1. **Where does the app run?** **Cloudflare** (Workers, with D1, KV, R2, Queues and Durable Objects) or **Node** (one Docker container, with a local SQLite file or a remote libSQL database). Pass `--platform cloudflare` or `--platform node` to skip the question. You can change your mind later: it is the `platform` in `infra/app.ts`.
+2. **Add oxlint and oxfmt?** Say yes to get `npm run lint`, `npm run fmt` and `npm run check`. Pass `--lint` or `--no-lint` to skip the question.
+
+Then install and start it:
 
 ```sh
 cd my-app
 cp .env.example .env
-npm install        # also runs `space gen`
+npm install
 npm run dev
 ```
 
-The new app is a small todo list: an [Effect UI](6-guides/4-frontend.md#effect-ui) page with a form, a SQLite table, and a list that updates live in every open tab, plus a counter page. Open the URL `npm run dev` prints.
+`npm install` also runs `space gen`, which writes the generated code into `.space/`. `npm run dev` prints a URL. Open it.
 
-You need Node 22 or later. A Node app also needs [Bun](https://bun.sh), which its server runs on,, and Docker to deploy. If something doesn't start, run `npx space check`: it checks all of this and says what to install.
+The new app is a small todo list. It has a page with a form, a `todos` table in SQLite, and a list that updates when you add or tick a todo. There is also a counter page at `/counter`. The rest of these docs build on this same todo app, so it's worth keeping it open.
 
 ## What's in it
 
-`app/` holds what spacefn reads, and its files only connect the code in `modules/` and `lib/`:
+The folder layout is the framework. Where a file sits says what it is, so you rarely write configuration.
 
 ```txt
 my-app/
 ├── infra/
-│   ├── app.ts                  the Stack: the App, what it uses, and its Platform
-│   ├── env.ts                  the variables the app reads
-│   └── db.ts                   the database, main
+│   ├── app.ts                  the Stack: the App, what it uses, and where it runs
+│   ├── env.ts                  the env variables the app reads (GREETING)
+│   ├── db.ts                   the database, main
+│   └── observe.ts              the dashboard of the app's requests, errors and logs
 ├── app/
-│   ├── entry.ts                what runs with the rest: services, middleware, onError
-│   ├── head.ts                 the head every page starts from: lang, title, favicon
+│   ├── entry.ts                what runs around everything: services, middleware, onError
+│   ├── head.ts                 the <head> every page starts from: lang, title, favicon
+│   ├── theme.css               the Kit's colors and radius for this app
 │   ├── routes/
-│   │   ├── index.ts            the page at /: an Effect UI component on the todos' queries
+│   │   ├── index.ts            the page at /: the todo list
 │   │   ├── counter.ts          the page at /counter: state in the browser only
-│   │   └── _middleware.ts      refuses cross-site posts, on every request
+│   │   ├── counter.test.ts     its test, skipped as a route
+│   │   └── _middleware.ts      refuses cross-site form posts, on every request
 │   └── assets/
-│       └── site.css            the stylesheet entry, loaded on every page
+│       └── site.css            the stylesheet every page loads
 ├── database/
 │   └── main/
-│       ├── migrations/         the schema, in TypeScript
+│       ├── migrations/         the schema, written in TypeScript
 │       └── queries/            SQL a Model can't say, one query per file, typed for you
 ├── modules/
 │   └── todos/
-│       ├── models.ts           Todo: the todos table's rows, as a Model
+│       ├── models.ts           Todo: one row of the todos table
 │       ├── todos.ts            what the app does with todos: list, add, toggle
-│       ├── api.ts              the page's queries and commands, declared
+│       ├── api.ts              the page's Queries and Commands, declared
 │       ├── api.server.ts       what they run on the server
-│       ├── todos.css           their styles, imported by app/assets/site.css
-│       └── todos.test.ts       the feature tested in memory
+│       ├── todos.css           the list's styles
+│       └── todos.test.ts       the feature, tested in memory
 ├── lib/
 │   └── ui/
-│       └── base.css            the design tokens and base styles
+│       └── base.css            styles every feature shares
 ├── public/
-│   └── favicon.svg             served as it is, at /favicon.svg
+│   └── favicon.svg             served as is, at /favicon.svg
+├── docs/
+│   └── index.md                your app's own docs, in the same reader as these
 ├── configs/
 │   ├── vite.ts                 the Vite config, with spacefn's plugin
-│   ├── vitest.ts
+│   ├── vitest.ts               the test config
 │   ├── tsconfig.json
 │   └── Dockerfile              the image a Node deploy builds (Node only)
-└── .space/                     generated; don't edit or commit it
+├── .env.example                copy it to .env
+├── AGENTS.md                   notes for coding agents
+└── .space/                     generated: never edit or commit it
 ```
 
-Add a file to `app/routes/` and it is a Page or an Endpoint; add one to `database/main/queries/` and `MainDb.yourQuery()` exists. `npm run dev` regenerates `.space/` as you go. See [Conventions](2-conventions.md).
+Three folders do most of the work:
 
-## Change something
+- **`app/`** is what spacefn reads. A file in `app/routes/` is a URL. Keep these files short: they only connect code to a URL.
+- **`modules/<feature>/`** holds the code of one feature: its logic, its data and its tests.
+- **`database/<name>/`** holds one database: its migrations and its SQL.
 
-Add a query, `database/main/queries/clear-done.sql`. Its file name makes it `clearDone`:
+Add a file to `app/routes/` and a new URL exists. Add a `.sql` file to `database/main/queries/` and a typed function for it appears on `MainDb`. `npm run dev` regenerates `.space/` as you save, so your editor sees the change straight away. [Conventions](2-conventions.md) has all the rules.
 
-```sql
+## Your first change
+
+Let's add a **Clear done** button that deletes every finished todo. It touches each layer once, so it's a good tour. You will:
+
+<div class="steps">
+
+### Write the SQL
+
+Add a file to `database/main/queries/`. Its name becomes the function's name: `clear-done.sql` is `MainDb.clearDone()`.
+
+```sql [database/main/queries/clear-done.sql]
 DELETE FROM todos WHERE done = 1;
 ```
 
-Then what it means for the feature, in `modules/todos/todos.ts`:
+`space gen` checks the SQL against your migrations. A typo in a table or column name is an error that names this file, before anything runs.
 
-```ts
-/** Deletes the done todos. */
+### Say what it means for the feature
+
+`modules/todos/todos.ts` is where the feature's logic lives. Give the query a name in the feature's own words:
+
+```ts [modules/todos/todos.ts]
+import MainDb from "#space/db/main.ts";
+
+/** Deletes every todo that is done. */
 export const clearDone = MainDb.clearDone();
 ```
 
-Declare it as a Command the page can run, in `modules/todos/api.ts`:
+`clearDone` is an Effect: a description of work, not the work itself. It runs when something runs it, such as the Command in the next step.
 
-```ts
+### Declare a Command
+
+The page runs server code through **Queries** (read) and **Commands** (write). Declare the new Command in `api.ts`, next to the others:
+
+```ts [modules/todos/api.ts]
 export const ClearDone = Command.make("ClearDone", {
 	access: "anyone",
 	invalidates: () => [ListTodos],
 });
 ```
 
-implement it in `modules/todos/api.server.ts`, beside the others in `Api.handle({ ... })`:
+`access` says who may run it. `invalidates` says which Queries are out of date afterwards: the page loads `ListTodos` again on its own.
 
-```ts
-ClearDone: () => Todos.clearDone,
+`api.ts` only _declares_ the Command, because the browser imports this file too. Never import server code into it.
+
+### Implement it on the server
+
+`api.server.ts` says what each Query and Command runs. Only the server loads it. Add `ClearDone` beside the others:
+
+```ts [modules/todos/api.server.ts]
+import { Api } from "spacefn";
+
+import * as Todos from "./todos.ts";
+
+export default Api.handle({
+	Greeting: () => Todos.greeting,
+	ListTodos: () => Todos.list,
+	AddTodo: Todos.add,
+	ToggleTodo: Todos.toggle,
+	ClearDone: () => Todos.clearDone, // [!code ++]
+});
 ```
 
-and give the page a button that runs it, in `app/routes/index.ts`: a message, `ClickedClearDone: {}`, its update, `ClickedClearDone: ($) => $.run(ClearDone.make({}).pipe(orRejected))`, and in the view:
+If you forget this step, TypeScript tells you: `Api.handle` needs a handler for every Query and Command declared in `api.ts`.
 
-```ts
-h.button.on("click", Message.ClickedClearDone()).children("Clear done"),
+### Add the button
+
+Pages are [Effect UI](6-guides/4-frontend.md#effect-ui) components: a **model** (the page's state), **messages** (what can happen), an **update** for each message, and a **view**. Add a message, its update, and a button that sends it:
+
+```ts [app/routes/index.ts]
+import { AddTodo, ClearDone, Greeting, ListTodos, ToggleTodo } from "#modules/todos/api.ts"; // [!code ++]
+
+const Message = UiSchema.TaggedEnum({
+	UpdatedTitle: { value: Schema.String },
+	SubmittedTodo: {},
+	ClickedTodo: { id: Schema.Number },
+	ClickedClearDone: {}, // [!code ++]
+	RejectedTodo: {},
+});
+
+// ...inside .make({ update: { ... } }):
+ClickedClearDone: ($) => $.run(ClearDone.make({}).pipe(orRejected)), // [!code ++]
+
+// ...inside the view, after the list:
+Ui.button(h, { variant: "outline" }) // [!code ++]
+	.on("click", Message.ClickedClearDone()) // [!code ++]
+	.children("Clear done"), // [!code ++]
 ```
 
-The list loads again, because `ClearDone` invalidates `ListTodos`. The editor knows `clearDone` exists because `space gen` typed it from the SQL.
+`$.run(...)` runs the Command over RPC. `orRejected`, already in the file, turns a failure into the form's alert.
 
-## Test and deploy
+</div>
+
+Save, and the dev server reloads. Tick a todo, click **Clear done**, and it disappears: the Command deleted it, and the list loaded again because `ClearDone` invalidates `ListTodos`.
+
+> [!TIP] Let the types lead
+> Every step above is checked by TypeScript. Misspell `clearDone`, forget the handler, or send the wrong payload, and the editor underlines it before you run anything.
+
+## Test it
+
+Tests live next to the code they test. Add one for the new function to `modules/todos/todos.test.ts`:
+
+```ts [modules/todos/todos.test.ts]
+import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { testApp } from "spacefn/testing";
+
+import { Web } from "#infra/app.ts";
+
+import * as Todos from "./todos.ts";
+
+describe("todos", () => {
+	it.effect("clears the todos that are done", () =>
+		Effect.gen(function* () {
+			// The Web App from infra/app.ts, in memory, on a fresh migrated database.
+			const app = yield* testApp(Web);
+			const left = yield* app.run(
+				Effect.gen(function* () {
+					yield* Todos.add({ title: "Write docs" });
+					yield* Todos.add({ title: "Ship it" });
+					yield* Todos.toggle({ id: 1 });
+					yield* Todos.clearDone;
+					return yield* Todos.list;
+				}),
+			);
+			expect(left.map((todo) => todo.title)).toEqual(["Ship it"]);
+		}),
+	);
+});
+```
 
 ```sh
-npm test           # every *.test.ts in app/, modules/ and lib/
-npm run deploy     # stage `prod`
+npm test
 ```
 
-`deploy` runs `infra/app.ts`, the Stack: an Alchemy stack. On Cloudflare it creates the D1 database, the queues and the rest in your account; Alchemy asks you to sign in the first time. On Node it builds an image with `configs/Dockerfile` and runs it in Docker. See [Deploying](5-deployment/index.md).
+`npm test` runs every `*.test.ts` in `app/`, `modules/` and `lib/`. Nothing needs a running server or a real database. See [Testing](6-guides/9-testing.md).
+
+## Deploy it
+
+```sh
+npm run deploy
+```
+
+This deploys the stage `prod`. `deploy` runs `infra/app.ts`, which is an [Alchemy](https://alchemy.run) stack:
+
+- **On Cloudflare**, it creates the Worker, the D1 database and anything else the App uses, in your account. Alchemy asks you to sign in the first time.
+- **On Node**, it builds an image with `configs/Dockerfile` and runs it in Docker.
+
+Deploys read their variables from `.env.prod` (or the stage's own `.env.<stage>`). See [Deployment](5-deployment/index.md).
+
+## Where to next
+
+<div class="cards">
+
+- [Conventions](2-conventions.md)<br>How a folder becomes an app
+- [Pages](6-guides/3-pages.md)<br>Params, access, forms and loading data
+- [Database](6-guides/5-database.md)<br>Migrations, Models and typed SQL
+- [Best practices](3-best-practices.md)<br>Keeping the app easy to change
+
+</div>
