@@ -202,6 +202,17 @@ const requireVariables = Effect.fn(function* (name: string, app: App) {
 		});
 });
 
+/**
+ * The Platform's `own`: an id under the App's name. A Stack of one App that
+ * isn't Observe also claims the bare id it had before 0.12.
+ */
+export const ownOf =
+	(name: string, claimsBareIds: boolean): DeployApp["own"] =>
+	(id, make) => {
+		const resource = make(`${name}-${id}`);
+		return claimsBareIds ? resource.pipe(Alchemy.renamedFrom(id)) : resource;
+	};
+
 const deployOf = (
 	stack: string,
 	app: App,
@@ -298,11 +309,7 @@ const deployOf = (
 			workflows: generated.workflows,
 			observe: own,
 			devPort: devPort ? Number(devPort) + index : undefined,
-			own: (id, make) => {
-				const resource = make(`${name}-${id}`);
-				// Until 0.12 a Stack of one App used the bare id.
-				return single && !own ? resource.pipe(Alchemy.renamedFrom(id)) : resource;
-			},
+			own: ownOf(name, single && !own),
 			keep: (resource) =>
 				Effect.provideService(
 					resource,
