@@ -18,7 +18,7 @@ configs/
 
 ## `vite.ts`
 
-spacefn is a plugin here. It reads the Platform from `infra/app.ts`, so it takes no options. Add other plugins beside it:
+spacefn is a plugin here. It reads the Platform from `infra/app.ts`, so it needs no options. (It takes two: `root`, the app's folder, and `app`, which App of a Stack to serve. Both are found on their own.) Add other plugins beside it:
 
 ```ts [configs/vite.ts]
 import tailwindcss from "@tailwindcss/vite";
@@ -30,6 +30,19 @@ export default defineConfig({ plugins: [tailwindcss(), space()] });
 
 ## `tsconfig.json` and `vitest.ts`
 
-`include` lists `infra/`, `app/`, `lib/`, `modules/` and `configs/`; add a folder there if you make another. `vitest.ts` merges `vite.ts`, so tests run with the same plugins, and finds `*.test.ts` in `app/`, `modules/` and `lib/`.
+`tsconfig.json`'s `include` lists `infra/`, `app/`, `lib/`, `modules/`, `console/` and `configs/`. Add a folder there when you make another, or TypeScript won't check it.
+
+`vitest.ts` merges `vite.ts`, so tests run with the same plugins, and `spacefn/assets` works in them too. It finds `*.test.ts` in `app/`, `lib/` and `modules/`:
+
+```ts [configs/vitest.ts]
+import { defineConfig, mergeConfig } from "vitest/config";
+
+import vite from "./vite.ts";
+
+export default mergeConfig(
+	vite,
+	defineConfig({ test: { include: ["{app,lib,modules}/**/*.test.ts"] } }),
+);
+```
 
 Read more in [Configuration](../7-reference/1-config.md).
