@@ -109,11 +109,14 @@ export const entriesModule = (entries: Readonly<Record<string, string>>): string
  * What a Cloudflare client build carries beside its files. Workers Assets
  * answers a file before the Worker runs, so the app's own headers never reach
  * it: `_headers` gives every file the ones responses get. `.assetsignore`
- * keeps Vite's manifest, which lists the source files, out of the upload.
+ * keeps every dotfile but `.well-known/` out of the upload, as Bun and Lambda
+ * refuse them: a `.env` in `public/`, and Vite's manifest, which lists the
+ * source files. Its patterns are gitignore's: `.*` at any depth, and nothing
+ * below an ignored folder comes back, so `.well-known/.x` stays out too.
  * Neither file is itself served.
  */
 export const cloudflareAssetFiles = (): Readonly<Record<string, string>> => ({
-	".assetsignore": ".vite\n",
+	".assetsignore": ".*\n!.well-known\n",
 	_headers: `/*\n${Object.entries({ ...SECURITY_HEADERS, ...HSTS })
 		.map(([name, value]) => `  ${name}: ${value}\n`)
 		.join("")}`,

@@ -72,10 +72,10 @@ describe("the CSS examples build", () => {
 });
 
 describe("a Cloudflare client build", () => {
-	it("datastar: keeps Vite's manifest out of the upload and gives files the security headers", async () => {
+	it("datastar: keeps dotfiles out of the upload and gives files the security headers", async () => {
 		const root = await buildCopy("datastar");
 		const client = join(root, "dist", "client");
-		expect(await readFile(join(client, ".assetsignore"), "utf8")).toBe(".vite\n");
+		expect(await readFile(join(client, ".assetsignore"), "utf8")).toBe(".*\n!.well-known\n");
 		expect(await readFile(join(client, "_headers"), "utf8")).toBe(
 			[
 				"/*",

@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 
 import { createBuilder, createServer, type ViteDevServer } from "vite";
@@ -8,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
 	assetsModule,
+	cloudflareAssetFiles,
 	DEV_HEAD_URL,
 	devHead,
 	entryTags,
@@ -45,6 +47,42 @@ const uiTagsOf = (ui: string[]) =>
 			.exec(assetsModule({}, ui))![0]
 			.replace("export const uiTags =", "return"),
 	)() as () => string;
+
+describe("cloudflareAssetFiles", () => {
+	it("keeps every dotfile but .well-known/ out of the upload, read as Alchemy reads it", async () => {
+		// Alchemy's own parser of `.assetsignore`, which uploads the files.
+		const cloudflare = createRequire(import.meta.url).resolve("@alchemy.run/cloudflare");
+		const { parseIgnoreRules } = (await import(
+			createRequire(cloudflare).resolve("@alchemy.run/node-utils/ignore-rules")
+		)) as {
+			parseIgnoreRules: (
+				lines: string[],
+				dialect: "gitignore",
+			) => { ignores: (path: string) => boolean };
+		};
+		const rules = parseIgnoreRules(
+			cloudflareAssetFiles()[".assetsignore"]!.split("\n").filter(Boolean),
+			"gitignore",
+		);
+		const uploaded = (path: string) => !rules.ignores(path);
+		for (const path of [
+			".env",
+			".htaccess",
+			".git/config",
+			".vite/manifest.json",
+			"docs/.env",
+			".well-known/.secret",
+		])
+			expect(uploaded(path), path).toBe(false);
+		for (const path of [
+			"index.html",
+			"assets/app-1a2b.js",
+			".well-known/security.txt",
+			"docs/.well-known/x",
+		])
+			expect(uploaded(path), path).toBe(true);
+	});
+});
 
 describe("uiTags", () => {
 	it("joins the Effect UI entry's tags, empty without one", () => {
