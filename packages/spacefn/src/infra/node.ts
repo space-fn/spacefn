@@ -28,6 +28,13 @@ export interface NodeOptions {
 	 * opens past the host's firewall (ufw, firewalld).
 	 */
 	readonly host?: string;
+	/** The most memory an App's container may use, as Docker writes it: `"512m"`, `"2g"`. No limit by default. */
+	readonly memory?: string;
+	/**
+	 * Lets the App write to its container's own files. By default they are
+	 * read-only: the App writes to `/data` (the volume) and `/tmp` (in memory).
+	 */
+	readonly writable?: boolean;
 }
 
 /** How long a deploy waits for a new container to answer its health check. */
@@ -154,6 +161,13 @@ const deploy = (options: NodeOptions) => (app: DeployApp) =>
 				environment,
 				// SIGTERM lets requests finish and hands queue messages back.
 				stopTimeout: "30 seconds",
+				// The App listens on a high port as the image's user, so it needs no capability.
+				capDrop: ["ALL"],
+				noNewPrivileges: true,
+				...(options.writable
+					? {}
+					: { readOnlyRootFilesystem: true, tmpfs: [{ path: "/tmp", mode: 0o1777 }] }),
+				...(options.memory ? { memory: options.memory } : {}),
 			}),
 		);
 		// Runs again for each new container, whose id is new.

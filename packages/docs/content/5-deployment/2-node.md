@@ -14,6 +14,8 @@ export default Stack.make("todo", { platform: Node.make({ port: 8080 }), apps: [
 
 `Node` alone listens on host port 3000; in a Stack of several Apps, each takes the next port, in Stack order. The port is bound to `127.0.0.1`, so only the server itself reaches it, for the reverse proxy in front. Docker's published ports go around a host firewall such as `ufw`, so `Node.make({ host: "0.0.0.0" })` puts the app on the network whatever the firewall says; use it when the proxy is on another machine.
 
+The container runs with no Linux capabilities, can't gain privileges, and has a read-only file system: an App writes to `/data`, the volume its databases and blobs are in, and to `/tmp`, which is in memory and empty after a restart. `Node.make({ writable: true })` lets it write to its own files too. There is no memory limit unless you set one: `Node.make({ memory: "512m" })`.
+
 ```sh
 space deploy
 ```
