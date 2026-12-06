@@ -293,6 +293,11 @@ describe("Job", () => {
 		}).pipe(Effect.provide(withLog)),
 	);
 
+	it("refuses a queue named as another queue's failed queue", () => {
+		expect(() => Queue.make("emails-failed")).toThrow(/given-up Jobs of the queue "emails"/);
+		expect(Queue.make("failed-emails")).toBeDefined();
+	});
+
 	it("groups Jobs by their queue, and checks tries", () => {
 		expect([...jobsByQueue([Greet, Flaky]).entries()]).toEqual([["emails", [Greet, Flaky]]]);
 		expect(() => Job.Class("Bad")({}, { queue: Emails, tries: 0 }, () => Effect.void)).toThrow(

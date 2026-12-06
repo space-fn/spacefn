@@ -149,7 +149,8 @@ export const queueBinding = (name: string) =>
 export class Queue extends Context.Service<Queue, QueueShape>()("spacefn/Queue") {
 	/**
 	 * Declares a queue, in `infra/queue.ts`. The name is lowercase letters,
-	 * digits and `-`.
+	 * digits and `-`, and doesn't end in `-failed`: that is where a queue's
+	 * given-up Jobs are kept.
 	 *
 	 * ```ts
 	 * export const Emails = Queue.make("emails");
@@ -158,6 +159,10 @@ export class Queue extends Context.Service<Queue, QueueShape>()("spacefn/Queue")
 	static readonly make = <const Name extends string>(name: Name): QueueResource<Name> => {
 		if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
 			throw new Error(`Queue name ${JSON.stringify(name)}: use lowercase letters, digits and -`);
+		if (name.endsWith("-failed"))
+			throw new Error(
+				`Queue name ${JSON.stringify(name)}: a name ending in -failed is where the given-up Jobs of the queue ${JSON.stringify(name.slice(0, -"-failed".length))} are kept`,
+			);
 		const service = Context.Service<ResourceId<`queue:${Name}`>, QueueHandle>(
 			`spacefn/queue/${name}`,
 		);

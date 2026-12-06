@@ -64,7 +64,7 @@ On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, c
 
 ### Failed Jobs
 
-A Job that is given up is kept on a queue of its own, which nothing consumes: `emails-failed` for the queue `emails`. Its message is the Job as it was queued, plus `failed`: when, after how many tries, and the error. So don't name a queue of your own `<name>-failed`.
+A Job that is given up is kept on a queue of its own, which nothing consumes: `emails-failed` for the queue `emails`. Its message is the Job as it was queued, plus `failed`: when, after how many tries, and the error. So `Queue.make` refuses a name ending in `-failed`.
 
 There is no command yet to list or retry them. Until there is:
 
