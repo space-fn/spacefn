@@ -5,6 +5,7 @@
  * with Layers on top of the entry's services, and recorded for assertions.
  */
 import {
+	Clock,
 	ConfigProvider,
 	Context,
 	Effect,
@@ -129,7 +130,10 @@ export interface TestApp {
 		service: S,
 		...payload: {} extends PayloadOf<S> ? [payload?: PayloadOf<S>] : [payload: PayloadOf<S>]
 	) => Effect.Effect<ExitOf<S>>;
-	/** Runs an Effect with the App's services, e.g. a factory: `yield* app.run(UserFactory.create())`. */
+	/**
+	 * Runs an Effect with the App's services, e.g. a factory: `yield* app.run(UserFactory.create())`.
+	 * It runs on the test's clock, as the App's handlers do: inside `it.effect`, a TestClock.
+	 */
 	readonly run: <A, E>(effect: Effect.Effect<A, E, any>) => Effect.Effect<A, E>;
 	/** The same App, with every request and call made as `user`. */
 	readonly actingAs: (user: unknown) => TestApp;
@@ -293,7 +297,7 @@ export const testApp = <R = never>(
 			(options.services ?? Layer.empty) as Layer.Layer<any, unknown, any>,
 			appServices(space),
 		);
-		const context = (yield* Layer.build(
+		const built = (yield* Layer.build(
 			Layer.provideMerge(
 				Layer.provideMerge(fakes, entry),
 				Layer.merge(
@@ -304,6 +308,10 @@ export const testApp = <R = never>(
 				),
 			),
 		)) as Context.Context<any>;
+		// Handlers answer on the test's clock, as `run` does: under `it.effect` that's its
+		// TestClock, so a TOTP code made with `run` is one a handler accepts.
+		const clock = yield* Clock.Clock;
+		const context = Context.add(built, Clock.Clock, clock);
 
 		const web = HttpRouter.toWebHandler(
 			httpLayer(space.manifest, Layer.succeedContext(context) as Layer.Layer<any>, {
@@ -327,7 +335,8 @@ export const testApp = <R = never>(
 				const expired = attributes.some((attribute) => {
 					const [key = "", setting = ""] = attribute.split("=");
 					if (key.toLowerCase() === "max-age") return Number(setting) <= 0;
-					if (key.toLowerCase() === "expires") return Date.parse(setting) <= Date.now();
+					if (key.toLowerCase() === "expires")
+						return Date.parse(setting) <= clock.currentTimeMillisUnsafe();
 					return false;
 				});
 				if (expired || value === "") cookies.delete(name);

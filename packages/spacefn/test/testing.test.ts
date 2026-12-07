@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
-import { Cause, Context, Effect, Exit, Layer, Option, Schema } from "effect";
+import { Cause, Clock, Context, Effect, Exit, Layer, Option, Schema } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
+import { TestClock } from "effect/testing";
 
 import { resources } from "../src/app-layer.ts";
 import { app } from "../src/app.ts";
@@ -211,6 +212,31 @@ describe("testApp", () => {
 			const app = yield* testApp(entry, { env });
 			expect(yield* app.run(addNote("by hand"))).toBe(1);
 			expect(app.events.dispatched()).toHaveLength(1);
+		}),
+	);
+
+	it.effect("answers requests on the test's clock, as run does", () =>
+		Effect.gen(function* () {
+			const now = Endpoint.get({ access: "anyone" }).handle(() =>
+				Effect.map(Clock.currentTimeMillis, (millis) => HttpServerResponse.text(String(millis))),
+			);
+			const clocked = app(
+				{
+					...manifest,
+					api: [],
+					resources: [],
+					db: [],
+					routes: [
+						{ path: "/now", params: [], file: "app/routes/now.ts", module: { default: now } },
+					],
+				},
+				{ services: [] },
+			);
+			const served = yield* testApp(clocked);
+			yield* TestClock.adjust("1 minute");
+			expect(yield* served.run(Clock.currentTimeMillis)).toBe(60_000);
+			const response = yield* served.fetch("/now");
+			expect(yield* Effect.promise(() => response.text())).toBe("60000");
 		}),
 	);
 

@@ -159,3 +159,22 @@ const app = yield* testApp(Web, {
 Code in `lib/` that uses no service needs no App: test it as a plain function, with `it` from Vitest. Code that uses a Capability can take the memory Platform's ones directly: `memoryCapabilities` from `spacefn/testing` is `Kv`, `Blob`, `Queue`, `Bus`, `RateLimiter` and `Mail` in memory.
 
 Time-based code (TTLs, rate-limit windows, schedules) follows Effect's `Clock`, and `it.effect` runs on a `TestClock`: `TestClock.adjust("2 minutes")` moves it.
+
+A test App follows it too: its requests, RPC calls and `app.run` all use the test's clock. A two-factor code made in the test is checked by the handler at the same time, and moving the clock moves the App's:
+
+```ts
+const code = yield* Totp.code(secret);
+expect(Exit.isSuccess(yield* app.rpc(ConfirmTwoFactor, { code }))).toBe(true);
+yield* TestClock.adjust("31 days"); // past a session's 30 days: signed out
+```
+
+Under `it.effect`, a handler that sleeps (a retry's backoff, say) waits for `TestClock.adjust` as test code does. Use `it.live` for a test that should run on the real clock.
+
+## In a browser
+
+Tests that drive a real browser, with Playwright, run against `space dev`. A page with a [live Query](./3-pages.md#live-queries) keeps a stream open for its updates, so Playwright's `waitForLoadState("networkidle")` never settles on it. Wait for what the page shows instead:
+
+```ts
+await page.goto("/issues");
+await expect(page.getByRole("heading", { name: "Issues" })).toBeVisible();
+```

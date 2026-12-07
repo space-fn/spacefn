@@ -32,8 +32,7 @@ const value = <A, E>(exit: Exit.Exit<A, E>): A => {
 };
 
 describe("account", () => {
-	// it.effect's TestClock would reach app.run but not the RPC handlers: keep the real one.
-	it.live("turns two-factor on, signs in with it, and off", () =>
+	it.effect("turns two-factor on, signs in with it, and off", () =>
 		Effect.gen(function* () {
 			const app = yield* testApp(Web, { env });
 			value(yield* app.rpc(SignUp, ada));
