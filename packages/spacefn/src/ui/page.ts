@@ -142,7 +142,7 @@ const outer = (bindings: Bindings, page: unknown) => {
 			queries[name] = {
 				query: query.query,
 				args: ($: { readonly props: { readonly route: { readonly params: RawParams } } }) =>
-					Option.getOrUndefined(queryPayload(query, $.props.route.params[name])),
+					Option.getOrUndefined(queryPayload(query, $.props.route.params)),
 			};
 	}
 	queries[LANG] = {

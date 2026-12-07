@@ -68,7 +68,7 @@ Call `.model` and `.message` before `.queries`, so TypeScript can type the queri
 
 `.params` binds each `[name]` in the file's path, and the Page reads them as `$.props.params` (`h.props.params` in `view`):
 
-- **A Query** loads the record: its payload is the segment, as in `FindTodo` with payload `{ id: Schema.FiniteFromString }`, and the param is what it returns. A Query that fails is a `404`.
+- **A Query** loads the record: its payload is the segment, as in `FindTodo` with payload `{ id: Schema.FiniteFromString }`, and the param is what it returns. A Query that fails is a `404`. The payload may name the path's other segments too, so in `w/[workspace]/issues/[ref].ts` a `FindIssue` with payload `{ workspace, ref }` can be the `ref` param.
 - **A Schema** decodes the segment: `Page.params({ slug: Schema.NonEmptyString })`. A segment that doesn't decode is a `404`.
 
 Why a Query and not a plain id? Because then the page never runs without its record: `Page.params({ todo: FindTodo })` gives every todo page the todo, or a 404, with no lookup of its own.

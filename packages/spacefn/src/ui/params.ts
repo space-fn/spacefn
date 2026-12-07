@@ -33,11 +33,15 @@ export const queryBinding = (name: string, binding: Binding): QueryBinding | und
 		: undefined;
 };
 
-/** The Query's payload for a segment: `{ [name]: segment }` decoded by its schema, or `None`. */
-export const queryPayload = (binding: QueryBinding, segment: string | undefined) =>
-	Schema.decodeUnknownOption(binding.payload as Schema.Codec<unknown, unknown>)({
-		[binding.name]: segment,
-	});
+/**
+ * The Query's payload from the path's params, decoded by its schema, or `None`. It
+ * gets every segment, so `issues/[ref]` under `w/[workspace]` can bind `ref` to a
+ * Query whose payload is `{ workspace, ref }`.
+ */
+export const queryPayload = (
+	binding: QueryBinding,
+	raw: Readonly<Record<string, string | undefined>>,
+) => Schema.decodeUnknownOption(binding.payload as Schema.Codec<unknown, unknown>)(raw);
 
 /** A Schema binding's value for a segment, or `None`. */
 export const decodeSegment = (schema: Schema.Top, segment: string | undefined) =>
@@ -57,7 +61,7 @@ export const bindParams = <E, R>(
 		for (const [name, binding] of Object.entries(bindings)) {
 			const query = queryBinding(name, binding);
 			if (query) {
-				const payload = queryPayload(query, raw[name]);
+				const payload = queryPayload(query, raw);
 				if (Option.isNone(payload)) return yield* Effect.fail(undefined);
 				bound[name] = yield* run(query, payload.value);
 				continue;
