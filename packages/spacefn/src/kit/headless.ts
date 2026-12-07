@@ -488,6 +488,8 @@ export interface DatePickerOptions<M> {
 	readonly open: boolean;
 	readonly month: DateTime.Utc;
 	readonly label: string;
+	/** The calendar button's name for screen readers. Default: the Kit's "Choose date", translated. */
+	readonly trigger?: string | undefined;
 	readonly name?: string | undefined;
 	readonly today: DateTime.Utc;
 	readonly locale?: string | undefined;
@@ -521,7 +523,11 @@ export const datePicker = <M>(h: H<M>, o: DatePickerOptions<M>) =>
 					.children(
 						parts.input(h.input.class("ui-input-group-control").attr("aria-label", o.label)),
 						parts
-							.trigger(h.button.class("ui-input-group-button").attr("aria-label", "Choose date"))
+							.trigger(
+								h.button
+									.class("ui-input-group-button")
+									.attr("aria-label", o.trigger ?? kitText("calendar.chooseDate")),
+							)
 							.children(icon(h, "calendar")),
 					),
 				parts.positioner(h.div.class("ui-positioner")).children(

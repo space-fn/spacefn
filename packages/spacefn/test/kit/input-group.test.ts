@@ -4,7 +4,8 @@ import { DateTime, Effect, Schema } from "effect";
 import { Html, HtmlServer } from "effect/ui/html";
 import { describe, expect, it } from "vitest";
 
-import { datePicker } from "../../src/kit/headless.ts";
+import { datePicker, type DatePickerOptions } from "../../src/kit/headless.ts";
+import { clearActiveLang, setActiveLang } from "../../src/lang/active.ts";
 
 const Page = Html.component({ name: "Page", model: Schema.Null, message: Schema.Never });
 const none = () => undefined as never;
@@ -38,5 +39,39 @@ describe("the input group", () => {
 		);
 		// So the control's rule reaches any descendant, not only a child.
 		expect(css).toMatch(/\t& \.ui-input-group-control \{/);
+	});
+
+	it("names the date picker's button in the Page's Locale, or as told", async () => {
+		const button = async (options: Partial<DatePickerOptions<never>>) => {
+			const page = Page.make({
+				init: () => null,
+				update: {},
+				view: (h) =>
+					datePicker(h, {
+						value: null,
+						open: false,
+						month: day,
+						today: day,
+						label: "Due",
+						onPick: none,
+						onOpenChange: none,
+						onMonth: none,
+						...options,
+					}),
+			});
+			const { html } = await Effect.runPromise(HtmlServer.renderToHtml(page, {}));
+			return /class="ui-input-group-button"[^>]*aria-label="([^"]*)"|aria-label="([^"]*)"[^>]*class="ui-input-group-button"/
+				.exec(html)
+				?.slice(1)
+				.find(Boolean);
+		};
+		expect(await button({})).toBe("Choose date");
+		setActiveLang({ locale: "fr", messages: { "kit.calendar.chooseDate": "Choisir une date" } });
+		try {
+			expect(await button({})).toBe("Choisir une date");
+			expect(await button({ trigger: "Pick the due date" })).toBe("Pick the due date");
+		} finally {
+			clearActiveLang();
+		}
 	});
 });
