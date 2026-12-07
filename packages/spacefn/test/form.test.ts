@@ -55,4 +55,10 @@ describe("Form.of", () => {
 			email: "ada@example.com",
 		});
 	});
+
+	it("encodes a form not filled in yet, so the page that holds it hydrates", () => {
+		const encode = Schema.encodeUnknownSync(Schema.toCodecJson(SignUpForm.State));
+		const form = SignUpForm.init({ name: "", email: "", nickname: "" });
+		expect(encode(form)).toMatchObject({ values: { name: "", email: "" } });
+	});
 });

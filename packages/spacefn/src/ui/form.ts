@@ -58,6 +58,20 @@ export interface Form<
 	readonly check: (state: State<In>, answer?: PrecheckAnswer) => Validation.Validated<Values<In>>;
 }
 
+/**
+ * `field` as the form holds it: encoded, without its own checks, so a form
+ * not filled in yet (a NonEmptyString at "") still encodes with the page's state.
+ * The checks run as the field's rule instead.
+ */
+const heldAs = (field: Schema.Constraint): Schema.Top => {
+	const { ast } = Schema.toEncoded(field as Schema.Top);
+	if (ast.checks === undefined) return Schema.toEncoded(field as Schema.Top);
+	const unchecked = Object.assign(Object.create(Object.getPrototypeOf(ast) as object), ast, {
+		checks: undefined,
+	}) as typeof ast;
+	return Schema.make(unchecked);
+};
+
 const isOptional = (field: Schema.Constraint) => field.ast.context?.isOptional === true;
 
 /** The first message `field`'s schema gives for `value`, or none. */
@@ -93,7 +107,7 @@ export const of = <
 			return [
 				name,
 				{
-					value: Schema.toEncoded(field as Schema.Top),
+					value: heldAs(field),
 					// An optional field the form leaves out is empty too.
 					isEmpty: (value: unknown) =>
 						value === undefined ||
