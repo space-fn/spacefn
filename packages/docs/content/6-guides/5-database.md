@@ -285,7 +285,7 @@ Each database names its driver in `Database.make`, so one app can mix them: `mai
 | `postgres`       | Postgres | all        | `DB_<NAME>_URL`: Supabase, RDS, Neon, a container, any Postgres server.                       |
 | `neon`           | Postgres | all        | A Neon project the deploy creates; behind Hyperdrive on Cloudflare.                           |
 
-On Node, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, jobs and schedule processes share it. D1 has no transactions, so spacefn runs atomic work there as one batch.
+On Node, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, jobs and schedule processes share it. A Worker has no file to fall back on: on Cloudflare a libSQL database needs its URL even in dev, and `space check` warns when it isn't set (use `d1` for a local one). D1 has no transactions, so spacefn runs atomic work there as one batch.
 
 ## Postgres
 
