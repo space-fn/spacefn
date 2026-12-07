@@ -169,6 +169,7 @@ A command that works on one App takes `--app <name>`. With one App it can be lef
 | `space feature:activate`, `:deactivate`      | Whose entry to run in                        |
 | `space jobs:failed`, `jobs:retry`            | Whose entry to run in                        |
 | `space make:page <path> --app <name>`        | Writes to `app/<name>/routes/`               |
+| `space make:auth --app <name>`               | Writes its Pages to `app/<name>/routes/`     |
 | `space make:theme --from <url> --app <name>` | Rewrites `app/<name>/theme.css`              |
 
 `space gen`, `space deploy` and `space destroy` work on the whole Stack and take no `--app`. A console command picks its App with its `app` field instead; see [console/](../4-folders/10-console.md).
