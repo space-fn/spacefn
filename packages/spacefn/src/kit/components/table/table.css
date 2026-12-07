@@ -119,6 +119,12 @@
 		inline-size: calc(var(--spacing) * 8);
 		block-size: calc(var(--spacing) * 8);
 	}
+	.ui-table-actions {
+		display: inline-flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: calc(var(--spacing) * 2);
+	}
 	.ui-table-toolbar {
 		display: flex;
 		flex-wrap: wrap;

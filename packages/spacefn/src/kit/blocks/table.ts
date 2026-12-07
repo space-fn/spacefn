@@ -3,7 +3,7 @@
  * Its columns are typed from the Query's result, and sorting, searching,
  * filtering and paging are messages for the Page, which puts them in the
  * Query's payload, so the server does them. Rows can be selected for bulk
- * actions, each row can have a menu, and columns can be hidden. A `refreshOn` Query re-runs when its Events are
+ * actions, each row can have buttons and a menu, and columns can be hidden. A `refreshOn` Query re-runs when its Events are
  * dispatched, and the table draws the new rows, keeping the old ones while
  * it waits.
  *
@@ -125,6 +125,8 @@ export interface TableBlockOptions<Row, M> {
 	readonly key?: (row: Row) => string;
 	/** A box on each row and one in the header, and a bar of bulk actions. */
 	readonly select?: TableSelection<M>;
+	/** Buttons at each row's end, such as "Remove", before the `rowActions` menu if both. */
+	readonly actions?: (row: Row) => View.Input<M>;
 	/** A "…" menu at each row's end. */
 	readonly rowActions?: (row: Row) => ReadonlyArray<TableRowAction<M>>;
 	/** The keys of the columns hidden. */
@@ -198,6 +200,7 @@ export const table = <Row, E, M>(
 		return o.key?.(row) ?? (own === undefined || own === null ? String(index) : text(own));
 	};
 	const keys = rows?.map(keyOf) ?? [];
+	const trailing = o.actions !== undefined || o.rowActions !== undefined;
 	const picked = select ? keys.filter((key) => select.selected.includes(key)) : [];
 	const align = (column: Column<Row, M>) => ({
 		"data-align": column.align === "end" ? "end" : undefined,
@@ -249,32 +252,37 @@ export const table = <Row, E, M>(
 		Ui.tableRow(h).children(
 			selectAll,
 			...columns.map(sortHeader),
-			o.rowActions ? Ui.tableHead(h).attrs({ "aria-label": kitText("table.actions") }) : null,
+			trailing ? Ui.tableHead(h).attrs({ "aria-label": kitText("table.actions") }) : null,
 		),
 	);
 
 	const rowMenu = (row: Row, key: string) => {
 		const actions = o.rowActions?.(row) ?? [];
 		const menu = idOf(id, "row", key);
-		return Ui.tableCell(h)
+		return [
+			Ui.tableRowActions(h, { id: menu }),
+			Ui.dropdown(h, { id: menu, label: kitText("table.rowActions") }).children(
+				...actions.flatMap((action) => [
+					action.separated ? Ui.menuSeparator(h) : null,
+					Ui.menuItem(h, {
+						...(action.variant ? { variant: action.variant } : {}),
+						...(action.disabled ? { disabled: true } : {}),
+					})
+						.on("click", action.onSelect)
+						.children(action.icon ? Ui.icon(h, action.icon) : null, action.label),
+				]),
+			),
+		];
+	};
+	const actionsCell = (row: Row, key: string) =>
+		Ui.tableCell(h)
 			.attrs({ "data-align": "end" })
 			.children(
-				Ui.tableRowActions(h, { id: menu }),
-				Ui.dropdown(h, { id: menu, label: kitText("table.rowActions") }).children(
-					...actions.flatMap((action) => [
-						action.separated ? Ui.menuSeparator(h) : null,
-						Ui.menuItem(h, {
-							...(action.variant ? { variant: action.variant } : {}),
-							...(action.disabled ? { disabled: true } : {}),
-						})
-							.on("click", action.onSelect)
-							.children(action.icon ? Ui.icon(h, action.icon) : null, action.label),
-					]),
-				),
+				o.actions ? h.div.class("ui-table-actions").children(o.actions(row)) : null,
+				...(o.rowActions ? rowMenu(row, key) : []),
 			);
-	};
 
-	const width = columns.length + (select ? 1 : 0) + (o.rowActions ? 1 : 0);
+	const width = columns.length + (select ? 1 : 0) + (trailing ? 1 : 0);
 	const body =
 		rows === undefined
 			? AsyncResult.isFailure(result)
@@ -316,7 +324,7 @@ export const table = <Row, E, M>(
 												: text((row as Record<string, unknown>)[column.key]),
 										),
 								),
-								o.rowActions ? rowMenu(row, key) : null,
+								trailing ? actionsCell(row, key) : null,
 							);
 					}),
 				);

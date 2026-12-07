@@ -136,6 +136,22 @@ const scene = (f: (s: HtmlScene.Steps<typeof Orders>) => unknown) =>
 		f(yield* HtmlScene.make(Orders, {}));
 	}).pipe(Effect.scoped, Effect.runSync);
 
+describe("Ui.table actions", () => {
+	it("draws a row's buttons in a last column that isn't a row key", async () => {
+		const out = await render((h) =>
+			table(h, AsyncResult.success(shops), {
+				columns: { name: "Name" },
+				actions: (shop) => (shop.plan === "pro" ? h.button.children(`Remove ${shop.name}`) : null),
+			}),
+		);
+		expect(out.match(/<th\b/g)).toHaveLength(2);
+		expect(out).toContain('aria-label="Actions"');
+		expect(out).toMatch(/class="ui-table-actions"><button[^>]*>Remove Acme</);
+		expect(out).not.toContain("Remove Bolt");
+		expect(out).not.toContain("ui-table-row-actions");
+	});
+});
+
 describe("Ui.table selection, menus and columns", () => {
 	it("selects rows one by one and all at once, and clears them from the bulk bar", () =>
 		scene((s) =>
