@@ -73,7 +73,7 @@ const pickApp = async (root: string, folder: string | undefined) => {
 
 /**
  * The template files for `db` and the App `app`, at their paths from the app root. With
- * several Apps, `folder` is the App's folder in `app/`: its routes and generated files.
+ * several Apps, `folder` is the App's folder in `app/`, for its routes.
  */
 export const renderAuth = (
 	db: string,
@@ -91,7 +91,6 @@ export const renderAuth = (
 			text
 				.replaceAll("{{db}}", db)
 				.replaceAll("{{app}}", app)
-				.replaceAll("#space/db/", folder === undefined ? "#space/db/" : `#space/${folder}/db/`)
 				.replaceAll(
 					"app/entry.ts",
 					folder === undefined ? "app/entry.ts" : `app/${folder}/entry.ts`,

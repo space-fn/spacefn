@@ -107,7 +107,7 @@ describe("space make:auth", () => {
 		expect(result.written).toContain("app/web/routes/login.ts");
 		expect(existsSync(join(root, "app/routes"))).toBe(false);
 		expect(readFileSync(join(root, "modules/users/models.ts"), "utf8")).toContain(
-			'import Db from "#space/web/db/main.ts";',
+			'import Db from "#space/db/main.ts";',
 		);
 		expect(readFileSync(join(root, "modules/users/users.test.ts"), "utf8")).toContain(
 			'import { Web } from "#infra/app.ts";',
