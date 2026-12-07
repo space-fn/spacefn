@@ -3,6 +3,7 @@ import { Effect, Layer, Schema } from "effect";
 import { Route } from "effect/ui";
 import { Html } from "effect/ui/html";
 
+import { localeAttributes } from "../../src/http/ui.ts";
 import { Lang, type LangModule } from "../../src/lang/lang.ts";
 import { Kv } from "../../src/services/kv.ts";
 import { pageView } from "../../src/ui.ts";
@@ -94,5 +95,18 @@ describe("a Page's Translations", () => {
 		expect(overrides.headers.get("cache-control")).toBe("public, max-age=30");
 		expect((await app.fetch("/__space/lang/xx")).status).toBe(404);
 		expect((await app.fetch("/__space/lang/%E0")).status).toBe(404);
+	});
+});
+
+describe("localeAttributes", () => {
+	it("puts the request's Locale over the head's lang and dir", () => {
+		expect(localeAttributes('lang="en" dir="ltr" class="dark"', "ar")).toBe(
+			'lang="ar" dir="rtl" class="dark"',
+		);
+	});
+
+	it("keeps the head's lang without Lang files, and says en when there's none", () => {
+		expect(localeAttributes('lang="de"', undefined)).toBe('lang="de"');
+		expect(localeAttributes("", undefined)).toBe('lang="en" dir="ltr"');
 	});
 });

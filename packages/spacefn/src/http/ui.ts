@@ -69,11 +69,19 @@ const ownTranslations = <A, E, R>(render: Effect.Effect<A, E, R>): Effect.Effect
 
 const attributes = (text: string) => (text.trim() === "" ? "" : ` ${text.trim()}`);
 
-/** `lang` and `dir` for `locale`, unless the page's head sets `lang` itself. */
-const localeAttributes = (htmlAttributes: string, locale: string | undefined) =>
-	locale === undefined || /(^|\s)lang=/.test(htmlAttributes)
-		? htmlAttributes
-		: `lang="${locale}" dir="${directionOf(locale)}" ${htmlAttributes}`;
+const LANG_DIR = /(^|\s)(lang|dir)=("[^"]*"|'[^']*'|\S+)/g;
+
+/**
+ * `<html>`'s `lang` and `dir`. With Lang files, the request's Locale's, over any the
+ * head sets, as the browser hydrates in the document's language. Without, the head's,
+ * else `en`.
+ */
+export const localeAttributes = (htmlAttributes: string, locale: string | undefined) => {
+	if (locale === undefined && /(^|\s)lang=/.test(htmlAttributes)) return htmlAttributes;
+	const lang = locale ?? "en";
+	const rest = locale === undefined ? htmlAttributes : htmlAttributes.replace(LANG_DIR, "");
+	return `lang="${lang}" dir="${directionOf(lang)}" ${rest.trim()}`.trim();
+};
 
 /** The page around the rendered app: its head, the state the browser adopts and the browser entry. */
 export const uiDocument = (
