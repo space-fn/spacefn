@@ -9,8 +9,10 @@ import {
 	AcceptInvite,
 	ChangePlan,
 	CreateWorkspace,
+	FindWorkspace,
 	InviteMember,
 	ListMembers,
+	ListWorkspaces,
 } from "#modules/workspaces/api.ts";
 import { InviteMail, ReceiptMail } from "#modules/workspaces/mail.ts";
 
@@ -100,6 +102,19 @@ describe("workspaces", () => {
 			expect(failure(yield* bob.rpc(ChangePlan, { workspace: "acme", plan: "pro" }))).toBe(
 				"Forbidden",
 			);
+		}),
+	);
+
+	it.effect("lists the workspace opened last first", () =>
+		Effect.gen(function* () {
+			const { ada } = yield* setup();
+			value(yield* ada.rpc(CreateWorkspace, { slug: "zeta", name: "Zeta" }));
+			const slugs = Effect.map(ada.rpc(ListWorkspaces, {}), (exit) =>
+				value(exit).map((workspace) => workspace.slug),
+			);
+			expect(yield* slugs).toEqual(["acme", "zeta"]);
+			value(yield* ada.rpc(FindWorkspace, { workspace: "zeta" }));
+			expect(yield* slugs).toEqual(["zeta", "acme"]);
 		}),
 	);
 

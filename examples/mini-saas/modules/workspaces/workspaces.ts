@@ -1,7 +1,7 @@
 // The workspaces module's server side: what api.server.ts, the issues module and the
 // admin App run.
 import { Effect, Option } from "effect";
-import { BadRequest, Conflict, Feature, Forbidden, NotFound, SignedToken } from "spacefn";
+import { BadRequest, Conflict, Feature, Forbidden, Kv, NotFound, SignedToken } from "spacefn";
 
 import { AuthSecret } from "#infra/auth.ts";
 import { User } from "#modules/users/models.ts";
@@ -47,8 +47,15 @@ export const manager = (user: User, slug: string, roles: readonly Role[] = ["own
 			: Effect.fail(new Forbidden({ message: `Only ${roles.join(" and ")}s can do that` })),
 	);
 
+// The workspace a user opened last, which their list puts first. A hint, so a Kv
+// failure only loses it.
+const lastOpened = (user: User) => `workspaces:last:${user.id}`;
+
 export const list = (user: User) =>
 	Effect.gen(function* () {
+		const last = yield* Kv.get(lastOpened(user)).pipe(
+			Effect.orElseSucceed(() => Option.none<string>()),
+		);
 		const members = yield* Member.query()
 			.where(Member.userId.eq(user.id))
 			.with(Member.workspace)
@@ -60,11 +67,19 @@ export const list = (user: User) =>
 					onSome: (workspace) => [view(workspace, member.role)],
 				}),
 			)
-			.sort((a, b) => a.name.localeCompare(b.name));
+			.sort(
+				(a, b) =>
+					Number(Option.contains(last, b.slug)) - Number(Option.contains(last, a.slug)) ||
+					a.name.localeCompare(b.name),
+			);
 	});
 
 export const find = (user: User, slug: string) =>
-	Effect.map(membership(user, slug), ({ workspace, member }) => view(workspace, member.role));
+	Effect.gen(function* () {
+		const { workspace, member } = yield* membership(user, slug);
+		yield* Kv.set(lastOpened(user), slug, { ttl: "30 days" }).pipe(Effect.ignore);
+		return view(workspace, member.role);
+	});
 
 /** Opens a workspace with `user` as its owner, in one transaction. */
 export const create = (user: User, input: { readonly slug: string; readonly name: string }) =>
