@@ -50,6 +50,7 @@
 @import "./components/pagination/pagination.css";
 @import "./components/popover/popover.css";
 @import "./components/progress/progress.css";
+@import "./components/qr-code/qr-code.css";
 @import "./components/resizable/resizable.css";
 @import "./components/scroll-area/scroll-area.css";
 @import "./components/select/select.css";

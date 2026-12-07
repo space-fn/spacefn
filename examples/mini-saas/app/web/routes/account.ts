@@ -212,8 +212,9 @@ export default Page.access("authenticated")
 									.on("submit", Message.Confirmed())
 									.children(
 										h.p.children(
-											"Add this secret to your authenticator app, or open the link on your phone:",
+											"Scan the code with your authenticator app, or type in the secret:",
 										),
+										Ui.qrCode(h, { value: model.setup.uri, label: "Two-factor setup code" }),
 										h.div
 											.class("toolbar")
 											.children(

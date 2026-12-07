@@ -1,0 +1,15 @@
+/* Dark on light in either scheme: readers expect it, and some read nothing else. */
+@layer ui.components {
+	.ui-qr-code {
+		display: block;
+		width: 12rem;
+		max-width: 100%;
+		height: auto;
+		border-radius: var(--radius-md);
+		fill: #000;
+
+		& .ui-qr-code-ground {
+			fill: #fff;
+		}
+	}
+}

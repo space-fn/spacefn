@@ -207,6 +207,7 @@ import {
 	type TooltipOptions,
 } from "./components/popover/popover.ts";
 import { progressNode, type ProgressOptions } from "./components/progress/progress.ts";
+import { qrCodeNode, type QrCodeOptions } from "./components/qr-code/qr-code.ts";
 import {
 	relativeTimeNode,
 	type RelativeTimeOptions,
@@ -723,6 +724,8 @@ export const slider = <M>(h: H<M>, o: SliderOptions = {}) => apply(h, h.input, s
 export const relativeTime = <M>(h: H<M>, o: RelativeTimeOptions) =>
 	apply(h, h.time, relativeTimeNode(o));
 export const sparkline = <M>(h: H<M>, o: SparklineOptions) => apply(h, h.svg, sparklineNode(o));
+/** A QR code of `value`, as an SVG: a two-factor link from `Totp.uri`, say. */
+export const qrCode = <M>(h: H<M>, o: QrCodeOptions) => apply(h, h.svg, qrCodeNode(o));
 export interface SortableListPageOptions<M> extends SortableListOptions {
 	/** The items' ids in their new order, after one is dropped somewhere new. */
 	readonly onReorder?: ((order: ReadonlyArray<string>) => M) | undefined;

@@ -111,6 +111,7 @@ import { pageHeaderNode } from "./components/page-header/page-header.ts";
 import { paginationNode } from "./components/pagination/pagination.ts";
 import { hoverCardNode, popoverNode, tooltipNode } from "./components/popover/popover.ts";
 import { progressNode } from "./components/progress/progress.ts";
+import { qrCodeNode } from "./components/qr-code/qr-code.ts";
 import { relativeTimeNode } from "./components/relative-time/relative-time.ts";
 import {
 	resizableHandleNode,
@@ -477,6 +478,7 @@ export const pagination = helper(paginationNode, ["page", "pages", "href"]);
 export const popover = helper(popoverNode, ["id", "label"]);
 export const prose = plain(proseNode);
 export const progress = helper(progressNode, ["value", "max", "label"]);
+export const qrCode = helper(qrCodeNode, ["value", "label", "level"]);
 export const relativeTime = helper(relativeTimeNode, ["date", "now", "locale"]);
 export const rail = helper(railNode, ["items", "label"]);
 export const resizable = helper(resizableNode, ["direction"]);

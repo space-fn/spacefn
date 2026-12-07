@@ -129,6 +129,14 @@ const display = (now: number): Section => ({
 			}),
 		),
 		specimen(
+			"QR code",
+			["qrCode"],
+			Ui.qrCode({
+				value: "otpauth://totp/Acme:ada%40acme.test?secret=JBSWY3DPEHPK3PXP&issuer=Acme",
+				label: "Scan to add Acme to your authenticator",
+			}),
+		),
+		specimen(
 			"Item",
 			["itemGroup", "item"],
 			Ui.itemGroup(

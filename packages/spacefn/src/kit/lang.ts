@@ -75,6 +75,7 @@ export const KIT_MESSAGES = {
 	"pagination.pages": "Pages",
 	"pagination.previous": "Previous",
 	"password.show": "Show password",
+	"qrCode.label": "QR code",
 	"results.none": "No results.",
 	"search.clear": "Clear",
 	"search.label": "Search",
