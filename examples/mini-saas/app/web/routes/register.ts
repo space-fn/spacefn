@@ -7,7 +7,7 @@ import { Form, Page } from "spacefn/ui";
 
 import { refusal } from "#lib/ui/refusal.ts";
 import { SignUp } from "#modules/users/api.ts";
-import { Visit } from "#modules/users/visit.ts";
+import { backTo, Visit, withTo } from "#modules/users/visit.ts";
 
 const SignUpForm = Form.of(SignUp, {
 	required: { name: "Enter your name", email: "Enter your email", password: "Pick a password" },
@@ -24,9 +24,8 @@ const Message = UiSchema.TaggedEnum({
 	Refused: { message: Schema.String },
 });
 
-export default Page.model(
-	Schema.Struct({ form: SignUpForm.State, sending: Schema.Boolean, alert: Schema.String }),
-)
+export default Page.search("to")
+	.model(Schema.Struct({ form: SignUpForm.State, sending: Schema.Boolean, alert: Schema.String }))
 	.message(Message)
 	.queries({
 		precheck: {
@@ -64,7 +63,7 @@ export default Page.model(
 								),
 				});
 			},
-			SignedUp: ($) => $.run(Visit.make({ to: "/" })),
+			SignedUp: ($) => $.run(Visit.make({ to: backTo($.props.search.to) })),
 			Refused: ($, { message }) => $.set({ ...$.model, sending: false, alert: message }),
 		},
 		view: (h, { form, sending, alert }) => {
@@ -113,7 +112,10 @@ export default Page.model(
 						h.button.attr("type", "submit").disabled(sending).children("Create account"),
 					),
 				alert ? h.p.attr("role", "alert").children(alert) : null,
-				h.p.children("Have an account? ", h.a.attr("href", "/login").children("Sign in")),
+				h.p.children(
+					"Have an account? ",
+					h.a.attr("href", withTo("/login", h.props.search.to)).children("Sign in"),
+				),
 			);
 		},
 	});

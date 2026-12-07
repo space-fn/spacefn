@@ -8,7 +8,7 @@ import { Page } from "spacefn/ui";
 import { refusal } from "#lib/ui/refusal.ts";
 import { SignInTwoFactor } from "#modules/account/api.ts";
 import { SignIn } from "#modules/users/api.ts";
-import { Visit } from "#modules/users/visit.ts";
+import { backTo, Visit, withTo } from "#modules/users/visit.ts";
 
 // The password is Redacted, which keeps the page's state out of history.
 const Message = UiSchema.TaggedEnum({
@@ -22,17 +22,18 @@ const Message = UiSchema.TaggedEnum({
 	Refused: { message: Schema.String },
 });
 
-export default Page.model(
-	Schema.Struct({
-		email: Schema.String,
-		password: Schema.Redacted(Schema.String),
-		// Set once the password was right and two-factor is on.
-		challenge: Schema.NullOr(Schema.String),
-		code: Schema.String,
-		sending: Schema.Boolean,
-		alert: Schema.String,
-	}),
-)
+export default Page.search("to")
+	.model(
+		Schema.Struct({
+			email: Schema.String,
+			password: Schema.Redacted(Schema.String),
+			// Set once the password was right and two-factor is on.
+			challenge: Schema.NullOr(Schema.String),
+			code: Schema.String,
+			sending: Schema.Boolean,
+			alert: Schema.String,
+		}),
+	)
 	.message(Message)
 	.make({
 		init: () => ({
@@ -78,7 +79,7 @@ export default Page.model(
 								}),
 							),
 						),
-			SignedIn: ($) => $.run(Visit.make({ to: "/" })),
+			SignedIn: ($) => $.run(Visit.make({ to: backTo($.props.search.to) })),
 			Refused: ($, { message }) => $.set({ ...$.model, sending: false, alert: message }),
 		},
 		view: (h, { email, password, challenge, code, sending, alert }) =>
@@ -127,7 +128,7 @@ export default Page.model(
 				h.p.children(
 					h.a.attr("href", "/forgot-password").children("Forgot your password?"),
 					" · ",
-					h.a.attr("href", "/register").children("Create an account"),
+					h.a.attr("href", withTo("/register", h.props.search.to)).children("Create an account"),
 				),
 			),
 	});
