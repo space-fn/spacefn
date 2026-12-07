@@ -4,9 +4,25 @@ icon: brand-cloudflare
 
 # Cloudflare
 
-On Cloudflare, each App is a Worker: it serves the pages and routes, runs its Jobs and its schedule. The client build is served as static assets in front of it.
+On Cloudflare, each App is a Worker: it serves the pages and routes, and runs its Jobs and its schedule. The client build is served as static assets in front of it.
 
-```sh
+Pick it in `infra/app.ts`:
+
+```ts [infra/app.ts]
+import { App } from "spacefn";
+import { Cloudflare } from "spacefn/cloudflare";
+import { Stack } from "spacefn/infra";
+
+import { Main } from "./db.ts";
+
+export const Web = App.make("web", { uses: [Main] });
+
+export default Stack.make("todo", { platform: Cloudflare, apps: [Web] });
+```
+
+Then deploy:
+
+```bash
 space deploy
 ```
 
@@ -16,18 +32,23 @@ The first deploy asks you to sign in to Cloudflare in the browser. In CI, set `C
 
 `Cloudflare` from `spacefn/cloudflare`, in `infra/app.ts`, creates for each stage:
 
-| From                          | Resource                                                                                     |
-| ----------------------------- | -------------------------------------------------------------------------------------------- |
-| each App                      | a Worker, with the client build as its assets                                                |
-| `Database.make` with `d1`     | a D1 database, migrated when the Worker starts                                               |
-| `Database.make` with `libsql` | nothing: it reads `DB_<NAME>_URL` and `DB_<NAME>_AUTH_TOKEN`                                 |
-| `Queue.make`                  | a queue named `<stack>-<stage>-<name>`; the Worker consumes the queues of its entry's `jobs` |
-| the entry's `schedule`        | a Cron Trigger on the Worker for each time, in UTC                                           |
-| `app/durable-objects/`        | a Durable Object binding per class                                                           |
-| `app/workflows/`              | a Workflow per class                                                                         |
-| `Kv`, `Blob`                  | a KV namespace and an R2 bucket                                                              |
-| `Bus`, `RateLimiter`          | the Durable Objects behind them                                                              |
-| `Env.*` in `uses`             | vars, and Worker secrets for `Env.secret()`                                                  |
+| From                                  | Resource                                                                                     |
+| ------------------------------------- | -------------------------------------------------------------------------------------------- |
+| each App                              | a Worker, with the client build as its assets                                                |
+| `Database.make` (D1, the default)     | a D1 database, migrated when the Worker starts                                               |
+| `Database.make` with `durable-object` | nothing of its own: it lives in the Durable Object that opens it                             |
+| `Database.make` with `libsql`         | nothing: it reads `DB_<NAME>_URL` and `DB_<NAME>_AUTH_TOKEN`                                 |
+| `Database.make` with `neon`           | a Neon project, reached through a Hyperdrive connection that pools the Worker's connections  |
+| `Database.make` with `postgres`       | nothing: it reads `DB_<NAME>_URL`                                                            |
+| `Bucket.make`                         | an R2 bucket, bound only to the Apps that list it                                            |
+| `Queue.make`                          | a queue named `<stack>-<stage>-<name>`; the Worker consumes the queues of its entry's `jobs` |
+| each consumed queue                   | a `<name>-failed` queue, where Jobs go once they've used up their tries                      |
+| the entry's `schedule`                | a Cron Trigger on the Worker for each time, in UTC                                           |
+| `app/durable-objects/`                | a Durable Object binding per class                                                           |
+| `app/workflows/`                      | a Workflow per class                                                                         |
+| `Kv`, `Blob`                          | a KV namespace and an R2 bucket for every App, so R2 must be on in your account              |
+| `Bus`, `RateLimiter`                  | the Durable Objects behind them                                                              |
+| `Env.*` in `uses`                     | vars, and Worker secrets for `Env.secret()`                                                  |
 
 Queue names are unique per account, so they carry the Stack and the stage.
 
@@ -35,11 +56,11 @@ Queue names are unique per account, so they carry the Stack and the stage.
 
 A Worker answers on its `workers.dev` address until you give it a hostname. `Cloudflare.with` sets it; the zone must already be in your Cloudflare account, and the DNS record and certificate are made for it.
 
-```ts
+```ts [infra/app.ts]
 import { Cloudflare } from "spacefn/cloudflare";
 
-export default Stack.make("shop", {
-	platform: Cloudflare.with({ domain: "shop.example.com", workersDev: false }),
+export default Stack.make("todo", {
+	platform: Cloudflare.with({ domain: "todos.example.com", workersDev: false }),
 	apps: [Web],
 });
 ```
