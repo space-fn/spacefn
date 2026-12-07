@@ -4,7 +4,11 @@ icon: door-enter
 
 # The entry
 
-`app/entry.ts` says what runs with the file conventions: the services, what wraps every request, and how failures are answered. Every app has one, and it's yours. spacefn provides the pieces and never adds one you didn't list. The same file runs on Cloudflare and on Node.
+`app/entry.ts` says what runs beside your routes and pages: the services they use, the background work, what wraps every request, and how failures are answered.
+
+Why a file, and not settings hidden in spacefn? So you can read what your app runs, and change it. spacefn provides the pieces and never adds one you didn't list. The same file runs on every Platform.
+
+A new app's entry is short:
 
 ```ts [app/entry.ts]
 import { app, errorPage, resources, staticFiles, telemetry } from "spacefn";
@@ -20,11 +24,38 @@ export default app(manifest, {
 });
 ```
 
-`manifest` is the file conventions as data, generated from `app/`: the routes and pages, the `_middleware.ts` files, and the Resources `infra/app.ts` lists in the App's `uses`. It's a plain object, so the entry can filter it or add to it before passing it on.
+`manifest` is your folders as data, generated from `app/` into [`.space/`](../4-folders/7-space.md): the routes and pages, the `_middleware.ts` files, and the Resources `infra/app.ts` lists in the App's `uses`. It's a plain object, so the entry can filter it or add to it before passing it on.
+
+As the todo app grows, its entry adds real mail, a Job and a nightly cleanup:
+
+```ts [app/entry.ts]
+import { app, errorPage, Mail, resources, Schedule, staticFiles, telemetry } from "spacefn";
+import { platform } from "spacefn/platform";
+
+import { ResendKey } from "#infra/env.ts";
+import { CompleteTodo } from "#modules/todos/jobs.ts";
+import * as Todos from "#modules/todos/todos.ts";
+import { manifest } from "#space/manifest.ts";
+
+export default app(manifest, {
+	services: [
+		platform(manifest),
+		resources(manifest),
+		telemetry(manifest),
+		Mail.resend({ apiKey: ResendKey, from: "Todos <hello@example.com>" }),
+	],
+	jobs: [CompleteTodo],
+	schedule: [Schedule.dailyAt("03:00").run(Todos.clearDone)],
+	before: [staticFiles()],
+	onError: errorPage,
+});
+```
+
+The rest of this page goes through each option.
 
 ## `services`
 
-The app's services, in order: each layer can use the ones listed before it, and routes, pages, Jobs and scheduled tasks can use them all.
+The app's services, in order. Each layer can use the ones listed before it, and routes, pages, Jobs and scheduled tasks can use them all.
 
 | Piece                 | What it gives                                                                                                                                                                            |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -32,29 +63,30 @@ The app's services, in order: each layer can use the ones listed before it, and 
 | `resources(manifest)` | Every Resource the App uses: env variables from `infra/env.ts`, read and checked when the app starts; databases from `infra/db.ts`, migrated as `Database.make` says; queues.            |
 | `telemetry(manifest)` | Traces, logs and metrics to [Observe](10-observe.md) when the App uses it, and over OTLP once `OTEL_EXPORTER_OTLP_ENDPOINT` is set.                                                      |
 
-Your own services go after them, so they can use everything above:
-
-```ts [app/entry.ts]
-import { Mailer } from "#lib/mailer.ts";
-
-export default app(manifest, {
-	services: [platform(manifest), resources(manifest), telemetry(manifest), Mailer.layer],
-});
-```
+Your own services go after them, so they can use everything above, as `Mail.resend(...)` does above. See [Your own services](6-services.md#your-own-services).
 
 Leave a piece out and it's gone: without `telemetry(...)` nothing is exported, and without `resources(manifest)` no env variable is read and no database connects.
 
-`spacefn/platform` is the same import on both Platforms. The spacefn Vite plugin hands it the `platform` of `spacefn/cloudflare/runtime` or `spacefn/node/runtime`, by the Platform in `infra/app.ts`.
+`spacefn/platform` is the same import on every Platform. The spacefn Vite plugin points it at the runtime of the Platform in `infra/app.ts`, such as `spacefn/cloudflare/runtime` or `spacefn/node/runtime`.
+
+## `jobs`, `listen` and `schedule`
+
+- **`jobs`**: the Job classes this App runs. The App consumes their queues, so each Job's queue must be in its `uses`. Other Apps can still dispatch them.
+- **`listen`**: `Listen.to(Event, [listeners])` for each Event the App reacts to.
+- **`schedule`**: what runs when, such as `Schedule.dailyAt("03:00").run(Todos.clearDone)`. Times are in UTC.
+
+See [Jobs, Events and the schedule](7-jobs.md).
 
 ## `before`
 
-Middleware around every request, outside `app/routes/_middleware.ts`. `staticFiles()` serves the client build on Node; on Cloudflare, the assets are served before the Worker runs, so it lets every request through.
+Middleware around every request, outside `app/routes/_middleware.ts`. `staticFiles()` serves `public/` and the client build on Node and AWS. On Cloudflare those are served before the Worker runs, so it lets every request through.
 
 ## `routes`
 
 Effect `HttpRouter` layers beside the file routes, for what a file per URL doesn't fit, such as an `HttpApi` with its OpenAPI document:
 
 ```ts [app/entry.ts]
+import { Effect } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 
 export default app(manifest, {
@@ -64,13 +96,11 @@ export default app(manifest, {
 
 They get the same services, `before` and `app/routes/_middleware.ts` as file routes.
 
-## `jobs`, `listen` and `schedule`
-
-The Job classes this App runs, `Listen.to(Event, [listeners])` for each Event it reacts to, and what runs when, such as `Schedule.dailyAt("03:00").run(Sessions.deleteExpired)`. A Job's queue must be in the App's `uses`. See [Jobs, Events and the schedule](7-jobs.md).
-
 ## `onError`
 
-What a failed request answers with, given its `Cause`. `errorPage`, spacefn's, answers the HTTP errors (`NotFound`, `Unauthorized`, ...) with their status: an HTML page for a browser navigation, JSON otherwise. Anything else is logged and answered with an opaque `500`. A URL nothing serves arrives as `NotFound`.
+What a failed request answers with, given its `Cause`. `errorPage`, the default, answers the HTTP errors (`NotFound`, `Unauthorized`, ...) with their status: an HTML page for a browser navigation, JSON otherwise. Anything else is logged and answered with an opaque `500`, so no detail of the failure reaches the visitor. A URL nothing serves arrives as `NotFound`.
+
+To answer one error your own way, match it and hand the rest to `errorPage`:
 
 ```ts [app/entry.ts]
 import { Cause, Effect, Option } from "effect";
@@ -89,13 +119,35 @@ export default app(manifest, {
 });
 ```
 
-## Platform options
+## Requests
 
-`node` and `cloudflare` hold what only one Platform reads, so the file stays the same on both:
+| Option             | Default | What it does                                                                                                                                   |
+| ------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `csrf`             | on      | The cross-site check on every request that changes something. Takes `{ origins, cookie }`; `false` turns it off. See [CSRF](2-routes.md#csrf). |
+| `trustProxy`       | `0`     | How many reverse proxies you run in front, so the visitor's address is read from `X-Forwarded-For`.                                            |
+| `trustTraceParent` | `false` | Whether a request's `traceparent` header continues the caller's trace.                                                                         |
+| `requestLog`       | `true`  | Whether each request writes a `Sent HTTP response` log line.                                                                                   |
+
+Set `trustProxy` to the number of proxies you control, such as `1` behind Caddy on a [Node server](../5-deployment/2-node.md), and no higher: a visitor could then pick their own address and get around the rate limits. Leave it unset on Cloudflare.
+
+Another site may post to the app only when `csrf` lists its origin:
 
 ```ts [app/entry.ts]
 export default app(manifest, {
-	node: { port: 8080, hostname: "127.0.0.1", idleTimeout: 120 },
+	csrf: { origins: ["https://admin.example.com"] },
+	trustProxy: 1,
+});
+```
+
+Turn `trustTraceParent` on only for an App that nothing but your own services can reach: any visitor can send the header.
+
+## Platform options
+
+`node` and `cloudflare` hold what only one Platform reads, so the file stays the same on all of them:
+
+```ts [app/entry.ts]
+export default app(manifest, {
+	node: { port: 8080, hostname: "127.0.0.1", idleTimeout: 120, drainTimeout: 20 },
 	cloudflare: {
 		handlers: {
 			email: async (message, env, ctx) => {
@@ -106,4 +158,12 @@ export default app(manifest, {
 });
 ```
 
-`bun.port` defaults to `PORT`, else 3000. `cloudflare.handlers` adds Worker handlers beside the `fetch`, `queue` and `scheduled` that spacefn makes.
+| Option                | Default             | What it does                                                                                                    |
+| --------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `node.port`           | `PORT`, else `3000` | Where the server listens                                                                                        |
+| `node.hostname`       | `HOST`, else all    | The address it listens on                                                                                       |
+| `node.idleTimeout`    | `60`                | Seconds a connection may idle; above live pages' 15-second keepalive                                            |
+| `node.drainTimeout`   | `10`                | Seconds requests, the Job in hand and scheduled tasks get to finish on `SIGTERM`                                |
+| `cloudflare.handlers` | none                | More Worker handlers, such as `email` or `tail`, beside the `fetch`, `queue` and `scheduled` that spacefn makes |
+
+Keep `drainTimeout` below what the host waits before it kills the process: 30 seconds in the Node Platform's Stack.
