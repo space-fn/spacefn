@@ -12,7 +12,7 @@ const grow = (area: HTMLTextAreaElement) => {
 
 export const growTextareas = (): void => {
 	if (CSS.supports("field-sizing", "content")) return;
-	const sizeAll = (root: ParentNode) => {
+	const sizeAll = (root: Document | Element) => {
 		for (const area of root.querySelectorAll<HTMLTextAreaElement>(
 			"textarea.ui-textarea[data-auto-grow]",
 		))

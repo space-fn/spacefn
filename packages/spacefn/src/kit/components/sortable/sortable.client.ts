@@ -307,7 +307,7 @@ export const onSortablePointerDown = (event: PointerEvent): void => {
 				width: `${box.width}px`,
 				height: `${box.height}px`,
 			});
-			root.append(ghost);
+			root.appendChild(ghost);
 			announce(root, `${labelOf(item)} picked up, ${whereIs(root, move.origin)}.`);
 		}
 		ghost!.style.translate = `${e.clientX - startX}px ${e.clientY - startY}px`;

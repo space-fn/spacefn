@@ -70,7 +70,9 @@ const popupOf = () => {
 	empty = document.createElement("div");
 	empty.className = "ui-select-empty";
 	empty.textContent = "No results.";
-	popup.append(search, empty, listbox);
+	popup.appendChild(search);
+	popup.appendChild(empty);
+	popup.appendChild(listbox);
 	// Clicks keep focus where it is, except in the search field.
 	popup.addEventListener("mousedown", (event) => {
 		if (event.target !== search) event.preventDefault();
@@ -80,7 +82,7 @@ const popupOf = () => {
 		const next = event.relatedTarget as Node | null;
 		if (next !== owner && !popup?.contains(next)) close();
 	});
-	document.body.append(popup);
+	document.body.appendChild(popup);
 	return popup;
 };
 
@@ -223,7 +225,7 @@ const open = (select: HTMLSelectElement, query = "") => {
 	const list = popupOf();
 	// Inside an open popover or dialog the list belongs to it, so a click in the list is no click outside.
 	const host = select.closest(":popover-open, dialog[open], .ui-popover") ?? document.body;
-	if (list.parentElement !== host) host.append(list);
+	if (list.parentElement !== host) host.appendChild(list);
 	owner = select;
 	all = rowsOf(select);
 	const searchable = isSearchable(select);
@@ -232,7 +234,8 @@ const open = (select: HTMLSelectElement, query = "") => {
 		search.value = searchable ? query : "";
 	}
 	// The list sits on <body>: give it the select's scheme, so a dark region's select opens a dark list.
-	list.style.colorScheme = getComputedStyle(select).colorScheme;
+	// Through unknown: under Workers types, HTMLSelectElement's remove() no longer matches Element's.
+	list.style.colorScheme = getComputedStyle(select as unknown as Element).colorScheme;
 	list.style.inlineSize = "";
 	listbox?.setAttribute("aria-label", select.labels?.[0]?.textContent?.trim() || "Options");
 	select.setAttribute("aria-expanded", "true");

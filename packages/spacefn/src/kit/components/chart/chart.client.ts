@@ -32,7 +32,8 @@ const fill = (chart: Element, tip: HTMLElement, index: number) => {
 		const value = document.createElement("span");
 		value.className = "ui-chart-tooltip-value";
 		value.textContent = cell.textContent;
-		line.append(name, value);
+		line.appendChild(name);
+		line.appendChild(value);
 		return [line];
 	});
 	tip.replaceChildren(title, ...lines);

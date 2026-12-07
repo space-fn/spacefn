@@ -13,7 +13,7 @@ const toaster = (): HTMLElement => {
 		section.className = "ui-toaster";
 		section.popover = "manual";
 		section.ariaLabel = "Notifications";
-		document.body.append(section);
+		document.body.appendChild(section);
 	}
 	return section;
 };
@@ -115,12 +115,12 @@ export const toast = (input: ToastInput): void => {
 	const title = document.createElement("div");
 	title.className = "ui-toast-title";
 	title.textContent = input.title;
-	content.append(title);
+	content.appendChild(title);
 	if (input.description) {
 		const description = document.createElement("div");
 		description.className = "ui-toast-description";
 		description.textContent = input.description;
-		content.append(description);
+		content.appendChild(description);
 	}
 	const close = document.createElement("button");
 	close.className = "ui-toast-close";
@@ -128,8 +128,9 @@ export const toast = (input: ToastInput): void => {
 	close.ariaLabel = section.dataset.dismiss ?? "Dismiss";
 	close.innerHTML = svg("x");
 	if (icon) item.insertAdjacentHTML("afterbegin", svg(icon));
-	item.append(content, close);
-	section.append(item);
+	item.appendChild(content);
+	item.appendChild(close);
+	section.appendChild(item);
 	show(section);
 	schedule(item, input.duration ?? 5000);
 };

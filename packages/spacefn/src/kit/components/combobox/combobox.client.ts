@@ -83,7 +83,7 @@ const rowOf = (parts: Parts, state: State, i: number): HTMLElement => {
 	row.setAttribute("aria-selected", String(item.value === parts.hidden.value));
 	if (i === state.at) row.setAttribute("data-highlighted", "");
 	row.append(item.label);
-	if (state.check) row.append(state.check.cloneNode(true));
+	if (state.check) row.appendChild(state.check.cloneNode(true));
 	return row;
 };
 

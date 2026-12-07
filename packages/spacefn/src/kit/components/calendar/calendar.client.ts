@@ -188,8 +188,8 @@ const defineElement = () =>
 
 		/** Picking a month or a year in a heading shows it; the pick stays inside the calendar. */
 		#onCaption = (event: Event) => {
-			const select = (event.target as Element).closest?.<HTMLSelectElement>(".ui-calendar-select");
-			if (!select) return;
+			const select = (event.target as Element).closest?.(".ui-calendar-select");
+			if (!(select instanceof HTMLSelectElement)) return;
 			event.stopPropagation();
 			if (event.type !== "change") return;
 			const index = Number(select.dataset.index) || 0;
@@ -235,7 +235,7 @@ const defineElement = () =>
 				for (const item of items) {
 					const option = new Option(item.label, String(item.value), false, item.value === value);
 					option.disabled = item.disabled === true;
-					select.append(option);
+					select.appendChild(option);
 				}
 				return select;
 			};
@@ -369,7 +369,8 @@ const defineElement = () =>
 				heard.textContent = title.format(shown);
 				const heading = document.createElement("div");
 				heading.className = "ui-calendar-title";
-				heading.append(heard, ...this.#caption(shown, index, locale));
+				for (const child of [heard, ...this.#caption(shown, index, locale)])
+					heading.appendChild(child);
 
 				const grid = document.createElement("table");
 				grid.className = "ui-calendar-grid";
@@ -383,7 +384,7 @@ const defineElement = () =>
 					cell.scope = "col";
 					cell.abbr = weekdayLong.format(first + i * DAY);
 					cell.textContent = weekday.format(first + i * DAY);
-					head.append(cell);
+					head.appendChild(cell);
 				}
 				const body = grid.createTBody();
 				for (let week = first; week < next; week += 7 * DAY) {
@@ -406,12 +407,13 @@ const defineElement = () =>
 							day.setAttribute("aria-pressed", "true");
 						}
 						if (!own) day.dataset.outsideMonth = "";
-						cell.append(day);
+						cell.appendChild(day);
 					}
 				}
 				const part = document.createElement("div");
 				part.className = "ui-calendar-month";
-				part.append(heading, grid);
+				part.appendChild(heading);
+				part.appendChild(grid);
 				return part;
 			});
 			host.replaceChildren(...months);

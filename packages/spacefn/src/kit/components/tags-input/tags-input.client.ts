@@ -41,15 +41,16 @@ const tag = (group: HTMLElement, value: string) => {
 	icon.setAttribute("aria-hidden", "true");
 	const use = document.createElementNS(SVG, "use");
 	use.setAttribute("href", `${ICON_SPRITE}#x`);
-	icon.append(use);
-	remove.append(icon);
-	root.append(label, remove);
+	icon.appendChild(use);
+	remove.appendChild(icon);
+	root.appendChild(label);
+	root.appendChild(remove);
 	if (group.dataset.name !== undefined) {
 		const hidden = document.createElement("input");
 		hidden.type = "hidden";
 		hidden.name = group.dataset.name;
 		hidden.value = value;
-		root.append(hidden);
+		root.appendChild(hidden);
 	}
 	return root;
 };
@@ -65,7 +66,7 @@ const commit = (group: HTMLElement, input: HTMLInputElement, text: string) => {
 	const after = addTags(before, text, only(group, input));
 	const added = after.slice(before.length);
 	if (added.length === 0) return false;
-	input.before(...added.map((value) => tag(group, value)));
+	for (const value of added) input.insertAdjacentElement("beforebegin", tag(group, value));
 	input.value = "";
 	changed(group);
 	return true;

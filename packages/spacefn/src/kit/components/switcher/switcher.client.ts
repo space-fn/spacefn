@@ -22,7 +22,7 @@ export const onSwitcherPick = (event: Event): boolean => {
 		const line = document.createElement("span");
 		line.className = "ui-switcher-description";
 		line.textContent = description;
-		text.append(line);
+		text.appendChild(line);
 	}
 	item.closest<HTMLElement>(".ui-switcher-menu")?.hidePopover();
 	const input = switcher.querySelector<HTMLInputElement>(".ui-switcher-input");

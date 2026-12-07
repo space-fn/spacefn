@@ -18,7 +18,7 @@ export const applyScheme = (scheme: Scheme): void => {
 		if (!meta) {
 			meta = document.createElement("meta");
 			meta.name = "color-scheme";
-			document.head.append(meta);
+			document.head.appendChild(meta);
 		}
 		meta.content = scheme;
 	}
