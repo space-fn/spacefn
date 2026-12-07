@@ -6,23 +6,19 @@ icon: route
 
 ## Endpoints
 
-An Endpoint is a route file for webhooks, public APIs and Datastar: one HTTP method, what it reads, who may call it, and a handler. Export one, or an array with one per method. The Endpoint reads the request and calls the feature's code in `modules/`, which does the work (see [Conventions](../2-conventions.md#where-code-goes)). Pages have their own builder; see [Pages](3-pages.md).
+An Endpoint answers one HTTP method at one URL. Use it for webhooks, public APIs and Datastar; a page people visit is a [Page](3-pages.md) instead. Each Endpoint says what it reads, who may call it, and has a handler. Export one, or an array with one per method. The Endpoint reads the request and calls the feature's code in `modules/`, which does the work (see [Conventions](../2-conventions.md#where-code-goes)).
+
+Why put the work in `modules/` and not in the route file? So a Page, a Job or a test can call the same code, and the route file stays a short list of what it accepts.
 
 ```ts [modules/todos/todos.ts]
-import { Effect, Option } from "effect";
-import { NotFound } from "spacefn";
+import { Effect } from "effect";
 
-import MainDb from "#space/db/main.ts";
+import { Todo } from "./models.ts";
 
-/** The todo, or a 404. */
-export const find = (id: number) =>
-	Effect.flatMap(MainDb.findTodo({ id }), (todo) =>
-		Option.isSome(todo)
-			? Effect.succeed(todo.value)
-			: Effect.fail(new NotFound({ message: `No todo ${id}` })),
-	);
+/** The todo, or a NotFound, which the Endpoint answers with a 404. */
+export const find = (id: number) => Todo.findOrFail(id);
 
-export const remove = (id: number) => MainDb.deleteTodo({ id });
+export const remove = (id: number) => Effect.flatMap(Todo.findOrFail(id), (todo) => todo.delete());
 ```
 
 ```ts [app/routes/todos/[id].ts]
@@ -56,7 +52,7 @@ What the handler returns becomes the response:
 
 A method the file doesn't handle is `405` with an `Allow` header, and an unknown URL is `404`.
 
-`redirect(to)` answers `303`, or the status you give: `redirect("/orders", 302)`. `to` is a path of your App, so `redirect(query.next)` can never send a visitor to another site; anything else throws. For another site's URL that your own code chose, a checkout page say, pass `redirect(url, { external: true })`.
+`redirect(to)` answers `303`, or the status you give: `redirect("/todos", 302)`. `to` is a path of your App, so `redirect(query.next)` can never send a visitor to another site; anything else throws. For another site's URL that your own code chose, a checkout page say, pass `redirect(url, { external: true })`.
 
 Paths match exactly as written: `/Todos` is not `/todos`. A path with doubled or trailing slashes (`//todos/`) is redirected with a `308` to the one without, so each Page and Endpoint has one URL.
 
@@ -89,24 +85,33 @@ Every Endpoint says who may call it:
 - `"anyone"`: no check.
 - `"authenticated"`: a signed-in user, or `401`. The handler gets them as `user`.
 - a policy, `({ user, payload, params }) => Effect<boolean>`: `false` is a `403`.
-- `{ authenticated: policy }`, such as `Auth.can("shops:write")`: signed in, or `401`, and then the policy.
+- `{ authenticated: policy }`: signed in, or `401`, and then the policy. `Auth.can("todos:delete")` makes one that checks an API token's abilities; see [Auth](8-auth.md).
 
-spacefn checks the sign-in before reading anything, then loads the params (one that names nothing is a `404`), then runs the policy, and only then reads the search params and body. The policy gets the params as loaded, a Query param's record and all, and `payload`, the raw path params as strings:
+spacefn checks the sign-in before reading anything, then loads the params (one that names nothing is a `404`), then runs the policy, and only then reads the search params and body. The policy gets the params as loaded, a Query param's record and all, and `payload`, the raw path params as strings.
 
-```ts
-Endpoint.post({
-	params: { shop: FindShop },
-	body: Shops.Rename,
-	access: { authenticated: ({ user, params }) => Effect.succeed(params.shop.ownerId === user.id) },
-}).handle(({ params, body }) => Shops.rename(params.shop, body.name));
+Here only the todo's owner may rename it. `FindTodo` is the Query from [Pages](3-pages.md#queries-and-commands), so `params.todo` is the todo itself:
+
+```ts [app/routes/todos/[id].ts]
+import { Effect, Schema } from "effect";
+import { Auth, Endpoint } from "spacefn";
+
+import { FindTodo } from "#modules/todos/api.ts";
+import * as Todos from "#modules/todos/todos.ts";
+
+export default [
+	Endpoint.patch({
+		params: { todo: FindTodo },
+		body: Schema.Struct({ title: Schema.NonEmptyString }),
+		access: { authenticated: ({ user, params }) => Effect.succeed(params.todo.userId === user.id) },
+	}).handle(({ params, body }) => Todos.rename(params.todo, body.title)),
+	Endpoint.delete({
+		params: { id: Schema.FiniteFromString },
+		access: Auth.can("todos:delete"),
+	}).handle(({ params }) => Todos.remove(params.id)),
+];
 ```
 
-```ts
-Endpoint.delete({
-	params: { id: Schema.FiniteFromString },
-	access: ({ user }) => Effect.succeed(user?.role === "admin"),
-}).handle(({ params }) => Todos.remove(params.id));
-```
+`user` has your app's User type once [`make:auth`](8-auth.md) registers it; until then it's a plain `object`.
 
 ## Errors
 
