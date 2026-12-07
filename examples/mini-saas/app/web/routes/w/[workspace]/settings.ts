@@ -25,7 +25,6 @@ import {
 const t = Lang.load("workspaces");
 
 const Role = Schema.Literals(["admin", "member"]);
-const REMOVE = "remove-member";
 
 const Message = UiSchema.TaggedEnum({
 	Shell: { shell: Ui.ShellState },
@@ -36,6 +35,7 @@ const Message = UiSchema.TaggedEnum({
 	Invited: {},
 	AskedRemove: { userId: Schema.Number },
 	ConfirmedRemove: {},
+	CanceledRemove: {},
 	MovedTo: { plan: Schema.Literals(["free", "pro"]) },
 	Done: { title: Schema.String },
 	Refused: { message: Schema.String },
@@ -102,6 +102,7 @@ export default Page.params({ workspace: FindWorkspace })
 								userId: $.model.removing,
 							}).pipe(done(t("workspaces.settings.removed"))),
 						),
+			CanceledRemove: ($) => $.set({ ...$.model, removing: null }),
 			MovedTo: ($, { plan }) =>
 				$.run(
 					ChangePlan.make({ workspace: $.props.params.workspace.slug, plan }).pipe(
@@ -150,24 +151,26 @@ export default Page.params({ workspace: FindWorkspace })
 							role: {
 								header: t("workspaces.settings.role"),
 								cell: (member) =>
-									h.span.class("toolbar").children(
-										Ui.badge(h, {
-											variant: member.role === "owner" ? "secondary" : "outline",
-										}).children(t(`workspaces.roles.${member.role}`)),
-										// The owner stays; owners and admins remove the rest.
-										manager && member.role !== "owner"
-											? Ui.button(h, { variant: "ghost", size: "sm" })
-													.attrs(Ui.openDialog(REMOVE))
+									Ui.badge(h, {
+										variant: member.role === "owner" ? "secondary" : "outline",
+									}).children(t(`workspaces.roles.${member.role}`)),
+							},
+						},
+						// The owner stays; owners and admins remove the rest.
+						...(manager
+							? {
+									actions: (member: MemberView) =>
+										member.role === "owner"
+											? null
+											: Ui.button(h, { variant: "ghost", size: "sm" })
 													.attr(
 														"aria-label",
 														t("workspaces.settings.remove", { name: member.name }),
 													)
 													.on("click", Message.AskedRemove({ userId: member.userId }))
-													.children(Ui.icon(h, "trash"))
-											: null,
-									),
-							},
-						},
+													.children(Ui.icon(h, "trash")),
+								}
+							: {}),
 					}),
 					invites.length === 0
 						? null
@@ -230,22 +233,17 @@ export default Page.params({ workspace: FindWorkspace })
 									.children(t("workspaces.settings.toFree")),
 				),
 			);
-			const confirm = Ui.alertDialog(h, {
-				id: REMOVE,
+			const confirm = Ui.confirmDialog(h, {
+				open: leaving !== undefined,
 				title: t("workspaces.settings.confirmTitle"),
 				description: t("workspaces.settings.confirm", { name: leaving?.name ?? "" }),
 				size: "sm",
-			}).children(
-				Ui.dialogFooter(h).children(
-					Ui.button(h, { variant: "outline" })
-						.attrs(Ui.closeDialog(REMOVE))
-						.children(t("workspaces.settings.keep")),
-					Ui.button(h, { variant: "destructive" })
-						.attrs(Ui.closeDialog(REMOVE))
-						.on("click", Message.ConfirmedRemove())
-						.children(t("workspaces.settings.confirmRemove")),
-				),
-			);
+				cancel: t("workspaces.settings.keep"),
+				confirm: t("workspaces.settings.confirmRemove"),
+				destructive: true,
+				onOpenChange: () => Message.CanceledRemove(),
+				onConfirm: Message.ConfirmedRemove(),
+			});
 			return frame(h, {
 				workspaces: h.queries.workspaces,
 				user: h.queries.me,
