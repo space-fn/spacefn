@@ -33,16 +33,21 @@ type Run = (
 	dbs: readonly PlannedDb[],
 	connect: Connect,
 	root: string,
+	/** Each database's App folder in `.space/`. */
+	outs: ReadonlyMap<string, string>,
 ) => Effect.Effect<readonly DbReport[], unknown>;
 
 /** The databases a verb works on: each once, with the Platform of the first App that uses it. */
 const selectDbs = (root: string, name: Option.Option<string>) =>
 	Effect.gen(function* () {
 		const plans = yield* loadPlan(root, "dev", yield* loadInfra(root));
-		const used = new Map<string, { db: PlannedDb; platform: AppPlan["platform"] }>();
+		const used = new Map<
+			string,
+			{ db: PlannedDb; platform: AppPlan["platform"]; out: AppPlan["out"] }
+		>();
 		for (const plan of plans)
 			for (const db of plan.db)
-				if (!used.has(db.name)) used.set(db.name, { db, platform: plan.platform });
+				if (!used.has(db.name)) used.set(db.name, { db, platform: plan.platform, out: plan.out });
 		const all = [...used.values()];
 		return Option.match(name, {
 			// A `manual` database has no one URL to migrate; --db names one for DB_<NAME>_URL.
@@ -92,7 +97,8 @@ const dbAction = <R = never>(
 		if (confirm && !(yield* confirm(describeTargets(selected, root)))) return;
 		const connect = connectFor(selected[0]?.platform ?? "cloudflare", root);
 		for (const step of steps) {
-			const reports = yield* step(dbs, connect, root);
+			const outs = new Map(selected.map(({ db, out }) => [db.name, out]));
+			const reports = yield* step(dbs, connect, root, outs);
 			yield* Console.log(reports.map(formatReport).join("\n"));
 			if (reports.some(isUnhealthy)) process.exitCode = 1;
 		}
@@ -104,7 +110,8 @@ const dbAction = <R = never>(
 		),
 	);
 
-const seed: Run = (dbs, connect, root) => dbSeed(dbs, connect, root);
+const seed: Run = (dbs, connect, root, outs) =>
+	dbSeed(dbs, connect, root, (db) => outs.get(db) ?? "");
 
 const seedFlag = Flag.Boolean("seed").pipe(
 	Flag.withDescription("Then run database/<name>/seed.ts"),

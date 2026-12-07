@@ -254,9 +254,15 @@ const importDefault = (file: string) =>
 
 /**
  * Runs each database's `database/<name>/seed.ts`: its default export is an Effect
- * that needs the database (through its Models or queries). Migrate first.
+ * that needs the database (through its Models or queries). Migrate first. `out` is
+ * the `.space/` folder of an App that uses the database: `""` in a Stack of one App.
  */
-export const dbSeed = (dbs: readonly PlannedDb[], connect: Connect, root: string) =>
+export const dbSeed = (
+	dbs: readonly PlannedDb[],
+	connect: Connect,
+	root: string,
+	out: (db: string) => string = () => "",
+) =>
 	each(
 		dbs,
 		connect,
@@ -272,7 +278,9 @@ export const dbSeed = (dbs: readonly PlannedDb[], connect: Connect, root: string
 						),
 					);
 				// The class the app's Models name, so the seed runs on the same service.
-				const Db = (yield* importDefault(join(root, ".space", "db", `${db.name}.ts`))) as {
+				const Db = (yield* importDefault(
+					join(root, ".space", out(db.name), "db", `${db.name}.ts`),
+				)) as {
 					readonly layer: (
 						connect: Effect.Effect<DbConnection>,
 						options: { readonly migrate: boolean },
