@@ -4,7 +4,9 @@ icon: apps
 
 # Several Apps
 
-A **Stack** can hold more than one **App**: a shop and its admin, say, or a site and an API. Each App is deployed on its own, with its own routes, entry and Lang files. They share the code in `modules/` and `lib/`, the databases in `database/`, and any Resource they both list.
+A **Stack** can hold more than one **App**: the todo app and its admin, say, or a site and an API. Each App is deployed on its own, with its own routes, entry and Lang files. They share the code in `modules/` and `lib/`, the databases in `database/`, and any Resource they both list.
+
+Why split one product into Apps? Each gets only the secrets and Resources it lists, so the public app never holds the admin's token. Each deploys and scales on its own, and can even run on another Platform. Start with one App, and split when one of these matters.
 
 ## One App or several
 
@@ -51,19 +53,19 @@ import { Cloudflare } from "spacefn/cloudflare";
 import { Stack } from "spacefn/infra";
 
 import { Main } from "./db.ts";
-import { AdminToken, StripeKey } from "./env.ts";
-import { Emails } from "./queue.ts";
+import { AdminToken, ResendKey } from "./env.ts";
+import { Todos } from "./queues.ts";
 
 export const Web = App.make("web", {
-	uses: [Main, Emails, StripeKey],
+	uses: [Main, Todos, ResendKey],
 	lang: { default: "en", from: [Locale.query(), Locale.cookie(), Locale.header()] },
 });
 
 export const Admin = App.make("admin", {
-	uses: [Main, Emails, AdminToken],
+	uses: [Main, Todos, AdminToken],
 });
 
-export default Stack.make("shop", { platform: Cloudflare, apps: [Web, Admin] });
+export default Stack.make("todo", { platform: Cloudflare, apps: [Web, Admin] });
 ```
 
 An App's name is lowercase letters, digits and `-`, starting with a letter, and can't be `db`. Two Apps can't share a name.
@@ -77,7 +79,7 @@ An App's name is lowercase letters, digits and `-`, starting with a letter, and 
 
 ## Each App's own settings
 
-`uses` is checked per App. `space gen` reads each App's routes, `*.server.ts` files and entry, and `App.make` is a type error when that App's code needs a Resource its own `uses` doesn't list. An App gets only what it lists: above, `Admin` never sees `StripeKey`, and `Web` never sees `AdminToken`.
+`uses` is checked per App. `space gen` reads each App's routes, `*.server.ts` files and entry, and `App.make` is a type error when that App's code needs a Resource its own `uses` doesn't list. An App gets only what it lists: above, `Admin` never sees `ResendKey`, and `Web` never sees `AdminToken`.
 
 `platform` lets Apps of one Stack run in different places:
 
@@ -93,7 +95,7 @@ A Resource the two then share must work on both Platforms: a `d1` database is Cl
 
 ## Shared Resources
 
-A Resource two Apps list is declared once, in any file in `infra/`, and imported where it's listed. On Cloudflare and AWS it is also created once: above, `Main` is one D1 database that both Apps read and write, and `Emails` is one queue, so `Web` can dispatch a Job to it and `Admin` can run it, as long as both list it in `uses` and `Admin`'s entry lists the Job in `jobs`.
+A Resource two Apps list is declared once, in any file in `infra/`, and imported where it's listed. On Cloudflare and AWS it is also created once: above, `Main` is one D1 database that both Apps read and write, and `Todos` is one queue, so `Web` can dispatch `CompleteTodo` to it and `Admin` can run it, as long as both list it in `uses` and `Admin`'s entry lists the Job in `jobs`.
 
 On Node, each App's container has a data volume of its own, holding its file databases, its state database (queues, Kv) and its blobs. Two Node Apps share a database only through `DB_<NAME>_URL`, and a queue is read only by the App that writes to it, so the App that dispatches a Job must also list it in its entry's `jobs`.
 
@@ -138,7 +140,7 @@ space lang:add fr --app web
 └── lang.d.ts     the Translation keys and Locales
 ```
 
-Because `lang.d.ts` is one file for the whole Stack, `t` takes any App's keys and Locales. A key only `Admin` has passes the type check in `Web`'s Pages and is missing there at runtime. Keep each App's keys in Namespaces of their own, such as `admin-orders`, so a wrong one is easy to spot.
+Because `lang.d.ts` is one file for the whole Stack, `t` takes any App's keys and Locales. A key only `Admin` has passes the type check in `Web`'s Pages and is missing there at runtime. Keep each App's keys in Namespaces of their own, such as `admin-users`, so a wrong one is easy to spot.
 
 ## The `--app` flag
 
