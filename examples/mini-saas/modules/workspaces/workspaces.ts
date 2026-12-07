@@ -210,3 +210,18 @@ export const changePlan = (
 		const { workspace } = yield* manager(user, input.workspace, ["owner"]);
 		yield* setPlan(workspace, input.plan);
 	});
+
+/** Every workspace with its member count, for the admin App: no user, so no membership check. */
+export const overview = Effect.gen(function* () {
+	const workspaces = yield* Workspace.query().orderBy(Workspace.columns.name.asc()).get();
+	const members = yield* Member.query().get();
+	const counts = new Map<number, number>();
+	for (const member of members)
+		counts.set(member.workspaceId, (counts.get(member.workspaceId) ?? 0) + 1);
+	return workspaces.map(({ id, name, slug, plan }) => ({
+		name,
+		slug,
+		plan,
+		members: counts.get(id) ?? 0,
+	}));
+});
