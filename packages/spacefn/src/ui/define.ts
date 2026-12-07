@@ -115,6 +115,32 @@ export interface LiveQueryOptions<
 type QueryExtras<A> = { readonly [ApiTypeId]: ApiInfo; readonly access: A };
 
 /**
+ * A live Query: the server streams its result, and runs it again when one
+ * of its `refreshOn` Events is dispatched, as long as a page watches it.
+ *
+ * ```ts
+ * export const Stock = Query.make("Stock", {
+ *   payload: { product: ProductId },
+ *   success: Schema.Number,
+ *   access: "anyone",
+ *   refreshOn: [ProductSold],
+ * });
+ * ```
+ */
+export function makeQuery<
+	const Name extends string,
+	Success extends Schema.Top,
+	const In extends Schema.Struct.Fields = {},
+	const Es extends Errors = [],
+	const A extends Access<Payload<In>> = Access<Payload<In>>,
+>(
+	name: Name,
+	options: LiveQueryOptions<In, Success, Es, A>,
+): UiQuery.StreamService<QueryId<Name>, Name, Schema.Struct<In>, Success, ErrorUnion<Es>> &
+	QueryExtras<A>;
+// The plain Query comes last: a call that matches neither overload is reported
+// against it, so a missing `staleTime` is named, not the live one's `refreshOn`.
+/**
  * A Query the server answers. Its `access` is checked on every call, and only
  * its declared `errors` reach the page; any other failure is a defect.
  *
@@ -138,30 +164,6 @@ export function makeQuery<
 	name: Name,
 	options: QueryOptions<In, Success, Es, A>,
 ): UiQuery.Service<QueryId<Name>, Name, Schema.Struct<In>, Success, ErrorUnion<Es>> &
-	QueryExtras<A>;
-/**
- * A live Query: the server streams its result, and runs it again when one
- * of its `refreshOn` Events is dispatched, as long as a page watches it.
- *
- * ```ts
- * export const Stock = Query.make("Stock", {
- *   payload: { product: ProductId },
- *   success: Schema.Number,
- *   access: "anyone",
- *   refreshOn: [ProductSold],
- * });
- * ```
- */
-export function makeQuery<
-	const Name extends string,
-	Success extends Schema.Top,
-	const In extends Schema.Struct.Fields = {},
-	const Es extends Errors = [],
-	const A extends Access<Payload<In>> = Access<Payload<In>>,
->(
-	name: Name,
-	options: LiveQueryOptions<In, Success, Es, A>,
-): UiQuery.StreamService<QueryId<Name>, Name, Schema.Struct<In>, Success, ErrorUnion<Es>> &
 	QueryExtras<A>;
 export function makeQuery(
 	name: string,
