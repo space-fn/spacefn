@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 
@@ -47,7 +47,8 @@ describe("loadKit", () => {
 });
 
 describe("withTheme and kitCache", () => {
-	const app = mkdtempSync(path.join(tmpdir(), "kit-app-"));
+	// realpath: on macOS tmpdir() is /var/..., which module resolution reports as /private/var/...
+	const app = realpathSync(mkdtempSync(path.join(tmpdir(), "kit-app-")));
 	mkdirSync(path.join(app, "app"));
 	writeFileSync(path.join(app, "app/theme.css"), ":root { --primary: red; --brand: blue; }");
 	mkdirSync(path.join(app, "node_modules/spacefn/src/kit"), { recursive: true });
