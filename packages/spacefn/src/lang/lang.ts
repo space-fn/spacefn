@@ -5,6 +5,7 @@
  * {@link LangRegistry}, which `space gen` fills in.
  */
 import { Context, Effect, Option } from "effect";
+import { HttpServerResponse } from "effect/http";
 
 import type { Translations } from "../db/model/translated.ts";
 import type { SpaceError } from "../errors.ts";
@@ -260,6 +261,27 @@ export const Lang = {
 		key: KeyOf<keyof Registered>,
 		text: string | undefined,
 	): Effect.Effect<void, KvError | SpaceError, Kv> => setOverride(locale as string, key, text),
+	/**
+	 * On the server: `response`, with the `lang` cookie that makes `locale` stick,
+	 * as `Lang.switch` does in the browser. For an Endpoint a link or form goes to:
+	 *
+	 * ```ts
+	 * // app/routes/lang/[locale].ts
+	 * export default Endpoint.get({
+	 * 	params: { locale: Schema.Literals(locales) },
+	 * 	access: "anyone",
+	 * }).handle(({ params }) => Effect.succeed(Lang.remember(redirect("/"), params.locale)));
+	 * ```
+	 */
+	remember: (
+		response: HttpServerResponse.HttpServerResponse,
+		locale: LocaleName,
+	): HttpServerResponse.HttpServerResponse =>
+		HttpServerResponse.setCookieUnsafe(response, LANG_COOKIE, locale as string, {
+			path: "/",
+			sameSite: "lax",
+			maxAge: "365 days",
+		}),
 	/** In the browser: makes `locale` stick, in the `lang` cookie, and reloads the page in it. */
 	switch: (locale: LocaleName): void => {
 		const secure = location.protocol === "https:" ? "; secure" : "";
