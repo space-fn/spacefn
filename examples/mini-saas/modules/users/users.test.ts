@@ -155,4 +155,23 @@ describe("users", () => {
 			expect(failure(yield* app.rpc(SignUp, signUp))).toBe("TooManyRequests");
 		}),
 	);
+
+	it.effect("keeps the language picked at /lang/:locale, and goes back", () =>
+		Effect.gen(function* () {
+			const app = yield* users;
+			const picked = yield* app.fetch("/lang/fr", {
+				headers: { referer: "http://app.test/login?to=/account", host: "app.test" },
+			});
+			expect([picked.status, picked.headers.get("location")]).toEqual([303, "/login?to=/account"]);
+			expect(picked.headers.get("set-cookie")).toContain("lang=fr");
+			const login = yield* app.fetch("/login", { headers: { cookie: "lang=fr" } });
+			expect(yield* Effect.promise(() => login.text())).toContain('<html lang="fr"');
+
+			const elsewhere = yield* app.fetch("/lang/en", {
+				headers: { referer: "https://evil.test/" },
+			});
+			expect(elsewhere.headers.get("location")).toBe("/");
+			expect((yield* app.fetch("/lang/de")).status).not.toBe(303);
+		}),
+	);
 });

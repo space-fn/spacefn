@@ -1,0 +1,49 @@
+{
+	"title": "Espaces",
+	"empty": "Aucun espace pour l'instant : ouvrez le premier ci-dessous.",
+	"count": "{count, plural, =0 {Aucun espace} one {# espace} other {# espaces}}",
+	"open": {
+		"title": "Ouvrir un espace",
+		"description": "Les projets et tickets de votre équipe, à leur propre adresse.",
+		"submit": "Ouvrir l'espace",
+		"name": "Nom",
+		"slug": "Adresse"
+	},
+	"columns": {
+		"name": "Nom",
+		"plan": "Formule",
+		"role": "Votre rôle"
+	},
+	"roles": {
+		"owner": "Propriétaire",
+		"admin": "Admin",
+		"member": "Membre"
+	},
+	"plans": {
+		"free": "Gratuite : un projet, pas de tableau.",
+		"pro": "Pro : autant de projets que vous voulez, et le tableau."
+	},
+	"settings": {
+		"title": "Réglages de {name}",
+		"crumb": "Réglages",
+		"members": "Membres",
+		"email": "E-mail",
+		"pending": "Invité, pas encore inscrit",
+		"remove": "Retirer {name}",
+		"invite": "Inviter quelqu'un",
+		"inviteHelp": "Un lien par e-mail le fait entrer dès qu'il se connecte.",
+		"send": "Envoyer l'invitation",
+		"invited": "{email} invité",
+		"removed": "Retiré",
+		"plan": "Formule",
+		"ownerOnly": "Seul le propriétaire change de formule.",
+		"toPro": "Passer à pro",
+		"toFree": "Revenir à la formule gratuite",
+		"moved": "Formule {plan} activée",
+		"confirmTitle": "Retirer ce membre ?",
+		"confirm": "{name} perd l'accès à cet espace et à ses tickets.",
+		"keep": "Garder",
+		"confirmRemove": "Retirer",
+		"role": "Rôle"
+	}
+}

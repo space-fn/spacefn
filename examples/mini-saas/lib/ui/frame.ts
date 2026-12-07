@@ -56,6 +56,9 @@ export const frame = <M>(
 				icon: "key-round" as const,
 				group: "Account",
 			},
+			// Each in its own language, so it reads right from either.
+			{ label: "English", href: "/lang/en", icon: "languages" as const, group: "Language" },
+			{ label: "Français", href: "/lang/fr", icon: "languages" as const, group: "Language" },
 		],
 		user: signedIn ?? undefined,
 		account: [{ value: "sign-out", label: "Sign out", icon: "log-out" }],
