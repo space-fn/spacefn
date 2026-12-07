@@ -14,7 +14,8 @@
 		&:has(:user-invalid, [aria-invalid="true"]) {
 			border-color: var(--destructive);
 		}
-		& > .ui-input-group-control {
+		/* Not only a child: a headless part wraps its input in a display: contents span. */
+		& .ui-input-group-control {
 			flex: 1;
 			min-inline-size: 0;
 			block-size: 100%;
