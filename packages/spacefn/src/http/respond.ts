@@ -145,7 +145,7 @@ export const wantsHtml = (request: HttpServerRequest.HttpServerRequest): boolean
 	request.headers["datastar-request"] !== "true" &&
 	(request.headers.accept ?? "").split(",")[0]!.trim().startsWith("text/html");
 
-/** A plain error page with the status, its name and the error's message, if it has one. */
+/** A plain error page with the status, its name, the error's message, if it has one, and a link home. */
 export const errorPageResponse = (
 	status: number,
 	message: string | undefined,
@@ -157,7 +157,7 @@ export const errorPageResponse = (
 				`<meta name="viewport" content="width=device-width, initial-scale=1">` +
 				`<title>${title}</title></head><body><main><h1>${title}</h1>` +
 				(message ? `<p>${escapeHtml(message)}</p>` : "") +
-				`</main></body></html>`,
+				`<p><a href="/">Back to the home page</a></p></main></body></html>`,
 		),
 		{ status },
 	);

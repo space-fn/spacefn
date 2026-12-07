@@ -98,7 +98,7 @@ They get the same services, `before` and `app/routes/_middleware.ts` as file rou
 
 ## `onError`
 
-What a failed request answers with, given its `Cause`. `errorPage`, the default, answers the HTTP errors (`NotFound`, `Unauthorized`, ...) with their status: an HTML page for a browser navigation, JSON otherwise. Anything else is logged and answered with an opaque `500`, so no detail of the failure reaches the visitor. A URL nothing serves arrives as `NotFound`.
+What a failed request answers with, given its `Cause`. `errorPage`, the default, answers the HTTP errors (`NotFound`, `Unauthorized`, ...) with their status: an HTML page for a browser navigation, JSON otherwise. Anything else is logged and answered with an opaque `500`, so no detail of the failure reaches the visitor. A URL nothing serves arrives as `NotFound`. The HTML page is plain, with a link back to `/`; for one in the App's own look, answer `NotFound` yourself.
 
 To answer one error your own way, match it and hand the rest to `errorPage`:
 
