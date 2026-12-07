@@ -1,8 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { createBuilder, createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -288,7 +289,7 @@ describe("the Bun app", () => {
 		).rejects.toThrow(/BUILD_TEST_MODE/);
 	});
 
-	describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("built", () => {
+	describe("built", () => {
 		beforeAll(async () => {
 			// As space build runs it: the app's own config, rooted at the app.
 			const builder = await createBuilder({
@@ -297,33 +298,50 @@ describe("the Bun app", () => {
 				logLevel: "silent",
 			});
 			await builder.buildApp();
+			// What installing dist/server does (S22): its one dependency, beside the bundle.
+			const libsql = await realpath(
+				fileURLToPath(new URL("../../node_modules/@libsql/client", import.meta.url)),
+			);
+			await mkdir(join(app.root, "dist/server/node_modules/@libsql"), { recursive: true });
+			await symlink(libsql, join(app.root, "dist/server/node_modules/@libsql/client"));
 		});
 
-		it("is one server bundle that serves the hashed client", async () => {
-			const manifest = JSON.parse(
-				await readFile(join(app.root, "dist/server/package.json"), "utf8"),
-			);
-			expect(Object.keys(manifest.dependencies)).toEqual(["@libsql/client"]);
-			expect(existsSync(join(app.root, "dist/server/robots.txt"))).toBe(false);
-			const port = 4800 + Math.floor(Math.random() * 100);
-			const server = spawn("bun", [join(app.root, "dist/server/index.js")], {
-				env: { ...process.env, PORT: String(port), SPACE_DATA_DIR: join(app.data, "built") },
-				stdio: "ignore",
-			});
-			try {
-				const base = `http://127.0.0.1:${port}`;
-				await until(async () => (await fetch(`${base}/version`)).ok);
-				const page = await (await fetch(`${base}/`)).text();
-				const script = /src="(\/assets\/main-[\w-]+\.js)"/.exec(page)?.[1];
-				expect(script).toBeDefined();
-				expect(page).not.toContain("@vite/client");
-				const asset = await fetch(base + script);
-				expect(asset.headers.get("cache-control")).toContain("immutable");
-				expect(await (await fetch(`${base}/robots.txt`)).text()).toBe("User-agent: *\n");
-			} finally {
-				server.kill("SIGTERM");
-			}
-		});
+		const runtimes = spawnSync("bun", ["--version"]).status === 0 ? ["node", "bun"] : ["node"];
+
+		it.each(runtimes)(
+			"is one server bundle that serves the hashed client under %s",
+			async (runtime) => {
+				const manifest = JSON.parse(
+					await readFile(join(app.root, "dist/server/package.json"), "utf8"),
+				);
+				expect(Object.keys(manifest.dependencies)).toEqual(["@libsql/client"]);
+				expect(existsSync(join(app.root, "dist/server/robots.txt"))).toBe(false);
+				const port = 4800 + Math.floor(Math.random() * 100);
+				const server = spawn(runtime, [join(app.root, "dist/server/index.js")], {
+					env: {
+						...process.env,
+						PORT: String(port),
+						SPACE_DATA_DIR: join(app.data, `built-${runtime}`),
+					},
+					stdio: "ignore",
+				});
+				try {
+					const base = `http://127.0.0.1:${port}`;
+					await until(async () => (await fetch(`${base}/version`)).ok);
+					const page = await (await fetch(`${base}/`)).text();
+					const script = /src="(\/assets\/main-[\w-]+\.js)"/.exec(page)?.[1];
+					expect(script).toBeDefined();
+					expect(page).not.toContain("@vite/client");
+					const asset = await fetch(base + script);
+					expect(asset.headers.get("cache-control")).toContain("immutable");
+					expect(await (await fetch(`${base}/robots.txt`)).text()).toBe("User-agent: *\n");
+					expect((await fetch(`${base}/.vite/manifest.json`)).status).toBe(404);
+					expect((await fetch(`${base}/up`)).status).toBe(200);
+				} finally {
+					server.kill("SIGTERM");
+				}
+			},
+		);
 	});
 });
 
