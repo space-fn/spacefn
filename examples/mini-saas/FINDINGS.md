@@ -25,11 +25,11 @@ Every item below is now settled:
 
 | #   | Outcome                                                                                                           | Commits                            |
 | --- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| 1   | `modules: [...]` in `App.make`: an App serves only those modules' server files; admin lists `workspaces`.         | 5056300, 80fcd9f, 146e788          |
-| 2   | `#space/db/<name>.ts` is shared by a Stack's Apps; mini-saas and `make:auth` import it.                           | cb2c224, 39d0e3d, 5b73a0a, 543a82a |
+| 1   | `modules: [...]` in `App.make`: an App serves only those modules' server files; admin lists `workspaces`.         | c835747, 22c0648, 1c3a5f3          |
+| 2   | `#space/db/<name>.ts` is shared by a Stack's Apps; mini-saas and `make:auth` import it.                           | 5961899, 96f073d, 7291033, 77d2c45 |
 | 3   | The `uses is missing` error names the files that need each Resource.                                              | 1a6ac41                            |
 | 4   | `Crypt.encrypted(..., { sensitive: true })` keeps the field out of JSON.                                          | a6b34f4, c1822b5                   |
-| 5   | A Query param gets every segment of the path, so `ref: FindIssue` sees `workspace`.                               | 9f43dbc, cee507f                   |
+| 5   | A Query param gets every segment of the path, so `ref: FindIssue` sees `workspace`.                               | 01ce018, b2f88cc                   |
 | 6   | `remember: false` for a Feature that follows the data, such as a plan gate.                                       | 5860fa5                            |
 | 7   | `Query.make` without `staleTime` names `staleTime` in the error.                                                  | b827112                            |
 | 8   | `testApp`'s requests run on the test's clock, as `run` does.                                                      | 76fd8e2                            |
@@ -40,17 +40,17 @@ Every item below is now settled:
 | 13  | The date picker's button is worded in the Page's Locale.                                                          | 2b73ef3                            |
 | 14  | Testing says `networkidle` never settles with a live Query, and what to wait for.                                 | 76fd8e2                            |
 | 15  | The dev mail log says where Observe previews the mail.                                                            | 3514689                            |
-| 16  | `Ui.qrCode`: an SVG QR code, no dependency.                                                                       | 6b22c5b                            |
-| 17  | `Ui.table` takes an `actions` column, and `Ui.confirmDialog` opens from the Model.                                | bccc210, 202b18f, 6f415bc, 5e1c09a |
-| 18  | `space dev` warns when `APP_URL` isn't the address it serves; mini-shopify says 5173.                             | 14e6d30, 6bd6d79                   |
-| 19  | The default error page links back to the home page. A `404.ts` route is left for later.                           | 452f884                            |
-| 20  | The request's Locale wins over the head's `lang`; the template and examples drop `HtmlHead.lang`.                 | ada845a, 48f8688                   |
-| 21  | Docs only: a type error can't tell `User.name` apart, so the guide says to use `columns` for `name` and `length`. | a889df9                            |
-| 22  | A seed runs in one transaction (not on D1) and may read its App's env variables.                                  | deb517f, 3ca8ed9                   |
-| 23  | `space check` warns (fails with `--stage`) when a libSQL database on Cloudflare has no URL.                       | bbf845a, a10242b                   |
-| 24  | `space dev --app` on Cloudflare runs that App alone, with Observe if it reports there.                            | d29a239                            |
-| 25  | `Lang.remember(response, locale)` sets the cookie from the server; mini-saas's `/lang/:locale` uses it.           | 9b796b5, c707c09                   |
-| 26  | The CSRF docs lead with the default and the entry's `csrf`; mini-saas drops its middleware.                       | 6d85e6d, a138167                   |
+| 16  | `Ui.qrCode`: an SVG QR code, no dependency.                                                                       | 7ff97cb                            |
+| 17  | `Ui.table` takes an `actions` column, and `Ui.confirmDialog` opens from the Model.                                | 11a5f63, 1b18a81, edae50f, c50503f |
+| 18  | `space dev` warns when `APP_URL` isn't the address it serves; mini-shopify says 5173.                             | 6d7e05e, 1c052fe                   |
+| 19  | The default error page links back to the home page. A `404.ts` route is left for later.                           | 48b5a14                            |
+| 20  | The request's Locale wins over the head's `lang`; the template and examples drop `HtmlHead.lang`.                 | 94396eb, 1e0af91                   |
+| 21  | Docs only: a type error can't tell `User.name` apart, so the guide says to use `columns` for `name` and `length`. | 764fd89                            |
+| 22  | A seed runs in one transaction (not on D1) and may read its App's env variables.                                  | f1e47c2, 79f4ee7                   |
+| 23  | `space check` warns (fails with `--stage`) when a libSQL database on Cloudflare has no URL.                       | 5d41573, 61c0f51                   |
+| 24  | `space dev --app` on Cloudflare runs that App alone, with Observe if it reports there.                            | ede3f70                            |
+| 25  | `Lang.remember(response, locale)` sets the cookie from the server; mini-saas's `/lang/:locale` uses it.           | 439e3ba, a32c67b                   |
+| 26  | The CSRF docs lead with the default and the entry's `csrf`; mini-saas drops its middleware.                       | 171ff93, a70da25                   |
 
 1. **Every App serves every module's `api.server.ts`.** The admin App never calls the
    users or issues Commands, yet its `uses` must list `AuthSecret`, `AuthMail`, `Emails`,
