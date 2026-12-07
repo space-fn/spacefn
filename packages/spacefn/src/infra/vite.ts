@@ -1,15 +1,18 @@
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
 
 import { Cause, Effect, Exit } from "effect";
-import { formatSpaceError, SpaceError, type Target } from "spacefn";
-import { assetEntryName, genPlan, islandEntry } from "spacefn/internal/codegen";
+import { formatSpaceError, SpaceError, type PlatformName } from "spacefn";
+import { assetEntryName, genPlan, uiClientEntry } from "spacefn/internal/codegen";
+import { SPACE_PATH } from "spacefn/internal/kit";
+import { HSTS, SECURITY_HEADERS } from "spacefn/internal/runtime";
 import {
 	isRunnableDevEnvironment,
+	loadEnv,
 	type Manifest,
 	type Plugin,
 	type ResolvedConfig,
@@ -17,25 +20,39 @@ import {
 } from "vite";
 
 import { DOCS_BASE, docsMismatch, loadDocs } from "./docs.ts";
-import type { SpacePluginApi } from "./vite-config.ts";
+import { lambdaDir } from "./lambda-dir.ts";
+import { loadInfra, pickApp } from "./load-infra.ts";
+import { kit } from "./vite-kit.ts";
 
 export interface SpaceViteOptions {
-	/** Where the app runs: `cloudflare` (a Worker, through Alchemy) or `bun` (a server, in Docker). */
-	readonly target: Target;
 	/**
-	 * The app root, where `package.json`, `app/` and `configs/` are. Default: the
+	 * The app root, where `package.json`, `app/`, `infra/` and `configs/` are. Default: the
 	 * nearest folder with a `package.json`, from Vite's root (Alchemy roots Vite in `.space/`).
 	 */
 	readonly root?: string;
+	/**
+	 * Which App of the Stack in `infra/app.ts` to serve and build. Default: `SPACE_APP`,
+	 * else the App whose `.space/<app>/` Vite is rooted in, else the only one.
+	 */
+	readonly app?: string;
 }
 
-/** What the plugins learn once Vite starts: the app root and, from codegen, its `app/assets/` entries. */
+/** What the plugins learn once Vite starts: the app root and, from codegen, the App's Platform and entries. */
 interface App {
 	root: string;
+	platform: PlatformName;
+	/** Its folder in `.space/`: `""` for a Stack of one App, else its name. */
+	out: string;
+	/** Its folder, e.g. `app` or `app/admin`. */
+	dir: string;
+	/** Its default Locale, whose Lang files give the keys. */
+	defaultLocale: string;
 	/** The browser's entries, e.g. `app/assets/main.ts`, relative to the root. */
 	assets: readonly string[];
-	/** The islands' names; each has a browser entry in `.space/islands/`. */
-	islands: readonly string[];
+	/** Whether its routes have Effect UI pages, so `.space/[<app>/]ui/client.ts` is a browser entry too. */
+	ui: boolean;
+	/** Every App's `entry.ts` path, by App name. */
+	entries: Readonly<Record<string, string>>;
 }
 
 const nearestPackage = (from: string) => {
@@ -45,46 +62,94 @@ const nearestPackage = (from: string) => {
 	}
 };
 
-/** Writes `.space/` before Vite resolves anything, so a plain `vite build` or `vitest` is current too. */
-const generate = async (app: App, mode: "dev" | "prod", target: Target) => {
-	const exit = await Effect.runPromiseExit(genPlan(app.root, mode, target));
-	if (Exit.isSuccess(exit)) return exit.value.plan;
+/** The App Vite is rooted in, when its root is `.space/<app>/` (Alchemy roots each App's Vite there). */
+const appOfRoot = (root: string, viteRoot: string | undefined) => {
+	if (!viteRoot) return undefined;
+	const path = relative(root, resolve(viteRoot)).replaceAll("\\", "/");
+	return /^\.space\/([^/]+)\/?$/.exec(path)?.[1];
+};
+
+/**
+ * The App name for `pickApp`: none when the Stack has one App of its own.
+ * Under Vitest, with no name given, the first App does: `testApp(App)`
+ * imports whichever App's entry a test asks for.
+ */
+export const appToPick = (
+	apps: readonly { readonly name: string; readonly observe?: unknown }[],
+	name: string | undefined,
+	testing: boolean,
+): string | undefined => {
+	const own = apps.filter((app) => !app.observe);
+	if (own.length === 1 && name !== "observe") return undefined;
+	return name ?? (testing ? own[0]?.name : undefined);
+};
+
+/**
+ * Reads the Stack and writes `.space/` before Vite resolves anything, so a
+ * plain `vite build` or `vitest` is current too. Gives the App's plan, and
+ * every App's `entry.ts` by name, for `testApp`.
+ */
+const generate = async (
+	root: string,
+	mode: "dev" | "prod",
+	name: string | undefined,
+	testing: boolean,
+) => {
+	const exit = await Effect.runPromiseExit(
+		Effect.gen(function* () {
+			const stack = yield* loadInfra(root);
+			const app = yield* pickApp(stack, appToPick(stack.apps, name, testing));
+			const { plans } = yield* genPlan(root, mode, stack);
+			const entries = Object.fromEntries(plans.map((plan) => [plan.name, join(root, plan.entry)]));
+			return { ...plans.find((plan) => plan.name === app.name)!, entries };
+		}),
+	);
+	if (Exit.isSuccess(exit)) return exit.value;
 	const error = Cause.squash(exit.cause);
 	throw new Error(error instanceof SpaceError ? formatSpaceError(error) : String(error));
 };
 
+/** The Apps' entries, each imported when `testApp` asks for it. */
+export const entriesModule = (entries: Readonly<Record<string, string>>): string =>
+	[
+		"export const entries = {",
+		...Object.entries(entries).map(
+			([name, file]) => `\t${JSON.stringify(name)}: () => import(${JSON.stringify(file)}),`,
+		),
+		"};",
+		"",
+	].join("\n");
+
 /** What server code imports for the client's `<script>` and `<link>` tags. */
+/**
+ * What a Cloudflare client build carries beside its files. Workers Assets
+ * answers a file before the Worker runs, so the app's own headers never reach
+ * it: `_headers` gives every file the ones responses get. `.assetsignore`
+ * keeps every dotfile but `.well-known/` out of the upload, as Bun and Lambda
+ * refuse them: a `.env` in `app/public/`, and Vite's manifest, which lists the
+ * source files. Its patterns are gitignore's: `.*` at any depth, and nothing
+ * below an ignored folder comes back, so `.well-known/.x` stays out too.
+ * Neither file is itself served.
+ */
+export const cloudflareAssetFiles = (): Readonly<Record<string, string>> => ({
+	".assetsignore": ".*\n!.well-known\n",
+	_headers: `/*\n${Object.entries({ ...SECURITY_HEADERS, ...HSTS })
+		.map(([name, value]) => `  ${name}: ${value}\n`)
+		.join("")}`,
+});
+
 export const ASSETS_ID = "spacefn/assets";
 const RESOLVED_ASSETS_ID = "\0space:assets";
 
-/** What `.space/islands.ts` imports for `island(name, props)`. */
-export const ISLANDS_ID = "spacefn/islands";
-const RESOLVED_ISLANDS_ID = "\0space:islands";
-
-/**
- * `spacefn/islands` for the app: each island's tags, by name. In a build
- * they're the manifest's; in dev they're the same for every name, so an
- * island added while the server runs works at once.
- */
-export const islandsModule = (
-	tags: Readonly<Record<string, readonly string[]>> | undefined,
-	dev: { readonly head: string; readonly base: string },
-): string => {
-	const lookup = tags
-		? "(name) => (Object.hasOwn(tags, name) ? tags[name] : undefined)"
-		: `(name) => [${JSON.stringify(dev.head)}, \`<script type="module" src="${dev.base}.space/islands/\${name}.ts"></script>\`]`;
-	return `import { islandsOf } from "spacefn/internal/island/server";
-const tags = ${JSON.stringify(tags ?? {})};
-const island = islandsOf(${lookup});
-export const islands = () => island;
-`;
-};
-
-/** What `app/entry.ts` imports for the target's services. */
+/** What `entry.ts` imports for its Platform's Capabilities. */
 export const PLATFORM_ID = "spacefn/platform";
 const RESOLVED_PLATFORM_ID = "\0space:platform";
 
-/** Packages with native code: left out of the Bun server bundle and installed beside it. */
+/** What `testApp(App)` imports for the Apps' entries. */
+export const ENTRIES_ID = "spacefn/internal/entries";
+const RESOLVED_ENTRIES_ID = "\0space:entries";
+
+/** Packages with native code: left out of the Node server bundle and installed beside it. */
 const NATIVE = ["@libsql/client"];
 
 /** The installed version of `name`, found from its entry since not every package exports package.json. */
@@ -162,21 +227,102 @@ export const entryTags = (
 	];
 };
 
-/** `spacefn/assets` for the app: `assets(...names)` joins those entries' tags, each tag once. */
-export const assetsModule = (tags: Readonly<Record<string, readonly string[]>>): string =>
+/** The site's stylesheet and scripts, `app/assets/site.*`: on every Effect UI page. */
+export const SITE_ENTRY = "site";
+
+/**
+ * An Effect UI page's tags: the `site` entry's, if `app/assets/` has one, then
+ * the UI app's browser entry, each tag once.
+ */
+export const uiEntryTags = (
+	client: string,
+	assets: readonly string[],
+	base: string,
+	manifest: Manifest | undefined,
+	head?: string,
+): string[] => {
+	const site = assets.find((file) => assetEntryName(file) === SITE_ENTRY);
+	return [
+		...new Set([
+			...(site ? entryTags(site, base, manifest, head) : []),
+			...entryTags(client, base, manifest, head),
+		]),
+	];
+};
+
+/**
+ * `spacefn/assets` for the app: `assets(...names)` joins those entries' tags,
+ * each tag once; `uiTags()` gives the Effect UI app's browser entry.
+ */
+export const assetsModule = (
+	tags: Readonly<Record<string, readonly string[]>>,
+	ui: readonly string[] = [],
+): string =>
 	`import { html, once, raw } from "spacefn";
 const tags = ${JSON.stringify(tags)};
 export const assets = (...names) => {
+	const last = names.at(-1);
+	const nonce = typeof last === "object" && last !== null ? names.pop().nonce : undefined;
+	if (nonce !== undefined && !/^[A-Za-z0-9+/_=-]+$/.test(nonce)) throw new Error("spacefn/assets: a nonce is base64 text");
 	const seen = new Set();
 	for (const name of names) {
 		const entry = Object.hasOwn(tags, name) ? tags[name] : undefined;
 		if (!entry) throw new Error(\`spacefn/assets: there's no entry "\${name}"; the entries are app/assets/'s files: \${Object.keys(tags).join(", ") || "none"}\`);
-		for (const tag of entry) seen.add(tag);
+		for (const tag of entry) seen.add(nonce === undefined ? tag : tag.replace(/^<(script|link)\\b/, \`<$1 nonce="\${nonce}"\`));
 	}
-	// Each through once, so islands' tags and other assets(...) calls don't repeat them.
+	// Each through once, so other assets(...) calls don't repeat them.
 	return html\`\${[...seen].map((tag) => once(raw(tag)))}\`;
 };
+export const uiTags = () => ${JSON.stringify(ui.join("\n"))};
 `;
+
+/** Prints where `path` is, under the dev server's own URLs. */
+const announce = (dev: ViteDevServer, label: string, path: string, after?: () => void) => {
+	let printed = false;
+	const print = (where: string) => {
+		printed = true;
+		dev.config.logger.info(`  ➜  ${`${label}:`.padEnd(8)} ${where}`);
+		after?.();
+	};
+	// Next to Vite's URLs when something prints them (Bun's dev server does)...
+	const printUrls = dev.printUrls.bind(dev);
+	dev.printUrls = () => {
+		printUrls();
+		const local = dev.resolvedUrls?.local[0];
+		if (local) print(new URL(path, local).href);
+	};
+	// ...else once the server listens. Alchemy serves it behind its own URL, so only the path is known.
+	dev.httpServer?.once("listening", () => {
+		setTimeout(() => printed || print(`${path} on the app's URL`), 1_000).unref();
+	});
+};
+
+/**
+ * A warning when `APP_URL`, where links in mail point, isn't on the dev server:
+ * `http://localhost:3000` when it serves `http://localhost:5173/`, say.
+ */
+export const appUrlMismatch = (
+	appUrl: string | undefined,
+	served: readonly string[],
+): string | undefined => {
+	if (!appUrl || served.length === 0) return undefined;
+	const origin = URL.parse(appUrl)?.origin;
+	if (origin === undefined || served.some((url) => URL.parse(url)?.origin === origin))
+		return undefined;
+	return `APP_URL is ${appUrl}, but the dev server is at ${served[0]}: links in mail won't reach it. Set APP_URL=${URL.parse(served[0]!)!.origin} in .env.`;
+};
+
+/** Warns, under Vite's URLs, when the App's `APP_URL` points elsewhere. */
+const checkAppUrl = (dev: ViteDevServer, root: string) => {
+	const { APP_URL } = loadEnv(dev.config.mode, root, "APP_URL");
+	const printUrls = dev.printUrls.bind(dev);
+	dev.printUrls = () => {
+		printUrls();
+		const urls = dev.resolvedUrls;
+		const mismatch = appUrlMismatch(APP_URL, urls ? [...urls.local, ...urls.network] : []);
+		if (mismatch) dev.config.logger.warn(`  ${mismatch}`);
+	};
+};
 
 /** The docs reader at /__space/docs/, when the app has spacefn-docs. */
 const serveDocs = async (dev: ViteDevServer, root: string) => {
@@ -186,28 +332,15 @@ const serveDocs = async (dev: ViteDevServer, root: string) => {
 	// Before Vite's own middleware, so its fallbacks don't answer first.
 	dev.middlewares.use((req, res, next) => void reader.handle(req, res, next));
 	dev.httpServer?.once("close", reader.close);
-	let printed = false;
-	const print = (where: string) => {
-		printed = true;
-		dev.config.logger.info(`  ➜  Docs:    ${where}`);
+	announce(dev, "Docs", DOCS_BASE, () => {
 		const mismatch = docsMismatch(docs);
 		if (mismatch) dev.config.logger.warn(`  ${mismatch}`);
-	};
-	// Next to Vite's URLs when something prints them (Bun's dev server does)...
-	const printUrls = dev.printUrls.bind(dev);
-	dev.printUrls = () => {
-		printUrls();
-		const local = dev.resolvedUrls?.local[0];
-		if (local) print(new URL(DOCS_BASE, local).href);
-	};
-	// ...else once the server listens. Alchemy serves it behind its own URL, so only the path is known.
-	dev.httpServer?.once("listening", () => {
-		setTimeout(() => printed || print(`${DOCS_BASE} on the app's URL`), 1_000).unref();
 	});
 };
 
-/** The parts every target shares: root, output folders, assets, client-first build, reloads. */
+/** The parts every Platform shares: root, output folders, assets, client-first build, reloads. */
 const core = (options: SpaceViteOptions, app: App): Plugin => {
+	const hasClient = () => app.assets.length > 0 || app.ui;
 	const clientOut = () => join(app.root, "dist", "client");
 	let config: ResolvedConfig;
 	let server: ViteDevServer | undefined;
@@ -219,7 +352,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 	/** The client build's manifest after a build; in dev, the plugins' head tags instead. */
 	const built = async () => {
 		const manifest =
-			config.command === "build" && app.assets.length + app.islands.length > 0
+			config.command === "build" && hasClient()
 				? (JSON.parse(
 						await readFile(join(clientOut(), ".vite", "manifest.json"), "utf8"),
 					) as Manifest)
@@ -229,20 +362,30 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 	};
 	return {
 		name: "spacefn",
-		api: { spacefn: { target: options.target } } satisfies SpacePluginApi,
 		// Before Vite's resolver, which would find the real spacefn/assets (a stub) in node_modules.
 		enforce: "pre",
 		config: async (user, env) => {
 			app.root = options.root ?? nearestPackage(user.root ?? process.cwd());
 			const { root } = app;
-			const plan = await generate(app, env.command === "build" ? "prod" : "dev", options.target);
+			const name = options.app ?? process.env.SPACE_APP ?? appOfRoot(root, user.root);
+			const plan = await generate(
+				root,
+				env.command === "build" ? "prod" : "dev",
+				name,
+				env.mode === "test",
+			);
+			app.platform = plan.platform;
+			app.out = plan.out;
+			app.dir = plan.dir;
+			app.defaultLocale = plan.lang?.default ?? "en";
 			app.assets = plan.assets;
-			app.islands = plan.islands.map((island) => island.name);
-			const inputs = [...app.assets, ...app.islands.map(islandEntry)];
+			app.ui = plan.ui.length > 0;
+			app.entries = plan.entries;
+			const inputs = app.ui ? [...app.assets, uiClientEntry(app.out)] : app.assets;
 			return {
 				root,
-				// Served as they are at /, before the app, and copied into the client build.
-				publicDir: join(root, "public"),
+				// The App's <dir>/public/: served as they are at /, before the app, and copied into the client build.
+				publicDir: join(root, plan.dir, "public"),
 				build: { outDir: join(root, "dist") },
 				environments: {
 					client: {
@@ -273,48 +416,64 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			name === "client" ? undefined : { build: { copyPublicDir: false } },
 		configResolved: (resolved) => {
 			config = resolved;
+			// Test mode swaps in the memory Platform: a build of it would keep its data in memory.
+			if (resolved.command === "build" && resolved.mode === "test")
+				throw new Error(
+					formatSpaceError(
+						new SpaceError({
+							code: "BUILD_TEST_MODE",
+							message: "An App can't be built in test mode: it would run on the memory Platform",
+							hint: "Build without --mode test. Test mode is for Vitest.",
+						}),
+					),
+				);
+		},
+		generateBundle() {
+			if (this.environment.name !== "client" || app.platform !== "cloudflare") return;
+			// The App's own, in <dir>/public/, is copied over these.
+			for (const [fileName, source] of Object.entries(cloudflareAssetFiles()))
+				if (!existsSync(join(app.root, app.dir, "public", fileName)))
+					this.emitFile({ type: "asset", fileName, source });
 		},
 		configureServer: async (dev) => {
 			server = dev;
-			if (dev.config.mode !== "test") await serveDocs(dev, app.root);
+			if (dev.config.mode === "test") return;
+			announce(dev, "Space", `${SPACE_PATH}/`);
+			checkAppUrl(dev, app.root);
+			await serveDocs(dev, app.root);
 		},
 		resolveId: (id) => {
 			if (id === ASSETS_ID) return RESOLVED_ASSETS_ID;
 			if (id === PLATFORM_ID) return RESOLVED_PLATFORM_ID;
-			if (id === ISLANDS_ID) return RESOLVED_ISLANDS_ID;
+			if (id === ENTRIES_ID) return RESOLVED_ENTRIES_ID;
 			if (id === `/${DEV_HEAD_URL}`) return RESOLVED_DEV_HEAD_ID;
 			return undefined;
 		},
 		load: async (id) => {
-			// The target's platform, so app/entry.ts is the same file on both targets.
+			// The App's Platform, so entry.ts is the same file on every Platform; in Vitest, the memory Platform.
+			if (id === RESOLVED_PLATFORM_ID && config.mode === "test")
+				return 'export { memoryPlatform as platform } from "spacefn/testing";\n';
+			// AWS serves dev on Node, as the Node Platform does: no Lambda runs locally.
 			if (id === RESOLVED_PLATFORM_ID)
-				return `export { platform } from ${JSON.stringify(`spacefn/${options.target}`)};\n`;
+				return `export { platform } from ${JSON.stringify(`spacefn/${app.platform === "aws" && config.command !== "build" ? "node" : app.platform}/runtime`)};\n`;
+			if (id === RESOLVED_ENTRIES_ID) return entriesModule(app.entries);
 			if (id === RESOLVED_DEV_HEAD_ID) return server ? (await headOf(server)).code : "";
-			if (id === RESOLVED_ISLANDS_ID) {
-				const { manifest, tags } = await built();
-				return islandsModule(
-					manifest &&
-						Object.fromEntries(
-							app.islands.map((name) => [
-								name,
-								entryTags(islandEntry(name), config.base, manifest),
-							]),
-						),
-					{
-						head: tags ?? `<script type="module" src="${config.base}@vite/client"></script>`,
-						base: config.base,
-					},
-				);
-			}
 			if (id !== RESOLVED_ASSETS_ID) return undefined;
 			const { manifest, tags } = await built();
+			// Vite's dev server reaches a file outside its root, as Observe's own are, at /@fs/.
+			const assets = manifest
+				? app.assets
+				: app.assets.map((file) =>
+						file.startsWith("../") ? `@fs${resolve(config.root, file)}` : file,
+					);
 			return assetsModule(
 				Object.fromEntries(
-					app.assets.map((file) => [
+					assets.map((file) => [
 						assetEntryName(file),
 						entryTags(file, config.base, manifest, tags),
 					]),
 				),
+				app.ui ? uiEntryTags(uiClientEntry(app.out), assets, config.base, manifest, tags) : [],
 			);
 		},
 		buildApp: {
@@ -322,8 +481,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			order: "pre",
 			handler: async (builder) => {
 				const client = builder.environments.client;
-				if (client && app.assets.length + app.islands.length > 0 && !client.isBuilt)
-					await builder.build(client);
+				if (client && hasClient() && !client.isBuilt) await builder.build(client);
 			},
 		},
 		hotUpdate(update) {
@@ -335,7 +493,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 };
 
 // ---------------------------------------------------------------------------
-// Bun
+// Node
 
 interface DevApp {
 	readonly fetch: (request: Request, clientIp?: string) => Promise<Response>;
@@ -381,52 +539,78 @@ const send = async (res: ServerResponse, response: Response) => {
 
 declare module "node:http" {
 	interface IncomingMessage {
-		originalUrl?: string;
+		originalUrl?: string | undefined;
 	}
 }
 
 /**
- * Bun: the dev server answers with `.space/app.ts`, loaded through the `ssr`
- * environment so server edits apply on the next request, and runs its queues
- * and crons in-process (production gives them their own processes). A build
- * bundles `.space/server.ts` into `dist/server/index.js`.
+ * Node: the dev server answers with `.space/[<app>/]app.ts`, loaded through
+ * the `ssr` environment so server edits apply on the next request, and runs its
+ * Jobs and schedule in-process (production gives them their own processes). A
+ * build bundles `.space/[<app>/]server.ts` into `dist/server/index.js`.
  */
-const bun = (app: App): Plugin => {
-	const serverOut = () => join(app.root, "dist", "server");
+const node = (app: App): Plugin => {
+	const isAws = () => app.platform === "aws";
+	const isNode = () => app.platform === "node" || isAws();
+	// AWS: one self-contained Function per App, its client files beside it.
+	const serverOut = () =>
+		isAws() ? join(app.root, lambdaDir(app.out)) : join(app.root, "dist", "server");
+	const external = () => (isAws() ? [] : NATIVE);
 	const require = createRequire(import.meta.url);
 	return {
-		name: "spacefn:bun",
-		// After core's config hook, which finds the root.
-		config: () => ({
-			// Otherwise Vite's SPA fallback rewrites / to /index.html before the app sees it.
-			appType: "custom",
-			environments: {
-				ssr: {
-					resolve: { noExternal: true, external: NATIVE },
-					build: {
-						outDir: serverOut(),
-						emptyOutDir: true,
-						minify: true,
-						target: "esnext",
-						rolldownOptions: {
-							input: { index: join(app.root, ".space", "server.ts") },
-							external: NATIVE,
+		name: "spacefn:node",
+		// After core's config hook, which finds the root and the App's Platform.
+		config: (_, env) =>
+			isNode()
+				? {
+						// Otherwise Vite's SPA fallback rewrites / to /index.html before the app sees it.
+						appType: "custom",
+						// A Function ships no native modules; libsql there is remote, over HTTP.
+						...(isAws() && env.command === "build"
+							? {
+									resolve: {
+										alias: [{ find: /^@libsql\/client$/, replacement: "@libsql/client/web" }],
+									},
+								}
+							: {}),
+						environments: {
+							ssr: {
+								resolve: { noExternal: true, external: external() },
+								build: {
+									outDir: serverOut(),
+									emptyOutDir: true,
+									minify: true,
+									target: "esnext",
+									rolldownOptions: {
+										input: {
+											index: join(app.root, ".space", app.out, isAws() ? "lambda.ts" : "server.ts"),
+										},
+										external: external(),
+									},
+								},
+							},
 						},
-					},
-				},
-			},
-			builder: {},
-		}),
+						builder: {},
+					}
+				: undefined,
 		buildApp: {
 			// A `pre` buildApp hook makes Vite skip the rest; build whatever is left.
 			order: "post",
 			handler: async (builder) => {
-				for (const environment of Object.values(builder.environments))
-					if (!environment.isBuilt) await builder.build(environment);
+				if (!isNode()) return;
+				// The client went first, in core's hook, if the App has one.
+				for (const [name, environment] of Object.entries(builder.environments))
+					if (name !== "client" && !environment.isBuilt) await builder.build(environment);
+				// The Function serves its own static files: Lambda has no other place for them.
+				if (isAws() && existsSync(join(app.root, "dist", "client")))
+					await cp(join(app.root, "dist", "client"), join(serverOut(), "client"), {
+						recursive: true,
+					});
 			},
 		},
 		async writeBundle() {
-			if (this.environment.name !== "ssr") return;
+			if (!isNode() || this.environment.name !== "ssr") return;
+			if (isAws()) return writeFile(join(serverOut(), "package.json"), '{ "type": "module" }\n');
 			// The native packages the bundle leaves out, for `bun install` in the image.
 			const dependencies: Record<string, string> = {};
 			for (const name of NATIVE) dependencies[name] = await installedVersion(require.resolve, name);
@@ -437,11 +621,11 @@ const bun = (app: App): Plugin => {
 		},
 		configureServer(server) {
 			// Vitest runs Vite in test mode; the app's tests serve it themselves.
-			if (server.config.mode === "test") return;
+			if (!isNode() || server.config.mode === "test") return;
 			const environment = server.environments.ssr;
 			if (!environment || !isRunnableDevEnvironment(environment))
 				throw new Error("spacefn: the ssr environment can't run modules in this process");
-			const entry = join(app.root, ".space", "app.ts");
+			const entry = join(app.root, ".space", app.out, "app.ts");
 			let current: { module: unknown; app: DevApp; stopJobs: () => Promise<void> } | undefined;
 			let loading: Promise<DevApp> | undefined;
 			const load = (): Promise<DevApp> =>
@@ -490,13 +674,23 @@ const bun = (app: App): Plugin => {
 
 /**
  * The spacefn Vite plugin, for the app's `configs/vite.ts`. When Vite starts
- * it writes `.space/` from `app/`, then serves and builds the app for `target`.
+ * it reads the Stack in `infra/app.ts`, writes `.space/` from `app/`, then
+ * serves and builds one App for its Platform.
  *
  * ```ts
- * export default defineConfig({ plugins: [space({ target: "cloudflare" })] });
+ * export default defineConfig({ plugins: [space()] });
  * ```
  */
-export const space = (options: SpaceViteOptions): Plugin[] => {
-	const app: App = { root: options.root ?? process.cwd(), assets: [], islands: [] };
-	return options.target === "bun" ? [core(options, app), bun(app)] : [core(options, app)];
+export const space = (options: SpaceViteOptions = {}): Plugin[] => {
+	const app: App = {
+		root: options.root ?? process.cwd(),
+		platform: "cloudflare",
+		out: "",
+		dir: "app",
+		defaultLocale: "en",
+		assets: [],
+		ui: false,
+		entries: {},
+	};
+	return [core(options, app), kit(app), node(app)];
 };

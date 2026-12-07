@@ -1,0 +1,106 @@
+---
+icon: activity
+---
+
+# Observe
+
+Observe is a dashboard of what your Apps do: their requests with a waterfall of each trace, exceptions grouped by cause, slow SQL and N+1 queries, Jobs, the schedule, logs linked to their traces, and metrics. It ships in spacefn and runs as an App of your own Stack, so the telemetry stays on your account.
+
+Why? When a user says "the todo page is slow", Observe shows which request it was, which SQL ran, and how long each step took.
+
+## Add it
+
+Declare it in `infra/observe.ts`, list it in the Stack's `apps`, and list it in the `uses` of each App that should report to it:
+
+```ts [infra/observe.ts]
+import { Env } from "spacefn";
+import { Observe } from "spacefn/observe";
+
+export const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
+```
+
+```ts [infra/app.ts]
+import { Dashboard } from "./observe.ts";
+
+export const Web = App.make("web", { uses: [Main, Todos, Dashboard] });
+
+export default Stack.make("todo", { platform: Cloudflare, apps: [Web, Dashboard] });
+```
+
+An App that doesn't list it sends nothing to it. `telemetry(manifest)` in `app/entry.ts` does the sending; it still honours `OTEL_EXPORTER_OTLP_ENDPOINT`, so you can report to Observe and another OpenTelemetry backend at once.
+
+`space dev` runs Observe beside your Apps, at `http://localhost:4318/`, or on the port after the one you give `--port`. It keeps every trace there, in a SQLite file in `.space/`, and opens without a token while `OBSERVE_TOKEN` isn't set. Its Mail screen shows the mail an App without a Mail driver sent, in dev only, and each mail's log line says where: `Mail to ada@example.com: Reset your password (preview at http://localhost:4318/mail)`.
+
+## Who may open it
+
+Give it one or both of these:
+
+- `token: Env.secret("OBSERVE_TOKEN")`: the Apps send it with their telemetry, and without `access` the dashboard asks for it. Make one with `openssl rand -hex 24`. Outside `space dev`, Observe takes no telemetry without a token.
+- `access: (user) => user.isAdmin`: with [Auth](8-auth.md), signed-in users the function allows. Observe then runs your Auth: write `app/observe/entry.ts` as you write `app/entry.ts`, and list in Observe's `uses` the Resources your Auth reads. Give `token` too, so the Apps can report.
+
+With a token, the Overview has a Sign out button. It clears the cookie in that browser; the cookie lasts 30 days otherwise, and a new `OBSERVE_TOKEN` ends every sign-in at once.
+
+## What it records
+
+Spans and metrics are named after what they are: `Page /todos/:id`, `Endpoint POST /webhooks/stripe`, `Query FindTodo`, `Command AddTodo`, `Job CompleteTodo`, `Schedule clear-done`, `Mail DueMail`, and `SQL main` for each statement on the `main` database. A scheduled task is named `schedule <cron>` unless you name it: `Schedule.dailyAt("03:00").run(Todos.clearDone, { name: "clear-done" })`. Each carries the App, the Platform and the signed-in `user.id`. Every concept span also records a duration histogram of the same name, for the Metrics screen. Add spans of your own with `Effect.withSpan`.
+
+A request span holds the request's URL with the values of query parameters that carry secrets left out: `token`, `code`, `state`, `signature`, `password`, `secret`, `key`, `api_key`, `access_token`, `refresh_token`, `id_token`, `client_secret`, and the signatures of signed cloud URLs. Other values are stored as sent, so keep secrets and personal data out of query strings, or add the names of yours in the entry's `services`:
+
+```ts [app/entry.ts]
+import { Layer } from "effect";
+import { UrlParams } from "effect/http";
+
+app(manifest, {
+	services: [Layer.succeed(UrlParams.CurrentRedactedNames, ["invite", /_key$/])],
+});
+```
+
+About the people who use the App, a request span holds the signed-in `user.id`, the address the request came from (`client.address`) and the browser's user agent. It holds no request or response header and no body. An `SQL` span holds the statement with its placeholders, never the values. A `Mail` span holds the Mailable's name and how many recipients there were; the addresses, subject and HTML are on it only under `space dev`, for the previews. `Mail.log` writes the recipients and subject to the log, so with Telemetry they reach Observe's Logs: use it in production only if that is what you want. What your own code logs or puts on a span is stored as written.
+
+Each request starts a trace of its own. A `traceparent` or B3 header on the request is dropped, since any visitor can send one. For an App only your own services can reach, set `trustTraceParent: true` in the entry and a request joins its caller's trace.
+
+A deployed App writes each log as one line of JSON (Effect's `Logger.consoleJson`), so whatever collects its output reads whole lines; `space dev` keeps Effect's readable format. A `Logger.layer` in the entry's `services` takes its place. Each request writes one line, `Sent HTTP response`, with its method, path and status, and with Telemetry that line reaches Observe's Logs like any other. `requestLog: false` in the entry leaves it out.
+
+Exceptions are grouped by type, message (with ids and numbers taken out) and the first frame of your own code. Resolve a group when it is fixed, or ignore it; a resolved group that happens again opens again. Errors in the browser are reported too, from Pages of an App that uses Observe, to its `/__space/client-errors` Endpoint. Anyone can post to that Endpoint, so Observe opens at most 30 new groups of browser errors an hour for one App, and drops a browser group not seen for `retain.raw`.
+
+## Options
+
+```ts [infra/observe.ts]
+export const Dashboard = Observe.make({
+	token: Env.secret("OBSERVE_TOKEN"),
+	sample: 0.1, // keep one trace in ten; errors and slow traces are always kept
+	slow: "2 seconds", // a trace this slow is kept, and counts as slow (default 1 second)
+	retain: { raw: "14 days", rollups: "180 days" }, // default 30 days and 1 year
+});
+```
+
+`sample` thins logs too. A log in a trace is kept when its trace is, a log outside any trace is kept at the same share, and warnings and errors are always kept.
+
+Raw spans, logs and metrics are kept for `retain.raw`. Hourly rollups of requests and concepts (counts, errors, percentiles) are kept for `retain.rollups`, so the Overview shows trends for longer than the raw data lasts. On Cloudflare's Basin store `retain.raw` is not applied yet: raw rows stay until you remove them from its R2 bucket.
+
+Observe answers an App's batch with success even when it cannot store it, so an App stays fast while the store is down. That batch is gone: Observe logs `Observe could not store a batch` and adds one to its own `observe.batches.dropped` counter. Rollups are added before the raw rows are written, so a batch whose write times out and is sent again is counted twice in the Overview's totals for that hour.
+
+## Where telemetry is stored
+
+Exception groups live in Observe's own Database. Spans, logs and metrics go to a Telemetry store that depends on the Platform:
+
+| Platform    | Telemetry store                                                            |
+| ----------- | -------------------------------------------------------------------------- |
+| `space dev` | SQLite, in `.space/`, every trace kept                                     |
+| Cloudflare  | Basin: Pipelines into Iceberg tables on R2, read with R2 SQL               |
+| Node        | ClickHouse: a container the deploy runs, on a network only Observe reaches |
+| AWS         | ClickHouse, at the URL you give                                            |
+
+To use a ClickHouse server of your own, on Node or AWS, give its URL as a secret:
+
+```ts [infra/observe.ts]
+import { Env } from "spacefn";
+import { ClickHouse, Observe } from "spacefn/observe";
+
+export const Telemetry = ClickHouse.make("telemetry", { url: Env.secret("CLICKHOUSE_URL") });
+export const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN"), store: Telemetry });
+```
+
+The URL is `http://user:password@host:8123/database`. Observe creates its tables, and their TTL drops old rows.
+
+On Cloudflare, Observe writes through three Pipeline bindings, `OBSERVE_SPANS`, `OBSERVE_LOGS` and `OBSERVE_METRICS`, and reads with `CLOUDFLARE_ACCOUNT_ID`, `OBSERVE_BUCKET` and an R2 SQL token in `OBSERVE_R2_SQL_TOKEN` (`OBSERVE_NAMESPACE` if the tables aren't in `observe`). Until those are set, it keeps telemetry in its own D1 Database.

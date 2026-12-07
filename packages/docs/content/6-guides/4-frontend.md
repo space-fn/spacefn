@@ -4,7 +4,149 @@ icon: palette
 
 # Frontend
 
-Pages are server-rendered `html` (see [Pages](3-pages.md)). What runs in the browser is bundled by Vite from `app/assets/`, and each page loads only what it uses. Every section below has a tested app in `examples/`, which also ships in `node_modules/spacefn-docs/examples/`.
+This page covers what runs in the browser: pages, their data, forms, styles and scripts.
+
+spacefn has two kinds of page, and an app can mix them:
+
+- An [Effect UI page](#effect-ui) is rendered on the server, then runs in the browser. Pick it for screens people work in, such as the todo list.
+- A [Datastar page](#datastar) is an Endpoint that answers HTML. A few `data-*` attributes make it live. Pick it for pages that are mostly content.
+
+Vite bundles the rest of the browser code from `app/assets/`, and each page loads only what it uses. `examples/` in the spacefn repo, also in `node_modules/spacefn-docs/examples/`, has whole apps for Datastar, Tailwind and Lightning CSS.
+
+## Effect UI
+
+The Pages in `app/routes/` are one Effect UI app, which `space gen` writes to `.space/ui/`. A request for a Page's URL renders the app on the server, in the folder's middleware, with the state the browser picks up: the browser hydrates it, and a link to another Page changes the page in place. A link to an Endpoint loads it as usual.
+
+Each Page gets a name from its path, in `AppRoute` from `#space/ui/routes.ts`: `todos/[id].ts` is `TodosId`, and `index.ts` is `Index`. Link to a Page with its `href()`, so a renamed file is a type error, not a broken link. A Page reads its path's params with `.params` (see [Pages](3-pages.md#params)):
+
+```ts [app/routes/todos/[id].ts]
+import { Schema } from "effect";
+import { Page } from "spacefn/ui";
+
+import { AppRoute } from "#space/ui/routes.ts";
+
+export default Page.params({ id: Schema.FiniteFromString }).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		h.main.children(
+			h.h1.children(`Todo ${h.props.params.id}`),
+			h.a.attr("href", AppRoute.Index.href()).children("All todos"),
+		),
+});
+```
+
+[Pages](3-pages.md#queries-and-commands) shows the full version, which loads the todo.
+
+Effect UI needs `"exactOptionalPropertyTypes": true` in `configs/tsconfig.json`. Every Effect UI page loads `app/assets/site.*`, when there is one, before the app's own bundle. A page can also import its CSS like any browser module, and it goes into the app's bundle.
+
+### The head
+
+`app/head.ts` is the head every page starts from: its title, favicon and meta tags. spacefn writes `<html lang>` itself: the request's Locale when the App has [Lang files](13-i18n.md), else `en`, or the `HtmlHead.lang(...)` a head gives. A page adds its own with `head`, and its title goes through the `titleTemplate`. The browser keeps `<title>` and the tags current as it moves between pages:
+
+```ts [app/head.ts]
+import { Head } from "effect/ui";
+import { HtmlHead } from "effect/ui/html";
+
+export default [
+	Head.title("Todos"),
+	Head.titleTemplate((title) => (title === "Todos" ? title : `${title} · Todos`)),
+	HtmlHead.link({ rel: "icon", href: "/favicon.svg", type: "image/svg+xml" }),
+];
+```
+
+```ts [app/routes/todos/[id].ts]
+import { Head } from "effect/ui";
+
+export default Page.params({ id: Schema.FiniteFromString }).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	head: ({ props }) => [Head.title(`Todo ${props.params.id}`)], // "Todo 42 · Todos"
+	view,
+});
+```
+
+`head` gets the page's model, props and queries, so a title can show what the page shows. Run `space gen` after adding or removing `app/head.ts`.
+
+### Queries and Commands
+
+A Page reads data with a Query and changes it with a Command, made with `Query.make` and `Command.make` from `spacefn/ui`. Why not plain `fetch`? A Query or Command is typed at both ends, checks its `access` on the server, and caches and reloads its results for you.
+
+Declare them in a module's `api.ts`, which the browser imports too, so it imports only `effect` and `spacefn/ui`, and implement them in the `api.server.ts` beside it. `space gen` finds the `*.server.ts` files in the code folders (`modules/`, `lib/`):
+
+```ts [modules/todos/api.ts]
+import { Schema } from "effect";
+import { Command, Query } from "spacefn/ui";
+
+export const Todo = Schema.Struct({
+	id: Schema.Number,
+	title: Schema.String,
+	done: Schema.Boolean,
+});
+
+export const ListTodos = Query.make("ListTodos", {
+	success: Schema.Array(Todo),
+	access: "anyone",
+	staleTime: "1 minute",
+});
+
+// Without `success`, a Command sends nothing back; `invalidates` loads the list again.
+export const AddTodo = Command.make("AddTodo", {
+	payload: { title: Schema.NonEmptyString },
+	access: "anyone",
+	invalidates: () => [ListTodos],
+});
+```
+
+The `api.server.ts` file's default export is `Api.handle`, with one handler for each, which TypeScript checks. A handler gets the decoded payload and uses the app's services from `app/entry.ts`:
+
+```ts [modules/todos/api.server.ts]
+import { Api } from "spacefn";
+
+import * as Todos from "./todos.ts";
+
+export default Api.handle({
+	ListTodos: () => Todos.list,
+	AddTodo: Todos.add,
+});
+```
+
+A Page lists its queries, which run on the server for the first render, and runs Commands from `update`: `$.run(AddTodo.make({ title }).pipe(Command.match({ onSuccess, onFailure })))`. In the browser each Query and Command is an `effect/rpc` call to `POST /__space/rpc`, and the server checks its `access` on every call. The app doesn't start when a declared Query or Command has no handler. Each declares its typed errors with `errors`; anything else a handler fails with is a defect, which the browser sees as one. Request middleware doesn't run around these calls, so a handler doesn't see services that middleware provides. [Pages](3-pages.md#queries-and-commands) has the rest.
+
+`invalidates` loads the Queries again in the tab that ran the Command. Other open tabs see the change when they next load the Query. For a Query that every open tab keeps current, give it `refreshOn` with the Events that change it: see [Live Queries](3-pages.md#live-queries).
+
+### Live validation
+
+`Form.of(Command)` checks a form bound to a Command with the Schema the server decodes, in the browser, when a field is left. A field is required unless optional; each shows its Schema's message.
+
+```ts [app/routes/register.ts]
+const SignUpForm = Form.of(SignUp, {
+	required: { email: "Enter an email address" },
+	precheck: ["email"],
+});
+```
+
+Fields are checked when they lose focus; `mode` changes that (see effect/ui's `Validation.Mode`). It is an effect/ui `Validation`: keep `SignUpForm.init(...)` in the Model, call `change` and `blur` from the inputs, and `SignUpForm.check(model.form, answer)` gives each field's result and the value to send.
+
+What only the server knows, such as a taken email, it answers through the Command's precheck. `Command.make(name, { ..., precheck: true })` adds `SignUp.precheck`, a Query that validates the fields it's sent and never runs the handler. The server side checks them with the Command's Schema, then with the module's own check:
+
+```ts [modules/users/api.server.ts]
+SignUp: { handle: Users.signUp, precheck: Users.checkSignUp },
+```
+
+`checkSignUp` gets the fields that passed and answers `{ email: ["That email has an account already"] }`, or `{}`. The page asks it, debounced, once the `precheck` fields pass their own rules:
+
+```ts
+queries: {
+	precheck: {
+		query: SignUp.precheck,
+		debounce: "300 millis",
+		args: ({ model }) => SignUpForm.precheckArgs(model.form),
+	},
+},
+```
+
+A form's values are the payload's encoded types: a `Redacted` password is a string in the Model.
 
 ## Where browser code goes
 
@@ -13,26 +155,18 @@ The same split as the rest of the app (see [Conventions](../2-conventions.md#whe
 ```txt
 my-app/
 ├── app/
-│   └── assets/
-│       ├── main.ts          an entry: imports from modules/ and lib/, and starts them
-│       └── site.css         an entry: @imports the stylesheets
+│   ├── assets/
+│   │   └── site.css         the entry on every page: @imports the stylesheets
+│   └── public/              files served as they are at /
 ├── modules/
 │   └── <feature>/
-│       ├── ui/              its client components; Name.island.tsx files are islands
 │       ├── client/          its other browser code, such as web components
 │       └── <feature>.css    its styles
-├── lib/
-│   └── ui/                  the UI kit: layout, components, design tokens
-└── public/                  files served as they are at /
+└── lib/
+    └── ui/                  the UI kit: components, design tokens
 ```
 
-An entry is each file directly in `app/assets/`, named after the file: `app/assets/main.ts` is `main`. Keep entries to a few lines, so the code itself lives with its feature:
-
-```ts [app/assets/main.ts]
-import { definePollMeter } from "#modules/poll/client/poll-meter.ts";
-
-definePollMeter();
-```
+An entry is each file directly in `app/assets/`, named after the file: `app/assets/site.css` is `site`. Every Effect UI page loads `site` (a `site.ts` too, if there is one). Keep entries to a few lines, so the code itself lives with its feature:
 
 ```css [app/assets/site.css]
 @import "#lib/ui/base.css";
@@ -42,6 +176,8 @@ definePollMeter();
 `#lib/...` and `#modules/...` imports work in CSS too.
 
 ## Loading entries
+
+An Effect UI page needs nothing here: it gets `site`, and the browser code that hydrates it, which bundles what its components import. The rest of this section is for [Datastar](#datastar) pages.
 
 `assets(...)` from `spacefn/assets` gives the `<script>` and `<link>` tags of the entries you name, in that order. The layout loads what every page needs; a page that needs more passes its own, so a heavy script is only downloaded where it's used:
 
@@ -62,19 +198,33 @@ export const layout = (title: string, body: HtmlValue, head: HtmlValue = "") =>
 		</html>`;
 ```
 
-```ts [app/routes/index.ts]
-render: (ctx) => layout("Sales", salesPage(ctx.data), assets("charts")),
+`app/assets/todos.ts` defines the `<due-date>` element, so only the page that shows due dates loads it:
+
+```ts [app/routes/todos/due.ts]
+import { Effect } from "effect";
+import { Endpoint } from "spacefn";
+import { assets } from "spacefn/assets";
+
+import { layout } from "#lib/ui/layout.ts";
+import * as Todos from "#modules/todos/todos.ts";
+import { todoList } from "#modules/todos/views.ts";
+
+export default Endpoint.get({ access: "anyone" }).handle(() =>
+	Effect.map(Todos.list, (todos) => layout("Due soon", todoList({ todos }), assets("todos"))),
+);
 ```
 
 In dev the tags point at the sources, after Vite's client and what plugins add to a page's head (React's refresh preamble, for one). In a build they point at the hashed files, with their CSS and preloads. A tag two entries share comes once. The names are typed: `assets("mian")` is a type error, and so is loading an entry that was deleted.
 
 ## Public files
 
-Files in `public/`, at the app root, are served as they are at `/`: `public/favicon.svg` is `/favicon.svg`. They are copied into the build and, on both targets, answered before the app runs, so a public file at a route's URL is an error from `space gen`. Put files there that need a fixed URL (icons, `robots.txt`, images linked from elsewhere); import the rest from `app/assets/`, so they get hashed names.
+Files in `app/public/` (`app/<name>/public/` with several Apps) are served as they are at `/`: `app/public/favicon.svg` is `/favicon.svg`. They are copied into the build and, on both Platforms, answered before the app runs, so a public file at a route's URL is an error from `space gen`. Put files there that need a fixed URL (icons, `robots.txt`, images linked from elsewhere); import the rest from `app/assets/`, so they get hashed names.
 
 ## CSS
 
 Plain CSS works as it is: Vite bundles each stylesheet entry and its `@import`s.
+
+For components and a Theme, load the [Kit](11-kit.md) first: `@import "spacefn/ui/kit.css";`, then your `theme.css`.
 
 **Lightning CSS.** Set it as Vite's CSS transformer in `configs/vite.ts` to write nesting, custom media and `light-dark()`, lowered for the browsers you target. See `examples/lightningcss`.
 
@@ -88,7 +238,7 @@ export default defineConfig({
 		},
 	},
 	build: { cssMinify: "lightningcss" },
-	plugins: [space({ target: "bun" })],
+	plugins: [space()],
 });
 ```
 
@@ -97,7 +247,7 @@ export default defineConfig({
 ```ts [configs/vite.ts]
 import tailwindcss from "@tailwindcss/vite";
 
-export default defineConfig({ plugins: [tailwindcss(), space({ target: "bun" })] });
+export default defineConfig({ plugins: [tailwindcss(), space()] });
 ```
 
 ```css [lib/ui/theme.css]
@@ -108,118 +258,76 @@ export default defineConfig({ plugins: [tailwindcss(), space({ target: "bun" })]
 }
 ```
 
-## Client components
-
-A component from React, Vue, Solid or Svelte runs as an island: a page renders an element with the component's props, and the browser starts the component in it. The component isn't rendered on the server; the island starts empty and fills in once its script runs.
-
-1. Add the framework's Vite plugin beside spacefn's in `configs/vite.ts`.
-2. Name the component's file `<Name>.island.<ext>` and export the component as its default. The file's name is the island's:
-
-```tsx [modules/shop/ui/Cart.island.tsx]
-import type { Product } from "../products.ts";
-
-export default function Cart({ products }: { readonly products: readonly Product[] }) {
-	// ...
-}
-```
-
-3. Render it from the page's view with `island(name, props)` from `#space/islands.ts`. The names and the props are checked against the components:
-
-```ts [modules/shop/views.ts]
-import { island } from "#space/islands.ts";
-
-export const shopPage = (products: readonly Product[]) =>
-	html`<main>${island("Cart", { products })}</main>`;
-```
-
-Codegen writes what's in between, into `.space/`, where you can read it:
-
-```txt
-.space/
-├── islands.ts          island(name, props), with each component's props
-└── islands/
-    └── Cart.ts         the browser entry: starts Cart in its elements, and stops it when one is removed
-```
-
-`island` writes `<spacefn-island name="Cart">` with the props as JSON inside, then the island's `<script>` through [`once`](3-pages.md#html), so a page with three carts loads it once and pages without one don't load it. Nothing goes in `app/assets/` or `assets(...)`: each island is an entry of its own. In the browser, the entry starts the component in every element with its name, also in ones added later, as by a Datastar patch. The server only imports the components' types, so the framework never runs there.
-
-The extension says which framework starts the component:
-
-| File            | Framework                                | Plugin                                                              | Example           |
-| --------------- | ---------------------------------------- | ------------------------------------------------------------------- | ----------------- |
-| `.tsx` / `.jsx` | React, if `package.json` has `react-dom` | `react()` from `@vitejs/plugin-react`                               | `examples/react`  |
-| `.tsx` / `.jsx` | Solid, if `package.json` has `solid-js`  | `solid()` from `vite-plugin-solid`                                  | `examples/solid`  |
-| `.vue`          | Vue                                      | `vue()` from `@vitejs/plugin-vue`                                   | `examples/vue`    |
-| `.svelte`       | Svelte                                   | `svelte({ configFile: false })` from `@sveltejs/vite-plugin-svelte` | `examples/svelte` |
-| `.ts` / `.js`   | yours: the default export starts it      |                                                                     |                   |
-
-A `.ts` island starts the component itself, for what the others don't cover: a Vue plugin, React's root options, Preact or Lit, or plain DOM code. It exports `(element, props) => stop`:
-
-```ts [modules/chat/ui/Chat.island.ts]
-import { createPinia } from "pinia";
-import { createApp } from "vue";
-
-import Chat from "./Chat.vue";
-
-export default (element: HTMLElement, props: { room: string }) => {
-	const app = createApp(Chat, props).use(createPinia());
-	app.mount(element);
-	return () => app.unmount();
-};
-```
-
-Names are unique in the app, whatever their folders, and codegen says where two clash. A `.tsx` island in an app with both `react-dom` and `solid-js` is an error; write it as a `.ts` island. The props must survive JSON. Put what the server and the component share, such as types and formatting, in a file that imports nothing server-only (`modules/shop/products.ts`).
-
-For `.tsx`, set `jsx` in `configs/tsconfig.json` (`react-jsx`, or `preserve` with `jsxImportSource: "solid-js"`). `tsc` doesn't read `.vue` or `.svelte` files: the examples declare them in `lib/types/`, so `tsc` takes any props for those islands, and `vue-tsc` or `svelte-check` checks them. With Solid, set Vitest's `environment: "node"` in `configs/vitest.ts`, since its plugin switches it to jsdom.
-
 ## Datastar
 
-[Datastar](https://data-star.dev) adds behavior to server-rendered HTML with `data-*` attributes, and the server answers its requests by patching elements and signals (see [Pages](3-pages.md#live-updates-with-datastar)). These conventions keep the markup and the server in step; `examples/datastar` uses all of them.
+[Datastar](https://data-star.dev) adds behavior to server-rendered HTML with `data-*` attributes, and the server answers its requests by patching elements and signals (see [Pages](3-pages.md#live-updates)). The conventions below keep the markup and the server in step; `examples/datastar` uses all of them.
 
-**Components are functions from props to `html`**, in `modules/<feature>/views.ts`, or `lib/ui/` when every feature uses them. They take what they show and the URLs they call as props, not the page's `ctx`, so a live update can render them too:
+**Components are functions from props to `html`**, in `modules/<feature>/views.ts`, or `lib/ui/` when every feature uses them. They take what they show and the URLs they call as props, so a live update can render them too:
 
-```ts [modules/poll/views.ts]
-export const results = (props: { readonly results: readonly Result[] }) =>
-	html`<ol id="${results.id}">
-		${props.results.map((result) => html`<li>${result.label}: ${result.percent}%</li>`)}
-	</ol>`;
-results.id = "poll-results";
+```ts [modules/todos/views.ts]
+import { html, js } from "spacefn/datastar";
+
+import type { Todo } from "./models.ts";
+
+export const todoList = (props: { readonly todos: readonly Todo[] }) =>
+	html`<ul id="${todoList.id}">
+		${props.todos.map((todo) => html`<li>${todo.title}</li>`)}
+	</ul>`;
+todoList.id = "todo-list";
 ```
 
-**An element Datastar patches has a fixed `id`, exported beside its component**, as `results.id` above. Datastar morphs elements in by id, so the page's first render and every update use the same one.
+**An element Datastar patches has a fixed `id`, exported beside its component**, as `todoList.id` above. Datastar morphs elements in by id, so the page's first render and every update use the same one.
 
-**Signals live under the feature's name.** Declare them once, on the feature's root element, and read them as `$poll.choice`. Two features on one page then can't overwrite each other's:
+**Signals live under the feature's name.** Declare them once, on the feature's root element, and read them as `$todos.title`. Two features on one page then can't overwrite each other's:
 
 ```ts
-html`<main data-signals="{poll: {choice: '', voted: ''}}">...</main>`;
+html`<main data-signals="{todos: {title: ''}}">...</main>`;
 ```
 
-**Actions are the page's actions.** `@get` and `@post` send every signal: a `get` action receives them as its input, and so does a `post` one, from the JSON body. Decode them with a Schema shaped like the signals, and answer with what to patch:
+**Each request is an Endpoint.** `@get` and `@post` send every signal: a `get` Endpoint receives them as its query, a `post` one as its JSON body. Decode them with a Schema shaped like the signals, and answer with what to patch:
 
-```ts
-vote: action({
-	input: Schema.Struct({ poll: Schema.Struct({ choice: Schema.Literals(["tabs", "spaces"]) }) }),
-	handler: ({ poll }) =>
-		Effect.andThen(
-			Poll.vote(poll.choice),
-			Datastar.sse([Datastar.patchSignals({ poll: { voted: poll.choice } })]),
-		),
-}),
+```ts [app/routes/todos/add.ts]
+import { Effect, Schema } from "effect";
+import { Endpoint } from "spacefn";
+import { Datastar } from "spacefn/datastar";
+
+import * as Todos from "#modules/todos/todos.ts";
+import { todoList } from "#modules/todos/views.ts";
+
+const Signals = Schema.Struct({ todos: Schema.Struct({ title: Schema.NonEmptyString }) });
+
+// Adds the todo, then patches in the new list and empties the title field.
+export default Endpoint.post({ body: Signals, access: "anyone" }).handle(({ body }) =>
+	Effect.gen(function* () {
+		yield* Todos.add({ title: body.todos.title });
+		const todos = yield* Todos.list;
+		return yield* Datastar.sse([
+			Datastar.patchElements(todoList({ todos })),
+			Datastar.patchSignals({ todos: { title: "" } }),
+		]);
+	}),
+);
 ```
 
-```ts
-html`<button data-on:click="$poll.choice = 'tabs'; @post('${props.vote}')">Tabs</button>`;
+The page passes the Endpoint's URL, `/todos/add`, to the component that calls it:
+
+```ts [modules/todos/views.ts]
+export const addForm = (props: { readonly add: string }) =>
+	html`<form data-on:submit__prevent="@post(${js(props.add)})">
+		<input data-bind:todos.title placeholder="What needs doing?" />
+		<button>Add</button>
+	</form>`;
 ```
 
-Outside `render`, where there's no `ctx`, `actionUrl("vote")` gives the same URL as `ctx.actions.vote.url`.
+Put values into an expression with `js(value)`, not `'${value}'`. The browser unescapes attributes before Datastar runs them, so a quote in the value would end the string and run the rest as code. `js()` writes the value as a JavaScript literal that can't break out.
 
-**Web components with Rocket.** For a reusable element with its own state and styles, Datastar's [Rocket](https://data-star.dev/reference/rocket) defines custom elements whose templates use Datastar attributes. Put each in `modules/<feature>/client/<name>.ts`, name it after the feature (`poll-meter`), and register it from an entry. Rocket is in beta and comes in the `datastar-rocket.js` bundle, which includes Datastar, so load it in place of `datastar.js`; check its license before you ship it. TypeScript has no types for an import from a URL, so declare that module once for the whole app, in `lib/types/rocket.d.ts` (`examples/datastar` has one).
+**Web components with Rocket.** For a reusable element with its own state and styles, Datastar's [Rocket](https://data-star.dev/reference/rocket) defines custom elements whose templates use Datastar attributes. Put each in `modules/<feature>/client/<name>.ts`, name it after the feature (`todo-progress`), and register it from an entry. Rocket is in beta and comes in the `datastar-rocket.js` bundle, which includes Datastar, so load it in place of `datastar.js`; check its license before you ship it. TypeScript has no types for an import from a URL, so declare that module once for the whole app, in `lib/types/rocket.d.ts` (`examples/datastar` has one).
 
-```ts [modules/poll/client/poll-meter.ts]
+```ts [modules/todos/client/todo-progress.ts]
 import { rocket } from "https://cdn.jsdelivr.net/gh/starfederation/datastar@v1.0.5/bundles/datastar-rocket.js";
 
-export const definePollMeter = () =>
-	rocket("poll-meter", {
+export const defineTodoProgress = () =>
+	rocket("todo-progress", {
 		props: ({ number, string }) => ({
 			label: string.trim.default(""),
 			value: number.clamp(0, 100).default(0),
@@ -229,4 +337,4 @@ export const definePollMeter = () =>
 	});
 ```
 
-The server renders `<poll-meter label="Tabs" value="40">`, and when a live update morphs new attributes in, the element renders again.
+The server renders `<todo-progress label="Done" value="40">`, and when a live update morphs new attributes in, the element renders again.

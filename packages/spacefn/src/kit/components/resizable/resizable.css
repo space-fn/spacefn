@@ -1,0 +1,66 @@
+@layer ui.components {
+	.ui-resizable {
+		display: flex;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		&[data-direction="vertical"] {
+			flex-direction: column;
+		}
+	}
+	.ui-resizable-panel {
+		flex: 1 1 0;
+		min-inline-size: 0;
+		min-block-size: 0;
+		overflow: auto;
+	}
+	.ui-resizable-handle {
+		position: relative;
+		display: grid;
+		flex: none;
+		place-items: center;
+		inline-size: 1px;
+		background: var(--border);
+		cursor: col-resize;
+		touch-action: none;
+		/* A wider strip to grab than the line it draws. */
+		&::after {
+			content: "";
+			position: absolute;
+			inset: 0 -4px;
+		}
+		&:focus-visible {
+			outline: 2px solid var(--ring);
+			outline-offset: 1px;
+		}
+		.ui-resizable[data-direction="vertical"] > & {
+			inline-size: auto;
+			block-size: 1px;
+			cursor: row-resize;
+			&::after {
+				inset: -4px 0;
+			}
+			& .ui-icon {
+				rotate: 90deg;
+			}
+		}
+	}
+	.ui-resizable-grip {
+		z-index: 1;
+		display: grid;
+		place-items: center;
+		inline-size: calc(var(--spacing) * 3);
+		block-size: calc(var(--spacing) * 4);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-sm);
+		background: var(--border);
+		& > .ui-icon {
+			inline-size: 0.625rem;
+			block-size: 0.625rem;
+		}
+		.ui-resizable[data-direction="vertical"] > .ui-resizable-handle > & {
+			inline-size: calc(var(--spacing) * 4);
+			block-size: calc(var(--spacing) * 3);
+		}
+	}
+}

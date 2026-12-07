@@ -1,0 +1,95 @@
+@layer ui.components {
+	.ui-stat-group {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+		gap: calc(var(--spacing) * 4);
+	}
+	.ui-stat {
+		display: grid;
+		gap: calc(var(--spacing) * 1);
+		padding: calc(var(--spacing) * 5);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-xl);
+		background: var(--card);
+		color: var(--card-foreground);
+		box-shadow: var(--shadow-sm);
+	}
+	.ui-stat-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: calc(var(--spacing) * 2);
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+		& > .ui-icon {
+			inline-size: 1rem;
+			block-size: 1rem;
+		}
+	}
+	.ui-stat-value {
+		font-size: 1.75rem;
+		font-weight: 600;
+		line-height: 1.2;
+		letter-spacing: -0.01em;
+		font-variant-numeric: tabular-nums;
+	}
+	.ui-stat-footer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: calc(var(--spacing) * 1.5);
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+	}
+	.ui-stat-change {
+		display: inline-flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 0.5);
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+		& > .ui-icon {
+			inline-size: 0.875rem;
+			block-size: 0.875rem;
+		}
+	}
+	:is(.ui-stat-change, .ui-stat-trend) {
+		&[data-tone="good"] {
+			color: var(--ui-good, oklch(0.6 0.15 150));
+		}
+		&[data-tone="bad"] {
+			color: var(--destructive);
+		}
+		&[data-tone="neutral"] {
+			color: var(--muted-foreground);
+		}
+	}
+	.ui-stat-trend {
+		margin-block-start: calc(var(--spacing) * 2);
+		& > .ui-sparkline {
+			block-size: calc(var(--spacing) * 10);
+		}
+	}
+	.ui-sparkline {
+		display: block;
+		inline-size: 100%;
+		block-size: calc(var(--spacing) * 8);
+		overflow: visible;
+		color: inherit;
+		& > rect {
+			fill: currentColor;
+			opacity: 0.8;
+		}
+	}
+	.ui-sparkline-line {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+		vector-effect: non-scaling-stroke;
+	}
+	.ui-sparkline-area {
+		fill: currentColor;
+		opacity: 0.12;
+	}
+}

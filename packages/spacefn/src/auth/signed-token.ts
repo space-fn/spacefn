@@ -1,5 +1,7 @@
 import { Clock, Duration, Effect, Redacted, Schema } from "effect";
+import { Mac } from "effect/crypto";
 
+import { hmacSign, hmacVerify } from "./crypto.ts";
 import { fromBase64Url, randomBytes, toBase64Url } from "./encoding.ts";
 
 const MIN_KEY_LENGTH = 32;
@@ -22,19 +24,11 @@ export class InvalidToken extends Schema.TaggedError<InvalidToken>()("InvalidTok
 
 type Secret = string | Redacted.Redacted<string>;
 
-const hmacKey = (secret: Secret, usage: "sign" | "verify") => {
+const keyOf = (secret: Secret) => {
 	const raw = Redacted.isRedacted(secret) ? Redacted.value(secret) : secret;
 	if (raw.length < MIN_KEY_LENGTH)
 		throw new RangeError(`Token keys need at least ${MIN_KEY_LENGTH} characters`);
-	return Effect.promise(() =>
-		crypto.subtle.importKey(
-			"raw",
-			new TextEncoder().encode(raw),
-			{ name: "HMAC", hash: "SHA-256" },
-			false,
-			[usage],
-		),
-	);
+	return new TextEncoder().encode(raw);
 };
 
 const invalid = (reason: InvalidToken["reason"], message: string) =>
@@ -54,11 +48,12 @@ const sign = (
 				(yield* Clock.currentTimeMillis) + Duration.toMillis(Duration.fromInputUnsafe(ttl)),
 		};
 		const body = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
-		const key = yield* hmacKey(secret, "sign");
-		const signature = yield* Effect.promise(() =>
-			crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body)),
+		const signature = yield* hmacSign(
+			Mac.hmacSha256,
+			keyOf(secret),
+			new TextEncoder().encode(body),
 		);
-		return `${body}.${toBase64Url(new Uint8Array(signature))}`;
+		return `${body}.${toBase64Url(signature)}`;
 	});
 
 const Claims = Schema.Struct({
@@ -71,10 +66,14 @@ const Claims = Schema.Struct({
 /**
  * Checks a token's signature, then its purpose and expiry, and returns its
  * claims. The signature comes first, so a forged token learns nothing more.
+ *
+ * `secret` can be a list, to change the secret without breaking the links
+ * already sent: sign with the new one, and verify with `[new, old]` until the
+ * old one's tokens have expired.
  */
 const verify = (
 	token: string,
-	secret: Secret,
+	secret: Secret | readonly Secret[],
 	purpose: string,
 ): Effect.Effect<TokenClaims, InvalidToken> =>
 	Effect.gen(function* () {
@@ -82,17 +81,16 @@ const verify = (
 		if (!body || !signature || extra !== undefined)
 			return yield* invalid("malformed", "Token is malformed");
 		const signatureBytes = fromBase64Url(signature);
-		const key = yield* hmacKey(secret, "verify");
-		const valid =
-			signatureBytes !== undefined &&
-			(yield* Effect.promise(() =>
-				crypto.subtle.verify(
-					"HMAC",
-					key,
-					new Uint8Array(signatureBytes),
-					new TextEncoder().encode(body),
-				),
-			));
+		const secrets: readonly Secret[] = Array.isArray(secret) ? secret : [secret as Secret];
+		let valid = false;
+		for (const one of secrets) {
+			const key = keyOf(one);
+			// Every key is tried, so the time doesn't say which one signed it.
+			const matches =
+				signatureBytes !== undefined &&
+				(yield* hmacVerify(Mac.hmacSha256, key, signatureBytes, new TextEncoder().encode(body)));
+			valid = valid || matches;
+		}
 		if (!valid) return yield* invalid("signature", "Token signature is invalid");
 		const claims = yield* Effect.try({
 			try: () => JSON.parse(new TextDecoder().decode(fromBase64Url(body))) as unknown,

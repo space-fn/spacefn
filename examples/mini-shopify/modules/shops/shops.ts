@@ -1,64 +1,50 @@
-import { Effect, LayerMap, Option, Schema } from "effect";
-import { Conflict, Input, NotFound, type HttpApp } from "spacefn";
+import { Effect, LayerMap, Option } from "effect";
+import { Conflict } from "spacefn";
 
-import PlatformDb, { type ListShopsRow } from "#space/db/platform.ts";
 import ShopDb from "#space/db/shop.ts";
 
+import type * as Api from "./api.ts";
+import { ShopCreated } from "./events.ts";
 import { DatabaseHost } from "./host.ts";
+import { Shop } from "./models.ts";
 
-/** A shop's address, `/s/<slug>/`, and its database's name. */
-export const Slug = Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{1,30}$/)));
+/** What the pages see of a shop: not where its database is. */
+const view = ({ slug, name }: Shop): Api.Shop => ({ slug, name });
 
-export type Shop = ListShopsRow;
+/** Every shop, by name. */
+export const list = Effect.map(Shop.query().orderBy(Shop.columns.name.asc()).get(), (shops) =>
+	shops.map(view),
+);
 
-export const NewShop = Schema.Struct({ slug: Slug, name: Schema.NonEmptyString });
-
-/** The path parameters of `/s/:shop/`. */
-export const Params = Schema.Struct({ shop: Slug });
-
-/** A shop's storefront. */
-export const url = (slug: string) => `/s/${slug}`;
-
-export const list = PlatformDb.listShops();
-
-/** Creates the shop's own database, then records where it is. */
-export const create = ({ slug, name }: typeof NewShop.Type) =>
+/** Creates the shop's own database, records where it is, and tells ShopCreated's listeners. */
+export const create = ({ slug, name }: { readonly slug: string; readonly name: string }) =>
 	Effect.gen(function* () {
-		if (Option.isSome(yield* PlatformDb.findShop({ slug })))
+		if (Option.isSome(yield* Shop.find(slug)))
 			return yield* new Conflict({ message: `There's a shop at ${slug} already` });
 		const url = yield* (yield* DatabaseHost).create(`shop-${slug}`);
-		yield* PlatformDb.addShop({ slug, name, url });
+		const shop = yield* Shop.create({ slug, name, url });
+		yield* ShopCreated.dispatch({ shop });
 	});
 
-export const find = (slug: string) =>
-	Effect.flatMap(PlatformDb.findShop({ slug }), (shop) =>
-		Option.isSome(shop)
-			? Effect.succeed(shop.value)
-			: Effect.fail(new NotFound({ message: `No shop ${slug}` })),
-	);
+/** The shop at `slug`, or `NotFound`. */
+export const find = (slug: string) => Effect.map(Shop.findOrFail(slug), view);
 
 /**
  * Each shop's `ShopDb`, by slug: opened, and migrated, the first time a
- * request needs it, and closed after a minute without one. Provide it to a
- * request with {@link provideShopDb}.
+ * query or command needs it, and closed after a minute without one. Run on it
+ * with {@link onShop}.
  */
 export class ShopDatabases extends LayerMap.Service<ShopDatabases>()("mini-shopify/ShopDatabases", {
 	lookup: (slug: string) =>
 		ShopDb.layer(
 			Effect.gen(function* () {
-				const shop = yield* find(slug);
+				const shop = yield* Shop.findOrFail(slug);
 				return yield* (yield* DatabaseHost).open(shop.url);
 			}),
 		),
 	idleTimeToLive: "1 minute",
 }) {}
 
-/** The shop the request is under, `/s/:shop/`. */
-export const current = Effect.flatMap(Input.params(Params), ({ shop }) => find(shop));
-
-/** The storefront the request is under. */
-export const here = Effect.map(Input.params(Params), ({ shop }) => url(shop));
-
-/** Runs `next` on the database of the shop the request is under. */
-export const provideShopDb = (next: HttpApp) =>
-	Effect.flatMap(Input.params(Params), ({ shop }) => Effect.provide(next, ShopDatabases.get(shop)));
+/** Runs `effect` on the database of the shop at `slug`. */
+export const onShop = <A, E, R>(slug: string, effect: Effect.Effect<A, E, R>) =>
+	Effect.provide(effect, ShopDatabases.get(slug));

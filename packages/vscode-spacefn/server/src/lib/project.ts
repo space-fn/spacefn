@@ -22,7 +22,7 @@ export function findAppRoot(filePath: string): string | null {
 	}
 }
 
-/** The databases of an app, as codegen sees them: folders in `app/db/`, but not `_drafts`. */
+/** The databases of an app, as codegen sees them: folders in `database/`, but not `_drafts`. */
 export function dbNames(dbDir: string): string[] {
 	try {
 		return readdirSync(dbDir, { withFileTypes: true })
@@ -42,9 +42,9 @@ export function importedDb(source: string): string | null {
 }
 
 export interface ResolvedDb {
-	/** `app/db/`. */
+	/** `database/`. */
 	readonly dbDir: string;
-	/** `app/db/<name>/`, whose migrations give the schema. */
+	/** `database/<name>/`, whose migrations give the schema. */
 	readonly targetDb: string;
 }
 
@@ -54,11 +54,11 @@ export interface ResolvedDb {
  * the app's only database. Null when that can't be told.
  */
 export function resolveDb(filePath: string, source?: string): ResolvedDb | null {
-	const inQueries = /^(.*[/\\]app[/\\]db)[/\\]([^/\\]+)[/\\]queries[/\\]/.exec(filePath);
+	const inQueries = /^(.*[/\\]database)[/\\]([^/\\]+)[/\\]queries[/\\]/.exec(filePath);
 	if (inQueries) return { dbDir: inQueries[1]!, targetDb: path.join(inQueries[1]!, inQueries[2]!) };
 	const root = findAppRoot(filePath);
 	if (!root) return null;
-	const dbDir = path.join(root, "app", "db");
+	const dbDir = path.join(root, "database");
 	const names = dbNames(dbDir);
 	let text = source;
 	if (text === undefined)

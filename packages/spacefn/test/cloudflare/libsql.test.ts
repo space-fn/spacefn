@@ -18,6 +18,7 @@ let dir: string;
 let mf: Miniflare;
 let server: ChildProcess | undefined;
 let container: string | undefined;
+let url = `http://127.0.0.1:${port}`;
 
 const until = async (check: () => Promise<boolean>, ms = 30_000) => {
 	for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 200)))
@@ -46,7 +47,30 @@ describe.skipIf(!sqld && !docker)("spacefn/libsql in workerd", () => {
 			);
 			container = run.stdout.trim();
 		}
-		await until(async () => (await fetch(`http://127.0.0.1:${port}/health`)).ok);
+		// Docker may publish ports on another host (OrbStack's VM publishes them on the Mac),
+		// so the container's own address is the fallback.
+		const containerUrl = () => {
+			const ip = spawnSync(
+				"docker",
+				["inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", container!],
+				{ encoding: "utf8" },
+			).stdout.trim();
+			return ip ? `http://${ip}:8080` : url;
+		};
+		await until(async () => {
+			const urls = container ? [url, containerUrl()] : [url];
+			for (const candidate of urls)
+				if (
+					await fetch(`${candidate}/health`).then(
+						(r) => r.ok,
+						() => false,
+					)
+				) {
+					url = candidate;
+					return true;
+				}
+			return false;
+		});
 
 		const scriptPath = join(dir, "worker.js");
 		await build({
@@ -56,7 +80,8 @@ describe.skipIf(!sqld && !docker)("spacefn/libsql in workerd", () => {
 			format: "esm",
 			platform: "browser",
 			conditions: ["workerd", "worker", "browser"],
-			external: ["cloudflare:*"],
+			// The Postgres driver it can load lazily needs Node built-ins, as Workers get them.
+			external: ["cloudflare:*", "node:*"],
 			logLevel: "error",
 		});
 		mf = new Miniflare({
@@ -64,7 +89,8 @@ describe.skipIf(!sqld && !docker)("spacefn/libsql in workerd", () => {
 			scriptPath,
 			modulesRoot: dir,
 			compatibilityDate: "2026-07-01",
-			bindings: { LIBSQL_URL: `http://127.0.0.1:${port}` },
+			compatibilityFlags: ["nodejs_compat"],
+			bindings: { LIBSQL_URL: url },
 			durableObjects: { ROOM: { className: "Room", useSQLite: true } },
 		});
 		await mf.ready;

@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { BadRequest, NotFound, TooManyRequests } from "../src/errors.ts";
-import { badRequestFrom, handleErrors, toResponse } from "../src/http/respond.ts";
+import { badRequestFrom, handleErrors, redirect, toResponse } from "../src/http/respond.ts";
 
 const web = (response: HttpServerResponse.HttpServerResponse) => HttpServerResponse.toWeb(response);
 
@@ -28,6 +28,32 @@ describe("toResponse", () => {
 			expect(json).toMatchObject({ status: 200, body: '{"a":1}' });
 		}),
 	);
+});
+
+describe("redirect", () => {
+	it("percent-encodes what a Location header can't carry, and nothing else", () => {
+		const location = (to: string) => redirect(to).headers.location;
+		expect(location("/a?next=%2Fb&x=1#top")).toBe("/a?next=%2Fb&x=1#top");
+		expect(location("/a\r\nset-cookie: x=1")).toBe("/a%0D%0Aset-cookie:%20x=1");
+		expect(location("/caf\u00e9/\u2713")).toBe("/caf%C3%A9/%E2%9C%93");
+		expect(location("/a\ud800")).toBe("/a%EF%BF%BD");
+		expect(redirect("/a").status).toBe(303);
+	});
+
+	it("goes to a path of the App only, unless told the target is external", () => {
+		for (const to of [
+			"//evil.example",
+			"/\\evil.example",
+			"https://evil.example",
+			"evil.example",
+			"",
+		])
+			expect(() => redirect(to)).toThrow(/not a path of this App/);
+		expect(redirect("?page=2", 302).status).toBe(302);
+		expect(redirect("#top").headers.location).toBe("#top");
+		const out = redirect("https://pay.example/c/1", { external: true, status: 307 });
+		expect([out.status, out.headers.location]).toEqual([307, "https://pay.example/c/1"]);
+	});
 });
 
 describe("handleErrors", () => {
@@ -97,6 +123,7 @@ describe("error pages", () => {
 			expect(page.type).toContain("text/html");
 			expect(page.body).toContain("<title>404 Not Found</title>");
 			expect(page.body).toContain("<p>No &lt;todo&gt; 7</p>");
+			expect(page.body).toContain('<a href="/">Back to the home page</a>');
 			const others: Record<string, string>[] = [
 				{ accept: "*/*" },
 				{ ...browser, "datastar-request": "true" },

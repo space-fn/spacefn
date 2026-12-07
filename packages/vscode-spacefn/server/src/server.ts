@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { scratchDatabase } from "spacefn/internal/sql/node";
 import * as cssService from "vscode-css-languageservice";
@@ -13,17 +14,31 @@ import {
 	Diagnostic,
 	Hover,
 	DidChangeWatchedFilesNotification,
+	CodeActionKind,
+	type Position,
 } from "vscode-languageserver/node";
 
 import { complete } from "./completion";
 import { datastarDocs, datastarActionDocs } from "./completion/data";
 import { validateCss } from "./diagnostics/css";
-import { validateHtmlDatastar } from "./diagnostics/datastar";
+import {
+	datastarCodeActions,
+	datastarValidations,
+	validateHtmlDatastar,
+	datastarModifiers,
+	type DatastarValidation,
+} from "./diagnostics/datastar";
 import { resolveDbDir, validateEmbedded } from "./diagnostics/embedded";
 import { loadMigrations, validateSqlDiagnostics } from "./diagnostics/sql";
+import { kitCache } from "./kit/catalog";
+import { colorPresentations, documentColors } from "./kit/colors";
 import { definition } from "./language/definition";
 import { hover } from "./language/hover";
-import {} from "./lib/helpers";
+import { navigate, lenses } from "./language/navigate";
+import { readAppIndex } from "./lib/appIndex";
+import { offsetToPosition } from "./lib/helpers";
+import { findAppRoot } from "./lib/project";
+import { pathOf } from "./lib/uri";
 
 /** Validates a .sql file and sends diagnostics. */
 async function validateSqlFile(doc: TextDocument): Promise<void> {
@@ -50,6 +65,8 @@ interface SchemaInfo {
 }
 
 let workspaceRoot = process.cwd();
+/** `spacefn.datastar.validate`, sent by the client on start and on every change. */
+let datastarValidation: DatastarValidation = "datastar-only";
 const schemaCache = new Map<string, SchemaInfo>();
 
 async function getSchema(dbDir: string, targetDb: string): Promise<SchemaInfo> {
@@ -79,7 +96,7 @@ async function getSchema(dbDir: string, targetDb: string): Promise<SchemaInfo> {
 /** Validates JS/TS files with embedded templates and sends diagnostics. */
 async function validateJsTs(doc: TextDocument): Promise<void> {
 	const all: Diagnostic[] = [];
-	all.push(...(await validateHtmlDatastar(doc)));
+	all.push(...(await validateHtmlDatastar(doc, datastarValidation)));
 	all.push(...(await validateCss(doc)));
 	all.push(...(await validateEmbedded(doc)));
 	void connection.sendDiagnostics({ uri: doc.uri, diagnostics: all });
@@ -320,50 +337,7 @@ const datastarProvider = htmlService.newHTMLDataProvider("datastar", {
 			description: "[Pro] Sets view-transition-name style. Value: expression",
 		},
 		// ===== Modifiers =====
-		...[
-			"once",
-			"passive",
-			"capture",
-			"case",
-			"delay",
-			"debounce",
-			"throttle",
-			"viewtransition",
-			"window",
-			"document",
-			"outside",
-			"prevent",
-			"stop",
-			"duration",
-			"exit",
-			"half",
-			"full",
-			"threshold",
-			"leading",
-			"notrailing",
-			"noleading",
-			"trailing",
-			"self",
-			"terse",
-			"session",
-			"filter",
-			"history",
-			"smooth",
-			"instant",
-			"auto",
-			"hstart",
-			"hcenter",
-			"hend",
-			"hnearest",
-			"vstart",
-			"vcenter",
-			"vend",
-			"vnearest",
-			"focus",
-			"ifmissing",
-			"prop",
-			"event",
-		].map((m) => ({
+		...datastarModifiers.map((m) => ({
 			name: `__${m}`,
 			description: `DataStar modifier: ${m}`,
 		})),
@@ -444,6 +418,8 @@ htmlLS.setDataProviders(true, [datastarProvider, htmlService.getDefaultHTMLDataP
 
 const customProps = new Map<string, string>();
 const cssLS = cssService.getCSSLanguageService();
+const kits = kitCache(findAppRoot);
+const kit = (filePath: string) => kits.get(filePath);
 
 function scanCustomProps(root: string) {
 	customProps.clear();
@@ -474,87 +450,94 @@ function scanCustomProps(root: string) {
 	walk(root);
 }
 
+/** What completion, hover and definition read about the document at `position`. */
+const contextOf = (doc: TextDocument, position: Position) => {
+	const filePath = pathOf(doc.uri);
+	return {
+		doc,
+		text: doc.getText(),
+		offset: doc.offsetAt(position),
+		filePath,
+		isJsTs: /\.(js|ts|jsx|tsx)$/.test(filePath),
+	};
+};
+
 connection.onCompletion(async (params) => {
 	const doc = documents.get(params.textDocument.uri);
 	if (!doc) return null;
-	const filePath = params.textDocument.uri.startsWith("file://")
-		? decodeURIComponent(params.textDocument.uri.replace("file://", ""))
-		: params.textDocument.uri;
-	const isJsTs = /\.(js|ts|jsx|tsx)$/.test(filePath);
-	const ctx = {
-		doc,
-		text: doc.getText(),
-		offset: doc.offsetAt(params.position),
-		filePath,
-		isJsTs,
-	};
-	return complete(ctx, { htmlLS, cssLS, customProps, getSchema, htmlService }, resolveDbDir);
+	const ctx = contextOf(doc, params.position);
+	return complete(ctx, { htmlLS, cssLS, customProps, getSchema, htmlService, kit }, resolveDbDir);
 });
 
 // DataStar attribute documentation lookup
 
 // DataStar action documentation
 
+/** What hover and definition look things up with. */
+const languageServices = {
+	htmlLS,
+	cssLS,
+	htmlService,
+	getSchema,
+	datastarDocs,
+	datastarActionDocs,
+	kit,
+	customProps,
+	readDir,
+	readFile,
+	joinPath,
+};
+
 connection.onHover(async (params): Promise<Hover | null> => {
 	const doc = documents.get(params.textDocument.uri);
 	if (!doc) return null;
-	const filePath = params.textDocument.uri.startsWith("file://")
-		? decodeURIComponent(params.textDocument.uri.replace("file://", ""))
-		: params.textDocument.uri;
-	const isJsTs = /\.(js|ts|jsx|tsx)$/.test(filePath);
-	const ctx = {
-		doc,
-		text: doc.getText(),
-		offset: doc.offsetAt(params.position),
-		filePath,
-		isJsTs,
-		position: params.position,
-	};
-	return hover(ctx, {
-		htmlLS,
-		cssLS,
-		htmlService,
-		getSchema,
-		datastarDocs,
-		datastarActionDocs,
-		readDir,
-		readFile,
-		joinPath,
-	});
+	const ctx = { ...contextOf(doc, params.position), position: params.position };
+	return hover(ctx, languageServices);
 });
 
 connection.onDefinition(async (params) => {
 	const doc = documents.get(params.textDocument.uri);
 	if (!doc) return null;
-	const filePath = params.textDocument.uri.startsWith("file://")
-		? decodeURIComponent(params.textDocument.uri.replace("file://", ""))
-		: params.textDocument.uri;
-	const isJsTs = /\.(js|ts|jsx|tsx)$/.test(filePath);
-	const ctx = {
-		doc,
-		text: doc.getText(),
-		offset: doc.offsetAt(params.position),
-		filePath,
-		isJsTs,
-		position: params.position,
-	};
-	return definition(ctx, {
-		htmlLS,
-		cssLS,
-		htmlService,
-		getSchema,
-		datastarDocs,
-		datastarActionDocs,
-		readDir,
-		readFile,
-		joinPath,
+	const ctx = { ...contextOf(doc, params.position), position: params.position };
+	const { filePath } = ctx;
+	const sql = await definition(ctx, languageServices);
+	if (sql || !ctx.isJsTs) return sql;
+	const root = findAppRoot(filePath);
+	const place = root ? navigate(readAppIndex(root), filePath, ctx.text, ctx.offset) : null;
+	if (!place) return null;
+	let content = ctx.text;
+	if (place.file !== filePath)
+		try {
+			content = fs.readFileSync(place.file, "utf8");
+		} catch {
+			return null;
+		}
+	const pos = offsetToPosition(content, place.offset);
+	return [{ uri: pathToFileURL(place.file).href, range: { start: pos, end: pos } }];
+});
+
+connection.onCodeLens((params) => {
+	const doc = documents.get(params.textDocument.uri);
+	if (!doc || !/\.(js|ts|jsx|tsx)$/.test(doc.uri)) return [];
+	const filePath = pathOf(doc.uri);
+	const root = findAppRoot(filePath);
+	return lenses(root ? readAppIndex(root) : null, filePath, doc.getText()).map((lens) => {
+		const pos = doc.positionAt(lens.offset);
+		return {
+			range: { start: pos, end: pos },
+			command: { title: lens.title, command: lens.command, arguments: lens.args },
+		};
 	});
 });
 
 connection.onInitialized(async () => {
 	try {
 		await connection.client.register(DidChangeWatchedFilesNotification.type, {
-			watchers: [{ globPattern: "**/migrations/*" }, { globPattern: "**/variables.css" }],
+			watchers: [
+				{ globPattern: "**/migrations/*" },
+				{ globPattern: "**/variables.css" },
+				{ globPattern: "**/*.css" },
+			],
 		});
 	} catch {
 		// ignore
@@ -565,14 +548,39 @@ connection.onInitialized(async () => {
 connection.onDidChangeWatchedFiles((params) => {
 	schemaCache.clear();
 	for (const doc of documents.all()) validate(doc);
+	if (params.changes.some((c) => c.uri.endsWith(".css"))) kits.forget();
 	if (params.changes.some((c) => c.uri.endsWith("variables.css"))) {
 		scanCustomProps(workspaceRoot);
 	}
 });
 
+connection.onDidChangeConfiguration((params) => {
+	const value = params.settings?.spacefn?.datastar?.validate;
+	const next = datastarValidations.includes(value)
+		? (value as DatastarValidation)
+		: "datastar-only";
+	if (next === datastarValidation) return;
+	datastarValidation = next;
+	for (const doc of documents.all()) validate(doc);
+});
+
+connection.onDocumentColor((params) => {
+	const doc = documents.get(params.textDocument.uri);
+	return doc && /\.(js|ts|jsx|tsx)$/.test(doc.uri) ? documentColors(cssLS, doc) : [];
+});
+
+connection.onColorPresentation((params) => {
+	const doc = documents.get(params.textDocument.uri);
+	return doc ? colorPresentations(cssLS, doc, params.color, params.range) : [];
+});
+
+connection.onCodeAction((params) =>
+	datastarCodeActions(params.textDocument.uri, params.context.diagnostics),
+);
+
 connection.onInitialize((params) => {
 	if (params.workspaceFolders && params.workspaceFolders.length) {
-		workspaceRoot = decodeURIComponent(params.workspaceFolders[0]!.uri.replace("file://", ""));
+		workspaceRoot = pathOf(params.workspaceFolders[0]!.uri);
 	}
 	return {
 		capabilities: {
@@ -582,6 +590,9 @@ connection.onInitialize((params) => {
 			},
 			hoverProvider: true,
 			definitionProvider: true,
+			colorProvider: true,
+			codeLensProvider: { resolveProvider: false },
+			codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
 		},
 	};
 });

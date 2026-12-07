@@ -1,46 +1,60 @@
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
 import { Effect } from "effect";
 
 import { SpaceError } from "../errors.ts";
-import type { AnalyzedQuery, Migration } from "../sql/index.ts";
-import { scanMigrations, scanQueries } from "../sql/node/index.ts";
+import type { AnalyzedQuery } from "../sql/index.ts";
+import {
+	nativeImport,
+	scanMigrations,
+	scanQueries,
+	snapshotOf,
+	type ImportModule,
+	type LoadedMigration,
+} from "../sql/node/index.ts";
+import type { SchemaSnapshot } from "../sql/schema/index.ts";
 import { CODE_FILE } from "./route-path.ts";
 
 export interface DbFolder {
-	/** Folder name under `app/db/`. */
+	/** Folder name under `database/`. */
 	readonly name: string;
-	readonly migrations: readonly Migration[];
+	readonly migrations: readonly LoadedMigration[];
+	/** The schema the migrations leave. */
+	readonly snapshot: SchemaSnapshot;
 	/** Queries already checked against the migrated schema. */
 	readonly queries: readonly AnalyzedQuery[];
-	/** The text of `config.json`, if the folder has one; the planner checks it. */
-	readonly config: string | undefined;
 }
 
 /**
- * What `app/` contains, as plain data. Folder listings are raw file names
- * (relative, `/`-separated, sorted); the planner decides which ones count.
+ * What an App's folder (`app/`, or `app/<name>/` among several) contains, as
+ * plain data. Folder listings are raw file names (relative, `/`-separated,
+ * sorted); the planner decides which ones count.
  */
 export interface AppTree {
-	readonly env: boolean;
-	/** Whether `app/entry.ts` exists; every app has one. */
+	/** Whether `<dir>/entry.ts` exists; every App has one. */
 	readonly entry: boolean;
-	/** Every file under `app/routes/`, recursively: routes, pages, `_middleware.ts` and private files. */
+	/** Whether `<dir>/head.ts` exists: the head every Effect UI page shares. */
+	readonly head: boolean;
+	/** Every file under `<dir>/routes/`, recursively: routes, pages, `_middleware.ts` and private files. */
 	readonly routes: readonly string[];
 	/** Files directly inside each folder. */
-	readonly queues: readonly string[];
-	readonly crons: readonly string[];
 	readonly durableObjects: readonly string[];
 	readonly workflows: readonly string[];
 	readonly assets: readonly string[];
-	/** `*.island.*` files in `app/` and the code folders, relative to the root. */
-	readonly islands: readonly string[];
-	/** Every file under `public/` at the app root, recursively. */
+	/** Every file under the App's `<dir>/public/`, recursively. */
 	readonly public: readonly string[];
+	/** Whether the app root still has a `public/`, which Apps no longer read. */
+	readonly rootPublic: boolean;
+	/** The folders of `database/`, which every App shares. */
 	readonly db: readonly DbFolder[];
-	/** Source of each file in `app/crons/`, for the schedule the infra needs. */
-	readonly cronSources: Readonly<Record<string, string>>;
+	/** Source of each code file in `<dir>/routes/`, to tell Effect UI pages from routes. */
+	readonly routeSources: Readonly<Record<string, string>>;
+	/** The `.ts` files in the app's code folders, from the app root: where `*.server.ts` files are. */
+	readonly codeFiles: readonly string[];
+	/** Each file under `<dir>/lang/` (`<locale>/<namespace>.json`), with its source. */
+	readonly lang: Readonly<Record<string, string>>;
 	/** The root `.gitignore`, for the check that generated folders are ignored. */
 	readonly gitignore: string | undefined;
 }
@@ -77,89 +91,90 @@ const exists = (file: string) =>
 		catch: io(file),
 	});
 
-/** SQL problems keep their stable code and point at the file under `app/db/`. */
+/** SQL problems keep their stable code and point at the file under `database/`. */
 const fromSql = (dbName: string, folder: "migrations" | "queries") => (cause: unknown) => {
 	const error = cause as { code?: string; message?: string; hint?: string; file?: string };
 	return new SpaceError({
 		code: error.code ?? "DB_SCAN",
 		message: error.message ?? String(cause),
-		file: `app/db/${dbName}/${error.file ? `${folder}/${error.file}` : folder}`,
+		file: `database/${dbName}/${error.file ? `${folder}/${error.file}` : folder}`,
 		...(error.hint ? { hint: error.hint } : {}),
 	});
 };
 
-const scanDb = Effect.fnUntraced(function* (dir: string, name: string) {
-	const migrations = yield* Effect.tryPromise({
-		try: () => scanMigrations(join(dir, "migrations")),
+const scanDb = Effect.fnUntraced(function* (dir: string, name: string, importModule: ImportModule) {
+	const { migrations, snapshot } = yield* Effect.tryPromise({
+		try: async () => {
+			const migrations = await scanMigrations(join(dir, "migrations"), importModule);
+			return { migrations, snapshot: snapshotOf(migrations) };
+		},
 		catch: fromSql(name, "migrations"),
 	});
 	const queries = yield* Effect.tryPromise({
-		try: () => scanQueries(join(dir, "queries"), migrations),
+		try: () => scanQueries(join(dir, "queries"), migrations, snapshot),
 		catch: fromSql(name, "queries"),
 	});
-	const config = yield* Effect.tryPromise({
-		try: () => readFile(join(dir, "config.json"), "utf8").catch(missingIsEmpty(undefined)),
-		catch: io(`app/db/${name}/config.json`),
-	});
-	return { name, migrations, queries, config } satisfies DbFolder;
+	return { name, migrations, snapshot, queries } satisfies DbFolder;
 });
 
 const readText = (file: string) =>
 	Effect.tryPromise({ try: () => readFile(file, "utf8"), catch: io(file) });
 
-/** `Cart.island.tsx`, `Cart.island.vue`, `Cart.island.svelte`, `clock.island.ts`... */
-export const ISLAND_FILE = /\.island\.(?:[cm]?[jt]sx?|vue|svelte)$/;
-
-/** Island files in `app/` and the app's code folders (`lib/`, `modules/`, ...), relative to the root. */
-const scanIslands = (root: string, folders: readonly string[]) =>
-	Effect.map(
-		Effect.forEach([...new Set(["app", ...folders])], (folder) =>
-			Effect.map(listFiles(join(root, folder), true), (files) =>
-				files
-					.filter((file) => ISLAND_FILE.test(file) && !file.includes("node_modules/"))
-					.map((file) => `${folder}/${file}`),
-			),
-		),
-		(lists) => lists.flat().sort(byName),
-	);
-
 /**
- * Reads `<root>/app` into an {@link AppTree}. A missing folder is an empty
- * listing. `folders` are the app's code folders, searched for island files.
+ * Reads an App's folder, `<root>/<dir>`, into an {@link AppTree}. A missing
+ * folder is an empty listing. `folders` are the app's code folders, searched
+ * for `*.server.ts` files. Migrations are loaded with `importModule`.
  */
 export const scanApp = Effect.fnUntraced(function* (
 	root: string,
+	dir = "app",
 	folders: readonly string[] = [],
+	importModule: ImportModule = nativeImport,
 ): Effect.fn.Return<AppTree, SpaceError> {
-	const app = join(root, "app");
+	const app = join(root, dir);
 	const flat = (folder: string) => listFiles(join(app, folder), false);
 	const dbNames = yield* Effect.tryPromise({
 		try: async () =>
-			(await readdir(join(app, "db"), { withFileTypes: true }).catch(missingIsEmpty([])))
+			(await readdir(join(root, "database"), { withFileTypes: true }).catch(missingIsEmpty([])))
 				.filter((entry) => entry.isDirectory() && !entry.name.startsWith("_"))
 				.map((entry) => entry.name)
 				.sort(byName),
-		catch: io("app/db"),
+		catch: io("database"),
 	});
 
-	const crons = yield* flat("crons");
-	const cronSources: Record<string, string> = {};
-	for (const file of crons)
-		if (CODE_FILE.test(file)) cronSources[file] = yield* readText(join(app, "crons", file));
+	const routes = yield* listFiles(join(app, "routes"), true);
+	const routeSources: Record<string, string> = {};
+	for (const file of routes)
+		if (CODE_FILE.test(file)) routeSources[file] = yield* readText(join(app, "routes", file));
+
+	const lang: Record<string, string> = {};
+	for (const file of yield* listFiles(join(app, "lang"), true))
+		lang[file] = yield* readText(join(app, "lang", file));
 
 	return {
-		env: yield* exists(join(root, "configs", "env.ts")),
 		entry: yield* exists(join(app, "entry.ts")),
-		routes: yield* listFiles(join(app, "routes"), true),
-		queues: yield* flat("queues"),
-		crons,
+		head: yield* exists(join(app, "head.ts")),
+		routes,
 		durableObjects: yield* flat("durable-objects"),
 		workflows: yield* flat("workflows"),
 		assets: yield* flat("assets"),
-		islands: yield* scanIslands(root, folders),
-		public: yield* listFiles(join(root, "public"), true),
-		db: yield* Effect.forEach(dbNames, (name) => scanDb(join(app, "db", name), name)),
-		cronSources,
+		public: yield* listFiles(join(app, "public"), true),
+		rootPublic: dir !== "." && existsSync(join(root, "public")),
+		db: yield* Effect.forEach(dbNames, (name) =>
+			scanDb(join(root, "database", name), name, importModule),
+		),
+		routeSources,
+		lang,
+		codeFiles: yield* Effect.map(
+			Effect.forEach(folders, (folder) =>
+				Effect.map(listFiles(join(root, folder), true), (files) =>
+					files
+						.filter((file) => /\.tsx?$/.test(file) && !file.split("/").includes("node_modules"))
+						.map((file) => `${folder}/${file}`),
+				),
+			),
+			(lists) => lists.flat().sort(byName),
+		),
 		gitignore: yield* Effect.tryPromise({
 			try: () => readFile(join(root, ".gitignore"), "utf8").catch(missingIsEmpty(undefined)),
 			catch: io(".gitignore"),

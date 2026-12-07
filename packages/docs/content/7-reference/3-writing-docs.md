@@ -7,6 +7,8 @@ icon: pencil
 
 `space docs` shows your app's `docs/` folder next to spacefn's docs, and `space dev` serves the same reader at `/__space/docs/`. Pages are Markdown files; edit one and the open page reloads.
 
+Why keep docs in the repo? They change in the same commit as the code they describe, and every teammate reads them beside spacefn's own, with the same search.
+
 ## Pages and the sidebar
 
 Every `.md` file in `docs/` is a page, and every folder is a group in the sidebar. A folder's `index.md` (or `README.md`) is its first page and names the group. Groups collapse: the one with the open page starts open, and the reader remembers the ones you open or close.
@@ -45,17 +47,19 @@ Link between pages by their file names, as you would on GitHub: `[deploys](2-run
 Fenced code is highlighted by [Shiki](https://shiki.style). Name the file in brackets after the language, and list lines to highlight in braces:
 
 ````md
-```ts [app/routes/health.ts] {3}
+```ts [app/routes/health.ts] {4}
 import { Effect } from "effect";
+import { Endpoint } from "spacefn";
 
-export const GET = () => Effect.succeed(Response.json({ ok: true }));
+export default Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed({ ok: true }));
 ```
 ````
 
-```ts [app/routes/health.ts] {3}
+```ts [app/routes/health.ts] {4}
 import { Effect } from "effect";
+import { Endpoint } from "spacefn";
 
-export const GET = () => Effect.succeed(Response.json({ ok: true }));
+export default Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed({ ok: true }));
 ```
 
 Comments mark lines too, and the comment is left out of the page: `// [!code ++]` and `// [!code --]` for a diff, `// [!code highlight]`, `// [!code focus]`, and `// [!code error]` or `// [!code warning]`.
@@ -63,7 +67,7 @@ Comments mark lines too, and the comment is left out of the page: `// [!code ++]
 ```ts
 const limit = 10; // [!code --]
 const limit = 50; // [!code ++]
-const page = yield * Pages.list({ limit }); // [!code focus]
+const todos = yield* Todos.list({ limit }); // [!code focus]
 ```
 
 ### Code groups
@@ -108,14 +112,14 @@ GitHub's alerts become callouts. Text after the kind names it:
 
 ```md
 > [!TIP] Run it in CI
-> `space db status` exits non-zero when a migration is pending.
+> `space migrate:status` exits non-zero when a migration is pending.
 ```
 
 > [!NOTE]
 > Notes add something worth knowing.
 
 > [!TIP] Run it in CI
-> `space db status` exits non-zero when a migration is pending.
+> `space migrate:status` exits non-zero when a migration is pending.
 
 > [!IMPORTANT]
 > Important is what readers must not miss.
@@ -179,15 +183,15 @@ A few classes are styled for you:
 
 ### Write the migration
 
-Add `app/db/main/migrations/0002_add_done.sql`.
+Add `database/main/migrations/2026_02_01_000000_add_done.ts`.
 
 ### Write the query
 
-Add `app/db/main/queries/todos/mark-done.sql`; `space gen` types it.
+Add `database/main/queries/todos/mark-done.sql`; `space gen` types it.
 
 ### Call it
 
-`yield* MainDb.todos.markDone({ id })` in a route or a page action.
+`yield* MainDb.todos.markDone({ id })` in an Endpoint or a Command's handler.
 
 </div>
 

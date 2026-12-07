@@ -4,11 +4,12 @@ import { Diagnostic, DiagnosticSeverity } from "vscode-languageserver/node";
 
 import { resolveDb, type ResolvedDb } from "../lib/project";
 import { taggedTemplates } from "../lib/templates";
+import { pathOf } from "../lib/uri";
 import { extractBadIdentifier, loadMigrations, rangeForIdentifier } from "./sql";
 
 export async function validateEmbedded(doc: TextDocument): Promise<Diagnostic[]> {
 	const uri = doc.uri;
-	const filePath = uri.startsWith("file://") ? decodeURIComponent(uri.replace("file://", "")) : uri;
+	const filePath = pathOf(uri);
 	if (!filePath.endsWith(".ts") && !filePath.endsWith(".js")) return [];
 	const text = doc.getText();
 	const resolved = resolveDbDir(filePath, text);

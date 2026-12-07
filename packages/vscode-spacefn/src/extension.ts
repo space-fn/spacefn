@@ -3,6 +3,8 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
 
+import { registerCommands } from "./commands";
+
 let client: LanguageClient | undefined;
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -19,6 +21,8 @@ export function activate(context: vscode.ExtensionContext): void {
 			{ scheme: "file", language: "typescriptreact" },
 			{ scheme: "file", language: "javascriptreact" },
 		],
+		// Sends the `spacefn.*` settings to the server on start and on every change.
+		synchronize: { configurationSection: "spacefn" },
 	};
 	client = new LanguageClient("spacefn", "spacefn SQL", serverOptions, clientOptions);
 	const disposable = client.start();
@@ -28,20 +32,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		},
 	});
 
-	// The CLI does the work; each command runs it in a terminal at the workspace root.
-	const commands: Record<string, string> = {
-		"spacefn.doctor": "space doctor",
-		"spacefn.dbStatus": "space db status",
-		"spacefn.gen": "space gen",
-	};
-	for (const [id, command] of Object.entries(commands))
-		context.subscriptions.push(
-			vscode.commands.registerCommand(id, () => {
-				const terminal = vscode.window.createTerminal(command);
-				terminal.show();
-				terminal.sendText(`npx ${command}`);
-			}),
-		);
+	registerCommands(context);
 }
 
 export function deactivate(): Promise<void> | undefined {

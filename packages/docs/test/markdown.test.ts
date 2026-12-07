@@ -86,6 +86,11 @@ describe("renderMarkdown", () => {
 		expect(page.frontmatter).toEqual({ title: "Set", order: "2" });
 		expect(page.html).not.toContain("order");
 	});
+
+	test("wraps each table in a box that scrolls it", async () => {
+		const page = await renderMarkdown("| a | b |\n| - | - |\n| 1 | 2 |\n");
+		expect(page.html).toMatch(/^<div class="table-wrap"><table>[\s\S]*<\/table><\/div>\s*$/);
+	});
 });
 
 test("parseInfo splits a fence's language, title and the rest", () => {

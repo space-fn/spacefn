@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest";
+import { TextDocument } from "vscode-languageserver-textdocument";
 
+import { findHtmlTemplateRange } from "../lib/helpers";
+import { datastarCompletions } from "./datastar";
 import { sqlCompletions } from "./sql";
 import { sqlDirectiveCompletions } from "./sqlDirectives";
 import type { CompletionDeps, SchemaInfo } from "./types";
@@ -95,8 +98,8 @@ describe("sqlCompletions with a schema", () => {
 		const text = source.replace("|", "");
 		const items = await sqlCompletions(
 			deps,
-			{ filePath: "/app/db/main/queries/q.sql", text, offset },
-			() => ({ dbDir: "/app/db/main", targetDb: "/app/db/main" }),
+			{ filePath: "/database/main/queries/q.sql", text, offset },
+			() => ({ dbDir: "/database/main", targetDb: "/database/main" }),
 		);
 		return items!.filter((i) => i.kind === 5).map((i) => i.insertText ?? i.label);
 	};
@@ -112,5 +115,19 @@ describe("sqlCompletions with a schema", () => {
 	});
 	test("USING keeps the shared column bare", async () => {
 		expect(await labels("SELECT i| FROM users JOIN todos USING (id)")).toEqual(["id"]);
+	});
+});
+
+describe("datastarCompletions", () => {
+	test("completes $signals declared in any html template of the file", () => {
+		const text =
+			'const a = html`<div data-signals="{open: false, user: {name: 1}}"></div>`;\nconst b = html`<input data-bind="email"><p data-show="$o`;';
+		const doc = TextDocument.create("file:///v.ts", "typescript", 1, text);
+		const offset = text.lastIndexOf("$o") + 2;
+		const tpl = findHtmlTemplateRange(text, offset)!;
+		const items = datastarCompletions({} as CompletionDeps, { doc, text, offset }, tpl);
+		expect(items!.map((i) => i.label)).toEqual(["$open"]);
+		const all = datastarCompletions({} as CompletionDeps, { doc, text, offset: offset - 1 }, tpl);
+		expect(all!.map((i) => i.label)).toEqual(["$open", "$user", "$email"]);
 	});
 });

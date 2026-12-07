@@ -83,6 +83,23 @@ export const html = (strings: TemplateStringsArray, ...values: readonly HtmlValu
 	return new Html(parts);
 };
 
+const unicode = (char: string) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
+
+/**
+ * A value as a JavaScript literal for a Datastar expression in an attribute,
+ * like `data-on:click` or `data-init`. `html` only escapes markup, and the
+ * browser unescapes attributes before Datastar runs them, so `'${value}'`
+ * there lets a quote in the value break out into code. `js()` writes the
+ * value as JSON, with `$`, `@`, `'` and anything outside printable ASCII as `\u`
+ * escapes so Datastar can't read signals, actions or its own markers in it.
+ *
+ * ```ts
+ * html`<button data-on:click="$choice = ${js(id)}; @post(${js(url)})">`
+ * ```
+ */
+export const js = (value: unknown): Html =>
+	raw(escapeHtml((JSON.stringify(value) ?? "undefined").replace(/[^\x20-\x7e]|[$@']/g, unicode)));
+
 /**
  * Markup output once per response, where it first appears, however many times
  * it's included: like Laravel's `@once`. Its key is the markup itself, or the

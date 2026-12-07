@@ -3,6 +3,7 @@ import {
 	HttpClient,
 	HttpClientRequest,
 	HttpClientResponse,
+	HttpEffect,
 	HttpServerRequest,
 	HttpServerResponse,
 } from "effect/http";
@@ -42,6 +43,12 @@ export interface OAuthClient {
 	readonly scopes?: readonly string[];
 	/** Set `false` only for local development over plain http. Default `true`. */
 	readonly secure?: boolean;
+	/**
+	 * How long the provider gets to answer each of the two steps of `finish`
+	 * (the code exchange, then the profile). Default 10 seconds. Past it the
+	 * sign-in fails with an `OAuthError`, not the Platform's own time limit.
+	 */
+	readonly timeout?: Duration.Input;
 }
 
 /** How a provider works: where to send the user, where to trade the code, and how to read the profile. */
@@ -91,19 +98,22 @@ const getJson = <S extends Schema.Top>(url: string, accessToken: string, schema:
  * ```ts
  * const google = OAuth.google({ clientId, clientSecret, redirectUri: "https://app.example/auth/google" });
  * // app/routes/auth/google.ts
- * export default route({
- *   GET: Effect.gen(function* () {
+ * export default Endpoint.get({ access: "anyone" }).handle(() =>
+ *   Effect.gen(function* () {
  *     if (!(yield* google.isCallback)) return yield* google.start;
  *     const profile = yield* google.finish;
- *     // find or create the user by profile.provider + profile.id, then create a session
- *     return google.clear(auth.signIn(redirect("/"), session.token));
+ *     const user = yield* findOrCreateUser(profile); // by profile.provider + profile.id
+ *     yield* Auth.login(user);
+ *     return google.clear(redirect("/"));
  *   }),
- * });
+ * );
  * ```
  */
 export const oauthProvider = (spec: OAuthProviderSpec, client: OAuthClient) => {
-	const cookie = `oauth_${spec.name}`;
 	const secure = client.secure ?? true;
+	// `__Host-`: a browser takes it only from this host over https, so a sibling subdomain can't plant one.
+	const cookie = `${secure ? "__Host-" : ""}oauth_${spec.name}`;
+	const timeout = client.timeout ?? Duration.seconds(10);
 	const fail = (reason: OAuthError["reason"], message: string, cause?: unknown) =>
 		new OAuthError({
 			provider: spec.name,
@@ -159,8 +169,16 @@ export const oauthProvider = (spec: OAuthProviderSpec, client: OAuthClient) => {
 	> = Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest;
 		const query = new URL(request.originalUrl, "http://x").searchParams;
-		if (query.get("error"))
-			return yield* fail("denied", query.get("error_description") ?? "The sign-in was cancelled");
+		// The state is good for one callback, whether it succeeds or not.
+		yield* Effect.withFiber((fiber) =>
+			Effect.sync(() =>
+				HttpEffect.appendPreResponseHandlerUnsafe(fiber.context, (_, response) =>
+					Effect.succeed(clear(response)),
+				),
+			),
+		);
+		// The query's error_description is whatever the link's author wrote, so it is not shown.
+		if (query.get("error")) return yield* fail("denied", "The sign-in was cancelled");
 		const [expectedState, verifier] = (request.cookies[cookie] ?? "").split(".");
 		const state = query.get("state") ?? "";
 		const code = query.get("code");
@@ -191,17 +209,19 @@ export const oauthProvider = (spec: OAuthProviderSpec, client: OAuthClient) => {
 			.pipe(
 				Effect.flatMap(HttpClientResponse.filterStatusOk),
 				Effect.flatMap(HttpClientResponse.schemaBodyJson(TokenResponse)),
+				Effect.timeout(timeout),
 				Effect.mapError((cause) =>
 					fail("exchange", "The provider refused the sign-in code", cause),
 				),
 			);
-		const profile = yield* spec
-			.profile(token.access_token)
-			.pipe(Effect.mapError((cause) => fail("profile", "Couldn't read the profile", cause)));
+		const profile = yield* spec.profile(token.access_token).pipe(
+			Effect.timeout(timeout),
+			Effect.mapError((cause) => fail("profile", "Couldn't read the profile", cause)),
+		);
 		return { provider: spec.name, ...profile };
 	});
 
-	/** Removes the state cookie; call it on the response that ends the sign-in. */
+	/** Removes the state cookie. `finish` does it on the request's response; call it on a response built elsewhere. */
 	const clear = (response: HttpServerResponse.HttpServerResponse) =>
 		HttpServerResponse.expireCookieUnsafe(response, cookie, {
 			path: "/",
@@ -297,6 +317,8 @@ const FacebookUser = Schema.Struct({
 
 /**
  * Facebook sign-in through the Graph API (`graphVersion`, default `v23.0`).
+ * Facebook retires a version about two years after it comes out: pass a newer
+ * one then.
  * Facebook doesn't say whether the email is verified, so `emailVerified` is
  * `false`: don't match existing accounts by a Facebook email.
  */

@@ -4,7 +4,7 @@
 	"description": "Plain CSS through Lightning CSS: nesting, custom media and light-dark(), lowered for the browsers you target.",
 	"type": "module",
 	"imports": {
-		"#configs/*": "./configs/*",
+		"#infra/*": "./infra/*",
 		"#lib/*": "./lib/*",
 		"#modules/*": "./modules/*",
 		"#space/*": "./.space/*"
@@ -16,7 +16,7 @@
 		"deploy": "space deploy",
 		"docs": "space docs",
 		"test": "vitest run --config configs/vitest.ts",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsrs --noEmit"
 	},
 	"dependencies": {
 		"effect": "catalog:",
@@ -24,9 +24,10 @@
 	},
 	"devDependencies": {
 		"@alchemy.run/docker": "catalog:",
+		"@effect/vitest": "catalog:",
 		"alchemy": "catalog:",
 		"spacefn-docs": "workspace:*",
-		"typescript": "^7.0.2",
+		"tsrs": "catalog:",
 		"vite": "catalog:",
 		"vitest": "catalog:"
 	}

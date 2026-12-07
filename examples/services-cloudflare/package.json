@@ -4,7 +4,7 @@
 	"description": "Every binding a Cloudflare deploy creates, in use: D1, KV, R2, a queue, a cron, rate limits. spacefn's dev tests run it.",
 	"type": "module",
 	"imports": {
-		"#configs/*": "./configs/*",
+		"#infra/*": "./infra/*",
 		"#lib/*": "./lib/*",
 		"#modules/*": "./modules/*",
 		"#space/*": "./.space/*"
@@ -14,7 +14,7 @@
 		"dev": "space dev",
 		"build": "space build",
 		"deploy": "space deploy",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsrs --noEmit"
 	},
 	"dependencies": {
 		"effect": "catalog:",
@@ -24,7 +24,7 @@
 		"@alchemy.run/cloudflare": "catalog:",
 		"alchemy": "catalog:",
 		"spacefn-docs": "workspace:*",
-		"typescript": "^7.0.2",
+		"tsrs": "catalog:",
 		"vite": "catalog:"
 	}
 }

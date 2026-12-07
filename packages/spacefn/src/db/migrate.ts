@@ -1,21 +1,36 @@
 import { Effect, Schema } from "effect";
 import type { SqlError } from "effect/sql";
 
-import { splitStatements, type Migration } from "../sql/index.ts";
-import type { DbConnection, SqlStatement } from "./connection.ts";
+import { splitStatements } from "../sql/index.ts";
+import { unsafe, type DbConnection, type SqlStatement } from "./connection.ts";
 
-export type { Migration };
+/**
+ * A migration as it runs: its file name and the SQL its schema-builder steps
+ * compile to on the database's dialect. `space gen` writes them into
+ * `.space/db/<name>.ts`.
+ */
+export interface MigrationScript {
+	/** File name without extension, e.g. `2026_12_04_120000_create_shops`. */
+	readonly id: string;
+	readonly sql: string;
+	/**
+	 * `false` runs the statements one by one, outside a transaction, for what a
+	 * database refuses inside one (Postgres' `CREATE INDEX CONCURRENTLY`). One
+	 * that fails halfway leaves the statements before it applied.
+	 */
+	readonly transaction?: false | undefined;
+}
 
 /** The table that records applied migrations. */
 export const LEDGER = "space_migrations";
 
 export class MigrationError extends Schema.TaggedError<MigrationError>()("MigrationError", {
-	reason: Schema.Literals(["changed", "no-down", "invalid-id", "invalid-steps"]),
+	reason: Schema.Literals(["changed", "invalid-id"]),
 	id: Schema.optional(Schema.String),
 	message: Schema.String,
 }) {}
 
-/** Hex SHA-256 of a migration's up SQL. */
+/** Hex SHA-256 of a migration's SQL. */
 export const checksum = (sql: string): Effect.Effect<string> =>
 	Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(sql))).pipe(
 		Effect.map((digest) =>
@@ -50,6 +65,18 @@ const readLedger = (db: DbConnection) =>
 		.unsafe<{ id: string; checksum: string }>(`SELECT id, checksum FROM ${LEDGER} ORDER BY id`)
 		.pipe(Effect.map((rows) => new Map(rows.map((row) => [row.id, row.checksum]))));
 
+/**
+ * The applied migrations by id. A start whose ledger is there costs this one
+ * read; the first one creates the ledger, and tries once more when another
+ * instance creating it at the same moment made that fail.
+ */
+const ledger = (db: DbConnection) =>
+	readLedger(db).pipe(
+		Effect.catchTag("SqlError", () =>
+			ensureLedger(db).pipe(Effect.retry({ times: 1 }), Effect.andThen(readLedger(db))),
+		),
+	);
+
 export type MigrationState = "applied" | "pending" | "changed";
 
 export interface MigrationStatus {
@@ -61,10 +88,9 @@ export interface MigrationStatus {
 /** Compares the migration files with the ledger. Creates the ledger when it is missing. */
 export const migrationStatus = Effect.fnUntraced(function* (
 	db: DbConnection,
-	migrations: readonly Migration[],
+	migrations: readonly MigrationScript[],
 ): Effect.fn.Return<MigrationStatus, SqlError.SqlError> {
-	yield* ensureLedger(db);
-	const applied = yield* readLedger(db);
+	const applied = yield* ledger(db);
 	const known = new Set(migrations.map((m) => m.id));
 	const states = yield* Effect.forEach(migrations, (m) =>
 		Effect.map(checksum(m.sql), (sum) => {
@@ -77,12 +103,11 @@ export const migrationStatus = Effect.fnUntraced(function* (
 	return { migrations: states, unknown: [...applied.keys()].filter((id) => !known.has(id)) };
 });
 
-const applyOnce = Effect.fnUntraced(function* (
+const apply = Effect.fnUntraced(function* (
 	db: DbConnection,
-	migrations: readonly Migration[],
+	migrations: readonly MigrationScript[],
 ): Effect.fn.Return<string[], SqlError.SqlError | MigrationError> {
-	yield* ensureLedger(db);
-	const applied = yield* readLedger(db);
+	const applied = yield* ledger(db);
 	const ran: string[] = [];
 	for (const migration of migrations) {
 		yield* checkId(migration.id);
@@ -97,77 +122,42 @@ const applyOnce = Effect.fnUntraced(function* (
 				});
 			continue;
 		}
-		yield* db.atomic([
-			...statements(migration.sql),
-			{
-				sql: `INSERT INTO ${LEDGER} (id, checksum, applied_at) VALUES (?, ?, ?)`,
-				params: [migration.id, sum, new Date().toISOString()],
-			},
-		]);
-		ran.push(migration.id);
+		const record: SqlStatement = {
+			sql: `INSERT INTO ${LEDGER} (id, checksum, applied_at) VALUES (?, ?, ?)`,
+			params: [migration.id, sum, new Date().toISOString()],
+		};
+		const run =
+			migration.transaction === false
+				? Effect.forEach(statements(migration.sql), (statement) => unsafe(db, statement), {
+						discard: true,
+					}).pipe(Effect.andThen(db.atomic([record])))
+				: db.atomic([...statements(migration.sql), record]);
+		const mine = yield* run.pipe(
+			Effect.as(true),
+			// Another instance may have applied it meanwhile: then its ledger row is there, and this one goes on.
+			Effect.catchTag("SqlError", (error) =>
+				Effect.flatMap(readLedger(db), (now) =>
+					now.get(migration.id) === sum ? Effect.succeed(false) : Effect.fail(error),
+				),
+			),
+		);
+		if (mine) ran.push(migration.id);
 	}
 	return ran;
 });
 
 /**
- * Applies pending migrations in order, each atomically with its ledger row,
- * and returns the ids it applied. A migration edited after it was applied is
- * refused. A SQL failure is retried once: two isolates starting cold can race
- * to the same migration, and the loser's retry finds the winner's ledger rows.
+ * Applies pending migrations in order, each atomically with its ledger row
+ * (unless it asks for no transaction), and returns the ids it applied. A migration edited after it was applied is
+ * refused. Instances starting together can race to the same migration: the
+ * ledger row lets one win, and the others see it and go on to the next, however
+ * many are pending. A migration that fails is not tried again: its error is
+ * the one the caller gets.
  */
 export const applyMigrations = (
 	db: DbConnection,
-	migrations: readonly Migration[],
+	migrations: readonly MigrationScript[],
 ): Effect.Effect<string[], SqlError.SqlError | MigrationError> =>
-	applyOnce(db, migrations).pipe(
-		Effect.catchTag("SqlError", () => applyOnce(db, migrations)),
+	apply(db, migrations).pipe(
 		Effect.withSpan("db.migrate", { attributes: { "db.migrations.total": migrations.length } }),
 	);
-
-/**
- * Rolls back the newest `steps` applied migrations, newest first, and returns
- * their ids. Everything is checked first: a migration without a down section,
- * or one edited since it was applied, refuses the whole rollback.
- */
-export const rollbackMigrations = Effect.fnUntraced(function* (
-	db: DbConnection,
-	migrations: readonly Migration[],
-	steps = 1,
-): Effect.fn.Return<string[], SqlError.SqlError | MigrationError> {
-	if (!Number.isInteger(steps) || steps < 1)
-		return yield* new MigrationError({
-			reason: "invalid-steps",
-			message: "Rollback steps must be a positive integer",
-		});
-	yield* ensureLedger(db);
-	const applied = yield* readLedger(db);
-	const chosen = migrations
-		.filter((m) => applied.has(m.id))
-		.slice(-steps)
-		.reverse();
-
-	const verified: { id: string; down: string }[] = [];
-	for (const migration of chosen) {
-		yield* checkId(migration.id);
-		if (migration.down === undefined)
-			return yield* new MigrationError({
-				reason: "no-down",
-				id: migration.id,
-				message: `Migration ${migration.id} has no down section, so it can't be rolled back.`,
-			});
-		if (applied.get(migration.id) !== (yield* checksum(migration.sql)))
-			return yield* new MigrationError({
-				reason: "changed",
-				id: migration.id,
-				message: `Migration ${migration.id} changed after it was applied, so its down section may not undo it.`,
-			});
-		verified.push({ id: migration.id, down: migration.down });
-	}
-
-	for (const step of verified)
-		yield* db.atomic([
-			...statements(step.down),
-			{ sql: `DELETE FROM ${LEDGER} WHERE id = ?`, params: [step.id] },
-		]);
-	return verified.map((step) => step.id);
-});

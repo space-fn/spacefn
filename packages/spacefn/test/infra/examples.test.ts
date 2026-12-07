@@ -15,7 +15,7 @@ const SKIP = new Set(["node_modules", ".space", ".alchemy", "dist"]);
  * and JS, and the manifest. A copy, since the example's own tests load its
  * `.space/` meanwhile, and a build writes it for production.
  */
-const built = async (name: string) => {
+const buildCopy = async (name: string) => {
 	const example = join(examples, name);
 	const root = await mkdtemp(join(tmpdir(), `example-${name}-`));
 	await cp(example, root, { recursive: true, filter: (from) => !SKIP.has(basename(from)) });
@@ -26,6 +26,11 @@ const built = async (name: string) => {
 		logLevel: "silent",
 	});
 	await builder.buildApp();
+	return root;
+};
+
+const built = async (name: string) => {
+	const root = await buildCopy(name);
 	const client = join(root, "dist", "client");
 	const read = async (ext: string) => {
 		const files = (await readdir(join(client, "assets"))).filter((file) => file.endsWith(ext));
@@ -66,20 +71,37 @@ describe("the CSS examples build", () => {
 	}, 60_000);
 });
 
-describe("the island examples build", () => {
-	it.each([
-		["react", ".space/islands/Cart.ts"],
-		["solid", ".space/islands/Cart.ts"],
-		["vue", ".space/islands/Cart.ts"],
-		["svelte", ".space/islands/Cart.ts"],
-	])(
-		"%s: the cart entry, with its component compiled in",
-		async (name, entry) => {
-			const { js, manifest } = await built(name);
-			expect(manifest[entry]?.isEntry).toBe(true);
-			expect(manifest["app/assets/site.css"]?.isEntry).toBe(true);
-			expect(js).toContain("Total: ");
-		},
-		60_000,
-	);
+describe("a Cloudflare client build", () => {
+	it("datastar: keeps dotfiles out of the upload and gives files the security headers", async () => {
+		const root = await buildCopy("datastar");
+		const client = join(root, "dist", "client");
+		expect(await readFile(join(client, ".assetsignore"), "utf8")).toBe(".*\n!.well-known\n");
+		expect(await readFile(join(client, "_headers"), "utf8")).toBe(
+			[
+				"/*",
+				"  x-content-type-options: nosniff",
+				"  x-frame-options: SAMEORIGIN",
+				"  referrer-policy: strict-origin-when-cross-origin",
+				"  cross-origin-opener-policy: same-origin",
+				"  x-permitted-cross-domain-policies: none",
+				"  strict-transport-security: max-age=31536000; includeSubDomains",
+				"",
+			].join("\n"),
+		);
+		await rm(root, { recursive: true, force: true });
+	}, 60_000);
+});
+
+describe("the AWS example builds", () => {
+	it("services-aws: one Function with no native modules, and no client build", async () => {
+		const root = await buildCopy("services-aws");
+		const fn = join(root, "dist", "lambda", "app");
+		const files = await readdir(fn);
+		expect(files).toContain("index.js");
+		expect(await readFile(join(fn, "package.json"), "utf8")).toContain('"type": "module"');
+		// libsql's web client, not the native one the Function couldn't load.
+		expect(await readFile(join(fn, "index.js"), "utf8")).not.toContain("linux-x64-gnu");
+		expect(files).not.toContain("client");
+		await rm(root, { recursive: true, force: true });
+	}, 60_000);
 });

@@ -239,7 +239,7 @@ export const upgrade = Effect.fn(function* (root: string) {
 		yield* Console.log(`  ${name.padEnd(width)}  ${from} → ${to}`);
 	yield* applyChanges(root, changes);
 
-	// The new spacefn's gen: this process is still the old one, whose files the install replaced.
+	// The new spacefn's upgrade:code and gen: this process is the old one, whose files the install replaced.
 	const installed = yield* Effect.tryPromise(() => installedSpacefn(root));
 	const dir = packageDir(root, "spacefn");
 	const bin = installed?.bin?.space;
@@ -248,6 +248,7 @@ export const upgrade = Effect.fn(function* (root: string) {
 			code: "UPGRADE_INCOMPLETE",
 			message: "The installed spacefn has no space command",
 		});
-	yield* runStep(root, [process.execPath, join(dir, bin), "gen"], "space gen");
+	for (const command of ["upgrade:code", "gen"])
+		yield* runStep(root, [process.execPath, join(dir, bin), command], `space ${command}`);
 	yield* Console.log("space upgrade: done");
 });

@@ -3,6 +3,8 @@ import type * as htmlService from "vscode-html-languageservice";
 import type { TextDocument } from "vscode-languageserver-textdocument";
 import type { CompletionItem } from "vscode-languageserver/node";
 
+import type { KitCatalog } from "../kit/catalog";
+
 export interface ColumnInfo {
 	name: string;
 	type: string;
@@ -27,6 +29,8 @@ export interface CompletionDeps {
 	customProps: Map<string, string>;
 	getSchema: (dbDir: string, targetDb: string) => Promise<SchemaInfo>;
 	htmlService: typeof htmlService;
+	/** The Kit catalog for the App holding a file, if it uses spacefn. */
+	kit?: (filePath: string) => KitCatalog | null;
 }
 
 export type CompletionResult = CompletionItem[] | null;

@@ -1,0 +1,187 @@
+@layer ui.components {
+	.ui-calendar {
+		position: relative;
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: calc(var(--spacing) * 4);
+		padding: calc(var(--spacing) * 3);
+		inline-size: max-content;
+		max-inline-size: 100%;
+	}
+	.ui-calendar-nav {
+		position: absolute;
+		inset-block-start: calc(var(--spacing) * 3);
+		inset-inline: calc(var(--spacing) * 3);
+		display: flex;
+		justify-content: space-between;
+		pointer-events: none;
+	}
+	.ui-calendar-step {
+		display: inline-grid;
+		place-items: center;
+		inline-size: calc(var(--spacing) * 8);
+		block-size: calc(var(--spacing) * 8);
+		border-radius: var(--radius-md);
+		pointer-events: auto;
+		&:hover {
+			background: var(--accent);
+			color: var(--accent-foreground);
+		}
+		&:disabled {
+			opacity: 0.5;
+		}
+		& > .ui-icon {
+			inline-size: 1rem;
+			block-size: 1rem;
+		}
+	}
+	/* A Datastar calendar's months, drawn in the browser, sit in the calendar as a Page's do. */
+	.ui-calendar-months {
+		display: contents;
+	}
+	.ui-calendar-month {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--spacing) * 2);
+	}
+	.ui-calendar-title {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: calc(var(--spacing) * 1);
+		/* Clear of the previous and next buttons at its ends. */
+		padding-inline: calc(var(--spacing) * 8);
+		block-size: calc(var(--spacing) * 8);
+		font-size: 0.875rem;
+		font-weight: 500;
+	}
+	/* The heading's month and year lists: as quiet as a title until pointed at. */
+	.ui-calendar-select.ui-select {
+		inline-size: auto;
+		block-size: calc(var(--spacing) * 8);
+		padding-inline: calc(var(--spacing) * 2) calc(var(--spacing) * 6);
+		border-color: transparent;
+		background-color: transparent;
+		background-position: right calc(var(--spacing) * 1.5) center;
+		box-shadow: none;
+		font: inherit;
+		line-height: calc(var(--spacing) * 8 - 2px);
+		&:hover {
+			background-color: var(--accent);
+		}
+	}
+	.ui-calendar-weekday {
+		inline-size: calc(var(--spacing) * 8);
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		font-weight: 400;
+	}
+	.ui-calendar-cell {
+		padding: 0;
+		text-align: center;
+	}
+	.ui-calendar-day {
+		inline-size: calc(var(--spacing) * 8);
+		block-size: calc(var(--spacing) * 8);
+		border-radius: var(--radius-md);
+		font-variant-numeric: tabular-nums;
+		&:hover {
+			background: var(--accent);
+			color: var(--accent-foreground);
+		}
+		&[data-today] {
+			background: var(--accent);
+			color: var(--accent-foreground);
+		}
+		&[data-selected] {
+			background: var(--primary);
+			color: var(--primary-foreground);
+		}
+		&[data-outside-month] {
+			color: var(--muted-foreground);
+			opacity: 0.6;
+		}
+		&:is([data-disabled], [data-unavailable], :disabled) {
+			opacity: 0.4;
+			pointer-events: none;
+		}
+		&[data-unavailable] {
+			text-decoration: line-through;
+		}
+	}
+	/*
+	 * A range: its ends filled, the days between on one band. The range shown is
+	 * the one in progress while a first day is picked, else the one picked.
+	 */
+	.ui-range-calendar {
+		& .ui-calendar-day[data-selected] {
+			background: transparent;
+			color: inherit;
+		}
+		& .ui-calendar-cell:has(> .ui-calendar-day[data-in-range]) {
+			background: var(--accent);
+			color: var(--accent-foreground);
+		}
+		& .ui-calendar-cell:has(> .ui-calendar-day[data-range-start]) {
+			border-start-start-radius: var(--radius-md);
+			border-end-start-radius: var(--radius-md);
+		}
+		& .ui-calendar-cell:has(> .ui-calendar-day[data-range-end]) {
+			border-start-end-radius: var(--radius-md);
+			border-end-end-radius: var(--radius-md);
+		}
+		& .ui-calendar-day[data-in-range] {
+			border-radius: 0;
+			&:hover {
+				background: color-mix(in oklch, var(--foreground) 8%, transparent);
+			}
+		}
+		& .ui-calendar-day:is([data-range-start], [data-range-end]) {
+			border-radius: var(--radius-md);
+			background: var(--primary);
+			color: var(--primary-foreground);
+		}
+	}
+	.ui-date-range-picker {
+		display: inline-block;
+		max-inline-size: 100%;
+	}
+	.ui-date-range-picker-trigger.ui-button {
+		justify-content: flex-start;
+		min-inline-size: calc(var(--spacing) * 64);
+		max-inline-size: 100%;
+		font-weight: 400;
+		& > .ui-icon {
+			opacity: 0.6;
+		}
+	}
+	.ui-date-range-picker-value {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		&[data-empty] {
+			color: var(--muted-foreground);
+		}
+	}
+	.ui-date-picker {
+		position: relative;
+		inline-size: 100%;
+		anchor-scope: --ui-date-picker;
+		& > .ui-input-group {
+			anchor-name: --ui-date-picker;
+		}
+		/* A Datastar date picker's popover opens under the whole field, not its button. */
+		& > .ui-date-picker-popup[popover] {
+			position-anchor: --ui-date-picker;
+		}
+	}
+	ui-calendar {
+		display: inline-flex;
+	}
+	/* As wide as its months: the popover's own cap would stack a range's two. */
+	.ui-popover.ui-date-picker-popup {
+		padding: 0;
+		inline-size: max-content;
+		max-inline-size: none;
+	}
+}

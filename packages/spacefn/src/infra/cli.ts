@@ -1,38 +1,43 @@
 #!/usr/bin/env node
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, Fiber, Option, Result, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
-import { formatSpaceError, SpaceError } from "spacefn";
-import {
-	gen,
-	genPlan,
-	loadPlan,
-	watchGen,
-	type PlannedDb,
-	type WriteResult,
-} from "spacefn/internal/codegen";
+import { formatSpaceError } from "spacefn";
+import { gen, genPlan, watchGen, type WriteResult } from "spacefn/internal/codegen";
 
 import { checkDevPort, runAlchemy } from "./alchemy.ts";
 import { build } from "./build.ts";
+import { checkProject, formatChecks } from "./check.ts";
 import { clean, KEPT } from "./clean.ts";
+import { featureActivateCommand, featureDeactivateCommand } from "./commands/feature.ts";
+import { jobsFailedCommand, jobsRetryCommand } from "./commands/jobs.ts";
+import { keyGenerateCommand } from "./commands/key.ts";
 import {
-	connectFor,
-	dbMigrate,
-	dbRollback,
-	dbStatus,
-	formatReport,
-	isUnhealthy,
-	type Connect,
-	type DbReport,
-} from "./db.ts";
-import { devBun } from "./dev.ts";
+	appFlag,
+	describeFailure,
+	exitCode,
+	exitWith,
+	fail,
+	report,
+	stageFlag,
+	yesFlag,
+} from "./commands/kit.ts";
+import { langAddCommand, langSetCommand } from "./commands/lang.ts";
+import {
+	dbSeedCommand,
+	migrateCommand,
+	migrateFreshCommand,
+	migrateStatusCommand,
+} from "./commands/migrate.ts";
+import { newCommand } from "./commands/new.ts";
+import { routeListCommand } from "./commands/route-list.ts";
+import { consoleCommands, consoleFiles, formatList } from "./console.ts";
+import { devNode, devNodeWithObserve, observePort } from "./dev.ts";
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
-import { doctor, formatChecks } from "./doctor.ts";
+import { devApp, INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
+import { generators, makeCommand } from "./make/index.ts";
+import { migrate } from "./upgrade-code.ts";
 import { upgrade } from "./upgrade.ts";
-import { loadTarget } from "./vite-config.ts";
 
 const summary = (result: WriteResult) => {
 	const changes = [
@@ -42,21 +47,12 @@ const summary = (result: WriteResult) => {
 	return changes.length === 0 ? "space gen: up to date" : ["space gen:", ...changes].join("\n");
 };
 
-const fail = (error: SpaceError) =>
-	Console.error(formatSpaceError(error)).pipe(
-		Effect.andThen(
-			Effect.sync(() => {
-				process.exitCode = 1;
-			}),
-		),
-	);
-
 const genCommand = Command.make(
 	"gen",
 	{
 		watch: Flag.Boolean("watch").pipe(
 			Flag.withAlias("w"),
-			Flag.withDescription("Regenerate whenever app/ or configs/ change"),
+			Flag.withDescription("Regenerate whenever app/, infra/ or configs/ change"),
 			Flag.withDefault(false),
 		),
 		prod: Flag.Boolean("prod").pipe(
@@ -67,14 +63,13 @@ const genCommand = Command.make(
 	Effect.fn(function* ({ watch, prod }) {
 		const root = process.cwd();
 		const mode = prod ? "prod" : "dev";
-		const target = yield* loadTarget(root).pipe(Effect.catchTag("SpaceError", fail));
-		if (target === undefined) return;
 		if (!watch)
-			return yield* gen(root, mode, target).pipe(
+			return yield* loadInfra(root).pipe(
+				Effect.flatMap((stack) => gen(root, mode, stack)),
 				Effect.flatMap((result) => Console.log(summary(result))),
 				Effect.catchTag("SpaceError", fail),
 			);
-		yield* watchGen(root, mode, target).pipe(
+		yield* watchGen(root, mode, loadInfra(root)).pipe(
 			Stream.runForEach((result) =>
 				Result.isSuccess(result)
 					? Console.log(summary(result.success))
@@ -82,121 +77,16 @@ const genCommand = Command.make(
 			),
 		);
 	}),
-).pipe(Command.withDescription("Generate .space/ from app/, with the target in configs/vite.ts"));
+).pipe(Command.withDescription(`Generate .space/ from app/, for the Apps in ${INFRA_FILE}`));
 
-const exitWith = (message: string) =>
-	Console.error(message).pipe(
-		Effect.andThen(
-			Effect.sync(() => {
-				process.exitCode = 1;
-			}),
-		),
-	);
-
-const describeFailure = (error: unknown): string =>
-	error instanceof Error ? error.message : String(error);
-
-const dbFlag = Flag.String("db").pipe(
-	Flag.withDescription("Only this database (a folder name in app/db/)"),
-	Flag.optional,
-);
-
-/** Runs a db command on the selected databases and prints what happened. */
-const dbAction = (
-	name: Option.Option<string>,
-	run: (dbs: readonly PlannedDb[], connect: Connect) => Effect.Effect<readonly DbReport[], unknown>,
-	options: { readonly single?: boolean } = {},
-) =>
-	Effect.gen(function* () {
-		const root = process.cwd();
-		loadDotEnv(root);
-		const plan = yield* loadPlan(root, "dev", yield* loadTarget(root));
-		const dbs = Option.match(name, {
-			// A `manual` database has no one URL to migrate; --db names one for DB_<NAME>_URL.
-			onNone: () => plan.db.filter((db) => db.open !== "manual"),
-			onSome: (n) => plan.db.filter((db) => db.name === n),
-		});
-		if (dbs.length === 0)
-			return yield* exitWith(
-				Option.match(name, {
-					onNone: () => "No databases: add a folder in app/db/",
-					onSome: (n) => `No database named ${n} in app/db/`,
-				}),
-			);
-		if (options.single && dbs.length > 1)
-			return yield* exitWith(
-				`Choose one database with --db (${dbs.map((db) => db.name).join(", ")})`,
-			);
-		const reports = yield* run(dbs, connectFor(plan.target, root));
-		yield* Console.log(reports.map(formatReport).join("\n"));
-		if (reports.some(isUnhealthy)) process.exitCode = 1;
-	}).pipe(
-		Effect.catch((error) =>
-			error instanceof SpaceError ? fail(error) : exitWith(`space db: ${describeFailure(error)}`),
-		),
-	);
-
-const dbCommand = Command.make("db").pipe(
-	Command.withDescription(
-		"Migrate libSQL databases. D1 and Durable Object databases migrate when the app starts",
-	),
-	Command.withSubcommands([
-		Command.make("status", { db: dbFlag }, ({ db }) =>
-			dbAction(db, (dbs, connect) => dbStatus(dbs, connect)),
-		).pipe(Command.withDescription("Compare migration files with each database's ledger")),
-		Command.make("migrate", { db: dbFlag }, ({ db }) =>
-			dbAction(db, (dbs, connect) => dbMigrate(dbs, connect)),
-		).pipe(Command.withDescription("Apply pending migrations")),
-		Command.make(
-			"rollback",
-			{
-				db: dbFlag,
-				steps: Flag.Int("steps").pipe(
-					Flag.withDescription("How many migrations to undo, newest first"),
-					Flag.withDefault(1),
-				),
-			},
-			({ db, steps }) =>
-				dbAction(db, (dbs, connect) => dbRollback(dbs[0] as PlannedDb, steps, connect), {
-					single: true,
-				}),
-		).pipe(Command.withDescription("Undo the newest migrations with their down sections")),
-	]),
-);
-
-/** Loads `<root>/.env` into the environment, as Bun and Alchemy do for the app. */
-const loadDotEnv = (root: string) => {
-	const file = join(root, ".env");
-	if (existsSync(file)) process.loadEnvFile(file);
-};
-
-/** Ends with the exit code of a tool the CLI ran. */
-const exitCode = (code: number) =>
-	Effect.sync(() => {
-		if (code !== 0) process.exitCode = code;
-	});
-
-const stageFlag = Flag.String("stage").pipe(
-	Flag.withDescription("Deployment stage, e.g. prod or staging. Default: prod (dev: yours)"),
-	Flag.optional,
-);
-const yesFlag = Flag.Boolean("yes").pipe(
-	Flag.withAlias("y"),
-	Flag.withDescription("Don't ask for approval (for CI)"),
-	Flag.withDefault(false),
-);
-
-/** `gen`, printed, failing the command readably. */
+/** `gen`, printed, failing the command readably. Gives the Stack and its Apps' plans. */
 const generate = (root: string, mode: "dev" | "prod") =>
 	Effect.gen(function* () {
-		const { plan, result } = yield* genPlan(root, mode, yield* loadTarget(root));
+		const stack = yield* loadInfra(root);
+		const { plans, result } = yield* genPlan(root, mode, stack);
 		if (result.written.length + result.removed.length > 0) yield* Console.log(summary(result));
-		return plan;
+		return { stack, plans };
 	});
-
-/** Ends a command on its error: a SpaceError formatted, anything else by its message. */
-const report = (error: unknown) =>
-	error instanceof SpaceError ? fail(error) : exitWith(`space: ${describeFailure(error)}`);
 
 const devCommand = Command.make(
 	"dev",
@@ -204,21 +94,23 @@ const devCommand = Command.make(
 		port: Flag.Int("port").pipe(
 			Flag.withAlias("p"),
 			Flag.withDescription(
-				"Port for the dev server, which must be free. Default: 1337 on Cloudflare, Vite's on Bun",
+				"Port for the dev server, which must be free. Default: 1337 on Cloudflare, Vite's on Node",
 			),
 			Flag.optional,
 		),
 		stage: stageFlag,
+		app: appFlag,
 	},
-	({ port, stage }) =>
+	({ port, stage, app: name }) =>
 		Effect.gen(function* () {
 			const root = process.cwd();
-			const plan = yield* generate(root, "dev");
+			const { stack } = yield* generate(root, "dev");
+			const app = yield* devApp(stack, name);
 			const asked = Option.getOrUndefined(port);
-			if (plan.target === "cloudflare") yield* checkDevPort(root, asked);
+			yield* checkDevPort(asked);
 			// Keep .space/ current while the dev server runs; Vite and Alchemy reload from it.
 			const watcher = yield* Effect.forkChild(
-				watchGen(root, "dev", plan.target).pipe(
+				watchGen(root, "dev", loadInfra(root)).pipe(
 					Stream.drop(1),
 					Stream.runForEach((result) =>
 						Result.isSuccess(result)
@@ -229,42 +121,58 @@ const devCommand = Command.make(
 					),
 				),
 			);
-			const code = yield* plan.target === "cloudflare"
-				? runAlchemy(root, "dev", { stage: Option.getOrUndefined(stage), port: asked })
-				: devBun(root, asked);
+			const observe = stack.apps.find((other) => other.observe);
+			const reports = app?.uses.some((used) => used.info.kind === "observe");
+			if (app && observe && reports) yield* checkDevPort(observePort(asked));
+			const code = yield* app
+				? observe && reports
+					? devNodeWithObserve(root, app, observe, asked)
+					: devNode(root, app, asked)
+				: runAlchemy(root, "dev", {
+						stage: Option.getOrUndefined(stage),
+						port: asked,
+						app: Option.getOrUndefined(name),
+					});
 			yield* Fiber.interrupt(watcher);
 			yield* exitCode(code);
 		}).pipe(Effect.catch(report)),
 ).pipe(
 	Command.withDescription(
-		"Run the app locally: workerd via Alchemy on Cloudflare, Vite inside Bun on Bun",
+		"Run the app locally: the Stack in workerd via Alchemy on Cloudflare, one App in Vite on Node",
 	),
 );
 
-const buildCommand = Command.make("build", {}, () =>
+const buildCommand = Command.make("build", { app: appFlag }, ({ app: name }) =>
 	Effect.gen(function* () {
 		const root = process.cwd();
-		const target = yield* loadTarget(root);
+		const app = yield* pickApp(yield* loadInfra(root), Option.getOrUndefined(name));
 		// Alchemy builds the Worker with Cloudflare's Vite plugin, which only it adds.
-		if (target === "cloudflare")
+		if (app.platform === "cloudflare")
 			return yield* Console.log("space build: the Worker is built and uploaded by space deploy");
-		yield* build(root);
-		yield* Console.log("space build: wrote dist/ (run it with bun dist/server/index.js)");
+		yield* build(root, app);
+		yield* Console.log(
+			app.platform === "aws"
+				? "space build: wrote dist/ (space deploy uploads the Function)"
+				: // The bundle leaves the native packages out: dist/server/package.json names them.
+					"space build: wrote dist/ (run bun install --cwd dist/server once, then bun or node dist/server/index.js)",
+		);
 	}).pipe(Effect.catch(report)),
-).pipe(Command.withDescription("vite build with configs/vite.ts, into dist/ (Bun)"));
+).pipe(Command.withDescription("vite build with configs/vite.ts, into dist/ (one App on Node)"));
 
 const deployCommand = Command.make("deploy", { stage: stageFlag, yes: yesFlag }, ({ stage, yes }) =>
 	Effect.gen(function* () {
 		const root = process.cwd();
-		// configs/infra.ts reads .space/infra.ts; the build happens in the stack (Vite, or the Dockerfile).
-		yield* generate(root, "prod");
+		// The Stack reads .space/[<app>/]infra.json; the build happens in it (Vite, or the Dockerfile).
+		const { stack } = yield* generate(root, "prod");
+		// Except on AWS: the Function's code is uploaded as built, so build it first.
+		for (const app of stack.apps) if (app.platform === "aws") yield* build(root, app);
 		yield* exitCode(
 			yield* runAlchemy(root, "deploy", { stage: Option.getOrUndefined(stage), yes }),
 		);
 	}).pipe(Effect.catch(report)),
 ).pipe(
 	Command.withDescription(
-		"alchemy deploy configs/infra.ts. Variables come from .env.<stage> and the environment",
+		`alchemy deploy ${INFRA_FILE}. Variables come from .env.<stage> and the environment`,
 	),
 );
 
@@ -281,17 +189,23 @@ const destroyCommand = Command.make(
 		}).pipe(Effect.catch(report)),
 ).pipe(
 	Command.withDescription(
-		"alchemy destroy configs/infra.ts: delete everything a stage deployed, its data included",
+		`alchemy destroy ${INFRA_FILE}: delete everything a stage deployed, its data included`,
 	),
 );
 
-const doctorCommand = Command.make("doctor", {}, () =>
+const checkCommand = Command.make("check", { stage: stageFlag }, ({ stage }) =>
 	Effect.gen(function* () {
-		const checks = yield* Effect.promise(() => doctor(process.cwd()));
+		const checks = yield* Effect.promise(() =>
+			checkProject(process.cwd(), Option.getOrUndefined(stage)),
+		);
 		yield* Console.log(formatChecks(checks));
 		if (checks.some((check) => check.level === "fail")) process.exitCode = 1;
 	}),
-).pipe(Command.withDescription("Check what dev and deploy need"));
+).pipe(
+	Command.withDescription(
+		"Check what dev and deploy need. With --stage, the variables of that stage's deploy",
+	),
+);
 
 const upgradeCommand = Command.make("upgrade", {}, () =>
 	upgrade(process.cwd()).pipe(Effect.catch(report)),
@@ -300,6 +214,17 @@ const upgradeCommand = Command.make("upgrade", {}, () =>
 		"Update spacefn, its docs and Alchemy, and what they need newer, then .space/",
 	),
 );
+
+const upgradeCodeCommand = Command.make("upgrade:code", {}, () =>
+	Effect.gen(function* () {
+		const changed = yield* Effect.promise(() => migrate(process.cwd()));
+		yield* Console.log(
+			changed.length === 0
+				? "space upgrade:code: nothing to change"
+				: changed.map((file) => `  rewrote ${file}`).join("\n"),
+		);
+	}),
+).pipe(Command.withDescription("Rewrite imports for what spacefn moved, like spacefn/datastar"));
 
 const docsCommand = Command.make(
 	"docs",
@@ -351,21 +276,55 @@ const cleanCommand = Command.make("clean", {}, () =>
 	}),
 ).pipe(Command.withDescription("Delete generated files and builds in .space/"));
 
-Command.make("space").pipe(
-	Command.withDescription("spacefn: folder-convention apps on Effect"),
-	Command.withSubcommands([
-		devCommand,
-		buildCommand,
-		deployCommand,
-		destroyCommand,
-		genCommand,
-		dbCommand,
-		doctorCommand,
-		upgradeCommand,
-		docsCommand,
-		cleanCommand,
-	]),
-	Command.run({ version: spacefnVersion() }),
-	Effect.provide(NodeServices.layer),
-	NodeRuntime.runMain,
-);
+const builtins = [
+	newCommand,
+	devCommand,
+	buildCommand,
+	deployCommand,
+	destroyCommand,
+	genCommand,
+	migrateCommand,
+	migrateStatusCommand,
+	migrateFreshCommand,
+	dbSeedCommand,
+	checkCommand,
+	routeListCommand,
+	featureActivateCommand,
+	featureDeactivateCommand,
+	jobsFailedCommand,
+	jobsRetryCommand,
+	langAddCommand,
+	langSetCommand,
+	keyGenerateCommand,
+	upgradeCommand,
+	upgradeCodeCommand,
+	docsCommand,
+	cleanCommand,
+	...generators.map(makeCommand),
+];
+
+/** Built-in verbs win over the app's commands of the same name; `space list` flags those. */
+export const BUILTIN_VERBS: ReadonlySet<string> = new Set([
+	...builtins.map((command) => command.name),
+	"list",
+]);
+
+Effect.gen(function* () {
+	const root = process.cwd();
+	const all = yield* Effect.promise(() => consoleFiles(root));
+	const files = all.filter((file) => !BUILTIN_VERBS.has(file.name));
+	const hidden = all.filter((file) => BUILTIN_VERBS.has(file.name));
+	const listCommand = Command.make("list", {}, () =>
+		Console.log(formatList(builtins, files, hidden)),
+	).pipe(Command.withDescription("List space's verbs, then the app's commands in console/"));
+	// A console command that fails to load is reported; the CLI's own errors print their help.
+	const own = yield* consoleCommands(root, files, process.argv[2]).pipe(
+		Effect.catch((error) => Effect.as(report(error), undefined)),
+	);
+	if (own === undefined) return;
+	yield* Command.make("space").pipe(
+		Command.withDescription("spacefn: folder-convention apps on Effect"),
+		Command.withSubcommands([...builtins, listCommand, ...own]),
+		Command.run({ version: spacefnVersion() }),
+	);
+}).pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain);

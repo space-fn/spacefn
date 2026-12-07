@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import { scanApp } from "../src/codegen/scan-app.ts";
+import { migration } from "./migration-fixture.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -25,49 +26,26 @@ describe("scanApp", () => {
 	it.effect("gives empty listings for an empty app", () =>
 		Effect.gen(function* () {
 			expect(yield* scanApp(root)).toEqual({
-				env: false,
 				entry: false,
+				head: false,
 				routes: [],
-				queues: [],
-				crons: [],
-				cronSources: {},
+				routeSources: {},
+				lang: {},
+				codeFiles: [],
 				durableObjects: [],
 				workflows: [],
 				assets: [],
-				islands: [],
 				public: [],
+				rootPublic: false,
 				db: [],
 				gitignore: undefined,
 			});
 		}),
 	);
 
-	it.effect("finds island files in app/ and the code folders it's given, at any depth", () =>
-		Effect.gen(function* () {
-			yield* write({
-				"modules/cart/ui/cart.island.tsx": "",
-				"modules/cart/ui/Cart.tsx": "",
-				"lib/ui/menu.island.ts": "",
-				"lib/ui/Clock.island.svelte": "",
-				"lib/ui/Menu.island.vue": "",
-				"lib/node_modules/x/y.island.ts": "",
-				"app/assets/clock.island.ts": "",
-				"other/skipped.island.ts": "",
-			});
-			expect((yield* scanApp(root, ["lib", "modules"])).islands).toEqual([
-				"app/assets/clock.island.ts",
-				"lib/ui/Clock.island.svelte",
-				"lib/ui/menu.island.ts",
-				"lib/ui/Menu.island.vue",
-				"modules/cart/ui/cart.island.tsx",
-			]);
-		}),
-	);
-
 	it.effect("lists routes recursively and flat folders one level deep, sorted", () =>
 		Effect.gen(function* () {
 			yield* write({
-				"configs/env.ts": "",
 				"app/routes/index.ts": "",
 				"app/routes/users/[id].ts": "",
 				"app/routes/users/_shared/x.ts": "",
@@ -75,12 +53,12 @@ describe("scanApp", () => {
 				"app/durable-objects/chat-room.ts": "",
 				"app/assets/main.ts": "",
 				"app/assets/style.css": "",
-				"public/favicon.ico": "",
-				"public/images/logo.svg": "",
+				"app/public/favicon.ico": "",
+				"app/public/images/logo.svg": "",
+				"app/lang/en/common.json": '{"hi":"Hi"}',
 				".gitignore": ".space\n",
 			});
 			const tree = yield* scanApp(root);
-			expect(tree.env).toBe(true);
 			expect(tree.entry).toBe(false);
 			expect(tree.routes).toEqual([
 				"_middleware.ts",
@@ -91,6 +69,7 @@ describe("scanApp", () => {
 			expect(tree.durableObjects).toEqual(["chat-room.ts"]);
 			expect(tree.assets).toEqual(["main.ts", "style.css"]);
 			expect(tree.public).toEqual(["favicon.ico", "images/logo.svg"]);
+			expect(tree.lang).toEqual({ "en/common.json": '{"hi":"Hi"}' });
 			expect(tree.gitignore).toBe(".space\n");
 		}),
 	);
@@ -98,39 +77,46 @@ describe("scanApp", () => {
 	it.effect("reads each database's migrations and checked queries", () =>
 		Effect.gen(function* () {
 			yield* write({
-				"app/db/main/migrations/0001_todos.sql":
-					"-- up\nCREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT NOT NULL);",
-				"app/db/main/queries/list-todos.sql": "SELECT id, title FROM todos;",
-				"app/db/_draft/migrations/0001_x.sql": "-- up\nCREATE TABLE x (a);",
+				"database/main/migrations/2026_01_01_000000_todos.ts": migration(
+					'schema.create("todos", (t) => { t.id(); t.string("title"); t.boolean("done"); });',
+				),
+				"database/main/queries/list-todos.sql": "SELECT id, title, done FROM todos;",
+				"database/_draft/migrations/2026_01_01_000000_x.ts": "nope",
 			});
 			const [main, ...rest] = (yield* scanApp(root)).db;
 			expect(rest).toEqual([]);
 			expect(main?.name).toBe("main");
-			expect(main?.migrations.map((m) => m.id)).toEqual(["0001_todos"]);
+			expect(main?.migrations.map((m) => m.id)).toEqual(["2026_01_01_000000_todos"]);
+			expect(Object.keys(main?.snapshot.tables ?? {})).toEqual(["todos"]);
 			expect(main?.queries.map((q) => [q.name, q.columns.map((c) => c.type)])).toEqual([
-				["listTodos", ["number", "string"]],
+				["listTodos", ["number", "string", "boolean"]],
 			]);
 		}),
 	);
 
-	it.effect("reports a bad query with its code and path under app/db", () =>
+	it.effect("reports a bad query with its code and path under database/", () =>
 		Effect.gen(function* () {
 			yield* write({
-				"app/db/main/migrations/0001_todos.sql": "-- up\nCREATE TABLE todos (id INTEGER);",
-				"app/db/main/queries/bad.sql": "-- :one\nSELECT nope FROM todos;",
+				"database/main/migrations/2026_01_01_000000_todos.ts": migration(
+					'schema.create("todos", (t) => { t.id(); });',
+				),
+				"database/main/queries/bad.sql": "-- :one\nSELECT nope FROM todos;",
 			});
 			const error = yield* Effect.flip(scanApp(root));
-			expect(error.file).toBe("app/db/main/queries/bad.sql");
+			expect(error.file).toBe("database/main/queries/bad.sql");
 			expect(error.code).toMatch(/^QUERY_/);
 		}),
 	);
-
-	it.effect("reads cron sources", () =>
+	it.effect("names the migration that alters a missing table", () =>
 		Effect.gen(function* () {
-			yield* write({ "app/crons/nightly.ts": 'export default cron("0 3 * * *", job);' });
-			expect((yield* scanApp(root)).cronSources).toEqual({
-				"nightly.ts": 'export default cron("0 3 * * *", job);',
+			yield* write({
+				"database/main/migrations/2026_01_01_000000_todos.ts": migration(
+					'schema.table("todos", (t) => { t.text("note").nullable(); });',
+				),
 			});
+			const error = yield* Effect.flip(scanApp(root));
+			expect(error.code).toBe("MIGRATION_SCHEMA");
+			expect(error.file).toBe("database/main/migrations/2026_01_01_000000_todos.ts");
 		}),
 	);
 });

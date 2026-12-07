@@ -8,7 +8,6 @@ const migrations = [
 	{
 		id: "0001_todos",
 		sql: "CREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, done INTEGER NOT NULL DEFAULT 0);",
-		down: "DROP TABLE todos;",
 	},
 ];
 
@@ -31,6 +30,7 @@ describe("renderDb", () => {
 			open: "startup",
 			binding: "DB_MAIN",
 			migrations,
+			snapshot: { dialect: "sqlite", tables: {} },
 			// As scanQueries names queries/todos/mark-done.sql.
 			queries: [{ ...query!, name: "todos.markDone" }],
 		});
@@ -41,6 +41,29 @@ describe("renderDb", () => {
 		);
 	});
 
+	it("marks a migration that runs outside a transaction", () => {
+		const source = renderDb({
+			name: "main",
+			driver: "postgres",
+			migrateOn: "startup",
+			open: "startup",
+			binding: "DB_MAIN",
+			migrations: [
+				...migrations,
+				{
+					id: "0002_index",
+					sql: "CREATE INDEX CONCURRENTLY i ON todos (title);",
+					transaction: false,
+				},
+			],
+			snapshot: { dialect: "postgres", tables: {} },
+			queries: [],
+		});
+		expect(source).toContain('{ id: "0001_todos", sql: "CREATE TABLE');
+		expect(source).toContain('ON todos (title);", transaction: false },');
+		expect(source.match(/transaction/g)).toHaveLength(1);
+	});
+
 	it("renders migrations, query parts and Params/Row types", async () => {
 		const source = renderDb({
 			name: "main",
@@ -49,6 +72,32 @@ describe("renderDb", () => {
 			open: "startup",
 			binding: "DB_MAIN",
 			migrations,
+			snapshot: {
+				dialect: "sqlite",
+				tables: {
+					todos: {
+						columns: [
+							{
+								name: "id",
+								type: "bigInteger",
+								nullable: false,
+								hasDefault: true,
+								autoIncrement: true,
+							},
+							{
+								name: "done_at",
+								type: "dateTime",
+								nullable: true,
+								hasDefault: false,
+								autoIncrement: false,
+							},
+						],
+						primaryKey: ["id"],
+						indexes: [],
+						foreignKeys: [],
+					},
+				},
+			},
 			queries: await queries({
 				"list-todos.sql": [
 					"-- @param done number",
@@ -86,7 +135,7 @@ describe("renderDb", () => {
 			export const migrateOn = "startup";
 
 			export const migrations = [
-				{ id: "0001_todos", sql: "CREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, done INTEGER NOT NULL DEFAULT 0);", down: "DROP TABLE todos;" },
+				{ id: "0001_todos", sql: "CREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, done INTEGER NOT NULL DEFAULT 0);" },
 			] as const;
 
 			export const queries = {
@@ -112,7 +161,16 @@ describe("renderDb", () => {
 				addTodo: { params: AddTodoParams; row: never; mode: "exec" };
 			}
 
-			export class MainDb extends database<MainDb, Queries>()({ name, migrations, queries, migrateOn }) {}
+			export interface Tables {
+				todos: { id: "bigInteger"; done_at: "dateTime?" };
+			}
+
+			export class MainDb extends database<MainDb, Queries>()({ name, migrations, queries, migrateOn }) {
+				// The database Resource it is, so App.make can tell an App that uses it from its uses.
+				declare readonly "~spacefn/resource": "database:main";
+				// The schema its migrations leave, so a Model that drifts from it is a type error.
+				declare readonly "~spacefn/tables": Tables;
+			}
 
 			export default MainDb;
 			"

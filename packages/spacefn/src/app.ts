@@ -1,20 +1,39 @@
-import { Layer } from "effect";
+import { Layer, Logger } from "effect";
+import { Statement } from "effect/sql";
 
+import type { CsrfOptions } from "./http/csrf.ts";
 import type { Middleware } from "./http/middleware.ts";
 import { OnError, type ErrorHandler } from "./http/respond.ts";
+import {
+	EventListeners,
+	listenersByEvent,
+	type Listening,
+	type ListeningRequirements,
+} from "./jobs/event.ts";
+import type { AnyJob, JobRequirements } from "./jobs/job.ts";
+import type { Scheduled, ScheduledRequirements } from "./jobs/schedule.ts";
+import { LangModules } from "./lang/lang.ts";
 import type { SpaceManifest } from "./manifest.ts";
 
-/** Options only the Bun target reads. */
-export interface BunOptions {
+/** Options only the Node Platform reads. */
+export interface NodeOptions {
 	/** Default `PORT`, else 3000. */
 	readonly port?: number;
 	/** Default `HOST`, else every interface. */
 	readonly hostname?: string;
 	/** Seconds a connection may idle. Default 60, above live pages' 15s keepalive. */
 	readonly idleTimeout?: number;
+	/**
+	 * Seconds the requests in flight get to finish when the server is stopped
+	 * (SIGTERM); connections still open after that, live pages included, are
+	 * closed. The Job in hand and running scheduled tasks get the same before
+	 * they are interrupted. Default 10. Keep it below what the host waits before it kills the
+	 * process (30s in the generated Stack).
+	 */
+	readonly drainTimeout?: number;
 }
 
-/** Options only the Cloudflare target reads. */
+/** Options only the Cloudflare Platform reads. */
 export interface CloudflareOptions {
 	/**
 	 * More Worker handlers, beside the `fetch`, `queue` and `scheduled` that
@@ -25,50 +44,139 @@ export interface CloudflareOptions {
 
 export interface AppOptions {
 	/**
-	 * The app's services, in order: each layer can use the ones before it, and
-	 * routes, pages, queues and crons can use them all. Start with the target's
-	 * `platform`, then the env, the databases, telemetry and your own.
+	 * The App's services, in order: each layer can use the ones before it, and
+	 * routes, pages, Jobs, schedules and listeners can use them all. Start with
+	 * the Platform's `platform(manifest)`, then `resources(manifest)`,
+	 * telemetry and your own.
 	 */
 	readonly services?: readonly Layer.Any[];
+	/**
+	 * The Jobs this App runs: it consumes their queues. A queue's Jobs all run
+	 * in one App; other Apps can still dispatch them.
+	 */
+	readonly jobs?: readonly AnyJob[];
+	/** What runs on a schedule: `Schedule.dailyAt("03:00").run(...)`. */
+	readonly schedule?: readonly Scheduled[];
+	/** Each Event's listeners: `Listen.to(ShopCreated, [SendWelcome])`. */
+	readonly listen?: readonly Listening[];
 	/** Middleware around every request, outside `app/routes/_middleware.ts`: `staticFiles()`, ... */
 	readonly before?: readonly Middleware[];
 	/** Effect `HttpRouter` layers beside the file routes, e.g. an `HttpApi`. */
 	readonly routes?: readonly Layer.Any[];
+	/**
+	 * The cross-site check on every request that changes something (`csrf()`), which is on
+	 * unless this is `false`. Give its options here: the session `cookie`, and other
+	 * `origins` that may post to the App. Turn it off only for an App that browsers on other
+	 * sites are meant to call and that signs nobody in with a cookie.
+	 */
+	readonly csrf?: CsrfOptions | false;
 	/** What a failed request answers with. Default `errorPage`. */
 	readonly onError?: ErrorHandler;
-	readonly bun?: BunOptions;
+	/**
+	 * How many reverse proxies you run in front of the App (nginx, a load
+	 * balancer, CloudFront). The client's address is then read that many
+	 * entries from the end of `X-Forwarded-For`, so `clientAddress` and the
+	 * rate limits see each visitor, not the proxy. Default 0: the header is
+	 * ignored. On AWS the request's host is then the proxy's `X-Forwarded-Host`
+	 * (the Function URL's own otherwise). Leave it unset on Cloudflare, and
+	 * never set it higher than the proxies you control: a client could then
+	 * choose its own address.
+	 */
+	readonly trustProxy?: number;
+	/**
+	 * Whether a request's `traceparent` (or B3) header names its span's parent,
+	 * so a trace runs on from the caller's. Default false: the header is
+	 * dropped, since any visitor can send it, and with it keep a request out
+	 * of the traces or add it to a trace of their choosing. Turn it on only
+	 * for an App that nothing but your own services can reach.
+	 */
+	readonly trustTraceParent?: boolean;
+	/**
+	 * Whether each request writes a log line (`Sent HTTP response`, with its
+	 * method, path and status). Default true. Turn it off when the platform
+	 * already logs requests, or the traces are enough; a request that fails
+	 * is then not logged here either, so keep `onError` or the traces.
+	 */
+	readonly requestLog?: boolean;
+	readonly node?: NodeOptions;
 	readonly cloudflare?: CloudflareOptions;
 }
 
-/** The app as `app/entry.ts` describes it, for a target to run. */
-export interface SpaceApp {
+type ServicesIn<L> = L extends Layer.Layer<any, any, infer R> ? R : never;
+
+/**
+ * The App as its `entry.ts` describes it, for a Platform to run. `R` is what
+ * its services, Jobs, schedule and listeners need, for the check in `App.make`.
+ */
+export interface SpaceApp<R = any> {
 	readonly manifest: SpaceManifest;
 	readonly options: AppOptions;
+	readonly "~spacefn/requires"?: (_: never) => R;
 }
 
 /**
- * Describes the app, in `app/entry.ts`: the file conventions (`manifest`)
- * and what runs with them. The generated Worker or Bun server runs it.
+ * Describes the App, in its `entry.ts`: the file conventions (`manifest`)
+ * and what runs with them. The generated Worker or Node server runs it.
  *
  * ```ts
  * export default app(manifest, {
- *   services: [platform, Env.layer, databases(manifest), telemetry(manifest.name)],
+ *   services: [platform(manifest), resources(manifest), telemetry(manifest)],
+ *   jobs: [SendWelcome],
+ *   schedule: [Schedule.dailyAt("03:00").run(Sessions.deleteExpired)],
+ *   listen: [Listen.to(ShopCreated, [SendWelcome])],
  *   before: [staticFiles()],
- *   onError: errorPage,
  * });
  * ```
  */
-export const app = (manifest: SpaceManifest, options: AppOptions = {}): SpaceApp => ({
+export const app = <
+	L extends Layer.Any = never,
+	J extends AnyJob = never,
+	S extends Scheduled = never,
+	E extends Listening = never,
+>(
+	manifest: SpaceManifest,
+	options?: Omit<AppOptions, "services" | "jobs" | "schedule" | "listen"> & {
+		readonly services?: readonly L[];
+		readonly jobs?: readonly J[];
+		readonly schedule?: readonly S[];
+		readonly listen?: readonly E[];
+	},
+): SpaceApp<
+	ServicesIn<L> | JobRequirements<J> | ScheduledRequirements<S> | ListeningRequirements<E>
+> => ({
 	manifest,
-	options,
+	options: options ?? {},
 });
 
-/** The app's services as one layer, each with the ones before it, and its `onError`. */
+/** The app's services as one layer, each with the ones before it, its `onError` and its listeners. */
+/** SQL spans are named `SQL <database>`; the statement is their `db.query.text`. */
+const sqlSpanNames = Layer.succeed(
+	Statement.SpanNameGenerator,
+	(attributes: ReadonlyArray<readonly [string, unknown]>) =>
+		`SQL ${Statement.spanName(attributes)}`,
+);
+
+/**
+ * One JSON object per log, on one line, for whatever collects a deployed
+ * App's output; `space dev` keeps Effect's readable format. A `Logger.layer`
+ * in the App's `services` takes its place.
+ */
+const jsonLogs = Logger.layer([Logger.consoleJson]);
+
 export const appServices = (app: SpaceApp): Layer.Layer<any, unknown, any> => {
-	let services = Layer.empty as Layer.Any as Layer.Layer<any, unknown, any>;
+	let services = (app.manifest.dev
+		? sqlSpanNames
+		: Layer.merge(sqlSpanNames, jsonLogs)) as Layer.Any as Layer.Layer<any, unknown, any>;
 	for (const layer of app.options.services ?? [])
 		services = Layer.provideMerge(layer as Layer.Layer<any, unknown, any>, services);
-	return app.options.onError
-		? Layer.merge(services, Layer.succeed(OnError, app.options.onError))
-		: services;
+	if (app.options.onError)
+		services = Layer.merge(services, Layer.succeed(OnError, app.options.onError));
+	if (app.manifest.lang)
+		services = Layer.merge(services, Layer.succeed(LangModules, app.manifest.lang.module));
+	if (app.options.listen?.length)
+		services = Layer.merge(
+			services,
+			Layer.succeed(EventListeners, listenersByEvent(app.options.listen)),
+		);
+	return services;
 };

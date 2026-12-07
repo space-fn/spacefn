@@ -4,8 +4,8 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 
 import { toBase64Url } from "../src/auth/encoding.ts";
 import { OAuth, type OAuthProvider } from "../src/auth/oauth.ts";
-import { route } from "../src/http/route.ts";
-import { testApp } from "../src/testing.ts";
+import { Endpoint } from "../src/http/route.ts";
+import { serve as serveApp } from "./serve.ts";
 
 const client = {
 	clientId: "client-1",
@@ -41,7 +41,7 @@ const fakeProvider = (responses: Record<string, unknown>, tokenStatus = 200) => 
 };
 
 const serve = (provider: OAuthProvider, services: Layer.Layer<any>) =>
-	testApp(
+	serveApp(
 		{
 			routes: [
 				{
@@ -49,14 +49,14 @@ const serve = (provider: OAuthProvider, services: Layer.Layer<any>) =>
 					params: [],
 					file: "app/routes/auth/cb.ts",
 					module: {
-						default: route({
-							GET: Effect.gen(function* () {
+						default: Endpoint.get({ access: "anyone" }).handle(() =>
+							Effect.gen(function* () {
 								if (!(yield* provider.isCallback)) return yield* provider.start;
 								return yield* provider.finish.pipe(
 									Effect.catchTag("OAuthError", (error) => Effect.succeed({ error: error.reason })),
 								);
 							}),
-						}),
+						),
 					},
 				},
 			],
@@ -92,7 +92,7 @@ describe("OAuth", () => {
 			scope: "openid email profile",
 			code_challenge_method: "S256",
 		});
-		const [state, verifier] = cookie.replace("oauth_google=", "").split(".");
+		const [state, verifier] = cookie.replace("__Host-oauth_google=", "").split(".");
 		expect(location.searchParams.get("state")).toBe(state);
 		const challenge = toBase64Url(
 			new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))),
@@ -181,13 +181,24 @@ describe("OAuth", () => {
 		const app = serve(OAuth.google(client), layer);
 		expect((await signIn(app, (state) => `${state}x`)).back).toEqual({ error: "state" });
 		expect(await (await app.fetch("/auth/cb?code=c&state=s")).json()).toEqual({ error: "state" });
-		expect(await (await app.fetch("/auth/cb?error=access_denied")).json()).toEqual({
-			error: "denied",
-		});
+		const denied = await app.fetch("/auth/cb?error=access_denied&error_description=Call+us");
+		// The state cookie is spent, and the link's own text is not shown.
+		expect(denied.headers.get("set-cookie")).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/);
+		expect(await denied.json()).toEqual({ error: "denied" });
 		await app.dispose();
 
 		const refusing = serve(OAuth.google(client), fakeProvider({}, 400).layer);
 		expect((await signIn(refusing)).back).toEqual({ error: "exchange" });
 		await refusing.dispose();
+	});
+
+	it("gives up on a provider that doesn't answer in time", async () => {
+		const silent = Layer.succeed(
+			HttpClient.HttpClient,
+			HttpClient.make(() => Effect.never),
+		);
+		const app = serve(OAuth.google({ ...client, timeout: "20 millis" }), silent);
+		expect((await signIn(app)).back).toEqual({ error: "exchange" });
+		await app.dispose();
 	});
 });

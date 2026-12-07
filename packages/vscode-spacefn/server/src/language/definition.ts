@@ -40,31 +40,29 @@ export async function definition(ctx: LanguageCtx, deps: LanguageDeps): Promise<
 	const migrationsDir = joinPath(resolved.targetDb, "migrations");
 	let files: string[];
 	try {
-		files = (await readDir(migrationsDir)).filter((f) => f.endsWith(".sql")).sort();
+		files = (await readDir(migrationsDir))
+			.filter((f) => f.endsWith(".ts") && !f.startsWith("_"))
+			.sort();
 	} catch {
 		return null;
 	}
 	const out: Location[] = [];
 	for (const { table, column } of targets) {
-		const create = new RegExp(
-			String.raw`CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["'\`\[]?${escape(table)}\b["'\`\]]?\s*\(`,
-			"i",
-		);
+		// A migration creates the table with `schema.create("todos", (t) => { ... })`.
+		const create = new RegExp(String.raw`\bschema\.create\(\s*["'\`]${escape(table)}["'\`]`);
 		for (const f of files) {
 			const full = joinPath(migrationsDir, f);
 			const content = await readFile(full);
 			const m = create.exec(content);
 			if (!m) continue;
-			let idx = m.index;
+			let idx = m.index + m[0].length - table.length - 1;
 			if (column) {
-				// A column definition starts a line or follows `(`/`,` in the table's body.
+				// Each column is a builder call, `t.string("title")`, up to the next `schema.` step.
 				const bodyStart = m.index + m[0].length;
-				const bodyEnd = content.indexOf(";", bodyStart);
+				const bodyEnd = content.indexOf("schema.", bodyStart);
 				const body = content.slice(bodyStart, bodyEnd === -1 ? undefined : bodyEnd);
-				const col = new RegExp(String.raw`(^|[(,])\s*["'\`\[]?(${escape(column)})\b`, "im").exec(
-					"(" + body,
-				);
-				if (col) idx = bodyStart - 1 + col.index + col[0].length - column.length;
+				const col = new RegExp(String.raw`\.\w+\(\s*["'\`](${escape(column)})["'\`]`).exec(body);
+				if (col) idx = bodyStart + col.index + col[0].length - column.length - 1;
 			}
 			const pos = offsetToPosition(content, idx);
 			out.push({ uri: `file://${full}`, range: { start: pos, end: pos } });

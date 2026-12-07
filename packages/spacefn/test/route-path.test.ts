@@ -57,6 +57,14 @@ describe("parseRoutePath", () => {
 		}
 	});
 
+	it("rejects names the router would read as a pattern, or no URL holds as written", () => {
+		for (const file of [":id.ts", "*.ts", "users/:id/edit.ts", "a b.ts", "x?.ts", "#frag.ts"]) {
+			expect(parseError(file).code, file).toBe("ROUTE_BAD_SEGMENT");
+		}
+		expect(parseError("a%2fb.ts").message).toMatch(/URL can hold/);
+		expect(parseError("x.dev.prod.ts").message).toMatch(/one mode/);
+	});
+
 	it("rejects a catch-all that is not the last segment", () => {
 		expect(parseError("[...rest]/edit.ts").message).toMatch(/last segment/);
 	});
@@ -71,5 +79,10 @@ describe("compareRoutePaths", () => {
 				.sort(compareRoutePaths)
 				.map((r) => r.path),
 		).toEqual(["/", "/users", "/users/me", "/users/:id", "/users/:id/edit", "/*"]);
+	});
+
+	it("orders names the same on every machine, whatever its locale", () => {
+		const paths = ["/z", "/ä", "/a"].map((path) => ({ path }));
+		expect(paths.sort(compareRoutePaths).map((r) => r.path)).toEqual(["/a", "/ä", "/z"]);
 	});
 });

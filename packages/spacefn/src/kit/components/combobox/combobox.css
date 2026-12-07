@@ -1,0 +1,43 @@
+@layer ui.components {
+	.ui-combobox {
+		position: relative;
+		inline-size: 100%;
+		anchor-scope: --ui-combobox;
+		& > .ui-input-group {
+			anchor-name: --ui-combobox;
+		}
+		/* A Datastar combobox's list: a manual popover, so placed against the field. */
+		& > .ui-combobox-popup[popover] {
+			position-anchor: --ui-combobox;
+			position-area: block-end span-inline-end;
+			min-inline-size: anchor-size(inline);
+		}
+	}
+	.ui-combobox-popup :is([role="option"], .ui-combobox-empty)[hidden] {
+		display: none;
+	}
+	.ui-combobox-popup {
+		max-block-size: min(18rem, var(--available-height, 80dvh));
+	}
+	.ui-combobox-empty {
+		padding: calc(var(--spacing) * 6) calc(var(--spacing) * 2);
+		color: var(--muted-foreground);
+		text-align: center;
+		&:empty {
+			display: none;
+		}
+	}
+	.ui-combobox-list:empty {
+		display: none;
+	}
+	.ui-combobox .ui-menu-check,
+	.ui-combobox-popup .ui-menu-check {
+		inline-size: 1rem;
+		block-size: 1rem;
+		visibility: hidden;
+	}
+	.ui-combobox-popup [aria-selected="true"] .ui-menu-check,
+	.ui-combobox-popup [data-selected] .ui-menu-check {
+		visibility: visible;
+	}
+}

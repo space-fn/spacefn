@@ -1,9 +1,10 @@
 import { Context, Effect, Layer, Predicate } from "effect";
-import { HttpRouter, type HttpServerResponse } from "effect/http";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { SpaceError } from "../errors.ts";
+import { BadRequest, SpaceError } from "../errors.ts";
 import type { ManifestMiddleware, Unchecked } from "../manifest.ts";
-import { handleErrors } from "./respond.ts";
+import { UP_PATH } from "./health.ts";
+import { errorPageResponse, handleErrors, INTERNAL, wantsHtml } from "./respond.ts";
 
 /** The rest of the request: later middleware, then the matched route. */
 export type HttpApp = Effect.Effect<HttpServerResponse.HttpServerResponse, unknown, any>;
@@ -27,7 +28,7 @@ export interface Middleware {
  * ```ts
  * // app/routes/admin/_middleware.ts
  * export default [
- *   requireUser,
+ *   authenticated,
  *   middleware((next) => Effect.map(next, HttpServerResponse.setHeader("x-frame-options", "DENY"))),
  * ];
  * ```
@@ -58,15 +59,120 @@ const loadMiddleware = (
 			);
 };
 
+/**
+ * Headers every response gets unless it sets its own: no MIME sniffing, so a
+ * stored file is never run as a script or page, no framing by other sites,
+ * no path or query (a reset token, say) in the `Referer` other sites get, no
+ * handle on the page for a window another site opened it from or in, and no
+ * Flash or PDF cross-domain policy.
+ * There is no default `Content-Security-Policy`: it depends on what the App
+ * loads, so set one in `_middleware.ts`.
+ */
+export const SECURITY_HEADERS = {
+	"x-content-type-options": "nosniff",
+	"x-frame-options": "SAMEORIGIN",
+	"referrer-policy": "strict-origin-when-cross-origin",
+	"cross-origin-opener-policy": "same-origin",
+	"x-permitted-cross-domain-policies": "none",
+} as const;
+
+/** Over https, also sent: browsers keep to https for this host and its subdomains for a year. */
+export const HSTS = {
+	"strict-transport-security": "max-age=31536000; includeSubDomains",
+} as const;
+
+/**
+ * What every Platform answers when the app itself can't (it didn't start, or
+ * its handler threw): a 500 that says nothing of why, with the same
+ * {@link SECURITY_HEADERS} as any other response.
+ */
+export const internalError = (request: Request): Response =>
+	Response.json(
+		{ error: "InternalServerError" },
+		{
+			status: 500,
+			headers:
+				request.url.startsWith("https:") ||
+				request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https"
+					? { ...SECURITY_HEADERS, ...HSTS }
+					: SECURITY_HEADERS,
+		},
+	);
+
+/**
+ * Sent with every response that sets no `Cache-Control` of its own: a shared cache (a CDN,
+ * a proxy) must not keep it, and the browser asks again before it reuses it. A Page or an
+ * answer often holds what only its visitor may see. Set your own to let one be cached.
+ */
+export const CACHE_CONTROL = { "cache-control": "private, no-cache" } as const;
+
+const isHttps = (request: HttpServerRequest.HttpServerRequest) =>
+	request.originalUrl.startsWith("https:") ||
+	request.headers["x-forwarded-proto"]?.split(",")[0]?.trim() === "https";
+
+const withSecurityHeaders = (
+	response: HttpServerResponse.HttpServerResponse,
+	request: HttpServerRequest.HttpServerRequest,
+) =>
+	Object.entries({
+		...SECURITY_HEADERS,
+		...CACHE_CONTROL,
+		...(isHttps(request) ? HSTS : {}),
+	}).reduce(
+		(out, [name, value]) =>
+			out.headers[name] === undefined ? HttpServerResponse.setHeader(out, name, value) : out,
+		response,
+	);
+
+const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+// A tab, visible ASCII and Latin-1: what every runtime's `Headers` takes.
+const HEADER_VALUE = /^[\t\x20-\x7e\x80-\xff]*$/;
+
+/**
+ * The response, or a logged 500 in its place when a header of it can't be sent: a line
+ * break in a value, or a character outside Latin-1 (a file's name in `content-disposition`,
+ * say). The runtime refuses such a header where nothing catches it, which would leave the
+ * request without an answer.
+ */
+const sendable = (
+	response: HttpServerResponse.HttpServerResponse,
+	request: HttpServerRequest.HttpServerRequest,
+): Effect.Effect<HttpServerResponse.HttpServerResponse> => {
+	const bad = Object.entries(response.headers).find(
+		([name, value]) => !HEADER_NAME.test(name) || !HEADER_VALUE.test(value),
+	);
+	if (!bad) return Effect.succeed(response);
+	return Effect.as(
+		Effect.logError(
+			`The response's "${bad[0]}" header can't be sent: its value has a line break or a character outside Latin-1. Answered 500 instead`,
+		),
+		wantsHtml(request) ? errorPageResponse(500, undefined) : INTERNAL,
+	);
+};
+
+/**
+ * The path without doubled or trailing slashes, when the request's has them: `//admin/`
+ * is `/admin`. Undefined when it is already so. A backslash is left alone: browsers read
+ * `/\host` as another site.
+ */
+export const canonicalUrl = (url: string): string | undefined => {
+	const at = url.search(/[?#]/);
+	const path = at < 0 ? url : url.slice(0, at);
+	if (!path.startsWith("/") || path.includes("\\")) return undefined;
+	const canonical = path.replace(/\/{2,}/g, "/").replace(/(?<=.)\/$/, "");
+	return canonical === path ? undefined : canonical + (at < 0 ? "" : url.slice(at));
+};
+
 const chainOf =
 	(chain: readonly Middleware[]) =>
 	(app: HttpApp): HttpApp =>
 		chain.reduceRight((next, middleware) => middleware(next), app);
 
 /**
- * Applies `before` (the entry's), then `app/routes/_middleware.ts`, to every request, with error handling
- * outermost: a failure in middleware, a handler or the router itself (no
- * matching route) becomes a proper response. `services` is provided to the
+ * Applies `before` (the entry's), then `app/routes/_middleware.ts`, to every request, with
+ * {@link SECURITY_HEADERS} and error handling outermost: a failure in middleware, a handler or the router itself (no
+ * matching route) becomes a proper response. So does a response with a header that can't be sent. A path with doubled or trailing slashes is redirected (308) to the one without. `GET /up` skips the chain, so a
+ * health check needs no session. `services` is provided to the
  * middleware (the routes get the same context from `httpLayer`).
  */
 export const middlewareLayer = (
@@ -81,7 +187,30 @@ export const middlewareLayer = (
 				...(yield* Effect.forEach(entries, loadMiddleware)).flat(),
 			]);
 			return HttpRouter.middleware(
-				(app) => Effect.provideContext(handleErrors(apply(app)), services) as never,
+				(app) =>
+					Effect.provideContext(
+						Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
+							// One URL per route, so a path rule in front (a WAF, a cache) sees what the App serves.
+							const canonical = canonicalUrl(request.url);
+							return Effect.map(
+								canonical !== undefined
+									? Effect.succeed(HttpServerResponse.redirect(canonical, { status: 308 }))
+									: Effect.flatMap(
+											handleErrors(
+												// No database takes a NUL byte in text; answered here, it is not a 500 there.
+												request.url.includes("%00")
+													? Effect.fail(new BadRequest({ message: "The URL has a NUL byte (%00)" }))
+													: request.url.split("?")[0] === UP_PATH
+														? app
+														: apply(app),
+											),
+											(response) => sendable(response, request),
+										),
+								(response) => withSecurityHeaders(response, request),
+							);
+						}),
+						services,
+					) as never,
 				{ global: true },
 			) as Layer.Layer<never, never, HttpRouter.HttpRouter>;
 		}),

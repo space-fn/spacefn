@@ -1,0 +1,240 @@
+// Reads `infra/`: the Stack in `infra/app.ts` and where each Resource is exported, as plain data for codegen.
+import { existsSync, readdirSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+
+import { Console, Effect, Option, Predicate } from "effect";
+import { SpaceError } from "spacefn";
+import {
+	loadFolders,
+	type AppConfig,
+	type StackConfig,
+	type UsedResource,
+} from "spacefn/internal/codegen";
+import {
+	APP,
+	INFRA,
+	isObserve,
+	isResource,
+	OBSERVE,
+	STACK,
+	type App,
+	type DatabaseInfo,
+	type StackInfo,
+} from "spacefn/internal/runtime";
+
+import { spacefnDir } from "./process.ts";
+
+export const INFRA_FILE = "infra/app.ts";
+
+/** The Observe App's own entry, when it needs the app's `Auth` for `access`. */
+export const OBSERVE_ENTRY = "app/observe/entry.ts";
+
+/** Observe's folder in spacefn, from the app root: codegen reads it as the Observe App's folder. */
+const observeDir = (root: string) =>
+	relative(root, join(spacefnDir(), OBSERVE)).split(sep).join("/");
+
+const infraError = (code: string, message: string, hint: string, file = INFRA_FILE) =>
+	new SpaceError({ code, message, hint, file });
+
+/** `infra/*.ts`, `app.ts` last so a Resource is found where it is declared. */
+const infraFiles = (root: string) =>
+	readdirSync(join(root, "infra"))
+		.filter((file) => file.endsWith(".ts") && !file.endsWith(".d.ts") && !file.includes(".test."))
+		.sort((a, b) => Number(a === "app.ts") - Number(b === "app.ts") || a.localeCompare(b, "en"))
+		.map((file) => `infra/${file}`);
+
+const importFile = (root: string, file: string) =>
+	Effect.tryPromise({
+		try: async () => {
+			const { runnerImport } = await import("vite");
+			const { module } = await runnerImport<Record<string, unknown>>(join(root, file), {
+				root,
+				configFile: false,
+				logLevel: "silent",
+			});
+			return module;
+		},
+		catch: (cause) =>
+			infraError(
+				"INFRA_LOAD",
+				`Could not load ${file}: ${cause instanceof Error ? cause.message : String(cause)}`,
+				"Fix the error above; infra/ files are plain TypeScript run by Node.",
+				file,
+			),
+	});
+
+const stackOf = (value: unknown): StackInfo | undefined =>
+	Predicate.hasProperty(value, STACK) ? (value[STACK] as StackInfo) : undefined;
+
+/**
+ * The Stack of the app at `root`: its Apps and the Resources each lists,
+ * with the `infra/` file and export each Resource comes from.
+ */
+export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> =>
+	Effect.gen(function* () {
+		if (!existsSync(join(root, INFRA_FILE)))
+			return yield* infraError(
+				"INFRA_MISSING",
+				`No ${INFRA_FILE} found`,
+				'Declare the Stack: export default Stack.make("my-app", { platform: Cloudflare, apps: [Web] })',
+			);
+		const exported = new Map<string, Omit<UsedResource, "info">>();
+		const databases = new Map<string, DatabaseInfo>();
+		let stack: StackInfo | undefined;
+		for (const file of infraFiles(root)) {
+			const module = yield* importFile(root, file);
+			for (const [exportName, value] of Object.entries(module)) {
+				if (!isResource(value)) continue;
+				const info = value[INFRA];
+				if (!exported.has(info.key)) exported.set(info.key, { file, exportName });
+				if (info.kind === "database") databases.set(info.name, info as DatabaseInfo);
+			}
+			if (file === INFRA_FILE) stack = stackOf(module.default);
+		}
+		if (!stack)
+			return yield* infraError(
+				"INFRA_STACK",
+				`${INFRA_FILE}'s default export is not a Stack`,
+				'export default Stack.make("my-app", { platform: Cloudflare, apps: [Web] }), with Stack from "spacefn/infra"',
+			);
+		const { name, platform, apps } = stack;
+		// Observe's App lives in .space/observe/, so a Stack of one App and Observe keeps app/ and .space/.
+		const single = apps.filter((app) => !isObserve(app)).length === 1;
+		const observe = apps.find(isObserve);
+		const names = new Set<string>();
+		const configs: AppConfig[] = [];
+		for (const app of apps as readonly App[]) {
+			const meta = app[APP];
+			if (names.has(meta.name))
+				return yield* infraError(
+					"APP_DUPLICATE",
+					`Two Apps are named ${meta.name}`,
+					"Give each App its own name.",
+				);
+			names.add(meta.name);
+			const uses: UsedResource[] = [];
+			for (const resource of meta.uses) {
+				const info = resource[INFRA];
+				const at = exported.get(info.key);
+				if (!at)
+					return yield* infraError(
+						"INFRA_UNEXPORTED",
+						`App ${meta.name} uses ${info.key}, which no infra/ file exports`,
+						"Export it from a file in infra/, e.g. export const Emails = Queue.make(...) in infra/queue.ts.",
+					);
+				// The App imports the file a Resource is in, and infra/app.ts holds the deploy's code.
+				if (at.file === INFRA_FILE)
+					return yield* infraError(
+						"INFRA_RESOURCE_FILE",
+						`App ${meta.name} uses ${info.key}, which is declared in ${INFRA_FILE}`,
+						`Move ${at.exportName} to a file of its own in infra/ (infra/env.ts, say) and import it in ${INFRA_FILE}: the App's code imports that file, and must not import the Stack.`,
+					);
+				if (!uses.some((used) => used.info.key === info.key))
+					uses.push({ info: info as UsedResource["info"], ...at });
+				if (info.kind === OBSERVE && !observe)
+					return yield* infraError(
+						"OBSERVE_UNLISTED",
+						`App ${meta.name} reports to Observe, which the Stack's apps don't list`,
+						"Add it to the Stack: Stack.make(name, { platform, apps: [Web, Dashboard] }).",
+					);
+			}
+			if (isObserve(app)) {
+				const at = exported.get(app[INFRA].key);
+				if (!at || at.file === INFRA_FILE)
+					return yield* infraError(
+						"OBSERVE_FILE",
+						"Observe is not exported from a file of its own in infra/",
+						"Declare it in infra/observe.ts (export const Dashboard = Observe.make(...)): its App imports that file, which must not import the Stack.",
+					);
+				const own = app[INFRA].access;
+				if (own && !existsSync(join(root, OBSERVE_ENTRY)))
+					return yield* infraError(
+						"OBSERVE_ENTRY",
+						`Observe has access, so it needs ${OBSERVE_ENTRY}`,
+						'Write it: export default observe(manifest, Dashboard, { services: [platform(manifest), resources(manifest), Auth.session({ user: User })] }), with observe from "spacefn/observe/runtime" and manifest from "#space/observe/manifest.ts".',
+						OBSERVE_ENTRY,
+					);
+				const appPlatform = (meta.platform ?? platform).name;
+				configs.push({
+					name: OBSERVE,
+					platform: appPlatform,
+					dir: observeDir(root),
+					out: OBSERVE,
+					uses,
+					entry: own ? OBSERVE_ENTRY : `.space/${OBSERVE}/observe.ts`,
+					observe: {
+						...at,
+						generated: !own,
+						driver: appPlatform === "cloudflare" ? "d1" : "libsql",
+					},
+				});
+				continue;
+			}
+			configs.push({
+				name: meta.name,
+				platform: (meta.platform ?? platform).name,
+				dir: meta.routes ?? (single ? "app" : `app/${meta.name}`),
+				out: single ? "" : meta.name,
+				uses,
+				...(meta.lang ? { lang: meta.lang } : {}),
+				...(meta.modules ? { modules: meta.modules } : {}),
+			});
+		}
+		return {
+			name,
+			apps: configs,
+			databases: [...databases.values()],
+			folders: yield* Effect.promise(() => loadFolders(root)),
+		};
+	});
+
+/** One App of the Stack: the one named, else the only one besides Observe. */
+export const pickApp = (
+	stack: StackConfig,
+	name: string | undefined,
+): Effect.Effect<AppConfig, SpaceError> => {
+	const own = stack.apps.filter((app) => !app.observe);
+	const found = name
+		? stack.apps.find((app) => app.name === name)
+		: own.length === 1
+			? own[0]
+			: undefined;
+	return found
+		? Effect.succeed(found)
+		: Effect.fail(
+				infraError(
+					"APP_PICK",
+					name
+						? `No App named ${name} in the Stack`
+						: `The Stack has ${stack.apps.length} Apps: ${stack.apps.map((app) => app.name).join(", ")}`,
+					"Pick one with --app <name> (SPACE_APP for Vite).",
+				),
+			);
+};
+
+/** Node and AWS Apps run in Vite on Node in dev; Cloudflare's in workerd through Alchemy. */
+const onNode = (app: AppConfig) => app.platform !== "cloudflare";
+
+/**
+ * The App `space dev` serves on its own, with Vite: one on Node or AWS, the
+ * first of the Stack's without `--app`. Undefined when Alchemy runs the
+ * Stack, as it does when every App is on Cloudflare.
+ */
+export const devApp = (
+	stack: StackConfig,
+	name: Option.Option<string>,
+): Effect.Effect<AppConfig | undefined, SpaceError> => {
+	if (Option.isSome(name))
+		return Effect.map(pickApp(stack, name.value), (app) => (onNode(app) ? app : undefined));
+	const own = stack.apps.filter((app) => !app.observe && onNode(app));
+	const [first] = own;
+	if (!first) return Effect.succeed(undefined);
+	if (own.length === 1) return Effect.succeed(first);
+	const others = own.slice(1).map((app) => app.name);
+	return Effect.as(
+		Console.log(
+			`space dev: serving ${first.name}; pass --app ${others.join(" or --app ")} for another`,
+		),
+		first,
+	);
+};

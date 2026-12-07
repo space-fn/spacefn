@@ -1,0 +1,49 @@
+{
+	"title": "Workspaces",
+	"empty": "No workspaces yet: open the first one below.",
+	"count": "{count, plural, =0 {No workspaces} one {# workspace} other {# workspaces}}",
+	"open": {
+		"title": "Open a workspace",
+		"description": "Your team's projects and issues, at its own address.",
+		"submit": "Open workspace",
+		"name": "Name",
+		"slug": "Address"
+	},
+	"columns": {
+		"name": "Name",
+		"plan": "Plan",
+		"role": "Your role"
+	},
+	"roles": {
+		"owner": "Owner",
+		"admin": "Admin",
+		"member": "Member"
+	},
+	"plans": {
+		"free": "Free: one project, no board.",
+		"pro": "Pro: as many projects as you like, and the board."
+	},
+	"settings": {
+		"title": "{name} settings",
+		"crumb": "Settings",
+		"members": "Members",
+		"email": "Email",
+		"pending": "Invited, not joined yet",
+		"remove": "Remove {name}",
+		"invite": "Invite someone",
+		"inviteHelp": "They get a link by email that joins them once they sign in.",
+		"send": "Send invite",
+		"invited": "Invited {email}",
+		"removed": "Removed",
+		"plan": "Plan",
+		"ownerOnly": "Only the owner changes the plan.",
+		"toPro": "Move to pro",
+		"toFree": "Move back to free",
+		"moved": "Now on the {plan} plan",
+		"confirmTitle": "Remove this member?",
+		"confirm": "{name} loses access to this workspace and its issues.",
+		"keep": "Keep",
+		"confirmRemove": "Remove",
+		"role": "Role"
+	}
+}

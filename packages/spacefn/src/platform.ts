@@ -1,6 +1,7 @@
 /**
- * The target's services, for `app/entry.ts`: Kv, Blob, Queue, Bus,
- * RateLimiter, an `HttpClient` and how databases connect.
+ * The Platform's Capabilities, for an App's `entry.ts`: Kv, Blob, Queue, Bus,
+ * RateLimiter, Mail (logged until a real driver follows it), an `HttpClient`
+ * and how databases connect.
  *
  * ```ts
  * import { platform } from "spacefn/platform";
@@ -8,9 +9,9 @@
  * ```
  *
  * The spacefn Vite plugin replaces this module with the `platform` of
- * `spacefn/cloudflare` or `spacefn/bun`, by the `target` in `configs/vite.ts`,
- * so the entry is the same file on both. This file only runs when the plugin
- * is missing.
+ * `spacefn/cloudflare/runtime` or `spacefn/node/runtime`, by the App's
+ * Platform in `infra/app.ts`, so the entry is the same file on both. This
+ * file only runs when the plugin is missing.
  */
 import type { Layer } from "effect";
 import type { HttpClient } from "effect/http";
@@ -18,25 +19,29 @@ import type { HttpClient } from "effect/http";
 import type { DbConnector } from "./app-layer.ts";
 import type { SpaceManifest } from "./manifest.ts";
 import type { Blob } from "./services/blob.ts";
+import type { Bucket } from "./services/bucket.ts";
 import type { Bus } from "./services/bus.ts";
 import type { Kv } from "./services/kv.ts";
+import type { Mail } from "./services/mail.ts";
 import type { Queue } from "./services/queue.ts";
 import type { RateLimiter } from "./services/rate-limiter.ts";
 
-/** What every target's platform provides. */
+/** The Capabilities every Platform provides. */
 export type PlatformServices =
 	| Kv
 	| Blob
+	| Bucket
 	| Queue
 	| Bus
 	| RateLimiter
+	| Mail
 	| HttpClient.HttpClient
 	| DbConnector;
 
 export const platform = (
-	_manifest: Pick<SpaceManifest, "queues">,
+	_manifest: Pick<SpaceManifest, "resources">,
 ): Layer.Layer<PlatformServices> => {
 	throw new Error(
-		'spacefn/platform is provided by the spacefn Vite plugin: add plugins: [space({ target })] from "spacefn/vite" to the Vite config',
+		'spacefn/platform is provided by the spacefn Vite plugin: add plugins: [space()] from "spacefn/vite" to the Vite config',
 	);
 };

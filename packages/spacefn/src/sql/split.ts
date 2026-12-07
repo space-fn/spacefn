@@ -1,4 +1,5 @@
 import { SqlError } from "./error.ts";
+import { skipQuoted } from "./lex.ts";
 
 const TRANSACTION_ERROR =
 	"Transaction statements (BEGIN, COMMIT, ROLLBACK, END) are not allowed in migrations: " +
@@ -6,15 +7,16 @@ const TRANSACTION_ERROR =
 
 /**
  * Splits a SQL script into single statements. Respects single and double quotes,
- * `--` and `/* *\/` comments, and `BEGIN ... END` trigger bodies, so triggers stay
- * whole. `CASE ... END` is counted on its own, so it cannot close a trigger body.
+ * `--` and `/* *\/` comments, Postgres's dollar quotes (`$$ ... $$`, `$body$ ... $body$`,
+ * so functions and `DO` blocks stay whole) and `E'...'` strings, and the `BEGIN ... END` body
+ * of a trigger or of a `BEGIN ATOMIC` function, so those stay whole. `CASE ... END` is counted
+ * on its own, so it cannot close a body. A temporary table's `ON COMMIT` is not a transaction statement.
  * Transaction statements (`BEGIN`, `COMMIT`, `ROLLBACK`, `END`) are refused:
  * the runner wraps every statement in its own transaction.
  */
 export function splitStatements(script: string): string[] {
 	const statements: string[] = [];
 	let current = "";
-	let quote: "'" | '"' | undefined;
 	let depth = 0;
 	let caseDepth = 0;
 	let i = 0;
@@ -31,30 +33,11 @@ export function splitStatements(script: string): string[] {
 	while (i < script.length) {
 		const char = script[i] as string;
 
-		if (quote) {
-			current += char;
-			if (char === quote) quote = undefined;
-			i++;
-			continue;
-		}
-		if (char === "'" || char === '"') {
-			quote = char;
-			current += char;
-			i++;
-			continue;
-		}
-		if (char === "-" && script[i + 1] === "-") {
-			const end = script.indexOf("\n", i);
-			const stop = end === -1 ? script.length : end;
-			current += script.slice(i, stop);
-			i = stop;
-			continue;
-		}
-		if (char === "/" && script[i + 1] === "*") {
-			const end = script.indexOf("*/", i + 2);
-			const stop = end === -1 ? script.length : end + 2;
-			current += script.slice(i, stop);
-			i = stop;
+		// A string, quoted name, comment or dollar quote is one piece, keywords and semicolons included.
+		const end = skipQuoted(script, i);
+		if (end > i) {
+			current += script.slice(i, end);
+			i = end;
 			continue;
 		}
 		if (isWordAt("CASE", i)) {
@@ -64,9 +47,12 @@ export function splitStatements(script: string): string[] {
 			else if (depth > 0) depth--;
 			else throw new SqlError("SQL_TRANSACTION", TRANSACTION_ERROR);
 		} else if (isWordAt("BEGIN", i)) {
-			// Only the BEGIN that opens a trigger body starts a block.
-			if (depth === 0 && /create\s+trigger/i.test(current)) depth++;
+			// Only the BEGIN that opens a trigger's or a function's body starts a block.
+			const atomic = /^begin\s+atomic\b/i.test(script.slice(i, i + 32));
+			if (atomic || (depth === 0 && /create\s+trigger/i.test(current))) depth++;
 			else throw new SqlError("SQL_TRANSACTION", TRANSACTION_ERROR);
+		} else if (isWordAt("COMMIT", i) && /\bon\s+$/i.test(current)) {
+			// ON COMMIT DROP, of a temporary table.
 		} else if (isWordAt("COMMIT", i) || isWordAt("ROLLBACK", i)) {
 			throw new SqlError("SQL_TRANSACTION", TRANSACTION_ERROR);
 		}

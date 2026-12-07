@@ -1,0 +1,52 @@
+{
+	"title": "Issues",
+	"empty": "No issues match.",
+	"plan": "On the {plan} plan",
+	"saved": "Saved",
+	"search": "Search issues",
+	"anyStatus": "Any status",
+	"find": "Find",
+	"list": "List",
+	"board": "Board",
+	"proOnly": "The board is on the pro plan",
+	"upgrade": "Move to pro in the settings",
+	"noProjects": "Open a project first: issues live in one.",
+	"status": {
+		"todo": "To do",
+		"doing": "Doing",
+		"done": "Done"
+	},
+	"columns": {
+		"ref": "Issue",
+		"title": "Title",
+		"status": "Status",
+		"priority": "Priority",
+		"assignee": "Assignee",
+		"due": "Due"
+	},
+	"new": {
+		"title": "New issue",
+		"project": "Project",
+		"issueTitle": "Title",
+		"submit": "Add issue",
+		"missing": "Give the issue a title.",
+		"created": "Added {ref}"
+	},
+	"project": {
+		"title": "New project",
+		"description": "A key, like WEB, starts each of its issues' numbers.",
+		"key": "Key",
+		"name": "Name",
+		"submit": "Open project"
+	},
+	"detail": {
+		"nobody": "Nobody",
+		"files": "Files",
+		"noFiles": "No files yet.",
+		"fileLimit": "One file at a time, up to 5 MB.",
+		"upload": "Upload",
+		"comments": "Comments",
+		"noComments": "No comments yet.",
+		"comment": "Write a comment…"
+	}
+}

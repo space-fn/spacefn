@@ -1,0 +1,6 @@
+@layer ui.components {
+	/* A split keeps some height even when its panes are short. */
+	.ui-split {
+		min-block-size: 12rem;
+	}
+}

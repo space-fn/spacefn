@@ -1,4 +1,4 @@
-import { html } from "spacefn";
+import { html, js } from "spacefn/datastar";
 
 import { CHOICES, type Result } from "./poll.ts";
 
@@ -15,8 +15,8 @@ export const ballot = (props: { readonly vote: string }) =>
 			([id, label]) =>
 				html`<button
 					type="button"
-					data-class:chosen="$poll.voted === '${id}'"
-					data-on:click="$poll.choice = '${id}'; @post('${props.vote}')"
+					data-class:chosen="$poll.voted === ${js(id)}"
+					data-on:click="$poll.choice = ${js(id)}; @post(${js(props.vote)})"
 				>
 					${label}
 				</button>`,
@@ -44,7 +44,7 @@ export const pollPage = (props: {
 	readonly live: string;
 	readonly results: readonly Result[];
 }) =>
-	html`<main data-signals="${signals}" data-init="@get('${props.live}')">
+	html`<main data-signals="${signals}" data-init="@get(${js(props.live)})">
 		<h1>${props.question}</h1>
 		${ballot({ vote: props.vote })}
 		<p data-show="$poll.voted !== ''">Thanks for voting.</p>

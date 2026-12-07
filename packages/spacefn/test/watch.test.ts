@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { Duration, Effect, Queue, Result, Stream } from "effect";
 
 import { watchGen } from "../src/codegen/watch.ts";
+import { appConfig, stackConfig } from "./codegen-fixtures.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -37,7 +38,12 @@ describe("watchGen", () => {
 						yield* Queue.unbounded<
 							Result.Result<{ written: readonly string[] }, { code: string }>
 						>();
-					yield* watchGen(root, "dev", "bun", Duration.millis(30)).pipe(
+					yield* watchGen(
+						root,
+						"dev",
+						Effect.succeed(stackConfig([appConfig({ platform: "node" })])),
+						Duration.millis(30),
+					).pipe(
 						Stream.runForEach((result) => Queue.offer(results, result)),
 						Effect.forkScoped,
 					);
@@ -58,11 +64,14 @@ describe("watchGen", () => {
 
 					yield* write({ "app/routes/about.ts": "" });
 					const added = yield* until((r) => Result.isFailure(r) || r.success.written.length > 0);
-					expect(Result.isSuccess(added) && added.success.written).toEqual(["manifest.ts"]);
+					expect(Result.isSuccess(added) && added.success.written).toEqual([
+						"apps.d.ts",
+						"manifest.ts",
+					]);
 
 					yield* write({ "app/durable-objects/room.ts": "" });
 					const failed = yield* until(Result.isFailure);
-					expect(Result.isFailure(failed) && failed.failure.code).toBe("TARGET_UNSUPPORTED");
+					expect(Result.isFailure(failed) && failed.failure.code).toBe("PLATFORM_UNSUPPORTED");
 
 					yield* Effect.promise(() => rm(join(root, "app/durable-objects"), { recursive: true }));
 					expect(Result.isSuccess(yield* until(Result.isSuccess))).toBe(true);

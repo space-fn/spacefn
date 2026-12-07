@@ -1,0 +1,15 @@
+@layer ui.components {
+	.ui-spinner {
+		display: inline-flex;
+		& > .ui-icon {
+			inline-size: 1rem;
+			block-size: 1rem;
+			animation: ui-spin 1s linear infinite;
+		}
+	}
+	@keyframes ui-spin {
+		to {
+			rotate: 360deg;
+		}
+	}
+}

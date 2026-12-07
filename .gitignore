@@ -9,3 +9,5 @@ output
 .cloudflare/
 .dev.vars
 .alchemy/
+.claude/worktrees/
+.claude/settings.local.json

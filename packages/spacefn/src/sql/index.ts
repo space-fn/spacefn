@@ -10,7 +10,6 @@ export {
 	type QueryMode,
 	type QueryPart,
 } from "./query-file.ts";
-export { orderMigrationFiles, parseMigrationFile, type Migration } from "./migration-file.ts";
 export {
 	analyzeQuery,
 	inferQuery,

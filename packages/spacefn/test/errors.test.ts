@@ -32,6 +32,16 @@ describe("httpStatus", () => {
 		).toEqual([400, 401, 403, 404, 409, 413, 415, 429]);
 	});
 
+	it("words the errors that carry no message from their fields", () => {
+		expect(new TooManyRequests({ retryAfterSeconds: 30 }).message).toBe(
+			"Too many tries. Try again in 30 seconds.",
+		);
+		expect(new TooManyRequests({}).message).toBe("Too many tries. Wait a little and try again.");
+		expect(new PayloadTooLarge({ limitBytes: 1024 }).message).toBe(
+			"That is too large. The limit is 1024 bytes.",
+		);
+	});
+
 	it("treats anything else as a 500", () => {
 		expect(
 			[new Error("boom"), "nope", null, { _tag: "Other" }, { _tag: "toString" }].map(httpStatus),

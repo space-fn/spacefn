@@ -1,21 +1,30 @@
 import type { Hover, Position } from "vscode-languageserver/node";
 
 import { resolveDbDir } from "../diagnostics/embedded";
+import { kitHover } from "../kit/assist";
+import { allTokens, tokenDoc } from "../kit/tokens";
 import { cssRegionAt } from "../lib/cssRegions";
+import { maskHoles } from "../lib/datastar";
 import { findHtmlTemplateRange, wordRangeAt } from "../lib/helpers";
 import { qualifierBefore, resolveSymbol, scopesAt, statementAt } from "../lib/sqlScope";
+import { datastarHover } from "./datastarHover";
 import type { LanguageCtx, LanguageDeps, SchemaInfo } from "./types";
 
 /** Hover for CSS/HTML/DataStar templates and SQL schema. */
 export async function hover(ctx: LanguageCtx, deps: LanguageDeps): Promise<Hover | null> {
-	const { cssLS, htmlLS, htmlService, getSchema, datastarDocs, datastarActionDocs } = deps;
+	const { cssLS, htmlLS, htmlService, getSchema, datastarActionDocs } = deps;
 	const text = ctx.text;
 	const offset = ctx.offset;
 	const filePath = ctx.filePath;
 	const isJsTs = ctx.isJsTs;
 	const tpl = isJsTs ? findHtmlTemplateRange(text, offset) : null;
 	const css = isJsTs ? cssRegionAt(text, offset) : null;
+	const kit = isJsTs ? (deps.kit?.(filePath) ?? null) : null;
+	const kitInfo = kit ? kitHover(kit, ctx.doc, text, offset) : null;
+	if (kitInfo) return kitInfo;
 	if (css) {
+		const token = tokenHover(ctx, deps, css.start, css.end);
+		if (token) return token;
 		const position = css.doc.positionAt(offset - css.start);
 		const found = cssLS.doHover(css.doc, position, cssLS.parseStylesheet(css.doc));
 		if (!found) return null;
@@ -27,25 +36,10 @@ export async function hover(ctx: LanguageCtx, deps: LanguageDeps): Promise<Hover
 		return { ...found, range } as Hover;
 	}
 	if (tpl && offset >= tpl.contentStart && offset <= tpl.end) {
-		let htmlText = text.slice(tpl.contentStart, tpl.end);
-		let masked = "";
-		let i = 0;
-		while (i < htmlText.length) {
-			if (htmlText[i] === "$" && htmlText[i + 1] === "{") {
-				let d = 1;
-				let j = i + 2;
-				while (j < htmlText.length && d > 0) {
-					if (htmlText[j] === "{") d++;
-					else if (htmlText[j] === "}") d--;
-					j++;
-				}
-				masked += " ".repeat(j - i);
-				i = j;
-			} else {
-				masked += htmlText[i];
-				i++;
-			}
-		}
+		const htmlText = text.slice(tpl.contentStart, tpl.end);
+		const datastar = datastarHover(ctx.doc, htmlText, tpl.contentStart, offset);
+		if (datastar) return datastar;
+		const { masked } = maskHoles(htmlText);
 		const htmlDoc = htmlService.TextDocument.create("file:///embedded.html", "html", 1, masked);
 		const pos = htmlDoc.positionAt(offset - tpl.contentStart);
 		const htmlDocParsed = htmlLS.parseHTMLDocument(htmlDoc);
@@ -55,19 +49,6 @@ export async function hover(ctx: LanguageCtx, deps: LanguageDeps): Promise<Hover
 		const wordRange2 = wordRangeAt(ctx.doc, ctx.position, /[a-zA-Z0-9_@:.-]+/);
 		if (wordRange2) {
 			const word2 = ctx.doc.getText(wordRange2);
-			// check data-* attributes
-			for (const [attr, info] of Object.entries(datastarDocs)) {
-				if (word2.startsWith(attr)) {
-					const modList = info.modifiers.length ? info.modifiers.join(", ") : "none";
-					return {
-						contents: {
-							kind: "markdown",
-							value: `**${attr}**\n\n${info.description}\n\n**Syntax:** \`${info.syntax}\`\n\n**Modifiers:** ${modList}`,
-						},
-						range: wordRange2,
-					};
-				}
-			}
 			// check @actions
 			for (const [action, info] of Object.entries(datastarActionDocs)) {
 				if (word2.startsWith(action)) {
@@ -126,4 +107,27 @@ export async function hover(ctx: LanguageCtx, deps: LanguageDeps): Promise<Hover
 		? `\n\n⚠️ Ambiguous: \`${word}\` is in more than one table here. Write ${fixes.join(" or ")}.`
 		: "";
 	return { contents: { kind: "markdown", value: value + ambiguous }, range: wordRange };
+}
+
+/** Hover for a `--token` in CSS between `start` and `end`: its value, source and swatches. */
+function tokenHover(
+	ctx: LanguageCtx,
+	deps: LanguageDeps,
+	start: number,
+	end: number,
+): Hover | null {
+	const { text, offset } = ctx;
+	let from = offset;
+	while (from > start && /[\w-]/.test(text[from - 1]!)) from--;
+	let to = offset;
+	while (to < end && /[\w-]/.test(text[to]!)) to++;
+	const name = text.slice(from, to);
+	if (!name.startsWith("--")) return null;
+	const tokens = allTokens(deps.kit?.(ctx.filePath) ?? null, deps.customProps ?? new Map());
+	const token = tokens.get(name);
+	if (!token) return null;
+	return {
+		contents: { kind: "markdown", value: tokenDoc(deps.cssLS, token) },
+		range: { start: ctx.doc.positionAt(from), end: ctx.doc.positionAt(to) },
+	};
 }

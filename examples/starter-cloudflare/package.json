@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"imports": {
-		"#configs/*": "./configs/*",
+		"#infra/*": "./infra/*",
 		"#lib/*": "./lib/*",
 		"#modules/*": "./modules/*",
 		"#space/*": "./.space/*"
@@ -15,7 +15,7 @@
 		"deploy": "space deploy",
 		"docs": "space docs",
 		"test": "vitest run --config configs/vitest.ts",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsrs --noEmit"
 	},
 	"dependencies": {
 		"effect": "catalog:",
@@ -23,9 +23,10 @@
 	},
 	"devDependencies": {
 		"@alchemy.run/cloudflare": "catalog:",
+		"@effect/vitest": "catalog:",
 		"alchemy": "catalog:",
 		"spacefn-docs": "workspace:*",
-		"typescript": "^7.0.2",
+		"tsrs": "catalog:",
 		"vite": "catalog:",
 		"vitest": "catalog:"
 	},

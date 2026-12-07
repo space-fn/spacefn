@@ -27,6 +27,19 @@ describe("Kv.memory", () => {
 		}).pipe(Effect.provide(Kv.memory)),
 	);
 
+	it.effect("refuses a ttl that isn't above zero and finite", () =>
+		Effect.gen(function* () {
+			const kv = yield* Kv;
+			yield* kv.set("k", "kept");
+			for (const ttl of [0, -1, Infinity, Number.NaN]) {
+				const error = yield* Effect.flip(kv.set("k", "new", { ttl }));
+				expect(error).toMatchObject({ _tag: "KvError", operation: "set", key: "k" });
+				expect(String(error.cause)).toContain("above zero and finite");
+			}
+			expect(yield* kv.get("k")).toEqual(Option.some("kept"));
+		}).pipe(Effect.provide(Kv.memory)),
+	);
+
 	it.effect("a new set replaces the value and its ttl", () =>
 		Effect.gen(function* () {
 			const kv = yield* Kv;

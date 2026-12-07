@@ -1,0 +1,89 @@
+@layer ui.components {
+	.ui-tags {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: calc(var(--spacing) * 1);
+		inline-size: 100%;
+		min-block-size: calc(var(--spacing) * 9);
+		padding: calc(var(--spacing) * 1) calc(var(--spacing) * 1.5);
+		border: 1px solid var(--input);
+		border-radius: var(--radius-md);
+		box-shadow: var(--shadow-sm);
+		cursor: text;
+		&:has(.ui-tags-input:focus-visible) {
+			border-color: var(--ring);
+			box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+		}
+		&:has([aria-invalid="true"]) {
+			border-color: var(--destructive);
+		}
+		&[data-disabled] {
+			opacity: 0.5;
+			cursor: not-allowed;
+		}
+	}
+	.ui-tag {
+		display: inline-flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 0.5);
+		max-inline-size: 100%;
+		block-size: calc(var(--spacing) * 6);
+		padding-inline: calc(var(--spacing) * 2) calc(var(--spacing) * 0.5);
+		border-radius: calc(var(--radius-md) - 2px);
+		background: var(--secondary);
+		color: var(--secondary-foreground);
+		font-size: 0.75rem;
+		font-weight: 500;
+		& > .ui-tag-label {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	}
+	.ui-tag-remove {
+		display: grid;
+		place-items: center;
+		flex: none;
+		inline-size: calc(var(--spacing) * 5);
+		block-size: calc(var(--spacing) * 5);
+		padding: 0;
+		border: 0;
+		border-radius: calc(var(--radius-md) - 4px);
+		background: transparent;
+		color: var(--muted-foreground);
+		cursor: pointer;
+		& > .ui-icon {
+			inline-size: calc(var(--spacing) * 3.5);
+			block-size: calc(var(--spacing) * 3.5);
+		}
+		&:hover {
+			background: color-mix(in oklch, var(--foreground) 10%, transparent);
+			color: var(--foreground);
+		}
+		&:focus-visible {
+			outline: 2px solid var(--ring);
+		}
+		&:disabled {
+			cursor: inherit;
+		}
+	}
+	.ui-tags-input {
+		flex: 1;
+		min-inline-size: calc(var(--spacing) * 20);
+		block-size: calc(var(--spacing) * 6);
+		padding-inline: calc(var(--spacing) * 1);
+		border: 0;
+		outline: none;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		font-size: 0.875rem;
+		&::placeholder {
+			color: var(--muted-foreground);
+		}
+		&::-webkit-calendar-picker-indicator {
+			display: none !important;
+		}
+	}
+}

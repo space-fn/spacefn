@@ -3,6 +3,8 @@ import type * as htmlService from "vscode-html-languageservice";
 import type { TextDocument } from "vscode-languageserver-textdocument";
 import type { Position } from "vscode-languageserver/node";
 
+import type { KitCatalog } from "../kit/catalog";
+
 export interface ColumnInfo {
 	name: string;
 	type: string;
@@ -31,6 +33,9 @@ export interface DatastarActionDoc {
 
 /** Shared dependencies for hover and definition providers. */
 export interface LanguageDeps {
+	/** The Kit catalog for the App holding a file, if it uses spacefn. */
+	kit?: (filePath: string) => KitCatalog | null;
+	customProps?: Map<string, string>;
 	htmlLS: htmlService.LanguageService;
 	cssLS: cssService.LanguageService;
 	htmlService: typeof htmlService;

@@ -1,0 +1,157 @@
+@layer ui.components {
+	.ui-input,
+	.ui-textarea,
+	.ui-select {
+		inline-size: 100%;
+		min-inline-size: 0;
+		appearance: none;
+		border: 1px solid var(--input);
+		border-radius: var(--radius-md);
+		background: transparent;
+		box-shadow: var(--shadow-sm);
+		transition:
+			border-color 0.15s,
+			box-shadow 0.15s;
+		&::placeholder {
+			color: var(--muted-foreground);
+			opacity: 1;
+		}
+		/* Browsers paint autofilled fields their own colour: keep the theme's. */
+		&:autofill {
+			-webkit-text-fill-color: var(--foreground);
+			caret-color: var(--foreground);
+			box-shadow:
+				inset 0 0 0 100vmax var(--background),
+				var(--shadow-sm);
+			&:focus-visible {
+				box-shadow:
+					inset 0 0 0 100vmax var(--background),
+					0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+			}
+		}
+		&:focus-visible {
+			outline: none;
+			border-color: var(--ring);
+			box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+		}
+		&:disabled {
+			opacity: 0.5;
+			cursor: not-allowed;
+		}
+		&:user-invalid,
+		&[aria-invalid="true"] {
+			border-color: var(--destructive);
+			&:focus-visible {
+				box-shadow: 0 0 0 3px color-mix(in oklch, var(--destructive) 20%, transparent);
+			}
+		}
+	}
+	.ui-input {
+		block-size: calc(var(--spacing) * 9);
+		padding: calc(var(--spacing) * 1) calc(var(--spacing) * 3);
+		&[type="file"] {
+			padding-block: calc(var(--spacing) * 1);
+			padding-inline-start: calc(var(--spacing) * 1);
+			color: var(--muted-foreground);
+			&::file-selector-button {
+				block-size: 100%;
+				margin-inline-end: calc(var(--spacing) * 3);
+				padding: 0 calc(var(--spacing) * 2.5);
+				border: 0;
+				border-radius: var(--radius-sm);
+				background: var(--secondary);
+				color: var(--secondary-foreground);
+				font: inherit;
+				font-weight: 500;
+				cursor: pointer;
+			}
+		}
+		/* No spinners, search clear buttons or date icons that differ by browser. */
+		&[type="number"] {
+			-moz-appearance: textfield;
+		}
+		&::-webkit-inner-spin-button,
+		&::-webkit-outer-spin-button,
+		&::-webkit-search-decoration,
+		&::-webkit-search-cancel-button {
+			appearance: none;
+			margin: 0;
+		}
+		&::-webkit-calendar-picker-indicator {
+			opacity: 0.5;
+			cursor: pointer;
+		}
+		&::-webkit-datetime-edit {
+			padding: 0;
+		}
+	}
+	.ui-textarea {
+		min-block-size: calc(var(--spacing) * 16);
+		padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
+		/* No grip, which every browser draws its own way: set `rows`, or `autoGrow`. */
+		resize: none;
+		/*
+		 * It fits its text, from `rows` lines up to `maxRows` or a `max-block-size`, then scrolls;
+		 * a script does it where `field-sizing` is missing. Without `--ui-max-rows` there's no cap.
+		 */
+		&[data-auto-grow] {
+			field-sizing: content;
+			overflow-y: auto;
+			max-block-size: calc(var(--ui-max-rows) * 1lh + calc(var(--spacing) * 4) + 2px);
+			&[rows] {
+				min-block-size: calc(var(--ui-rows) * 1lh + calc(var(--spacing) * 4) + 2px);
+			}
+		}
+	}
+	.ui-label,
+	.ui-field-label {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
+		font-weight: 500;
+		line-height: 1;
+		user-select: none;
+	}
+	.ui-field {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--spacing) * 2);
+		inline-size: 100%;
+		&[data-orientation="horizontal"] {
+			flex-direction: row;
+			align-items: center;
+			& > .ui-field-label {
+				flex: 1;
+			}
+		}
+	}
+	.ui-field-description {
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+	}
+	.ui-field-error {
+		display: none;
+		color: var(--destructive);
+		font-size: 0.875rem;
+	}
+	/* The server's error shows at once; the browser's once the user has left the control. */
+	.ui-field[data-invalid] > .ui-field-error:not(:empty),
+	.ui-field:has(:user-invalid) > .ui-field-error:not(:empty) {
+		display: block;
+	}
+	.ui-field[data-invalid] > .ui-field-label {
+		color: var(--destructive);
+	}
+	.ui-field-set {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--spacing) * 6);
+		min-inline-size: 0;
+		padding: 0;
+	}
+	.ui-field-legend {
+		margin-block-end: calc(var(--spacing) * 3);
+		font-size: 1rem;
+		font-weight: 500;
+	}
+}

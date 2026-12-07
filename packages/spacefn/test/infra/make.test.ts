@@ -1,0 +1,129 @@
+import { spawnSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { describe, expect, it } from "@effect/vitest";
+import { Effect, Option } from "effect";
+import { gen } from "spacefn/internal/codegen";
+
+import { loadInfra } from "../../src/infra/load-infra.ts";
+import consoleCommand from "../../src/infra/make/console.ts";
+import event from "../../src/infra/make/event.ts";
+import { addImports, kebab, pascal, tableName } from "../../src/infra/make/generator.ts";
+import job from "../../src/infra/make/job.ts";
+import mail from "../../src/infra/make/mail.ts";
+import migration, { migrationSource, timestamp } from "../../src/infra/make/migration.ts";
+import model from "../../src/infra/make/model.ts";
+import module from "../../src/infra/make/module.ts";
+import page from "../../src/infra/make/page.ts";
+import { fixtureApp } from "./fixture.ts";
+
+const none = Option.none<string>();
+
+describe("names", () => {
+	it("splits any casing into words", () => {
+		expect(pascal("order-item")).toBe("OrderItem");
+		expect(kebab("OrderItem")).toBe("order-item");
+		expect(tableName("OrderItem")).toBe("order_items");
+		expect(tableName("Category")).toBe("categories");
+		expect(tableName("Box")).toBe("boxes");
+	});
+
+	it("stamps a migration in UTC", () => {
+		expect(timestamp(new Date(Date.UTC(2026, 0, 2, 3, 4, 5)))).toBe("2026_01_02_030405");
+		expect(migrationSource("add_sku_to_products")).toContain('schema.table("products"');
+	});
+});
+
+describe("addImports", () => {
+	it("merges names into an import of the same module", () => {
+		expect(
+			addImports('import { Effect } from "effect";\n\nconst x = 1;\n', [
+				{ from: "effect", names: ["Effect", "Schema"] },
+				{ from: "spacefn", names: ["Job"] },
+			]),
+		).toBe(
+			'import { Effect, Schema } from "effect";\nimport { Job } from "spacefn";\n\nconst x = 1;\n',
+		);
+	});
+
+	it("adds a default import, and imports to a file without any", () => {
+		expect(addImports("const x = 1;\n", [{ from: "#space/db/main.ts", default: "MainDb" }])).toBe(
+			'import MainDb from "#space/db/main.ts";\n\nconst x = 1;\n',
+		);
+	});
+});
+
+describe("space make:*", () => {
+	it.live(
+		"writes files that typecheck",
+		() =>
+			Effect.gen(function* () {
+				const app = yield* Effect.acquireRelease(
+					Effect.promise(() => fixtureApp("mini-shopify")),
+					(fixture) => Effect.promise(fixture.cleanup),
+				);
+				const { root } = app;
+				const shops = Option.some("shops");
+				const written = [
+					...(yield* module.run(root, { name: "orders" })),
+					...(yield* model.run(root, {
+						name: "Order",
+						module: none,
+						db: Option.some("shop"),
+						migration: true,
+						factory: true,
+					})),
+					...(yield* migration.run(root, { name: "add_note_to_orders", db: Option.some("shop") })),
+					...(yield* job.run(root, { name: "SendReceipt", module: shops, queue: none })),
+					...(yield* event.run(root, { name: "ShopClosed", module: shops })),
+					...(yield* mail.run(root, { name: "ShopClosedMail", module: shops })),
+					...(yield* page.run(root, { path: "orders/[id]", app: none })),
+					...(yield* consoleCommand.run(root, { name: "orders:prune" })),
+				];
+				expect(written.map(({ file, action }) => `${action} ${file}`)).toEqual([
+					"created modules/orders/api.ts",
+					"created modules/orders/api.server.ts",
+					"created modules/orders/orders.ts",
+					"created modules/orders/models.ts",
+					expect.stringMatching(
+						/^created database\/shop\/migrations\/\d{4}_\d\d_\d\d_\d{6}_create_orders\.ts$/,
+					),
+					expect.stringMatching(
+						/^created database\/shop\/migrations\/\d{4}_\d\d_\d\d_\d{6}_add_note_to_orders\.ts$/,
+					),
+					"updated modules/shops/jobs.ts",
+					"updated modules/shops/events.ts",
+					"updated modules/shops/mail.ts",
+					"created app/routes/orders/[id].ts",
+					"created console/orders/prune.ts",
+				]);
+
+				const again = yield* Effect.flip(event.run(root, { name: "ShopClosed", module: shops }));
+				expect(again.message).toBe("modules/shops/events.ts already declares ShopClosed");
+				const queues = yield* Effect.flip(
+					job.run(root, { name: "X", module: shops, queue: Option.some("Nope") }),
+				);
+				expect(queues.hint).toContain("Emails");
+				const which = yield* Effect.flip(event.run(root, { name: "X", module: none }));
+				expect(which.hint).toContain("catalog, orders, shops");
+
+				const models = yield* Effect.promise(() =>
+					readFile(join(root, "modules/orders/models.ts"), "utf8"),
+				);
+				expect(models).toContain('{ table: "orders", db: ShopDb }');
+				expect(models).toContain("OrderFactory = Model.factory(Order");
+
+				yield* gen(root, "dev", yield* loadInfra(root));
+				const tsrs = spawnSync(
+					join(root, "node_modules", ".bin", "tsrs"),
+					["--noEmit", "-p", root],
+					{
+						encoding: "utf8",
+					},
+				);
+				expect(tsrs.stdout + tsrs.stderr).toBe("");
+			}).pipe(Effect.scoped),
+		120_000,
+	);
+});

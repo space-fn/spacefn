@@ -4,8 +4,8 @@ import { ConfigProvider, Context } from "effect";
 export type WorkerEnv = Readonly<Record<string, unknown>>;
 
 /**
- * Config from the Worker's vars and secrets, so `defineEnv`, `libsqlFromConfig`
- * and `telemetry` read them like process env on Bun. Bindings are left out.
+ * Config from the Worker's vars and secrets, so `Env` variables, `libsqlFromConfig`
+ * and `telemetry` read them like process env on Node. Bindings are left out.
  */
 export const configProvider = (env: WorkerEnv): ConfigProvider.ConfigProvider =>
 	ConfigProvider.fromUnknown(
@@ -17,7 +17,7 @@ export const binding = <T>(env: WorkerEnv, name: string, what: string): T => {
 	const value = env[name];
 	if (value === undefined || value === null || typeof value !== "object")
 		throw new Error(
-			`The Worker has no ${what} binding named ${name}. Add it to configs/infra.ts and redeploy.`,
+			`The Worker has no ${what} binding named ${name}. List its Resource in the App's uses in infra/app.ts and redeploy.`,
 		);
 	return value as T;
 };

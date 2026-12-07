@@ -12,11 +12,11 @@ import { NotFound } from "../src/errors.ts";
 import { httpLayer } from "../src/http/app.ts";
 import { middleware } from "../src/http/middleware.ts";
 import { errorPage, OnError } from "../src/http/respond.ts";
-import { route } from "../src/http/route.ts";
+import { Endpoint } from "../src/http/route.ts";
 import { staticFiles, StaticFiles } from "../src/http/static.ts";
 import type { ManifestDb, ManifestMiddleware, ManifestRoute } from "../src/manifest.ts";
 
-const manifest = { name: "app", routes: [], middleware: [], queues: [], crons: [], db: [] };
+const manifest = { name: "app", routes: [], middleware: [], resources: [], db: [] };
 
 const at = (path: `/${string}`, value: unknown): ManifestRoute => ({
 	path,
@@ -98,7 +98,14 @@ describe("app()", () => {
 			}),
 		);
 		const fetch = serve(
-			[at("/gone", route({ GET: Effect.fail(new NotFound({ message: "x" })) }))],
+			[
+				at(
+					"/gone",
+					Endpoint.get({ access: "anyone" }).handle(() =>
+						Effect.fail(new NotFound({ message: "x" })),
+					),
+				),
+			],
 			services,
 		);
 		for (const path of ["/gone", "/nothing-here"]) {
@@ -109,7 +116,14 @@ describe("app()", () => {
 
 	it("keeps errorPage as the default onError", async () => {
 		expect(appServices(app(manifest))).toBeDefined();
-		const fetch = serve([at("/gone", route({ GET: Effect.fail(new NotFound({ message: "x" })) }))]);
+		const fetch = serve([
+			at(
+				"/gone",
+				Endpoint.get({ access: "anyone" }).handle(() =>
+					Effect.fail(new NotFound({ message: "x" })),
+				),
+			),
+		]);
 		const response = await fetch("/gone");
 		expect(response.status).toBe(404);
 		expect(OnError.defaultValue()).toBe(errorPage);
@@ -117,7 +131,12 @@ describe("app()", () => {
 
 	it("runs before outside app/routes/_middleware.ts, and serves extra router layers", async () => {
 		const fetch = serve(
-			[at("/hello", route({ GET: Effect.succeed("hello") }))],
+			[
+				at(
+					"/hello",
+					Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed("hello")),
+				),
+			],
 			Layer.empty,
 			{
 				before: [tag("before")],
@@ -142,7 +161,12 @@ describe("staticFiles()", () => {
 		lookup: async (method, path) =>
 			method === "GET" && path === "/assets/app.js" ? new Response("console.log(1)") : undefined,
 	});
-	const routes = [at("/assets/other", route({ GET: Effect.succeed("from the app") }))];
+	const routes = [
+		at(
+			"/assets/other",
+			Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed("from the app")),
+		),
+	];
 
 	it("answers with the target's file, and lets every other request through", async () => {
 		const fetch = serve(routes, files, { before: [staticFiles()] });

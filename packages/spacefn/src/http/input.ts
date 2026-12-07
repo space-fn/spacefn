@@ -10,7 +10,7 @@ import { CurrentRoute } from "./route.ts";
 type Codec<A, I, RD> = Schema.Codec<A, I, RD>;
 
 /** Path parameters, with a catch-all reported under its own name (`[...path]` gives `path`). */
-const rawParams = Effect.gen(function* () {
+export const rawParams = Effect.gen(function* () {
 	const params = { ...(yield* HttpRouter.params) };
 	const current = yield* CurrentRoute;
 	if (current.catchAll && "*" in params) {

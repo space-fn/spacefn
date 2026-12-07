@@ -4,69 +4,194 @@ icon: database
 
 # Database
 
-Each folder in `app/db/` is a SQLite database: `app/db/main/` is `main`. You write the schema and the queries in SQL; `space gen` turns them into a typed service.
+Each folder in `database/` is one database, SQLite or Postgres: `database/main/` is `main`. In it you write:
+
+- the schema, as **migrations** in TypeScript,
+- the queries a Model can't express, as `.sql` files,
+- the rows to try the app with, as a **seed**.
+
+A table's rows are **Models**, which live with the feature that owns them. `space gen` reads all of this and writes a typed `MainDb`, so a typo in a column name is a type error, not a crash in production.
+
+The todo app has users, their todos, and the files attached to a todo:
 
 ```txt
-app/db/main/
-├── config.json
+database/main/
 ├── migrations/
-│   ├── 0001_todos.sql
-│   └── 0002_due_dates.sql
-└── queries/
-    ├── list-todos.sql
-    └── add-todo.sql
+│   ├── 2026_01_01_000000_create_users.ts
+│   ├── 2026_01_02_000000_create_todos.ts
+│   └── 2026_02_01_000000_add_due_dates.ts
+├── queries/
+│   ├── count-open.sql
+│   └── search-todos.sql
+└── seed.ts
 ```
 
-## `config.json`
+## `Database.make`
 
-Each database says how it's reached and when it migrates:
+Each database is a Resource declared in `infra/db.ts`. It says how the database is reached and when it migrates. An App gets it by listing it in its `uses` in `infra/app.ts`:
 
-```json [app/db/main/config.json]
-{
-	"$schema": "../../../node_modules/spacefn/schemas/db.json",
-	"driver": "d1",
-	"migrateOn": "startup"
-}
+```ts [infra/db.ts]
+import { Database } from "spacefn";
+
+export const Main = Database.make("main", { driver: "d1", migrateOn: "startup" });
 ```
 
-- `driver`: `d1`, `durable-object` or `libsql`; see [Drivers](#drivers). A driver the target doesn't have stops `space gen`.
-- `migrateOn`: `startup` applies pending migrations as the app starts. `call` never migrates by itself: your code calls `MainDb.migrate()`, or you run `space db migrate`.
-- `open` (optional): `startup`, the default, has `databases(manifest)` in `app/entry.ts` open the database once. `manual` leaves it to your code, for a database per tenant; see [Databases the app opens](#databases-the-app-opens).
+- `dialect`: `sqlite`, the default, or `postgres`; see [Postgres](#postgres).
+- `driver`: `d1`, `durable-object` or `libsql` for SQLite, `postgres` or `neon` for Postgres; see [Drivers](#drivers). Left out, it's `d1` on Cloudflare, `libsql` elsewhere, and `postgres` for a Postgres database. A driver the Platform doesn't have stops `space gen`.
+- `migrateOn`: `startup` applies pending migrations as the app starts. `call` never migrates by itself: your code calls `MainDb.migrate()`, or you run `space migrate`.
+- `open` (optional): `startup`, the default, has `resources(manifest)` in `app/entry.ts` open the database once. `manual` leaves it to your code, for a database per tenant; see [Databases the app opens](#databases-the-app-opens).
 
-The file is required, so each database's settings are written down, not guessed from the target. `$schema` gives completion and checks in the editor.
+A folder in `database/` with no `Database.make` stops `space gen` with `DB_UNDECLARED`. That way every database's settings are written down in one place.
 
 ## Migrations
 
-`NNNN_name.sql`, run in number order. Each has an `-- up` section and, optionally, a `-- down` section that undoes it:
+A migration is one change to the schema. Why not edit the tables by hand? Because the same files build your laptop's database, the test database and production's, in the same order, so they never drift apart.
 
-```sql
--- up
-CREATE TABLE todos (
-	id INTEGER PRIMARY KEY,
-	title TEXT NOT NULL,
-	done INTEGER NOT NULL DEFAULT 0
+Each file is named `<YYYY_MM_DD_HHMMSS>_<name>.ts`. They run in name order, each once. A migration's default export is `Migration.make`, which describes the change with a schema builder:
+
+```ts [database/main/migrations/2026_01_02_000000_create_todos.ts]
+import { Migration } from "spacefn";
+
+export default Migration.make((schema) =>
+	schema
+		.create("todos", (t) => {
+			t.id();
+			t.foreignId("user_id").constrained().cascadeOnDelete();
+			t.string("title");
+			t.boolean("done").default(false);
+			t.timestamps();
+		})
+		.create("attachments", (t) => {
+			t.id();
+			t.foreignId("todo_id").constrained().cascadeOnDelete();
+			t.string("name");
+			t.string("key"); // where the file is in Blob
+		}),
 );
-
--- down
-DROP TABLE todos;
 ```
 
-A migration runs all at once or not at all, so don't write `BEGIN` or `COMMIT`. Applied migrations are recorded with a checksum in a `space_migrations` table, and a migration edited after it ran is refused, so add a new one instead. Files starting with `_` are drafts and are skipped.
+A later change is a new file. This one adds an optional due date, with an index for the "due soon" page:
 
-With `"migrateOn": "startup"`, a database migrates when the app starts, on every target. To migrate at a time you choose instead, set `"call"` and run them yourself: with `space db migrate` for a libSQL database (below), or from your own code, such as a route behind admin middleware:
+```ts [database/main/migrations/2026_02_01_000000_add_due_dates.ts]
+import { Migration } from "spacefn";
+
+export default Migration.make((schema) =>
+	schema.table("todos", (t) => {
+		t.date("due_on").nullable().index();
+	}),
+);
+```
+
+- **Tables:** `schema.create`, `schema.table` (change one), `schema.drop`, `schema.dropIfExists`, `schema.rename`, and `schema.raw(sql)` for what the builder has no word for. `schema.on("postgres", (s) => ...)` runs steps on one dialect only.
+- **Columns:** `id`, `integer`, `bigInteger`, `float`, `decimal`, `string`, `text`, `boolean`, `date`, `dateTime`, `timestamp`, `timestamps`, `json`, `binary`, `uuid`, `translated` (see [i18n](13-i18n.md)) and `foreignId("user_id")`. Each takes `.nullable()`, `.default(value)`, `.unique()` and `.index()`.
+- **Foreign keys:** `foreignId(...).constrained()` points at the table its name implies (`user_id` → `users.id`). Add `.cascadeOnDelete()`, `.nullOnDelete()`, or `.onDelete(action)` to say what happens when that row is deleted.
+- **Changes:** `t.dropColumn`, `t.renameColumn`, `t.index`, `t.unique`, `t.dropIndex`, `t.dropUnique`.
+
+Migrations only move forward: there is no `down`. A migration runs all at once or not at all. It's recorded with a checksum in a `space_migrations` table, so one edited after it ran is refused: change the schema with a new one instead. Files starting with `_` are drafts and are skipped.
+
+Some statements can't run in a transaction, such as Postgres' `CREATE INDEX CONCURRENTLY`. `Migration.make((schema) => ..., { transaction: false })` runs that migration's steps one by one instead. A step that fails then leaves the ones before it applied, so keep such a migration to one step.
+
+`space migrate --pretend` prints the SQL each pending migration would run, without running it.
+
+With `migrateOn: "startup"`, a database migrates when the app starts, on every Platform. To migrate at a time you choose instead, set `migrateOn: "call"` and run them yourself: with `space migrate` for a libSQL database (below), or from your own code, such as an Endpoint behind admin middleware:
 
 ```ts [app/routes/admin/migrate.ts]
-import { route } from "spacefn";
+import { Endpoint } from "spacefn";
 
 import MainDb from "#space/db/main.ts";
 
 // POST /admin/migrate, guarded by app/routes/admin/_middleware.ts. Answers the ids it applied.
-export default route({ POST: MainDb.migrate() });
+export default Endpoint.post({ access: "authenticated" }).handle(() => MainDb.migrate());
+```
+
+## Models
+
+A Model is a table's rows as an Effect `Model.Class`. Use one for the everyday work: create a row, find it, change it, delete it. It lives in the feature that owns the rows, `modules/<feature>/models.ts`. Fields are camelCase; their columns are snake_case:
+
+```ts [modules/todos/models.ts]
+import { Schema } from "effect";
+import { Model } from "spacefn";
+
+import MainDb from "#space/db/main.ts";
+import { User } from "#modules/users/models.ts";
+
+export class Todo extends Model.Class<Todo>("Todo")(
+	{
+		id: Model.Id,
+		userId: Schema.Number,
+		title: Schema.String,
+		done: Model.Boolean,
+		dueOn: Schema.NullOr(Schema.String),
+		createdAt: Model.CreatedAt,
+		updatedAt: Model.UpdatedAt,
+	},
+	{ table: "todos", db: MainDb },
+) {
+	static user = Model.belongsTo(() => User);
+	static attachments = Model.hasMany(() => Attachment);
+}
+
+export class Attachment extends Model.Class<Attachment>("Attachment")(
+	{ id: Model.Id, todoId: Schema.Number, name: Schema.String, key: Schema.String },
+	{ table: "attachments", db: MainDb },
+) {
+	static todo = Model.belongsTo(() => Todo);
+}
+```
+
+- `Model.Id` is generated by the database, `Model.CreatedAt` and `Model.UpdatedAt` are set for you, and `Model.Boolean` stores `true`/`false` as SQLite's `1`/`0`. `primaryKey` names another field as the key.
+- **Drift is a type error.** `space gen` writes the schema the migrations leave into `MainDb`. A field with no column (`priority has no column in todos`) or a table no migration creates then fails `pnpm typecheck`. It checks that columns exist, not their types.
+
+Read and write rows through the class. Each call needs its database, like a query does:
+
+```ts [modules/todos/todos.ts]
+import { Effect } from "effect";
+import { Model } from "spacefn";
+
+import { Todo } from "./models.ts";
+
+export const basics = (userId: number) =>
+	Effect.gen(function* () {
+		const todo = yield* Todo.create({ userId, title: "Write docs", done: false, dueOn: null });
+		const found = yield* Todo.findOrFail(todo.id);
+		const open = yield* Todo.query()
+			.where(Model.and(Todo.userId.eq(userId), Todo.done.eq(false)))
+			.orderBy(Todo.id.desc())
+			.limit(10)
+			.get();
+		const withFiles = yield* Todo.query().with(Todo.attachments, Todo.user).get();
+		const done = yield* found.update({ done: true });
+		yield* done.delete();
+	});
+```
+
+- `find(key)` gives an `Option`; `findOrFail(key)` and `firstOrFail()` fail with `NotFound`, which a route answers with a 404. `count()` counts.
+- Each column is a static with `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `contains`, `startsWith`, `endsWith`, `in`, `isNull`, `asc` and `desc`; `Model.and` and `Model.or` combine conditions. Every column is also in `User.columns`, which is the only way to a field named like a class's own static: `User.name` is the class's name (`Function.name`), a string, so `User.name.asc()` doesn't type-check; write `User.columns.name.asc()`. The same goes for `length`.
+- `like` takes its pattern as it is, so a `%` or `_` in it is a wildcard. For text a user typed, use `contains`, `startsWith` or `endsWith`: they escape it, so a search for `%` doesn't match every row. In a query file, pass `Model.escapeLike(q)` and end the pattern with `ESCAPE '\'`.
+- **Relations** are `hasMany`, `hasOne` and `belongsTo`, with the key `<model>Id` unless `foreignKey` says otherwise. `.with(Todo.attachments, Todo.user)` loads them onto each row, with one more query per relation. There is no lazy loading, so a page never runs a query per row by accident. A `hasOne` or `belongsTo` is an `Option`.
+
+A Model covers one table's rows. For a join, an aggregate, or an update that must be one statement, write a query file.
+
+### Factories
+
+`Model.factory` makes rows for tests and seeds:
+
+```ts [modules/todos/models.ts]
+export const TodoFactory = Model.factory(Todo, {
+	definition: (n) => ({ userId: 1, title: `Todo ${n}`, done: false, dueOn: null }),
+	states: { done: { done: true } },
+});
+```
+
+```ts
+yield* TodoFactory.createMany(3);
+yield* TodoFactory.state("done").create({ title: "Ship it" });
+const unsaved = TodoFactory.make(); // the fields, not saved
 ```
 
 ## Queries
 
-One query per file. The file's name is the function's: `find-todo.sql` (or `find_todo.sql`, or `findTodo.sql`) is `findTodo`. What it returns comes from the statement:
+SQL that a Model can't say, such as a join, a count or a search: one query per file in `queries/`. You write plain SQL, and `space gen` gives it a typed function. The file's name is the function's: `find-todo.sql` (or `find_todo.sql`, or `findTodo.sql`) is `findTodo`. What it returns comes from the statement:
 
 | Statement                                                    | Returns              |
 | ------------------------------------------------------------ | -------------------- |
@@ -76,10 +201,11 @@ One query per file. The file's name is the function's: `find-todo.sql` (or `find
 
 `-- :many` and `-- :exec` set the other two the same way, when the statement says otherwise.
 
-```sql [app/db/main/queries/find-todo.sql]
+```sql [database/main/queries/count-open.sql]
 -- :one
--- @param id number
-SELECT id, title, done FROM todos WHERE id = :id;
+-- @param userId number
+-- @column n number
+SELECT count(*) AS n FROM todos WHERE user_id = :userId AND done = 0;
 ```
 
 - **Parameters** are `:name`. Declare their type with `-- @param name type`, or they're `unknown`.
@@ -87,7 +213,7 @@ SELECT id, title, done FROM todos WHERE id = :id;
 - **Types:** `string`, `number`, `boolean`, `bytes` (`Uint8Array`) and `unknown`; add `?` for nullable (`string?`).
 - **Optional filters:** lines between `-- case` and `-- end` are included only when their `-- when` parameters are given, so one query serves a search form:
 
-```sql [app/db/main/queries/search-todos.sql]
+```sql [database/main/queries/search-todos.sql]
 -- @param done boolean
 -- @param q string
 SELECT id, title, done FROM todos WHERE 1 = 1
@@ -103,17 +229,17 @@ ORDER BY id;
 A folder in `queries/` groups its queries under its name, as deep as you like:
 
 ```txt
-app/db/main/queries/
-├── list-todos.sql            MainDb.listTodos()
+database/main/queries/
+├── search-todos.sql          MainDb.searchTodos()
 └── todos/
     ├── mark-done.sql         MainDb.todos.markDone({ id })
     └── stats/
         └── count-done.sql    MainDb.todos.stats.countDone()
 ```
 
-A query and a folder can't share a name (`todos.sql` beside `todos/`). Files and folders starting with `_` are drafts and skipped.
+A query and a folder can't share a name (`todos.sql` beside `todos/`). Files and folders starting with `_` are drafts and skipped. A query file is in its database's dialect: the one place an app is tied to it. `space gen` checks every query file with SQLite's parser, so on Postgres keep them to SQL both understand, and write Postgres-only SQL with `` sql`...` `` templates.
 
-`space gen` checks each query against the migrations and reports a wrong column or table with its file. The VS Code extension shows the same as you type.
+`space gen` checks each query against the schema the migrations leave and reports a wrong column or table with its file. The VS Code extension shows the same as you type.
 
 ## Using a database
 
@@ -122,57 +248,96 @@ Import the generated class and call its queries on it:
 ```ts
 import MainDb from "#space/db/main.ts";
 
-const todos = yield * MainDb.listTodos();
-yield * MainDb.addTodo({ title: "Ship" });
+const todos = yield* MainDb.searchTodos({ q: "ship" });
+const open = yield* MainDb.countOpen({ userId: 1 }); // Option<{ n: number }>
 ```
 
-`yield* MainDb` gives every query at once, as a service to pass around. Queries fail with Effect's `SqlError`, which says why (a constraint, for example), so you can handle it. A row that doesn't match the generated types is a defect. For SQL that doesn't fit a query file, get Effect's `SqlClient` with `` sql`...` `` templates; the VS Code extension checks those too.
+`yield* MainDb` gives every query at once, as a service to pass around. Queries and Models fail with Effect's `SqlError`, which says why (a constraint, for example), so you can handle it. A row that doesn't match the generated types or the Model is a defect. For SQL that doesn't fit a query file, get Effect's `SqlClient` with `` sql`...` `` templates; the VS Code extension checks those too.
+
+## Seeds
+
+`database/<name>/seed.ts` fills a database with rows to try the app with. Its default export is an Effect that uses the database, usually through factories:
+
+```ts [database/main/seed.ts]
+import { Effect } from "effect";
+
+import { TodoFactory } from "#modules/todos/models.ts";
+import { UserFactory } from "#modules/users/models.ts";
+
+export default Effect.gen(function* () {
+	const ada = yield* UserFactory.create({ name: "Ada", email: "ada@example.com" });
+	yield* TodoFactory.createMany(3, { userId: ada.id });
+	yield* TodoFactory.state("done").create({ userId: ada.id, title: "Set up the app" });
+});
+```
+
+`space db:seed` runs it, after `space migrate`; `space migrate --seed` does both.
 
 ## Drivers
 
-Every driver is SQLite, so the same SQL runs everywhere. Each database names its own in `config.json`, so one app can mix them: `main` on D1 and `rooms` inside Durable Objects, say.
+Each database names its driver in `Database.make`, so one app can mix them: `main` on D1 and `rooms` inside Durable Objects, say, or `main` on Postgres and the per-tenant ones on libSQL.
 
-| Driver           | Target     | Where the data is                                                                             |
-| ---------------- | ---------- | --------------------------------------------------------------------------------------------- |
-| `d1`             | Cloudflare | A D1 database, created on deploy.                                                             |
-| `durable-object` | Cloudflare | Inside each Durable Object: `MainDb.layer(durableObjectSql(ctx.storage))` in its constructor. |
-| `libsql`         | both       | `DB_<NAME>_URL` (and `DB_<NAME>_AUTH_TOKEN`): Turso, `sqld`, or a `file:`.                    |
+| Driver           | Dialect  | Platform   | Where the data is                                                                             |
+| ---------------- | -------- | ---------- | --------------------------------------------------------------------------------------------- |
+| `d1`             | SQLite   | Cloudflare | A D1 database, created on deploy.                                                             |
+| `durable-object` | SQLite   | Cloudflare | Inside each Durable Object: `MainDb.layer(durableObjectSql(ctx.storage))` in its constructor. |
+| `libsql`         | SQLite   | all        | `DB_<NAME>_URL` (and `DB_<NAME>_AUTH_TOKEN`): Turso, `sqld`, or a `file:` (not on AWS).       |
+| `postgres`       | Postgres | all        | `DB_<NAME>_URL`: Supabase, RDS, Neon, a container, any Postgres server.                       |
+| `neon`           | Postgres | all        | A Neon project the deploy creates; behind Hyperdrive on Cloudflare.                           |
 
-On Bun, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, queue and cron processes share it. D1 has no transactions, so spacefn runs atomic work there as one batch.
+On Node, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, jobs and schedule processes share it. A Worker has no file to fall back on: on Cloudflare a libSQL database needs its URL even in dev, and `space check` warns when it isn't set (use `d1` for a local one). D1 has no transactions, so spacefn runs atomic work there as one batch.
+
+## Postgres
+
+A database with `dialect: "postgres"` is Postgres everywhere: in development, in tests and in production. Its migrations, Models and factories are the same code as on SQLite; the schema builder writes Postgres types (`boolean`, `timestamptz`, `jsonb`, `bytea`), and `Model.Boolean` reads either kind of boolean.
+
+```ts [infra/db.ts]
+export const Main = Database.make("main", { dialect: "postgres", migrateOn: "startup" });
+```
+
+- **`postgres`** reads `DB_MAIN_URL`, `postgres://user:password@host:5432/db`, from `.env` locally and from `.env.<stage>` or the environment on deploy. Supabase, RDS and any other server work the same; on Cloudflare the Worker connects over TCP sockets and keeps no connection between requests: each statement or transaction opens its own, so use the provider's pooled URL.
+- **`neon`** has the deploy create a Neon project, with `NEON_API_KEY` set. On Cloudflare the Worker reaches it through Hyperdrive, which pools and caches connections; on Node and AWS the App gets its URL as `DB_MAIN_URL`. Locally, set `DB_MAIN_URL` yourself, to a branch of it or a local Postgres.
+- **Values** come back in SQLite's shapes, so the same code reads either: timestamps as ISO strings (`infinity` and `-infinity` as those words), `json` and `jsonb` as JSON text, `bigint` and `numeric` as numbers. A `bigint` past 2^53 or a `numeric` of more than 15 digits stays exact as a string, which a `number` field refuses: type that column `string`. SQLite has no exact integer past 2^53 (libSQL fails on one, D1 rounds it), so store such a value as text there.
+- **Tests** run on pglite, Postgres compiled to WebAssembly, in memory: `testApp` gives each test a fresh database with the migrations applied, so no server is needed. Add `@effect/sql-pglite` as a dev dependency.
+- **`space migrate`** and its commands work on Postgres too; `migrate:fresh` drops the tables of the connection's schema.
+
+`examples/services-aws` uses a Postgres database.
 
 ## Databases the app opens
 
-Some apps have many databases of one shape, such as one per customer. Write the shape once as a folder in `app/db/`, with `"open": "manual"`:
+Some apps have many databases of one shape, such as one per customer team. Why? Each team's data is then apart from the others', and can be moved or deleted on its own. Write the shape once as a folder in `database/`, with `open: "manual"`:
 
-```json [app/db/shop/config.json]
-{
-	"driver": "libsql",
-	"migrateOn": "startup",
-	"open": "manual"
-}
+```ts [infra/db.ts]
+export const Team = Database.make("team", {
+	driver: "libsql",
+	migrateOn: "startup",
+	open: "manual",
+});
 ```
 
-`space gen` types `ShopDb`'s queries as usual, but `databases(manifest)` doesn't open it, a deploy creates nothing for it, and `space db` skips it unless `--db shop` names it. Open each database yourself with `ShopDb.layer(connection)`, which applies the migrations when it builds, and provide it where it's used:
+`space gen` types `TeamDb`'s queries as usual. But `resources(manifest)` doesn't open it, a deploy creates nothing for it, and `space migrate` skips it unless `--db team` names it. Open each database yourself with `TeamDb.layer(connection)`, which applies the migrations when it builds, and provide it where it's used:
 
 ```ts
 import { libsql } from "spacefn/libsql";
 
-const acme = ShopDb.layer(libsql({ url: "libsql://shop-acme.turso.io", authToken }));
-yield * ShopDb.listProducts().pipe(Effect.provide(acme));
+const acme = TeamDb.layer(libsql({ url: "libsql://team-acme.turso.io", authToken }));
+yield* Todo.query().get().pipe(Effect.provide(acme));
 ```
 
-`libsql` from `spacefn/libsql` talks to libSQL over HTTP (Turso, `sqld`, `turso dev`) with the fetch-only client, so it runs on both targets, in Workers and Durable Objects too. A local `file:` database needs the native client, `libsqlDatabase` from `spacefn/bun`.
+`libsql` from `spacefn/libsql` talks to libSQL over HTTP (Turso, `sqld`, `turso dev`) with the fetch-only client, so it runs on every Platform, in Workers and Durable Objects too. A local `file:` database needs the native client, `libsqlDatabase` from `spacefn/node/runtime`. A Postgres database per tenant opens the same way, with `postgres({ url })` from `spacefn/postgres`.
 
-To keep one connection per tenant across requests, an Effect `LayerMap` from the tenant's key to its layer opens each on first use and closes it when idle, and a `_middleware.ts` provides the request's: `examples/mini-shopify` does this, creating each shop's database with Turso's Platform API.
+To keep one connection per tenant across requests, an Effect `LayerMap` from the tenant's key to its layer opens each on first use and closes it when idle. A query or command that names the tenant in its args runs on that tenant's layer, with `Effect.provide(effect, Tenants.get(key))`; a `_middleware.ts` does the same for a route. `examples/mini-shopify` does this, creating each shop's database with Turso's Platform API.
 
-## `space db`
+## `space migrate`
 
-For libSQL databases:
+For libSQL and Postgres databases:
 
-```sh
-space db status            # applied, pending, and edited migrations
-space db migrate           # apply what's pending
-space db rollback --steps 2 --db main
+```bash
+space migrate:status             # applied, pending, and edited migrations
+space migrate                    # apply what's pending
+space migrate --pretend          # print the SQL it would run
+space migrate:fresh --seed       # drop every table, migrate, then seed
+space db:seed --db main          # run database/main/seed.ts
 ```
 
 It reads `.env`, like the app. D1 and Durable Object databases migrate when the Worker starts.

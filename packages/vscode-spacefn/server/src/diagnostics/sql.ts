@@ -1,15 +1,16 @@
 import * as path from "node:path";
 
 import { parseQueryFile } from "spacefn/internal/sql";
-import { scanMigrations, scratchDatabase } from "spacefn/internal/sql/node";
+import { nativeImport, scanMigrations, scratchDatabase } from "spacefn/internal/sql/node";
 import type { TextDocument } from "vscode-languageserver-textdocument";
 import { Diagnostic, DiagnosticSeverity, Range } from "vscode-languageserver/node";
 
 import { maskSql } from "../lib/sqlScope";
+import { pathOf } from "../lib/uri";
 
 /** Every spacefn driver (D1, Durable Object SQLite, libSQL) speaks SQLite, so only the migrations matter. */
 export function loadMigrations(dbDir: string) {
-	return scanMigrations(path.join(dbDir, "migrations"));
+	return scanMigrations(path.join(dbDir, "migrations"), nativeImport);
 }
 
 /** Extracts an identifier from a database error message, for underlining. */
@@ -56,7 +57,7 @@ export function rangeForIdentifier(
 /** Validates a query file and returns diagnostics. */
 export async function validateSqlDiagnostics(doc: TextDocument): Promise<Diagnostic[]> {
 	const uri = doc.uri;
-	const filePath = uri.startsWith("file://") ? decodeURIComponent(uri.replace("file://", "")) : uri;
+	const filePath = pathOf(uri);
 	const m = filePath.match(/[/\\]app[/\\]db[/\\]([^/\\]+)[/\\]queries[/\\]/);
 	if (!m) return [];
 	const dbDir = filePath.replace(/[/\\]queries[/\\].*/, "");

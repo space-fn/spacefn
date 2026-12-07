@@ -3,8 +3,9 @@ import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
 import { NotFound } from "../src/errors.ts";
+import { entriesToRecord } from "../src/http/body.ts";
 import { Input } from "../src/http/input.ts";
-import { route, routesLayer } from "../src/http/route.ts";
+import { Endpoint, routesLayer } from "../src/http/route.ts";
 import type { ManifestRoute, Unchecked } from "../src/manifest.ts";
 
 const entry = (
@@ -34,14 +35,14 @@ const serve = (routes: readonly Unchecked<ManifestRoute>[]) => {
 	};
 };
 
-const todos = route({
-	GET: Effect.gen(function* () {
-		const { id } = yield* Input.params(Schema.Struct({ id: Schema.FiniteFromString }));
-		if (id === 404) return yield* new NotFound({ message: `No todo ${id}` });
-		return { id };
-	}),
-	DELETE: Effect.succeed(undefined),
-});
+const todos = [
+	Endpoint.get({ params: { id: Schema.FiniteFromString }, access: "anyone" }).handle(({ params }) =>
+		params.id === 404
+			? Effect.fail(new NotFound({ message: `No todo ${params.id}` }))
+			: Effect.succeed({ id: params.id }),
+	),
+	Endpoint.delete({ access: "anyone" }).handle(() => Effect.succeed(undefined)),
+];
 
 describe("routesLayer", () => {
 	it("serves each method's value and answers typed errors", async () => {
@@ -67,15 +68,13 @@ describe("routesLayer", () => {
 	});
 
 	it("reports a catch-all under its own name and decodes the query", async () => {
-		const files = route({
-			GET: Effect.gen(function* () {
-				const { path } = yield* Input.params(Schema.Struct({ path: Schema.String }));
-				const { size } = yield* Input.query(
-					Schema.Struct({ size: Schema.optional(Schema.Literals(["s", "l"])) }),
-				);
-				return { path, size: size ?? null };
-			}),
-		});
+		const files = Endpoint.get({
+			params: { path: Schema.String },
+			query: Schema.Struct({ size: Schema.optional(Schema.Literals(["s", "l"])) }),
+			access: "anyone",
+		}).handle(({ params, query }) =>
+			Effect.succeed({ path: params.path, size: query.size ?? null }),
+		);
 		const fetch = serve([entry("/files/*", files, "path")]);
 		expect((await fetch("/files/a/b.png?size=l")).body).toBe('{"path":"a/b.png","size":"l"}');
 		const bad = await fetch("/files/a.png?size=xl");
@@ -83,11 +82,48 @@ describe("routesLayer", () => {
 		expect(JSON.parse(bad.body)).toMatchObject({ error: "BadRequest", message: "Invalid query" });
 	});
 
-	it.effect("fails at startup when a file does not export a route", () =>
+	it("still reads params with Input.params", async () => {
+		const legacy = Endpoint.get({ access: "anyone" }).handle(() =>
+			Input.params(Schema.Struct({ id: Schema.String })),
+		);
+		const fetch = serve([entry("/raw/:id", legacy)]);
+		expect((await fetch("/raw/a")).body).toBe('{"id":"a"}');
+	});
+
+	it("checks access before it reads the body", async () => {
+		const Body = Schema.Struct({ n: Schema.Number });
+		const fetch = serve([
+			entry(
+				"/private",
+				Endpoint.post({ body: Body, access: "authenticated" }).handle(({ body }) =>
+					Effect.succeed(body),
+				),
+			),
+			entry(
+				"/policy/:id",
+				Endpoint.get({
+					access: ({ payload }) => Effect.succeed(payload.id === "ok"),
+				}).handle(() => Effect.succeed("yes")),
+			),
+		]);
+		const post = { method: "POST", body: "{nope", headers: { "content-type": "application/json" } };
+		expect((await fetch("/private", post)).status).toBe(401);
+		expect((await fetch("/policy/ok")).body).toBe("yes");
+		expect((await fetch("/policy/no")).status).toBe(403);
+	});
+
+	it.effect("fails at startup when a file does not export an Endpoint", () =>
 		Effect.gen(function* () {
 			for (const [value, message] of [
-				[{ GET: Effect.succeed(1) }, "not a route"],
-				[route({}), "no handlers"],
+				[{ GET: Effect.succeed(1) }, "not an Endpoint"],
+				[[], "not an Endpoint"],
+				[
+					[
+						Endpoint.get({ access: "anyone" }).handle(() => Effect.void),
+						Endpoint.get({ access: "anyone" }).handle(() => Effect.void),
+					],
+					"Two GET",
+				],
 			] as const) {
 				const error = yield* Layer.build(
 					routesLayer([entry("/x", value)]).pipe(Layer.provide(HttpRouter.layer)),
@@ -104,9 +140,9 @@ describe("Input.body", () => {
 		title: Schema.String,
 		tags: Schema.optional(Schema.Array(Schema.String)),
 	});
-	const create = route({
-		POST: Effect.map(Input.body(Todo, { maxBytes: 64 }), (todo) => ({ created: todo })),
-	});
+	const create = Endpoint.post({ body: Todo, limits: { maxBytes: 64 }, access: "anyone" }).handle(
+		({ body }) => Effect.succeed({ created: body }),
+	);
 	const post = (body: BodyInit, type: string) => ({
 		method: "POST",
 		body,
@@ -123,6 +159,32 @@ describe("Input.body", () => {
 			post("title=b&tags=x&tags=y", "application/x-www-form-urlencoded"),
 		);
 		expect(form.body).toBe('{"created":{"title":"b","tags":["x","y"]}}');
+	});
+
+	it("refuses a form with more fields than maxFields", async () => {
+		const few = Endpoint.post({
+			body: Todo,
+			limits: { maxFields: 3 },
+			access: "anyone",
+		}).handle(({ body }) => Effect.succeed({ created: body }));
+		const fetch = serve([entry("/todos", few)]);
+		const send = (form: string) => fetch("/todos", post(form, "application/x-www-form-urlencoded"));
+		expect((await send("title=b&tags=x&tags=y")).status).toBe(200);
+		const many = await send("title=b&tags=x&tags=y&tags=z");
+		expect([many.status, many.body]).toEqual([
+			400,
+			'{"error":"BadRequest","message":"Too many fields (at most 3)"}',
+		]);
+	});
+
+	it("reads keys named like Object's own as plain fields", () => {
+		const record = entriesToRecord(
+			new URLSearchParams("constructor=a&constructor=b&toString=c&__proto__=d"),
+		);
+		expect(record["constructor"]).toEqual(["a", "b"]);
+		expect(record["toString"]).toBe("c");
+		expect(record["__proto__"]).toBe("d");
+		expect(({} as Record<string, unknown>)["d"]).toBeUndefined();
 	});
 
 	it("answers bad input with 400, too large with 413 and other types with 415", async () => {

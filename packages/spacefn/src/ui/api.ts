@@ -1,0 +1,139 @@
+/**
+ * Server Queries and Commands over RPC: a module's `api.ts` declares them
+ * with `Query.make` and `Command.make`, and the `api.server.ts` beside it
+ * implements them with `Api.handle`. The browser gets Layers that call them
+ * over effect/rpc at {@link RPC_PATH}.
+ */
+import { Context, Effect, Layer, Predicate, Schema, Stream } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import { Rpc, RpcClient, RpcGroup, RpcSerialization } from "effect/rpc";
+import { Component } from "effect/ui";
+
+import { apiInfo, fieldErrorsOf, type ApiInfo } from "./define.ts";
+
+/** Where the browser calls the server's Queries and Commands. */
+export const RPC_PATH = "/__space/rpc";
+
+/** A shared module: its exports, some of them Queries and Commands. */
+export type ApiModule = Readonly<Record<string, unknown>>;
+
+/** A Query or Command the server implements. */
+export interface ApiService {
+	/** Its name, and the RPC's tag. */
+	readonly key: string;
+	readonly tag: Context.Key<any, (payload: unknown) => Effect.Effect<unknown, unknown>>;
+	readonly info: ApiInfo;
+	readonly success: Schema.Top;
+	/** Every error the page may see: the declared ones, and `FieldErrors` for a Command. */
+	readonly error: Schema.Top;
+	/** A Command without `success`: what its handler returns isn't sent. */
+	readonly silent: boolean;
+	/** A live Query: its RPC streams a result per run. */
+	readonly live: boolean;
+	readonly toLayer: (run: (payload: unknown) => unknown) => Layer.Layer<any>;
+}
+
+const asService = (value: unknown): ApiService | undefined => {
+	const info = apiInfo(value);
+	if (!info || typeof value !== "function") return undefined;
+	const service = value as unknown as {
+		readonly key: string;
+		readonly success: Schema.Top;
+		readonly error: Schema.Top;
+		readonly toLayer: (run: unknown) => Layer.Layer<any>;
+	};
+	const silent = info.kind === "command" && service.success === (Component.Noop as unknown);
+	return {
+		key: service.key,
+		tag: value as unknown as ApiService["tag"],
+		info,
+		success: silent ? Schema.Void : service.success,
+		error: service.error,
+		silent,
+		live: info.refreshOn !== undefined,
+		toLayer: (run) => service.toLayer(run),
+	};
+};
+
+/** The Queries and Commands the shared modules export, and the Commands' prechecks, each once, by name. */
+export const apiServices = (modules: readonly ApiModule[]): readonly ApiService[] => {
+	const byKey = new Map<string, ApiService>();
+	const found = (value: unknown) =>
+		Predicate.hasProperty(value, "precheck") ? [value, value.precheck] : [value];
+	for (const module of modules)
+		for (const value of Object.values(module).flatMap(found)) {
+			const service = asService(value);
+			if (!service) continue;
+			const known = byKey.get(service.key);
+			if (known && known.tag !== service.tag)
+				throw new Error(`Two Queries or Commands are named ${JSON.stringify(service.key)}`);
+			byKey.set(service.key, service);
+		}
+	return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key, "en"));
+};
+
+/**
+ * One RPC per service, named by its key. A Command's payload travels as the
+ * encoded JSON its schema made, so the server decodes it itself and answers a
+ * bad one with `FieldErrors`.
+ */
+export const apiGroup = (services: readonly ApiService[]): RpcGroup.RpcGroup<Rpc.Any> =>
+	RpcGroup.make(
+		...services.map((service) =>
+			Rpc.make(service.key, {
+				payload: service.info.kind === "command" ? Schema.Unknown : service.info.payload,
+				success: service.success,
+				error: service.error,
+				...(service.live ? { stream: true } : {}),
+			}),
+		),
+	) as unknown as RpcGroup.RpcGroup<Rpc.Any>;
+
+const isClientError = (error: unknown) => Predicate.isTagged(error, "RpcClientError");
+
+type FlatClient = (tag: string, payload: unknown) => any;
+
+/** A service's browser implementation: the RPC, with a broken connection as a defect. */
+const remote = (client: FlatClient, service: ApiService) => (payload: unknown) => {
+	const send = (sent: unknown) =>
+		Effect.catchIf(client(service.key, sent), isClientError, (e) => Effect.die(e));
+	if (service.live)
+		return Stream.catchIf(
+			client(service.key, payload) as Stream.Stream<unknown, unknown>,
+			isClientError,
+			(e) => Stream.die(e),
+		);
+	if (service.info.kind === "query") return send(payload);
+	// Checked here first, so a bad form fails without a round trip.
+	return Schema.encodeUnknownEffect(service.info.payload as Schema.Codec<unknown, unknown>)(
+		payload,
+	).pipe(Effect.mapError(fieldErrorsOf), Effect.flatMap(send));
+};
+
+/**
+ * The RPC client's transport to `url`, exactly: Effect's adds a slash to the end of it,
+ * which the server would answer with a redirect to the path without.
+ */
+export const rpcProtocol = (url: string) =>
+	RpcClient.layerProtocolHttp({
+		url,
+		transformClient: HttpClient.mapRequest(HttpClientRequest.setUrl(url)),
+	});
+
+/** The browser's Layer for the shared modules' services: each calls the server at {@link RPC_PATH}. */
+export const apiClient = (modules: readonly ApiModule[]): Layer.Layer<any> => {
+	const services = apiServices(modules);
+	if (services.length === 0) return Layer.empty as Layer.Layer<any>;
+	return Layer.unwrap(
+		Effect.map(RpcClient.make(apiGroup(services), { flatten: true }), (client) =>
+			Layer.mergeAll(
+				...(services.map((service) =>
+					service.toLayer(remote(client as unknown as FlatClient, service)),
+				) as [Layer.Layer<any>]),
+			),
+		),
+	).pipe(
+		Layer.provide(rpcProtocol(RPC_PATH)),
+		Layer.provide([RpcSerialization.layerNdjson, FetchHttpClient.layer]),
+	) as Layer.Layer<any>;
+};

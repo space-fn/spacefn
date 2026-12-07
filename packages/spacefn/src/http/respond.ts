@@ -1,7 +1,14 @@
 import { Cause, Context, Effect, Option, Schema, SchemaIssue } from "effect";
 import { HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { BadRequest, httpStatus, isHttpError, NotFound, type HttpError } from "../errors.ts";
+import {
+	BadRequest,
+	httpStatus,
+	isHttpError,
+	NotFound,
+	SpaceError,
+	type HttpError,
+} from "../errors.ts";
 import { escapeHtml, Html } from "../html.ts";
 
 /** An HTML response. */
@@ -26,11 +33,47 @@ export const badRequestFrom = (what: string, error: Schema.SchemaError): BadRequ
 		})),
 	});
 
-/** A redirect. The default 303 makes the browser GET `to`, which is right after a form post. */
+export type RedirectStatus = 301 | 302 | 303 | 307 | 308;
+
+export interface RedirectOptions {
+	/** Default 303. */
+	readonly status?: RedirectStatus;
+	/** Lets `to` be another site's URL. Only for a URL the App chose, never one from the request. */
+	readonly external?: boolean;
+}
+
+/** A path, query or fragment of this App. Not `//host` or `/\host`, which browsers read as another site. */
+const isLocal = (to: string) => /^(?:\/(?![/\\])|[?#])/.test(to);
+
+/**
+ * A redirect. The default 303 makes the browser GET `to`, which is right after a form post.
+ * `to` is a path of this App, so `redirect(query.next)` can't send a visitor to another
+ * site; anything else throws, unless `external` is set. What a header can't carry in `to`
+ * (a line break, a space, a letter outside ASCII) is percent-encoded.
+ *
+ * ```ts
+ * redirect("/orders");
+ * redirect("/orders", 302);
+ * redirect(checkout.url, { external: true });
+ * ```
+ */
 export const redirect = (
 	to: string,
-	status: 301 | 302 | 303 | 307 | 308 = 303,
-): HttpServerResponse.HttpServerResponse => HttpServerResponse.redirect(to, { status });
+	options: RedirectStatus | RedirectOptions = {},
+): HttpServerResponse.HttpServerResponse => {
+	const { status = 303, external = false }: RedirectOptions =
+		typeof options === "number" ? { status: options } : options;
+	if (!external && !isLocal(to))
+		throw new SpaceError({
+			code: "REDIRECT_EXTERNAL",
+			message: "redirect() got a target that is not a path of this App",
+			hint: 'Pass a path that starts with one "/". For another site\'s URL that the App chose itself: redirect(url, { external: true })',
+		});
+	return HttpServerResponse.redirect(
+		to.replace(/\p{Cs}/gu, "\ufffd").replace(/[^\x21-\x7e]+/g, encodeURIComponent),
+		{ status },
+	);
+};
 
 /**
  * Turns a handler's value into a response: a response passes through, `html`
@@ -73,7 +116,8 @@ export const errorResponse = (error: HttpError): HttpServerResponse.HttpServerRe
 		: response;
 };
 
-const INTERNAL = HttpServerResponse.jsonUnsafe(
+/** The opaque 500, as JSON. */
+export const INTERNAL = HttpServerResponse.jsonUnsafe(
 	{ error: "InternalError", message: "Something went wrong" },
 	{ status: 500 },
 );
@@ -101,7 +145,7 @@ export const wantsHtml = (request: HttpServerRequest.HttpServerRequest): boolean
 	request.headers["datastar-request"] !== "true" &&
 	(request.headers.accept ?? "").split(",")[0]!.trim().startsWith("text/html");
 
-/** A plain error page with the status, its name and the error's message, if it has one. */
+/** A plain error page with the status, its name, the error's message, if it has one, and a link home. */
 export const errorPageResponse = (
 	status: number,
 	message: string | undefined,
@@ -113,7 +157,7 @@ export const errorPageResponse = (
 				`<meta name="viewport" content="width=device-width, initial-scale=1">` +
 				`<title>${title}</title></head><body><main><h1>${title}</h1>` +
 				(message ? `<p>${escapeHtml(message)}</p>` : "") +
-				`</main></body></html>`,
+				`<p><a href="/">Back to the home page</a></p></main></body></html>`,
 		),
 		{ status },
 	);
@@ -124,7 +168,10 @@ const fromServerError = (error: unknown): HttpError | undefined => {
 	if (!HttpServerError.isHttpServerError(error)) return undefined;
 	const { reason } = error;
 	if (reason._tag === "RouteNotFound")
-		return new NotFound({ message: `No route for ${reason.request.method} ${reason.request.url}` });
+		// The path only: a query can hold a token, which an error page should not repeat.
+		return new NotFound({
+			message: `No route for ${reason.request.method} ${reason.request.url.split("?")[0]}`,
+		});
 	if (reason._tag === "RequestParseError")
 		return new BadRequest({ message: "Could not parse the request" });
 	return undefined;

@@ -4,20 +4,63 @@ icon: terminal-2
 
 # CLI
 
-`space` comes with `spacefn`. Run it with `npx space <command>`, or through the app's scripts (`npm run dev`).
+`space` comes with `spacefn`. Run it with `npx space <command>`, or through the app's scripts (`npm run dev`). `space list` prints every command, then the app's own in [`console/`](../4-folders/10-console.md).
 
-| Command                                                      | What it does                                                                                                                                                          |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `space dev [--port N]`                                       | Runs the app locally and regenerates `.space/` on every change. Cloudflare: workerd through Alchemy. Bun: Vite inside Bun, with queues and crons in the same process. |
-| `space build`                                                | `vite build` with `configs/vite.ts`, into `dist/` (Bun). Cloudflare builds during `deploy`.                                                                           |
-| `space deploy [--stage S] [--yes]`                           | `alchemy deploy configs/infra.ts` for stage `S` (default `prod`). `--yes` skips the approval.                                                                         |
-| `space destroy [--stage S] [--yes]`                          | `alchemy destroy configs/infra.ts`: deletes everything stage `S` deployed, its data included.                                                                         |
-| `space gen [--watch] [--prod]`                               | Writes `.space/` from `app/` and `configs/`. `--prod` takes `.prod.ts` files instead of `.dev.ts`.                                                                    |
-| `space db status\|migrate\|rollback [--db name] [--steps N]` | Migrations of libSQL databases. See [Database](../6-guides/5-database.md).                                                                                            |
-| `space doctor`                                               | Checks Node, the config, `.space/`, the target's tools, the bindings in `configs/infra.ts` and `configs/env.ts`, and says what to fix.                                |
-| `space upgrade`                                              | Updates spacefn and what moves with it, then regenerates. See [Upgrading](#upgrading).                                                                                |
-| `space docs [--port N]`                                      | Serves your `docs/` and spacefn's docs at `http://localhost:4321/`. `space dev` serves them too, at `/__space/docs/`. See [Writing docs](3-writing-docs.md).          |
-| `space clean`                                                | Deletes generated files and builds. Keeps local data.                                                                                                                 |
+Every command reads `infra/app.ts`, so it already knows your Apps, databases and Platform. There is nothing else to set up.
+
+## Run
+
+| Command                                         | What it does                                                                                                                                                                                                                                   |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `space new [dir] [--platform cloudflare\|node]` | Creates an app with `create-spacefn`, through the package manager that ran `space`.                                                                                                                                                            |
+| `space dev [--port N] [--app name]`             | Runs the app locally and regenerates `.space/` on every change. Cloudflare: workerd through Alchemy. Node: Vite inside Bun, with Jobs and the schedule in the same process. `/__space` links the tools it adds: the Kit showcase and the docs. |
+| `space build [--app name]`                      | `vite build` with `configs/vite.ts`, into `dist/` (Node). Cloudflare builds during `deploy`.                                                                                                                                                   |
+| `space deploy [--stage S] [--yes]`              | `alchemy deploy infra/app.ts` for stage `S` (default `prod`). `--yes` skips the approval.                                                                                                                                                      |
+| `space destroy [--stage S] [--yes]`             | `alchemy destroy infra/app.ts`: deletes everything stage `S` deployed, its data included; `prod` keeps its databases, buckets and volumes (see `retain`).                                                                                      |
+| `space check [--stage S]`                       | Checks Node, the config, `.space/`, the Platform's tools and `infra/app.ts`, and says what to fix. With `--stage`, checks the variables stage `S` would deploy with, from `.env.S` and the environment.                                        |
+| `space <command> [--stage S]`                   | A command of `console/`, and `jobs:failed`, `jobs:retry`, `feature:activate` and `feature:deactivate`: with `--stage`, runs with the variables in `.env.S` and not `.env`.                                                                     |
+| `space route:list [--app name]`                 | Lists each App's Pages and Endpoints: method, path, kind and file.                                                                                                                                                                             |
+| `space gen [--watch] [--prod]`                  | Writes `.space/` from `app/`, `database/` and `configs/`. `--prod` takes `.prod.ts` files instead of `.dev.ts`.                                                                                                                                |
+| `space docs [--port N]`                         | Serves your `docs/` and spacefn's docs at `http://localhost:4321/`. `space dev` serves them too, at `/__space/docs/`. See [Writing docs](3-writing-docs.md).                                                                                   |
+| `space clean`                                   | Deletes generated files and builds. Keeps local data.                                                                                                                                                                                          |
+| `space feature:activate <name> [--for key]`     | Turns a [Feature](../6-guides/6-services.md#features) on for everyone, or `--for` one scope's key, on the App's Kv. `space feature:deactivate` turns it off.                                                                                   |
+| `space jobs:failed [--queue name]`              | Lists the [failed Jobs](../6-guides/7-jobs.md#failed-jobs) kept on the state database (Node and `space dev`). `space jobs:retry --id <id>`, `--queue <name>` or `--all` sends them back to run again.                                          |
+| `space key:generate [--rotate] [--show]`        | Writes a new `APP_KEY` for [Crypt](../6-guides/6-services.md#encryption) to `.env`. `--rotate` keeps the old one in `APP_PREVIOUS_KEYS`; `--show` prints a key instead.                                                                        |
+| `space lang:add <locale> [--app name]`          | Copies the default Locale's Lang files into `app/lang/<locale>/` to translate. See [I18n](../6-guides/13-i18n.md).                                                                                                                             |
+| `space lang:set <locale> <key> <text>`          | Sets an [Override](../6-guides/13-i18n.md#overrides) on the App's Kv; `--unset` drops it.                                                                                                                                                      |
+| `space upgrade`                                 | Updates spacefn and what moves with it, then regenerates. See [Upgrading](#upgrading).                                                                                                                                                         |
+| `space upgrade:code`                            | Rewrites the app's imports for what a release moved, such as pages to `spacefn/datastar`. `space upgrade` runs it.                                                                                                                             |
+
+Tests run with the app's `test` script: Vitest, with `configs/vitest.ts`.
+
+## Database
+
+These reach libSQL databases, at `DB_<NAME>_URL` from `.env`. D1 and Durable Object databases migrate when the app starts. `--db name` picks one database; without it, each one. See [Database](../6-guides/5-database.md).
+
+| Command                                | What it does                                                                                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `space migrate:status`                 | Compares the migration files with each database's ledger: applied, pending and edited. Exits non-zero when one is pending or edited.             |
+| `space migrate [--seed]`               | Applies pending migrations. `--seed` then runs each `database/<name>/seed.ts`.                                                                   |
+| `space migrate --pretend`              | Prints the SQL of pending migrations without running it.                                                                                         |
+| `space migrate:fresh [--seed] [--yes]` | Drops every table, the ledger included, then migrates. It asks first, naming each database and its host; `--yes` skips that.                     |
+| `space db:seed`                        | Runs `database/<name>/seed.ts` on each database. Like the three above, `--stage S` reads `.env.S` instead of `.env`, for that stage's databases. |
+
+## Generate
+
+Each writes files to start from and prints them. None overwrites a file: a name that is taken is an error. `--module` and `--db` default to the only module or database.
+
+| Command                                             | What it writes                                                                                                                                                                       |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `space make:module <name>`                          | `modules/<name>/`: `api.ts`, `api.server.ts` and its logic.                                                                                                                          |
+| `space make:model <Name> [--migration] [--factory]` | A Model in `modules/<module>/models.ts`, by default the module of its plural. `--migration` adds its `create_<table>` migration, `--factory` its factory.                            |
+| `space make:migration <name> [--db name]`           | A migration in `database/<db>/migrations/`. `create_<table>` creates the table; another name, like `add_due_on_to_todos`, changes one.                                               |
+| `space make:job <Name> [--queue Q] [--module m]`    | A Job in `modules/<module>/jobs.ts`.                                                                                                                                                 |
+| `space make:event <Name>`                           | An Event in `modules/<module>/events.ts`.                                                                                                                                            |
+| `space make:mail <Name>`                            | A Mailable in `modules/<module>/mail.ts`.                                                                                                                                            |
+| `space make:page <path> [--app name]`               | A Page in `app/routes/`: `todos/[id]` is `/todos/:id`.                                                                                                                               |
+| `space make:console <name>`                         | A command in `console/`: `todos:prune` is `console/todos/prune.ts`.                                                                                                                  |
+| `space make:auth [--db name] [--app name]`          | A `users` module: sign-up, sign-in, password reset and email verification. In a Stack of several Apps, `--app` picks the App that gets the Pages. See [Auth](../6-guides/8-auth.md). |
+| `space make:theme --from <url> [--app name]`        | Rewrites the App's `theme.css` from a [tweakcn](https://tweakcn.com) theme or a shadcn registry item. Unlike the others, it replaces the file. See [Kit](../6-guides/11-kit.md).     |
 
 ## Upgrading
 
@@ -30,16 +73,22 @@ icon: terminal-2
 | `effect`, `vite`            | what that release needs, if the app's is older |
 | everything else             | stays: the app's choice                        |
 
+Then it runs the new release's `space upgrade:code`, which rewrites imports for what moved, and `space gen`.
+
 An exact version stays exact. If the install fails or you stop it, `package.json` and the lockfile are put back and installed again. A version it can't edit, such as `catalog:` or `workspace:`, stops it before anything changes. It needs `npm` to read the registry, whichever package manager the app uses.
 
 > [!IMPORTANT]
 > In spacefn 0.11.0, `space upgrade` updates only spacefn. From that version, upgrade with the latest one's instead: `npx spacefn@latest upgrade`.
+>
+> From 0.12, `Datastar` and `js` are in `spacefn/datastar`. If you upgrade by hand, run `npx space upgrade:code`.
 
 ## Errors
 
 Every command prints errors with a code, the file and a hint, for example:
 
 ```txt
-[CRON_SCHEDULE_LITERAL] app/crons/nightly.ts: The schedule must be a string literal
-  hint: Write it in the file: export default cron("0 3 * * *", job). The infra reads it without running the file.
+[DB_UNDECLARED] database/main: database/main/ is not a database infra/ declares
+  hint: Declare it: export const Main = Database.make("main") in infra/db.ts, and list it in the App's uses.
 ```
+
+[Errors](4-errors.md) lists every code.

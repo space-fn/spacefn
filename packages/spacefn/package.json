@@ -1,7 +1,7 @@
 {
 	"name": "spacefn",
-	"version": "0.11.1",
-	"description": "Folder-convention framework on Effect, portable across Cloudflare and Bun, with its CLI and deploys",
+	"version": "0.12.0",
+	"description": "Folder-convention framework on Effect, portable across Cloudflare and Node, with its CLI and deploys",
 	"keywords": [
 		"bun",
 		"cloudflare-workers",
@@ -23,24 +23,36 @@
 	},
 	"files": [
 		"dist",
-		"schemas"
+		"observe"
 	],
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
-		"./testing": "./src/testing.ts",
+		"./datastar": "./src/datastar.ts",
+		"./ui": "./src/ui.ts",
+		"./ui/kit": "./src/kit/index.ts",
+		"./ui/html": "./src/kit/html.ts",
+		"./ui/client": "./src/kit/client.ts",
+		"./ui/kit.css": "./src/kit/kit.css",
+		"./testing": "./src/testing/index.ts",
+		"./internal/entries": "./src/entries.ts",
 		"./assets": "./src/assets.ts",
-		"./islands": "./src/islands.ts",
-		"./internal/island/client": "./src/island/client.ts",
-		"./internal/island/server": "./src/island/server.ts",
 		"./platform": "./src/platform.ts",
 		"./libsql": "./src/libsql.ts",
+		"./postgres": "./src/postgres.ts",
 		"./internal/codegen": "./src/codegen/index.ts",
+		"./internal/kit": "./src/kit/internal.ts",
 		"./internal/runtime": "./src/runtime.ts",
 		"./internal/sql": "./src/sql/index.ts",
 		"./internal/sql/node": "./src/sql/node/index.ts",
-		"./cloudflare": "./src/cloudflare/index.ts",
-		"./bun": "./src/bun/index.ts",
+		"./cloudflare": "./src/infra/cloudflare.ts",
+		"./cloudflare/runtime": "./src/cloudflare/index.ts",
+		"./aws": "./src/infra/aws.ts",
+		"./aws/runtime": "./src/aws/index.ts",
+		"./node": "./src/infra/node.ts",
+		"./observe": "./src/observe.ts",
+		"./observe/runtime": "./src/observe/runtime.ts",
+		"./node/runtime": "./src/node/index.ts",
 		"./vite": "./src/infra/vite.ts",
 		"./infra": "./src/infra/index.ts"
 	},
@@ -53,29 +65,46 @@
 				"types": "./dist/index.d.mts",
 				"import": "./dist/index.mjs"
 			},
+			"./datastar": {
+				"types": "./dist/datastar.d.mts",
+				"import": "./dist/datastar.mjs"
+			},
+			"./ui": {
+				"types": "./dist/ui.d.mts",
+				"import": "./dist/ui.mjs"
+			},
+			"./ui/kit": {
+				"types": "./dist/kit/index.d.mts",
+				"import": "./dist/kit/index.mjs"
+			},
+			"./ui/html": {
+				"types": "./dist/kit/html.d.mts",
+				"import": "./dist/kit/html.mjs"
+			},
+			"./ui/client": {
+				"types": "./dist/kit/client.d.mts",
+				"import": "./dist/kit/client.mjs"
+			},
+			"./ui/kit.css": "./dist/kit/kit.css",
 			"./testing": {
 				"types": "./dist/testing.d.mts",
 				"import": "./dist/testing.mjs"
+			},
+			"./internal/entries": {
+				"types": "./dist/entries.d.mts",
+				"import": "./dist/entries.mjs"
 			},
 			"./assets": {
 				"types": "./dist/assets.d.mts",
 				"import": "./dist/assets.mjs"
 			},
-			"./islands": {
-				"types": "./dist/islands.d.mts",
-				"import": "./dist/islands.mjs"
-			},
-			"./internal/island/client": {
-				"types": "./dist/island/client.d.mts",
-				"import": "./dist/island/client.mjs"
-			},
-			"./internal/island/server": {
-				"types": "./dist/island/server.d.mts",
-				"import": "./dist/island/server.mjs"
-			},
 			"./libsql": {
 				"types": "./dist/libsql.d.mts",
 				"import": "./dist/libsql.mjs"
+			},
+			"./postgres": {
+				"types": "./dist/postgres.d.mts",
+				"import": "./dist/postgres.mjs"
 			},
 			"./platform": {
 				"types": "./dist/platform.d.mts",
@@ -84,6 +113,10 @@
 			"./internal/codegen": {
 				"types": "./dist/codegen/index.d.mts",
 				"import": "./dist/codegen/index.mjs"
+			},
+			"./internal/kit": {
+				"types": "./dist/kit/internal.d.mts",
+				"import": "./dist/kit/internal.mjs"
 			},
 			"./internal/runtime": {
 				"types": "./dist/runtime.d.mts",
@@ -98,12 +131,36 @@
 				"import": "./dist/sql/node/index.mjs"
 			},
 			"./cloudflare": {
+				"types": "./dist/cloudflare.d.mts",
+				"import": "./dist/cloudflare.mjs"
+			},
+			"./cloudflare/runtime": {
 				"types": "./dist/cloudflare/index.d.mts",
 				"import": "./dist/cloudflare/index.mjs"
 			},
-			"./bun": {
-				"types": "./dist/bun/index.d.mts",
-				"import": "./dist/bun/index.mjs"
+			"./aws": {
+				"types": "./dist/aws.d.mts",
+				"import": "./dist/aws.mjs"
+			},
+			"./aws/runtime": {
+				"types": "./dist/aws/index.d.mts",
+				"import": "./dist/aws/index.mjs"
+			},
+			"./observe": {
+				"types": "./dist/observe.d.mts",
+				"import": "./dist/observe.mjs"
+			},
+			"./observe/runtime": {
+				"types": "./dist/observe/runtime.d.mts",
+				"import": "./dist/observe/runtime.mjs"
+			},
+			"./node": {
+				"types": "./dist/node.d.mts",
+				"import": "./dist/node.mjs"
+			},
+			"./node/runtime": {
+				"types": "./dist/node/index.d.mts",
+				"import": "./dist/node/index.mjs"
 			},
 			"./vite": {
 				"types": "./dist/vite.d.mts",
@@ -116,24 +173,35 @@
 		}
 	},
 	"scripts": {
-		"build": "rm -rf dist && tsdown",
-		"typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.cloudflare.json && tsc --noEmit -p tsconfig.bun.json",
-		"test": "vitest run"
+		"build": "rm -rf dist && tsdown --concurrency 1",
+		"typecheck": "tsrs --noEmit && tsrs --noEmit -p tsconfig.cloudflare.json && tsrs --noEmit -p tsconfig.node.json && tsrs --noEmit -p tsconfig.workers-dom.json",
+		"test": "vitest run",
+		"icons": "node src/infra/icons/generate.ts"
 	},
 	"dependencies": {
-		"@effect/platform-node": "^4.1.4",
-		"@effect/sql-d1": "^4.1.4",
-		"@effect/sql-libsql": "^4.1.4",
-		"@effect/sql-sqlite-do": "^4.1.4",
-		"@effect/sql-sqlite-node": "^4.1.4",
+		"@effect/platform-node": "^4.2.0",
+		"@effect/sql-d1": "^4.2.0",
+		"@effect/sql-libsql": "^4.2.0",
+		"@effect/sql-pg": "catalog:",
+		"@effect/sql-sqlite-do": "^4.2.0",
+		"@effect/sql-sqlite-node": "^4.2.0",
 		"@libsql/client": "^0.18.0",
-		"alchemy": "catalog:"
+		"@oddbird/popover-polyfill": "^0.7.3",
+		"alchemy": "catalog:",
+		"interestfor": "^1.0.14",
+		"invokers-polyfill": "^1.0.5",
+		"lucide-static": "^1.87.0"
 	},
 	"devDependencies": {
+		"@alchemy.run/aws": "catalog:",
 		"@alchemy.run/cloudflare": "catalog:",
 		"@alchemy.run/docker": "catalog:",
+		"@alchemy.run/neon": "catalog:",
 		"@cloudflare/workers-types": "^5.20261030.1",
+		"@distilled.cloud/aws": "1.0.0-rc.23",
+		"@effect/sql-pglite": "catalog:",
 		"@effect/vitest": "catalog:",
+		"@oxc-project/runtime": "0.155.0",
 		"@types/bun": "^1.4.4",
 		"@types/node": "^26.6.6",
 		"effect": "catalog:",
@@ -146,16 +214,32 @@
 		"vitest": "catalog:"
 	},
 	"peerDependencies": {
-		"@alchemy.run/cloudflare": "2.0.0-beta.87",
-		"@alchemy.run/docker": "2.0.0-beta.87",
-		"effect": "^4.1.4",
+		"@alchemy.run/aws": "2.0.0-beta.88",
+		"@alchemy.run/cloudflare": "2.0.0-beta.88",
+		"@alchemy.run/docker": "2.0.0-beta.88",
+		"@alchemy.run/neon": "2.0.0-beta.88",
+		"@distilled.cloud/aws": "1.0.0-rc.23",
+		"@effect/sql-pglite": "^4.2.0",
+		"effect": "^4.2.0",
 		"vite": "^8.3.8"
 	},
 	"peerDependenciesMeta": {
+		"@alchemy.run/aws": {
+			"optional": true
+		},
 		"@alchemy.run/cloudflare": {
 			"optional": true
 		},
 		"@alchemy.run/docker": {
+			"optional": true
+		},
+		"@alchemy.run/neon": {
+			"optional": true
+		},
+		"@distilled.cloud/aws": {
+			"optional": true
+		},
+		"@effect/sql-pglite": {
 			"optional": true
 		}
 	}

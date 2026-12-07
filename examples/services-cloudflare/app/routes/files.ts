@@ -1,5 +1,5 @@
-import { route } from "spacefn";
+import { Endpoint } from "spacefn";
 
 import * as Files from "#modules/files/files.ts";
 
-export default route({ GET: Files.roundTrip });
+export default Endpoint.get({ access: "anyone" }).handle(() => Files.roundTrip);

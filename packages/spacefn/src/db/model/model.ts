@@ -1,0 +1,322 @@
+import { Effect, Option, Schema, type Context } from "effect";
+import { Model as EffectModel, type VariantSchema } from "effect/schema";
+import type { SqlError, Statement } from "effect/sql";
+
+import { NotFound } from "../../errors.ts";
+import { defaultLocale } from "../../lang/lang.ts";
+import {
+	makeColumn,
+	makeTranslatedColumn,
+	snake,
+	type Column,
+	type Snake,
+	type TranslatedColumn,
+} from "./column.ts";
+import { dbFor, decodeRows, makeQuery, type Query } from "./query.ts";
+import type { ModelLike } from "./relation.ts";
+import { translatedValue, type TranslatedField } from "./translated.ts";
+
+type Variants = "select" | "insert" | "update" | "json" | "jsonCreate" | "jsonUpdate";
+type Fields = VariantSchema.Struct.Fields;
+type Select<F extends Fields> = VariantSchema.ExtractFields<"select", F, true>;
+type Variant<V extends Variants, F extends Fields> = VariantSchema.Extract<
+	V,
+	VariantSchema.Struct<F>
+>;
+type TypeOf<S> = S extends Schema.Top ? S["Type"] : never;
+
+/** A generated database class, such as `PlatformDb`. */
+type DbClass = Context.Key<any, any>;
+/** The service a Model's queries need: its database. */
+export type DbService<D> = D extends Context.Key<infer I, any> ? I : never;
+type TablesOf<D> = DbService<D> extends { readonly "~spacefn/tables": infer T } ? T : never;
+
+type MissingColumns<F, Columns> = {
+	[K in keyof F & string]: Snake<K> extends keyof Columns ? never : K;
+}[keyof F & string];
+
+/**
+ * A type error when the Model doesn't match the schema its migrations leave, as
+ * `space gen` writes it into the database class: an unknown table, or a field with no column.
+ */
+type Drift<F, D, T extends string> = [TablesOf<D>] extends [never]
+	? unknown
+	: T extends keyof TablesOf<D>
+		? [MissingColumns<F, TablesOf<D>[T]>] extends [never]
+			? unknown
+			: { readonly "~drift": `${MissingColumns<F, TablesOf<D>[T]>} has no column in ${T}` }
+		: { readonly "~drift": `no migration creates table ${T}` };
+
+export interface ModelOptions<D extends DbClass, T extends string, P extends string> {
+	/** The table its rows live in. */
+	readonly table: T;
+	/** The generated database class it belongs to, e.g. `PlatformDb` from `#space/db/platform`. */
+	readonly db: D;
+	/** The field that identifies a row. Default `id`. */
+	readonly primaryKey?: P;
+}
+
+/** Every column of a Model, including ones whose names a static already has (`Shop.columns.name`). */
+export type Columns<Self, F extends Fields> = {
+	readonly [K in keyof Select<F> & string]: F[K] extends TranslatedField<infer A>
+		? TranslatedColumn<Self, A>
+		: Column<Self, TypeOf<Select<F>[K]>>;
+};
+
+export interface ModelMethods<Self, F extends Fields, R> {
+	/** Saves `changes` and gives the row as stored. Fails with `NotFound` when the row is gone. */
+	update(
+		changes: Partial<Variant<"update", F>["Type"]>,
+	): Effect.Effect<Self, NotFound | SqlError.SqlError, R>;
+	delete(): Effect.Effect<void, SqlError.SqlError, R>;
+}
+
+export interface ModelStatics<Self, F extends Fields, D, P extends string> {
+	readonly table: string;
+	readonly db: D;
+	readonly primaryKey: P;
+	readonly columns: Columns<Self, F>;
+	query<C extends ModelLike>(this: C): Query<C, InstanceType<C>, DbService<D>>;
+	find(
+		key: TypeOf<Select<F>[P & keyof Select<F>]>,
+	): Effect.Effect<Option.Option<Self>, SqlError.SqlError, DbService<D>>;
+	findOrFail(
+		key: TypeOf<Select<F>[P & keyof Select<F>]>,
+	): Effect.Effect<Self, NotFound | SqlError.SqlError, DbService<D>>;
+	/** Inserts a row from the insert fields (generated ones are left out) and gives it as stored. */
+	create(
+		input: Variant<"insert", F>["~type.make.in"],
+	): Effect.Effect<Self, SqlError.SqlError, DbService<D>>;
+}
+
+type Base<Self, F extends Fields, D, P extends string> = VariantSchema.Class<
+	Self,
+	F,
+	Schema.Struct<Select<F>>,
+	Variants,
+	"select",
+	ModelMethods<Self, F, DbService<D>>
+> & { readonly [V in Variants]: Variant<V, F> } & ModelStatics<Self, F, D, P>;
+
+/** A static column ref per field, `Shop.slug`, unless a static has that name already. */
+type ColumnStatics<Self, F extends Fields, B> = {
+	readonly [K in keyof Columns<Self, F> as K extends keyof B | keyof Function ? never : K]: Columns<
+		Self,
+		F
+	>[K];
+};
+
+export type ModelClass<Self, F extends Fields, D, P extends string> = Base<Self, F, D, P> &
+	ColumnStatics<Self, F, Base<Self, F, D, P>>;
+
+const hasDefault = (schema: Schema.Top) =>
+	(schema.ast.context as { constructorDefault?: unknown } | undefined)?.constructorDefault !==
+	undefined;
+
+const toColumns = (record: Record<string, unknown>) =>
+	Object.fromEntries(Object.entries(record).map(([field, value]) => [snake(field), value]));
+
+const one = <A>(rows: readonly A[]) => rows[0] as A;
+
+/**
+ * `column = ` its JSON merged with `patch` in one statement, so edits to other
+ * Locales made meanwhile stay: a Locale set to `null` is removed.
+ */
+const merge = (
+	sql: Statement.Constructor,
+	column: string,
+	patch: Record<string, unknown>,
+): Statement.Fragment => {
+	const ref = sql(column);
+	const json = JSON.stringify(patch);
+	return sql.onDialectOrElse({
+		sqlite: () => sql`${ref} = json_patch(coalesce(${ref}, '{}'), ${json})`,
+		pg: () => {
+			const set = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null));
+			const removed = Object.keys(patch).filter((locale) => patch[locale] === null);
+			let value = sql`coalesce(${ref}, '{}'::jsonb) || ${JSON.stringify(set)}::jsonb`;
+			for (const locale of removed) value = sql`(${value}) - ${locale}::text`;
+			return sql`${ref} = ${value}`;
+		},
+		orElse: () => sql`${ref} = json_merge_patch(coalesce(${ref}, '{}'), ${json})`,
+	});
+};
+
+/**
+ * A Model: an Effect `Model.Class` whose rows live in `table` of database `db`.
+ *
+ * ```ts
+ * export class Shop extends Model.Class<Shop>("Shop")(
+ * 	{ id: Model.Id, slug: Schema.String, name: Schema.String },
+ * 	{ table: "shops", db: PlatformDb },
+ * ) {
+ * 	static products = Model.hasMany(() => Product);
+ * }
+ * ```
+ *
+ * Field names are camelCase; their columns are snake_case.
+ */
+export const Class =
+	<Self = never>(identifier: string) =>
+	<
+		const F extends Fields,
+		D extends DbClass,
+		const T extends string,
+		const P extends keyof F & string = "id" & keyof F,
+	>(
+		fields: F & VariantSchema.Struct.Validate<F, Variants>,
+		options: ModelOptions<D, T, P> & Drift<F, D, T>,
+	): ModelClass<Self, F, D, P> => {
+		const Base = EffectModel.Class<Self>(identifier)(fields as any) as any;
+		const { table, db } = options;
+		const primaryKey = options.primaryKey ?? "id";
+		const columns: Record<string, Column<unknown, unknown> | TranslatedColumn<unknown, unknown>> =
+			{};
+		const translated = new Set<string>();
+		for (const [field, schema] of Object.entries(Base.fields as Record<string, Schema.Top>)) {
+			const value = translatedValue((fields as Record<string, unknown>)[field]);
+			if (value) translated.add(field);
+			columns[field] = value
+				? makeTranslatedColumn(table, field, value)
+				: makeColumn(table, field, schema);
+		}
+		/** Dies when a Translated field would be left without the default Locale's value. */
+		const requireDefault = (what: string, values: Record<string, unknown>) =>
+			Effect.gen(function* () {
+				const locale = yield* defaultLocale;
+				for (const field of translated)
+					if (field in values && (values[field] as Record<string, unknown>)[locale] == null)
+						return yield* Effect.die(
+							new Error(`${identifier}.${what}: ${field} needs its ${locale} value`),
+						);
+			});
+		const keyColumn = () => columns[primaryKey] as Column<unknown, unknown>;
+		const fail = (what: string) => (cause: unknown) =>
+			Effect.die(new Error(`${identifier}.${what}: the values don't fit the Model`, { cause }));
+		const encodeKey = (key: unknown) =>
+			Schema.encodeSync(Base.fields[primaryKey] as Schema.Codec<unknown, unknown>)(key);
+
+		Object.defineProperties(Base, {
+			table: { value: table },
+			db: { value: db },
+			primaryKey: { value: primaryKey },
+			columns: { value: columns },
+			query: {
+				value: function (this: ModelLike) {
+					return makeQuery(this);
+				},
+			},
+			find: {
+				value: function (this: ModelLike, key: unknown) {
+					return makeQuery(this).where(keyColumn().eq(key)).first();
+				},
+			},
+			findOrFail: {
+				value: function (this: ModelLike, key: unknown) {
+					return makeQuery(this).where(keyColumn().eq(key)).firstOrFail();
+				},
+			},
+			create: {
+				value: function (this: ModelLike & { insert: Schema.Top }, input: unknown) {
+					return create(this, input);
+				},
+			},
+		});
+		const create = (ctor: ModelLike & { insert: Schema.Top }, input: unknown) =>
+			Effect.gen(function* () {
+				const { sql, run } = yield* dbFor(ctor);
+				const made = yield* ctor.insert
+					.makeEffect(input as never)
+					.pipe(Effect.catch(fail("create")));
+				yield* requireDefault("create", made as Record<string, unknown>);
+				const row = yield* Schema.encodeEffect(
+					ctor.insert as Schema.Codec<unknown, Record<string, unknown>>,
+				)(made).pipe(Effect.catch(fail("create")));
+				const values = toColumns(row);
+				// A row of only generated columns has nothing to list.
+				const insert = Object.keys(values).length
+					? sql.insert(values)
+					: sql.literal("DEFAULT VALUES");
+				const rows = yield* run(sql`INSERT INTO ${sql(table)} ${insert} RETURNING *`);
+				return one(yield* decodeRows(ctor, rows));
+			});
+		for (const field of Object.keys(columns))
+			if (!(field in Base)) Object.defineProperty(Base, field, { value: columns[field] });
+
+		Object.defineProperties(Base.prototype, {
+			update: {
+				value: function (this: Record<string, unknown>, changes: Record<string, unknown>) {
+					return update(this, changes);
+				},
+			},
+			delete: {
+				value: function (this: Record<string, unknown>) {
+					return remove(this);
+				},
+			},
+		});
+		const update = (self: Record<string, unknown>, changes: Record<string, unknown>) => {
+			const ctor = self.constructor as ModelLike & {
+				update: Schema.Struct<Schema.Struct.Fields>;
+			};
+			return Effect.gen(function* () {
+				const { sql, run } = yield* dbFor(ctor);
+				const input: Record<string, unknown> = {};
+				for (const [field, schema] of Object.entries(ctor.update.fields))
+					if (field in changes) input[field] = changes[field];
+					else if (!translated.has(field) && !hasDefault(schema as Schema.Top))
+						input[field] = self[field];
+				const made = yield* ctor.update
+					.makeEffect(input as never)
+					.pipe(Effect.catch(fail("update")));
+				const patches: Record<string, unknown> = {};
+				for (const field of translated)
+					if (field in made) patches[field] = (made as Record<string, unknown>)[field];
+				yield* requireDefault(
+					"update",
+					Object.fromEntries(
+						Object.entries(patches).map(([field, patch]) => [
+							field,
+							{ ...(self[field] as object), ...(patch as object) },
+						]),
+					),
+				);
+				const row = yield* Schema.encodeEffect(
+					ctor.update as unknown as Schema.Codec<unknown, Record<string, unknown>>,
+				)(made).pipe(Effect.catch(fail("update")));
+				const sets: Statement.Fragment[] = [];
+				// Only what changed, and what sets itself (`updatedAt`): the instance may be stale,
+				// and writing its other fields back would undo an edit made since it was read.
+				const plain = Object.fromEntries(
+					Object.entries(row).filter(
+						([field]) =>
+							!translated.has(field) &&
+							(field in changes || hasDefault(ctor.update.fields[field] as Schema.Top)),
+					),
+				);
+				if (Object.keys(plain).length) sets.push(sql`${sql.update(toColumns(plain))}`);
+				for (const field of Object.keys(patches))
+					sets.push(merge(sql, snake(field), JSON.parse(row[field] as string)));
+				const key = sql`${sql(snake(primaryKey))} = ${encodeKey(self[primaryKey])}`;
+				const rows = yield* run(
+					sets.length
+						? sql`UPDATE ${sql(table)} SET ${sql.csv(sets)} WHERE ${key} RETURNING *`
+						: sql`SELECT * FROM ${sql(table)} WHERE ${key}`,
+				);
+				// Deleted since this instance was read.
+				if (rows.length === 0)
+					return yield* Effect.fail(
+						new NotFound({ message: `That ${identifier} is not there any more` }),
+					);
+				return one(yield* decodeRows(ctor, rows));
+			});
+		};
+		const remove = (self: Record<string, unknown>) =>
+			Effect.gen(function* () {
+				const { sql, run } = yield* dbFor(self.constructor as ModelLike);
+				yield* run(
+					sql`DELETE FROM ${sql(table)} WHERE ${sql(snake(primaryKey))} = ${encodeKey(self[primaryKey])}`,
+				);
+			});
+		return Base;
+	};

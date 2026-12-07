@@ -316,7 +316,7 @@ if (config.mermaid) {
 }
 
 // Reload when a docs file changes.
-if ("EventSource" in window) {
+if ("EventSource" in window && config.live !== false) {
 	const events = new EventSource(`${base}_/events`);
 	events.onmessage = (event) => {
 		if (event.data === "reload") location.reload();

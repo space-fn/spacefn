@@ -4,9 +4,24 @@ import { HttpServerRequest } from "effect/http";
 import { BadRequest, PayloadTooLarge, UnsupportedMediaType } from "../errors.ts";
 
 export interface BodyLimits {
-	/** Largest accepted body, in bytes. Default 1 MiB, or 10 MiB for multipart. */
+	/** Largest accepted body, in bytes. Default 1 MiB, or the largest file plus 1 MiB for multipart. */
 	readonly maxBytes?: number;
+	/**
+	 * Most fields in a form or multipart body, a repeated key counted each time. Default
+	 * 1000. A body of very many small fields costs far more to handle than its size shows.
+	 */
+	readonly maxFields?: number;
 }
+
+export const MAX_FIELDS = 1000;
+
+/** Fails with a 400 when a form has more fields than `limits` allows. */
+export const checkFieldCount = (count: number, limits: BodyLimits) => {
+	const max = limits.maxFields ?? MAX_FIELDS;
+	return count > max
+		? Effect.fail(new BadRequest({ message: `Too many fields (at most ${max})` }))
+		: Effect.void;
+};
 
 export type BodyError = BadRequest | PayloadTooLarge | UnsupportedMediaType;
 
@@ -62,9 +77,12 @@ export const readWith = <A>(
 		}),
 	);
 
-/** Collects form or search entries, keeping repeated keys as arrays (like search params). */
+/**
+ * Collects form or search entries, keeping repeated keys as arrays (like search params).
+ * Prototype-free, so keys such as `constructor` or `__proto__` are plain fields.
+ */
 export const entriesToRecord = <V>(entries: Iterable<[string, V]>): Record<string, V | V[]> => {
-	const record: Record<string, V | V[]> = {};
+	const record: Record<string, V | V[]> = Object.create(null);
 	for (const [key, value] of entries) {
 		const existing = record[key];
 		if (existing === undefined) record[key] = value;
@@ -87,12 +105,15 @@ export const readSimpleBody = (
 		const type = mediaType(request);
 		if (type === "application/json" || type.endsWith("+json"))
 			return yield* readWith(limit, async (r) => JSON.parse(await r.text()) as unknown, "JSON");
-		if (type === "application/x-www-form-urlencoded")
-			return yield* readWith(
+		if (type === "application/x-www-form-urlencoded") {
+			const fields = yield* readWith(
 				limit,
-				async (r) => entriesToRecord(new URLSearchParams(await r.text())),
+				async (r) => [...new URLSearchParams(await r.text())],
 				"form",
 			);
+			yield* checkFieldCount(fields.length, limits);
+			return entriesToRecord(fields);
+		}
 		return yield* new UnsupportedMediaType({
 			message: `Expected application/json or a form, got ${type || "no content type"}`,
 		});

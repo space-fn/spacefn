@@ -1,15 +1,15 @@
 import { Effect, Schema } from "effect";
 import { Bus } from "spacefn";
 
-import Env from "#configs/env.ts";
+import { Question } from "#infra/env.ts";
 import MainDb from "#space/db/main.ts";
 
 /** The Bus topic each vote is announced on. */
 export const TOPIC = "poll";
 
-/** The poll's question, from configs/env.ts. */
+/** The poll's question, from infra/env.ts. */
 export const question = Effect.gen(function* () {
-	return (yield* Env).QUESTION;
+	return yield* Question;
 });
 
 /** The answers, by the id a vote sends. */

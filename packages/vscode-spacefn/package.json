@@ -1,19 +1,25 @@
 {
 	"name": "vscode-spacefn",
 	"displayName": "spacefn",
-	"version": "0.4.0",
+	"version": "0.5.0",
 	"description": "spacefn support for VS Code: Datastar in html templates, CSS in css templates and style tags, and SQL checked against the app's migrations.",
 	"categories": [
 		"Programming Languages"
 	],
+	"license": "Apache-2.0",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/space-fn/spacefn.git",
+		"directory": "packages/vscode-spacefn"
+	},
 	"publisher": "wai-lin",
 	"main": "./out/extension.js",
 	"scripts": {
-		"compile": "tsc -p . && npm run bundle",
+		"compile": "tsrs -p . && npm run bundle",
 		"package": "vsce package",
 		"bundle": "esbuild server/src/server.ts --bundle --platform=node --outfile=server-out/server.js --external:vscode --external:vscode-languageserver --external:vscode-languageserver-textdocument --external:vscode-html-languageservice --external:vscode-css-languageservice",
 		"test": "vitest run",
-		"typecheck": "tsc -p . --noEmit && tsc -p server --noEmit"
+		"typecheck": "tsrs -p . --noEmit && tsrs -p server --noEmit"
 	},
 	"dependencies": {
 		"vscode-css-languageservice": "^6.3.10",
@@ -25,30 +31,100 @@
 	"devDependencies": {
 		"@types/node": "^26.6.5",
 		"@types/vscode": "^1.63.0",
+		"@vscode/vsce": "^4.1.1",
 		"esbuild": "^0.28.2",
 		"spacefn": "workspace:*",
-		"typescript": "^7.0.2",
-		"vitest": "catalog:",
-		"vsce": "^2.15.0"
+		"tsrs": "catalog:",
+		"vitest": "catalog:"
 	},
 	"contributes": {
 		"commands": [
 			{
-				"command": "spacefn.doctor",
-				"title": "Doctor",
+				"command": "spacefn.make",
+				"title": "Make…",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.makeTheme",
+				"title": "Make Theme from a Link…",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.migrate",
+				"title": "Migrate",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.migratePretend",
+				"title": "Migrate (Pretend)",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.migrateSeed",
+				"title": "Migrate and Seed",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.migrateFresh",
+				"title": "Migrate Fresh…",
 				"category": "spacefn"
 			},
 			{
 				"command": "spacefn.dbStatus",
-				"title": "Database Status",
+				"title": "Migration Status",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.dbSeed",
+				"title": "Seed Database",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.routeList",
+				"title": "List Routes",
+				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.check",
+				"title": "Check",
 				"category": "spacefn"
 			},
 			{
 				"command": "spacefn.gen",
 				"title": "Generate .space/",
 				"category": "spacefn"
+			},
+			{
+				"command": "spacefn.openObserve",
+				"title": "Open Observe",
+				"category": "spacefn"
 			}
 		],
+		"configuration": {
+			"title": "spacefn",
+			"properties": {
+				"spacefn.datastar.validate": {
+					"type": "string",
+					"enum": [
+						"datastar-only",
+						"strict",
+						"off"
+					],
+					"default": "datastar-only",
+					"enumDescriptions": [
+						"Check only attributes with Datastar syntax (a `:` key or `__` modifiers). Plain `data-*` attributes are left alone; a name one or two edits from a plugin gets a hint and a quick fix.",
+						"Warn on every `data-*` attribute that is not a Datastar plugin.",
+						"Don't check Datastar attributes."
+					],
+					"markdownDescription": "How `data-*` attributes in `` html`...` `` templates are checked against Datastar."
+				},
+				"spacefn.observe.url": {
+					"type": "string",
+					"default": "http://localhost:4318",
+					"markdownDescription": "Where `space dev` serves Observe, for the **Open in Observe** CodeLens."
+				}
+			}
+		},
 		"grammars": [
 			{
 				"injectTo": [
@@ -89,10 +165,16 @@
 		"onLanguage:javascript",
 		"onLanguage:sql",
 		"onLanguage:typescript",
-		"workspaceContains:configs/vite.ts"
+		"workspaceContains:**/infra/app.ts"
 	],
 	"icon": "./logo.png",
 	"engines": {
 		"vscode": "^1.63.0"
+	},
+	"capabilities": {
+		"untrustedWorkspaces": {
+			"supported": false,
+			"description": "spacefn runs the project's own space command and reads its files, so it stays off until the workspace is trusted."
+		}
 	}
 }

@@ -1,23 +1,29 @@
-// Type-level checks, enforced by `tsc`: the generated manifest rejects wrong exports.
+// Type-level checks, enforced by `tsrs`: the generated manifest rejects wrong exports.
 import { expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 
+import { app } from "../src/app.ts";
+import { App, type RequirementsOf } from "../src/apps.ts";
 import { database } from "../src/db/database.ts";
-import { html } from "../src/html.ts";
 import { middleware } from "../src/http/middleware.ts";
-import { route } from "../src/http/route.ts";
-import { cron } from "../src/jobs/cron.ts";
-import { queue } from "../src/jobs/queue.ts";
+import { Endpoint } from "../src/http/route.ts";
+import { Class as JobClass } from "../src/jobs/job.ts";
+import { Schedule } from "../src/jobs/schedule.ts";
 import type { SpaceManifest } from "../src/manifest.ts";
-import { page } from "../src/pages/page.ts";
+import { Queue } from "../src/services/queue.ts";
 
-const base = { name: "todo", queues: [], crons: [], db: [] };
+const base = { name: "todo", resources: [], db: [] };
 const at = { path: "/x", params: [], file: "app/routes/x.ts" } as const;
 
-it("accepts route() and middleware() defaults", () => {
+it("accepts Endpoint and middleware() defaults", () => {
+	const get = Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed(1));
+	const post = Endpoint.post({ access: "anyone" }).handle(() => Effect.succeed(2));
 	const manifest = {
 		...base,
-		routes: [{ ...at, module: { default: route({ GET: Effect.succeed(1) }) } }],
+		routes: [
+			{ ...at, module: { default: get } },
+			{ ...at, module: { default: [get, post] } },
+		],
 		middleware: [
 			{
 				folder: "app/routes",
@@ -26,12 +32,12 @@ it("accepts route() and middleware() defaults", () => {
 			},
 		],
 	} as const satisfies SpaceManifest;
-	expect(manifest.routes).toHaveLength(1);
+	expect(manifest.routes).toHaveLength(2);
 });
 
 it("rejects other defaults at compile time", () => {
 	const routes = [
-		// @ts-expect-error a route file must default-export route()
+		// @ts-expect-error a route file must default-export an Endpoint
 		{ ...at, module: { default: { GET: Effect.succeed(1) } } },
 	] as const satisfies SpaceManifest["routes"];
 	const chain = [
@@ -56,35 +62,38 @@ it("accepts a generated database class and rejects anything else", () => {
 	expect(db).toHaveLength(2);
 });
 
-it("accepts page() for page files and rejects anything else", () => {
-	const routes = [
-		{ ...at, module: { default: page({ render: () => html`<p>hi</p>` }) } },
-		// @ts-expect-error a page file must default-export page()
-		{ ...at, module: { default: { render: () => html`` } } },
-	] as const satisfies SpaceManifest["routes"];
-	expect(routes).toHaveLength(2);
+const Emails = Queue.make("emails");
+const Other = Queue.make("other");
+
+class SendEmail extends JobClass<SendEmail>("SendEmail")(
+	{ to: Schema.String },
+	{ queue: Emails },
+	() => Effect.void,
+) {}
+
+const entry = app({ ...base, routes: [], middleware: [] } as const satisfies SpaceManifest, {
+	jobs: [SendEmail],
+	schedule: [Schedule.daily().run(Effect.void)],
 });
 
-it("accepts queue(), cron() and a Layer, and rejects anything else", () => {
-	const queues = [
-		{
-			name: "a",
-			binding: "QUEUE_A",
-			file: "app/queues/a.ts",
-			module: { default: queue({ body: Schema.String, handler: () => Effect.void }) },
-		},
-		{
-			name: "b",
-			binding: "QUEUE_B",
-			file: "app/queues/b.ts",
-			// @ts-expect-error a queue file must default-export queue()
-			module: { default: () => Effect.void },
-		},
-	] as const satisfies SpaceManifest["queues"];
-	const crons = [
-		{ name: "a", file: "app/crons/a.ts", module: { default: cron("0 3 * * *", Effect.void) } },
-		// @ts-expect-error a cron file must default-export cron()
-		{ name: "b", file: "app/crons/b.ts", module: { default: Effect.void } },
-	] as const satisfies SpaceManifest["crons"];
-	expect([queues, crons]).toHaveLength(2);
+declare module "../src/apps.ts" {
+	interface AppRequirements {
+		"types-jobs": RequirementsOf<{ default: typeof entry }>;
+	}
+}
+
+it("takes only Jobs and scheduled tasks in the entry", () => {
+	const manifest = { ...base, routes: [], middleware: [] } as const satisfies SpaceManifest;
+	// @ts-expect-error jobs must be Job classes
+	const badJob = app(manifest, { jobs: [() => Effect.void] });
+	// @ts-expect-error a scheduled task must come from Schedule
+	const badSchedule = app(manifest, { schedule: [Effect.void] });
+	expect([entry, badJob, badSchedule]).toHaveLength(3);
+});
+
+it("fails App.make when the queue of a Job isn't in uses", () => {
+	const ok = App.make("types-jobs", { uses: [Emails] });
+	// @ts-expect-error the App runs SendEmail, so it uses queue "emails"
+	const missing = App.make("types-jobs", { uses: [Other] });
+	expect([ok, missing]).toHaveLength(2);
 });

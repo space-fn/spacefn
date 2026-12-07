@@ -1,0 +1,46 @@
+@layer ui.components {
+	.ui-tree,
+	.ui-tree-group {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+	.ui-tree-group {
+		padding-inline-start: calc(var(--spacing) * 4);
+	}
+	.ui-tree-label {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 1.5);
+		padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+		border-radius: var(--radius-sm);
+		list-style: none;
+		text-decoration: none;
+		cursor: default;
+		&::-webkit-details-marker {
+			display: none;
+		}
+		&:is(a, summary):hover {
+			background: var(--accent);
+		}
+		&[aria-current="page"] {
+			background: var(--accent);
+			font-weight: 500;
+		}
+		& > .ui-icon {
+			flex-shrink: 0;
+			inline-size: 1rem;
+			block-size: 1rem;
+			color: var(--muted-foreground);
+		}
+	}
+	.ui-tree-item > .ui-tree-label {
+		padding-inline-start: calc(var(--spacing) * 7.5);
+	}
+	.ui-tree-chevron {
+		transition: rotate 0.15s;
+		[open] > summary > & {
+			rotate: 90deg;
+		}
+	}
+}

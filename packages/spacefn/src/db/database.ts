@@ -1,9 +1,11 @@
 import { Context, Effect, Layer, Option, Schema, SchemaTransformation, type Scope } from "effect";
-import type { SqlError } from "effect/sql";
+import { SqlError } from "effect/sql";
 
-import type { Migration, QueryMode } from "../sql/index.ts";
-import type { DbConnection } from "./connection.ts";
-import { applyMigrations, type MigrationError } from "./migrate.ts";
+import { SpaceError } from "../errors.ts";
+import type { QueryMode } from "../sql/index.ts";
+import { deferring } from "./after-commit.ts";
+import { guarded, sameReason, unsafe, type DbConnection, type DbDialect } from "./connection.ts";
+import { applyMigrations, type MigrationError, type MigrationScript } from "./migrate.ts";
 
 /** One query as `space gen` writes it into `.space/db/<name>.ts`. */
 export interface QueryDefinition {
@@ -18,19 +20,19 @@ export interface QueryDefinition {
 	}[];
 }
 
-/** When a database applies its migrations, from `migrateOn` in `app/db/<name>/config.json`. */
+/** When a database applies its migrations, from `migrateOn` in its `Database.make` in `infra/`. */
 export type MigrateOn = "startup" | "call";
 
 /**
- * Who opens a database, from `open` in `app/db/<name>/config.json`. `startup`:
- * `databases(manifest)`, once. `manual`: the app, with `<Name>Db.layer(connection)`,
+ * Who opens a database, from `open` in its `Database.make` in `infra/`. `startup`:
+ * `resources(manifest)`, once. `manual`: the app, with `<Name>Db.layer(connection)`,
  * as for a database per tenant.
  */
 export type DbOpen = "startup" | "manual";
 
 export interface DbDefinition {
 	readonly name: string;
-	readonly migrations: readonly Migration[];
+	readonly migrations: readonly MigrationScript[];
 	readonly queries: Readonly<Record<string, QueryDefinition>>;
 	/** `startup`: as its layer builds. `call`: only through `migrate()`. Default `startup`. */
 	readonly migrateOn?: MigrateOn;
@@ -96,6 +98,7 @@ export const RESERVED_QUERY_NAMES: readonly string[] = [
 	"definition",
 	"layer",
 	"migrate",
+	"transaction",
 	"key",
 	"of",
 	"context",
@@ -111,7 +114,8 @@ export const RESERVED_QUERY_NAMES: readonly string[] = [
 ];
 
 // SQLite has no boolean or blob types it returns consistently: booleans are
-// 0/1, and drivers return blobs as Uint8Array or ArrayBuffer.
+// 0/1, and drivers return blobs as Uint8Array, ArrayBuffer (libSQL) or an
+// array of numbers (D1).
 const SqliteBoolean = Schema.Union([Schema.Number, Schema.Boolean]).pipe(
 	Schema.decodeTo(
 		Schema.Boolean,
@@ -121,11 +125,16 @@ const SqliteBoolean = Schema.Union([Schema.Number, Schema.Boolean]).pipe(
 		}),
 	),
 );
-const Bytes = Schema.Union([Schema.Uint8Array, Schema.instanceOf(ArrayBuffer)]).pipe(
+/** A `bytes` column: a `Uint8Array` whichever shape the driver gave the blob in. */
+export const Bytes = Schema.Union([
+	Schema.Uint8Array,
+	Schema.instanceOf(ArrayBuffer),
+	Schema.Array(Schema.Number),
+]).pipe(
 	Schema.decodeTo(
 		Schema.Uint8Array,
 		SchemaTransformation.transform({
-			decode: (value) => (value instanceof ArrayBuffer ? new Uint8Array(value) : value),
+			decode: (value) => (value instanceof Uint8Array ? value : new Uint8Array(value)),
 			encode: (value) => value,
 		}),
 	),
@@ -149,20 +158,26 @@ const rowSchema = (columns: Readonly<Record<string, string>>) =>
 		),
 	);
 
-const encodeParam = (value: unknown) =>
-	value === true ? 1 : value === false ? 0 : value === undefined ? null : value;
+// SQLite stores booleans as 0/1; Postgres takes them as they are.
+const encodeParam = (dialect: DbDialect, value: unknown) =>
+	value === undefined
+		? null
+		: dialect === "sqlite" && typeof value === "boolean"
+			? Number(value)
+			: value;
 
 /** The SQL and values for one call, leaving out parts whose gate parameters are missing. */
 export const buildQuery = (
 	query: QueryDefinition,
 	params: Readonly<Record<string, unknown>>,
+	dialect: DbDialect = "sqlite",
 ): { readonly sql: string; readonly values: unknown[] } => {
 	const sql: string[] = [];
 	const values: unknown[] = [];
 	for (const part of query.parts) {
 		if (part.gate && !part.gate.every((name) => params[name] !== undefined)) continue;
 		sql.push(part.sql);
-		for (const name of part.params) values.push(encodeParam(params[name]));
+		for (const name of part.params) values.push(encodeParam(dialect, params[name]));
 	}
 	return { sql: sql.join("\n"), values };
 };
@@ -170,8 +185,8 @@ export const buildQuery = (
 const makeQuery = (connection: DbConnection, db: string, name: string, query: QueryDefinition) => {
 	const decode = Schema.decodeUnknownEffect(Schema.Array(rowSchema(query.columns)));
 	return (params: Readonly<Record<string, unknown>> = {}) => {
-		const { sql, values } = buildQuery(query, params);
-		const statement = connection.sql.unsafe<object>(sql, values);
+		const { sql, values } = buildQuery(query, params, connection.dialect);
+		const statement = guarded(connection, unsafe<object>(connection, { sql, params: values }));
 		if (query.mode === "exec") return Effect.asVoid(statement);
 		return statement.pipe(
 			Effect.flatMap((rows) =>
@@ -193,6 +208,13 @@ const makeQuery = (connection: DbConnection, db: string, name: string, query: Qu
 
 /** The connection each built database runs on, for `migrate()`, without widening its type. */
 const connections = new WeakMap<object, DbConnection>();
+
+/** The connection under a built database service, for the Models that live in it. */
+export const connectionOf = (db: object): DbConnection => {
+	const connection = connections.get(db);
+	if (!connection) throw new Error("Not a database built by its layer");
+	return connection;
+};
 
 /** Typed functions for every query of `definition`, running on `connection`. */
 export const makeDatabase = <Q extends Record<keyof Q, QueryTypes>>(
@@ -232,6 +254,24 @@ export interface DatabaseStatics<Self> {
 		SqlError.SqlError | MigrationError,
 		Self
 	>;
+	/**
+	 * Runs `effect` in one transaction: every Model call and query of this database
+	 * inside it applies, or none when it fails or is interrupted. One inside another
+	 * is a savepoint. D1 has no transactions: there it dies with `DB_TRANSACTION`.
+	 *
+	 * ```ts
+	 * yield* ShopDb.transaction(
+	 * 	Effect.gen(function* () {
+	 * 		const order = yield* Order.create({ productId, quantity });
+	 * 		yield* ShopDb.takeStock({ productId, quantity });
+	 * 		return order;
+	 * 	}),
+	 * );
+	 * ```
+	 */
+	readonly transaction: <A, E, R>(
+		effect: Effect.Effect<A, E, R>,
+	) => Effect.Effect<A, E | SqlError.SqlError, R | Self>;
 }
 
 /** Accessors for every query of `definition`, through the database service `service`. */
@@ -287,9 +327,25 @@ export const database =
 				const db = yield* Service;
 				return yield* applyMigrations(connections.get(db as object)!, definition.migrations);
 			});
+		const transaction: DatabaseStatics<Self>["transaction"] = (effect) =>
+			Effect.gen(function* () {
+				const db = yield* Service;
+				const run = connections.get(db as object)!.transaction;
+				return yield* run
+					? Effect.mapError(deferring(run, effect), (error) =>
+							SqlError.isSqlError(error) ? sameReason(error) : error,
+						)
+					: Effect.die(
+							new SpaceError({
+								code: "DB_TRANSACTION",
+								message: `Database ${definition.name} is on D1, which has no transactions`,
+								hint: 'Use one query file with RETURNING, or driver "durable-object" or dialect "postgres" for work that must be atomic.',
+							}),
+						);
+			});
 		return Object.assign(
 			Service,
 			makeAccessors(Service, definition) as DatabaseAccessors<Database<Q>, Self>,
-			{ definition, layer, migrate } satisfies DatabaseStatics<Self>,
+			{ definition, layer, migrate, transaction } satisfies DatabaseStatics<Self>,
 		);
 	};

@@ -1,0 +1,79 @@
+@layer ui.components {
+	.ui-banner {
+		--ui-tone: var(--muted-foreground);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
+		inline-size: 100%;
+		padding: calc(var(--spacing) * 2.5) calc(var(--spacing) * 4);
+		border-block-end: 1px solid color-mix(in oklch, var(--ui-tone) 30%, var(--border));
+		background: color-mix(in oklch, var(--ui-tone) 10%, var(--background));
+		color: var(--foreground);
+		font-size: 0.875rem;
+		&[hidden] {
+			display: none;
+		}
+		&[data-tone="neutral"] {
+			--ui-tone: var(--foreground);
+			background: var(--muted);
+			border-color: var(--border);
+		}
+		&[data-tone="success"] {
+			--ui-tone: var(--ui-good, oklch(0.6 0.15 150));
+		}
+		&[data-tone="warning"] {
+			--ui-tone: var(--ui-warning, oklch(0.75 0.16 70));
+		}
+		&[data-tone="destructive"] {
+			--ui-tone: var(--destructive);
+		}
+		&[data-tone="info"] {
+			--ui-tone: var(--ui-info, oklch(0.62 0.17 250));
+		}
+		/* The message is the children, drawn after the Kit's parts: order puts it second. */
+		& > .ui-icon {
+			order: -1;
+			flex-shrink: 0;
+			inline-size: 1rem;
+			block-size: 1rem;
+			color: var(--ui-tone);
+		}
+		& > .ui-banner-action {
+			order: 1;
+			display: flex;
+			gap: calc(var(--spacing) * 2);
+			margin-inline-start: auto;
+		}
+		& > .ui-banner-dismiss {
+			order: 2;
+		}
+		&:not(:has(> .ui-banner-action)) > .ui-banner-dismiss {
+			margin-inline-start: auto;
+		}
+	}
+	.ui-banner-dismiss {
+		display: inline-grid;
+		place-items: center;
+		inline-size: 1.75rem;
+		block-size: 1.75rem;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--muted-foreground);
+		cursor: pointer;
+		&:hover {
+			background: color-mix(in oklch, var(--ui-tone) 15%, transparent);
+			color: var(--foreground);
+		}
+		&:focus-visible {
+			outline: 2px solid var(--ring);
+			outline-offset: 1px;
+		}
+		& .ui-icon {
+			inline-size: 1rem;
+			block-size: 1rem;
+		}
+	}
+}

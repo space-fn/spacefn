@@ -1,12 +1,12 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { packageJson, scaffold, type Target } from "../src/scaffold.ts";
+import { packageJson, scaffold, type Platform, toPlatform, VERSIONS } from "../src/scaffold.ts";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
 // Inside the package, so the scaffolded app resolves spacefn from this workspace.
@@ -20,59 +20,95 @@ const sh = (cwd: string, command: string, args: string[]) => {
 	return { code: result.status, output: `${result.stdout}${result.stderr}` };
 };
 
-const create = (target: Target) => {
-	const dir = join(scratch, `${target}-${Date.now()}`);
-	scaffold(dir, { name: `my-${target}-app`, target });
+const create = (platform: Platform) => {
+	const dir = join(scratch, `${platform}-${Date.now()}`);
+	scaffold(dir, { name: `my-${platform}-app`, platform });
 	return dir;
 };
 
 describe("scaffold", () => {
-	it("gives each target its runtime and Alchemy provider", () => {
-		const cloudflare = packageJson({ name: "a", target: "cloudflare" });
+	it("takes bun as the old name for the Node Platform", () => {
+		expect(toPlatform("node")).toBe("node");
+		expect(toPlatform("bun")).toBe("node");
+		expect(toPlatform("cloudflare")).toBe("cloudflare");
+		expect(toPlatform("deno")).toBeUndefined();
+	});
+
+	it("gives each Platform its server and Alchemy provider", () => {
+		const cloudflare = packageJson({ name: "a", platform: "cloudflare" });
 		expect(Object.keys(cloudflare.dependencies)).toEqual(["effect", "spacefn"]);
 		// Released together: a new app gets the spacefn of the same release.
 		const released = JSON.parse(readFileSync(join(here, "..", "spacefn", "package.json"), "utf8"));
 		expect(cloudflare.dependencies.spacefn).toBe(`^${released.version}`);
 		expect(cloudflare.devDependencies).toHaveProperty("@alchemy.run/cloudflare");
 		expect(cloudflare.devDependencies).toHaveProperty("spacefn-docs", `^${released.version}`);
-		const bun = packageJson({ name: "a", target: "bun", workspace: true });
-		expect(bun.dependencies).toEqual({
+		const node = packageJson({ name: "a", platform: "node", workspace: true });
+		expect(node.dependencies).toEqual({
 			effect: "catalog:",
 			spacefn: "workspace:*",
 		});
-		expect(bun.devDependencies).toHaveProperty("@alchemy.run/docker", "catalog:");
-		expect(bun.devDependencies).toHaveProperty("spacefn-docs", "workspace:*");
+		expect(node.devDependencies).toHaveProperty("@alchemy.run/docker", "catalog:");
+		expect(node.devDependencies).toHaveProperty("spacefn-docs", "workspace:*");
 		// Only Cloudflare apps install workerd.
 		expect(cloudflare.allowScripts).toEqual({ workerd: false });
-		expect(bun).not.toHaveProperty("allowScripts");
+		expect(node).not.toHaveProperty("allowScripts");
 	});
 
-	it("writes the app: .gitignore, configs/vite.ts and package.json", () => {
-		const dir = create("bun");
+	it("writes the app: .gitignore, infra/ and package.json", () => {
+		const dir = create("node");
 		expect(readFileSync(join(dir, ".gitignore"), "utf8")).toContain(".space/");
 		expect(existsSync(join(dir, "gitignore"))).toBe(false);
-		expect(readFileSync(join(dir, "configs/vite.ts"), "utf8")).toContain(
-			'space({ target: "bun" })',
+		const stack = readFileSync(join(dir, "infra/app.ts"), "utf8");
+		expect(stack).toContain('Stack.make("my-node-app", { platform: Node,');
+		expect(readFileSync(join(dir, "infra/db.ts"), "utf8")).toContain('driver: "libsql"');
+		expect(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).name).toBe("my-node-app");
+		expect(() => scaffold(dir, { name: "x", platform: "node" })).toThrow("already exists");
+	});
+
+	it("installs the versions the repo is built and tested with", () => {
+		const json = (path: string) => JSON.parse(readFileSync(join(here, "..", "..", path), "utf8"));
+		// The catalog's lines of pnpm-workspace.yaml: `name: version`, the name quoted when scoped.
+		const workspace = readFileSync(join(here, "..", "..", "pnpm-workspace.yaml"), "utf8");
+		const catalog = Object.fromEntries(
+			[
+				...workspace
+					.split(/^catalog:$/m)[1]!
+					.split(/^\S/m)[0]!
+					.matchAll(/^ {2}"?([^":]+)"?: (\S+)$/gm),
+			].map(([, name, version]) => [name, version]),
 		);
-		expect(JSON.parse(readFileSync(join(dir, "app/db/main/config.json"), "utf8"))).toMatchObject({
-			driver: "libsql",
-			migrateOn: "startup",
-		});
-		expect(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).name).toBe("my-bun-app");
-		expect(() => scaffold(dir, { name: "x", target: "bun" })).toThrow("already exists");
+		expect(catalog.effect).toBeDefined();
+		const pinned: Record<string, string> = {
+			...json("package.json").devDependencies,
+			...catalog,
+		};
+		const peers: Record<string, string> = json("packages/spacefn/package.json").peerDependencies;
+		for (const [name, version] of Object.entries(VERSIONS)) {
+			// A range starts at the version the repo has; a peer of spacefn asks for the same one.
+			expect([name, version.replace(/^\^/, "")]).toEqual([name, pinned[name]]);
+			if (peers[name] !== undefined) expect([name, version]).toEqual([name, peers[name]]);
+		}
+	});
+
+	it("refuses a name that is no package or Stack name, and writes nothing", () => {
+		for (const name of ["My App", "@acme/web", 'a"b', "../escape", "1st", ""]) {
+			const dir = join(scratch, `named-${Date.now()}`);
+			expect(() => scaffold(dir, { name, platform: "node" }), name).toThrow("not a valid app name");
+			expect(existsSync(dir)).toBe(false);
+		}
 	});
 });
 
 describe("with --lint", () => {
 	it("adds oxlint and oxfmt, their configs and the check script, only when asked", () => {
-		const plain = packageJson({ name: "a", target: "bun" });
+		const plain = packageJson({ name: "a", platform: "node" });
 		expect(plain.devDependencies).not.toHaveProperty("oxlint");
 		expect(plain.scripts).not.toHaveProperty("check");
-		const linted = packageJson({ name: "a", target: "bun", lint: true });
+		const linted = packageJson({ name: "a", platform: "node", lint: true });
 		expect(linted.devDependencies).toHaveProperty("oxlint");
 		expect(linted.devDependencies).toHaveProperty("oxfmt");
 		expect(linted.scripts.check).toBe(
-			"oxfmt -c configs/oxfmt.json --check && oxlint -c configs/oxlint.json && tsc --noEmit",
+			"oxfmt -c configs/oxfmt.json --check && oxlint -c configs/oxlint.json && tsrs --noEmit",
 		);
 	});
 
@@ -80,7 +116,11 @@ describe("with --lint", () => {
 		// Outside the repo: both tools skip what the repo's .gitignore lists, .scratch/ included.
 		const dir = join(mkdtempSync(join(tmpdir(), "spacefn-lint-")), "app");
 		try {
-			scaffold(dir, { name: "linted", target: "cloudflare", lint: true });
+			scaffold(dir, { name: "linted", platform: "cloudflare", lint: true });
+			writeFileSync(
+				join(dir, "docs", "sample.md"),
+				"# Sample\n\n```ts\nyield* Bus.publish();\n```\n",
+			);
 			expect(readFileSync(join(dir, "AGENTS.md"), "utf8")).toContain("npm run check");
 			const tool = (name: string) => join(here, "..", "..", "node_modules", ".bin", name);
 			const fmt = sh(dir, tool("oxfmt"), ["-c", "configs/oxfmt.json", "--check"]);
@@ -93,12 +133,16 @@ describe("with --lint", () => {
 	});
 });
 
-describe.each(["cloudflare", "bun"] as const)("a new %s app", (target) => {
-	const dir = create(target);
+describe.each(["cloudflare", "node"] as const)("a new %s app", (platform) => {
+	const dir = create(platform);
 
 	it("generates, typechecks and passes its own tests", () => {
 		expect(sh(dir, process.execPath, [space, "gen"]).code).toBe(0);
-		const types = sh(dir, bin("tsc"), ["--noEmit", "-p", "."]);
+		const types = sh(dir, join(here, "..", "..", "node_modules", ".bin", "tsrs"), [
+			"--noEmit",
+			"-p",
+			".",
+		]);
 		expect(types.output).toBe("");
 		// Without Vitest's shared module cache, which races with the repo's other test runs.
 		const tests = sh(dir, bin("vitest"), [
@@ -112,8 +156,8 @@ describe.each(["cloudflare", "bun"] as const)("a new %s app", (target) => {
 });
 
 describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("a new Bun app, built", () => {
-	it("serves the todos page with its assets and Datastar", async () => {
-		const dir = create("bun");
+	it("serves the todos page with its assets and its commands", async () => {
+		const dir = create("node");
 		expect(sh(dir, process.execPath, [space, "build"]).code).toBe(0);
 		const port = 4950 + Math.floor(Math.random() * 40);
 		const server = spawn("bun", ["dist/server/index.js"], {
@@ -133,14 +177,16 @@ describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("a new Bun app, bu
 			}
 			expect(page).toContain("<h1>Hello from spacefn</h1>");
 			expect(page).toMatch(/href="\/assets\/site-[\w-]+\.css"/);
-			expect(page).toContain("starfederation/datastar@1.0.5");
-			const added = await fetch(`${base}/?__action=add`, {
-				method: "POST",
-				redirect: "manual",
-				headers: { origin: base, "content-type": "application/x-www-form-urlencoded" },
-				body: "title=Ship",
-			});
-			expect(added.status).toBe(303);
+			expect(page).toMatch(/src="\/assets\/client-[\w-]+\.js"/);
+			// The page's commands and queries, as the browser calls them.
+			const rpc = (id: string, tag: string, payload: unknown) =>
+				fetch(`${base}/__space/rpc`, {
+					method: "POST",
+					headers: { origin: base, "content-type": "application/ndjson" },
+					body: `${JSON.stringify({ _tag: "Request", id, tag, payload, headers: [] })}\n`,
+				});
+			expect(await (await rpc("1", "AddTodo", { title: "Ship" })).text()).toContain('"Success"');
+			expect(await (await rpc("2", "ListTodos", {})).text()).toContain('"title":"Ship"');
 			expect(await (await fetch(base)).text()).toContain("Ship");
 		} finally {
 			server.kill("SIGTERM");
@@ -156,12 +202,16 @@ describe("the repo's starter examples", () => {
 			return entry.isDirectory() ? files(dir, path) : [path];
 		});
 
-	it.each(["cloudflare", "bun"] as const)(
+	// The Node starter keeps its name: its server runs on Bun.
+	it.each([
+		["cloudflare", "cloudflare"],
+		["node", "bun"],
+	] as const)(
 		"examples/starter-%s is the template; make the same change in both",
-		(target) => {
-			const starter = join(here, "..", "..", "examples", `starter-${target}`);
-			const fresh = join(scratch, `starter-${target}-${Date.now()}`);
-			scaffold(fresh, { name: `starter-${target}`, target, workspace: true });
+		(platform, folder) => {
+			const starter = join(here, "..", "..", "examples", `starter-${folder}`);
+			const fresh = join(scratch, `starter-${folder}-${Date.now()}`);
+			scaffold(fresh, { name: `starter-${folder}`, platform, workspace: true });
 			expect(files(starter).sort()).toEqual(files(fresh).sort());
 			for (const file of files(fresh))
 				expect(readFileSync(join(starter, file), "utf8"), file).toBe(

@@ -1,31 +1,14 @@
-import { Schema } from "effect";
+import ShopDb from "#space/db/shop.ts";
 
-import ShopDb, { type ListProductsRow } from "#space/db/shop.ts";
+import { Product } from "./models.ts";
 
-// Runs on the current shop's database: the request's ShopDb, which the
-// middleware of /s/:shop/ provides.
+// Runs on a shop's database: the ShopDb that `onShop` in modules/shops/shops.ts provides.
 
-export type Product = ListProductsRow;
+export const products = Product.query().orderBy(Product.columns.name.asc()).get();
 
-export const NewProduct = Schema.Struct({
-	name: Schema.NonEmptyString,
-	/** In dollars, as the form sends it. */
-	price: Schema.FiniteFromString,
-	stock: Schema.FiniteFromString,
-});
+/** `price` in cents. */
+export const add = ({ name, price, stock }: { name: string; price: number; stock: number }) =>
+	Product.create({ name, price: Math.max(0, price), stock: Math.max(0, stock) });
 
-export const ProductRef = Schema.Struct({ id: Schema.FiniteFromString });
-
-export const products = ShopDb.listProducts();
-
-export const add = ({ name, price, stock }: typeof NewProduct.Type) =>
-	ShopDb.addProduct({
-		name,
-		price: Math.round(price * 100),
-		stock: Math.max(0, Math.trunc(stock)),
-	});
-
-/** One sold: one fewer in stock, if there's one left. */
-export const sell = ({ id }: typeof ProductRef.Type) => ShopDb.sellProduct({ id });
-
-export const formatPrice = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+/** One sold: one fewer in stock, if there's one left. A query, so two sales can't both take the last. */
+export const sell = ({ id }: { id: number }) => ShopDb.sellProduct({ id });

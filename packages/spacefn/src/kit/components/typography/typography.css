@@ -1,0 +1,106 @@
+@layer ui.components {
+	.ui-prose {
+		max-inline-size: 70ch;
+		line-height: 1.75;
+		& > * + * {
+			margin-block-start: 1.25em;
+		}
+		& :is(h1, h2, h3, h4) {
+			font-weight: 600;
+			line-height: 1.25;
+			letter-spacing: -0.015em;
+			text-wrap: balance;
+		}
+		& h1 {
+			font-size: 2.25rem;
+			font-weight: 800;
+		}
+		& h2 {
+			margin-block-start: 2em;
+			padding-block-end: calc(var(--spacing) * 2);
+			border-block-end: 1px solid var(--border);
+			font-size: 1.5rem;
+		}
+		& h3 {
+			margin-block-start: 1.75em;
+			font-size: 1.25rem;
+		}
+		& h4 {
+			margin-block-start: 1.5em;
+			font-size: 1.125rem;
+		}
+		& :is(h1, h2, h3, h4) + * {
+			margin-block-start: 0.75em;
+		}
+		& p {
+			text-wrap: pretty;
+		}
+		& a {
+			color: var(--primary);
+			font-weight: 500;
+			text-decoration: underline;
+			text-underline-offset: 4px;
+		}
+		& :is(ul, ol) {
+			padding-inline-start: 1.5em;
+			& > li + li {
+				margin-block-start: 0.5em;
+			}
+		}
+		& ul {
+			list-style: disc;
+		}
+		& ol {
+			list-style: decimal;
+		}
+		& blockquote {
+			padding-inline-start: 1.5em;
+			border-inline-start: 2px solid var(--border);
+			font-style: italic;
+		}
+		& :not(pre) > code {
+			padding: 0.2em 0.3em;
+			border-radius: var(--radius-sm);
+			background: var(--muted);
+			font-family: var(--font-mono);
+			font-size: 0.875em;
+			font-weight: 600;
+		}
+		& pre {
+			padding: calc(var(--spacing) * 4);
+			overflow-x: auto;
+			border-radius: var(--radius-md);
+			background: var(--muted);
+			font-size: 0.875em;
+			line-height: 1.6;
+		}
+		& table {
+			inline-size: 100%;
+			border-collapse: collapse;
+			font-size: 0.875rem;
+		}
+		& :is(th, td) {
+			padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
+			border: 1px solid var(--border);
+			text-align: start;
+		}
+		& th {
+			font-weight: 600;
+		}
+		& tbody tr:nth-child(even) {
+			background: var(--muted);
+		}
+		& hr {
+			border: 0;
+			border-block-start: 1px solid var(--border);
+		}
+		& .lead {
+			color: var(--muted-foreground);
+			font-size: 1.25rem;
+		}
+		& :is(small, .muted) {
+			color: var(--muted-foreground);
+			font-size: 0.875rem;
+		}
+	}
+}

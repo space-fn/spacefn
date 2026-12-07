@@ -1,10 +1,10 @@
 {
 	"name": "services-bun",
 	"private": true,
-	"description": "The services on Bun, deployed to Docker: KV, a queue, a cron, public/ and the client build. spacefn's dev, build and Docker tests run it.",
+	"description": "The services on the Node Platform (run by Bun), deployed to Docker: KV, a queue, a cron, public/ and the client build. spacefn's dev, build and Docker tests run it.",
 	"type": "module",
 	"imports": {
-		"#configs/*": "./configs/*",
+		"#infra/*": "./infra/*",
 		"#lib/*": "./lib/*",
 		"#modules/*": "./modules/*",
 		"#space/*": "./.space/*"
@@ -14,7 +14,7 @@
 		"dev": "space dev",
 		"build": "space build",
 		"deploy": "space deploy",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsrs --noEmit"
 	},
 	"dependencies": {
 		"effect": "catalog:",
@@ -24,7 +24,7 @@
 		"@alchemy.run/docker": "catalog:",
 		"alchemy": "catalog:",
 		"spacefn-docs": "workspace:*",
-		"typescript": "^7.0.2",
+		"tsrs": "catalog:",
 		"vite": "catalog:"
 	}
 }

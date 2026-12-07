@@ -1,15 +1,19 @@
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { createClient } from "@libsql/client";
-import { Config, Effect, Option, Redacted, type Scope } from "effect";
+import { Config, Effect, Layer, Option, Redacted, type Scope } from "effect";
+import type { PlatformName } from "spacefn";
 import { dbClassName, type PlannedDb } from "spacefn/internal/codegen";
 import {
 	applyMigrations,
 	libsqlConnection,
 	migrationStatus,
-	rollbackMigrations,
+	postgres,
 	type DbConnection,
+	type MigrationScript,
 	type MigrationStatus,
 } from "spacefn/internal/runtime";
 
@@ -22,21 +26,61 @@ export type Connect = (
 	db: PlannedDb,
 ) => Effect.Effect<DbConnection, unknown, Scope.Scope> | undefined;
 
+/** Postgres from `<BINDING>_URL`; for a `neon` database, the project's URL from the Neon console. */
+const connectPostgres = (db: PlannedDb) =>
+	Config.Redacted(`${db.binding}_URL`).pipe(
+		Effect.mapError(
+			() =>
+				new Error(
+					`Set ${db.binding}_URL to the ${db.name} database's URL (postgres://user:password@host/db)`,
+				),
+		),
+		Effect.flatMap((url) => postgres({ url, maxConnections: 1 })),
+	);
+
+/** The file a libSQL database on Node opens when it has no URL. */
+const localFile = (root: string, db: PlannedDb) =>
+	`file:${join(process.env.SPACE_DATA_DIR ?? join(root, ".space", "data"), `${db.name}.db`)}`;
+
+/**
+ * Where the CLI's connection to a database goes, to show before a command
+ * that can't be undone: a file's path or `host/database`, never credentials.
+ */
+export const dbTarget = (
+	db: PlannedDb,
+	platform: PlatformName,
+	root: string,
+	environment: Readonly<Record<string, string | undefined>> = process.env,
+): string => {
+	const libsql = db.driver === "libsql";
+	if (!libsql && db.driver !== "postgres" && db.driver !== "neon")
+		return `${db.driver}, inside the app`;
+	const url =
+		environment[`${db.binding}_URL`] ||
+		(libsql && platform === "node" ? localFile(root, db) : undefined);
+	if (!url) return `${db.binding}_URL is not set`;
+	if (url.startsWith("file:")) return url.slice("file:".length);
+	try {
+		const { host, pathname } = new URL(url);
+		return `${host}${pathname === "/" ? "" : pathname}`;
+	} catch {
+		return `${db.binding}_URL is not a URL`;
+	}
+};
+
 /**
  * libSQL from `<BINDING>_URL` and `<BINDING>_AUTH_TOKEN`. The CLI runs on Node,
  * so it uses the full client, which also opens local `file:` databases. On
- * Bun the URL defaults to the file the app opens, `<SPACE_DATA_DIR>/<name>.db`
+ * Node the URL defaults to the file the app opens, `<SPACE_DATA_DIR>/<name>.db`
  * (`.space/data` unless set), in WAL mode like the app's.
  */
 export const connectFor =
-	(target: "cloudflare" | "bun", root: string): Connect =>
+	(platform: PlatformName, root: string): Connect =>
 	(db) => {
+		if (db.driver === "postgres" || db.driver === "neon") return connectPostgres(db);
 		if (db.driver !== "libsql") return undefined;
 		return Effect.gen(function* () {
-			const fallback =
-				target === "bun"
-					? `file:${join(process.env.SPACE_DATA_DIR ?? join(root, ".space", "data"), `${db.name}.db`)}`
-					: undefined;
+			const fallback = platform === "node" ? localFile(root, db) : undefined;
 			const url = yield* Config.String(`${db.binding}_URL`).pipe(
 				fallback === undefined ? (config) => config : Config.withDefault(fallback),
 				Effect.mapError(
@@ -68,7 +112,7 @@ export const connectFor =
 		});
 	};
 
-/** libSQL from the environment only, with no local default (the Cloudflare target's rules). */
+/** libSQL from the environment only, with no local default (the Cloudflare Platform's rules). */
 export const connectFromEnv: Connect = connectFor("cloudflare", process.cwd());
 
 export type DbReport =
@@ -81,7 +125,15 @@ export type DbReport =
 	| { readonly db: string; readonly kind: "status"; readonly status: MigrationStatus }
 	| {
 			readonly db: string;
-			readonly kind: "applied" | "rolled-back";
+			readonly kind: "applied";
+			readonly ids: readonly string[];
+	  }
+	| { readonly db: string; readonly kind: "pretend"; readonly pending: readonly MigrationScript[] }
+	| { readonly db: string; readonly kind: "seeded"; readonly file: string | undefined }
+	| {
+			readonly db: string;
+			readonly kind: "fresh";
+			readonly dropped: readonly string[];
 			readonly ids: readonly string[];
 	  };
 
@@ -124,12 +176,143 @@ export const dbMigrate = (dbs: readonly PlannedDb[], connect: Connect) =>
 		(db, ids): DbReport => ({ db: db.name, kind: "applied", ids }),
 	);
 
-export const dbRollback = (db: PlannedDb, steps: number, connect: Connect) =>
+/** The SQL each pending migration would run, without running it. */
+export const dbPretend = (dbs: readonly PlannedDb[], connect: Connect) =>
 	each(
-		[db],
+		dbs,
 		connect,
-		(connection) => rollbackMigrations(connection, db.migrations, steps),
-		(db, ids): DbReport => ({ db: db.name, kind: "rolled-back", ids }),
+		(connection, db) => migrationStatus(connection, db.migrations),
+		(db, status): DbReport => {
+			const pending = new Set(
+				status.migrations.filter((m) => m.state === "pending").map((m) => m.id),
+			);
+			return {
+				db: db.name,
+				kind: "pretend",
+				pending: db.migrations.filter((m) => pending.has(m.id)),
+			};
+		},
+	);
+
+/** Drops the tables of the connection's schema; CASCADE takes foreign keys with them. */
+const dropPostgres = (connection: DbConnection) =>
+	Effect.gen(function* () {
+		const rows = yield* connection.sql.unsafe<{ readonly name: string }>(
+			"SELECT tablename AS name FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename",
+		);
+		const dropped = rows.map((row) => row.name);
+		yield* connection.atomic(
+			dropped.map((name) => ({
+				sql: `DROP TABLE IF EXISTS "${name.replaceAll('"', '""')}" CASCADE`,
+			})),
+		);
+		return dropped;
+	});
+
+/** Drops every table SQLite's `sqlite_master` lists. */
+const dropSqlite = (connection: DbConnection) =>
+	Effect.gen(function* () {
+		const rows = yield* connection.sql.unsafe<{ readonly name: string }>(
+			"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+		);
+		const dropped = rows.map((row) => row.name);
+		// Off, so the tables drop in any order: a foreign key would refuse some orders.
+		yield* connection.sql.unsafe("PRAGMA foreign_keys = OFF");
+		yield* connection.atomic(
+			dropped.map((name) => ({ sql: `DROP TABLE "${name.replaceAll('"', '""')}"` })),
+		);
+		yield* connection.sql.unsafe("PRAGMA foreign_keys = ON");
+		return dropped;
+	});
+
+/**
+ * Drops every table, the migration ledger included, then applies every
+ * migration. On Postgres, only the tables of the connection's schema.
+ */
+export const dbFresh = (dbs: readonly PlannedDb[], connect: Connect) =>
+	each(
+		dbs,
+		connect,
+		(connection, db) =>
+			Effect.gen(function* () {
+				const dropped = yield* (connection.dialect === "postgres" ? dropPostgres : dropSqlite)(
+					connection,
+				);
+				const ids = yield* applyMigrations(connection, db.migrations);
+				return { dropped, ids };
+			}),
+		(db, { dropped, ids }): DbReport => ({ db: db.name, kind: "fresh", dropped, ids }),
+	);
+
+/** `database/<name>/seed.ts`, relative to the project. */
+export const seedFile = (db: string): string => `database/${db}/seed.ts`;
+
+const importDefault = (file: string) =>
+	Effect.promise(
+		() => import(pathToFileURL(file).href) as Promise<{ readonly default?: unknown }>,
+	).pipe(Effect.map((module) => module.default));
+
+/** An env variable a seed may read: where `infra/` exports it. */
+export interface SeedVar {
+	readonly file: string;
+	readonly exportName: string;
+}
+
+/**
+ * Runs each database's `database/<name>/seed.ts`: its default export is an Effect
+ * that needs the database (through its Models or queries) and may read the App's
+ * env variables. It runs in one transaction where the database has them (not D1),
+ * so a seed that fails leaves nothing behind. Migrate first. `out` is the
+ * `.space/` folder of an App that uses the database: `""` in a Stack of one App;
+ * `vars` are that App's env variables.
+ */
+export const dbSeed = (
+	dbs: readonly PlannedDb[],
+	connect: Connect,
+	root: string,
+	out: (db: string) => string = () => "",
+	vars: (db: string) => readonly SeedVar[] = () => [],
+) =>
+	each(
+		dbs,
+		connect,
+		(connection, db) =>
+			Effect.gen(function* () {
+				const file = seedFile(db.name);
+				if (!existsSync(join(root, file))) return undefined;
+				const seed = yield* importDefault(join(root, file));
+				if (!Effect.isEffect(seed))
+					return yield* Effect.fail(
+						new Error(
+							`${file} must export default an Effect, e.g. Effect.gen(function* () { ... })`,
+						),
+					);
+				// The class the app's Models name, so the seed runs on the same service.
+				const Db = (yield* importDefault(
+					join(root, ".space", out(db.name), "db", `${db.name}.ts`),
+				)) as {
+					readonly layer: (
+						connect: Effect.Effect<DbConnection>,
+						options: { readonly migrate: boolean },
+					) => Layer.Layer<never, unknown>;
+					readonly transaction: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, unknown>;
+				};
+				const env = yield* Effect.forEach(vars(db.name), ({ file, exportName }) =>
+					Effect.promise(
+						() =>
+							import(pathToFileURL(join(root, file)).href) as Promise<
+								Record<string, { readonly layer: Layer.Layer<never, unknown> }>
+							>,
+					).pipe(Effect.map((module) => module[exportName]!.layer)),
+				);
+				const run = seed as Effect.Effect<unknown, unknown>;
+				yield* (connection.transaction ? Db.transaction(run) : run).pipe(
+					Effect.provide(env.reduce((all, layer) => Layer.merge(all, layer), Layer.empty)),
+					Effect.provide(Db.layer(Effect.succeed(connection), { migrate: false })),
+				);
+				return file;
+			}),
+		(db, file): DbReport => ({ db: db.name, kind: "seeded", file }),
 	);
 
 /** Whether a status needs attention: an edited migration, or a ledger row with no file. */
@@ -146,11 +329,23 @@ export const formatReport = (report: DbReport): string => {
 					: `when the app calls ${dbClassName(report.db)}.migrate()`
 			}`;
 		case "applied":
-		case "rolled-back": {
-			const verb = report.kind === "applied" ? "applied" : "rolled back";
 			if (report.ids.length === 0) return `${report.db}: up to date`;
-			return [`${report.db}:`, ...report.ids.map((id) => `  ${verb} ${id}`)].join("\n");
-		}
+			return [`${report.db}:`, ...report.ids.map((id) => `  applied ${id}`)].join("\n");
+		case "pretend":
+			if (report.pending.length === 0) return `${report.db}: up to date`;
+			return [`${report.db}:`, ...report.pending.flatMap((m) => [`-- ${m.id}`, m.sql.trim()])].join(
+				"\n",
+			);
+		case "fresh":
+			return [
+				`${report.db}:`,
+				`  dropped ${report.dropped.length === 0 ? "nothing" : report.dropped.join(", ")}`,
+				...report.ids.map((id) => `  applied ${id}`),
+			].join("\n");
+		case "seeded":
+			return report.file
+				? `${report.db}: ran ${report.file}`
+				: `${report.db}: no ${seedFile(report.db)}`;
 		case "status": {
 			const lines = report.status.migrations.map(
 				(m) =>

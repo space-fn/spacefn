@@ -1,0 +1,16 @@
+@layer ui.components {
+	.ui-copy-button {
+		& > .ui-copy-done {
+			display: none;
+		}
+		&[data-copied] {
+			& > .ui-copy-idle {
+				display: none;
+			}
+			& > .ui-copy-done {
+				display: inline-block;
+				color: var(--ui-good, oklch(0.6 0.15 150));
+			}
+		}
+	}
+}

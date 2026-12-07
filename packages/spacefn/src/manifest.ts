@@ -1,17 +1,18 @@
 /**
- * The contract between generated code and the target packages. `space gen`
- * writes `.space/manifest.ts` as a value of this type; `spacefn/cloudflare`
- * and `spacefn/bun` turn it into a running app. Module types make a wrong
- * export a type error in the generated file, so the editor flags it.
+ * The contract between generated code and the Platforms. `space gen` writes
+ * `.space/manifest.ts` (`.space/<app>/manifest.ts` with several Apps) as a
+ * value of this type; `spacefn/cloudflare/runtime` and `spacefn/node/runtime`
+ * turn it into a running App. Module types make a wrong export a type error
+ * in the generated file, so the editor flags it.
  */
-import type { DbDriver } from "./app-config.ts";
 import type { DatabaseClass, DbOpen } from "./db/database.ts";
-import type { AppEnv } from "./env.ts";
+import type { DbDriver } from "./db/resource.ts";
+import type { ApiHandlers } from "./http/api.ts";
 import type { Middleware } from "./http/middleware.ts";
-import type { Route } from "./http/route.ts";
-import type { Cron } from "./jobs/cron.ts";
-import type { QueueConsumer } from "./jobs/queue.ts";
-import type { Page } from "./pages/page.ts";
+import type { Endpoint } from "./http/route.ts";
+import type { LangModule } from "./lang/lang.ts";
+import type { LocaleSource } from "./lang/locale.ts";
+import type { Resource } from "./resource.ts";
 
 interface ManifestRouteBase {
 	/** Path for Effect's `HttpRouter`, e.g. `/users/:id` or `/files/*`. */
@@ -23,9 +24,36 @@ interface ManifestRouteBase {
 	readonly file: string;
 }
 
-/** A file in `app/routes/`: its default export is a `route()` or a `page()`, which decides how it is served. */
+/** A file in `app/routes/` that is not a Page: one Endpoint, or one per method. */
 export interface ManifestRoute extends ManifestRouteBase {
-	readonly module: { readonly default: Route | Page };
+	readonly module: { readonly default: Endpoint | readonly Endpoint[] };
+}
+
+/** An Effect UI page in `app/routes/`, served by rendering the generated app. */
+export interface ManifestUiPage extends ManifestRouteBase {
+	/** Its case in the generated `AppRoute` union. */
+	readonly tag: string;
+}
+
+/** The generated Effect UI app (`.space/ui/server.ts`) and the paths of its pages. */
+export interface ManifestUi {
+	readonly pages: readonly ManifestUiPage[];
+	readonly module: {
+		readonly App: unknown;
+		readonly AppRoute: unknown;
+		/** The browser entry's `<script>` and `<link>` tags. */
+		readonly tags: () => string;
+		/** Each page by its tag, for the server to check `access` and bind `.params` before it renders. */
+		readonly pages: Readonly<Record<string, unknown>>;
+	};
+}
+
+/** A module's `api.ts` and the `api.server.ts` beside it, whose default export is `Api.handle(...)`. */
+export interface ManifestApi {
+	/** The server file, from the app root. */
+	readonly file: string;
+	readonly shared: Readonly<Record<string, unknown>>;
+	readonly server: { readonly default: ApiHandlers };
 }
 
 export interface ManifestModule {
@@ -41,37 +69,17 @@ export interface ManifestModule {
 export interface ManifestMiddleware {
 	/** The folder it covers, from the app root, e.g. `app/routes/admin`. */
 	readonly folder: string;
+	/** Set on the one directly in the App's `routes/`, which wraps every request. */
+	readonly root?: boolean;
 	readonly file: string;
 	readonly module: { readonly default: Middleware | readonly Middleware[] };
-}
-
-/** A file in `app/queues/`: its default export is a `queue()` consumer. */
-export interface ManifestQueue {
-	readonly name: string;
-	/** The producer binding, e.g. `QUEUE_EMAILS`. */
-	readonly binding: string;
-	readonly file: string;
-	readonly module: { readonly default: QueueConsumer };
-}
-
-/** A file in `app/crons/`: its default export is a `cron()` job. */
-export interface ManifestCron {
-	readonly name: string;
-	readonly file: string;
-	readonly module: { readonly default: Cron };
-}
-
-/** `configs/env.ts`: its default export is the `defineEnv()` service. */
-export interface ManifestEnv {
-	readonly file: string;
-	readonly module: { readonly default: AppEnv<any> };
 }
 
 export interface ManifestDb {
 	readonly name: string;
 	readonly driver: DbDriver;
 	readonly binding: string;
-	/** `manual`: `databases(manifest)` leaves it to the app to open. Default `startup`. */
+	/** `manual`: `resources(manifest)` leaves it to the app to open. Default `startup`. */
 	readonly open?: DbOpen;
 	/** The generated `.space/db/<name>.ts` module; its default export is the database class. */
 	readonly module: { readonly default: DatabaseClass };
@@ -86,12 +94,29 @@ export type Unchecked<T extends { readonly module: unknown }> = T extends unknow
 	: never;
 
 export interface SpaceManifest {
+	/** The App's name, from `App.make`. */
 	readonly name: string;
-	readonly env?: ManifestEnv;
+	/** Its Platform's name, for telemetry. */
+	readonly platform?: string;
+	/** Whether `space gen` wrote it for `space dev`. */
+	readonly dev?: boolean;
 	readonly routes: readonly ManifestRoute[];
+	/** Set when `app/routes/` has Effect UI pages. */
+	readonly ui?: ManifestUi;
+	/** The Queries and Commands, with their handlers. */
+	readonly api?: readonly ManifestApi[];
 	/** Outer folders first. */
 	readonly middleware: readonly ManifestMiddleware[];
-	readonly queues: readonly ManifestQueue[];
-	readonly crons: readonly ManifestCron[];
+	/** The Resources the App lists in `uses`, imported from `infra/`. */
+	readonly resources: readonly Resource[];
+	/** The databases it lists, with their generated service classes. */
 	readonly db: readonly ManifestDb[];
+	/** Set when `app/lang/` has Lang files. */
+	readonly lang?: ManifestLang;
+}
+
+/** The generated `.space/lang/index.ts` and where a request's Locale comes from. */
+export interface ManifestLang {
+	readonly from?: readonly LocaleSource[];
+	readonly module: LangModule;
 }

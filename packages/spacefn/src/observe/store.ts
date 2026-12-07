@@ -1,0 +1,253 @@
+// The Telemetry store: where raw spans, logs and metrics go. SQLite (Observe's own
+// Database) in `space dev`, ClickHouse on Node, Bun and AWS, Basin on Cloudflare.
+import { Context, Effect } from "effect";
+
+import type { DbConnection } from "../db/connection.ts";
+import { inserts, query } from "./db.ts";
+import type { Attributes, LogRow, MetricRow, SpanRow } from "./otlp.ts";
+
+export interface Window {
+	readonly app?: string;
+	/** Milliseconds since the epoch. */
+	readonly since: number;
+	readonly until?: number;
+	readonly limit?: number;
+}
+
+export interface SpanFilter extends Window {
+	readonly name?: string;
+	readonly namePrefix?: string;
+	readonly rootOnly?: boolean;
+	readonly errorOnly?: boolean;
+	readonly traceId?: string;
+	/** In milliseconds. */
+	readonly minDuration?: number;
+	readonly search?: string;
+}
+
+export interface LogFilter extends Window {
+	readonly level?: string;
+	readonly traceId?: string;
+	readonly search?: string;
+}
+
+export interface MetricFilter extends Window {
+	readonly name?: string;
+}
+
+export interface Batch {
+	readonly spans: readonly SpanRow[];
+	readonly logs: readonly LogRow[];
+	readonly metrics: readonly MetricRow[];
+}
+
+export interface Store {
+	readonly name: string;
+	readonly write: (batch: Batch) => Effect.Effect<void, unknown>;
+	readonly spans: (filter: SpanFilter) => Effect.Effect<readonly SpanRow[], unknown>;
+	readonly logs: (filter: LogFilter) => Effect.Effect<readonly LogRow[], unknown>;
+	readonly metrics: (filter: MetricFilter) => Effect.Effect<readonly MetricRow[], unknown>;
+	/** Deletes raw rows older than `before`, in milliseconds since the epoch. */
+	readonly expire: (before: number) => Effect.Effect<void, unknown>;
+}
+
+/** The **Telemetry store** Observe writes raw spans, logs and metrics to. */
+export class TelemetryStore extends Context.Service<TelemetryStore, Store>()(
+	"spacefn/observe/TelemetryStore",
+) {}
+
+const DEFAULT_LIMIT = 500;
+
+/** `where` clauses for a filter, with `?` parameters; `time` is the column the window is on. */
+export const whereOf = (
+	time: string,
+	filter: Window & Partial<SpanFilter & LogFilter & MetricFilter>,
+	placeholder: (i: number) => string = () => "?",
+) => {
+	const clauses: string[] = [];
+	const params: unknown[] = [];
+	const add = (clause: (p: string) => string, value: unknown) => {
+		params.push(value);
+		clauses.push(clause(placeholder(params.length)));
+	};
+	add((p) => `${time} >= ${p}`, filter.since);
+	if (filter.until !== undefined) add((p) => `${time} < ${p}`, filter.until);
+	if (filter.app) add((p) => `app = ${p}`, filter.app);
+	if (filter.traceId) add((p) => `trace_id = ${p}`, filter.traceId);
+	if (filter.name) add((p) => `name = ${p}`, filter.name);
+	if (filter.namePrefix) add((p) => `name LIKE ${p}`, `${filter.namePrefix}%`);
+	if (filter.rootOnly) clauses.push("parent_id IS NULL");
+	if (filter.errorOnly) clauses.push("error = 1");
+	if (filter.minDuration !== undefined) add((p) => `duration >= ${p}`, filter.minDuration);
+	if (filter.level) add((p) => `level = ${p}`, filter.level);
+	return { where: clauses.join(" AND "), params };
+};
+
+const json = (text: unknown): Attributes => {
+	try {
+		return typeof text === "string" ? JSON.parse(text) : ((text ?? {}) as Attributes);
+	} catch {
+		return {};
+	}
+};
+
+/** A stored span, as SQLite or ClickHouse gives it back. */
+export const spanOf = (row: Record<string, unknown>): SpanRow => ({
+	traceId: String(row.trace_id),
+	spanId: String(row.span_id),
+	parentId: (row.parent_id as string) || null,
+	app: String(row.app),
+	platform: String(row.platform),
+	name: String(row.name),
+	kind: Number(row.kind),
+	start: Number(row.start),
+	duration: Number(row.duration),
+	error: Number(row.error) === 1,
+	errorType: (row.error_type as string) || null,
+	errorMessage: (row.error_message as string) || null,
+	stack: (row.stack as string) || null,
+	attributes: json(row.attributes),
+});
+
+export const logOf = (row: Record<string, unknown>): LogRow => ({
+	time: Number(row.time),
+	app: String(row.app),
+	platform: String(row.platform),
+	level: String(row.level),
+	message: String(row.message),
+	traceId: (row.trace_id as string) || null,
+	spanId: (row.span_id as string) || null,
+	attributes: json(row.attributes),
+});
+
+export const metricOf = (row: Record<string, unknown>): MetricRow => ({
+	time: Number(row.time),
+	app: String(row.app),
+	platform: String(row.platform),
+	name: String(row.name),
+	kind: row.kind as MetricRow["kind"],
+	value: Number(row.value),
+	count: Number(row.count),
+	attributes: json(row.attributes),
+});
+
+export const SPAN_COLUMNS = [
+	"trace_id",
+	"span_id",
+	"parent_id",
+	"app",
+	"platform",
+	"name",
+	"kind",
+	"start",
+	"duration",
+	"error",
+	"error_type",
+	"error_message",
+	"stack",
+	"attributes",
+] as const;
+export const LOG_COLUMNS = [
+	"time",
+	"app",
+	"platform",
+	"level",
+	"message",
+	"trace_id",
+	"span_id",
+	"attributes",
+] as const;
+export const METRIC_COLUMNS = [
+	"time",
+	"app",
+	"platform",
+	"name",
+	"kind",
+	"value",
+	"count",
+	"attributes",
+] as const;
+
+export const spanValues = (s: SpanRow) => [
+	s.traceId,
+	s.spanId,
+	s.parentId,
+	s.app,
+	s.platform,
+	s.name,
+	s.kind,
+	s.start,
+	s.duration,
+	s.error ? 1 : 0,
+	s.errorType,
+	s.errorMessage,
+	s.stack,
+	JSON.stringify(s.attributes),
+];
+export const logValues = (l: LogRow) => [
+	l.time,
+	l.app,
+	l.platform,
+	l.level,
+	l.message,
+	l.traceId,
+	l.spanId,
+	JSON.stringify(l.attributes),
+];
+export const metricValues = (m: MetricRow) => [
+	m.time,
+	m.app,
+	m.platform,
+	m.name,
+	m.kind,
+	m.value,
+	m.count,
+	JSON.stringify(m.attributes),
+];
+
+/** `text` as a `LIKE` pattern that finds it anywhere, its own `%`, `_` and `\` read as themselves. */
+export const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/** Raw telemetry in Observe's own Database: `space dev`'s store, unsampled. */
+export const sqliteStore = (connection: DbConnection): Store => {
+	const select = <A>(
+		table: string,
+		time: string,
+		filter: Window & Partial<SpanFilter & LogFilter>,
+		of: (row: Record<string, unknown>) => A,
+		search?: string,
+	) => {
+		const { where, params } = whereOf(time, filter);
+		const like = filter.search ? ` AND ${search} LIKE ? ESCAPE '\\'` : "";
+		if (filter.search) params.push(likePattern(filter.search));
+		params.push(filter.limit ?? DEFAULT_LIMIT);
+		return Effect.map(
+			query<Record<string, unknown>>(
+				connection,
+				`SELECT * FROM ${table} WHERE ${where}${like} ORDER BY ${time} DESC LIMIT ?`,
+				params,
+			),
+			(rows) => rows.map(of),
+		);
+	};
+	return {
+		name: "sqlite",
+		write: ({ spans, logs, metrics }) => {
+			const statements = [
+				...inserts("spans", SPAN_COLUMNS, spans.map(spanValues)),
+				...inserts("logs", LOG_COLUMNS, logs.map(logValues)),
+				...inserts("metrics", METRIC_COLUMNS, metrics.map(metricValues)),
+			];
+			return statements.length ? connection.atomic(statements) : Effect.void;
+		},
+		spans: (filter) => select("spans", "start", filter, spanOf, "name"),
+		logs: (filter) => select("logs", "time", filter, logOf, "message"),
+		metrics: (filter) => select("metrics", "time", filter, metricOf),
+		expire: (before) =>
+			connection.atomic([
+				{ sql: "DELETE FROM spans WHERE start < ?", params: [before] },
+				{ sql: "DELETE FROM logs WHERE time < ?", params: [before] },
+				{ sql: "DELETE FROM metrics WHERE time < ?", params: [before] },
+			]),
+	};
+};

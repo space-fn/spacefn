@@ -1,0 +1,52 @@
+@layer ui.components {
+	/* The colours a tone names, for the status dot and timeline markers. */
+	:where(.ui-status, .ui-timeline-item) {
+		--ui-tone: var(--muted-foreground);
+		&[data-tone="success"] {
+			--ui-tone: var(--ui-good, oklch(0.6 0.15 150));
+		}
+		&[data-tone="warning"] {
+			--ui-tone: var(--ui-warning, oklch(0.75 0.16 70));
+		}
+		&[data-tone="destructive"] {
+			--ui-tone: var(--destructive);
+		}
+		&[data-tone="info"] {
+			--ui-tone: var(--ui-info, oklch(0.62 0.17 250));
+		}
+	}
+	.ui-status {
+		display: inline-flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
+		font-size: 0.875rem;
+		white-space: nowrap;
+	}
+	.ui-status-dot {
+		position: relative;
+		flex-shrink: 0;
+		inline-size: 0.5rem;
+		block-size: 0.5rem;
+		border-radius: 999px;
+		background: var(--ui-tone);
+	}
+	.ui-status[data-pulse] > .ui-status-dot::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background: inherit;
+		animation: ui-status-pulse 1.6s ease-out infinite;
+	}
+	@keyframes ui-status-pulse {
+		to {
+			transform: scale(2.6);
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ui-status[data-pulse] > .ui-status-dot::after {
+			animation: none;
+		}
+	}
+}

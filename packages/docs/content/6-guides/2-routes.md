@@ -2,43 +2,43 @@
 icon: route
 ---
 
-# Routes and middleware
+# Endpoints and middleware
 
-## Routes
+## Endpoints
 
-A file in `app/routes/` answers HTTP requests. Give `route` one `Effect` per method. The route reads the request and calls the feature's code in `modules/`, which does the work (see [Conventions](../2-conventions.md#where-code-goes)):
+An Endpoint answers one HTTP method at one URL. Use it for webhooks, public APIs and Datastar; a page people visit is a [Page](3-pages.md) instead. Each Endpoint says what it reads, who may call it, and has a handler. Export one, or an array with one per method. The Endpoint reads the request and calls the feature's code in `modules/`, which does the work (see [Conventions](../2-conventions.md#where-code-goes)).
+
+Why put the work in `modules/` and not in the route file? So a Page, a Job or a test can call the same code, and the route file stays a short list of what it accepts.
 
 ```ts [modules/todos/todos.ts]
-import { Effect, Option } from "effect";
-import { NotFound } from "spacefn";
+import { Effect } from "effect";
 
-import MainDb from "#space/db/main.ts";
+import { Todo } from "./models.ts";
 
-/** The todo, or a 404. */
-export const find = (id: number) =>
-	Effect.flatMap(MainDb.findTodo({ id }), (todo) =>
-		Option.isSome(todo)
-			? Effect.succeed(todo.value)
-			: Effect.fail(new NotFound({ message: `No todo ${id}` })),
-	);
+/** The todo, or a NotFound, which the Endpoint answers with a 404. */
+export const find = (id: number) => Todo.findOrFail(id);
 
-export const remove = (id: number) => MainDb.deleteTodo({ id });
+export const remove = (id: number) => Effect.flatMap(Todo.findOrFail(id), (todo) => todo.delete());
 ```
 
 ```ts [app/routes/todos/[id].ts]
-import { Effect, Schema } from "effect";
-import { Input, route } from "spacefn";
+import { Schema } from "effect";
+import { Endpoint } from "spacefn";
 
 import * as Todos from "#modules/todos/todos.ts";
 
 // /todos/:id
-const id = Effect.map(Input.params(Schema.Struct({ id: Schema.FiniteFromString })), (p) => p.id);
+const params = { id: Schema.FiniteFromString };
 
-export default route({
-	GET: Effect.flatMap(id, Todos.find),
-	DELETE: Effect.flatMap(id, Todos.remove),
-});
+export default [
+	Endpoint.get({ params, access: "anyone" }).handle(({ params }) => Todos.find(params.id)),
+	Endpoint.delete({ params, access: "authenticated" }).handle(({ params }) =>
+		Todos.remove(params.id),
+	),
+];
 ```
+
+`Endpoint.get`, `.post`, `.put`, `.patch`, `.delete` and `.options` make one each. Two for the same method in one file is an error at startup.
 
 What the handler returns becomes the response:
 
@@ -52,15 +52,66 @@ What the handler returns becomes the response:
 
 A method the file doesn't handle is `405` with an `Allow` header, and an unknown URL is `404`.
 
+`redirect(to)` answers `303`, or the status you give: `redirect("/todos", 302)`. `to` is a path of your App, so `redirect(query.next)` can never send a visitor to another site; anything else throws. For another site's URL that your own code chose, a checkout page say, pass `redirect(url, { external: true })`.
+
+Paths match exactly as written: `/Todos` is not `/todos`. A path with doubled or trailing slashes (`//todos/`) is redirected with a `308` to the one without, so each Page and Endpoint has one URL.
+
+Every answer that sets no `Cache-Control` of its own gets `private, no-cache`: a CDN or proxy won't keep it, and the browser asks again before reusing it. Set the header yourself on what may be cached: `HttpServerResponse.setHeader("cache-control", "public, max-age=300")`.
+
 ## Input
 
-Read the request with a [Schema](https://effect.website/docs/schema/introduction); input that doesn't decode never reaches your code.
+Declare what the Endpoint reads, and the handler gets it decoded as `{ params, query, body, user }`; input that doesn't decode never reaches your code.
 
-- `Input.params(schema)`: path parameters. One that doesn't decode is a `404` (the URL names nothing), not a `400`.
-- `Input.query(schema)`: the query string. Repeated keys arrive as arrays.
-- `Input.body(schema, limits?)`: JSON, a URL-encoded form, or multipart. Files arrive as `Upload`s; check them with the `Upload` schema. Too large is `413`, an unexpected content or file type `415`, anything that doesn't match `400` with the issues listed by field.
+- `params`: each path parameter, bound to a [Schema](https://effect.website/docs/schema/introduction) that decodes the segment or to a Query that loads the record, as a Page's are. One that names nothing is a `404`, not a `400`.
+- `query`: a Schema for the query string. Repeated keys arrive as arrays.
+- `body`: a Schema for JSON, a URL-encoded form, or multipart, with `limits` for uploads. Files arrive as `Upload`s; check them with the `Upload` schema. Too large is `413`, an unexpected content or file type `415`, anything that doesn't match `400` with the issues listed by field. The defaults: a body of 1 MiB, or 11 MiB for multipart (`maxBytes`), 10 files of 10 MiB each (`maxFiles`, `maxFileBytes`), 1000 fields in a form (`maxFields`) and 1 MiB for a multipart text field (`maxFieldBytes`).
 
-Use `Schema.FiniteFromString` for numbers in params and forms.
+The Platform has a limit of its own before these, which raising `limits` can't pass:
+
+| Platform   | Largest request                                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+| AWS        | 6 MB, counted after Lambda encodes a binary body as base64: about 4.5 MB of file. The 10 MiB file default can't be reached |
+| Cloudflare | 100 MB on the Free and Pro plans, more on Business and Enterprise                                                          |
+| Node       | 128 MiB under Bun, its default; none of its own under `node`                                                               |
+
+A file larger than the Platform's limit can't go through the App.
+
+Use `Schema.FiniteFromString` for numbers in params and forms. `Input.params`, `Input.query` and `Input.body` read the same from anywhere in the request, such as middleware.
+
+## Access
+
+Every Endpoint says who may call it:
+
+- `"anyone"`: no check.
+- `"authenticated"`: a signed-in user, or `401`. The handler gets them as `user`.
+- a policy, `({ user, payload, params }) => Effect<boolean>`: `false` is a `403`.
+- `{ authenticated: policy }`: signed in, or `401`, and then the policy. `Auth.can("todos:delete")` makes one that checks an API token's abilities; see [Auth](8-auth.md).
+
+spacefn checks the sign-in before reading anything, then loads the params (one that names nothing is a `404`), then runs the policy, and only then reads the search params and body. The policy gets the params as loaded, a Query param's record and all, and `payload`, the raw path params as strings.
+
+Here only the todo's owner may rename it. `FindTodo` is the Query from [Pages](3-pages.md#queries-and-commands), so `params.todo` is the todo itself:
+
+```ts [app/routes/todos/[id].ts]
+import { Effect, Schema } from "effect";
+import { Auth, Endpoint } from "spacefn";
+
+import { FindTodo } from "#modules/todos/api.ts";
+import * as Todos from "#modules/todos/todos.ts";
+
+export default [
+	Endpoint.patch({
+		params: { todo: FindTodo },
+		body: Schema.Struct({ title: Schema.NonEmptyString }),
+		access: { authenticated: ({ user, params }) => Effect.succeed(params.todo.userId === user.id) },
+	}).handle(({ params, body }) => Todos.rename(params.todo, body.title)),
+	Endpoint.delete({
+		params: { id: Schema.FiniteFromString },
+		access: Auth.can("todos:delete"),
+	}).handle(({ params }) => Todos.remove(params.id)),
+];
+```
+
+`user` has your app's User type once [`make:auth`](8-auth.md) registers it; until then it's a plain `object`.
 
 ## Errors
 
@@ -86,30 +137,50 @@ A `_middleware.ts` file wraps requests. `next` is the rest of the request: run c
 ```ts [app/routes/_middleware.ts]
 import { Effect } from "effect";
 import { HttpServerResponse } from "effect/http";
-import { csrf, middleware } from "spacefn";
+import { middleware } from "spacefn";
 
 export default [
-	csrf(),
+	middleware((next) => Effect.tap(next, () => Effect.logDebug("answered"))),
 	middleware((next) => Effect.map(next, HttpServerResponse.setHeader("x-frame-options", "DENY"))),
 ];
 ```
 
 Export one middleware, or an array that runs in order, the first outermost.
 
-- `app/routes/_middleware.ts` wraps every request, pages and routes alike, and the 404 for a URL nothing serves.
-- One in a folder below wraps only the pages and routes in that folder and its subfolders, inside the outer ones. `app/routes/admin/_middleware.ts` guards `/admin/...` and nothing else. The check itself is shared code, in `lib/`:
+CSRF protection needs no middleware: it is on in every App by default, and `csrf` in the entry's `app()` configures it. See [CSRF](#csrf).
+
+Every response already has these headers, unless it sets its own:
+
+| Header                              | Value                                             |
+| ----------------------------------- | ------------------------------------------------- |
+| `X-Content-Type-Options`            | `nosniff`                                         |
+| `X-Frame-Options`                   | `SAMEORIGIN`                                      |
+| `Referrer-Policy`                   | `strict-origin-when-cross-origin`                 |
+| `Cross-Origin-Opener-Policy`        | `same-origin`                                     |
+| `X-Permitted-Cross-Domain-Policies` | `none`                                            |
+| `Strict-Transport-Security`         | `max-age=31536000; includeSubDomains`, over https |
+| `Cache-Control`                     | `private, no-cache`                               |
+
+The `Strict-Transport-Security` default covers the host's subdomains too. If one of them is still served over plain http, set your own value here.
+
+There is no default `Content-Security-Policy`, because it depends on what the App loads: set one in a middleware. For a policy that allows scripts by nonce, give the response's nonce to what spacefn writes: `assets("site", { nonce })` and `Ui.themeHead({ nonce })`. Datastar runs the expressions in `data-*` attributes as code, so a Datastar page needs `'unsafe-eval'` in `script-src`, and a script sent with `Datastar.executeScript` is an inline script the policy must allow. The document of an Effect UI page takes no nonce yet.
+
+Escaping keeps a value from breaking out of its attribute; it does not make a URL safe. `html` writes an `href` or `src` as you give it, so a link to a URL a visitor typed, such as a website field, can be `javascript:…`, which runs as your page when clicked. Check such a URL before you save or draw it: parse it with `new URL` and keep only `http:` and `https:` (and `mailto:` where you mean it). The Kit's components write `#` in place of a `javascript:` or `vbscript:` URL in `href`, `src`, `action` and `formaction`; attributes you add yourself are written as given.
+
+- `app/routes/_middleware.ts` wraps every request, Pages and Endpoints alike, and the 404 for a URL nothing serves.
+- One in a folder below wraps only the Pages and Endpoints in that folder and its subfolders, inside the outer ones. `app/routes/admin/_middleware.ts` guards `/admin/...` and nothing else. The check itself is shared code, in `lib/`:
 
 ```ts [lib/auth/admin.ts]
 import { Effect, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { Unauthorized } from "spacefn";
 
-import Env from "#configs/env.ts";
+import { AdminKey } from "#infra/env.ts";
 
 /** Fails with a 401 unless the request carries the admin key. */
 export const requireAdmin = Effect.gen(function* () {
 	const request = yield* HttpServerRequest.HttpServerRequest;
-	if (request.headers["x-admin-key"] !== Redacted.value((yield* Env).ADMIN_KEY))
+	if (request.headers["x-admin-key"] !== Redacted.value(yield* AdminKey))
 		return yield* new Unauthorized({ message: "Admins only" });
 });
 ```
@@ -125,38 +196,35 @@ export default middleware((next) => Effect.andThen(requireAdmin, next));
 
 A `(group)` folder works too, so `(account)/_middleware.ts` covers its pages without adding to their URLs.
 
-### One page or route
+### One Endpoint
 
-`handle` wraps a single page or route the same way. A middleware is the function `(next) => ...` itself, so the same value works in both places:
-
-```ts [lib/auth/admin.ts]
-export const adminOnly = middleware((next) => Effect.andThen(requireAdmin, next));
-```
-
-```ts [app/routes/reports.ts]
-import { adminOnly } from "#lib/auth/admin.ts";
-
-export default route({
-	handle: adminOnly,
-	GET: Reports.list,
-	DELETE: Reports.clear,
-});
-```
-
-On a route it wraps every method; a method it doesn't handle still gets the `405`. On a page it wraps every request the page answers: the `GET`, and each action. It runs inside the folders' middleware. Written inline, `next` is typed from the option, and two combine as plain functions:
-
-```ts
-handle: (next) => adminOnly(Effect.map(next, HttpServerResponse.setHeader("cache-control", "no-store"))),
-```
-
-When only one method needs the check, chain it on that method instead: `DELETE: Effect.andThen(requireAdmin, Reports.clear)`.
+Middleware is per folder. To guard a single Endpoint, give it an `access` policy; to guard one method, chain the check in its handler: `.handle(() => Effect.andThen(requireAdmin, Reports.clear))`.
 
 ### CSRF
 
-New apps have it in `app/routes/_middleware.ts`:
+On by default; `csrf` in the entry's `app()` configures it. Every App checks for cross-site requests, around all its Pages, Endpoints, Queries and Commands, with no middleware to add. It refuses state-changing requests (anything but `GET`, `HEAD` and `OPTIONS`) that a browser marks as cross-site, through `Origin` or `Sec-Fetch-Site`, with a `403`. Browsers always send one of them, so that covers login CSRF too. Requests with neither header come from other clients and pass, unless they carry the session cookie: `session`, Auth's default, or the name in `csrf({ cookie })`. `origins` lists other origins allowed to post, such as an admin site.
 
-```ts
-export default csrf();
+The options go in the entry, and `csrf: false` turns the check off, for an App that browsers on other sites are meant to call and that signs nobody in with a cookie:
+
+```ts [app/entry.ts]
+export default app(manifest, {
+	services: [platform(manifest), resources(manifest)],
+	csrf: { cookie: "__Host-session", origins: ["https://admin.example.com"] },
+});
 ```
 
-It refuses state-changing requests (anything but `GET`, `HEAD` and `OPTIONS`) that a browser marks as cross-site, through `Origin` or `Sec-Fetch-Site`, with a `403`. Browsers always send one of them, so that covers login CSRF too. Requests with neither header come from other clients and pass, unless you name your session cookie: with `csrf({ cookie: "session" })`, one that carries it is refused. `origins` lists other origins allowed to post, such as an admin site.
+`csrf(...)` is also a middleware, only for a folder that needs stricter options than the rest: in `_middleware.ts` it runs a second check, inside the App's.
+
+### CORS
+
+A browser doesn't let a page on another origin read your responses unless the App says it may. `cors` is the middleware that says so, for a folder: it answers the browser's preflight (`OPTIONS`) and adds the `access-control-*` headers.
+
+```ts [app/routes/api/_middleware.ts]
+import { cors } from "spacefn";
+
+export default cors({ origins: ["https://admin.example.com"] });
+```
+
+`origins: "*"` allows any origin; `credentials: true` lets the page send cookies and needs the origins named. `methods`, `headers`, `exposedHeaders` and `maxAge` (seconds) narrow or extend what a preflight allows.
+
+CORS only opens reading. A change (`POST` and the like) from another origin still meets the CSRF check, so name the same origins in the entry's `csrf.origins`. A request that carries an API token (`Authorization: Bearer`) and no cookie passes the check from any origin.

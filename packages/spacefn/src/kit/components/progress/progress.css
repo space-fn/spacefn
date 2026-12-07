@@ -1,0 +1,42 @@
+@layer ui.components {
+	.ui-progress {
+		appearance: none;
+		display: block;
+		inline-size: 100%;
+		block-size: calc(var(--spacing) * 2);
+		overflow: hidden;
+		border-radius: 999px;
+		background: color-mix(in oklch, var(--primary) 20%, transparent);
+		color: var(--primary);
+		&::-webkit-progress-bar {
+			background: transparent;
+		}
+		&::-webkit-progress-value {
+			background: var(--primary);
+			transition: inline-size 0.3s;
+		}
+		&::-moz-progress-bar {
+			background: var(--primary);
+		}
+		/* Each browser's own pseudo, apart: one it doesn't know would drop the rule. */
+		&:indeterminate::-webkit-progress-value {
+			background: transparent;
+		}
+		&:indeterminate::-moz-progress-bar {
+			background: transparent;
+		}
+		&:indeterminate {
+			background: linear-gradient(90deg, transparent, var(--primary), transparent) 0 0 / 40% 100%
+				no-repeat color-mix(in oklch, var(--primary) 20%, transparent);
+			animation: ui-indeterminate 1.4s ease-in-out infinite;
+		}
+	}
+	@keyframes ui-indeterminate {
+		from {
+			background-position: -40% 0;
+		}
+		to {
+			background-position: 140% 0;
+		}
+	}
+}

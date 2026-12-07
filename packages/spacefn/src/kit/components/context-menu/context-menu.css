@@ -1,0 +1,10 @@
+@layer ui.components {
+	/* At the pointer, where `openContextMenu` puts it, instead of under a trigger. */
+	.ui-menu.ui-context-menu[popover] {
+		inset-inline-start: var(--x, 0);
+		inset-block-start: var(--y, 0);
+		margin: 0;
+		position-area: none;
+		position-try-fallbacks: none;
+	}
+}

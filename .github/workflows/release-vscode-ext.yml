@@ -1,0 +1,46 @@
+name: Publish VS Code extension
+
+on:
+  pull_request:
+    types:
+      - closed
+    branches:
+      - release/vscode-ext
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Test extension
+        run: pnpm --filter vscode-spacefn test
+      - name: Compile extension
+        run: pnpm --filter vscode-spacefn run compile
+      - name: Prepare extension package
+        run: |
+          # The runtime dependencies at the versions pnpm-lock.yaml names, as plain folders vsce can read.
+          pnpm --filter vscode-spacefn deploy --prod --legacy --config.node-linker=hoisted "$RUNNER_TEMP/vscode-spacefn"
+          rm -rf "$RUNNER_TEMP/vscode-spacefn/out" "$RUNNER_TEMP/vscode-spacefn/server-out"
+          cp -R packages/vscode-spacefn/out packages/vscode-spacefn/server-out "$RUNNER_TEMP/vscode-spacefn/"
+          cd "$RUNNER_TEMP/vscode-spacefn"
+          # Workspace and catalog devDependencies are already bundled and npm can't read them.
+          node -e 'const fs = require("node:fs"); const p = JSON.parse(fs.readFileSync("package.json", "utf8")); delete p.devDependencies; fs.writeFileSync("package.json", JSON.stringify(p, null, 2) + "\n");'
+      - name: Publish extension
+        working-directory: ${{ runner.temp }}/vscode-spacefn
+        # The workspace's own vsce, which pnpm-lock.yaml pins.
+        run: |
+          "$GITHUB_WORKSPACE/packages/vscode-spacefn/node_modules/.bin/vsce" publish --oidc

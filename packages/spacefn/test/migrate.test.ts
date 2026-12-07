@@ -5,7 +5,7 @@ import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 
 import { transactional, type DbConnection } from "../src/db/connection.ts";
-import { applyMigrations, LEDGER, migrationStatus, rollbackMigrations } from "../src/db/migrate.ts";
+import { applyMigrations, LEDGER, migrationStatus } from "../src/db/migrate.ts";
 
 const Sqlite = SqliteClient.layer({ filename: ":memory:" }).pipe(Layer.provide(Reactivity.layer));
 
@@ -16,12 +16,10 @@ const connect = Effect.gen(function* () {
 const todos = {
 	id: "0001_todos",
 	sql: "CREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT NOT NULL);",
-	down: "DROP TABLE todos;",
 };
 const notes = {
 	id: "0002_notes",
 	sql: "ALTER TABLE todos ADD COLUMN note TEXT;\nCREATE INDEX todos_title ON todos (title);",
-	down: "DROP INDEX todos_title;\nALTER TABLE todos DROP COLUMN note;",
 };
 
 const tables = (db: DbConnection) =>
@@ -36,6 +34,74 @@ describe("applyMigrations", () => {
 			expect(yield* applyMigrations(db, [todos, notes])).toEqual(["0001_todos", "0002_notes"]);
 			expect(yield* applyMigrations(db, [todos, notes])).toEqual([]);
 			expect(yield* tables(db)).toEqual([LEDGER, "todos"]);
+		}).pipe(Effect.provide(Sqlite)),
+	);
+
+	it.effect("goes on when another instance applied a migration first", () =>
+		Effect.gen(function* () {
+			const db = yield* connect;
+			// The other instance wins each race just before this one's statements run.
+			const racing: DbConnection = {
+				...db,
+				atomic: (list) =>
+					list.some((s) => s.sql.startsWith(`INSERT INTO ${LEDGER}`))
+						? Effect.andThen(db.atomic(list), db.atomic(list))
+						: db.atomic(list),
+			};
+			expect(yield* applyMigrations(racing, [todos, notes])).toEqual([]);
+			expect(yield* applyMigrations(db, [todos, notes])).toEqual([]);
+			const broken = { id: "0003_broken", sql: "CREATE TABLE todos (id INTEGER);" };
+			expect((yield* Effect.flip(applyMigrations(db, [todos, notes, broken])))._tag).toBe(
+				"SqlError",
+			);
+		}).pipe(Effect.provide(Sqlite)),
+	);
+
+	it.effect("runs a migration that asks for no transaction one statement at a time", () =>
+		Effect.gen(function* () {
+			const db = yield* connect;
+			const atomic: string[][] = [];
+			const watched: DbConnection = {
+				...db,
+				atomic: (list) => {
+					atomic.push(list.map((s) => s.sql.split(" ").slice(0, 2).join(" ")));
+					return db.atomic(list);
+				},
+			};
+			const loose = { ...notes, transaction: false as const };
+			expect(yield* applyMigrations(watched, [todos, loose])).toEqual(["0001_todos", "0002_notes"]);
+			// Its ledger row is the only statement of it in a transaction.
+			expect(atomic.at(-1)).toEqual(["INSERT INTO"]);
+			expect(yield* applyMigrations(watched, [todos, loose])).toEqual([]);
+
+			// One that fails halfway keeps what ran before, and is not recorded.
+			const half = {
+				id: "0003_half",
+				sql: "CREATE TABLE kept (id INTEGER);\nCREATE TABLE todos (id INTEGER);",
+				transaction: false as const,
+			};
+			expect((yield* Effect.flip(applyMigrations(db, [todos, loose, half])))._tag).toBe("SqlError");
+			expect(yield* tables(db)).toEqual(["kept", LEDGER, "todos"]);
+		}).pipe(Effect.provide(Sqlite)),
+	);
+
+	it.effect("runs a failing migration once, and reads the ledger once when it is there", () =>
+		Effect.gen(function* () {
+			const db = yield* connect;
+			yield* applyMigrations(db, [todos]);
+			const ran: string[] = [];
+			const watched: DbConnection = {
+				...db,
+				atomic: (list) => {
+					ran.push(...list.map((s) => s.sql));
+					return db.atomic(list);
+				},
+			};
+			expect(yield* applyMigrations(watched, [todos])).toEqual([]);
+			expect(ran).toEqual([]);
+			const broken = { id: "0003_broken", sql: "CREATE TABLE todos (id INTEGER);" };
+			yield* Effect.flip(applyMigrations(watched, [todos, broken]));
+			expect(ran.filter((sql) => sql === "CREATE TABLE todos (id INTEGER)")).toHaveLength(1);
 		}).pipe(Effect.provide(Sqlite)),
 	);
 
@@ -67,41 +133,6 @@ describe("applyMigrations", () => {
 			const db = yield* connect;
 			const error = yield* Effect.flip(applyMigrations(db, [{ id: "1; DROP", sql: "SELECT 1" }]));
 			expect(error).toMatchObject({ reason: "invalid-id" });
-		}).pipe(Effect.provide(Sqlite)),
-	);
-});
-
-describe("rollbackMigrations", () => {
-	it.effect("undoes the newest migrations, newest first", () =>
-		Effect.gen(function* () {
-			const db = yield* connect;
-			yield* applyMigrations(db, [todos, notes]);
-			expect(yield* rollbackMigrations(db, [todos, notes], 2)).toEqual([
-				"0002_notes",
-				"0001_todos",
-			]);
-			expect(yield* tables(db)).toEqual([LEDGER]);
-			expect(yield* applyMigrations(db, [todos, notes])).toHaveLength(2);
-		}).pipe(Effect.provide(Sqlite)),
-	);
-
-	it.effect("refuses the whole rollback when one step has no down section", () =>
-		Effect.gen(function* () {
-			const db = yield* connect;
-			const { down: _, ...noDown } = todos;
-			yield* applyMigrations(db, [noDown, notes]);
-			const error = yield* Effect.flip(rollbackMigrations(db, [noDown, notes], 2));
-			expect(error).toMatchObject({ reason: "no-down", id: "0001_todos" });
-			const status = yield* migrationStatus(db, [noDown, notes]);
-			expect(status.migrations.map((m) => m.state)).toEqual(["applied", "applied"]);
-		}).pipe(Effect.provide(Sqlite)),
-	);
-
-	it.effect("rejects a step count that isn't a positive integer", () =>
-		Effect.gen(function* () {
-			const db = yield* connect;
-			const error = yield* Effect.flip(rollbackMigrations(db, [todos], 0));
-			expect(error).toMatchObject({ reason: "invalid-steps" });
 		}).pipe(Effect.provide(Sqlite)),
 	);
 });

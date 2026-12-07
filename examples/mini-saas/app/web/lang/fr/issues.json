@@ -1,0 +1,52 @@
+{
+	"title": "Tickets",
+	"empty": "Aucun ticket ne correspond.",
+	"plan": "Formule {plan}",
+	"saved": "Enregistré",
+	"search": "Chercher des tickets",
+	"anyStatus": "Tous les statuts",
+	"find": "Chercher",
+	"list": "Liste",
+	"board": "Tableau",
+	"proOnly": "Le tableau fait partie de la formule pro",
+	"upgrade": "Passez à pro dans les réglages",
+	"noProjects": "Ouvrez d'abord un projet : les tickets y vivent.",
+	"status": {
+		"todo": "À faire",
+		"doing": "En cours",
+		"done": "Terminé"
+	},
+	"columns": {
+		"ref": "Ticket",
+		"title": "Titre",
+		"status": "Statut",
+		"priority": "Priorité",
+		"assignee": "Responsable",
+		"due": "Échéance"
+	},
+	"new": {
+		"title": "Nouveau ticket",
+		"project": "Projet",
+		"issueTitle": "Titre",
+		"submit": "Ajouter le ticket",
+		"missing": "Donnez un titre au ticket.",
+		"created": "{ref} ajouté"
+	},
+	"project": {
+		"title": "Nouveau projet",
+		"description": "Une clé, comme WEB, commence le numéro de chacun de ses tickets.",
+		"key": "Clé",
+		"name": "Nom",
+		"submit": "Ouvrir le projet"
+	},
+	"detail": {
+		"nobody": "Personne",
+		"files": "Fichiers",
+		"noFiles": "Aucun fichier pour l'instant.",
+		"fileLimit": "Un fichier à la fois, jusqu'à 5 Mo.",
+		"upload": "Envoyer",
+		"comments": "Commentaires",
+		"noComments": "Aucun commentaire pour l'instant.",
+		"comment": "Écrire un commentaire…"
+	}
+}

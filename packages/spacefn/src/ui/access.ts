@@ -1,0 +1,70 @@
+/**
+ * Who may call a Query, Command, Page or Endpoint. Browser-safe: `api.ts`
+ * files declare it, and the server checks it.
+ */
+import type { Effect } from "effect";
+
+/**
+ * Augment to type the signed-in user everywhere `access` sees it:
+ *
+ * ```ts
+ * declare module "spacefn/ui" {
+ *   interface Register { user: User }
+ * }
+ * ```
+ */
+// oxlint-disable-next-line no-empty-interface
+export interface Register {}
+
+/** The signed-in user's type, from {@link Register}; `object` until it is registered. */
+export type User = Register extends { readonly user: infer U } ? U : object;
+
+/**
+ * What an API token may do, from {@link Register}'s `abilities`; any string
+ * until they are registered:
+ *
+ * ```ts
+ * declare module "spacefn/ui" {
+ *   interface Register { abilities: "orders:read" | "orders:write" }
+ * }
+ * ```
+ */
+export type Ability = Register extends { readonly abilities: infer A extends string } ? A : string;
+
+/** A policy: decides from the user and the input. Policies are plain functions beside the Model. */
+export type Policy<U, Input, Params = unknown> = (input: {
+	readonly user: U;
+	readonly payload: Input;
+	/** On a Page or Endpoint, the path's params as loaded, a Query param's record and all; nothing elsewhere. */
+	readonly params: Params;
+}) => Effect.Effect<boolean, unknown, any>;
+
+/**
+ * Who may call a Query, Command, Page or Endpoint:
+ *
+ * - `"anyone"`;
+ * - `"authenticated"`: a signed-in user;
+ * - `{ authenticated: policy }`: a signed-in user the policy allows, typed as set;
+ * - a policy alone, which also decides for nobody signed in (`user` is `undefined`), as a webhook's signature check does.
+ *
+ * Nobody signed in where a user is required is a 401, or a Page's redirect to
+ * `/login`; a policy's `false` is a 403. Policies run on the server only.
+ *
+ * On a Page or Endpoint, the sign-in is checked first, then the path's params
+ * are loaded (one that names nothing is a 404), and then the policy runs with
+ * them as `params`, beside the raw strings as `payload`:
+ *
+ * ```ts
+ * access: { authenticated: ({ user, params }) => Shop.canEdit(user, params.shop) },
+ * ```
+ */
+export type Access<Input, Params = unknown> =
+	| "anyone"
+	| "authenticated"
+	| { readonly authenticated: Policy<User, Input, Params> }
+	| Policy<User | undefined, Input, Params>;
+
+/** The user a handler gets for its `access`: always set when one was required. */
+export type UserFor<A> = A extends "authenticated" | { readonly authenticated: unknown }
+	? User
+	: User | undefined;

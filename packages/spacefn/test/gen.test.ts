@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import { gen } from "../src/codegen/gen.ts";
+import { appConfig, stackConfig, usedDb } from "./codegen-fixtures.ts";
+import { migration } from "./migration-fixture.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -27,36 +29,43 @@ const app = {
 	"app/entry.ts": "",
 	"app/routes/index.ts": "",
 	"app/durable-objects/room.ts": "",
-	"app/db/main/config.json": '{ "driver": "d1", "migrateOn": "startup" }',
-	"app/db/main/migrations/0001_todos.sql": "-- up\nCREATE TABLE todos (id INTEGER PRIMARY KEY);",
+	"database/main/migrations/2026_01_01_000000_todos.ts": migration(
+		'schema.create("todos", (t) => { t.id(); });',
+	),
 };
+
+const withDb = stackConfig([
+	appConfig({ uses: [usedDb("main", { driver: "d1", migrateOn: "startup" })] }),
+]);
+const withoutDb = stackConfig();
 
 describe("gen", () => {
 	it.effect("writes .space for the app, then nothing when nothing changed", () =>
 		Effect.gen(function* () {
 			yield* write(app);
-			expect((yield* gen(root, "dev", "cloudflare")).written).toEqual([
+			expect((yield* gen(root, "dev", withDb)).written).toEqual([
+				"api.d.ts",
+				"apps.d.ts",
 				"assets.d.ts",
 				"db/main.ts",
 				"entry.ts",
-				"infra.ts",
-				"islands.ts",
+				"infra.json",
+				"lang.d.ts",
 				"manifest.ts",
 				"vite.config.ts",
 			]);
-			expect(yield* gen(root, "dev", "cloudflare")).toEqual({ written: [], removed: [] });
+			expect(yield* gen(root, "dev", withDb)).toEqual({ written: [], removed: [] });
 		}),
 	);
 
 	it.effect("removes what a deleted convention file generated", () =>
 		Effect.gen(function* () {
 			yield* write(app);
-			yield* gen(root, "dev", "cloudflare");
-			yield* Effect.promise(() => rm(join(root, "app/db"), { recursive: true }));
-			const result = yield* gen(root, "dev", "cloudflare");
+			yield* gen(root, "dev", withDb);
+			yield* Effect.promise(() => rm(join(root, "database"), { recursive: true }));
+			const result = yield* gen(root, "dev", withoutDb);
 			expect(result.removed).toEqual(["db/main.ts"]);
-			// configs/infra.ts no longer loops over the database either.
-			expect(result.written).toEqual(["infra.ts", "manifest.ts"]);
+			expect(result.written).toEqual(["manifest.ts"]);
 			expect(yield* Effect.promise(() => readdir(join(root, ".space/db")))).toEqual([]);
 		}),
 	);
@@ -64,7 +73,9 @@ describe("gen", () => {
 	it.effect("writes nothing when a check fails", () =>
 		Effect.gen(function* () {
 			yield* write(app);
-			expect((yield* Effect.flip(gen(root, "dev", "bun"))).code).toBe("TARGET_UNSUPPORTED");
+			expect(
+				(yield* Effect.flip(gen(root, "dev", stackConfig([appConfig({ platform: "node" })])))).code,
+			).toBe("PLATFORM_UNSUPPORTED");
 			const entries = yield* Effect.promise(() => readdir(root));
 			expect(entries).not.toContain(".space");
 		}),

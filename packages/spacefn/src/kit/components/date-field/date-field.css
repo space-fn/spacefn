@@ -1,0 +1,86 @@
+@layer ui.components {
+	/* A box per part in an input's frame, as wide as its parts. */
+	.ui-input-group.ui-date-field {
+		inline-size: auto;
+		max-inline-size: 100%;
+		padding-inline: calc(var(--spacing) * 2);
+		font-size: 0.875rem;
+		font-variant-numeric: tabular-nums;
+		cursor: text;
+		&:has(.ui-date-segment:focus) {
+			border-color: var(--ring);
+			box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+		}
+		&[data-out-of-range] {
+			border-color: var(--destructive);
+		}
+		&[aria-disabled="true"] {
+			cursor: not-allowed;
+			opacity: 0.5;
+		}
+		&.ui-time-picker {
+			padding-inline-end: 0;
+		}
+		& > .ui-input-group-button {
+			margin-inline-start: calc(var(--spacing) * 1);
+		}
+	}
+	.ui-field > .ui-date-field {
+		align-self: flex-start;
+	}
+	.ui-date-segments {
+		display: flex;
+		align-items: center;
+		flex: 1;
+		white-space: nowrap;
+	}
+	.ui-date-segment {
+		padding: 0 calc(var(--spacing) * 0.5);
+		border-radius: var(--radius-sm);
+		outline: none;
+		caret-color: transparent;
+		text-align: end;
+		&[data-empty] {
+			color: var(--muted-foreground);
+		}
+		&:focus {
+			background: var(--accent);
+			color: var(--accent-foreground);
+		}
+	}
+	.ui-date-literal {
+		color: var(--muted-foreground);
+		white-space: pre;
+	}
+	.ui-time-list {
+		display: flex;
+		flex-direction: column;
+		min-inline-size: calc(var(--spacing) * 32);
+		max-block-size: calc(var(--spacing) * 64);
+		padding: calc(var(--spacing) * 1);
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+	.ui-time-option {
+		padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		font-size: 0.875rem;
+		font-variant-numeric: tabular-nums;
+		text-align: start;
+		cursor: pointer;
+		outline: none;
+		&:hover,
+		&:focus-visible {
+			background: var(--accent);
+			color: var(--accent-foreground);
+		}
+		&[aria-selected="true"] {
+			font-weight: 500;
+			background: var(--secondary);
+		}
+	}
+}

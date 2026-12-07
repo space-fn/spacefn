@@ -15,5 +15,5 @@ export default defineConfig({
 		},
 	},
 	build: { cssMinify: "lightningcss" },
-	plugins: [space({ target: "bun" })],
+	plugins: [space()],
 });

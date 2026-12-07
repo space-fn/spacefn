@@ -4,24 +4,30 @@ import { fileURLToPath } from "node:url";
 
 const own = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const template = resolve(own, "template");
-/** What differs by target: `configs/infra.ts`, and on Bun `configs/Dockerfile`. */
-const targets = resolve(own, "targets");
+/** What differs by Platform: `infra/app.ts` and `infra/db.ts`, and on Node `configs/Dockerfile`. */
+const platforms = resolve(own, "platforms");
 
-export type Target = "cloudflare" | "bun";
-export const TARGETS: readonly Target[] = ["cloudflare", "bun"];
+/** Where the app runs. The Node Platform's server runs on Bun, in Docker. */
+export type Platform = "cloudflare" | "node";
+export const PLATFORMS: readonly Platform[] = ["cloudflare", "node"];
+
+/** A Platform as the CLI takes it: `bun` is the old name for `node`. */
+export const toPlatform = (value: string): Platform | undefined =>
+	value === "bun" ? "node" : PLATFORMS.find((platform) => platform === value);
 
 /** The spacefn release this scaffolder ships with: they're released together, at one version. */
 export const SPACEFN_VERSION = `^${(JSON.parse(readFileSync(resolve(own, "package.json"), "utf8")) as { version: string }).version}`;
 
 /** Everything else, at the versions this release was tested with. */
-const VERSIONS: Readonly<Record<string, string>> = {
-	effect: "^4.1.4",
+export const VERSIONS: Readonly<Record<string, string>> = {
+	effect: "^4.2.0",
+	"@effect/vitest": "^4.2.0",
 	vite: "^8.3.8",
-	typescript: "^7.0.2",
+	tsrs: "7.1.0-beta.tsrs9",
 	vitest: "^5.1.1",
-	alchemy: "2.0.0-beta.87",
-	"@alchemy.run/cloudflare": "2.0.0-beta.87",
-	"@alchemy.run/docker": "2.0.0-beta.87",
+	alchemy: "2.0.0-beta.88",
+	"@alchemy.run/cloudflare": "2.0.0-beta.88",
+	"@alchemy.run/docker": "2.0.0-beta.88",
 	oxlint: "^1.94.0",
 	oxfmt: "^0.79.0",
 };
@@ -30,15 +36,17 @@ const VERSIONS: Readonly<Record<string, string>> = {
 const CATALOG = new Set([
 	"alchemy",
 	"effect",
+	"tsrs",
 	"vite",
 	"vitest",
 	"@alchemy.run/cloudflare",
 	"@alchemy.run/docker",
+	"@effect/vitest",
 ]);
 
 export interface ScaffoldOptions {
 	readonly name: string;
-	readonly target: Target;
+	readonly platform: Platform;
 	/**
 	 * Inside the spacefn repo: spacefn packages as `workspace:*` and the
 	 * cataloged ones from the catalog, for the starter examples.
@@ -51,17 +59,17 @@ export interface ScaffoldOptions {
 const sorted = (record: Record<string, string>) =>
 	Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
 
-/** The app's package.json: Alchemy and its target's provider, for `configs/infra.ts`. */
-export const packageJson = ({ name, target, workspace, lint }: ScaffoldOptions) => {
+/** The app's package.json: Alchemy and its Platform's provider, for `infra/app.ts`. */
+export const packageJson = ({ name, platform, workspace, lint }: ScaffoldOptions) => {
 	const other = (pkg: string) =>
 		[pkg, workspace && CATALOG.has(pkg) ? "catalog:" : VERSIONS[pkg]!] as const;
 	return {
 		name,
 		private: true,
 		type: "module",
-		// Imports from the app root: configs/env.ts, features in modules/, shared code in lib/, and .space/.
+		// Imports from the app root: infra/'s Resources, features in modules/, shared code in lib/, and .space/.
 		imports: {
-			"#configs/*": "./configs/*",
+			"#infra/*": "./infra/*",
 			"#lib/*": "./lib/*",
 			"#modules/*": "./modules/*",
 			"#space/*": "./.space/*",
@@ -74,7 +82,7 @@ export const packageJson = ({ name, target, workspace, lint }: ScaffoldOptions) 
 			deploy: "space deploy",
 			docs: "space docs",
 			test: "vitest run --config configs/vitest.ts",
-			typecheck: "tsc --noEmit",
+			typecheck: "tsrs --noEmit",
 			...(lint ? LINT_SCRIPTS : {}),
 		},
 		dependencies: sorted(
@@ -86,18 +94,20 @@ export const packageJson = ({ name, target, workspace, lint }: ScaffoldOptions) 
 		devDependencies: sorted(
 			Object.fromEntries([
 				other("alchemy"),
-				other(target === "cloudflare" ? "@alchemy.run/cloudflare" : "@alchemy.run/docker"),
+				other(platform === "cloudflare" ? "@alchemy.run/cloudflare" : "@alchemy.run/docker"),
+				// testApp's tests are Effects: it.effect.
+				other("@effect/vitest"),
 				// The reader and spacefn's docs, at spacefn's version.
 				["spacefn-docs", workspace ? "workspace:*" : SPACEFN_VERSION],
 				...(lint ? [other("oxfmt"), other("oxlint")] : []),
-				other("typescript"),
+				other("tsrs"),
 				other("vite"),
 				other("vitest"),
 			]),
 		),
 		// npm blocks workerd's install script and warns until the app decides. workerd doesn't need
 		// it: the binary comes as an optional dependency, and the script only shortcuts to it.
-		...(target === "cloudflare" ? { allowScripts: { workerd: false } } : {}),
+		...(platform === "cloudflare" ? { allowScripts: { workerd: false } } : {}),
 	};
 };
 
@@ -105,7 +115,7 @@ export const packageJson = ({ name, target, workspace, lint }: ScaffoldOptions) 
 const LINT_SCRIPTS = {
 	lint: "oxlint -c configs/oxlint.json",
 	fmt: "oxfmt -c configs/oxfmt.json",
-	check: "oxfmt -c configs/oxfmt.json --check && oxlint -c configs/oxlint.json && tsc --noEmit",
+	check: "oxfmt -c configs/oxfmt.json --check && oxlint -c configs/oxlint.json && tsrs --noEmit",
 };
 
 /** oxlint's settings: its default rules, and unused code as an error. */
@@ -118,18 +128,27 @@ const oxlintConfig = `${JSON.stringify(
 	"\t",
 )}\n`;
 
-/** oxfmt's settings: the style the new app is written in, so it starts formatted. */
-const oxfmtConfig = `${JSON.stringify(
-	{
-		$schema: "../node_modules/oxfmt/configuration_schema.json",
-		useTabs: true,
-		trailingComma: "all",
-		sortImports: true,
-		sortPackageJson: true,
-	},
-	null,
-	"\t",
-)}\n`;
+/**
+ * oxfmt's settings: the style the new app is written in, so it starts formatted.
+ * Without the override, oxfmt rewrites `yield* x` in a Markdown code sample as `yield * x`.
+ * Written out, not stringified: oxfmt keeps the short array on one line.
+ */
+const oxfmtConfig = `{
+	"$schema": "../node_modules/oxfmt/configuration_schema.json",
+	"useTabs": true,
+	"trailingComma": "all",
+	"sortImports": true,
+	"sortPackageJson": true,
+	"overrides": [
+		{
+			"files": ["**/*.md"],
+			"options": {
+				"embeddedLanguageFormatting": "off"
+			}
+		}
+	]
+}
+`;
 
 /** With oxlint and oxfmt, AGENTS.md and the README say to run `check`. */
 const withLint = (dir: string) => {
@@ -148,48 +167,40 @@ const withLint = (dir: string) => {
 	);
 	replace(
 		"README.md",
-		"| `npm test`         | Runs the tests                                                            |\n",
-		"| `npm test`         | Runs the tests                                                            |\n" +
-			"| `npm run check`    | Checks formatting (oxfmt), lint (oxlint) and types                        |\n" +
-			"| `npm run fmt`      | Formats the code with oxfmt                                               |\n",
+		"| `npm test`        | Runs the tests                                                 |\n",
+		"| `npm test`        | Runs the tests                                                 |\n" +
+			"| `npm run check`   | Checks formatting (oxfmt), lint (oxlint) and types             |\n" +
+			"| `npm run fmt`     | Formats the code with oxfmt                                    |\n",
 	);
 };
 
-/** The app's Vite config: spacefn's plugin, for the target. Add your own plugins beside it. */
-const viteConfig = (target: Target) =>
-	[
-		'import { space } from "spacefn/vite";',
-		'import { defineConfig } from "vite";',
-		"",
-		`export default defineConfig({ plugins: [space({ target: ${JSON.stringify(target)} })] });`,
-		"",
-	].join("\n");
+/** A name spacefn takes for a Stack: it becomes the package's name and the deployed resources'. */
+const APP_NAME = /^[a-z][a-z0-9-]*$/;
 
-/** The database's settings: D1 on Cloudflare, a libSQL file or server on Bun. */
-const dbConfig = (target: Target) =>
-	`${JSON.stringify(
-		{
-			$schema: "../../../node_modules/spacefn/schemas/db.json",
-			driver: target === "cloudflare" ? "d1" : "libsql",
-			migrateOn: "startup",
-		},
-		null,
-		"\t",
-	)}\n`;
-
-/** Copies the template into `dir` and sets it up for `options.target`. */
+/** Copies the template into `dir` and sets it up for `options.platform`. */
 export function scaffold(dir: string, options: ScaffoldOptions): void {
+	if (!APP_NAME.test(options.name))
+		throw new Error(
+			`"${options.name}" is not a valid app name. Use lowercase letters, digits and -, starting with a letter (e.g. my-app).`,
+		);
 	if (existsSync(dir)) throw new Error(`${dir} already exists`);
 	mkdirSync(dir, { recursive: true });
 	cpSync(template, dir, { recursive: true });
-	cpSync(resolve(targets, options.target), dir, { recursive: true });
+	cpSync(resolve(platforms, options.platform), dir, { recursive: true });
 	// npm drops .gitignore files from packages, so the template ships it as gitignore.
 	renameSync(resolve(dir, "gitignore"), resolve(dir, ".gitignore"));
 	writeFileSync(
 		resolve(dir, "package.json"),
 		`${JSON.stringify(packageJson(options), null, "\t")}\n`,
 	);
-	writeFileSync(resolve(dir, "configs", "vite.ts"), viteConfig(options.target));
-	writeFileSync(resolve(dir, "app", "db", "main", "config.json"), dbConfig(options.target));
+	// The Stack is named after the app.
+	const stack = resolve(dir, "infra", "app.ts");
+	writeFileSync(
+		stack,
+		readFileSync(stack, "utf8").replace(
+			'Stack.make("spacefn-app"',
+			`Stack.make(${JSON.stringify(options.name)}`,
+		),
+	);
 	if (options.lint) withLint(dir);
 }

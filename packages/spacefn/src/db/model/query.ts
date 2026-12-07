@@ -1,0 +1,208 @@
+import { Effect, Option, Schema } from "effect";
+import type { SqlError, Statement } from "effect/sql";
+
+import { NotFound } from "../../errors.ts";
+import { guarded } from "../connection.ts";
+import { connectionOf } from "../database.ts";
+import { camel, makeColumn, snake, type Condition, type Order } from "./column.ts";
+import type { Loaded, ModelLike, Relation } from "./relation.ts";
+
+/** The static that holds relation `R` on Model class `C`: `"products"` for `Shop.products`. */
+export type RelationKey<C, R> = { [K in keyof C]: C[K] extends R ? K : never }[keyof C] & string;
+
+/** What `.with(...relations)` adds to each row. */
+export type WithLoaded<C, R> = { readonly [K in RelationKey<C, R>]: Loaded<C[K]> };
+
+/**
+ * A query over one Model's table, built from its static `query()`. Nothing runs until
+ * `first`, `firstOrFail`, `get` or `count`, which need the Model's database service.
+ */
+export interface Query<C extends ModelLike, M, R> {
+	/** Rows where every condition holds; call it again to add more. */
+	readonly where: (...conditions: readonly Condition<InstanceType<C>>[]) => Query<C, M, R>;
+	readonly orderBy: (...orders: readonly Order<InstanceType<C>>[]) => Query<C, M, R>;
+	readonly limit: (count: number) => Query<C, M, R>;
+	readonly offset: (count: number) => Query<C, M, R>;
+	/** Eager-loads relations onto each row with one more query each. There is no lazy loading. */
+	readonly with: <const Rs extends readonly Relation[]>(
+		...relations: Rs
+	) => Query<C, M & WithLoaded<C, Rs[number]>, R>;
+	readonly first: () => Effect.Effect<Option.Option<M>, SqlError.SqlError, R>;
+	/** The first row, or `NotFound`. */
+	readonly firstOrFail: () => Effect.Effect<M, NotFound | SqlError.SqlError, R>;
+	readonly get: () => Effect.Effect<readonly M[], SqlError.SqlError, R>;
+	readonly count: () => Effect.Effect<number, SqlError.SqlError, R>;
+}
+
+interface State {
+	readonly wheres: readonly Condition<unknown>[];
+	readonly orders: readonly Order<unknown>[];
+	readonly limit?: number;
+	readonly offset?: number;
+	readonly withs: readonly Relation[];
+}
+
+type Row = Record<string, unknown>;
+
+/** The connection's `sql` for Model `ctor`, through its database service. */
+export const sqlFor = (ctor: ModelLike) => Effect.map(dbFor(ctor), (db) => db.sql);
+
+/**
+ * The connection of Model `ctor`, through its database service: its `sql`, and
+ * `run` for each statement sent on it.
+ */
+export const dbFor = (ctor: ModelLike) =>
+	Effect.map(ctor.db as Effect.Effect<object>, (db) => {
+		const connection = connectionOf(db);
+		return {
+			sql: connection.sql,
+			run: <A, R>(statement: Effect.Effect<A, SqlError.SqlError, R>) =>
+				guarded(connection, statement),
+		};
+	});
+
+/** Decodes database rows (snake_case columns) into instances of `ctor`. */
+export const decodeRows = (ctor: ModelLike, rows: readonly Row[]) => {
+	const fieldOf = new Map(Object.keys(ctor.fields).map((field) => [snake(field), field]));
+	const decode = Schema.decodeUnknownEffect(ctor as unknown as Schema.Top);
+	return Effect.forEach(rows, (row) => {
+		const input: Row = {};
+		for (const [column, value] of Object.entries(row)) input[fieldOf.get(column) ?? column] = value;
+		return decode(input).pipe(
+			Effect.mapError(
+				(cause) =>
+					new Error(
+						`A ${ctor.identifier} row in ${ctor.table} doesn't match the Model. Check the migrations ran, and the Model matches them.`,
+						{ cause },
+					),
+			),
+			Effect.orDie,
+		);
+	}) as Effect.Effect<Row[]>;
+};
+
+const noRows = (sql: Statement.Constructor) => sql.literal("");
+
+const render = (sql: Statement.Constructor, state: State) => {
+	const where = state.wheres.length
+		? sql` WHERE ${sql.and(state.wheres.map((c) => c.render(sql)))}`
+		: noRows(sql);
+	const order = state.orders.length
+		? sql` ORDER BY ${sql.csv(state.orders.map((o) => o.render(sql)))}`
+		: noRows(sql);
+	// An offset needs a limit, and "no limit" is spelled differently by each dialect.
+	const unlimited = () =>
+		sql.literal(
+			sql.onDialectOrElse({
+				sqlite: () => "-1",
+				pg: () => "ALL",
+				orElse: () => "18446744073709551615",
+			}),
+		);
+	const limit =
+		state.limit !== undefined
+			? sql` LIMIT ${state.limit}`
+			: state.offset !== undefined
+				? sql` LIMIT ${unlimited()}`
+				: noRows(sql);
+	const offset = state.offset !== undefined ? sql` OFFSET ${state.offset}` : noRows(sql);
+	return { where, rest: sql`${order}${limit}${offset}` };
+};
+
+/** The static on `ctor` (or a parent class) that holds `relation`, read without running getters. */
+const relationKey = (ctor: ModelLike, relation: Relation): string => {
+	for (let c: object | null = ctor; c && c !== Function.prototype; c = Object.getPrototypeOf(c))
+		for (const key of Object.getOwnPropertyNames(c))
+			if (Object.getOwnPropertyDescriptor(c, key)?.value === relation) return key;
+	throw new Error(`${ctor.identifier}.with: that relation isn't a static of ${ctor.identifier}`);
+};
+
+const rowsWhere = (ctor: ModelLike, field: string, values: readonly unknown[]) =>
+	values.length === 0
+		? Effect.succeed([] as Row[])
+		: run(ctor, {
+				wheres: [makeColumn(ctor.table, field, ctor.fields[field] as Schema.Top).in(values)],
+				orders: [],
+				withs: [],
+			});
+
+const load = (ctor: ModelLike, rows: readonly Row[], relation: Relation) =>
+	Effect.gen(function* () {
+		const key = relationKey(ctor, relation);
+		const related = relation.related();
+		if (related.db !== ctor.db)
+			return yield* Effect.die(
+				new Error(`${ctor.identifier}.${key}: a relationship can't cross databases`),
+			);
+		if (relation.kind === "belongsTo") {
+			const foreignKey = relation.foreignKey ?? `${camel(related.identifier)}Id`;
+			const ownerKey = relation.ownerKey ?? related.primaryKey;
+			const keys = [...new Set(rows.map((r) => r[foreignKey]).filter((k) => k != null))];
+			const owners = new Map(
+				(yield* rowsWhere(related, ownerKey, keys)).map((o) => [o[ownerKey], o]),
+			);
+			for (const row of rows) row[key] = Option.fromNullishOr(owners.get(row[foreignKey]));
+			return;
+		}
+		const foreignKey = relation.foreignKey ?? `${camel(ctor.identifier)}Id`;
+		const localKey = relation.localKey ?? ctor.primaryKey;
+		const keys = [...new Set(rows.map((r) => r[localKey]).filter((k) => k != null))];
+		const groups = new Map<unknown, Row[]>();
+		for (const child of yield* rowsWhere(related, foreignKey, keys)) {
+			const group = groups.get(child[foreignKey]);
+			if (group) group.push(child);
+			else groups.set(child[foreignKey], [child]);
+		}
+		for (const row of rows) {
+			const group = groups.get(row[localKey]) ?? [];
+			row[key] = relation.kind === "hasMany" ? group : Option.fromNullishOr(group[0]);
+		}
+	});
+
+const run = (ctor: ModelLike, state: State): Effect.Effect<Row[], SqlError.SqlError> =>
+	Effect.gen(function* () {
+		const { sql, run } = yield* dbFor(ctor);
+		const { where, rest } = render(sql, state);
+		const rows = yield* decodeRows(
+			ctor,
+			yield* run(sql<Row>`SELECT * FROM ${sql(ctor.table)}${where}${rest}`),
+		);
+		for (const relation of state.withs) yield* load(ctor, rows, relation);
+		return rows;
+	});
+
+export const makeQuery = <C extends ModelLike, M, R>(
+	ctor: C,
+	state: State = { wheres: [], orders: [], withs: [] },
+): Query<C, M, R> => {
+	const next = (change: Partial<State>) => makeQuery<C, M, R>(ctor, { ...state, ...change });
+	const get = () => run(ctor, state) as Effect.Effect<any, SqlError.SqlError, R>;
+	const first = () =>
+		Effect.map(run(ctor, { ...state, limit: 1 }), (rows) =>
+			Option.fromNullishOr(rows[0]),
+		) as Effect.Effect<Option.Option<M>, SqlError.SqlError, R>;
+	return {
+		where: (...conditions) => next({ wheres: [...state.wheres, ...conditions] }),
+		orderBy: (...orders) => next({ orders: [...state.orders, ...orders] }),
+		limit: (limit) => next({ limit }),
+		offset: (offset) => next({ offset }),
+		with: (...relations) => makeQuery(ctor, { ...state, withs: [...state.withs, ...relations] }),
+		first,
+		firstOrFail: () =>
+			Effect.flatMap(first(), (row) =>
+				Option.isSome(row)
+					? Effect.succeed(row.value)
+					: Effect.fail(new NotFound({ message: `No ${ctor.identifier} matches` })),
+			),
+		get,
+		count: () =>
+			Effect.gen(function* () {
+				const { sql, run } = yield* dbFor(ctor);
+				const { where } = render(sql, state);
+				const [row] = yield* run(
+					sql<{ n: number }>`SELECT COUNT(*) AS n FROM ${sql(ctor.table)}${where}`,
+				);
+				return Number(row?.n ?? 0);
+			}) as Effect.Effect<number, SqlError.SqlError, R>,
+	};
+};

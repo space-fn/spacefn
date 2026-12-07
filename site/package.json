@@ -1,0 +1,36 @@
+{
+	"name": "spacefn-site",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#infra/*": "./infra/*",
+		"#modules/*": "./modules/*",
+		"#space/*": "./.space/*"
+	},
+	"scripts": {
+		"postinstall": "space gen && node scripts/prerender.ts",
+		"prerender": "node scripts/prerender.ts",
+		"dev": "node scripts/prerender.ts && space dev",
+		"build": "node scripts/prerender.ts && space build",
+		"deploy": "node scripts/prerender.ts && space deploy",
+		"test": "node scripts/prerender.ts && vitest run --config configs/vitest.ts",
+		"typecheck": "tsrs --noEmit"
+	},
+	"dependencies": {
+		"effect": "catalog:",
+		"spacefn": "workspace:*"
+	},
+	"devDependencies": {
+		"@alchemy.run/cloudflare": "catalog:",
+		"@effect/vitest": "catalog:",
+		"@types/node": "^26.6.6",
+		"alchemy": "catalog:",
+		"spacefn-docs": "workspace:*",
+		"tsrs": "catalog:",
+		"vite": "catalog:",
+		"vitest": "catalog:"
+	},
+	"allowScripts": {
+		"workerd": false
+	}
+}

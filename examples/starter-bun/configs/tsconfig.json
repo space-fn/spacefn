@@ -7,9 +7,18 @@
 		"allowImportingTsExtensions": true,
 		"verbatimModuleSyntax": true,
 		"strict": true,
+		"exactOptionalPropertyTypes": true,
 		"noEmit": true,
 		"skipLibCheck": true,
 		"types": []
 	},
-	"include": ["../app", "../lib", "../modules", "../configs"]
+	"include": [
+		"../infra",
+		"../app",
+		"../lib",
+		"../modules",
+		"../database",
+		"../console",
+		"../configs"
+	]
 }

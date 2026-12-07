@@ -4,5 +4,13 @@
 	"trailingComma": "all",
 	"sortImports": true,
 	"sortPackageJson": true,
-	"sortTailwindcss": true
+	"sortTailwindcss": true,
+	"overrides": [
+		{
+			"files": ["**/*.md"],
+			"options": {
+				"embeddedLanguageFormatting": "off"
+			}
+		}
+	]
 }

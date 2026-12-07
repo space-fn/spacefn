@@ -1,5 +1,16 @@
-import { Duration, Effect, Layer, Option } from "effect";
-import { Blob, BlobError, Kv, KvError, Queue, QueueError, type ManifestQueue } from "spacefn";
+import { Effect, Layer, Option } from "effect";
+import {
+	Blob,
+	BlobError,
+	Bucket,
+	bucketBinding,
+	Kv,
+	KvError,
+	Queue,
+	QueueError,
+	type BlobShape,
+} from "spacefn";
+import { delayMillis, encodeBody, queueBinding } from "spacefn/internal/runtime";
 
 import { binding, type WorkerEnv } from "./bindings.ts";
 
@@ -26,114 +37,114 @@ export const kvLayer = (env: WorkerEnv): Layer.Layer<Kv> =>
 					Effect.map(Option.fromNullishOr),
 				),
 			set: (key, value, options) =>
-				Effect.tryPromise({
-					try: () =>
-						kv().put(
-							key,
-							value,
-							options?.ttl === undefined
-								? undefined
-								: {
-										expirationTtl: Math.max(
-											MIN_KV_TTL_SECONDS,
-											Math.ceil(Duration.toSeconds(Duration.fromInputUnsafe(options.ttl))),
-										),
-									},
-						),
-					catch: fail("set", key),
-				}),
+				Effect.flatMap(Kv.ttlMillis(key, options), (ttl) =>
+					Effect.tryPromise({
+						try: () =>
+							kv().put(
+								key,
+								value,
+								ttl === undefined
+									? undefined
+									: { expirationTtl: Math.max(MIN_KV_TTL_SECONDS, Math.ceil(ttl / 1000)) },
+							),
+						catch: fail("set", key),
+					}),
+				),
 			delete: (key) =>
 				Effect.tryPromise({ try: () => kv().delete(key), catch: fail("delete", key) }),
 		};
 	});
 
+/** The objects of one R2 bucket. */
+const r2 = (bucket: () => R2Bucket): BlobShape => {
+	const fail = (operation: BlobError["operation"], key: string) => (cause: unknown) =>
+		new BlobError({ operation, key, cause });
+	return {
+		put: (key, body, options) =>
+			Effect.tryPromise({
+				try: () =>
+					bucket().put(
+						key,
+						body,
+						options?.contentType ? { httpMetadata: { contentType: options.contentType } } : {},
+					),
+				catch: fail("put", key),
+			}).pipe(Effect.asVoid, (put) => Effect.andThen(Blob.checkKey(key), put)),
+		get: (key) =>
+			Effect.tryPromise({
+				try: async () => {
+					const object = await bucket().get(key);
+					if (!object) return Option.none();
+					const body = new Uint8Array(await object.arrayBuffer());
+					return Option.some({
+						key,
+						body,
+						size: object.size,
+						contentType: object.httpMetadata?.contentType,
+						uploadedAt: object.uploaded,
+					});
+				},
+				catch: fail("get", key),
+			}),
+		delete: (key) =>
+			Effect.tryPromise({ try: () => bucket().delete(key), catch: fail("delete", key) }),
+		list: (options) =>
+			Effect.tryPromise({
+				try: async () => {
+					const keys: string[] = [];
+					const limit = Blob.listLimit(options);
+					let cursor: string | undefined;
+					while (keys.length < limit) {
+						const page = await bucket().list({
+							...(options?.prefix === undefined ? {} : { prefix: options.prefix }),
+							...(cursor === undefined ? {} : { cursor }),
+							limit: Math.min(1000, limit - keys.length),
+						});
+						keys.push(...page.objects.map((object) => object.key));
+						if (!page.truncated) break;
+						cursor = page.cursor;
+					}
+					return keys;
+				},
+				catch: fail("list", options?.prefix ?? ""),
+			}),
+	};
+};
+
 /** `Blob` on R2. */
 export const blobLayer = (env: WorkerEnv): Layer.Layer<Blob> =>
-	Layer.sync(Blob, () => {
-		const bucket = () => binding<R2Bucket>(env, BLOB_BINDING, "R2");
-		const fail = (operation: BlobError["operation"], key: string) => (cause: unknown) =>
-			new BlobError({ operation, key, cause });
-		return {
-			put: (key, body, options) =>
-				Effect.tryPromise({
-					try: () =>
-						bucket().put(
-							key,
-							body,
-							options?.contentType ? { httpMetadata: { contentType: options.contentType } } : {},
-						),
-					catch: fail("put", key),
-				}).pipe(Effect.asVoid),
-			get: (key) =>
-				Effect.tryPromise({
-					try: async () => {
-						const object = await bucket().get(key);
-						if (!object) return Option.none();
-						const body = new Uint8Array(await object.arrayBuffer());
-						return Option.some({
-							key,
-							body,
-							size: object.size,
-							contentType: object.httpMetadata?.contentType,
-							uploadedAt: object.uploaded,
-						});
-					},
-					catch: fail("get", key),
-				}),
-			delete: (key) =>
-				Effect.tryPromise({ try: () => bucket().delete(key), catch: fail("delete", key) }),
-			list: (options) =>
-				Effect.tryPromise({
-					try: async () => {
-						const keys: string[] = [];
-						const limit = options?.limit ?? Number.POSITIVE_INFINITY;
-						let cursor: string | undefined;
-						while (keys.length < limit) {
-							const page = await bucket().list({
-								prefix: options?.prefix,
-								cursor,
-								limit: Math.min(1000, limit - keys.length),
-							});
-							keys.push(...page.objects.map((object) => object.key));
-							if (!page.truncated) break;
-							cursor = page.cursor;
-						}
-						return keys;
-					},
-					catch: fail("list", options?.prefix ?? ""),
-				}),
-		};
+	Layer.sync(Blob, () => r2(() => binding<R2Bucket>(env, BLOB_BINDING, "R2")));
+
+/** `Bucket` on R2: each bucket Resource has a binding `BUCKET_<NAME>`. */
+export const bucketLayer = (env: WorkerEnv): Layer.Layer<Bucket> =>
+	Layer.succeed(Bucket, {
+		open: (name) => r2(() => binding<R2Bucket>(env, bucketBinding(name), "R2")),
 	});
 
-/** `Queue` on Cloudflare Queues: each `app/queues/<name>.ts` has a producer binding `QUEUE_<NAME>`. */
-export const queueLayer = (
-	env: WorkerEnv,
-	queues: readonly Pick<ManifestQueue, "name" | "binding">[],
-): Layer.Layer<Queue> =>
+/** Cloudflare Queues holds a message for at most 12 hours before delivering it. */
+export const MAX_DELAY_MILLIS = 43_200_000;
+
+/**
+ * `Queue` on Cloudflare Queues: each queue Resource has a producer binding
+ * `QUEUE_<NAME>`. A body is sent as JSON, the binding's default. A longer
+ * delay than Queues holds fails for a plain message; a Job is delayed again
+ * until it is due.
+ */
+export const queueLayer = (env: WorkerEnv): Layer.Layer<Queue> =>
 	Layer.succeed(Queue, {
-		send: (name, body, options) => {
-			const entry = queues.find((queue) => queue.name === name);
-			if (!entry)
-				return Effect.fail(
-					new QueueError({
-						queue: name,
-						message: `No queue named ${name}; add app/queues/${name}.ts`,
-					}),
-				);
-			return Effect.tryPromise({
-				try: () =>
-					binding<globalThis.Queue>(env, entry.binding, "Queues").send(
-						body,
-						options?.delay === undefined
-							? undefined
-							: {
-									delaySeconds: Math.ceil(
-										Duration.toSeconds(Duration.fromInputUnsafe(options.delay)),
-									),
-								},
-					),
-				catch: (cause) =>
-					new QueueError({ queue: name, message: "The message wasn't sent", cause }),
-			}).pipe(Effect.asVoid);
-		},
+		maxDelay: MAX_DELAY_MILLIS,
+		send: (name, body, options) =>
+			Effect.gen(function* () {
+				const json = yield* encodeBody(name, body);
+				const delay = Math.ceil((yield* delayMillis(name, options, MAX_DELAY_MILLIS)) / 1000);
+				yield* Effect.tryPromise({
+					try: () =>
+						binding<globalThis.Queue>(env, queueBinding(name), "Queues").send(
+							JSON.parse(json),
+							options?.delay === undefined ? undefined : { delaySeconds: delay },
+						),
+					catch: (cause) =>
+						new QueueError({ queue: name, message: "The message wasn't sent", cause }),
+				});
+			}),
 	});

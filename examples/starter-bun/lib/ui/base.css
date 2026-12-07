@@ -1,17 +1,10 @@
-/* The design tokens and base styles every page shares. */
-:root {
-	--space: 0.5rem;
-	--measure: 32rem;
-	color-scheme: light dark;
-	font-family: system-ui, sans-serif;
-}
+/* Layout every page shares. The Kit (spacefn/ui/kit.css) styles the rest; the Theme is app/theme.css. */
 body {
-	max-width: var(--measure);
-	margin: calc(var(--space) * 6) auto;
-	padding: 0 calc(var(--space) * 2);
-	line-height: 1.5;
+	max-width: 32rem;
+	margin: calc(var(--spacing) * 12) auto;
+	padding: 0 calc(var(--spacing) * 4);
 }
-form {
-	display: flex;
-	gap: var(--space);
+/* Links between pages keep their own width in the page's column. */
+main > a.ui-button {
+	align-self: start;
 }

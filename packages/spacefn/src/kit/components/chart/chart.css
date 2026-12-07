@@ -1,0 +1,197 @@
+@layer ui.components {
+	.ui-chart {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--spacing) * 2);
+	}
+	.ui-chart-svg {
+		inline-size: 100%;
+		block-size: auto;
+		overflow: visible;
+		font-size: 11px;
+	}
+	.ui-chart:is([data-type="pie"], [data-type="donut"], [data-type="radial"], [data-type="gauge"])
+		.ui-chart-svg {
+		max-inline-size: 16rem;
+		margin-inline: auto;
+	}
+	.ui-chart-grid {
+		& line {
+			stroke: var(--border);
+			stroke-dasharray: 3 3;
+		}
+		& text {
+			fill: var(--muted-foreground);
+		}
+	}
+	:is(.ui-chart-series, .ui-chart-key, .ui-chart-tooltip-row) {
+		--series: var(--chart-1);
+		&[data-series="2"] {
+			--series: var(--chart-2);
+		}
+		&[data-series="3"] {
+			--series: var(--chart-3);
+		}
+		&[data-series="4"] {
+			--series: var(--chart-4);
+		}
+		&[data-series="5"] {
+			--series: var(--chart-5);
+		}
+	}
+	.ui-chart-series {
+		transition: opacity 150ms;
+		&[data-off] {
+			display: none;
+		}
+		& rect {
+			fill: var(--series);
+		}
+		& circle {
+			fill: var(--background);
+			stroke: var(--series);
+			stroke-width: 2;
+		}
+	}
+	/* Bars and lines leave the pointer to the category bands behind them. */
+	.ui-chart:is([data-type="bar"], [data-type="line"], [data-type="area"]) .ui-chart-series {
+		pointer-events: none;
+	}
+	.ui-chart-hit {
+		fill: transparent;
+		&[data-active] {
+			fill: color-mix(in oklch, var(--muted) 70%, transparent);
+		}
+	}
+	.ui-chart-line {
+		fill: none;
+		stroke: var(--series);
+		stroke-width: 2;
+		stroke-linejoin: round;
+	}
+	.ui-chart-area {
+		fill: color-mix(in oklch, var(--series) 25%, transparent);
+	}
+	.ui-chart-slice {
+		fill: var(--series);
+		stroke: var(--background);
+		stroke-width: 2;
+		stroke-linejoin: round;
+	}
+	.ui-chart-track {
+		fill: none;
+		stroke: var(--muted);
+	}
+	circle.ui-chart-track {
+		fill: var(--muted);
+		stroke: none;
+	}
+	.ui-chart-hole {
+		fill: var(--background);
+	}
+	.ui-chart-bar {
+		fill: none;
+		stroke: var(--series);
+		stroke-linecap: round;
+	}
+	.ui-chart-center {
+		fill: var(--foreground);
+		font-size: 1.75rem;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+	/* Dim the other marks while one is hovered. */
+	.ui-chart-svg:has(:is(.ui-chart-slice, .ui-chart-ring)[data-active])
+		:is(.ui-chart-slice, .ui-chart-ring):not([data-active]) {
+		opacity: 0.5;
+	}
+	.ui-chart-legend {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: calc(var(--spacing) * 1) calc(var(--spacing) * 3);
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+	}
+	.ui-chart-key {
+		display: inline-flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 1.5);
+		&::before {
+			content: "";
+			inline-size: 0.625rem;
+			block-size: 0.625rem;
+			border-radius: 2px;
+			background: var(--series);
+		}
+	}
+	button.ui-chart-key {
+		padding: calc(var(--spacing) * 0.5) calc(var(--spacing) * 1);
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+		&:hover {
+			color: var(--foreground);
+		}
+		&:focus-visible {
+			outline: 2px solid var(--ring);
+			outline-offset: 1px;
+		}
+		&[aria-pressed="false"] {
+			text-decoration: line-through;
+			opacity: 0.6;
+			&::before {
+				background: transparent;
+				box-shadow: inset 0 0 0 1.5px var(--series);
+			}
+		}
+	}
+	.ui-chart-tooltip {
+		position: absolute;
+		z-index: 10;
+		display: grid;
+		gap: calc(var(--spacing) * 1);
+		min-inline-size: 8rem;
+		padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2.5);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--popover);
+		color: var(--popover-foreground);
+		box-shadow: 0 4px 12px oklch(0 0 0 / 0.12);
+		font-size: 0.75rem;
+		pointer-events: none;
+		translate: 12px -50%;
+		&[data-side="left"] {
+			translate: calc(-100% - 12px) -50%;
+		}
+		&[hidden] {
+			display: none;
+		}
+	}
+	.ui-chart-tooltip-title {
+		font-weight: 500;
+	}
+	.ui-chart-tooltip-row {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
+		color: var(--muted-foreground);
+		&[data-series]::before {
+			content: "";
+			inline-size: 0.625rem;
+			block-size: 0.625rem;
+			border-radius: 2px;
+			background: var(--series);
+		}
+	}
+	.ui-chart-tooltip-value {
+		margin-inline-start: auto;
+		color: var(--foreground);
+		font-family: var(--font-mono, ui-monospace, monospace);
+		font-variant-numeric: tabular-nums;
+	}
+}

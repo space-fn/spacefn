@@ -1,0 +1,38 @@
+@layer ui.components {
+	.ui-meter {
+		display: grid;
+		gap: calc(var(--spacing) * 1.5);
+		--ui-meter-color: var(--primary);
+		&[data-level="warn"] {
+			--ui-meter-color: var(--ui-warning, oklch(0.75 0.16 70));
+		}
+		&[data-level="danger"] {
+			--ui-meter-color: var(--destructive);
+		}
+	}
+	.ui-meter-header {
+		display: flex;
+		justify-content: space-between;
+		gap: calc(var(--spacing) * 2);
+		font-size: 0.875rem;
+	}
+	.ui-meter-label {
+		font-weight: 500;
+	}
+	.ui-meter-value {
+		color: var(--muted-foreground);
+		font-variant-numeric: tabular-nums;
+	}
+	.ui-meter-track {
+		block-size: calc(var(--spacing) * 2);
+		overflow: hidden;
+		border-radius: 999px;
+		background: color-mix(in oklch, var(--ui-meter-color) 18%, transparent);
+	}
+	.ui-meter-indicator {
+		block-size: 100%;
+		border-radius: inherit;
+		background: var(--ui-meter-color);
+		transition: inline-size 0.3s;
+	}
+}

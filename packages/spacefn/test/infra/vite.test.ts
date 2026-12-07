@@ -1,17 +1,22 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, symlink, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { createBuilder, createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
+	appToPick,
+	appUrlMismatch,
 	assetsModule,
+	cloudflareAssetFiles,
 	DEV_HEAD_URL,
 	devHead,
 	entryTags,
-	islandsModule,
+	uiEntryTags,
 } from "../../src/infra/vite.ts";
 import { captureLogs, REQUEST_LOG } from "../logs.ts";
 import { fixtureApp } from "./fixture.ts";
@@ -33,8 +38,123 @@ const assetsOf = (tags: Record<string, string[]>) =>
 				'import { html, once, raw } from "spacefn";',
 				"const raw = (text) => text, once = raw, html = (_, list) => list.join('');",
 			)
+			.replace(/^export const uiTags = .*$/m, "")
 			.replace("export const assets =", "return"),
 	)() as (...names: string[]) => string;
+
+/** The `uiTags` that `assetsModule` exports. */
+const uiTagsOf = (ui: string[]) =>
+	// oxlint-disable-next-line typescript/no-implied-eval -- runs the generated module's own code
+	new Function(
+		/^export const uiTags = (.*);$/m
+			.exec(assetsModule({}, ui))![0]
+			.replace("export const uiTags =", "return"),
+	)() as () => string;
+
+describe("cloudflareAssetFiles", () => {
+	it("keeps every dotfile but .well-known/ out of the upload, read as Alchemy reads it", async () => {
+		// Alchemy's own parser of `.assetsignore`, which uploads the files.
+		const cloudflare = createRequire(import.meta.url).resolve("@alchemy.run/cloudflare");
+		const { parseIgnoreRules } = (await import(
+			createRequire(cloudflare).resolve("@alchemy.run/node-utils/ignore-rules")
+		)) as {
+			parseIgnoreRules: (
+				lines: string[],
+				dialect: "gitignore",
+			) => { ignores: (path: string) => boolean };
+		};
+		const rules = parseIgnoreRules(
+			cloudflareAssetFiles()[".assetsignore"]!.split("\n").filter(Boolean),
+			"gitignore",
+		);
+		const uploaded = (path: string) => !rules.ignores(path);
+		for (const path of [
+			".env",
+			".htaccess",
+			".git/config",
+			".vite/manifest.json",
+			"docs/.env",
+			".well-known/.secret",
+		])
+			expect(uploaded(path), path).toBe(false);
+		for (const path of [
+			"index.html",
+			"assets/app-1a2b.js",
+			".well-known/security.txt",
+			"docs/.well-known/x",
+		])
+			expect(uploaded(path), path).toBe(true);
+	});
+});
+
+describe("appToPick", () => {
+	const apps = [{ name: "web" }, { name: "admin" }, { name: "observe", observe: true }];
+
+	it("needs no name for a Stack of one App, and takes a name given", () => {
+		expect(appToPick([apps[0]!, apps[2]!], undefined, false)).toBeUndefined();
+		expect(appToPick([apps[0]!, apps[2]!], "observe", false)).toBe("observe");
+		expect(appToPick(apps, "admin", true)).toBe("admin");
+	});
+
+	it("takes the first App under Vitest when there are several, and none otherwise", () => {
+		expect(appToPick(apps, undefined, true)).toBe("web");
+		expect(appToPick(apps, undefined, false)).toBeUndefined();
+	});
+});
+
+describe("uiTags", () => {
+	it("joins the Effect UI entry's tags, empty without one", () => {
+		expect(
+			uiTagsOf([
+				'<script type="module" src="/a.js"></script>',
+				'<link rel="stylesheet" href="/a.css">',
+			])(),
+		).toBe('<script type="module" src="/a.js"></script>\n<link rel="stylesheet" href="/a.css">');
+		expect(uiTagsOf([])()).toBe("");
+	});
+});
+
+describe("uiEntryTags", () => {
+	it("puts the site entry before the UI app's, each tag once", () => {
+		expect(
+			uiEntryTags(
+				".space/ui/client.ts",
+				["app/assets/admin.css", "app/assets/site.css"],
+				"/",
+				undefined,
+			),
+		).toEqual([
+			'<script type="module" src="/@vite/client"></script>',
+			'<link rel="stylesheet" href="/app/assets/site.css">',
+			'<script type="module" src="/.space/ui/client.ts"></script>',
+		]);
+	});
+
+	it("has only the UI app's entry without a site entry", () => {
+		expect(uiEntryTags(".space/ui/client.ts", ["app/assets/admin.css"], "/", undefined)).toEqual([
+			'<script type="module" src="/@vite/client"></script>',
+			'<script type="module" src="/.space/ui/client.ts"></script>',
+		]);
+	});
+});
+
+describe("assets", () => {
+	it("writes the response's nonce on each tag, and refuses one that isn't base64", () => {
+		const assets = assetsOf({
+			site: [
+				'<script type="module" src="/a.js"></script>',
+				'<link rel="stylesheet" href="/a.css">',
+			],
+		}) as (...names: (string | { nonce?: string })[]) => string;
+		expect(assets("site", { nonce: "r4nd0m+/=" })).toBe(
+			'<script nonce="r4nd0m+/=" type="module" src="/a.js"></script><link nonce="r4nd0m+/=" rel="stylesheet" href="/a.css">',
+		);
+		expect(assets("site", {})).toBe(
+			'<script type="module" src="/a.js"></script><link rel="stylesheet" href="/a.css">',
+		);
+		expect(() => assets("site", { nonce: '"><script>' })).toThrow(/nonce is base64/);
+	});
+});
 
 describe("entryTags", () => {
 	it("points at the source in dev, behind the Vite client", () => {
@@ -59,28 +179,6 @@ describe("entryTags", () => {
 			'<link rel="modulepreload" href="/assets/shared-3.js">',
 			'<script type="module" src="/assets/main-1.js"></script>',
 		]);
-	});
-});
-
-describe("islandsModule", () => {
-	it("looks an island's tags up by name in a build", async () => {
-		const code = islandsModule(
-			{ Cart: ['<script src="/assets/Cart-1.js"></script>'] },
-			{ head: "", base: "/" },
-		);
-		expect(code).toContain('import { islandsOf } from "spacefn/internal/island/server"');
-		expect(code).toContain('{"Cart":["<script src=\\"/assets/Cart-1.js\\"></script>"]}');
-	});
-
-	it("gives every name the dev head and its entry's source in dev", () => {
-		const code = islandsModule(undefined, {
-			head: '<script src="/@vite/client"></script>',
-			base: "/",
-		});
-		expect(code).toContain("const tags = {};");
-		expect(code).toContain(
-			'islandsOf((name) => ["<script src=\\"/@vite/client\\"></script>", `<script type="module" src="/.space/islands/${name}.ts"></script>`]);',
-		);
 	});
 });
 
@@ -180,7 +278,18 @@ describe("the Bun app", () => {
 		});
 	});
 
-	describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("built", () => {
+	it("refuses a build in test mode, which would ship the memory Platform", async () => {
+		await expect(
+			createBuilder({
+				configFile: join(app.root, "configs", "vite.ts"),
+				root: app.root,
+				mode: "test",
+				logLevel: "silent",
+			}),
+		).rejects.toThrow(/BUILD_TEST_MODE/);
+	});
+
+	describe("built", () => {
 		beforeAll(async () => {
 			// As space build runs it: the app's own config, rooted at the app.
 			const builder = await createBuilder({
@@ -189,32 +298,65 @@ describe("the Bun app", () => {
 				logLevel: "silent",
 			});
 			await builder.buildApp();
+			// What installing dist/server does (S22): its one dependency, beside the bundle.
+			const libsql = await realpath(
+				fileURLToPath(new URL("../../node_modules/@libsql/client", import.meta.url)),
+			);
+			await mkdir(join(app.root, "dist/server/node_modules/@libsql"), { recursive: true });
+			await symlink(libsql, join(app.root, "dist/server/node_modules/@libsql/client"));
 		});
 
-		it("is one server bundle that serves the hashed client", async () => {
-			const manifest = JSON.parse(
-				await readFile(join(app.root, "dist/server/package.json"), "utf8"),
-			);
-			expect(Object.keys(manifest.dependencies)).toEqual(["@libsql/client"]);
-			expect(existsSync(join(app.root, "dist/server/robots.txt"))).toBe(false);
-			const port = 4800 + Math.floor(Math.random() * 100);
-			const server = spawn("bun", [join(app.root, "dist/server/index.js")], {
-				env: { ...process.env, PORT: String(port), SPACE_DATA_DIR: join(app.data, "built") },
-				stdio: "ignore",
-			});
-			try {
-				const base = `http://127.0.0.1:${port}`;
-				await until(async () => (await fetch(`${base}/version`)).ok);
-				const page = await (await fetch(`${base}/`)).text();
-				const script = /src="(\/assets\/main-[\w-]+\.js)"/.exec(page)?.[1];
-				expect(script).toBeDefined();
-				expect(page).not.toContain("@vite/client");
-				const asset = await fetch(base + script);
-				expect(asset.headers.get("cache-control")).toContain("immutable");
-				expect(await (await fetch(`${base}/robots.txt`)).text()).toBe("User-agent: *\n");
-			} finally {
-				server.kill("SIGTERM");
-			}
-		});
+		const runtimes = spawnSync("bun", ["--version"]).status === 0 ? ["node", "bun"] : ["node"];
+
+		it.each(runtimes)(
+			"is one server bundle that serves the hashed client under %s",
+			async (runtime) => {
+				const manifest = JSON.parse(
+					await readFile(join(app.root, "dist/server/package.json"), "utf8"),
+				);
+				expect(Object.keys(manifest.dependencies)).toEqual(["@libsql/client"]);
+				expect(existsSync(join(app.root, "dist/server/robots.txt"))).toBe(false);
+				const port = 4800 + Math.floor(Math.random() * 100);
+				const server = spawn(runtime, [join(app.root, "dist/server/index.js")], {
+					env: {
+						...process.env,
+						PORT: String(port),
+						SPACE_DATA_DIR: join(app.data, `built-${runtime}`),
+					},
+					stdio: "ignore",
+				});
+				try {
+					const base = `http://127.0.0.1:${port}`;
+					await until(async () => (await fetch(`${base}/version`)).ok);
+					const page = await (await fetch(`${base}/`)).text();
+					const script = /src="(\/assets\/main-[\w-]+\.js)"/.exec(page)?.[1];
+					expect(script).toBeDefined();
+					expect(page).not.toContain("@vite/client");
+					const asset = await fetch(base + script);
+					expect(asset.headers.get("cache-control")).toContain("immutable");
+					expect(await (await fetch(`${base}/robots.txt`)).text()).toBe("User-agent: *\n");
+					expect((await fetch(`${base}/.vite/manifest.json`)).status).toBe(404);
+					expect((await fetch(`${base}/up`)).status).toBe(200);
+				} finally {
+					server.kill("SIGTERM");
+				}
+			},
+		);
+	});
+});
+
+describe("appUrlMismatch", () => {
+	const served = ["http://localhost:5173/", "http://192.168.1.2:5173/"];
+
+	it("says nothing when APP_URL is the dev server, or isn't set", () => {
+		expect(appUrlMismatch("http://localhost:5173", served)).toBeUndefined();
+		expect(appUrlMismatch("http://192.168.1.2:5173/app", served)).toBeUndefined();
+		expect(appUrlMismatch(undefined, served)).toBeUndefined();
+	});
+
+	it("names the dev server's origin when APP_URL points elsewhere", () => {
+		expect(appUrlMismatch("http://localhost:3000", served)).toContain(
+			"Set APP_URL=http://localhost:5173 in .env",
+		);
 	});
 });

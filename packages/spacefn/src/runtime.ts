@@ -1,13 +1,48 @@
-// For generated code and the target packages (spacefn/cloudflare, spacefn/bun), not for app code.
-export { httpLayer } from "./http/app.ts";
+// For generated code and the Platforms' runtimes (spacefn/cloudflare/runtime, spacefn/node/runtime), not for app code.
+export { delayMillis, encodeBody, queueBinding } from "./services/queue.ts";
+export { FailedJobs, type FailedJob, type FailedJobsShape } from "./jobs/failed.ts";
+export { BasinPipelines, pipelinesOf } from "./observe/basin.ts";
+export { bucketBinding } from "./services/bucket.ts";
+export { httpLayer, routerConfig, webHandler } from "./http/app.ts";
 export { DbConnector } from "./app-layer.ts";
 export { appServices } from "./app.ts";
+export { HSTS, SECURITY_HEADERS } from "./http/middleware.ts";
 export { OnError } from "./http/respond.ts";
-export { StaticFiles } from "./http/static.ts";
-export { cronMatches, cronOf, runSchedule } from "./jobs/cron.ts";
-export { consumeBatch, noConsumer, queueConsumerOf, type Delivery } from "./jobs/queue.ts";
+export { internalError } from "./http/middleware.ts";
+export { clientPath, fileResponse, StaticFiles, type RequestHeaders } from "./http/static.ts";
+export {
+	cloudflareCron,
+	cronMatches,
+	isScheduled,
+	runSchedule,
+	runScheduleOnce,
+	scheduleCrons,
+} from "./jobs/schedule.ts";
+export {
+	consumeBatch,
+	isJob,
+	jobInfo,
+	failedQueue,
+	jobsByQueue,
+	noConsumer,
+	type Delivery,
+} from "./jobs/job.ts";
+export type { SpaceApp } from "./app.ts";
+export { APP, appResources, STACK, type App, type StackInfo } from "./apps.ts";
+export { INFRA, isResource } from "./resource.ts";
+export type { DatabaseInfo } from "./db/resource.ts";
+export type { EnvInfo } from "./env.ts";
+export type { BucketInfo } from "./services/bucket.ts";
+export type { QueueInfo } from "./services/queue.ts";
 export type { Unchecked } from "./manifest.ts";
-export { transactional, type DbConnection, type SqlStatement } from "./db/connection.ts";
+export {
+	placeholders,
+	transactional,
+	unsafe,
+	type DbConnection,
+	type DbDialect,
+	type SqlStatement,
+} from "./db/connection.ts";
 export {
 	database,
 	makeDatabase,
@@ -25,11 +60,29 @@ export {
 	LEDGER,
 	MigrationError,
 	migrationStatus,
-	rollbackMigrations,
-	type Migration,
+	type MigrationScript,
 	type MigrationState,
 	type MigrationStatus,
 } from "./db/migrate.ts";
 export { libsql, libsqlConnection, libsqlFromConfig, type LibsqlOptions } from "./db/libsql.ts";
+export { postgres, postgresFromConfig, type PostgresOptions } from "./db/postgres.ts";
+export { dialectOf } from "./db/resource.ts";
 export { telemetry } from "./telemetry.ts";
-export { envVariables } from "./env.ts";
+export {
+	describeConsoleCommand,
+	featureCommand,
+	jobsFailedCommand,
+	jobsRetryCommand,
+	langSetCommand,
+	runConsoleCommand,
+	type ConsoleExit,
+	type ConsoleFlag,
+	type ConsoleInfo,
+} from "./console.ts";
+export {
+	isObserve,
+	OBSERVE,
+	type ClickHouseInfo,
+	type Observe,
+	type ObserveInfo,
+} from "./observe/resource.ts";

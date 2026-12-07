@@ -2,50 +2,105 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import type { AppConfig } from "../src/app-config.ts";
-import { planApp } from "../src/codegen/plan.ts";
+import { planApp, uiTag } from "../src/codegen/plan.ts";
 import type { AppTree } from "../src/codegen/scan-app.ts";
+import { appConfig, dbFolder, stackConfig, tree, usedDb } from "./codegen-fixtures.ts";
 
-const tree = (parts: Partial<AppTree> = {}): AppTree => ({
-	env: false,
-	entry: true,
-	routes: [],
-	queues: [],
-	crons: [],
-	cronSources: {},
-	durableObjects: [],
-	workflows: [],
-	assets: [],
-	islands: [],
-	public: [],
-	db: [],
-	gitignore: "node_modules\n.space/\n",
-	...parts,
+describe("planApp Stack name", () => {
+	it("refuses a name that can't be a resource name", () => {
+		const app = appConfig();
+		for (const name of ["My App", "@acme/web", "shop_1", "1st", ""]) {
+			const error = Effect.runSync(
+				Effect.flip(planApp(tree({}), app, stackConfig([app], { name }), "dev")),
+			);
+			expect([error.code, error.file], name).toEqual(["NAME_INVALID", "infra/app.ts"]);
+		}
+	});
 });
 
-const config = (parts: Partial<AppConfig> = {}): AppConfig => ({
-	target: "cloudflare",
-	name: "todo",
-	folders: [],
-	packages: [],
-	...parts,
+const plan = (t: AppTree, app: AppConfig = appConfig(), mode: "dev" | "prod" = "dev") =>
+	Effect.runSync(planApp(t, app, stackConfig([app]), mode));
+const planError = (t: AppTree, app: AppConfig = appConfig(), mode: "dev" | "prod" = "dev") =>
+	Effect.runSync(Effect.flip(planApp(t, app, stackConfig([app]), mode)));
+
+describe("planApp Effect UI pages", () => {
+	const page = 'import { Html } from "effect/ui/html";\nexport default Html.component({});';
+
+	it("splits files that import effect/ui off the server routes", () => {
+		const result = plan(
+			tree({
+				routes: ["index.ts", "users/[id].ts", "health.ts"],
+				routeSources: {
+					"index.ts": page,
+					"users/[id].ts": page,
+					"health.ts": "export default route();",
+				},
+			}),
+		);
+		expect(result.routes.map((r) => r.path)).toEqual(["/health"]);
+		expect(result.ui.map((r) => [r.path, r.tag])).toEqual([
+			["/", "Index"],
+			["/users/:id", "UsersId"],
+		]);
+	});
+
+	it("names pages after their paths", () => {
+		expect(uiTag("app/routes/(shop)/cart/index.tsx")).toBe("Cart");
+		expect(uiTag("app/routes/blog/[...slug].ts")).toBe("BlogSlug");
+		expect(uiTag("app/routes/404.ts")).toBe("Page404");
+		expect(uiTag("app/routes/about-us.dev.ts")).toBe("AboutUs");
+	});
+
+	it("rejects two pages with the same name", () => {
+		const error = planError(
+			tree({
+				routes: ["user-id.ts", "userId.ts"],
+				routeSources: { "user-id.ts": page, "userId.ts": page },
+			}),
+		);
+		expect(error.code).toBe("UI_TAG_DUP");
+	});
 });
 
-/** A database folder with its config.json: an object, raw text, or `null` for none. */
-const dbFolder = (
-	name: string,
-	config: object | string | null = { driver: "d1", migrateOn: "startup" },
-) => ({
-	name,
-	migrations: [],
-	queries: [],
-	config:
-		config === null ? undefined : typeof config === "string" ? config : JSON.stringify(config),
-});
+describe("planApp server queries and commands", () => {
+	it("pairs each *.server.ts file with the shared file beside it", () => {
+		const result = plan(
+			tree({
+				codeFiles: [
+					"modules/todos/api.server.ts",
+					"modules/todos/api.ts",
+					"modules/todos/todos.ts",
+				],
+			}),
+		);
+		expect(result.api).toEqual([
+			{ shared: "modules/todos/api.ts", server: "modules/todos/api.server.ts" },
+		]);
+	});
 
-const plan = (t: AppTree, c = config(), mode: "dev" | "prod" = "dev") =>
-	Effect.runSync(planApp(t, c, mode));
-const planError = (t: AppTree, c = config(), mode: "dev" | "prod" = "dev") =>
-	Effect.runSync(Effect.flip(planApp(t, c, mode)));
+	it("rejects a *.server.ts file without its shared file", () => {
+		const error = planError(tree({ codeFiles: ["modules/todos/api.server.ts"] }));
+		expect([error.code, error.file]).toEqual(["API_SHARED_MISSING", "modules/todos/api.server.ts"]);
+	});
+
+	it("serves only the modules an App lists", () => {
+		const files = [
+			"modules/todos/api.server.ts",
+			"modules/todos/api.ts",
+			"modules/users/api.server.ts",
+			"modules/users/api.ts",
+			"lib/health.server.ts",
+			"lib/health.ts",
+		];
+		const result = plan(tree({ codeFiles: files }), { ...appConfig(), modules: ["todos"] });
+		expect(result.api.map((api) => api.server)).toEqual([
+			"modules/todos/api.server.ts",
+			"lib/health.server.ts",
+		]);
+		const error = planError(tree({ codeFiles: files }), { ...appConfig(), modules: ["billing"] });
+		expect(error.code).toBe("APP_MODULE_MISSING");
+	});
+});
 
 describe("planApp routes", () => {
 	it("orders routes most specific first, with app-relative files", () => {
@@ -61,8 +116,8 @@ describe("planApp routes", () => {
 
 	it("keeps only the current mode's files", () => {
 		const t = tree({ routes: ["debug.dev.ts", "metrics.prod.ts"] });
-		expect(plan(t, config(), "dev").routes.map((r) => r.path)).toEqual(["/debug"]);
-		expect(plan(t, config(), "prod").routes.map((r) => r.path)).toEqual(["/metrics"]);
+		expect(plan(t, appConfig(), "dev").routes.map((r) => r.path)).toEqual(["/debug"]);
+		expect(plan(t, appConfig(), "prod").routes.map((r) => r.path)).toEqual(["/metrics"]);
 	});
 
 	it("rejects two files that serve the same requests, even with different param names", () => {
@@ -104,22 +159,8 @@ describe("planApp units", () => {
 		expect(result.routes.map((r) => r.file)).toEqual(["app/routes/admin/index.ts"]);
 	});
 
-	it("names queues, crons, Durable Objects and workflows from their files", () => {
-		const result = plan(
-			tree({
-				queues: ["emails.ts", "notes.md"],
-				crons: ["nightly.ts"],
-				cronSources: { "nightly.ts": 'export default cron(\n\t"0  3 * * *",\n\tjob,\n);' },
-				durableObjects: ["chat-room.ts"],
-				workflows: ["order-flow.ts"],
-			}),
-		);
-		expect(result.queues).toEqual([
-			{ name: "emails", file: "app/queues/emails.ts", binding: "QUEUE_EMAILS" },
-		]);
-		expect(result.crons).toEqual([
-			{ name: "nightly", file: "app/crons/nightly.ts", schedule: "0 3 * * *" },
-		]);
+	it("names Durable Objects and workflows from their files", () => {
+		const result = plan(tree({ durableObjects: ["chat-room.ts"], workflows: ["order-flow.ts"] }));
 		expect(result.durableObjects).toEqual([
 			{
 				name: "chat-room",
@@ -144,79 +185,79 @@ describe("planApp units", () => {
 		expect(plan(tree({ routes, public: ["favicon.ico", "users/1"] })).routes).toHaveLength(4);
 		expect(planError(tree({ routes, public: ["health"] }))).toMatchObject({
 			code: "PUBLIC_SHADOWS_ROUTE",
-			message: "public/health is served at /health, before app/routes/health.ts could answer",
-			file: "public/health",
+			message: "app/public/health is served at /health, before app/routes/health.ts could answer",
+			file: "app/public/health",
 		});
 		expect(planError(tree({ routes, public: ["about.html"] })).code).toBe("PUBLIC_SHADOWS_ROUTE");
 		expect(planError(tree({ routes, public: ["index.html"] })).code).toBe("PUBLIC_SHADOWS_ROUTE");
 	});
+
+	it("points a public/ at the app root to the App's own folder", () => {
+		expect(planError(tree({ rootPublic: true }))).toMatchObject({
+			code: "PUBLIC_AT_ROOT",
+			hint: expect.stringContaining("mv public app/public"),
+		});
+	});
 });
 
-describe("planApp target and config checks", () => {
+describe("planApp Platform and database checks", () => {
 	it("allows Durable Objects and workflows only on Cloudflare", () => {
-		const error = planError(tree({ durableObjects: ["room.ts"] }), config({ target: "bun" }));
-		expect(error).toMatchObject({
-			code: "TARGET_UNSUPPORTED",
+		const node = appConfig({ platform: "node" });
+		expect(planError(tree({ durableObjects: ["room.ts"] }), node)).toMatchObject({
+			code: "PLATFORM_UNSUPPORTED",
 			file: "app/durable-objects/room.ts",
 		});
-		expect(planError(tree({ workflows: ["flow.ts"] }), config({ target: "bun" })).code).toBe(
-			"TARGET_UNSUPPORTED",
-		);
+		expect(planError(tree({ workflows: ["flow.ts"] }), node).code).toBe("PLATFORM_UNSUPPORTED");
 	});
 
-	it("reads each database's driver and migrateOn from its config.json", () => {
-		const result = plan(
-			tree({
-				db: [
-					dbFolder("main"),
-					dbFolder("rooms", { $schema: "x.json", driver: "durable-object", migrateOn: "call" }),
-				],
-			}),
-		);
-		expect(result.db.map((d) => [d.name, d.driver, d.migrateOn, d.binding])).toEqual([
-			["main", "d1", "startup", "DB_MAIN"],
-			["rooms", "durable-object", "call", "DB_ROOMS"],
-		]);
-	});
-
-	it("opens a database at startup unless its config.json says manual", () => {
-		const result = plan(
-			tree({
-				db: [
-					dbFolder("main"),
-					dbFolder("tenant", { driver: "libsql", migrateOn: "startup", open: "manual" }),
-				],
-			}),
-		);
-		expect(result.db.map((d) => [d.name, d.open])).toEqual([
-			["main", "startup"],
-			["tenant", "manual"],
+	it("plans the databases the App uses, with their folder of app/db/", () => {
+		const app = appConfig({
+			uses: [
+				usedDb("main"),
+				usedDb("rooms", { driver: "durable-object", migrateOn: "call" }),
+				usedDb("tenant", { driver: "libsql", open: "manual" }),
+			],
+		});
+		const result = plan(tree({ db: [dbFolder("main"), dbFolder("rooms")] }), app);
+		expect(result.db.map((d) => [d.name, d.driver, d.migrateOn, d.open, d.binding])).toEqual([
+			["main", "d1", "startup", "startup", "DB_MAIN"],
+			["rooms", "durable-object", "call", "startup", "DB_ROOMS"],
+			["tenant", "libsql", "startup", "manual", "DB_TENANT"],
 		]);
 		expect(
-			planError(
-				tree({ db: [dbFolder("main", { driver: "d1", migrateOn: "startup", open: "later" })] }),
-			).code,
-		).toBe("DB_CONFIG_INVALID");
+			plan(tree(), appConfig({ platform: "node", uses: [usedDb("main")] })).db[0]?.driver,
+		).toBe("libsql");
 	});
 
-	it("requires a valid config.json, and a driver the target has", () => {
-		const error = (json: object | string | null, target: "cloudflare" | "bun" = "cloudflare") =>
-			planError(tree({ db: [dbFolder("main", json)] }), config({ target }));
-		expect(error(null)).toMatchObject({
-			code: "DB_CONFIG_MISSING",
-			file: "app/db/main/config.json",
-			hint: 'Create it: { "driver": "d1", "migrateOn": "startup" }',
-		});
-		expect(error("{ nope")).toMatchObject({ code: "DB_CONFIG_INVALID" });
-		expect(error({ driver: "postgres", migrateOn: "startup" }).code).toBe("DB_CONFIG_INVALID");
-		expect(error({ driver: "d1" }).code).toBe("DB_CONFIG_INVALID");
-		expect(error({ driver: "d1", "migrate-on": "startup", migrateOn: "startup" }).code).toBe(
-			"DB_CONFIG_INVALID",
+	it("plans a Postgres database on its own driver, with a Postgres snapshot", () => {
+		const shop = usedDb("shop", { dialect: "postgres" });
+		const neon = usedDb("main", { dialect: "postgres", driver: "neon" });
+		for (const platform of ["cloudflare", "node"] as const) {
+			const result = plan(tree(), appConfig({ platform, uses: [shop, neon] }));
+			expect(result.db.map((d) => [d.driver, d.snapshot.dialect])).toEqual([
+				["postgres", "postgres"],
+				["neon", "postgres"],
+			]);
+		}
+	});
+
+	it("leaves out the databases the App doesn't use", () => {
+		const other = appConfig({ name: "admin", uses: [usedDb("main")] });
+		const web = appConfig();
+		const result = Effect.runSync(
+			planApp(tree({ db: [dbFolder("main")] }), web, stackConfig([web, other]), "dev"),
 		);
-		expect(error({ driver: "d1", migrateOn: "startup" }, "bun")).toMatchObject({
-			code: "TARGET_UNSUPPORTED",
-			file: "app/db/main/config.json",
+		expect(result.db).toEqual([]);
+	});
+
+	it("rejects a database/ folder infra/ doesn't declare, and a driver the Platform lacks", () => {
+		expect(planError(tree({ db: [dbFolder("main")] }))).toMatchObject({
+			code: "DB_UNDECLARED",
+			file: "database/main",
 		});
+		expect(
+			planError(tree(), appConfig({ platform: "node", uses: [usedDb("main", { driver: "d1" })] })),
+		).toMatchObject({ code: "PLATFORM_UNSUPPORTED", file: "infra/db.ts" });
 	});
 
 	it("rejects a @param type the generated types cannot express", () => {
@@ -230,8 +271,11 @@ describe("planApp target and config checks", () => {
 			paramTypes: { id: "int" },
 			parts: [],
 		};
-		const error = planError(tree({ db: [{ ...dbFolder("main"), queries: [query] }] }));
-		expect(error).toMatchObject({ code: "DB_PARAM_TYPE", file: "app/db/main/queries" });
+		const error = planError(
+			tree({ db: [dbFolder("main", { queries: [query] })] }),
+			appConfig({ uses: [usedDb("main")] }),
+		);
+		expect(error).toMatchObject({ code: "DB_PARAM_TYPE", file: "database/main/queries" });
 	});
 
 	it("rejects a query or folder named like a static of the database class", () => {
@@ -246,61 +290,18 @@ describe("planApp target and config checks", () => {
 				paramTypes: {},
 				parts: [],
 			};
-			const error = planError(tree({ db: [{ ...dbFolder("main"), queries: [query] }] }));
-			expect(error).toMatchObject({ code: "DB_QUERY_RESERVED", file: "app/db/main/queries" });
+			const error = planError(
+				tree({ db: [dbFolder("main", { queries: [query] })] }),
+				appConfig({ uses: [usedDb("main")] }),
+			);
+			expect(error).toMatchObject({ code: "DB_QUERY_RESERVED", file: "database/main/queries" });
 		}
 	});
 
 	it("requires .space/ in .gitignore", () => {
 		for (const gitignore of [".space", "/.space/", "dist\n.space/\n"])
-			expect(plan(tree({ gitignore })).target, gitignore).toBe("cloudflare");
+			expect(plan(tree({ gitignore })).platform, gitignore).toBe("cloudflare");
 		for (const gitignore of [undefined, "dist\n", ".spaceship\n", "# .space\n"])
 			expect(planError(tree({ gitignore })).code, String(gitignore)).toBe("GITIGNORE_SPACE");
-	});
-
-	it.effect("needs each cron schedule as a valid string literal", () =>
-		Effect.gen(function* () {
-			const code = (source: string) =>
-				Effect.flip(
-					planApp(tree({ crons: ["x.ts"], cronSources: { "x.ts": source } }), config(), "dev"),
-				).pipe(Effect.map((error) => error.code));
-			expect(yield* code("export default cron(SCHEDULE, job);")).toBe("CRON_SCHEDULE_LITERAL");
-			expect(yield* code("export default cron(`${m} * * * *`, job);")).toBe(
-				"CRON_SCHEDULE_LITERAL",
-			);
-			expect(yield* code('export default cron("daily", job);')).toBe("CRON_SCHEDULE");
-		}),
-	);
-
-	it("names islands after their files and finds each one's framework", () => {
-		const islands = (files: string[], packages: string[] = []) =>
-			plan(tree({ islands: files }), config({ packages })).islands;
-		expect(
-			islands(
-				[
-					"modules/a/Cart.island.tsx",
-					"modules/a/Menu.island.vue",
-					"lib/Clock.island.svelte",
-					"lib/poll-meter.island.ts",
-					"lib/Cart.island.test.tsx",
-				],
-				["react-dom"],
-			),
-		).toEqual([
-			{ name: "Cart", file: "modules/a/Cart.island.tsx", framework: "react" },
-			{ name: "Menu", file: "modules/a/Menu.island.vue", framework: "vue" },
-			{ name: "Clock", file: "lib/Clock.island.svelte", framework: "svelte" },
-			{ name: "poll-meter", file: "lib/poll-meter.island.ts", framework: "start" },
-		]);
-		expect(islands(["Cart.island.jsx"], ["solid-js"])[0]?.framework).toBe("solid");
-	});
-
-	it("refuses islands with the same name, a bad name, or no clear JSX framework", () => {
-		const code = (files: string[], packages: string[] = []) =>
-			planError(tree({ islands: files }), config({ packages })).code;
-		expect(code(["a/Cart.island.tsx", "b/cart.island.vue"], ["react-dom"])).toBe("ISLAND_DUP");
-		expect(code(["a/1cart.island.ts"])).toBe("ISLAND_NAME");
-		expect(code(["a/Cart.island.tsx"])).toBe("ISLAND_FRAMEWORK");
-		expect(code(["a/Cart.island.tsx"], ["react-dom", "solid-js"])).toBe("ISLAND_FRAMEWORK");
 	});
 });

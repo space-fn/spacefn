@@ -12,32 +12,47 @@ const area = (entry: Record<string, string>, tsconfig = "tsconfig.json"): UserCo
 	dts: true,
 	// Until TypeScript 7.1 is released (it is in beta); then remove.
 	suppressWarnings: ["The `tsgo` generator on TypeScript 7.0 is deprecated"],
-	// The builds run in parallel; `pnpm build` empties dist/ first.
+	// `pnpm build` empties dist/ first, then runs the builds one at a time: tsgo needs ~5 GB each.
 	clean: false,
 	deps: { neverBundle: [/^spacefn(\/|$)/] },
 });
 
 export default defineConfig([
-	area({
-		index: "src/index.ts",
-		testing: "src/testing.ts",
-		assets: "src/assets.ts",
-		islands: "src/islands.ts",
-		"island/client": "src/island/client.ts",
-		"island/server": "src/island/server.ts",
-		platform: "src/platform.ts",
-		libsql: "src/libsql.ts",
-		"codegen/index": "src/codegen/index.ts",
-		runtime: "src/runtime.ts",
-		"sql/index": "src/sql/index.ts",
-		"sql/node/index": "src/sql/node/index.ts",
-	}),
+	{
+		// The Kit's stylesheet and the component sheets it imports, at their paths.
+		copy: [{ from: "src/kit/**/*.css", to: "dist", flatten: false }],
+		...area({
+			index: "src/index.ts",
+			datastar: "src/datastar.ts",
+			ui: "src/ui.ts",
+			"kit/index": "src/kit/index.ts",
+			"kit/html": "src/kit/html.ts",
+			"kit/client": "src/kit/client.ts",
+			"kit/internal": "src/kit/internal.ts",
+			testing: "src/testing/index.ts",
+			entries: "src/entries.ts",
+			assets: "src/assets.ts",
+			platform: "src/platform.ts",
+			libsql: "src/libsql.ts",
+			postgres: "src/postgres.ts",
+			observe: "src/observe.ts",
+			"observe/runtime": "src/observe/runtime.ts",
+			"codegen/index": "src/codegen/index.ts",
+			runtime: "src/runtime.ts",
+			"sql/index": "src/sql/index.ts",
+			"sql/node/index": "src/sql/node/index.ts",
+		}),
+	},
 	area({ "cloudflare/index": "src/cloudflare/index.ts" }, "tsconfig.cloudflare.json"),
-	area({ "bun/index": "src/bun/index.ts" }, "tsconfig.bun.json"),
+	area({ "node/index": "src/node/index.ts" }, "tsconfig.node.json"),
+	area({ "aws/index": "src/aws/index.ts" }),
 	area({
 		vite: "src/infra/vite.ts",
 		"infra/index": "src/infra/index.ts",
 		"infra/cli": "src/infra/cli.ts",
 		"infra/dev-bun": "src/infra/dev-bun.ts",
+		cloudflare: "src/infra/cloudflare.ts",
+		node: "src/infra/node.ts",
+		aws: "src/infra/aws.ts",
 	}),
 ]);

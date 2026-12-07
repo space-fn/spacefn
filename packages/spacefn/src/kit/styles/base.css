@@ -1,0 +1,127 @@
+/* The reset, type, focus ring and the scheme. Components build on these. */
+@layer ui.base {
+	:root {
+		/* The scheme follows the system; themeToggle pins it with <meta name="color-scheme">. */
+		color-scheme: light dark;
+		--radius-sm: calc(var(--radius) - 4px);
+		--radius-md: calc(var(--radius) - 2px);
+		--radius-lg: var(--radius);
+		--radius-xl: calc(var(--radius) + 4px);
+		/* Scrollbars in the theme's colours, the same in every browser that draws them. */
+		scrollbar-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent) transparent;
+	}
+	:where([class*="ui-"]) {
+		scrollbar-width: thin;
+	}
+	:root:has(meta[name="color-scheme"][content="light"]) {
+		color-scheme: light;
+	}
+	:root:has(meta[name="color-scheme"][content="dark"]) {
+		color-scheme: dark;
+	}
+	*,
+	*::before,
+	*::after {
+		box-sizing: border-box;
+	}
+	* {
+		margin: 0;
+		border: 0 solid var(--border);
+	}
+	/* The zero margin above would pin modals and popovers to the corner. */
+	:where(dialog, [popover]) {
+		margin: auto;
+	}
+	html {
+		-webkit-text-size-adjust: none;
+		text-size-adjust: none;
+		interpolate-size: allow-keywords;
+	}
+	body {
+		min-height: 100dvh;
+		background: var(--background);
+		color: var(--foreground);
+		font-family: var(--font-sans);
+		font-size: 0.875rem;
+		line-height: 1.5;
+		letter-spacing: var(--tracking-normal);
+		-webkit-font-smoothing: antialiased;
+	}
+	img,
+	svg,
+	video {
+		display: block;
+		max-width: 100%;
+	}
+	input,
+	button,
+	textarea,
+	select {
+		font: inherit;
+		letter-spacing: inherit;
+		color: inherit;
+	}
+	button {
+		background: none;
+		cursor: pointer;
+	}
+	button:disabled {
+		cursor: not-allowed;
+	}
+	h1,
+	h2,
+	h3,
+	h4 {
+		font-weight: 600;
+		line-height: 1.2;
+		text-wrap: balance;
+	}
+	h1 {
+		font-size: 1.5rem;
+	}
+	h2 {
+		font-size: 1.125rem;
+	}
+	h3 {
+		font-size: 1rem;
+	}
+	p {
+		text-wrap: pretty;
+	}
+	a {
+		color: inherit;
+	}
+	code,
+	kbd,
+	pre,
+	samp {
+		font-family: var(--font-mono);
+		font-size: 0.8125rem;
+	}
+	ul,
+	ol {
+		padding: 0;
+		list-style: none;
+	}
+	table {
+		border-collapse: collapse;
+	}
+	::selection {
+		background: color-mix(in oklch, var(--primary) 20%, transparent);
+	}
+	:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+	[hidden]:where(:not([hidden="until-found"])) {
+		display: none !important;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			animation-duration: 0.01ms !important;
+			transition-duration: 0.01ms !important;
+		}
+	}
+}

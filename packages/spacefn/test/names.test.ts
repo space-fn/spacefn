@@ -5,15 +5,15 @@ import { bindingName, pascalName, unitName } from "../src/codegen/names.ts";
 
 describe("unitName", () => {
 	it("strips the extension", () => {
-		expect(Effect.runSync(unitName("queues", "order-jobs.ts"))).toBe("order-jobs");
-		expect(Effect.runSync(unitName("crons", "nightly2.mts"))).toBe("nightly2");
+		expect(Effect.runSync(unitName("workflows", "order-jobs.ts"))).toBe("order-jobs");
+		expect(Effect.runSync(unitName("durable-objects", "nightly2.mts"))).toBe("nightly2");
 	});
 
 	it("rejects names that cannot be resource or binding names", () => {
 		for (const file of ["Orders.ts", "order_jobs.ts", "2fa.ts", "a.b.ts"]) {
-			const error = Effect.runSync(Effect.flip(unitName("queues", file)));
+			const error = Effect.runSync(Effect.flip(unitName("workflows", file)));
 			expect(error.code, file).toBe("NAME_INVALID");
-			expect(error.file).toBe(`app/queues/${file}`);
+			expect(error.file).toBe(`app/workflows/${file}`);
 		}
 	});
 });

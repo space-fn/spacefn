@@ -1,0 +1,195 @@
+// The Basin Telemetry store, on Cloudflare: rows go to a Pipeline per table, which
+// writes them to Iceberg tables on R2; reads go to R2 SQL over its HTTP API.
+// Checked by types only: nothing here has run against Cloudflare yet.
+import { Config, Context, Effect, Option } from "effect";
+
+import { SpaceError } from "../errors.ts";
+import {
+	LOG_COLUMNS,
+	logOf,
+	logValues,
+	METRIC_COLUMNS,
+	metricOf,
+	metricValues,
+	SPAN_COLUMNS,
+	spanOf,
+	spanValues,
+	whereOf,
+	type Store,
+} from "./store.ts";
+
+/** A Pipelines binding: `send` queues records for the Pipeline's sink. */
+export interface PipelineBinding {
+	readonly send: (records: readonly Record<string, unknown>[]) => Promise<void>;
+}
+
+/** The Worker's bindings, one Pipeline per table. */
+export const BASIN_BINDINGS = {
+	spans: "OBSERVE_SPANS",
+	logs: "OBSERVE_LOGS",
+	metrics: "OBSERVE_METRICS",
+} as const;
+
+/** The variables R2 SQL is read with. */
+export const BASIN_VARIABLES = {
+	account: "CLOUDFLARE_ACCOUNT_ID",
+	bucket: "OBSERVE_BUCKET",
+	token: "OBSERVE_R2_SQL_TOKEN",
+	namespace: "OBSERVE_NAMESPACE",
+} as const;
+
+/**
+ * The Worker's Pipeline bindings, which the Cloudflare Platform provides; a
+ * missing one is `undefined`.
+ */
+export class BasinPipelines extends Context.Service<
+	BasinPipelines,
+	{ readonly [K in keyof typeof BASIN_BINDINGS]?: PipelineBinding | undefined }
+>()("spacefn/observe/BasinPipelines") {}
+
+/** The Pipeline bindings in a Worker's `env`. */
+export const pipelinesOf = (env: Readonly<Record<string, unknown>>) => {
+	const pipeline = (name: string) => {
+		const value = env[name] as PipelineBinding | undefined;
+		return typeof value?.send === "function" ? value : undefined;
+	};
+	return {
+		spans: pipeline(BASIN_BINDINGS.spans),
+		logs: pipeline(BASIN_BINDINGS.logs),
+		metrics: pipeline(BASIN_BINDINGS.metrics),
+	};
+};
+
+export interface BasinOptions {
+	readonly pipelines: { readonly [K in keyof typeof BASIN_BINDINGS]: PipelineBinding };
+	readonly account: string;
+	readonly bucket: string;
+	readonly token: string;
+	/** The Iceberg namespace the tables are in. Default: `observe`. */
+	readonly namespace?: string | undefined;
+	readonly fetch?: typeof fetch;
+}
+
+/** R2 SQL's values are inline, as ClickHouse's are. */
+/** How many of the latest rows a search on Basin reads to find its matches. */
+const SEARCH_SCAN = 5000;
+
+const quote = (value: string | number | null | undefined) =>
+	value === null || value === undefined
+		? "NULL"
+		: typeof value === "number"
+			? String(value)
+			: `'${value.replace(/'/g, "''")}'`;
+
+const rowsOf = (body: unknown): Record<string, unknown>[] => {
+	const result = (body as { result?: { rows?: unknown } } | undefined)?.result;
+	return Array.isArray(result?.rows) ? (result.rows as Record<string, unknown>[]) : [];
+};
+
+/** A Basin store: writes through `pipelines`, reads with R2 SQL. */
+export const basin = (options: BasinOptions): Store => {
+	const namespace = options.namespace ?? "observe";
+	const send = (
+		table: keyof typeof BASIN_BINDINGS,
+		columns: readonly string[],
+		rows: unknown[][],
+	) =>
+		rows.length === 0
+			? Effect.void
+			: Effect.tryPromise({
+					try: () =>
+						options.pipelines[table].send(
+							rows.map((row) => Object.fromEntries(columns.map((c, i) => [c, row[i]]))),
+						),
+					catch: (cause) =>
+						new SpaceError({
+							code: "OBSERVE_BASIN",
+							message: `Basin: ${cause instanceof Error ? cause.message : String(cause)}`,
+							hint: `Check the Worker's ${BASIN_BINDINGS[table]} Pipeline binding.`,
+						}),
+				});
+	const select = <A>(
+		table: string,
+		time: string,
+		filter: Parameters<typeof whereOf>[1],
+		of: (row: Record<string, unknown>) => A,
+		searchOf?: (row: A) => string,
+	) => {
+		const { where, params } = whereOf(time, filter);
+		let i = 0;
+		const limit = Number(filter.limit ?? 500);
+		// R2 SQL has no substring search, so a search reads more rows and filters them here.
+		const scan = filter.search && searchOf ? Math.max(limit, SEARCH_SCAN) : limit;
+		const sql = `SELECT * FROM ${namespace}.${table} WHERE ${where.replace(/\?/g, () => quote(params[i++] as string | number | null))} ORDER BY ${time} DESC LIMIT ${scan}`;
+		return Effect.tryPromise({
+			try: async () => {
+				const response = await (options.fetch ?? fetch)(
+					`https://api.sql.cloudflarestorage.com/api/v1/accounts/${options.account}/r2-sql/query/${options.bucket}`,
+					{
+						method: "POST",
+						headers: {
+							authorization: `Bearer ${options.token}`,
+							"content-type": "application/json",
+						},
+						body: JSON.stringify({ query: sql }),
+					},
+				);
+				if (!response.ok)
+					throw new Error((await response.text()).trim() || `HTTP ${response.status}`);
+				return rowsOf(await response.json());
+			},
+			catch: (cause) =>
+				new SpaceError({
+					code: "OBSERVE_BASIN",
+					message: `R2 SQL: ${cause instanceof Error ? cause.message : String(cause)}`,
+					hint: `Check ${BASIN_VARIABLES.account}, ${BASIN_VARIABLES.bucket} and ${BASIN_VARIABLES.token}.`,
+				}),
+		}).pipe(
+			Effect.map((rows) => {
+				const found = rows.map(of);
+				const needle = filter.search?.toLowerCase();
+				return needle && searchOf
+					? found.filter((row) => searchOf(row).toLowerCase().includes(needle)).slice(0, limit)
+					: found;
+			}),
+		);
+	};
+	return {
+		name: "basin",
+		write: ({ spans, logs, metrics }) =>
+			Effect.all(
+				[
+					send("spans", SPAN_COLUMNS, spans.map(spanValues)),
+					send("logs", LOG_COLUMNS, logs.map(logValues)),
+					send("metrics", METRIC_COLUMNS, metrics.map(metricValues)),
+				],
+				{ discard: true, concurrency: "unbounded" },
+			),
+		spans: (filter) => select("spans", "start", filter, spanOf, (row) => row.name),
+		logs: (filter) => select("logs", "time", filter, logOf, (row) => row.message),
+		metrics: (filter) => select("metrics", "time", filter, metricOf),
+		// Not done yet: R2 SQL can't delete, and nothing sets the tables' snapshot
+		// expiry, so on Basin raw rows stay until the bucket's own lifecycle
+		// removes them. `retain.raw` says so.
+		expire: () => Effect.void,
+	};
+};
+
+const optional = (name: string) =>
+	Effect.orDie(Effect.map(Config.String(name).pipe(Config.option), Option.getOrUndefined));
+
+/**
+ * The Basin store from the Worker's Pipelines and variables, or `undefined` when it lacks the
+ * Pipeline bindings or R2 SQL's variables, so Observe falls back to its Database.
+ */
+export const basinStore: Effect.Effect<Store | undefined> = Effect.gen(function* () {
+	const pipelines = yield* Effect.serviceOption(BasinPipelines);
+	if (Option.isNone(pipelines)) return undefined;
+	const { spans, logs, metrics } = pipelines.value;
+	const account = yield* optional(BASIN_VARIABLES.account);
+	const bucket = yield* optional(BASIN_VARIABLES.bucket);
+	const token = yield* optional(BASIN_VARIABLES.token);
+	if (!spans || !logs || !metrics || !account || !bucket || !token) return undefined;
+	const namespace = yield* optional(BASIN_VARIABLES.namespace);
+	return basin({ pipelines: { spans, logs, metrics }, account, bucket, token, namespace });
+});

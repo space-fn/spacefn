@@ -1,0 +1,196 @@
+/**
+ * Features: named switches, resolved once per scope (a user, a team) and
+ * stored on Kv, that server code checks before taking a new path.
+ *
+ * ```ts
+ * export const NewCheckout = Feature.make("new-checkout", {
+ * 	for: User,
+ * 	resolve: (user) => user.email.endsWith("@acme.test"),
+ * });
+ *
+ * if (yield* Feature.active(NewCheckout, user)) ...
+ * ```
+ *
+ * `space feature:activate new-checkout` turns it on for everyone, and
+ * `--for <key>` for one scope.
+ */
+import { Effect, Option } from "effect";
+import { HttpServerRequest } from "effect/http";
+
+import { Kv, type KvError } from "./kv.ts";
+
+/** Where everyone's value is stored: it overrides every scope's. No scope's key can spell it. */
+const EVERYONE = "*";
+
+const FEATURE = "~spacefn/Feature";
+
+/** What decides a Feature for a scope the first time it is checked. */
+export type Resolve<S, E, R> = (scope: S) => boolean | Effect.Effect<boolean, E, R>;
+
+/** A Model class or a Schema, whose instances or values are a Feature's scopes. */
+export type ScopeOf<S> = (abstract new (...args: any) => S) | { readonly Type: S };
+
+export interface FeatureOptions<S, E, R> {
+	/** The kind of scope it is decided for, e.g. the `User` Model or a Schema. Only its type is used. */
+	readonly for: ScopeOf<S>;
+	/** Decides it for a scope that has no stored value yet. Default: off. */
+	readonly resolve?: Resolve<S, E, R>;
+	/** A scope's key in storage. Default: its `id`. */
+	readonly key?: (scope: S) => string;
+	/**
+	 * Stores what `resolve` decides, so a scope keeps its first answer: right for
+	 * a rollout. `false` for a gate that follows your data, such as a plan:
+	 * `resolve` decides on each request, and only `activate` and `deactivate`
+	 * are stored, winning over it. Default `true`.
+	 */
+	readonly remember?: boolean;
+}
+
+export interface Feature<S = unknown, E = never, R = never> {
+	readonly [FEATURE]: {
+		readonly name: string;
+		readonly resolve: Resolve<S, E, R>;
+		readonly key: (scope: S) => string;
+		readonly remember: boolean;
+	};
+	readonly name: string;
+}
+
+const defaultKey = (scope: unknown) => {
+	const id = (scope as { readonly id?: unknown } | null)?.id;
+	if (typeof id === "string" || typeof id === "number" || typeof id === "bigint") return `${id}`;
+	throw new Error("Feature: the scope has no id; pass key: (scope) => ... to Feature.make");
+};
+
+/** A Feature named `name`, decided per scope of `options.for` by `options.resolve`. */
+export const make = <S, E = never, R = never>(
+	name: string,
+	options: FeatureOptions<S, E, R>,
+): Feature<S, E, R> => ({
+	name,
+	[FEATURE]: {
+		name,
+		resolve: options.resolve ?? (() => false),
+		key: options.key ?? defaultKey,
+		remember: options.remember ?? true,
+	},
+});
+
+/** `:` separates the parts of a key and `*` is everyone, so a name or a scope key holds neither as typed. */
+const part = (text: string) =>
+	text.replace(/[%:*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+
+/** The Kv key of a Feature's value for a scope's key, or for everyone without one. */
+export const storageKey = (name: string, scope?: string) =>
+	`feature:${part(name)}:${scope === undefined ? EVERYONE : part(scope)}`;
+
+const read = (key: string) =>
+	Kv.use((kv) => kv.get(key)).pipe(Effect.map(Option.map((value) => value === "1")));
+
+const write = (key: string, active: boolean) => Kv.use((kv) => kv.set(key, active ? "1" : "0"));
+
+/** What each request has been told so far, so it hears one answer per Feature and scope. */
+const answers = new WeakMap<object, Map<string, boolean>>();
+
+/** This request's answers, or nothing outside a request (a Job, a console command). */
+const told = Effect.map(Effect.serviceOption(HttpServerRequest.HttpServerRequest), (request) => {
+	if (Option.isNone(request)) return undefined;
+	const seen = answers.get(request.value) ?? new Map<string, boolean>();
+	answers.set(request.value, seen);
+	return seen;
+});
+
+/** After a write: what this request was told may no longer hold. */
+const changed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+	Effect.tap(effect, () => Effect.map(told, (seen) => seen?.clear()));
+
+/**
+ * Whether `feature` is on for `scope`: everyone's value if one was set, then
+ * the value stored for the scope, else what `resolve` decides, stored so it
+ * is decided once (unless the Feature has `remember: false`). A request gets the same answer each time it asks. When Kv
+ * can't be reached, the answer is `resolve`'s, unsaved, and a warning is logged:
+ * a check doesn't fail the request for it.
+ */
+export const active = <S, E, R>(
+	feature: Feature<S, E, R>,
+	scope: S,
+): Effect.Effect<boolean, E, R | Kv> =>
+	Effect.gen(function* () {
+		const { name, resolve, key, remember } = feature[FEATURE];
+		const own = storageKey(name, key(scope));
+		const seen = yield* told;
+		const before = seen?.get(own);
+		if (before !== undefined) return before;
+		const down = (error: KvError) =>
+			Effect.as(
+				Effect.logWarning(
+					`Feature ${name}: Kv failed on ${error.operation}, so resolve decides and nothing is stored`,
+					error.cause,
+				),
+				"down" as const,
+			);
+		const stored = yield* Effect.gen(function* () {
+			const everyone = yield* read(storageKey(name));
+			return Option.isSome(everyone) ? everyone : yield* read(own);
+		}).pipe(Effect.catchTag("KvError", down));
+		let value: boolean;
+		if (stored !== "down" && Option.isSome(stored)) value = stored.value;
+		else {
+			const decided = resolve(scope);
+			value = typeof decided === "boolean" ? decided : yield* decided;
+			if (remember && stored !== "down")
+				yield* write(own, value).pipe(Effect.catchTag("KvError", down));
+		}
+		seen?.set(own, value);
+		return value;
+	});
+
+/** Turns `feature` on for `scope`, or for everyone without one. */
+export const activate = <S>(
+	feature: Feature<S, any, any>,
+	scope?: S,
+): Effect.Effect<void, KvError, Kv> =>
+	write(
+		storageKey(feature.name, scope === undefined ? undefined : feature[FEATURE].key(scope)),
+		true,
+	).pipe(changed);
+
+/** Turns `feature` off for `scope`, or for everyone without one. */
+export const deactivate = <S>(
+	feature: Feature<S, any, any>,
+	scope?: S,
+): Effect.Effect<void, KvError, Kv> =>
+	write(
+		storageKey(feature.name, scope === undefined ? undefined : feature[FEATURE].key(scope)),
+		false,
+	).pipe(changed);
+
+/**
+ * Drops the value stored for `scope`, so `resolve` decides it again; without
+ * one, drops everyone's value, so each scope's own counts again.
+ */
+export const forget = <S>(
+	feature: Feature<S, any, any>,
+	scope?: S,
+): Effect.Effect<void, KvError, Kv> =>
+	Kv.use((kv) =>
+		kv.delete(
+			storageKey(feature.name, scope === undefined ? undefined : feature[FEATURE].key(scope)),
+		),
+	).pipe(changed);
+
+/**
+ * Sets a Feature by name, as `space feature:activate` does: `scope` is a
+ * scope's key, or everyone when undefined. `undefined` for `active` forgets.
+ */
+export const setByName = (
+	name: string,
+	scope: string | undefined,
+	value: boolean | undefined,
+): Effect.Effect<void, KvError, Kv> => {
+	const key = storageKey(name, scope);
+	return value === undefined ? Kv.use((kv) => kv.delete(key)) : write(key, value);
+};
+
+/** Features: `Feature.make`, then `Feature.active(F, user)` where the new path starts. */
+export const Feature = { make, active, activate, deactivate, forget } as const;

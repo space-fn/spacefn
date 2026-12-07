@@ -1,0 +1,35 @@
+{
+	"name": "services-aws",
+	"private": true,
+	"description": "The AWS Platform: a Lambda Function with Postgres, an S3 bucket, a typed cache on DynamoDB and an EventBridge schedule. Built and tested in the repo, not deployed.",
+	"type": "module",
+	"imports": {
+		"#infra/*": "./infra/*",
+		"#modules/*": "./modules/*",
+		"#space/*": "./.space/*"
+	},
+	"scripts": {
+		"postinstall": "space gen",
+		"dev": "space dev",
+		"build": "space build",
+		"deploy": "space deploy",
+		"test": "vitest run --config configs/vitest.ts",
+		"typecheck": "tsrs --noEmit"
+	},
+	"dependencies": {
+		"effect": "catalog:",
+		"spacefn": "workspace:*"
+	},
+	"devDependencies": {
+		"@alchemy.run/aws": "catalog:",
+		"@distilled.cloud/aws": "1.0.0-rc.23",
+		"@effect/sql-pg": "catalog:",
+		"@effect/sql-pglite": "catalog:",
+		"@effect/vitest": "catalog:",
+		"alchemy": "catalog:",
+		"spacefn-docs": "workspace:*",
+		"tsrs": "catalog:",
+		"vite": "catalog:",
+		"vitest": "catalog:"
+	}
+}

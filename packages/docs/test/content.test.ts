@@ -40,3 +40,22 @@ describe("spacefn's docs", () => {
 		}
 	});
 });
+
+describe("the error reference", () => {
+	// How spacefn raises its errors: SpaceError's code, and the helpers that take it first.
+	const RAISED = /(?:code: |(?:fail|[A-Za-z]*Error)\(\s*)"([A-Z]+(?:_[A-Z]+)*)"/g;
+	const source = join(contentDir, "..", "..", "spacefn", "src");
+
+	it("lists every code spacefn raises, and none it doesn't", () => {
+		const raised = new Set<string>();
+		for (const file of readdirSync(source, { recursive: true }) as string[]) {
+			if (!/\.tsx?$/.test(file)) continue;
+			for (const match of readFileSync(join(source, file), "utf8").matchAll(RAISED))
+				raised.add(match[1]!);
+		}
+		const page = readFileSync(join(contentDir, "7-reference", "4-errors.md"), "utf8");
+		const listed = [...page.matchAll(/^\| `([A-Z_]+)` /gm)].map((match) => match[1]!);
+		expect(raised.size).toBeGreaterThan(50);
+		expect([...listed].sort()).toEqual([...raised].sort());
+	});
+});
