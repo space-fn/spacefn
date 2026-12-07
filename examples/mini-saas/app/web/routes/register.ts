@@ -5,6 +5,7 @@ import { Option, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Form, Page } from "spacefn/ui";
 
+import { refusal } from "#lib/ui/refusal.ts";
 import { SignUp } from "#modules/users/api.ts";
 import { Visit } from "#modules/users/visit.ts";
 
@@ -56,10 +57,7 @@ export default Page.model(
 											onSuccess: () => Message.SignedUp(),
 											onFailure: (error) =>
 												Message.Refused({
-													message:
-														error._tag === "FieldErrors"
-															? "Check the fields above."
-															: error.message,
+													message: refusal(error),
 												}),
 										}),
 									),

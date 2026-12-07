@@ -5,6 +5,7 @@ import { Redacted, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Page } from "spacefn/ui";
 
+import { refusal } from "#lib/ui/refusal.ts";
 import { SignInTwoFactor } from "#modules/account/api.ts";
 import { SignIn } from "#modules/users/api.ts";
 import { Visit } from "#modules/users/visit.ts";
@@ -59,10 +60,7 @@ export default Page.model(
 										challenge === null ? Message.SignedIn() : Message.AskedCode({ challenge }),
 									onFailure: (error) =>
 										Message.Refused({
-											message:
-												error._tag === "TooManyRequests"
-													? "Too many tries. Wait a few minutes and try again."
-													: (error.message ?? "Couldn't sign in"),
+											message: refusal(error, "Couldn't sign in"),
 										}),
 								}),
 							),
@@ -76,7 +74,7 @@ export default Page.model(
 								Command.match({
 									onSuccess: () => Message.SignedIn(),
 									onFailure: (error) =>
-										Message.Refused({ message: error.message ?? "Couldn't sign in" }),
+										Message.Refused({ message: refusal(error, "Couldn't sign in") }),
 								}),
 							),
 						),

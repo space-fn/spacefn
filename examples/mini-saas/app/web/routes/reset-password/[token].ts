@@ -4,6 +4,7 @@ import { Redacted, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Page } from "spacefn/ui";
 
+import { refusal } from "#lib/ui/refusal.ts";
 import { ResetPassword } from "#modules/users/api.ts";
 import { Visit } from "#modules/users/visit.ts";
 
@@ -40,7 +41,7 @@ export default Page.params({ token: Schema.String })
 									onSuccess: () => Message.Reset(),
 									onFailure: (error) =>
 										Message.Refused({
-											message: error._tag === "FieldErrors" ? "Choose a password." : error.message,
+											message: error._tag === "FieldErrors" ? "Choose a password." : refusal(error),
 										}),
 								}),
 							),

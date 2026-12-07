@@ -8,6 +8,8 @@ import { Lang, Page } from "spacefn/ui";
 import { Ui } from "spacefn/ui/kit";
 
 import { frame, issueHref, workspaceHref } from "#lib/ui/frame.ts";
+import { refusal } from "#lib/ui/refusal.ts";
+import { ExpireToast, Toast, toast } from "#lib/ui/toast.ts";
 import {
 	CreateIssue,
 	CreateProject,
@@ -37,12 +39,6 @@ const Draft = Schema.Struct({
 	month: Schema.DateTimeUtc,
 });
 
-const Toast = Schema.Struct({
-	id: Schema.String,
-	title: Schema.String,
-	variant: Schema.Literals(["success", "error"]),
-});
-
 const Message = UiSchema.TaggedEnum({
 	Shell: { shell: Ui.ShellState },
 	ClickedSignOut: {},
@@ -59,20 +55,17 @@ const Message = UiSchema.TaggedEnum({
 	Moved: { ref: Schema.String, to: Schema.String },
 	Done: { title: Schema.String },
 	Refused: { message: Schema.String },
-	Dismissed: {},
+	Dismissed: { id: Schema.optional(Schema.String) },
 });
 
-let toasts = 0;
-const toast = (title: string, variant: "success" | "error") => ({
-	id: String(++toasts),
-	title,
-	variant,
-});
+/** Drops toast `id` once it has shown a while. */
+const expire = (id: string) =>
+	ExpireToast.make({ id }).pipe(Command.map(() => Message.Dismissed({ id })));
 
 const refused = Command.match({
 	onSuccess: () => Message.Done({ title: t("issues.saved") }),
 	onFailure: (error: { readonly _tag: string; readonly message?: string }) =>
-		Message.Refused({ message: error.message ?? error._tag }),
+		Message.Refused({ message: refusal(error) }),
 });
 
 const statusOf = (value: string | undefined) => (Schema.is(StatusName)(value) ? value : undefined);
@@ -157,11 +150,10 @@ export default Page.params({ workspace: FindWorkspace })
 				const { draft } = $.model;
 				const projects = Option.getOrElse(AsyncResult.value($.queries.projects), () => []);
 				const project = draft.project || projects[0]?.key;
-				if (!project || draft.title.trim() === "" || $.model.sending)
-					return $.set({
-						...$.model,
-						toast: toast(t("issues.new.missing"), "error"),
-					});
+				if (!project || draft.title.trim() === "" || $.model.sending) {
+					const missing = toast(t("issues.new.missing"), "error");
+					return $.set({ ...$.model, toast: missing }).run(expire(missing.id));
+				}
 				return $.set({ ...$.model, sending: true }).run(
 					CreateIssue.make({
 						workspace: $.props.params.workspace.slug,
@@ -173,18 +165,20 @@ export default Page.params({ workspace: FindWorkspace })
 					}).pipe(
 						Command.match({
 							onSuccess: ({ ref }) => Message.Created({ ref }),
-							onFailure: (error) => Message.Refused({ message: error.message }),
+							onFailure: (error) => Message.Refused({ message: refusal(error) }),
 						}),
 					),
 				);
 			},
-			Created: ($, { ref }) =>
-				$.set({
+			Created: ($, { ref }) => {
+				const created = toast(t("issues.new.created", { ref }), "success");
+				return $.set({
 					...$.model,
 					sending: false,
 					draft: { ...$.model.draft, title: "", due: null },
-					toast: toast(t("issues.new.created", { ref }), "success"),
-				}),
+					toast: created,
+				}).run(expire(created.id));
+			},
 			ProjectDrafted: ($, { field, value }) =>
 				$.set({
 					...$.model,
@@ -206,14 +200,18 @@ export default Page.params({ workspace: FindWorkspace })
 						status: statusOf(to),
 					}).pipe(refused),
 				),
-			Done: ($, { title }) => $.set({ ...$.model, toast: toast(title, "success") }),
-			Refused: ($, { message }) =>
-				$.set({
-					...$.model,
-					sending: false,
-					toast: toast(t("common.refused", { message }), "error"),
-				}),
-			Dismissed: ($) => $.set({ ...$.model, toast: null }),
+			Done: ($, { title }) => {
+				const done = toast(title, "success");
+				return $.set({ ...$.model, toast: done }).run(expire(done.id));
+			},
+			Refused: ($, { message }) => {
+				const refusedToast = toast(t("common.refused", { message }), "error");
+				return $.set({ ...$.model, sending: false, toast: refusedToast }).run(
+					expire(refusedToast.id),
+				);
+			},
+			Dismissed: ($, { id }) =>
+				id === undefined || $.model.toast?.id === id ? $.set({ ...$.model, toast: null }) : $.model,
 		},
 		subscriptions: ($) => [Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell }))],
 		head: ({ props }) => [Head.title(props.params.workspace.name)],
@@ -415,7 +413,7 @@ export default Page.params({ workspace: FindWorkspace })
 				state: shell,
 				onChange: (next) => Message.Shell({ shell: next }),
 				toasts: toast ? [toast] : [],
-				onDismiss: () => Message.Dismissed(),
+				onDismiss: () => Message.Dismissed({}),
 			}).children(
 				h.div.class("dashboard").children(
 					Ui.pageHeader(h, {

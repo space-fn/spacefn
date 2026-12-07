@@ -6,6 +6,7 @@ import { Form, Lang, Page } from "spacefn/ui";
 import { Ui } from "spacefn/ui/kit";
 
 import { frame, workspaceHref } from "#lib/ui/frame.ts";
+import { refusal } from "#lib/ui/refusal.ts";
 import { CurrentUser, SignOut } from "#modules/users/api.ts";
 import { Visit } from "#modules/users/visit.ts";
 import { CreateWorkspace, ListWorkspaces } from "#modules/workspaces/api.ts";
@@ -78,10 +79,7 @@ export default Page.access("authenticated")
 											onSuccess: () => Message.Opened({ slug: payload.slug }),
 											onFailure: (error) =>
 												Message.Refused({
-													message:
-														error._tag === "FieldErrors"
-															? "Check the fields above."
-															: error.message,
+													message: refusal(error),
 												}),
 										}),
 									),
