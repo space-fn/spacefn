@@ -17,7 +17,7 @@ import { SpaceState } from "./state.ts";
  * The Node Platform's Capabilities, for the entry's `services` (through
  * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus and RateLimiter on the App's state
  * database and files, Mail that logs (put a real driver after it), an `HttpClient`, and how databases connect (libSQL).
- * Config comes from the environment (Bun loads `.env`).
+ * Config comes from the environment (Bun loads `.env`; give `node` `--env-file-if-exists=.env`).
  */
 export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 	Layer.mergeAll(
@@ -57,7 +57,7 @@ export const logError = (error: unknown) =>
 	console.error(error instanceof SpaceError ? formatSpaceError(error) : error);
 
 /**
- * Runs an App's `entry.ts` on the Node Platform (on Bun): what `.space/app.ts` default-exports for the
+ * Runs an App's `entry.ts` on the Node Platform (Node or Bun): what `.space/app.ts` default-exports for the
  * Vite dev server, which calls its `fetch`. `serve` runs it in production,
  * with `extra` services of its own (the client build's files).
  */

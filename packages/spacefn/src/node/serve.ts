@@ -1,19 +1,15 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { realpath, stat } from "node:fs/promises";
-import { resolve, sep } from "node:path";
+import { resolve } from "node:path";
 
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import type { SpaceApp } from "spacefn";
-import {
-	clientPath,
-	fileResponse,
-	StaticFiles,
-	type RequestHeaders,
-} from "spacefn/internal/runtime";
+import { StaticFiles } from "spacefn/internal/runtime";
 
 import { nodeApp, logError, type NodeApp } from "./app.ts";
+import { bunServer, nodeServer } from "./http.ts";
 import { consumeQueues } from "./queue.ts";
 import { runScheduler } from "./scheduler.ts";
+import { staticFile } from "./static.ts";
 
 /** Which part of the app a process runs: `web`, `jobs` or `schedule`. Unset: web, plus the others as child processes. */
 export const ROLE_VAR = "SPACE_ROLE";
@@ -91,41 +87,15 @@ const supervise = (role: "jobs" | "schedule") => {
 /** Below the 30s a container gets to stop, with room left to close the databases. */
 const DRAIN_SECONDS = 10;
 
-/** A file of the client build, or undefined to let the app answer. Hashed `/assets/` are cached for good. */
-const staticFile = async (
-	root: string,
-	method: string,
-	url: string,
-	headers: RequestHeaders = {},
-): Promise<Response | undefined> => {
-	const allowed = clientPath(method, url);
-	if (!allowed) return undefined;
-	const path = resolve(root, `.${allowed.pathname}`);
-	if (!path.startsWith(root + sep)) return undefined;
-	// A symlink in the build must not lead out of it.
-	const [real, realRoot] = await Promise.all([realpath(path), realpath(root)]).catch(() => []);
-	if (!real || !realRoot || !real.startsWith(realRoot + sep)) return undefined;
-	const info = await stat(real).catch(() => undefined);
-	if (!info?.isFile()) return undefined;
-	const file = Bun.file(real);
-	return fileResponse(method, headers, {
-		size: info.size,
-		modified: info.mtimeMs,
-		type: file.type,
-		cacheControl: allowed.cacheControl,
-		read: (start, end) => (start === 0 && end === info.size ? file : file.slice(start, end)),
-	});
-};
-
 const serveWeb = async (app: NodeApp, children: ("jobs" | "schedule")[]) => {
 	await start(app);
 	const { options } = app;
-	const server = Bun.serve({
+	const server = await (typeof Bun === "undefined" ? nodeServer : bunServer)({
 		port: options.port ?? Number(process.env.PORT ?? 3000),
 		hostname: options.hostname ?? process.env.HOST ?? "0.0.0.0",
 		// Bun's default of 10s would cut live pages, whose keepalive comes every 15s.
 		idleTimeout: options.idleTimeout ?? 60,
-		fetch: (request, server) => app.fetch(request, server.requestIP(request)?.address),
+		fetch: app.fetch,
 	});
 	console.log(`${app.manifest.name} is listening on ${server.url}`);
 	const supervised = children.map(supervise);
@@ -183,15 +153,10 @@ const runJobs = async (
  * scheduled task once between them. SIGTERM stops everything: requests, the
  * Job in hand and running scheduled tasks get `node.drainTimeout` seconds to
  * finish, then connections are closed and what still runs is interrupted (a
- * Job goes back on its queue).
+ * Job goes back on its queue). It runs under `bun` (on `Bun.serve`) or
+ * `node` (on `node:http`) alike.
  */
 export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void> => {
-	if (typeof Bun === "undefined") {
-		// The server, its static files and the state database's driver are Bun's.
-		throw new Error(
-			"spacefn's Node Platform runs on Bun, and this process is not Bun. Start the build with `bun dist/server/index.js`.",
-		);
-	}
 	const root = resolve(options.client ?? "dist/client");
 	const app = nodeApp(
 		space,

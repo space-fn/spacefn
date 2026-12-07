@@ -144,7 +144,7 @@ export const queueBinding = (name: string) =>
 
 /**
  * The Queue Capability: Cloudflare Queues on Cloudflare, SQS on AWS, a table
- * consumed by the queue process on Bun. Apps send through a queue Resource, `Queue.make`.
+ * consumed by the queue process on Node. Apps send through a queue Resource, `Queue.make`.
  */
 export class Queue extends Context.Service<Queue, QueueShape>()("spacefn/Queue") {
 	/**

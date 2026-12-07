@@ -4,7 +4,7 @@ import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { middleware, type Middleware } from "./middleware.ts";
 
 /**
- * Where a target finds the files of the client build. Bun's production server
+ * Where a target finds the files of the client build. The Node Platform's server
  * provides it (`dist/client`); Cloudflare serves them as assets before the
  * Worker runs, and Vite serves the sources in dev, so neither provides it.
  */

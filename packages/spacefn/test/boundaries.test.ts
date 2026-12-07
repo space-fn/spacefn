@@ -16,7 +16,7 @@ const CLOUDFLARE = rule(
 	"cloudflare",
 	/^(cloudflare:.*|@cloudflare\/.*|spacefn\/cloudflare(\/runtime)?|@effect\/sql-d1|@effect\/sql-sqlite-do)$/,
 );
-// The node Platform's runtime still runs on Bun.
+// The node Platform's runtime runs on Node, and on Bun when it is there.
 const NODE_PLATFORM = rule(
 	"node Platform",
 	/^(bun|bun:.*|@types\/bun|spacefn\/node(\/runtime)?|@effect\/platform-bun|@effect\/sql-sqlite-bun)$/,

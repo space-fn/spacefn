@@ -154,7 +154,7 @@ const buildCommand = Command.make("build", { app: appFlag }, ({ app: name }) =>
 			app.platform === "aws"
 				? "space build: wrote dist/ (space deploy uploads the Function)"
 				: // The bundle leaves the native packages out: dist/server/package.json names them.
-					"space build: wrote dist/ (run bun install --cwd dist/server once, then bun dist/server/index.js)",
+					"space build: wrote dist/ (run bun install --cwd dist/server once, then bun or node dist/server/index.js)",
 		);
 	}).pipe(Effect.catch(report)),
 ).pipe(Command.withDescription("vite build with configs/vite.ts, into dist/ (one App on Node)"));
