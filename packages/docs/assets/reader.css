@@ -17,6 +17,7 @@
 	--important: #7c3aed;
 	--warning: #d97706;
 	--caution: #dc2626;
+	--scroll-shadow: rgba(24, 24, 27, 0.16);
 	--header-h: 64px;
 	--radius: 8px;
 	--font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -42,6 +43,7 @@ html.dark {
 	--important: #a78bfa;
 	--warning: #fbbf24;
 	--caution: #f87171;
+	--scroll-shadow: rgba(148, 160, 200, 0.2);
 	color-scheme: dark;
 }
 *,
@@ -688,6 +690,22 @@ html.dark .shiki span {
 	overflow: auto;
 	border: 1px solid var(--border);
 	border-radius: var(--radius);
+	/* Scroll shadows: a shadow on each edge with more past it, under a cover that
+	   scrolls with the table and hides it once that edge is reached. Each cover sits
+	   just above its own shadow, so the bottom one isn't cut at the corners. The
+	   sticky header row covers the top edge, so it has none. */
+	--cover: linear-gradient(var(--bg), var(--bg));
+	background:
+		var(--cover) center bottom / 100% 1.5rem no-repeat local,
+		linear-gradient(to top, var(--scroll-shadow), transparent) center bottom / 100% 0.75rem
+			no-repeat scroll,
+		var(--cover) right center / 1.5rem 100% no-repeat local,
+		linear-gradient(to left, var(--scroll-shadow), transparent) right center / 0.75rem 100%
+			no-repeat scroll,
+		var(--cover) left center / 1.5rem 100% no-repeat local,
+		linear-gradient(to right, var(--scroll-shadow), transparent) left center / 0.75rem 100%
+			no-repeat scroll,
+		var(--bg);
 }
 .prose table {
 	width: 100%;
