@@ -3,14 +3,7 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, Fiber, Option, Result, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
 import { formatSpaceError } from "spacefn";
-import {
-	gen,
-	genPlan,
-	watchGen,
-	type AppConfig,
-	type StackConfig,
-	type WriteResult,
-} from "spacefn/internal/codegen";
+import { gen, genPlan, watchGen, type WriteResult } from "spacefn/internal/codegen";
 
 import { checkDevPort, runAlchemy } from "./alchemy.ts";
 import { build } from "./build.ts";
@@ -41,7 +34,7 @@ import { routeListCommand } from "./commands/route-list.ts";
 import { consoleCommands, consoleFiles, formatList } from "./console.ts";
 import { devNode, devNodeWithObserve, observePort } from "./dev.ts";
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
-import { INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
+import { devApp, INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
 import { generators, makeCommand } from "./make/index.ts";
 import { migrate } from "./upgrade-code.ts";
 import { upgrade } from "./upgrade.ts";
@@ -94,20 +87,6 @@ const generate = (root: string, mode: "dev" | "prod") =>
 		if (result.written.length + result.removed.length > 0) yield* Console.log(summary(result));
 		return { stack, plans };
 	});
-
-/** Node and AWS Apps run in Vite on Node in dev; Cloudflare's in workerd through Alchemy. */
-const onNode = (app: AppConfig) => app.platform !== "cloudflare";
-
-/**
- * The App `space dev` serves on its own, with Vite: one on Node or AWS.
- * Undefined when Alchemy runs the Stack, as it does when every App is on Cloudflare.
- */
-const devApp = (stack: StackConfig, name: Option.Option<string>) =>
-	Option.isSome(name) || stack.apps.some(onNode)
-		? Effect.map(pickApp(stack, Option.getOrUndefined(name)), (app): AppConfig | undefined =>
-				onNode(app) ? app : undefined,
-			)
-		: Effect.succeed(undefined);
 
 const devCommand = Command.make(
 	"dev",

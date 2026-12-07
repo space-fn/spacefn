@@ -2,7 +2,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-import { Effect, Predicate } from "effect";
+import { Console, Effect, Option, Predicate } from "effect";
 import { SpaceError } from "spacefn";
 import {
 	loadFolders,
@@ -209,4 +209,31 @@ export const pickApp = (
 					"Pick one with --app <name> (SPACE_APP for Vite).",
 				),
 			);
+};
+
+/** Node and AWS Apps run in Vite on Node in dev; Cloudflare's in workerd through Alchemy. */
+const onNode = (app: AppConfig) => app.platform !== "cloudflare";
+
+/**
+ * The App `space dev` serves on its own, with Vite: one on Node or AWS, the
+ * first of the Stack's without `--app`. Undefined when Alchemy runs the
+ * Stack, as it does when every App is on Cloudflare.
+ */
+export const devApp = (
+	stack: StackConfig,
+	name: Option.Option<string>,
+): Effect.Effect<AppConfig | undefined, SpaceError> => {
+	if (Option.isSome(name))
+		return Effect.map(pickApp(stack, name.value), (app) => (onNode(app) ? app : undefined));
+	const own = stack.apps.filter((app) => !app.observe && onNode(app));
+	const [first] = own;
+	if (!first) return Effect.succeed(undefined);
+	if (own.length === 1) return Effect.succeed(first);
+	const others = own.slice(1).map((app) => app.name);
+	return Effect.as(
+		Console.log(
+			`space dev: serving ${first.name}; pass --app ${others.join(" or --app ")} for another`,
+		),
+		first,
+	);
 };

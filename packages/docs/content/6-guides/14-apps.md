@@ -144,7 +144,7 @@ Because `lang.d.ts` is one file for the whole Stack, `t` takes any App's keys an
 
 ## The `--app` flag
 
-A command that works on one App takes `--app <name>`. With one App it can be left out; with several, leaving it out fails with an error listing the Apps.
+A command that works on one App takes `--app <name>`. With one App it can be left out. With several, leaving it out fails with an error listing the Apps, except in `space dev`, which serves the first.
 
 | Command                                      | What `--app` picks                             |
 | -------------------------------------------- | ---------------------------------------------- |
@@ -165,7 +165,12 @@ Plain `vite` and `vitest` read the App from `SPACE_APP`, as `space dev` sets it.
 
 When every App is on Cloudflare, `space dev` runs the whole Stack in workerd through Alchemy. The first App serves on the port, and each next App on the port after it, in the Stack's order.
 
-When an App runs on Node or AWS, `space dev` serves one App in Vite, so name it: `space dev --app admin`.
+When an App runs on Node or AWS, `space dev` serves one App in Vite: the Stack's first, or the one named with `space dev --app admin`. It says which it serves, and how to pick another:
+
+```sh
+$ space dev
+space dev: serving web; pass --app admin for another
+```
 
 ## Deploying
 

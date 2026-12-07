@@ -2,9 +2,10 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
+import type { StackConfig } from "spacefn/internal/codegen";
 
-import { loadInfra } from "../../src/infra/load-infra.ts";
+import { devApp, loadInfra } from "../../src/infra/load-infra.ts";
 import { fixtureApp } from "./fixture.ts";
 
 it("refuses a Resource declared in infra/app.ts, which the App's code would import", async () => {
@@ -28,3 +29,17 @@ it("refuses a Resource declared in infra/app.ts, which the App's code would impo
 		await app.cleanup();
 	}
 }, 60_000);
+
+it.effect("serves the first App of a Stack in space dev without --app", () =>
+	Effect.gen(function* () {
+		const app = (name: string, platform: string, observe = false) =>
+			({ name, platform, observe, dir: `app/${name}`, out: name, uses: [] }) as never;
+		const stack = (apps: never[]) =>
+			({ name: "s", apps, databases: [], folders: [] }) as StackConfig;
+		const node = stack([app("observe", "node", true), app("web", "node"), app("admin", "node")]);
+		expect((yield* devApp(node, Option.none()))?.name).toBe("web");
+		expect((yield* devApp(node, Option.some("admin")))?.name).toBe("admin");
+		// Every App on Cloudflare: Alchemy runs the Stack.
+		expect(yield* devApp(stack([app("web", "cloudflare")]), Option.none())).toBeUndefined();
+	}),
+);
