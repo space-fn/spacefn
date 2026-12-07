@@ -4,7 +4,9 @@ icon: compass
 
 # Guides
 
-How to build each part of an app, with the code in `modules/` and `lib/` and the `app/` files that wire it. Read them in order the first time; each stands alone after that.
+How to build each part of an app. Each guide puts the logic in `modules/` and `lib/`, then shows the `app/` files that wire it in. Read them in order the first time; each stands alone after that.
+
+The guides build one app as they go: a todo list where people sign in, add todos with attachments, and a `CompleteTodo` Job on a queue finishes the work after a todo is done.
 
 | Guide                                      | What it covers                                                            |
 | ------------------------------------------ | ------------------------------------------------------------------------- |
@@ -23,4 +25,4 @@ How to build each part of an app, with the code in `modules/` and `lib/` and the
 | [I18n](13-i18n.md)                         | Lang files, choosing the Locale, Overrides, Translated columns            |
 | [Several Apps](14-apps.md)                 | A Stack of several Apps: folders, `infra/`, `--app`, deploys              |
 
-Each guide's code is taken from an app in `examples/`, which ships with these docs in `node_modules/spacefn-docs/examples/`.
+For whole apps to read, see `examples/`, which ships with these docs in `node_modules/spacefn-docs/examples/`.
