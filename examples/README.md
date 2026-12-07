@@ -13,5 +13,6 @@ Apps that show spacefn's conventions in full: `app/` only wires, the code is in 
 | `tailwind`            | Bun        | Tailwind v4: design tokens in `@theme`, a UI kit in `lib/ui/`, a debounced search    |
 | `lightningcss`        | Bun        | Plain CSS through Lightning CSS: nesting, custom media, `light-dark()`, lowered      |
 | `mini-shopify`        | Bun        | A database per shop: created with Turso's Platform API, opened on demand             |
+| `mini-saas`           | Bun        | An issue tracker: workspaces, invites, plans, 2FA, API tokens, an admin App, French  |
 
 In the repo, the starters are copies of the `create-spacefn` template, and `pnpm install` gives every example the workspace's packages. Run one with `cd examples/<name> && pnpm dev`.
