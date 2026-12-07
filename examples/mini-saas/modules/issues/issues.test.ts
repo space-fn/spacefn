@@ -232,4 +232,40 @@ describe("issues", () => {
 			expect(app.jobs.dispatched(PostWebhook).map((job) => job.outcome)).not.toEqual(["done"]);
 		}),
 	);
+
+	it.effect("keeps files on an issue, for members only", () =>
+		Effect.gen(function* () {
+			const { ada, bob } = yield* setup();
+			value(yield* ada.rpc(CreateProject, { workspace: "acme", key: "WEB", name: "Website" }));
+			value(
+				yield* ada.rpc(CreateIssue, {
+					workspace: "acme",
+					project: "WEB",
+					title: "Logo",
+					body: "",
+					priority: 0,
+					dueOn: null,
+				}),
+			);
+			const form = new FormData();
+			form.append("file", new File(["hello"], "../notes.txt", { type: "text/plain" }));
+			const posted = yield* ada.fetch("/w/acme/issues/WEB-1/files", {
+				method: "POST",
+				body: form,
+			});
+			expect([posted.status, posted.headers.get("location")]).toEqual([
+				303,
+				"/w/acme/issues/WEB-1",
+			]);
+			const [file] = value(
+				yield* ada.rpc(FindIssue, { workspace: "acme", ref: "WEB-1" }),
+			).attachments;
+			expect(file).toMatchObject({ name: "notes.txt", size: 5 });
+
+			const got = yield* ada.fetch(file!.href);
+			expect(got.headers.get("content-disposition")).toContain("inline");
+			expect(yield* Effect.promise(() => got.text())).toBe("hello");
+			expect((yield* bob.fetch(file!.href)).status).toBe(404);
+		}),
+	);
 });

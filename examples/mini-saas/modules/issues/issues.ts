@@ -1,8 +1,9 @@
 // The issues module's server side: what api.server.ts and the v1 API run.
 import { DateTime, Effect, Option, Schema } from "effect";
-import { Cache, Conflict, Feature, Forbidden, Model, NotFound } from "spacefn";
+import { Blob, Cache, Conflict, Feature, Forbidden, Model, NotFound, Upload } from "spacefn";
 
 import { FreeProjects } from "#infra/env.ts";
+import { Attachments } from "#infra/storage.ts";
 import { User } from "#modules/users/models.ts";
 import { Board } from "#modules/workspaces/features.ts";
 import { Member, type Workspace } from "#modules/workspaces/models.ts";
@@ -283,4 +284,32 @@ export const comment = (
 		const { issue } = yield* issueAt(user, input.workspace, input.ref);
 		const created = yield* Comment.create({ issueId: issue.id, userId: user.id, body: input.body });
 		yield* CommentAdded.dispatch({ comment: created });
+	});
+
+/** Stores an uploaded file on an issue, in the attachments Bucket. */
+export const attach = (user: User, slug: string, ref: string, file: File) =>
+	Effect.gen(function* () {
+		const { workspace, issue } = yield* issueAt(user, slug, ref);
+		const name = Upload.safeName(file);
+		const key = `issues/${issue.id}/${crypto.randomUUID()}-${name}`;
+		const type = file.type || "application/octet-stream";
+		const bytes = new Uint8Array(yield* Effect.promise(() => file.arrayBuffer()));
+		yield* Attachments.put(key, bytes, { contentType: type });
+		yield* Attachment.create({ issueId: issue.id, key, name, type, size: file.size });
+		yield* changed(workspace, issue);
+	});
+
+/** The response for attachment `id`, when it is on an issue of a workspace the user is in. */
+export const download = (user: User, slug: string, id: number) =>
+	Effect.gen(function* () {
+		const { workspace } = yield* membership(user, slug);
+		const missing = new NotFound({ message: "There's no such file" });
+		const file = yield* Attachment.find(id);
+		if (Option.isNone(file)) return yield* missing;
+		const issue = yield* Issue.findOrFail(file.value.issueId);
+		const project = yield* Project.findOrFail(issue.projectId);
+		if (project.workspaceId !== workspace.id) return yield* missing;
+		const object = yield* Attachments.get(file.value.key);
+		if (Option.isNone(object)) return yield* missing;
+		return Blob.download(object.value, { filename: file.value.name, inline: true });
 	});
