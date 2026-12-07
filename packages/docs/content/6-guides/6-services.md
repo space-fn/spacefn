@@ -218,6 +218,12 @@ export class Todo extends Model.Class<Todo>("Todo")(
 
 The second argument binds the stored text to its column: `"todos.notes"` decrypts nowhere else, so someone who can write the database can't copy one encrypted column into another. Choose it when you add the field, since values stored without it no longer decrypt.
 
+A secret the server reads but never sends, such as a two-factor secret, also takes `sensitive: true`. Like `Model.Sensitive`, that keeps the field out of the Model's JSON, so it can't reach the browser:
+
+```ts
+secret: Crypt.encrypted(Schema.String, { context: "two_factors.secret", sensitive: true }),
+```
+
 ```ts [infra/env.ts]
 export const AppKey = Crypt.Key;
 export const AppPreviousKeys = Crypt.PreviousKeys;

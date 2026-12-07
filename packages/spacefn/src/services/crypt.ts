@@ -25,7 +25,7 @@ import {
 	SchemaTransformation,
 } from "effect";
 import { Aead, SecureRandom } from "effect/crypto";
-import { Model as EffectModel } from "effect/schema";
+import { Model as EffectModel, type VariantSchema } from "effect/schema";
 
 import { fromBase64Url, randomBytes, toBase64Url } from "../auth/encoding.ts";
 import { Env } from "../env.ts";
@@ -175,18 +175,56 @@ export const ciphertext = <S extends Schema.Top>(schema: S, context?: string) =>
  * ```ts
  * class Shop extends Model.Class<Shop>("Shop")({ ..., url: Crypt.encrypted(Schema.String, "shops.url") }, ...)
  * ```
+ *
+ * `{ sensitive: true }` also keeps it out of the Model's JSON, as
+ * `Model.Sensitive` does: a secret the server reads but never sends.
+ *
+ * ```ts
+ * secret: Crypt.encrypted(Schema.String, { context: "two_factor.secret", sensitive: true }),
+ * ```
  */
-export const encrypted = <S extends Schema.Top>(schema: S, context?: string) => {
+export function encrypted<S extends Schema.Top>(
+	schema: S,
+	options: EncryptedOptions & { readonly sensitive: true },
+): VariantSchema.Field<{
+	readonly select: Stored<S>;
+	readonly insert: Stored<S>;
+	readonly update: Stored<S>;
+}>;
+export function encrypted<S extends Schema.Top>(
+	schema: S,
+	options?: string | EncryptedOptions,
+): VariantSchema.Field<{
+	readonly select: Stored<S>;
+	readonly insert: Stored<S>;
+	readonly update: Stored<S>;
+	readonly json: S;
+	readonly jsonCreate: S;
+	readonly jsonUpdate: S;
+}>;
+export function encrypted<S extends Schema.Top>(
+	schema: S,
+	options?: string | EncryptedOptions,
+): VariantSchema.Field<any> {
+	const { context, sensitive } =
+		typeof options === "string" ? { context: options } : (options ?? {});
 	const stored = ciphertext(schema, context);
-	return EffectModel.Field({
-		select: stored,
-		insert: stored,
-		update: stored,
-		json: schema,
-		jsonCreate: schema,
-		jsonUpdate: schema,
-	});
-};
+	const db = { select: stored, insert: stored, update: stored };
+	return EffectModel.Field(
+		sensitive === true ? db : { ...db, json: schema, jsonCreate: schema, jsonUpdate: schema },
+	);
+}
+
+/** The ciphertext column a `Crypt.encrypted` field of `S` is stored in. */
+type Stored<S extends Schema.Top> = ReturnType<typeof ciphertext<S>>;
+
+/** How `Crypt.encrypted` stores a field. */
+export interface EncryptedOptions {
+	/** Binds the stored text to the column, such as `"shops.url"`: it decrypts nowhere else. */
+	readonly context?: string;
+	/** Keeps the field out of the Model's JSON, so it never reaches the browser. Default `false`. */
+	readonly sensitive?: boolean;
+}
 
 /** Encryption with the App's key: `Crypt.encrypted` Model fields, `Crypt.encrypt` and `Crypt.decrypt`. */
 export const Crypt = {

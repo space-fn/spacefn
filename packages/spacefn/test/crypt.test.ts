@@ -21,14 +21,22 @@ class SecretDb extends database<SecretDb, {}>()({
 	migrations: [
 		{
 			id: "0001_accounts",
-			sql: "CREATE TABLE accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, api_token TEXT NOT NULL);",
+			sql: "CREATE TABLE accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, api_token TEXT NOT NULL, webhook_secret TEXT NOT NULL);",
 		},
 	],
 	queries: {},
 }) {}
 
 class Account extends Model.Class<Account>("Account")(
-	{ id: Model.Id, name: Schema.String, api_token: Crypt.encrypted(Schema.String) },
+	{
+		id: Model.Id,
+		name: Schema.String,
+		api_token: Crypt.encrypted(Schema.String),
+		webhook_secret: Crypt.encrypted(Schema.NullOr(Schema.String), {
+			context: "accounts.webhook_secret",
+			sensitive: true,
+		}),
+	},
 	{ table: "accounts", db: SecretDb },
 ) {}
 
@@ -75,7 +83,11 @@ describe("Crypt", () => {
 
 	it.effect("stores an encrypted Model field encrypted, and reads it decrypted", () =>
 		Effect.gen(function* () {
-			const account = yield* Account.create({ name: "Stripe", api_token: "sk_live_1" });
+			const account = yield* Account.create({
+				name: "Stripe",
+				api_token: "sk_live_1",
+				webhook_secret: null,
+			});
 			expect(account.api_token).toBe("sk_live_1");
 			const sql = yield* sqlFor(Account);
 			const [row] = yield* sql<{ api_token: string }>`SELECT api_token FROM accounts`;
@@ -87,6 +99,25 @@ describe("Crypt", () => {
 			expect(renamed.api_token).toBe("sk_live_2");
 			// The browser's form of it is the value, not the ciphertext.
 			expect(Schema.encodeSync(Account.json)(renamed)).toMatchObject({ api_token: "sk_live_2" });
+		}).pipe(
+			Effect.provide(
+				Layer.mergeAll(keys(first), SecretDb.layer(memoryDatabase(SecretDb.definition.migrations))),
+			),
+		),
+	);
+
+	it.effect("keeps a sensitive encrypted field out of the Model's JSON", () =>
+		Effect.gen(function* () {
+			const account = yield* Account.create({
+				name: "Stripe",
+				api_token: "sk_live_1",
+				webhook_secret: "whsec_1",
+			});
+			expect((yield* Account.findOrFail(account.id)).webhook_secret).toBe("whsec_1");
+			const sql = yield* sqlFor(Account);
+			const [row] = yield* sql<{ webhook_secret: string }>`SELECT webhook_secret FROM accounts`;
+			expect(row!.webhook_secret).toMatch(/^v1\./);
+			expect(Schema.encodeSync(Account.json)(account)).not.toHaveProperty("webhook_secret");
 		}).pipe(
 			Effect.provide(
 				Layer.mergeAll(keys(first), SecretDb.layer(memoryDatabase(SecretDb.definition.migrations))),

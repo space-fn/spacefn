@@ -31,8 +31,8 @@ export class TwoFactor extends Model.Class<TwoFactor>("TwoFactor")(
 	{
 		id: Model.Id,
 		userId: Schema.Number,
-		// Encrypted with APP_KEY, bound to its column. Never send a TwoFactor to the browser.
-		secret: Crypt.encrypted(Schema.String, "two_factors.secret"),
+		// Encrypted with APP_KEY, bound to its column, and kept out of the JSON.
+		secret: Crypt.encrypted(Schema.String, { context: "two_factors.secret", sensitive: true }),
 		// A JSON array of Password.hash of each unused recovery code.
 		recoveryCodes: Model.Sensitive(Schema.String),
 		confirmedAt: Schema.NullOr(Schema.Number),
