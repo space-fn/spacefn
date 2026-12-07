@@ -42,14 +42,13 @@ Effect UI needs `"exactOptionalPropertyTypes": true` in `configs/tsconfig.json`.
 
 ### The head
 
-`app/head.ts` is the head every page starts from: its title, `lang`, favicon and meta tags. A page adds its own with `head`, and its title goes through the `titleTemplate`. The browser keeps `<title>` and the tags current as it moves between pages:
+`app/head.ts` is the head every page starts from: its title, favicon and meta tags. spacefn writes `<html lang>` itself: the request's Locale when the App has [Lang files](13-i18n.md), else `en`, or the `HtmlHead.lang(...)` a head gives. A page adds its own with `head`, and its title goes through the `titleTemplate`. The browser keeps `<title>` and the tags current as it moves between pages:
 
 ```ts [app/head.ts]
 import { Head } from "effect/ui";
 import { HtmlHead } from "effect/ui/html";
 
 export default [
-	HtmlHead.lang("en"),
 	Head.title("Todos"),
 	Head.titleTemplate((title) => (title === "Todos" ? title : `${title} · Todos`)),
 	HtmlHead.link({ rel: "icon", href: "/favicon.svg", type: "image/svg+xml" }),
