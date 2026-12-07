@@ -30,7 +30,12 @@ export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
 
 export class PayloadTooLarge extends Schema.TaggedError<PayloadTooLarge>()("PayloadTooLarge", {
 	limitBytes: Schema.Number,
-}) {}
+}) {
+	/** Worded from the limit, so a page can show it as is. */
+	override get message() {
+		return `That is too large. The limit is ${this.limitBytes} bytes.`;
+	}
+}
 
 export class UnsupportedMediaType extends Schema.TaggedError<UnsupportedMediaType>()(
 	"UnsupportedMediaType",
@@ -39,7 +44,14 @@ export class UnsupportedMediaType extends Schema.TaggedError<UnsupportedMediaTyp
 
 export class TooManyRequests extends Schema.TaggedError<TooManyRequests>()("TooManyRequests", {
 	retryAfterSeconds: Schema.optional(Schema.Number),
-}) {}
+}) {
+	/** Worded from the wait, so a page can show it as is. */
+	override get message() {
+		return this.retryAfterSeconds === undefined
+			? "Too many tries. Wait a little and try again."
+			: `Too many tries. Try again in ${this.retryAfterSeconds} seconds.`;
+	}
+}
 
 export type HttpError =
 	| BadRequest
