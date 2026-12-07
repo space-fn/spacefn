@@ -152,10 +152,11 @@ export const renderAppRequirements = (plans: readonly AppPlan[]): string => {
 			...plan.api.map((api) => api.server),
 			plan.entry,
 		];
+		// By file, so a missing Resource is reported with the files that need it.
 		const needs = files.map(
-			(file) => `\t\t\t| RequirementsOf<typeof import(${str(`../${file}`)})>`,
+			(file) => `\t\t\t${str(file)}: RequirementsOf<typeof import(${str(`../${file}`)})>;`,
 		);
-		return [`\t\t${str(plan.name)}:`, ...needs, "\t\t\t| never;"];
+		return [`\t\t${str(plan.name)}: {`, ...needs, "\t\t};"];
 	};
 	return [
 		GENERATED,

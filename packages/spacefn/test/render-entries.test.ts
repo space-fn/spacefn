@@ -196,14 +196,14 @@ describe("renderApp", () => {
 
 			declare module "spacefn" {
 				interface AppRequirements {
-					"web":
-						| RequirementsOf<typeof import("../app/web/routes/index.ts")>
-						| RequirementsOf<typeof import("../app/web/entry.ts")>
-						| never;
-					"admin":
-						| RequirementsOf<typeof import("../app/admin/routes/index.ts")>
-						| RequirementsOf<typeof import("../app/admin/entry.ts")>
-						| never;
+					"web": {
+						"app/web/routes/index.ts": RequirementsOf<typeof import("../app/web/routes/index.ts")>;
+						"app/web/entry.ts": RequirementsOf<typeof import("../app/web/entry.ts")>;
+					};
+					"admin": {
+						"app/admin/routes/index.ts": RequirementsOf<typeof import("../app/admin/routes/index.ts")>;
+						"app/admin/entry.ts": RequirementsOf<typeof import("../app/admin/entry.ts")>;
+					};
 				}
 			}
 			"

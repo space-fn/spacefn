@@ -15,9 +15,9 @@ export interface PlatformRef {
 }
 
 /**
- * What each App's code needs, by App name. `space gen` augments it in
- * `.space/apps.d.ts` from the App's routes, `*.server.ts` files and
- * `entry.ts`, so `App.make` can check them against `uses`.
+ * What each App's code needs, by App name and then by file. `space gen`
+ * augments it in `.space/apps.d.ts` from the App's routes, `*.server.ts`
+ * files and `entry.ts`, so `App.make` can check them against `uses`.
  */
 export interface AppRequirements {}
 
@@ -51,16 +51,19 @@ type ListedKeys<U> = U extends readonly (infer X)[]
 		? I["key"]
 		: never
 	: never;
+/** An App's needs by file. A bare union (written before needs were by file) is one entry. */
+type ByFile<A> = [A] extends [ResourceId<string>] ? { readonly "(the App)": A } : A;
+type NeedsOf<Name extends string> = Name extends keyof AppRequirements
+	? ByFile<AppRequirements[Name]>
+	: {};
 /** The Resources an App's code needs but its `uses` doesn't list. */
-export type MissingResources<Name extends string, U> = Name extends keyof AppRequirements
-	? Exclude<KeysOf<AppRequirements[Name]>, ListedKeys<U>>
-	: never;
+export type MissingResources<Name extends string, U> = Exclude<
+	KeysOf<NeedsOf<Name>[keyof NeedsOf<Name>]>,
+	ListedKeys<U>
+>;
 
 /** The Resources that services `R` need but `uses` `U` doesn't list. */
 export type UnlistedResources<R, U> = Exclude<KeysOf<ResourcesIn<R>>, ListedKeys<U>>;
-
-/** A type error naming the missing Resources, when there are any. */
-type Check<Missing> = [Missing] extends [never] ? unknown : { readonly "uses is missing": Missing };
 
 export interface AppDefinition<U extends readonly Resource[] = readonly Resource[]> {
 	/**
@@ -117,7 +120,17 @@ export const App = {
 	 */
 	make: <const Name extends string, const U extends readonly Resource[]>(
 		name: Name,
-		definition: AppDefinition<U> & Check<MissingResources<Name, U>>,
+		definition: AppDefinition<U> &
+			([MissingResources<Name, U>] extends [never]
+				? unknown
+				: // Written out, not an alias, so the error shows each Resource and its files.
+					{
+						readonly "uses is missing": {
+							readonly [K in MissingResources<Name, U>]: {
+								[F in keyof NeedsOf<Name>]: K extends KeysOf<NeedsOf<Name>[F]> ? F : never;
+							}[keyof NeedsOf<Name>];
+						};
+					}),
 	): App<Name, U> => {
 		if (!NAME.test(name) || name === "db")
 			throw new Error(

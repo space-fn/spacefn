@@ -20,6 +20,10 @@ const upload = Effect.gen(function* () {
 declare module "../src/apps.ts" {
 	interface AppRequirements {
 		"types-bucket": RequirementsOf<{ default: typeof upload }>;
+		"types-bucket-files": {
+			"app/routes/upload.ts": RequirementsOf<{ default: typeof upload }>;
+			"app/entry.ts": never;
+		};
 	}
 }
 
@@ -39,6 +43,21 @@ describe("Bucket", () => {
 		// @ts-expect-error the App puts to bucket "uploads"
 		const missing = App.make("types-bucket", { uses: [Avatars] });
 		expect([ok, missing]).toHaveLength(2);
+	});
+
+	it("names the files that need a Resource uses is missing", () => {
+		const ok = App.make("types-bucket-files", { uses: [Uploads] });
+		// The property the type error asks for: each missing Resource, with its files.
+		const named = App.make("types-bucket-files", {
+			uses: [Avatars],
+			"uses is missing": { "bucket:uploads": "app/routes/upload.ts" },
+		});
+		const wrong = App.make("types-bucket-files", {
+			uses: [Avatars],
+			// @ts-expect-error the entry doesn't need the bucket
+			"uses is missing": { "bucket:uploads": "app/entry.ts" },
+		});
+		expect([ok, named, wrong]).toHaveLength(3);
 	});
 
 	it.effect("keeps each bucket's objects apart in memory", () =>

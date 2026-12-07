@@ -131,7 +131,14 @@ export const Web = App.make("web", {
 export default Stack.make("todo", { platform: Cloudflare, apps: [Web, Dashboard] });
 ```
 
-`uses` is checked by TypeScript. When the App's routes, `*.server.ts` files or entry read a Resource that `uses` doesn't list, `App.make` is a type error that names it. (`space gen` writes `.space/apps.d.ts`, which tells TypeScript what each App's code needs.)
+`uses` is checked by TypeScript. When the App's routes, `*.server.ts` files or entry read a Resource that `uses` doesn't list, `App.make` is a type error that names it and the files that need it:
+
+```txt
+Property '"uses is missing"' is missing in type '{ uses: [...] }' but required in type
+'{ readonly "uses is missing": { readonly "database:main": "app/routes/index.ts" | "modules/todos/api.server.ts" } }'.
+```
+
+(`space gen` writes `.space/apps.d.ts`, which tells TypeScript what each file of each App needs.)
 
 `App.make(name, options)`:
 
