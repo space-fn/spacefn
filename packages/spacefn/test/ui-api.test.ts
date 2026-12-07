@@ -401,11 +401,11 @@ describe("Page", () => {
 		expect((await app.fetch("/private/x", { headers: { "x-user": "ada" } })).status).toBe(404);
 	});
 
-	it("sends a visitor to /login, and answers a refused one with 403", async () => {
+	it("sends a visitor to /login and back, and answers a refused one with 403", async () => {
 		await using app = serve({ ui, api }, Layer.mergeAll(store, users));
-		const visitor = await app.fetch("/private/7", { redirect: "manual" });
+		const visitor = await app.fetch("/private/7?tab=a", { redirect: "manual" });
 		expect(visitor.status).toBe(303);
-		expect(visitor.headers.get("location")).toBe("/login");
+		expect(visitor.headers.get("location")).toBe("/login?to=%2Fprivate%2F7%3Ftab%3Da");
 		expect((await app.fetch("/even/2")).status).toBe(200);
 		expect((await app.fetch("/even/3")).status).toBe(403);
 	});

@@ -243,7 +243,7 @@ describe("Auth.session", () => {
 		await using app = makeApp();
 		const visitor = await app.fetch("/admin/stats");
 		expect(visitor.status).toBe(303);
-		expect(visitor.headers.get("location")).toBe("/login");
+		expect(visitor.headers.get("location")).toBe("/login?to=%2Fadmin%2Fstats");
 		expect((await app.fetch("/admin/stats", { method: "POST" })).status).toBe(401);
 		const cookie = cookieOf(await app.fetch("/sign-in", { method: "POST" }));
 		expect(await (await app.fetch("/admin/stats", { headers: { cookie } })).json()).toEqual({

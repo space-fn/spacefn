@@ -79,9 +79,23 @@ export const checkAccess = <P>(
 export const LOGIN_PATH = "/login";
 
 /**
+ * Sends a visitor to {@link LOGIN_PATH} with `?to=` the page they asked for,
+ * so the login Page can bring them back once they are signed in.
+ */
+export const toLogin = (url: string) => {
+	const asked = new URL(url, "http://localhost");
+	const back = asked.pathname + asked.search;
+	const location =
+		back === "/" || asked.pathname === LOGIN_PATH
+			? LOGIN_PATH
+			: `${LOGIN_PATH}?to=${encodeURIComponent(back)}`;
+	return HttpServerResponse.redirect(location, { status: 303 });
+};
+
+/**
  * Middleware for a `_middleware.ts`: every route and Page in its folder needs
  * a signed-in user. Nobody signed in is sent to {@link LOGIN_PATH} on a GET,
- * as a Page would send them, and gets a 401 otherwise.
+ * with `?to=` the page, as a Page would send them, and gets a 401 otherwise.
  *
  * ```ts
  * // app/routes/admin/_middleware.ts
@@ -92,7 +106,7 @@ export const authenticated = middleware((next) =>
 	Effect.gen(function* () {
 		if ((yield* currentUser) !== undefined) return yield* next;
 		const request = yield* HttpServerRequest.HttpServerRequest;
-		if (request.method === "GET") return HttpServerResponse.redirect(LOGIN_PATH, { status: 303 });
+		if (request.method === "GET") return toLogin(request.url);
 		return yield* new Unauthorized({ message: "Sign in first" });
 	}),
 );
