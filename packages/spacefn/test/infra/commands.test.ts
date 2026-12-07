@@ -6,10 +6,11 @@ import { join } from "node:path";
 
 import { Effect, Option } from "effect";
 import * as docsPackage from "spacefn-docs";
+import type { AppPlan } from "spacefn/internal/codegen";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { alchemyArgs, checkDevPort, envFileValues } from "../../src/infra/alchemy.ts";
-import { checkProject, formatChecks } from "../../src/infra/check.ts";
+import { checkDatabaseUrls, checkProject, formatChecks } from "../../src/infra/check.ts";
 import { clean } from "../../src/infra/clean.ts";
 import { describeFailure, loadStageEnv } from "../../src/infra/commands/kit.ts";
 import type { DocsModule } from "../../src/infra/docs.ts";
@@ -254,6 +255,25 @@ describe("space check", () => {
 		} finally {
 			await app.cleanup();
 		}
+	});
+
+	it("asks a libSQL database on Cloudflare for its URL", () => {
+		const db = { name: "main", driver: "libsql", open: "startup", binding: "DB_MAIN" };
+		const plan = (platform: string, driver = "libsql") =>
+			({ name: "web", platform, db: [{ ...db, driver }] }) as unknown as AppPlan;
+		expect(checkDatabaseUrls([plan("node")], {})).toBeUndefined();
+		expect(checkDatabaseUrls([plan("cloudflare", "d1")], {})).toBeUndefined();
+		expect(checkDatabaseUrls([plan("cloudflare")], {})).toMatchObject({
+			level: "warn",
+			message: expect.stringMatching(/needs its URL.*\.env .*DB_MAIN_URL.*driver: "d1"/),
+		});
+		expect(checkDatabaseUrls([plan("cloudflare")], {}, "prod")).toMatchObject({
+			level: "fail",
+			message: expect.stringContaining(".env.prod"),
+		});
+		expect(
+			checkDatabaseUrls([plan("cloudflare")], { DB_MAIN_URL: "libsql://main.turso.io" }),
+		).toMatchObject({ level: "ok" });
 	});
 
 	it("fails readably when there is no app", async () => {

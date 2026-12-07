@@ -81,6 +81,13 @@ const checkTools = (plans: readonly AppPlan[]): Check[] =>
 			]
 		: [];
 
+/** The variables a command reads: the environment, then `.env` or `.env.<stage>`. */
+const envValues = async (root: string, stage?: string) => {
+	const file = join(root, stage ? `.env.${stage}` : ".env");
+	const local = existsSync(file) ? parseEnv(await readFile(file, "utf8")) : {};
+	return { ...process.env, ...local };
+};
+
 /**
  * Whether the env variables the Apps use read from `.env` and the environment
  * as dev would, or with a `stage` from `.env.<stage>` as its deploy would.
@@ -97,9 +104,7 @@ const checkEnv = async (
 			if (resource.info.kind === "env") used.set(resource.info.key, resource);
 	if (used.size === 0) return ok("No App uses an env variable");
 	const name = stage ? `.env.${stage}` : ".env";
-	const file = join(root, name);
-	const local = existsSync(file) ? parseEnv(await readFile(file, "utf8")) : {};
-	const provider = ConfigProvider.fromUnknown({ ...process.env, ...local });
+	const provider = ConfigProvider.fromUnknown(await envValues(root, stage));
 	const { runnerImport } = await import("vite");
 	const problems: string[] = [];
 	for (const { file, exportName } of used.values()) {
@@ -132,6 +137,29 @@ const checkEnv = async (
 			);
 };
 
+/**
+ * Whether each libSQL database an App opens on Cloudflare has its URL: the
+ * Worker has no file to fall back on, so without `DB_<NAME>_URL` it starts and
+ * then fails every request. Nothing to say when no App has one.
+ */
+export const checkDatabaseUrls = (
+	plans: readonly AppPlan[],
+	values: Readonly<Record<string, string | undefined>>,
+	stage?: string,
+): Check | undefined => {
+	const dbs = plans.flatMap((plan) =>
+		plan.platform === "cloudflare"
+			? plan.db.filter((db) => db.driver === "libsql" && db.open !== "manual")
+			: [],
+	);
+	if (dbs.length === 0) return undefined;
+	const name = stage ? `.env.${stage}` : ".env";
+	const missing = [...new Set(dbs.map((db) => `${db.binding}_URL`))].filter((key) => !values[key]);
+	if (missing.length === 0) return ok(`The libSQL databases on Cloudflare have their URLs`);
+	const message = `A libSQL database on Cloudflare needs its URL, which ${name} and the environment don't set: ${missing.join(", ")}. Set it, or use driver: "d1"`;
+	return stage ? fail(message) : warn(message);
+};
+
 /** `space check`: everything dev and deploy need, checked. */
 export const checkProject = async (root: string, stage?: string): Promise<readonly Check[]> => {
 	const checks: Check[] = [checkNode()];
@@ -152,6 +180,8 @@ export const checkProject = async (root: string, stage?: string): Promise<readon
 	checks.push(checkProvider(root, plans));
 	checks.push(await checkStateIgnored(root));
 	checks.push(...checkTools(plans));
+	const urls = checkDatabaseUrls(plans, await envValues(root, stage), stage);
+	if (urls) checks.push(urls);
 	checks.push(await checkEnv(root, plans, stage));
 	return checks;
 };
