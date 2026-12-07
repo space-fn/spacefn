@@ -101,7 +101,35 @@ Ui.attachmentGroup(h).children(
 ),
 ```
 
-`Ui.dropzone` takes files dropped on it or picked with its button, only those its `accept` names, and one unless `multiple`. Send them to a Command, as [Frontend](4-frontend.md) does with a file input, and keep only their names and sizes in the Model. `Ui.attachment` shows a file: its size, `Uploading… 62%` with a bar while `state` is `"uploading"`, or its `error`; a `preview` URL takes the place of the icon, and buttons given as children, such as one that takes it out, sit at its end.
+`Ui.dropzone` takes files dropped on it or picked with its button, only those its `accept` names, and one unless `multiple`. `onFiles` hands them to the Page, to list them say; keep only their names and sizes in the Model. A Command can't upload them: its payload goes as JSON, which has no room for a `File`. Post a form to an [Endpoint](2-routes.md#input) instead, whose `body` reads each file as an `Upload`. Without `onFiles`, a dropzone is a label around a file input with its `name`, so a `multipart/form-data` form sends the files picked with its button, with no script. A file dropped on it is taken only with `onFiles`, though, or on a Datastar page, whose `defineUi()` puts it in the input. With `onFiles` the dropzone empties its input once read, so a form sends nothing.
+
+```ts
+h.form
+	.attr("method", "post")
+	.attr("enctype", "multipart/form-data")
+	.attr("action", `/todos/${todo.id}/attachments`)
+	.children(
+		Ui.dropzone(h, { name: "file", required: true, description: "Up to 10 MB" }),
+		Ui.button(h, { type: "submit" }).children("Upload"),
+	),
+```
+
+```ts [app/routes/todos/[id]/attachments.ts]
+import { Effect, Schema } from "effect";
+import { Endpoint, redirect, Upload } from "spacefn";
+
+import { attach } from "#modules/todos/todos.ts";
+
+export default Endpoint.post({
+	access: "authenticated",
+	params: { id: Schema.FiniteFromString },
+	body: Schema.Struct({ file: Upload }),
+}).handle(({ params, body }) =>
+	Effect.as(attach(params.id, body.file), redirect(`/todos/${params.id}`)),
+);
+```
+
+`Ui.attachment` shows a file: its size, `Uploading… 62%` with a bar while `state` is `"uploading"`, or its `error`; a `preview` URL takes the place of the icon, and buttons given as children, such as one that takes it out, sit at its end.
 
 **Data display.** `Ui.stat` is a dashboard's key figure: its `label`, `value`, the `change` in percent (green for a rise, red for a fall, the other way round with `invert` for something like churn) and a sparkline of its `trend`. Put several in `Ui.statGroup`, which wraps them onto rows as the page narrows; `Ui.sparkline` draws one on its own, in a table cell say. `Ui.meter` shows a measurement in a known range, such as storage or a plan's quota, with the ARIA of Effect UI's `Meter`; it turns amber from `warn` and red from `danger`. `Ui.descriptionList` lays out a record's facts, terms beside their details, or above them on a narrow screen. `Ui.timeline` lists events with a marker each, an icon and a `tone` if given, and `Ui.status` is a coloured dot beside a word, with a ripple when it `pulse`s. `Ui.avatarGroup` overlaps users' pictures and counts those past `max`, `Ui.copyButton` copies its `value` and shows a tick, `Ui.qrCode` draws its `value` as a QR code (an SVG, dark on light in either scheme: the `otpauth://` link from `Totp.uri` for two-factor setup, say), and `Ui.relativeTime` says `3 hours ago` with the full date on hover; the Kit's script keeps it current each minute.
 
