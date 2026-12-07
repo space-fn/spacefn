@@ -11,7 +11,7 @@ This page takes you from nothing to a running app, then walks you through one sm
 You need:
 
 - **Node 22 or later.** The `space` CLI runs on it.
-- **[Bun](https://bun.sh)**, only for an app that runs on Node: its server runs on Bun.
+- **[Bun](https://bun.sh)**, only for an app that runs on Node: `space dev` and its Docker image run it on Bun. The built server runs on Node too.
 - **Docker**, only to deploy an app that runs on Node.
 
 Not sure what you have? Inside an app, `npx space check` checks all of this and says what to install.

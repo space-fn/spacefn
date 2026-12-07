@@ -72,7 +72,7 @@ The Platform has a limit of its own before these, which raising `limits` can't p
 | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
 | AWS        | 6 MB, counted after Lambda encodes a binary body as base64: about 4.5 MB of file. The 10 MiB file default can't be reached |
 | Cloudflare | 100 MB on the Free and Pro plans, more on Business and Enterprise                                                          |
-| Node       | 128 MiB, Bun's default                                                                                                     |
+| Node       | 128 MiB under Bun, its default; none of its own under `node`                                                               |
 
 A file larger than the Platform's limit can't go through the App.
 

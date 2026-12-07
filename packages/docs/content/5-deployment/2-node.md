@@ -4,7 +4,7 @@ icon: brand-docker
 
 # Node
 
-Pick the Node Platform to run your app on a server you control, such as a VPS, instead of a cloud's own runtime. Each App becomes a Docker image built from its source, run as a container with a volume for its data. The image runs the server with Bun; `spacefn/node/runtime` runs on Node too.
+Pick the Node Platform to run your app on a server you control, such as a VPS, instead of a cloud's own runtime. Each App becomes a Docker image built from its source, run as a container with a volume for its data. The image runs the server with Bun, which serves it about three times as fast; the built server runs under plain `node` too.
 
 `Node` from `spacefn/node`, in `infra/app.ts`, builds and runs it in the Docker on the machine that deploys:
 
@@ -118,3 +118,10 @@ bun dist/server/index.js
 ```
 
 runs the same thing, with the data in `.space/data` unless `SPACE_DATA_DIR` says otherwise. The install is for the packages with native code (`@libsql/client`), which the bundle leaves out and `dist/server/package.json` names; the image does the same.
+
+Node runs it too, on `node:http` in place of `Bun.serve`, with the same security headers, static files, body limits, streaming and draining. It doesn't load `.env` by itself as Bun does, so name it:
+
+```bash
+npm install --prefix dist/server
+node --env-file-if-exists=.env dist/server/index.js
+```
