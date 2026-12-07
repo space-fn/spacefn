@@ -105,7 +105,7 @@ export const ArchiveTodo = Command.make("ArchiveTodo", {
 
 A policy alone suits a webhook, which checks a signature instead of a user.
 
-A Page with `"authenticated"` sends a visitor who isn't signed in to `/login` with a `303`. For a whole folder, put the `authenticated` middleware in its `_middleware.ts`; it redirects a `GET` to `/login` and answers anything else with `401`:
+A Page with `"authenticated"` sends a visitor who isn't signed in to `/login` with a `303`, and `?to=` the page they asked for: `/login?to=%2Finvites%2F42`. The login Page that `make:auth` writes goes back there after sign-in, if it's a path on this site. For a whole folder, put the `authenticated` middleware in its `_middleware.ts`; it redirects a `GET` to `/login` and answers anything else with `401`:
 
 ```ts [app/routes/admin/_middleware.ts]
 import { authenticated } from "spacefn";
