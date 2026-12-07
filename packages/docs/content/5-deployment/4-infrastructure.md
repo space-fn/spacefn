@@ -4,7 +4,22 @@ icon: building-factory-2
 
 # Infrastructure
 
-`infra/app.ts` is what a deploy creates. Its default export, `Stack.make(...)`, is an [Alchemy](https://alchemy.run) stack, so `space deploy` runs exactly `alchemy deploy infra/app.ts`. The file is yours: it lists the Apps, what each uses, and the Platform.
+`infra/app.ts` says what a deploy creates. You list your Apps, what each uses and the Platform; spacefn works out the cloud resources from that, so you never write a Worker, a queue or a bucket by hand.
+
+Its default export, `Stack.make(...)`, is an [Alchemy](https://alchemy.run) stack. `space deploy` generates `.space/`, builds first on AWS, then runs `alchemy deploy infra/app.ts`. The file stays in your app on purpose: when you need a resource spacefn doesn't make, you can see where it goes.
+
+```ts [infra/app.ts]
+import { App } from "spacefn";
+import { Cloudflare } from "spacefn/cloudflare";
+import { Stack } from "spacefn/infra";
+
+import { Main } from "./db.ts";
+import { AppUrl, ResendKey } from "./env.ts";
+
+export const Web = App.make("web", { uses: [Main, AppUrl, ResendKey] });
+
+export default Stack.make("todo", { platform: Cloudflare, apps: [Web] });
+```
 
 ## From Resources to resources
 
