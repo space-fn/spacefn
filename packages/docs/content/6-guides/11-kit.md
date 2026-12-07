@@ -54,7 +54,7 @@ view: (h, model) =>
 
 Components that open and close, like a dialog, a menu or a combobox, keep whether they're open in the Page's Model: they take the state and send the new one in a message, as the rest of the Page does.
 
-A dialog, alert dialog, sheet or drawer is a native `<dialog>`: a button carrying `Ui.openDialog(id)` opens it and one carrying `Ui.closeDialog(id)` closes it, with no Model state. `Ui.contextMenu(h, { open, items, area, onOpenChange, onPick })` opens a menu at the pointer on a right-click or a long press over `area`, and keeps `open` in the Model as `Ui.menu` does.
+A dialog, alert dialog, sheet or drawer is a native `<dialog>`: a button carrying `Ui.openDialog(id)` opens it and one carrying `Ui.closeDialog(id)` closes it, with no Model state. To ask from a message instead, such as a row's menu item, `Ui.confirmDialog(h, { open, title, description, confirm, destructive, onOpenChange, onConfirm })` is an alert dialog that the Model opens: focus starts on Cancel, and Cancel or Escape sends `onOpenChange(false)`. `Ui.contextMenu(h, { open, items, area, onOpenChange, onPick })` opens a menu at the pointer on a right-click or a long press over `area`, and keeps `open` in the Model as `Ui.menu` does.
 
 A drawer also closes when dragged down by its handle or header. `Ui.resizable` holds `Ui.resizablePanel`s, each with an optional `size` share, and a `Ui.resizableHandle` between each two: drag it, or focus it and use the arrow keys, Home and End, to share the space. `Ui.select` keeps a `<select>`, so `.on("change", ...)` and forms see a plain one, but it opens the Kit's own list in place of the browser's picker. From ten options the list has a search field (`searchable` turns it on or off), and from 150 it draws only the rows in view, so thousands open at once; a calendar's heading, in `Ui.calendar` and `Ui.datePicker`, has lists to jump to a month and a year; and a `Ui.textarea` with `autoGrow` grows and shrinks with its text, from its `rows` up to its `maxRows` (or a `max-block-size` you set), then scrolls. `Ui.otp` draws a box per character over one unseen input, as shadcn's InputOTP does, so paste, autofill from SMS and forms work as on any input: give it `value` and `onInput` to keep the code in the Model. These are the behaviours a Model can't hold, so the Page's generated browser entry wires them; `defineUi()` does it on a Datastar page.
 
@@ -320,6 +320,7 @@ view: (h, model) =>
 It has what a dashboard's tables need, each turned on by an option:
 
 - **`select`** puts a checkbox on each row and one in the header for the page, keyed by `key` (a row's `id` by default). Picked rows show a bar with their count, your `actions` and a Clear button.
+- **`actions`** draws each row's own buttons, such as a "Remove", in a last column that isn't one of the row's keys.
 - **`rowActions`** gives each row a "…" menu of actions, each with a `label`, the message it sends, and optionally an `icon`, `variant: "destructive"`, `disabled` or `separated`.
 - **`facets`** adds a filter button per column, with a menu of its values and their counts. The picked values go to the server in the args' `filters`, by column key, and a Reset button clears them and the search.
 - **`hidden`** and **`onHide`** add a Columns menu that hides and shows columns; a column with `hideable: false` stays.
