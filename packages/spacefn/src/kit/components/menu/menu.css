@@ -123,6 +123,13 @@
 		min-inline-size: max(8rem, var(--anchor-width, 0px));
 		transform-origin: var(--transform-origin, top);
 	}
+	/* The positioner is the open popover: a .ui-popover in it sits in its box, shown. */
+	.ui-positioner > .ui-popover {
+		position: static;
+		margin: 0;
+		opacity: 1;
+		translate: none;
+	}
 	.ui-menu-anchor {
 		display: contents;
 	}
