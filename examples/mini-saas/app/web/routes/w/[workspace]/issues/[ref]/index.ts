@@ -9,7 +9,7 @@ import { Ui } from "spacefn/ui/kit";
 
 import { frame, issueHref, workspaceHref } from "#lib/ui/frame.ts";
 import { refusal } from "#lib/ui/refusal.ts";
-import { ExpireToast, Toast, toast } from "#lib/ui/toast.ts";
+import { Toast, toast } from "#lib/ui/toast.ts";
 import {
 	AddComment,
 	FindIssue,
@@ -43,9 +43,6 @@ const Message = UiSchema.TaggedEnum({
 });
 
 /** Drops toast `id` once it has shown a while. */
-const expire = (id: string) =>
-	ExpireToast.make({ id }).pipe(Command.map(() => Message.Dismissed({ id })));
-
 const saved = Command.match({
 	onSuccess: () => Message.Done({ title: t("issues.saved") }),
 	onFailure: (error: { readonly _tag: string; readonly message?: string }) =>
@@ -135,16 +132,19 @@ export default Page.params({ workspace: FindWorkspace, ref: Schema.String })
 				),
 			Done: ($, { title }) => {
 				const done = toast(title, "success");
-				return $.set({ ...$.model, toast: done }).run(expire(done.id));
+				return $.set({ ...$.model, toast: done });
 			},
 			Refused: ($, { message }) => {
 				const refused = toast(t("common.refused", { message }), "error");
-				return $.set({ ...$.model, toast: refused }).run(expire(refused.id));
+				return $.set({ ...$.model, toast: refused });
 			},
 			Dismissed: ($, { id }) =>
 				id === undefined || $.model.toast?.id === id ? $.set({ ...$.model, toast: null }) : $.model,
 		},
-		subscriptions: ($) => [Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell }))],
+		subscriptions: ($) => [
+			Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell })),
+			...Ui.Shell.expire($.model.toast ? [$.model.toast] : [], (id) => Message.Dismissed({ id })),
+		],
 		head: ({ props }) => [Head.title(props.params.ref)],
 		view: (h, { shell, dueOpen, month, comment, toast }) => {
 			const { workspace, ref } = h.props.params;

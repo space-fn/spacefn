@@ -9,7 +9,7 @@ import { Ui } from "spacefn/ui/kit";
 
 import { frame, workspaceHref } from "#lib/ui/frame.ts";
 import { refusal } from "#lib/ui/refusal.ts";
-import { ExpireToast, Toast, toast } from "#lib/ui/toast.ts";
+import { Toast, toast } from "#lib/ui/toast.ts";
 import { CurrentUser, SignOut } from "#modules/users/api.ts";
 import { Visit } from "#modules/users/visit.ts";
 import {
@@ -41,9 +41,6 @@ const Message = UiSchema.TaggedEnum({
 	Refused: { message: Schema.String },
 	Dismissed: { id: Schema.optional(Schema.String) },
 });
-
-const expire = (id: string) =>
-	ExpireToast.make({ id }).pipe(Command.map(() => Message.Dismissed({ id })));
 
 const done = (title: string) =>
 	Command.match({
@@ -113,16 +110,19 @@ export default Page.params({ workspace: FindWorkspace })
 				),
 			Done: ($, { title }) => {
 				const next = toast(title, "success");
-				return $.set({ ...$.model, toast: next }).run(expire(next.id));
+				return $.set({ ...$.model, toast: next });
 			},
 			Refused: ($, { message }) => {
 				const next = toast(message, "error");
-				return $.set({ ...$.model, toast: next }).run(expire(next.id));
+				return $.set({ ...$.model, toast: next });
 			},
 			Dismissed: ($, { id }) =>
 				id === undefined || $.model.toast?.id === id ? $.set({ ...$.model, toast: null }) : $.model,
 		},
-		subscriptions: ($) => [Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell }))],
+		subscriptions: ($) => [
+			Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell })),
+			...Ui.Shell.expire($.model.toast ? [$.model.toast] : [], (id) => Message.Dismissed({ id })),
+		],
 		head: ({ props }) => [
 			Head.title(t("workspaces.settings.title", { name: props.params.workspace.name })),
 		],

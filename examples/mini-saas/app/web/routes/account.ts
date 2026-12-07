@@ -9,7 +9,7 @@ import { Ui } from "spacefn/ui/kit";
 
 import { frame } from "#lib/ui/frame.ts";
 import { refusal } from "#lib/ui/refusal.ts";
-import { ExpireToast, Toast, toast } from "#lib/ui/toast.ts";
+import { Toast, toast } from "#lib/ui/toast.ts";
 import {
 	Ability,
 	ConfirmTwoFactor,
@@ -46,9 +46,6 @@ const Message = UiSchema.TaggedEnum({
 	Refused: { message: Schema.String },
 	Dismissed: { id: Schema.optional(Schema.String) },
 });
-
-const expire = (id: string) =>
-	ExpireToast.make({ id }).pipe(Command.map(() => Message.Dismissed({ id })));
 
 const refused = (error: { readonly _tag: string; readonly message?: string }) =>
 	Message.Refused({ message: refusal(error) });
@@ -164,16 +161,19 @@ export default Page.access("authenticated")
 				),
 			Done: ($, { title }) => {
 				const next = toast(title, "success");
-				return $.set({ ...$.model, toast: next }).run(expire(next.id));
+				return $.set({ ...$.model, toast: next });
 			},
 			Refused: ($, { message }) => {
 				const next = toast(message, "error");
-				return $.set({ ...$.model, toast: next }).run(expire(next.id));
+				return $.set({ ...$.model, toast: next });
 			},
 			Dismissed: ($, { id }) =>
 				id === undefined || $.model.toast?.id === id ? $.set({ ...$.model, toast: null }) : $.model,
 		},
-		subscriptions: ($) => [Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell }))],
+		subscriptions: ($) => [
+			Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell })),
+			...Ui.Shell.expire($.model.toast ? [$.model.toast] : [], (id) => Message.Dismissed({ id })),
+		],
 		head: () => [Head.title("Account and security")],
 		view: (h, model) => {
 			const status = AsyncResult.value(h.queries.twoFactor);

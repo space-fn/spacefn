@@ -1,7 +1,6 @@
-// The web App's toasts. Ui.shell draws them, but keeps each until it's dismissed: a Page
-// runs ExpireToast beside the toast it shows, and dismisses that toast when it ends.
-import { Effect, Schema } from "effect";
-import { Command } from "effect/ui";
+// The web App's toasts. Ui.shell draws them, and a Page's subscriptions spread
+// Ui.Shell.expire over them so each closes after 5 seconds.
+import { Schema } from "effect";
 
 export const Toast = Schema.Struct({
 	id: Schema.String,
@@ -16,8 +15,3 @@ export const toast = (title: string, variant: Toast["variant"]): Toast => ({
 	title,
 	variant,
 });
-
-/** Ends 5 seconds after it starts: map it to the Page's own Message that drops toast `id`. */
-export const ExpireToast = Command.make("ExpireToast", { args: { id: Schema.String } }, ({ id }) =>
-	Effect.as(Effect.sleep("5 seconds"), id),
-);

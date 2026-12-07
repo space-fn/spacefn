@@ -9,7 +9,7 @@ import { Ui } from "spacefn/ui/kit";
 
 import { frame, issueHref, workspaceHref } from "#lib/ui/frame.ts";
 import { refusal } from "#lib/ui/refusal.ts";
-import { ExpireToast, Toast, toast } from "#lib/ui/toast.ts";
+import { Toast, toast } from "#lib/ui/toast.ts";
 import {
 	CreateIssue,
 	CreateProject,
@@ -59,9 +59,6 @@ const Message = UiSchema.TaggedEnum({
 });
 
 /** Drops toast `id` once it has shown a while. */
-const expire = (id: string) =>
-	ExpireToast.make({ id }).pipe(Command.map(() => Message.Dismissed({ id })));
-
 const refused = Command.match({
 	onSuccess: () => Message.Done({ title: t("issues.saved") }),
 	onFailure: (error: { readonly _tag: string; readonly message?: string }) =>
@@ -152,7 +149,7 @@ export default Page.params({ workspace: FindWorkspace })
 				const project = draft.project || projects[0]?.key;
 				if (!project || draft.title.trim() === "" || $.model.sending) {
 					const missing = toast(t("issues.new.missing"), "error");
-					return $.set({ ...$.model, toast: missing }).run(expire(missing.id));
+					return $.set({ ...$.model, toast: missing });
 				}
 				return $.set({ ...$.model, sending: true }).run(
 					CreateIssue.make({
@@ -177,7 +174,7 @@ export default Page.params({ workspace: FindWorkspace })
 					sending: false,
 					draft: { ...$.model.draft, title: "", due: null },
 					toast: created,
-				}).run(expire(created.id));
+				});
 			},
 			ProjectDrafted: ($, { field, value }) =>
 				$.set({
@@ -202,18 +199,19 @@ export default Page.params({ workspace: FindWorkspace })
 				),
 			Done: ($, { title }) => {
 				const done = toast(title, "success");
-				return $.set({ ...$.model, toast: done }).run(expire(done.id));
+				return $.set({ ...$.model, toast: done });
 			},
 			Refused: ($, { message }) => {
 				const refusedToast = toast(t("common.refused", { message }), "error");
-				return $.set({ ...$.model, sending: false, toast: refusedToast }).run(
-					expire(refusedToast.id),
-				);
+				return $.set({ ...$.model, sending: false, toast: refusedToast });
 			},
 			Dismissed: ($, { id }) =>
 				id === undefined || $.model.toast?.id === id ? $.set({ ...$.model, toast: null }) : $.model,
 		},
-		subscriptions: ($) => [Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell }))],
+		subscriptions: ($) => [
+			Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell })),
+			...Ui.Shell.expire($.model.toast ? [$.model.toast] : [], (id) => Message.Dismissed({ id })),
+		],
 		head: ({ props }) => [Head.title(props.params.workspace.name)],
 		view: (h, { shell, tab, draft, project, sending, toast }) => {
 			const workspace = h.props.params.workspace;

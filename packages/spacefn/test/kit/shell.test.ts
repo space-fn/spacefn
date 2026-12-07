@@ -1,4 +1,6 @@
-import { Effect, Schema } from "effect";
+import { it as effectIt } from "@effect/vitest";
+import { Effect, Fiber, Schema, Stream } from "effect";
+import { TestClock } from "effect/testing";
 import { Html as EffectHtml, HtmlServer } from "effect/ui/html";
 import { describe, expect, it } from "vitest";
 
@@ -78,4 +80,27 @@ describe("Ui.shell", () => {
 		);
 		expect(out.match(/class="ui-command-item"/g)).toHaveLength(2);
 	});
+
+	effectIt.effect("closes each toast after its duration with Shell.expire", () =>
+		Effect.gen(function* () {
+			const [first, second, ...rest] = Shell.expire(
+				[
+					{ id: "a", title: "Saved" },
+					{ id: "b", title: "Slow", duration: 10_000 },
+					{ id: "c", title: "Kept", duration: 0 },
+				],
+				(id) => `dismiss ${id}`,
+			);
+			expect(rest).toEqual([]);
+			const fiber = yield* Effect.forkChild(
+				Effect.all([Stream.runCollect(first!.stream), Stream.runCollect(second!.stream)], {
+					concurrency: "unbounded",
+				}),
+			);
+			yield* TestClock.adjust("5 seconds");
+			expect(fiber.pollUnsafe()).toBeUndefined();
+			yield* TestClock.adjust("5 seconds");
+			expect(yield* Fiber.join(fiber)).toEqual([["dismiss a"], ["dismiss b"]]);
+		}),
+	);
 });

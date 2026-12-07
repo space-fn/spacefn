@@ -365,6 +365,21 @@ view: (h, model) =>
 	}).children(page),
 ```
 
+Toasts come from the Model as well: pass `toasts` and `onDismiss`, and spread `Ui.Shell.expire` into `subscriptions` so each closes on its own after 5 seconds. A toast's `duration` (milliseconds) changes that, and `0` keeps it until it's dismissed:
+
+```ts
+subscriptions: ($) => [
+	Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell })),
+	...Ui.Shell.expire($.model.toasts, (id) => Message.Dismissed({ id })),
+],
+view: (h, model) =>
+	Ui.shell(h, {
+		// ...as above
+		toasts: model.toasts, // [{ id: "1", title: "Saved", variant: "success" }]
+		onDismiss: (id) => Message.Dismissed({ id }),
+	}).children(page),
+```
+
 The `examples/mini-shopify` app uses all three: `Ui.form` on its home, `Ui.table` on a shop, and `Ui.shell` around both. `Ui.Shell.update` also runs the theme toggle's `ApplyScheme`, which pins the scheme in the browser.
 
 ## The showcase

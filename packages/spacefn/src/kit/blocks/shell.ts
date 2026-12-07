@@ -11,7 +11,10 @@
  * update: {
  *   Shell: ($, { shell }) => Ui.Shell.update($.model.shell, shell, $.evolve({ shell: () => shell })),
  * },
- * subscriptions: ($) => [Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell }))],
+ * subscriptions: ($) => [
+ *   Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell })),
+ *   ...Ui.Shell.expire($.model.toasts, (id) => Message.Dismiss({ id })),
+ * ],
  * view: (h, model) =>
  *   Ui.shell(h, {
  *     app: "Mini Shopify",
@@ -22,8 +25,8 @@
  *   }).children(...page),
  * ```
  */
-import { Effect, Schema } from "effect";
-import { Command, Component } from "effect/ui";
+import { Effect, Schema, Stream } from "effect";
+import { Command, Component, Subscription } from "effect/ui";
 import { HtmlSubscription } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 
@@ -80,6 +83,8 @@ export interface ShellToast {
 	readonly title: string;
 	readonly description?: string | undefined;
 	readonly variant?: "default" | "success" | "error" | undefined;
+	/** How long it shows with `Shell.expire`, in milliseconds; 5000 by default, 0 keeps it. */
+	readonly duration?: number | undefined;
 }
 
 export interface ShellOptions<M> {
@@ -119,7 +124,10 @@ const initials = (name: string) =>
 		.map((word) => word[0]!.toUpperCase())
 		.join("");
 
-/** For a Page that draws `Ui.shell`: its state, the ⌘K key and the scheme. */
+/** How long a toast shows, in milliseconds, as the Datastar toasts do. */
+const TOAST_DURATION = 5000;
+
+/** For a Page that draws `Ui.shell`: its state, the ⌘K key, the scheme and the toasts' time. */
 export const Shell = {
 	state: ShellState,
 	init: { palette: false, query: "", active: 0, menu: false, scheme: "system" } as ShellState,
@@ -133,6 +141,23 @@ export const Shell = {
 				message: onChange({ ...state, palette: !state.palette, query: "", active: 0 }),
 			},
 		]),
+	/**
+	 * Closes each toast after its `duration`, 5 seconds by default, by sending
+	 * `onDismiss` with its id: spread it into the Page's `subscriptions`.
+	 */
+	expire: <M>(
+		toasts: ReadonlyArray<ShellToast>,
+		onDismiss: (id: string) => M,
+	): ReadonlyArray<Subscription.Subscription<M>> =>
+		toasts
+			.filter((toast) => (toast.duration ?? TOAST_DURATION) > 0)
+			.map((toast) =>
+				Subscription.make("ui-shell-toast", toast.id, (id) =>
+					Stream.fromEffect(
+						Effect.as(Effect.sleep(toast.duration ?? TOAST_DURATION), onDismiss(id)),
+					),
+				),
+			),
 	/**
 	 * The Page's step for a new shell state: `next`, and the scheme pinned
 	 * when the theme toggle changed it.
