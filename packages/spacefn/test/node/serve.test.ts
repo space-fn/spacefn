@@ -88,9 +88,13 @@ describe.each(hasBun ? ["node", "bun"] : ["node"])("serve, under %s", (runtime) 
 		expect(again.status).toBe(304);
 	});
 
-	it("refuses a body over the limit", async () => {
-		const response = await call("/notes", { text: "x".repeat(2 * 1024 * 1024) });
-		expect(response.status).toBe(413);
+	it("refuses a body over the limit, keeping the connection usable", async () => {
+		// Refused before reading: the unread rest must not reset the connection the client reuses.
+		for (let i = 0; i < 10; i++) {
+			const response = await call("/notes", { text: "x".repeat(2 * 1024 * 1024) });
+			expect(response.status).toBe(413);
+			expect((await call("/ticking")).status).toBe(200);
+		}
 	});
 
 	it("streams a response as it is made, and ends it when the client leaves", async () => {

@@ -1,6 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Readable } from "node:stream";
 
 import { SECURITY_HEADERS } from "spacefn/internal/runtime";
 
@@ -31,8 +30,45 @@ const badRequest = (response: ServerResponse) => {
 	response.end("Bad Request");
 };
 
+/**
+ * The request body as a web stream. Cancelling it, or a response that ends before
+ * it is read (a 413 refused up front), drains the rest instead of destroying the
+ * socket, which would reset the connection the client is about to reuse.
+ */
+const bodyOf = (
+	incoming: IncomingMessage,
+	outgoing: ServerResponse,
+): ReadableStream<Uint8Array> => {
+	let open = true;
+	const drain = () => {
+		open = false;
+		incoming.removeAllListeners("data");
+		incoming.resume();
+	};
+	outgoing.once("finish", () => {
+		if (!incoming.complete) drain();
+	});
+	return new ReadableStream<Uint8Array>({
+		start(controller) {
+			incoming.on("data", (chunk: Buffer) => {
+				controller.enqueue(new Uint8Array(chunk));
+				if ((controller.desiredSize ?? 0) <= 0) incoming.pause();
+			});
+			incoming.once("end", () => open && controller.close());
+			incoming.once("error", (error) => open && controller.error(error));
+			incoming.pause();
+		},
+		pull: () => void incoming.resume(),
+		cancel: drain,
+	});
+};
+
 /** A Node request as a web Request, its body streamed, aborted when the client goes away. */
-const toRequest = (incoming: IncomingMessage, signal: AbortSignal): Request | undefined => {
+const toRequest = (
+	incoming: IncomingMessage,
+	outgoing: ServerResponse,
+	signal: AbortSignal,
+): Request | undefined => {
 	const host = incoming.headers.host ?? "localhost";
 	const target = incoming.url ?? "/";
 	// Origin-form only, joined as text: neither `//evil.example/` nor an absolute URL picks the host.
@@ -51,7 +87,7 @@ const toRequest = (incoming: IncomingMessage, signal: AbortSignal): Request | un
 		...(bodyless
 			? {}
 			: {
-					body: Readable.toWeb(incoming) as unknown as ReadableStream<Uint8Array>,
+					body: bodyOf(incoming, outgoing),
 					duplex: "half",
 				}),
 	});
@@ -100,7 +136,7 @@ export const nodeServer = (options: WebServerOptions): Promise<WebServer> => {
 		outgoing.once("close", () => {
 			if (!outgoing.writableFinished) aborted.abort();
 		});
-		const request = toRequest(incoming, aborted.signal);
+		const request = toRequest(incoming, outgoing, aborted.signal);
 		if (!request) return badRequest(outgoing);
 		try {
 			const response = await options.fetch(request, incoming.socket.remoteAddress);
