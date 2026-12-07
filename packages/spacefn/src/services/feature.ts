@@ -37,6 +37,13 @@ export interface FeatureOptions<S, E, R> {
 	readonly resolve?: Resolve<S, E, R>;
 	/** A scope's key in storage. Default: its `id`. */
 	readonly key?: (scope: S) => string;
+	/**
+	 * Stores what `resolve` decides, so a scope keeps its first answer: right for
+	 * a rollout. `false` for a gate that follows your data, such as a plan:
+	 * `resolve` decides on each request, and only `activate` and `deactivate`
+	 * are stored, winning over it. Default `true`.
+	 */
+	readonly remember?: boolean;
 }
 
 export interface Feature<S = unknown, E = never, R = never> {
@@ -44,6 +51,7 @@ export interface Feature<S = unknown, E = never, R = never> {
 		readonly name: string;
 		readonly resolve: Resolve<S, E, R>;
 		readonly key: (scope: S) => string;
+		readonly remember: boolean;
 	};
 	readonly name: string;
 }
@@ -64,6 +72,7 @@ export const make = <S, E = never, R = never>(
 		name,
 		resolve: options.resolve ?? (() => false),
 		key: options.key ?? defaultKey,
+		remember: options.remember ?? true,
 	},
 });
 
@@ -98,7 +107,7 @@ const changed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 /**
  * Whether `feature` is on for `scope`: everyone's value if one was set, then
  * the value stored for the scope, else what `resolve` decides, stored so it
- * is decided once. A request gets the same answer each time it asks. When Kv
+ * is decided once (unless the Feature has `remember: false`). A request gets the same answer each time it asks. When Kv
  * can't be reached, the answer is `resolve`'s, unsaved, and a warning is logged:
  * a check doesn't fail the request for it.
  */
@@ -107,7 +116,7 @@ export const active = <S, E, R>(
 	scope: S,
 ): Effect.Effect<boolean, E, R | Kv> =>
 	Effect.gen(function* () {
-		const { name, resolve, key } = feature[FEATURE];
+		const { name, resolve, key, remember } = feature[FEATURE];
 		const own = storageKey(name, key(scope));
 		const seen = yield* told;
 		const before = seen?.get(own);
@@ -129,7 +138,8 @@ export const active = <S, E, R>(
 		else {
 			const decided = resolve(scope);
 			value = typeof decided === "boolean" ? decided : yield* decided;
-			if (stored !== "down") yield* write(own, value).pipe(Effect.catchTag("KvError", down));
+			if (remember && stored !== "down")
+				yield* write(own, value).pipe(Effect.catchTag("KvError", down));
 		}
 		seen?.set(own, value);
 		return value;

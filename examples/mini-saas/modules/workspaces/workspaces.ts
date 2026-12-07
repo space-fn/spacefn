@@ -1,7 +1,7 @@
 // The workspaces module's server side: what api.server.ts, the issues module and the
 // admin App run.
 import { Effect, Option } from "effect";
-import { BadRequest, Conflict, Feature, Forbidden, Kv, NotFound, SignedToken } from "spacefn";
+import { BadRequest, Conflict, Forbidden, Kv, NotFound, SignedToken } from "spacefn";
 
 import { AuthSecret } from "#infra/auth.ts";
 import { User } from "#modules/users/models.ts";
@@ -9,7 +9,6 @@ import Db from "#space/web/db/main.ts";
 
 import type * as Api from "./api.ts";
 import { MemberJoined, PlanChanged } from "./events.ts";
-import { Board } from "./features.ts";
 import { INVITE, inviteSubject, SendInvite } from "./jobs.ts";
 import { Invite, Member, type Plan, type Role, Workspace } from "./models.ts";
 
@@ -211,8 +210,6 @@ export const setPlan = (workspace: Workspace, plan: Plan) =>
 	Effect.gen(function* () {
 		if (workspace.plan === plan) return workspace;
 		const updated = yield* workspace.update({ plan });
-		// The board was decided for the old plan: let it decide again.
-		yield* Feature.forget(Board, updated);
 		yield* PlanChanged.dispatch({ workspace: updated, plan });
 		return updated;
 	});

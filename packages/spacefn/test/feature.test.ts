@@ -33,6 +33,23 @@ describe("Feature", () => {
 		}).pipe(Effect.provide(Kv.memory)),
 	);
 
+	it.effect("decides each time with remember: false, but keeps what was activated", () =>
+		Effect.gen(function* () {
+			let plan = "free";
+			const Board = Feature.make("board", {
+				for: User,
+				resolve: () => plan === "pro",
+				remember: false,
+			});
+			expect(yield* Feature.active(Board, ada)).toBe(false);
+			expect(Option.isNone(yield* Kv.get("feature:board:1"))).toBe(true);
+			plan = "pro";
+			expect(yield* Feature.active(Board, ada)).toBe(true);
+			yield* Feature.deactivate(Board, ada);
+			expect(yield* Feature.active(Board, ada)).toBe(false);
+		}).pipe(Effect.provide(Kv.memory)),
+	);
+
 	it.effect("resolves with an Effect, and is off without resolve", () =>
 		Effect.gen(function* () {
 			const Beta = Feature.make("beta", { for: User, resolve: () => Effect.succeed(true) });
