@@ -6,6 +6,8 @@ icon: code
 
 The VS Code extension `wai-lin.vscode-spacefn` knows an App's SQL, Datastar, Kit, theme tokens, Pages and handlers. It also runs the `space` CLI for you.
 
+Why an extension? Much of an App lives in strings and files TypeScript can't see: SQL, Datastar attributes, theme tokens. The extension checks those as you type, so a misspelt column or signal shows up in your editor, not at runtime.
+
 ```bash
 code --install-extension wai-lin.vscode-spacefn
 ```
@@ -14,7 +16,7 @@ It starts in any workspace that has an `infra/app.ts`.
 
 ## SQL and CSS in templates
 
-`` sql`...` `` templates and the files in `app/db/<name>/queries/` are checked against your migrations. You get diagnostics, completion of tables and columns, hover, and Go to Definition to the migration that made a column.
+`` sql`...` `` templates and the files in `database/<name>/queries/` are checked against your migrations. You get diagnostics, completion of tables and columns, hover, and Go to Definition to the migration that made a column.
 
 `` css`...` `` templates and the `<style>` tags of `` html`...` `` templates get CSS diagnostics, completion, hover and the colour picker. A `${...}` there stands for a value, a selector or whole rules, so problems that touch one aren't reported.
 
@@ -56,7 +58,7 @@ Hover shows a token's value, the file that sets it, and a swatch of its colour. 
 | --------------------------------------- | ---------------------------------------- |
 | `AppRoute.Settings`, `href="/settings"` | The Page                                 |
 | A Query or Command                      | Its handler in `api.server.ts`, and back |
-| `User.ref`, a Job, an Event             | The class's declaration                  |
+| `Model.ref(User)`, a Job, an Event      | The class's declaration                  |
 
 ## CodeLenses
 
