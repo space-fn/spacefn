@@ -53,7 +53,7 @@ When two files could match a URL, the most specific wins: a plain name beats `[p
 
 - A param name is an identifier, `[userId]` and not `[user-id]`, and a catch-all is the last segment (`ROUTE_BAD_SEGMENT`).
 - Two files for one URL shape, such as `todos/[id].ts` and `todos/[slug].ts`, are `ROUTE_DUP`.
-- A file in [`public/`](../4-public.md) at the URL of a Page or Endpoint is `PUBLIC_SHADOWS_ROUTE`.
+- A file in [`app/public/`](9-public.md) at the URL of a Page or Endpoint is `PUBLIC_SHADOWS_ROUTE`.
 
 ## An Endpoint
 

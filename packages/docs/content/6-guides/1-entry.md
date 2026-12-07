@@ -79,7 +79,7 @@ See [Jobs, Events and the schedule](7-jobs.md).
 
 ## `before`
 
-Middleware around every request, outside `app/routes/_middleware.ts`. `staticFiles()` serves `public/` and the client build on Node and AWS. On Cloudflare those are served before the Worker runs, so it lets every request through.
+Middleware around every request, outside `app/routes/_middleware.ts`. `staticFiles()` serves `app/public/` and the client build on Node and AWS. On Cloudflare those are served before the Worker runs, so it lets every request through.
 
 ## `routes`
 

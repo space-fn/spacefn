@@ -65,7 +65,7 @@ Each Function's role reaches only what its App lists in `uses`: its buckets and 
 
 ## The Function
 
-`space build` bundles each App into `dist/lambda/<app>/`: one `index.js` with everything it imports, no `node_modules`, and the client build in `client/` beside it. The Function serves `public/` and the client build itself; put CloudFront in front of it for a domain and caching.
+`space build` bundles each App into `dist/lambda/<app>/`: one `index.js` with everything it imports, no `node_modules`, and the client build in `client/` beside it. The Function serves the App's `public/` and the client build itself; put CloudFront in front of it for a domain and caching.
 
 A request, a batch of queued Jobs or a scheduled task may run for 30 seconds. A Job that fails is retried on its own, not with the rest of its batch.
 

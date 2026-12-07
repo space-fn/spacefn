@@ -16,13 +16,13 @@ my-app/
 │   ├── routes/              pages and HTTP endpoints, by URL
 │   ├── assets/              browser entries, bundled by Vite
 │   ├── lang/                translations, by locale
+│   ├── public/              files served as they are at /
 │   ├── durable-objects/     Durable Object classes (Cloudflare)
 │   └── workflows/           Workflow classes (Cloudflare)
 ├── database/                one folder per database: migrations, SQL queries, seed
 ├── modules/                 one folder per feature: Models, logic, views, client code, tests
 ├── console/                 the app's own commands: console/a/b.ts is space a:b
 ├── lib/                     what features share: UI kit, helpers, services
-├── public/                  files served as they are at /
 ├── docs/                    notes on this app, in the docs reader
 ├── configs/                 Vite, Vitest, TypeScript and Docker settings
 ├── .space/                  generated from infra/, app/ and database/; never edited
@@ -37,13 +37,13 @@ my-app/
 | [`app/entry.ts`](1-app/1-entry.md)                   | The app: services, Jobs, schedule, `onError`    |
 | [`app/routes/`](1-app/2-routes.md)                   | A file per URL: pages, routes, `_middleware.ts` |
 | [`app/assets/`](1-app/6-assets.md)                   | Scripts and stylesheets for the browser         |
+| [`app/public/`](1-app/9-public.md)                   | Static files at fixed URLs                      |
 | [`app/durable-objects/`](1-app/7-durable-objects.md) | Durable Objects, on Cloudflare                  |
 | [`app/workflows/`](1-app/8-workflows.md)             | Workflows, on Cloudflare                        |
 | [`database/`](1-database.md)                         | Databases: migrations, queries and seeds        |
 | [`modules/`](2-modules.md)                           | The app's features                              |
 | [`console/`](10-console.md)                          | Commands of the app's own, run by `space`       |
 | [`lib/`](3-lib.md)                                   | Code the features share                         |
-| [`public/`](4-public.md)                             | Static files at fixed URLs                      |
 | [`docs/`](5-docs.md)                                 | The app's own docs                              |
 | [`configs/`](6-configs.md)                           | Tool settings                                   |
 | [`.space/`](7-space.md)                              | Generated code                                  |

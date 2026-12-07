@@ -19,7 +19,8 @@ app/
 ├── theme.css
 ├── routes/
 ├── assets/
-└── lang/
+├── lang/
+└── public/
 ```
 
 With several, each App has a folder of its own, `app/<name>/`, laid out the same way:
@@ -30,11 +31,13 @@ app/
 │   ├── entry.ts
 │   ├── theme.css
 │   ├── routes/
-│   └── lang/
+│   ├── lang/
+│   └── public/
 └── admin/
     ├── entry.ts
     ├── routes/
-    └── lang/
+    ├── lang/
+    └── public/
 infra/
 modules/
 lib/
@@ -118,6 +121,8 @@ export default app(manifest, {
 The other generated imports move the same way: `#space/admin/db/main.ts` and `#space/admin/ui/routes.ts`. Its Jobs, Event listeners and schedule are listed in this entry, and only this App runs them. See [The entry](1-entry.md).
 
 An App's `theme.css` is `app/<name>/theme.css`. An App without one uses `app/theme.css`, so Apps that look alike can share it.
+
+An App's static files are `app/<name>/public/`, served at `/`: each App has its own favicon and `robots.txt`. A file both serve goes in both folders. See [`app/public/`](../4-folders/1-app/9-public.md).
 
 ## Lang files
 

@@ -72,8 +72,10 @@ my-app/
 │   │   ├── counter.ts          the page at /counter: state in the browser only
 │   │   ├── counter.test.ts     its test, skipped as a route
 │   │   └── _middleware.ts      refuses cross-site form posts, on every request
-│   └── assets/
-│       └── site.css            the stylesheet every page loads
+│   ├── assets/
+│   │   └── site.css            the stylesheet every page loads
+│   └── public/
+│       └── favicon.svg         served as is, at /favicon.svg
 ├── database/
 │   └── main/
 │       ├── migrations/         the schema, written in TypeScript
@@ -89,8 +91,6 @@ my-app/
 ├── lib/
 │   └── ui/
 │       └── base.css            styles every feature shares
-├── public/
-│   └── favicon.svg             served as is, at /favicon.svg
 ├── docs/
 │   └── index.md                your app's own docs, in the same reader as these
 ├── configs/

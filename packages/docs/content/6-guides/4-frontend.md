@@ -156,15 +156,15 @@ The same split as the rest of the app (see [Conventions](../2-conventions.md#whe
 ```txt
 my-app/
 ├── app/
-│   └── assets/
-│       └── site.css         the entry on every page: @imports the stylesheets
+│   ├── assets/
+│   │   └── site.css         the entry on every page: @imports the stylesheets
+│   └── public/              files served as they are at /
 ├── modules/
 │   └── <feature>/
 │       ├── client/          its other browser code, such as web components
 │       └── <feature>.css    its styles
-├── lib/
-│   └── ui/                  the UI kit: components, design tokens
-└── public/                  files served as they are at /
+└── lib/
+    └── ui/                  the UI kit: components, design tokens
 ```
 
 An entry is each file directly in `app/assets/`, named after the file: `app/assets/site.css` is `site`. Every Effect UI page loads `site` (a `site.ts` too, if there is one). Keep entries to a few lines, so the code itself lives with its feature:
@@ -219,7 +219,7 @@ In dev the tags point at the sources, after Vite's client and what plugins add t
 
 ## Public files
 
-Files in `public/`, at the app root, are served as they are at `/`: `public/favicon.svg` is `/favicon.svg`. They are copied into the build and, on both Platforms, answered before the app runs, so a public file at a route's URL is an error from `space gen`. Put files there that need a fixed URL (icons, `robots.txt`, images linked from elsewhere); import the rest from `app/assets/`, so they get hashed names.
+Files in `app/public/` (`app/<name>/public/` with several Apps) are served as they are at `/`: `app/public/favicon.svg` is `/favicon.svg`. They are copied into the build and, on both Platforms, answered before the app runs, so a public file at a route's URL is an error from `space gen`. Put files there that need a fixed URL (icons, `robots.txt`, images linked from elsewhere); import the rest from `app/assets/`, so they get hashed names.
 
 ## CSS
 

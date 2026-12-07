@@ -20,13 +20,13 @@ my-app/
 │   ├── head.ts              the <head> every page starts from
 │   ├── routes/              pages and HTTP endpoints, by URL  → Pages, Routes
 │   ├── assets/              browser scripts and styles         → Frontend
+│   ├── public/              files served as they are, at /
 │   ├── durable-objects/     Durable Object classes             (Cloudflare only)
 │   └── workflows/           Workflow classes                   (Cloudflare only)
 ├── database/<name>/         one database: migrations/, queries/, seed.ts
 ├── modules/<feature>/       one feature: logic, Models, Queries and Commands, tests
 ├── lib/                     code features share: UI pieces, helpers, services
 ├── console/                 the app's own commands: console/a/b.ts is `space a:b`
-├── public/                  files served as they are, at /
 ├── docs/                    the app's own docs
 ├── configs/                 Vite, Vitest, TypeScript (and Dockerfile on Node)
 └── .space/                  generated: never edit or commit it

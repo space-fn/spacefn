@@ -16,6 +16,7 @@ app/
 ├── routes/              Pages and Endpoints, by URL
 ├── assets/              browser scripts and styles, bundled by Vite
 ├── lang/                translations: lang/<locale>/<namespace>.json
+├── public/              files served as they are at /
 ├── durable-objects/     Durable Object classes (Cloudflare only)
 └── workflows/           Workflow classes (Cloudflare only)
 ```
@@ -30,6 +31,7 @@ app/
 | [`routes/`](2-routes.md)                   | A file per URL                                    |
 | [`assets/`](6-assets.md)                   | Scripts and stylesheets for the browser           |
 | `lang/`                                    | [I18n](../../6-guides/13-i18n.md)                 |
+| [`public/`](9-public.md)                   | Static files at fixed URLs                        |
 | [`durable-objects/`](7-durable-objects.md) | Durable Objects                                   |
 | [`workflows/`](8-workflows.md)             | Workflows                                         |
 

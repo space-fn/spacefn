@@ -32,7 +32,8 @@ my-app/
 │   ├── entry.ts            the app: its services, queue and cron handlers, onError
 │   ├── routes/             pages and endpoints: index.ts is /, todos/[id].ts is /todos/:id
 │   │   └── _middleware.ts  wraps the requests to its folder
-│   └── assets/             browser entries, bundled by Vite; a page loads them with assets("name")
+│   ├── assets/             browser entries, bundled by Vite; a page loads them with assets("name")
+│   └── public/             files served as they are at /
 ├── database/
 │   └── main/               migrations/ in TypeScript, queries/ in SQL, seed.ts
 ├── modules/
@@ -40,7 +41,6 @@ my-app/
 ├── console/                commands of its own: console/users/prune.ts is space users:prune
 ├── lib/
 │   └── ui/                 code features share: the base styles
-├── public/                 files served as they are at /
 ├── docs/                   notes on this app, in Markdown: npm run docs shows them
 ├── configs/
 │   ├── vite.ts             Vite, with spacefn's plugin
