@@ -115,7 +115,7 @@ const nextSteps = (db: string, folder: string | undefined) => `Next, in the file
 
   .env
     AUTH_SECRET=   (openssl rand -base64 32)
-    APP_URL=http://localhost:3000   (the App's own address; each stage's .env.<stage> has its own)
+    APP_URL=http://localhost:5173   (the App's own address; each stage's .env.<stage> has its own)
 
 Then: space migrate --db ${db}`;
 

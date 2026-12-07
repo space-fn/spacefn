@@ -28,9 +28,11 @@ export const ResendKey = Env.secret("RESEND_API_KEY");
 Then `.env` gives each a value on your machine. `GREETING` has a default, so it can be left out:
 
 ```sh [.env]
-APP_URL=http://localhost:3000
+APP_URL=http://localhost:5173
 RESEND_API_KEY=re_test_123
 ```
+
+`space dev` serves `http://localhost:5173`, and warns when an `APP_URL` in `.env` points elsewhere, as links in mail would then go nowhere.
 
 A variable with no value and no default stops the App as it starts, with an `ENV_INVALID` error that names it.
 

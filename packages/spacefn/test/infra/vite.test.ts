@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
 	appToPick,
+	appUrlMismatch,
 	assetsModule,
 	cloudflareAssetFiles,
 	DEV_HEAD_URL,
@@ -323,5 +324,21 @@ describe("the Bun app", () => {
 				server.kill("SIGTERM");
 			}
 		});
+	});
+});
+
+describe("appUrlMismatch", () => {
+	const served = ["http://localhost:5173/", "http://192.168.1.2:5173/"];
+
+	it("says nothing when APP_URL is the dev server, or isn't set", () => {
+		expect(appUrlMismatch("http://localhost:5173", served)).toBeUndefined();
+		expect(appUrlMismatch("http://192.168.1.2:5173/app", served)).toBeUndefined();
+		expect(appUrlMismatch(undefined, served)).toBeUndefined();
+	});
+
+	it("names the dev server's origin when APP_URL points elsewhere", () => {
+		expect(appUrlMismatch("http://localhost:3000", served)).toContain(
+			"Set APP_URL=http://localhost:5173 in .env",
+		);
 	});
 });

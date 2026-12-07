@@ -12,6 +12,7 @@ import { SPACE_PATH } from "spacefn/internal/kit";
 import { HSTS, SECURITY_HEADERS } from "spacefn/internal/runtime";
 import {
 	isRunnableDevEnvironment,
+	loadEnv,
 	type Manifest,
 	type Plugin,
 	type ResolvedConfig,
@@ -296,6 +297,33 @@ const announce = (dev: ViteDevServer, label: string, path: string, after?: () =>
 	});
 };
 
+/**
+ * A warning when `APP_URL`, where links in mail point, isn't on the dev server:
+ * `http://localhost:3000` when it serves `http://localhost:5173/`, say.
+ */
+export const appUrlMismatch = (
+	appUrl: string | undefined,
+	served: readonly string[],
+): string | undefined => {
+	if (!appUrl || served.length === 0) return undefined;
+	const origin = URL.parse(appUrl)?.origin;
+	if (origin === undefined || served.some((url) => URL.parse(url)?.origin === origin))
+		return undefined;
+	return `APP_URL is ${appUrl}, but the dev server is at ${served[0]}: links in mail won't reach it. Set APP_URL=${URL.parse(served[0]!)!.origin} in .env.`;
+};
+
+/** Warns, under Vite's URLs, when the App's `APP_URL` points elsewhere. */
+const checkAppUrl = (dev: ViteDevServer, root: string) => {
+	const { APP_URL } = loadEnv(dev.config.mode, root, "APP_URL");
+	const printUrls = dev.printUrls.bind(dev);
+	dev.printUrls = () => {
+		printUrls();
+		const urls = dev.resolvedUrls;
+		const mismatch = appUrlMismatch(APP_URL, urls ? [...urls.local, ...urls.network] : []);
+		if (mismatch) dev.config.logger.warn(`  ${mismatch}`);
+	};
+};
+
 /** The docs reader at /__space/docs/, when the app has spacefn-docs. */
 const serveDocs = async (dev: ViteDevServer, root: string) => {
 	const docs = await loadDocs(root);
@@ -411,6 +439,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			server = dev;
 			if (dev.config.mode === "test") return;
 			announce(dev, "Space", `${SPACE_PATH}/`);
+			checkAppUrl(dev, app.root);
 			await serveDocs(dev, app.root);
 		},
 		resolveId: (id) => {
