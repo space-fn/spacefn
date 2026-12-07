@@ -89,15 +89,27 @@ export const iconNamesIn = (source: string): Set<string> =>
 
 const SOURCE = /\.(ts|tsx|js|jsx|mts|html|md)$/;
 
-/** The icon names a folder's source files mention, plus the Kit's own. */
+/** Folders that hold no source of the App's own: dependencies, build output, dot folders. */
+const SKIP = (name: string) => name === "node_modules" || name === "dist" || name.startsWith(".");
+
+/**
+ * The icon names the source files under `dir` mention, plus the Kit's own. Give
+ * it the project's root: a frame in `lib/` or a menu in `modules/` names icons too.
+ */
 export const iconNamesUsed = async (dir: string): Promise<Set<string>> => {
 	const names = new Set(KIT_ICONS);
-	const files = await readdir(dir, { recursive: true }).catch(() => [] as string[]);
-	for (const file of files) {
-		if (!SOURCE.test(file) || file.includes("node_modules")) continue;
-		const text = await readFile(join(dir, file), "utf8").catch(() => "");
-		for (const name of iconNamesIn(text)) names.add(name);
-	}
+	const walk = async (folder: string): Promise<void> => {
+		const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
+		for (const entry of entries) {
+			if (entry.isDirectory()) {
+				if (!SKIP(entry.name)) await walk(join(folder, entry.name));
+			} else if (SOURCE.test(entry.name)) {
+				const text = await readFile(join(folder, entry.name), "utf8").catch(() => "");
+				for (const name of iconNamesIn(text)) names.add(name);
+			}
+		}
+	};
+	await walk(dir);
 	return names;
 };
 

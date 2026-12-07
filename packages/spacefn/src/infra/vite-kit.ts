@@ -20,9 +20,9 @@ import { setTokens, themeTokens } from "./theme-tokens.ts";
 /** Where `space dev` shows every Kit component: under `/__space`, clear of the App's routes. */
 export const SHOWCASE_PATH = "/__space/ui";
 
-/** The sprite for the icons named under `app/`, with the Kit's own. */
+/** The sprite for the icons the project's source names, with the Kit's own. */
 export const appSprite = async (root: string): Promise<string> =>
-	iconSprite(await iconNamesUsed(join(root, "app")));
+	iconSprite(await iconNamesUsed(root));
 
 /** The App's `theme.css`: `app/<app>/theme.css` in a Stack, else `app/theme.css`. */
 const themeOf = (root: string, out: string) =>
@@ -210,7 +210,7 @@ const serve = (dev: ViteDevServer, app: KitApp) => {
 		if (path === Kit.ICON_SPRITE) {
 			const sprite = async () =>
 				iconSprite([
-					...(await iconNamesUsed(join(root(), "app"))),
+					...(await iconNamesUsed(root())),
 					...iconsDrawn(await showcasePage(dev, root(), out())),
 					...iconsDrawn(await spacePage(dev, root(), out())),
 					...iconsDrawn(await i18nPage(dev, app)),
