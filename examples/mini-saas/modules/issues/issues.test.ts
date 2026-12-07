@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Effect, Exit } from "effect";
-import { Http } from "spacefn";
+import { Auth, Http } from "spacefn";
 import { testApp } from "spacefn/testing";
 
 import { Web } from "#infra/app.ts";
@@ -57,11 +57,12 @@ const setup = (http = Http.fake({ "POST hooks.test/*": Http.json({ ok: true }) }
 					email_verified_at: Date.now(),
 				}),
 			);
-		const ada = app.actingAs(yield* person("Ada"));
+		const adaUser = yield* person("Ada");
+		const ada = app.actingAs(adaUser);
 		const bobUser = yield* person("Bob");
 		const bob = app.actingAs(bobUser);
 		value(yield* ada.rpc(CreateWorkspace, { slug: "acme", name: "Acme" }));
-		return { app, ada, bob, bobUser };
+		return { app, ada, adaUser, bob, bobUser };
 	});
 
 describe("workspaces", () => {
@@ -266,6 +267,46 @@ describe("issues", () => {
 			expect(got.headers.get("content-disposition")).toContain("inline");
 			expect(yield* Effect.promise(() => got.text())).toBe("hello");
 			expect((yield* bob.fetch(file!.href)).status).toBe(404);
+		}),
+	);
+
+	it.effect("answers the API for a token that may", () =>
+		Effect.gen(function* () {
+			const { app, ada, adaUser, bobUser } = yield* setup();
+			value(yield* ada.rpc(CreateProject, { workspace: "acme", key: "WEB", name: "Website" }));
+			const reader = yield* app.run(
+				Auth.token({ user: adaUser, name: "ci", abilities: ["issues:read"] }),
+			);
+			const outsider = yield* app.run(
+				Auth.token({ user: bobUser, name: "ci", abilities: ["issues:read", "issues:write"] }),
+			);
+			const call = (token: string | null, init: RequestInit = {}) =>
+				app.fetch("/api/v1/w/acme/issues", {
+					...init,
+					headers: {
+						"content-type": "application/json",
+						...(token === null ? {} : { authorization: `Bearer ${token}` }),
+					},
+				});
+			const post = { method: "POST", body: JSON.stringify({ project: "WEB", title: "From CI" }) };
+
+			expect((yield* call(null)).status).toBe(401);
+			expect((yield* call(reader, post)).status).toBe(403);
+			expect((yield* call(outsider)).status).toBe(404);
+			value(
+				yield* ada.rpc(CreateIssue, {
+					workspace: "acme",
+					project: "WEB",
+					title: "Logo",
+					body: "",
+					priority: 0,
+					dueOn: null,
+				}),
+			);
+			const listed = yield* call(reader);
+			expect(listed.status).toBe(200);
+			const body = (yield* Effect.promise(() => listed.json())) as { issues: { ref: string }[] };
+			expect(body.issues.map((issue) => issue.ref)).toEqual(["WEB-1"]);
 		}),
 	);
 });

@@ -17,10 +17,12 @@ export class User extends Model.Class<User>("User")(
 	{ table: "users", db: Db },
 ) {}
 
-// `Auth.user` and the `user` of handlers and `access` policies are a User.
+// `Auth.user` and the `user` of handlers and `access` policies are a User, and
+// `Auth.can` and `Auth.token` take only these abilities (the account page's Ability).
 declare module "spacefn/ui" {
 	interface Register {
 		user: User;
+		abilities: "issues:read" | "issues:write";
 	}
 }
 
