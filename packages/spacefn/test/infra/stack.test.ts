@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { RenamePolicy } from "alchemy/Rename";
 import { Effect, Option } from "effect";
+import { App, Env } from "spacefn";
+import { Observe } from "spacefn/observe";
 
-import { ownOf } from "../../src/infra/stack.ts";
+import { ownOf, runningApps } from "../../src/infra/stack.ts";
 
 /** The id a resource is made under, and the former ids it claims. */
 const made = (own: ReturnType<typeof ownOf>, id: string) =>
@@ -27,4 +29,17 @@ describe("own", () => {
 			});
 		}),
 	);
+});
+
+describe("runningApps", () => {
+	const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
+	const Web = App.make("web", { uses: [Dashboard] });
+	const Admin = App.make("admin", { uses: [] });
+	const apps = [Web, Admin, Dashboard];
+
+	it("runs every App, or the one space dev --app names with the Observe it reports to", () => {
+		expect(runningApps(apps, undefined)).toEqual(apps);
+		expect(runningApps(apps, "web")).toEqual([Web, Dashboard]);
+		expect(runningApps(apps, "admin")).toEqual([Admin]);
+	});
 });

@@ -158,18 +158,18 @@ Because `lang.d.ts` is one file for the whole Stack, `t` takes any App's keys an
 
 ## The `--app` flag
 
-A command that works on one App takes `--app <name>`. With one App it can be left out. With several, leaving it out fails with an error listing the Apps, except in `space dev`, which serves the first.
+A command that works on one App takes `--app <name>`. With one App it can be left out. With several, leaving it out fails with an error listing the Apps, except in `space dev`, which serves the first on Node and every App on Cloudflare.
 
-| Command                                      | What `--app` picks                             |
-| -------------------------------------------- | ---------------------------------------------- |
-| `space dev --app <name>`                     | The App to serve, when one runs on Node or AWS |
-| `space build --app <name>`                   | The App to build into `dist/`                  |
-| `space route:list --app <name>`              | Whose Pages and Endpoints to list              |
-| `space lang:add`, `lang:set`                 | Whose `lang/` and Overrides                    |
-| `space feature:activate`, `:deactivate`      | Whose entry to run in                          |
-| `space jobs:failed`, `jobs:retry`            | Whose entry to run in                          |
-| `space make:page <path> --app <name>`        | Writes to `app/<name>/routes/`                 |
-| `space make:theme --from <url> --app <name>` | Rewrites `app/<name>/theme.css`                |
+| Command                                      | What `--app` picks                           |
+| -------------------------------------------- | -------------------------------------------- |
+| `space dev --app <name>`                     | The App to serve, with Observe if it reports |
+| `space build --app <name>`                   | The App to build into `dist/`                |
+| `space route:list --app <name>`              | Whose Pages and Endpoints to list            |
+| `space lang:add`, `lang:set`                 | Whose `lang/` and Overrides                  |
+| `space feature:activate`, `:deactivate`      | Whose entry to run in                        |
+| `space jobs:failed`, `jobs:retry`            | Whose entry to run in                        |
+| `space make:page <path> --app <name>`        | Writes to `app/<name>/routes/`               |
+| `space make:theme --from <url> --app <name>` | Rewrites `app/<name>/theme.css`              |
 
 `space gen`, `space deploy` and `space destroy` work on the whole Stack and take no `--app`. A console command picks its App with its `app` field instead; see [console/](../4-folders/10-console.md).
 

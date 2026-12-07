@@ -47,7 +47,7 @@ export interface DeployApp {
 	readonly name: string;
 	/** Its folder in `.space/`: `""` for a Stack of one App, else its name. */
 	readonly out: string;
-	/** Its place in the Stack's `apps`, from 0. */
+	/** Its place in the Stack's `apps` (those `space dev --app` runs), from 0. */
 	readonly index: number;
 	/** `package.json` `imports` folders, which a deploy hashes with `app/`. */
 	readonly folders: readonly string[];
@@ -320,6 +320,18 @@ const deployOf = (
 		} satisfies DeployApp;
 	});
 
+/**
+ * The Apps the Stack runs: every one, or under `space dev --app <name>` that
+ * App alone, with Observe when it reports there, as `space dev` runs one App on Node.
+ */
+export const runningApps = (apps: readonly App[], only: string | undefined): readonly App[] => {
+	if (only === undefined) return apps;
+	const app = apps.find((other) => other[APP].name === only);
+	if (!app) return apps;
+	const reports = infos(app).some((info) => info.kind === OBSERVE);
+	return apps.filter((other) => other === app || (reports && isObserve(other)));
+};
+
 export const Stack = {
 	/**
 	 * The app's **Stack**, the default export of `infra/app.ts`: its Apps and
@@ -350,7 +362,9 @@ export const Stack = {
 				: Effect.tap(make, (value) => Effect.sync(() => made.set(id, value)));
 		// Observe deploys first, so the Apps that report to it get its URL; it does not count as an App of its own.
 		const single = options.apps.filter((app) => !isObserve(app)).length === 1;
-		const ordered = [...options.apps.entries()].sort(
+		// SPACE_DEV_APP: `space dev --app` on Cloudflare (DEV_APP in alchemy.ts).
+		const running = runningApps(options.apps, process.env.SPACE_DEV_APP);
+		const ordered = [...running.entries()].sort(
 			([, a], [, b]) => Number(isObserve(b)) - Number(isObserve(a)),
 		);
 		const stack = Alchemy.Stack(

@@ -128,7 +128,11 @@ const devCommand = Command.make(
 				? observe && reports
 					? devNodeWithObserve(root, app, observe, asked)
 					: devNode(root, app, asked)
-				: runAlchemy(root, "dev", { stage: Option.getOrUndefined(stage), port: asked });
+				: runAlchemy(root, "dev", {
+						stage: Option.getOrUndefined(stage),
+						port: asked,
+						app: Option.getOrUndefined(name),
+					});
 			yield* Fiber.interrupt(watcher);
 			yield* exitCode(code);
 		}).pipe(Effect.catch(report)),

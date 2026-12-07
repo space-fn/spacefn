@@ -15,6 +15,8 @@ export type AlchemyCommand = "dev" | "deploy" | "destroy";
 
 /** How `space dev --port` reaches the Stack, which gives the first App that port and the next ones the ports after it. */
 export const DEV_PORT = "SPACE_DEV_PORT";
+/** The App `space dev --app` runs on Cloudflare, for the Stack to run it alone. */
+export const DEV_APP = "SPACE_DEV_APP";
 
 export interface AlchemyOptions {
 	/** Default: Alchemy's own (`$ALCHEMY_STAGE`, else `dev_$USER`) for dev, `prod` otherwise. */
@@ -23,6 +25,8 @@ export interface AlchemyOptions {
 	readonly yes?: boolean;
 	/** The dev server's port, for the Stack to read. */
 	readonly port?: number | undefined;
+	/** The one App dev runs (and Observe, if it reports there); default every App. */
+	readonly app?: string | undefined;
 }
 
 /**
@@ -128,6 +132,7 @@ export const runAlchemy = (root: string, command: AlchemyCommand, options: Alche
 			...envFileValues(root, command, stageFor(command, options) ?? "dev"),
 			...(command === "deploy" ? { [DEPLOYING]: "1" } : {}),
 			...(options.port === undefined ? {} : { [DEV_PORT]: String(options.port) }),
+			...(command === "dev" && options.app !== undefined ? { [DEV_APP]: options.app } : {}),
 		},
 		// `alchemy dev` doesn't always exit on SIGTERM.
 		killAfterMs: 5_000,
