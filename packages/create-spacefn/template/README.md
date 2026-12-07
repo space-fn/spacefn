@@ -31,7 +31,6 @@ my-app/
 ├── app/
 │   ├── entry.ts            the app: its services, queue and cron handlers, onError
 │   ├── routes/             pages and endpoints: index.ts is /, todos/[id].ts is /todos/:id
-│   │   └── _middleware.ts  wraps the requests to its folder
 │   ├── assets/             browser entries, bundled by Vite; a page loads them with assets("name")
 │   └── public/             files served as they are at /
 ├── database/

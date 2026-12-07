@@ -70,8 +70,7 @@ my-app/
 │   ├── routes/
 │   │   ├── index.ts            the page at /: the todo list
 │   │   ├── counter.ts          the page at /counter: state in the browser only
-│   │   ├── counter.test.ts     its test, skipped as a route
-│   │   └── _middleware.ts      refuses cross-site form posts, on every request
+│   │   └── counter.test.ts     its test, skipped as a route
 │   ├── assets/
 │   │   └── site.css            the stylesheet every page loads
 │   └── public/
