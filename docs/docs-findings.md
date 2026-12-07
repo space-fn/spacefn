@@ -17,3 +17,7 @@ The new app's `configs/tsconfig.json` includes `infra`, `app`, `lib`, `modules`,
 ## `TestApp.rpc`'s JSDoc says a defect fails the test
 
 `packages/spacefn/src/testing/index.ts` documents `rpc` with "A defect fails the test", but the call ends in `Effect.exit`, so a defect comes back as a `Die` in the `Exit` like any other failure. The Testing guide follows the code. Either change the comment, or make `rpc` die on a defect.
+
+## An App with Lang files fails the type-check inside spacefn
+
+Once an App has `app/lang/`, codegen registers its keys, and `pnpm check` fails in spacefn's own source: `packages/spacefn/src/lang/lang.ts:245` casts `activeTranslator()` straight to `(k: string, v?: Values) => string`, which TypeScript refuses (TS2352) when the registered `Translate` takes only known keys. Going through `unknown` first (`as unknown as ...`) fixes it. The I18n guide's examples type-check apart from this.
