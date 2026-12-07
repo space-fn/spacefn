@@ -5,9 +5,9 @@ icon: cloud-upload
 
 # CI/CD
 
-A deploy from CI is the same command as from your machine, without the questions:
+Deploying from CI means every deploy runs the tests first and comes from the commit in git, not from whatever is on someone's machine. It is the same command as from your machine, without the questions:
 
-```sh
+```bash
 npm ci                                  # also runs space gen
 npm test
 npx space deploy --stage prod --yes
@@ -27,6 +27,7 @@ On your machine, the first deploy signs you in through the browser. CI can't, so
    | Account → **Secrets Store: Edit** | every app: the key to Alchemy's deploy state |
    | Account → **D1: Edit**            | D1 databases, as the scaffolded app has      |
    | Account → **Queues: Edit**        | `Queue.make` queues                          |
+   | Account → **Hyperdrive: Edit**    | `neon` databases                             |
 
    Secrets Store needs **Edit** even to read the key: Alchemy reads it through a temporary Worker bound to it.
 
@@ -41,7 +42,7 @@ Alchemy keeps the deploy state in the account too, so CI and your machine see th
 
 1. Deploy once from your machine, with the production values in `.env.prod`, so the Worker exists:
 
-   ```sh
+   ```bash
    npx space deploy --stage prod
    ```
 
@@ -101,8 +102,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # infra/env.ts's variables:
-          SITE_URL: ${{ vars.SITE_URL }}
-          STRIPE_KEY: ${{ secrets.STRIPE_KEY }}
+          APP_URL: ${{ vars.APP_URL }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
 ```
 
 `concurrency` keeps two deploys of the same stage from running at once.
@@ -126,7 +127,8 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      SITE_URL: https://pr-${{ github.event.number }}.example.com
+      APP_URL: https://pr-${{ github.event.number }}.example.com
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
