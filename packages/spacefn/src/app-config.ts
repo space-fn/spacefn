@@ -26,6 +26,8 @@ export interface AppConfig {
 	readonly observe?: ObserveConfig;
 	/** From `App.make`'s `lang`. */
 	readonly lang?: LangDefinition;
+	/** From `App.make`'s `modules`: the modules whose `*.server.ts` files it serves. Default all. */
+	readonly modules?: readonly string[];
 }
 
 /** The Observe App's generated parts: its entry, unless the app writes one, and its Database. */

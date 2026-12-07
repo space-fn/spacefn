@@ -236,13 +236,33 @@ const planUi = Effect.fnUntraced(function* (
 
 const SERVER_FILE = /^(.*)\.server\.(tsx?)$/;
 
-/** Pairs each `*.server.ts` file with the shared file beside it: `api.server.ts` with `api.ts`. */
-const planApi = Effect.fnUntraced(function* (files: readonly string[]) {
+const MODULE_FILE = /^modules\/([^/]+)\//;
+
+/**
+ * Pairs each `*.server.ts` file with the shared file beside it: `api.server.ts` with `api.ts`.
+ * With `modules`, those in other folders of `modules/` are left out.
+ */
+const planApi = Effect.fnUntraced(function* (
+	files: readonly string[],
+	modules: readonly string[] | undefined,
+) {
 	const present = new Set(files);
+	if (modules) {
+		const found = new Set(files.flatMap((file) => MODULE_FILE.exec(file)?.[1] ?? []));
+		const missing = modules.find((name) => !found.has(name));
+		if (missing !== undefined)
+			return yield* fail(
+				"APP_MODULE_MISSING",
+				`App.make's modules lists ${missing}, which has no modules/${missing}/ folder`,
+				`Pick from the folders of modules/: ${[...found].sort().join(", ") || "(none)"}.`,
+			);
+	}
 	const api: PlannedApi[] = [];
 	for (const server of files) {
 		const match = SERVER_FILE.exec(server);
 		if (!match) continue;
+		const module = MODULE_FILE.exec(server)?.[1];
+		if (modules && module !== undefined && !modules.includes(module)) continue;
 		const shared = [`${match[1]}.ts`, `${match[1]}.tsx`].find((file) => present.has(file));
 		if (!shared)
 			return yield* fail(
@@ -543,7 +563,7 @@ export const planApp = Effect.fnUntraced(function* (
 		routes,
 		ui,
 		head: tree.head,
-		api: yield* planApi(tree.codeFiles),
+		api: yield* planApi(tree.codeFiles, app.modules),
 		middleware: planMiddleware(dir, tree.routes),
 		durableObjects,
 		workflows,

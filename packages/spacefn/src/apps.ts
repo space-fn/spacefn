@@ -80,6 +80,12 @@ export interface AppDefinition<U extends readonly Resource[] = readonly Resource
 	readonly platform?: PlatformRef;
 	/** Translations: `default` is the Locale whose Lang files give the keys and their types. Default `en`. */
 	readonly lang?: LangDefinition;
+	/**
+	 * The folders of `modules/` whose `*.server.ts` files this App serves, such as
+	 * `["workspaces"]`. Default every module. `lib/` and the other code folders
+	 * are served either way.
+	 */
+	readonly modules?: readonly string[];
 }
 
 /** An App's Translation settings, from `App.make`. */
@@ -103,6 +109,7 @@ export interface App<
 		readonly uses: U;
 		readonly platform: PlatformRef | undefined;
 		readonly lang?: LangDefinition;
+		readonly modules?: readonly string[];
 	};
 }
 
@@ -143,6 +150,7 @@ export const App = {
 				uses: definition.uses,
 				platform: definition.platform,
 				...(definition.lang ? { lang: definition.lang } : {}),
+				...(definition.modules ? { modules: definition.modules } : {}),
 			},
 		};
 	},

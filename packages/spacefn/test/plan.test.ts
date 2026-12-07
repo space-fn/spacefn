@@ -82,6 +82,24 @@ describe("planApp server queries and commands", () => {
 		const error = planError(tree({ codeFiles: ["modules/todos/api.server.ts"] }));
 		expect([error.code, error.file]).toEqual(["API_SHARED_MISSING", "modules/todos/api.server.ts"]);
 	});
+
+	it("serves only the modules an App lists", () => {
+		const files = [
+			"modules/todos/api.server.ts",
+			"modules/todos/api.ts",
+			"modules/users/api.server.ts",
+			"modules/users/api.ts",
+			"lib/health.server.ts",
+			"lib/health.ts",
+		];
+		const result = plan(tree({ codeFiles: files }), { ...appConfig(), modules: ["todos"] });
+		expect(result.api.map((api) => api.server)).toEqual([
+			"modules/todos/api.server.ts",
+			"lib/health.server.ts",
+		]);
+		const error = planError(tree({ codeFiles: files }), { ...appConfig(), modules: ["billing"] });
+		expect(error.code).toBe("APP_MODULE_MISSING");
+	});
 });
 
 describe("planApp routes", () => {

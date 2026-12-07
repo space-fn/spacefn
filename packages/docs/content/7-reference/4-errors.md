@@ -28,6 +28,7 @@ Found when `space gen`, `space dev`, `space build` or `space deploy` reads `infr
 | `INFRA_GENERATED`      | `.space/infra.json` is missing or unreadable: run `space gen`.                                       |
 | `APP_DUPLICATE`        | Two Apps of the Stack have the same name.                                                            |
 | `APP_PICK`             | The Stack has several Apps and the command needs one (`--app <name>`), or no App has the name given. |
+| `APP_MODULE_MISSING`   | `App.make`'s `modules` lists a name with no `modules/<name>/` folder.                                |
 | `NAME_INVALID`         | A Stack, Database, Queue or other Resource has a name that isn't lowercase letters, digits and `-`.  |
 | `PLATFORM_UNSUPPORTED` | The App uses something its Platform doesn't run, such as a D1 database on Node.                      |
 | `GITIGNORE_SPACE`      | `.space/` is not in `.gitignore`.                                                                    |

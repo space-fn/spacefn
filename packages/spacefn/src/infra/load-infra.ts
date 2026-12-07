@@ -177,6 +177,7 @@ export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> 
 				out: single ? "" : meta.name,
 				uses,
 				...(meta.lang ? { lang: meta.lang } : {}),
+				...(meta.modules ? { modules: meta.modules } : {}),
 			});
 		}
 		return {
