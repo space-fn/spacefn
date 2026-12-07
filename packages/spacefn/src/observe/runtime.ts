@@ -1,7 +1,7 @@
 // Observe at runtime: its App's `observe(...)`, the receiver its routes call, and
 // the gate in front of the dashboard. `spacefn/observe/runtime`.
 import { Config, Effect, Layer, Metric, Option, Redacted } from "effect";
-import { HttpServerRequest, HttpServerResponse } from "effect/http";
+import { HttpMiddleware, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { app, type AppOptions, type SpaceApp } from "../app.ts";
 import { constantTimeEqual } from "../auth/encoding.ts";
@@ -195,7 +195,11 @@ export const droppedBatches = Metric.counter("observe.batches.dropped", {
 	description: "OTLP batches Observe accepted and could not store",
 });
 
-/** Receives one OTLP/HTTP JSON request: decode, then {@link ingest}. */
+/**
+ * Receives one OTLP/HTTP JSON request: decode, then {@link ingest}. A batch
+ * taken writes no request log line: Apps send one every few seconds (metrics
+ * every 10 even when idle), which would bury the console. A refused one does.
+ */
 export const receive = <A>(
 	decode: (body: any) => A,
 	into: (rows: A) => Parameters<typeof ingest>[3],
@@ -216,7 +220,9 @@ export const receive = <A>(
 				),
 			),
 		);
-		return HttpServerResponse.jsonUnsafe({ partialSuccess: {} });
+		return yield* HttpMiddleware.withLoggerDisabled(
+			Effect.succeed(HttpServerResponse.jsonUnsafe({ partialSuccess: {} })),
+		);
 	});
 
 const settingsOf = (runtime: ObserveRuntime["Service"]) => ({
