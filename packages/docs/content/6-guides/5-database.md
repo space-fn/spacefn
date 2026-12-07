@@ -166,7 +166,7 @@ export const basics = (userId: number) =>
 ```
 
 - `find(key)` gives an `Option`; `findOrFail(key)` and `firstOrFail()` fail with `NotFound`, which a route answers with a 404. `count()` counts.
-- Each column is a static with `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `contains`, `startsWith`, `endsWith`, `in`, `isNull`, `asc` and `desc`; `Model.and` and `Model.or` combine conditions. A field named like a class static, such as `name`, is only in `User.columns.name`.
+- Each column is a static with `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `contains`, `startsWith`, `endsWith`, `in`, `isNull`, `asc` and `desc`; `Model.and` and `Model.or` combine conditions. Every column is also in `User.columns`, which is the only way to a field named like a class's own static: `User.name` is the class's name (`Function.name`), a string, so `User.name.asc()` doesn't type-check; write `User.columns.name.asc()`. The same goes for `length`.
 - `like` takes its pattern as it is, so a `%` or `_` in it is a wildcard. For text a user typed, use `contains`, `startsWith` or `endsWith`: they escape it, so a search for `%` doesn't match every row. In a query file, pass `Model.escapeLike(q)` and end the pattern with `ESCAPE '\'`.
 - **Relations** are `hasMany`, `hasOne` and `belongsTo`, with the key `<model>Id` unless `foreignKey` says otherwise. `.with(Todo.attachments, Todo.user)` loads them onto each row, with one more query per relation. There is no lazy loading, so a page never runs a query per row by accident. A `hasOne` or `belongsTo` is an `Option`.
 
