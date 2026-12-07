@@ -28,9 +28,10 @@ export const Web = App.make("web", {
 	lang: { default: "en", from: [Locale.query(), Locale.cookie(), Locale.header()] },
 });
 
-// Every module's api.server.ts is served by every App, so Admin lists what the users module needs too.
+// Admin serves only the workspaces module's api.server.ts, so it lists only what that needs.
 export const Admin = App.make("admin", {
-	uses: [Main, AdminToken, AuthSecret, AuthMail, Emails, Work, FreeProjects, Dashboard],
+	uses: [Main, AdminToken, AuthSecret, Emails, Dashboard],
+	modules: ["workspaces"],
 });
 
 export default Stack.make("mini-saas", { platform: Node, apps: [Web, Admin, Dashboard] });
