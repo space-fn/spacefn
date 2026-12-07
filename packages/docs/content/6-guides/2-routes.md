@@ -147,6 +147,8 @@ export default [
 
 Export one middleware, or an array that runs in order, the first outermost.
 
+CSRF protection needs no middleware: it is on in every App by default, and `csrf` in the entry's `app()` configures it. See [CSRF](#csrf).
+
 Every response already has these headers, unless it sets its own:
 
 | Header                              | Value                                             |
@@ -200,7 +202,7 @@ Middleware is per folder. To guard a single Endpoint, give it an `access` policy
 
 ### CSRF
 
-Every App checks for cross-site requests, around all its Pages, Endpoints, Queries and Commands. Nothing to add. It refuses state-changing requests (anything but `GET`, `HEAD` and `OPTIONS`) that a browser marks as cross-site, through `Origin` or `Sec-Fetch-Site`, with a `403`. Browsers always send one of them, so that covers login CSRF too. Requests with neither header come from other clients and pass, unless they carry the session cookie: `session`, Auth's default, or the name in `csrf({ cookie })`. `origins` lists other origins allowed to post, such as an admin site.
+On by default; `csrf` in the entry's `app()` configures it. Every App checks for cross-site requests, around all its Pages, Endpoints, Queries and Commands, with no middleware to add. It refuses state-changing requests (anything but `GET`, `HEAD` and `OPTIONS`) that a browser marks as cross-site, through `Origin` or `Sec-Fetch-Site`, with a `403`. Browsers always send one of them, so that covers login CSRF too. Requests with neither header come from other clients and pass, unless they carry the session cookie: `session`, Auth's default, or the name in `csrf({ cookie })`. `origins` lists other origins allowed to post, such as an admin site.
 
 The options go in the entry, and `csrf: false` turns the check off, for an App that browsers on other sites are meant to call and that signs nobody in with a cookie:
 
@@ -211,7 +213,7 @@ export default app(manifest, {
 });
 ```
 
-`csrf(...)` is also a middleware, for a folder that needs stricter options than the rest.
+`csrf(...)` is also a middleware, only for a folder that needs stricter options than the rest: in `_middleware.ts` it runs a second check, inside the App's.
 
 ### CORS
 
