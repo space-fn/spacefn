@@ -48,7 +48,8 @@ describe("Crypt", () => {
 			expect(a).toMatch(/^v1\.[\w-]+\.[\w-]+$/);
 			expect(a).not.toBe(b);
 			expect(yield* Crypt.decrypt(a)).toBe("sk_live_1");
-			const tampered = `${a.slice(0, -2)}AA`;
+			// Changes the last character whatever it is, so it never matches by chance.
+			const tampered = `${a.slice(0, -1)}${a.endsWith("A") ? "B" : "A"}`;
 			expect(yield* Effect.flip(Crypt.decrypt(tampered))).toBeInstanceOf(DecryptError);
 		}).pipe(Effect.provide(keys(first))),
 	);
