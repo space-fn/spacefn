@@ -3,8 +3,8 @@ import { Effect } from "effect";
 
 import type { AppConfig } from "../src/app-config.ts";
 import type { PlatformName as Platform } from "../src/apps.ts";
-import { planApp } from "../src/codegen/plan.ts";
-import { renderApp } from "../src/codegen/render.ts";
+import { planApp, type AppPlan } from "../src/codegen/plan.ts";
+import { renderApp, renderSharedDb } from "../src/codegen/render.ts";
 import type { AppTree } from "../src/codegen/scan-app.ts";
 import { appConfig, dbFolder, stackConfig, tree, usedDb } from "./codegen-fixtures.ts";
 
@@ -208,5 +208,16 @@ describe("renderApp", () => {
 			}
 			"
 		`);
+	});
+
+	it("gives several Apps one db import, re-exporting the first App's", () => {
+		const plan = (out: string, db: readonly string[]) =>
+			({ out, db: db.map((name) => ({ name })) }) as unknown as AppPlan;
+		const files = renderSharedDb([plan("web", ["main"]), plan("admin", ["main", "audit"])]);
+		expect(Object.keys(files)).toEqual(["db/main.ts", "db/audit.ts"]);
+		expect(files["db/main.ts"]).toContain('export * from "../web/db/main.ts";');
+		expect(files["db/main.ts"]).toContain('export { default } from "../web/db/main.ts";');
+		expect(files["db/audit.ts"]).toContain('"../admin/db/audit.ts"');
+		expect(renderSharedDb([plan("", ["main"])])).toEqual({});
 	});
 });
