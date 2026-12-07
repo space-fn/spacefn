@@ -4,7 +4,9 @@ icon: file-text
 
 # Pages
 
-A file in `app/routes/` whose default export is a `Page` from `spacefn/ui` is an [Effect UI](https://effect.website) page: the server renders it with its data, and the browser hydrates it and goes from page to page without a reload. The Page is built in steps, each optional, and ends in `.make`:
+A file in `app/routes/` whose default export is a `Page` from `spacefn/ui` is an [Effect UI](https://effect.website) page. The server renders it with its data, so the first view is fast and works without JavaScript. Then the browser takes over: it goes from page to page without a reload.
+
+A Page is built in steps, each optional, and ends in `.make`. This one shows a todo with its attachments and lets its owner rename it:
 
 ```ts [app/routes/todos/[id].ts]
 import { Schema } from "effect";
@@ -12,7 +14,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Head, UiSchema } from "effect/ui";
 import { Page } from "spacefn/ui";
 
-import { FindTodo, ListNotes, RenameTodo } from "#modules/todos/api.ts";
+import { FindTodo, ListAttachments, RenameTodo } from "#modules/todos/api.ts";
 
 const Message = UiSchema.TaggedEnum({
 	UpdatedTitle: { value: Schema.String },
@@ -21,20 +23,20 @@ const Message = UiSchema.TaggedEnum({
 });
 
 // /todos/:id
-export default Page.params({ id: FindTodo })
+export default Page.params({ todo: FindTodo })
 	.access("authenticated")
 	.model(Schema.Struct({ title: Schema.String, alert: Schema.String }))
 	.message(Message)
 	.queries({
-		notes: { query: ListNotes, args: ($) => ({ todo: $.props.params.id.id }) },
+		attachments: { query: ListAttachments, args: ($) => ({ todo: $.props.params.todo.id }) },
 	})
 	.make({
-		init: ($) => ({ title: $.props.params.id.title, alert: "" }),
+		init: ($) => ({ title: $.props.params.todo.title, alert: "" }),
 		update: {
 			UpdatedTitle: ($, { value }) => $.evolve({ title: () => value }),
 			SubmittedTitle: ($) =>
 				$.run(
-					RenameTodo.make({ id: $.props.params.id.id, title: $.model.title }).pipe(
+					RenameTodo.make({ id: $.props.params.todo.id, title: $.model.title }).pipe(
 						Command.match({
 							onSuccess: () => Component.noop,
 							onFailure: (error) => Message.Rejected({ message: error.message }),
@@ -43,7 +45,7 @@ export default Page.params({ id: FindTodo })
 				),
 			Rejected: ($, { message }) => $.evolve({ alert: () => message }),
 		},
-		head: ({ props }) => [Head.title(props.params.id.title)],
+		head: ({ props }) => [Head.title(props.params.todo.title)],
 		view: (h, { title, alert }) =>
 			h.main.children(
 				h.form.on("submit", Message.SubmittedTitle()).children(
@@ -51,7 +53,11 @@ export default Page.params({ id: FindTodo })
 					h.button.attr("type", "submit").children("Rename"),
 				),
 				alert ? h.p.attr("role", "alert").children(alert) : null,
-				AsyncResult.getOrElse(h.queries.notes, () => []).map((note) => h.p.children(note.text)),
+				h.ul.children(
+					...AsyncResult.getOrElse(h.queries.attachments, () => []).map((file) =>
+						h.li.children(file.name),
+					),
+				),
 			),
 	});
 ```
@@ -65,7 +71,7 @@ Call `.model` and `.message` before `.queries`, so TypeScript can type the queri
 - **A Query** loads the record: its payload is the segment, as in `FindTodo` with payload `{ id: Schema.FiniteFromString }`, and the param is what it returns. A Query that fails is a `404`.
 - **A Schema** decodes the segment: `Page.params({ slug: Schema.NonEmptyString })`. A segment that doesn't decode is a `404`.
 
-A Query param does the work a folder's middleware did before: the shop in `examples/mini-shopify` is `Page.params({ shop: FindShop })`, so every storefront page gets the shop, or a 404.
+Why a Query and not a plain id? Because then the page never runs without its record: `Page.params({ todo: FindTodo })` gives every todo page the todo, or a 404, with no lookup of its own.
 
 ### Search params
 
@@ -90,14 +96,13 @@ Codegen reads the names from the call, so give them as string literals. `AppRout
 - **`"anyone"`**, the default.
 - **`"authenticated"`**: a visitor who isn't signed in is sent to `/login` with a `303`.
 - **A policy**, `({ user, payload, params }) => Effect<boolean>`. `false` is a `403`.
-- **`{ authenticated: policy }`**: signed in, or `/login`, and then the policy, whose `user` is never undefined. `Auth.can("shops:read")` is one of these, so a page takes the same [abilities](8-auth.md) as an Endpoint.
+- **`{ authenticated: policy }`**: signed in, or `/login`, and then the policy, whose `user` is never undefined. `Auth.can("todos:read")` is one of these, so a page takes the same [abilities](8-auth.md) as an Endpoint.
 
 These are the forms an Endpoint, Query and Command take, so each page can have its own rule. The server checks the sign-in first, then loads the params (one that names nothing is a `404`), then runs the policy. It gets `params` as loaded, a Query param's record and all, and `payload`, the raw params as strings:
 
-```ts
-// app/routes/shops/[shop]/edit.ts
-export default Page.params({ shop: FindShop })
-	.access({ authenticated: ({ user, params }) => Effect.succeed(params.shop.ownerId === user.id) })
+```ts [app/routes/todos/[id]/edit.ts]
+export default Page.params({ todo: FindTodo })
+	.access({ authenticated: ({ user, params }) => Effect.succeed(params.todo.userId === user.id) })
 	.make(/* ... */);
 ```
 
@@ -119,20 +124,31 @@ export const Todo = Schema.Struct({
 	id: Schema.Number,
 	title: Schema.String,
 	done: Schema.Boolean,
+	userId: Schema.Number,
 });
+
+export const Attachment = Schema.Struct({ key: Schema.String, name: Schema.String });
 
 export const FindTodo = Query.make("FindTodo", {
 	payload: { id: Schema.FiniteFromString },
 	success: Todo,
 	errors: [NotFound],
 	access: "authenticated",
+	staleTime: "1 minute",
+});
+
+export const ListAttachments = Query.make("ListAttachments", {
+	payload: { todo: Schema.Number },
+	success: Schema.Array(Attachment),
+	access: "authenticated",
+	staleTime: "1 minute",
 });
 
 export const RenameTodo = Command.make("RenameTodo", {
 	payload: { id: Schema.Number, title: Schema.NonEmptyString },
 	errors: [NotFound],
 	access: "authenticated",
-	invalidates: ({ id }) => [FindTodo.entry({ id: String(id) })],
+	invalidates: ({ id }) => [FindTodo.entry({ id })],
 });
 ```
 
@@ -143,6 +159,7 @@ import * as Todos from "./todos.ts";
 
 export default Api.handle({
 	FindTodo: ({ id }) => Todos.find(id),
+	ListAttachments: ({ todo }) => Todos.attachments(todo),
 	RenameTodo: Todos.rename,
 });
 ```
@@ -152,6 +169,7 @@ export default Api.handle({
 - **`payload`**, what it's called with. A Command's payload that doesn't decode fails with `FieldErrors`, which hold the message for each field.
 - **`errors`**, the failures the page may see, typed: `BadRequest`, `NotFound`, `Conflict` and the others `spacefn/ui` exports, or your own `Schema.TaggedErrorClass`. A handler that fails with anything else is a defect: the page sees it as a failure, and the server logs it.
 - **`access`**, the same as a Page's, with `payload` the decoded payload. The server checks it on every call.
+- **`staleTime`** (Queries), how long a result stays fresh before the page asks again, such as `"1 minute"` or `"Infinity"`. Every Query but a live one needs it.
 - **`invalidates`** (Commands), the Queries to load again when it succeeds.
 
 `$.run(Command.make(payload))` runs a Command. Every Command can fail, with `FieldErrors` if nothing else, so pipe it through `Command.match` to say what the page does either way. `Component.noop` does nothing.
@@ -160,17 +178,18 @@ export default Api.handle({
 
 A Query with `refreshOn` stays current: it runs again in every browser that shows it whenever one of those Events is dispatched, anywhere in the app.
 
-```ts [modules/products/api.ts]
-export const Stock = Query.make("Stock", {
-	payload: { product: Schema.Number },
+Here every open page's count of open todos updates when any todo is completed:
+
+```ts [modules/todos/api.ts]
+export const OpenTodos = Query.make("OpenTodos", {
 	success: Schema.Number,
-	access: "anyone",
-	refreshOn: ["ProductSold"],
+	access: "authenticated",
+	refreshOn: ["TodoCompleted"],
 });
 ```
 
-```ts
-yield* ProductSold.dispatch({ product, quantity });
+```ts [modules/todos/todos.ts]
+yield* TodoCompleted.dispatch({ todo });
 ```
 
 `refreshOn` lists Event classes or their tags; a tag keeps the Event's code out of the browser bundle, since `api.ts` is imported there. The server streams the Query's result over the [Bus](6-services.md#bus), and checks `access` again on each run, so a user who loses access stops getting updates. A live Query takes no `staleTime`: it's fresh while the page is open. On AWS it answers once and doesn't update; see [AWS](../5-deployment/3-aws.md#things-to-know).
