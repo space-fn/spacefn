@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -20,7 +20,7 @@ const freePort = () =>
 const processesOf = (path: string) =>
 	spawnSync("pgrep", ["-f", path], { encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean);
 
-describe.skipIf(!hasBun)("serve, under Bun", () => {
+describe.each(hasBun ? ["node", "bun"] : ["node"])("serve, under %s", (runtime) => {
 	let server: ChildProcess;
 	let base: string;
 	let log = "";
@@ -38,8 +38,8 @@ describe.skipIf(!hasBun)("serve, under Bun", () => {
 	beforeAll(async () => {
 		const port = await freePort();
 		base = `http://127.0.0.1:${port}`;
-		server = spawn("bun", [script], {
-			env: { ...process.env, PORT: String(port), SPACE_DATA_DIR: `${dir}/serve` },
+		server = spawn(runtime, [script], {
+			env: { ...process.env, PORT: String(port), SPACE_DATA_DIR: `${dir}/serve-${runtime}` },
 			stdio: ["ignore", "pipe", "pipe"],
 		});
 		server.stdout!.on("data", (chunk) => (log += chunk));
@@ -58,6 +58,53 @@ describe.skipIf(!hasBun)("serve, under Bun", () => {
 		expect(file.body).toBe("hello from the client build\n");
 		expect(file.headers.get("cache-control")).toContain("immutable");
 		expect((await call("/../package.json")).status).toBe(404);
+	});
+
+	it("refuses dotfiles and answers every fallback with the security headers", async () => {
+		const dotfile = await call("/.hidden");
+		expect(dotfile.status).toBe(404);
+		expect(dotfile.body).not.toContain("SECRET");
+		expect(dotfile.headers.get("x-content-type-options")).toBe("nosniff");
+		// A request target that would name another host must not reach the app as that host.
+		const raw = await new Promise<string>((resolve) => {
+			let text = "";
+			const socket = connect(Number(new URL(base).port), "127.0.0.1", () =>
+				socket.write("GET //evil.example/whoami HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"),
+			);
+			socket.on("data", (chunk) => (text += chunk));
+			socket.on("close", () => resolve(text));
+		});
+		expect(raw).toMatch(/^HTTP\/1.1 308/);
+		expect(raw.toLowerCase()).toContain("location: /evil.example/whoami\r\n");
+		expect(raw.toLowerCase()).toContain("x-content-type-options: nosniff");
+	});
+
+	it("answers one range of a static file", async () => {
+		const response = await fetch(`${base}/assets/hello.txt`, { headers: { range: "bytes=0-4" } });
+		expect(response.status).toBe(206);
+		expect(await response.text()).toBe("hello");
+		const etag = (await call("/assets/hello.txt")).headers.get("etag")!;
+		const again = await fetch(`${base}/assets/hello.txt`, { headers: { "if-none-match": etag } });
+		expect(again.status).toBe(304);
+	});
+
+	it("refuses a body over the limit", async () => {
+		const response = await call("/notes", { text: "x".repeat(2 * 1024 * 1024) });
+		expect(response.status).toBe(413);
+	});
+
+	it("streams a response as it is made, and ends it when the client leaves", async () => {
+		const aborted = new AbortController();
+		const response = await fetch(`${base}/ticks`, { signal: aborted.signal });
+		const reader = response.body!.getReader();
+		let text = "";
+		while (text.split("tick").length <= 3)
+			text += new TextDecoder().decode((await reader.read()).value);
+		expect((await json("/ticking")).ticking).toBe(1);
+		aborted.abort();
+		for (let i = 0; i < 30 && (await json("/ticking")).ticking > 0; i++)
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		expect((await json("/ticking")).ticking).toBe(0);
 	});
 
 	it("serves routes on a libSQL file database", async () => {

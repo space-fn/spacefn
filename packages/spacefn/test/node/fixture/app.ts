@@ -1,5 +1,6 @@
-// A small App as `space gen` and entry.ts would wire it, run by serve.test.ts under Bun.
+// A small App as `space gen` and entry.ts would wire it, run by serve.test.ts under Node and Bun.
 import { Duration, Effect, Option, Schema, Stream } from "effect";
+import { HttpServerResponse } from "effect/http";
 import {
 	app,
 	Bus,
@@ -55,6 +56,9 @@ class SendEmail extends Job.Class<SendEmail>("SendEmail")(
 		}),
 ) {}
 
+/** Open `/ticks` streams, so the test sees one end when its client leaves. */
+let ticking = 0;
+
 const at = (path: `/${string}`) => ({ path, params: [], file: `app/routes${path}.ts` }) as const;
 
 const manifest = {
@@ -93,6 +97,33 @@ const manifest = {
 			// A request that never ends, as a live page's stream doesn't.
 			...at("/hang"),
 			module: { default: Endpoint.get({ access: "anyone" }).handle(() => Effect.never) },
+		},
+		{
+			// A response that streams until the client leaves, as a live page's does.
+			...at("/ticks"),
+			module: {
+				default: [
+					Endpoint.get({ access: "anyone" }).handle(() =>
+						Effect.sync(() => {
+							ticking++;
+							return HttpServerResponse.stream(
+								Stream.tick("50 millis").pipe(
+									Stream.map(() => "tick\n"),
+									Stream.encodeText,
+									Stream.ensuring(Effect.sync(() => ticking--)),
+								),
+								{ contentType: "text/plain" },
+							);
+						}),
+					),
+				],
+			},
+		},
+		{
+			...at("/ticking"),
+			module: {
+				default: Endpoint.get({ access: "anyone" }).handle(() => Effect.sync(() => ({ ticking }))),
+			},
 		},
 		{
 			...at("/mail"),
