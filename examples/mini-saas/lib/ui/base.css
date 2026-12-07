@@ -101,3 +101,26 @@ body:not(:has(.ui-shell)) {
 		text-decoration: underline;
 	}
 }
+
+.muted {
+	color: var(--muted-foreground);
+}
+
+.comments {
+	display: grid;
+	gap: calc(var(--spacing) * 3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.comment-meta {
+	display: flex;
+	gap: calc(var(--spacing) * 2);
+	align-items: baseline;
+	color: var(--muted-foreground);
+
+	& strong {
+		color: var(--foreground);
+	}
+}
