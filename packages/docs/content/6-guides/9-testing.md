@@ -4,7 +4,13 @@ icon: test-pipe
 
 # Testing
 
+Tests let you change code without fear: they check that adding a todo still works after you refactor it. spacefn makes them fast and real at once, booting your actual App with in-memory services.
+
 Tests sit next to the code they test, as `*.test.ts`: a feature's in its `modules/<feature>/` folder, shared code's in `lib/`. `npm test` runs every one in `app/`, `modules/` and `lib/` with Vitest, through `configs/vitest.ts`, which merges `configs/vite.ts` so the spacefn plugin runs too. They run in Node, in memory: no Worker, no Docker, no database server.
+
+```bash
+npm test
+```
 
 A test boots an App the way it runs. `testApp(Web)` takes the App from `infra/app.ts` and loads its `entry.ts`, with every service it lists, on the **memory Platform**: under Vitest, the plugin makes `spacefn/platform` give Kv, Blob, Queue, Bus, RateLimiter and Mail in memory, and a fresh in-memory SQLite database for each of the App's databases, with every migration applied. Tests are Effects, so they use `it.effect` from `@effect/vitest`.
 
@@ -48,19 +54,22 @@ Each `testApp` builds the App once, in the test's scope: a new one is a new, emp
 
 `app.rpc` sends the call the page's button would, through the same RPC endpoint, and decodes the answer: an `Exit` with the success value or a declared error. A Command checks its payload first, as the browser does, so a bad one ends in `FieldErrors`:
 
-```ts
-const exit = yield* app.rpc(CreateShop, { slug: "acme", name: "Acme" });
-expect(exit).toEqual(Exit.succeed(shop));
+```ts [modules/todos/todos.test.ts]
+import { Cause, Exit } from "effect";
+import { FieldErrors } from "spacefn/ui";
 
-const taken = yield* app.rpc(CreateShop, { slug: "acme", name: "Again" });
-expect(Exit.isFailure(taken) && Cause.squash(taken.cause)).toBeInstanceOf(Conflict);
+const exit = yield* app.rpc(AddTodo, { title: "Ship" });
+expect(exit).toEqual(Exit.succeed(1));
+
+const empty = yield* app.rpc(AddTodo, { title: "" });
+expect(Exit.isFailure(empty) && Cause.squash(empty.cause)).toBeInstanceOf(FieldErrors);
 ```
 
 A defect, a refused `access` included, is a `Die` in the `Exit`, as the page sees it.
 
 ### Signed in
 
-`app.actingAs(user)` gives the same App, sharing its database, where every `fetch` and `rpc` is made as `user`: `currentUser` and an `access` rule see them. The App itself stays signed out.
+`app.actingAs(user)` gives the same App, sharing its database, where every `fetch` and `rpc` is made as `user`: `Auth.user` and an `access` rule see them. The App itself stays signed out.
 
 To test signing in itself, call the Commands: like a browser, the App keeps the cookies its responses set and sends them back, so after `app.rpc(SignIn, ...)` the next calls are the user's, until `app.rpc(SignOut)` expires the cookie. `make:auth`'s `modules/users/users.test.ts` does this.
 
@@ -68,7 +77,8 @@ The App keeps each cookie's name and value, and drops one that has expired (`Max
 
 ```ts
 const user = yield* app.run(UserFactory.create());
-const exit = yield* app.actingAs(user).rpc(CreateShop, { slug: "acme", name: "Acme" });
+const missing = yield* app.actingAs(user).rpc(RenameTodo, { id: 99, title: "Ship" });
+expect(Exit.isFailure(missing) && Cause.squash(missing.cause)).toBeInstanceOf(NotFound);
 ```
 
 ### Factories and a module's code
@@ -77,54 +87,71 @@ const exit = yield* app.actingAs(user).rpc(CreateShop, { slug: "acme", name: "Ac
 
 ```ts
 const app = yield* testApp(Web);
-yield* app.run(ShopFactory.createMany(3));
-expect(yield* app.run(Shops.list)).toHaveLength(3);
+const user = yield* app.run(UserFactory.create());
+yield* app.run(TodoFactory.createMany(3, { userId: user.id }));
+expect(yield* app.run(Todos.openCount(user.id))).toBe(3);
 ```
 
 ## Mail, Jobs and Events
 
 `testApp` puts fakes over the entry's services. Each records what the App does, for the test to assert on:
 
-- **Mail** goes to `Mail.memory`: nothing is sent. `app.mail.sent(WelcomeMail)` lists each message, rendered, with its `to`, `subject` and `html`.
-- **Jobs** run inline: `dispatch` runs the Job at once, once, in the fiber that dispatched it, so a Command's test sees what its Jobs did. `app.jobs.dispatched(NotifyAdmin)` lists each, with its `outcome` (`"done"`, or `"failed"` when its run failed). `testApp(Web, { jobs: "record" })` only records them. Inline is not how a queue runs a Job: a `delay` is ignored, a Job that fails is not tried again (no `tries`, no `backoff`), and it runs inside the dispatcher's transaction, where a deployed Job runs later and on its own. Test what a Job does on failure by running it yourself, and use `jobs: "record"` when the code after `dispatch` must not see the Job's work.
-- **Events** run their listeners, from the entry's `listen`, as in the app; `app.events.dispatched(ShopCreated)` lists each.
+- **Mail** goes to `Mail.memory`: nothing is sent. `app.mail.sent(DueMail)` lists each message, rendered, with its `to`, `subject` and `html`.
+- **Jobs** run inline: `dispatch` runs the Job at once, once, in the fiber that dispatched it, so a Command's test sees what its Jobs did. `app.jobs.dispatched(CompleteTodo)` lists each, with its `outcome` (`"done"`, or `"failed"` when its run failed). `testApp(Web, { jobs: "record" })` only records them.
+
+Inline is not how a queue runs a Job: a `delay` is ignored, a Job that fails is not tried again (no `tries`, no `backoff`), and it runs inside the dispatcher's transaction, where a deployed Job runs later and on its own. Test what a Job does on failure by running it yourself, and use `jobs: "record"` when the code after `dispatch` must not see the Job's work.
+
+- **Events** run their listeners, from the entry's `listen`, as in the app; `app.events.dispatched(TodoCompleted)` lists each.
 
 ```ts
-yield* app.rpc(CreateShop, { slug: "acme", name: "Acme" });
-expect(app.events.dispatched(ShopCreated)).toHaveLength(1);
-expect(app.mail.sent(ShopOpenedMail)).toMatchObject([{ subject: "New shop: Acme" }]);
+const user = yield* app.run(UserFactory.create());
+const today = new Date().toISOString().slice(0, 10);
+const todo = yield* app.run(TodoFactory.create({ userId: user.id, title: "Ship", dueOn: today }));
+yield* app.run(SendDueMail.dispatch({ todo }));
+expect(app.jobs.dispatched(SendDueMail)).toMatchObject([{ outcome: "done" }]);
+expect(app.mail.sent(DueMail)).toMatchObject([{ subject: "Due today: Ship" }]);
 ```
 
 ## The network
 
-`testApp(App, { http: Http.fake({...}) })` answers the App's outgoing requests: the first pattern that matches answers, and a request none matches fails the test. Without `http`, every outgoing request fails the test, so no test reaches a real service by accident; `http: Http.real()` sends them for real and still records them. A pattern is `"host/path"`, with `*` for any run of characters and an optional method.
+`testApp(App, { http: Http.fake({...}) })` answers the App's outgoing requests: the first pattern that matches answers, and a request none matches fails the test. Without `http`, every outgoing request fails the test, so no test reaches a real service by accident, or gets slow and flaky; `http: Http.real()` sends them for real and still records them. A pattern is `"host/path"`, with `*` for any run of characters and an optional method.
 
-```ts
-const app =
-	yield *
-	testApp(Shops, {
-		http: Http.fake({
-			"POST api.stripe.com/v1/charges": Http.json({ id: "ch_1" }),
-			"api.example.com/*": Http.status(503),
-		}),
-	});
-app.http.assertSent((request) => request.url.pathname === "/v1/charges");
+The todo app posts to Slack, and reads public holidays from a calendar service:
+
+```ts [modules/todos/notify.test.ts]
+import { Http } from "spacefn";
+import { testApp } from "spacefn/testing";
+
+const app = yield* testApp(Web, {
+	env: { SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/T0/B0/x" },
+	http: Http.fake({
+		"POST hooks.slack.com/services/*": Http.text("ok"),
+		"date.nager.at/*": Http.status(503),
+	}),
+});
+// ... complete a todo ...
+app.http.assertSent((request) => request.url.hostname === "hooks.slack.com");
 ```
 
-`Http.json`, `Http.text` and `Http.status` make answers; a function of the request makes one per request. Without `http`, requests go to the network.
+`Http.json`, `Http.text` and `Http.status` make answers; a function of the request makes one per request.
 
 ## Env and services
 
 A test reads no env variable from the machine: `infra/env.ts`'s Resources get their defaults, and `env` sets the rest.
 
 ```ts
-const app = yield* testApp(Shops, { env: { ADMIN_EMAIL: "ops@example.com" } });
+const app = yield* testApp(Web, { env: { SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/T0/B0/x" } });
 ```
 
 `services` is a Layer over the entry's own: a stand-in for one of its services, e.g. an API client that talks to the network.
 
+Here the [`Slack` service](6-services.md#your-own-services) is swapped for one that only remembers what it would post:
+
 ```ts
-const app = yield* testApp(Shops, { services: Layer.succeed(Payments, fakePayments) });
+const posted: string[] = [];
+const app = yield* testApp(Web, {
+	services: Layer.succeed(Slack)({ post: (text) => Effect.sync(() => posted.push(text)) }),
+});
 ```
 
 ## Without an App
