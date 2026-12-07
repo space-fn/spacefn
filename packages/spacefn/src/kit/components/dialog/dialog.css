@@ -13,9 +13,15 @@
 		background: var(--background);
 		color: var(--foreground);
 		box-shadow: var(--shadow-lg);
-		&[open] {
+		&[open],
+		&:is(div) {
 			display: grid;
 			gap: calc(var(--spacing) * 4);
+		}
+		/* Ui.confirmDialog's popup: a div in a portal, sized to its content. */
+		&:is(div) {
+			z-index: 50;
+			block-size: fit-content;
 		}
 		&[data-size="sm"] {
 			max-inline-size: 24rem;
@@ -34,7 +40,8 @@
 				display 0.15s allow-discrete;
 			opacity: 0;
 			scale: 0.96;
-			&[open] {
+			&[open],
+			&[data-open] {
 				opacity: 1;
 				scale: 1;
 				@starting-style {
@@ -43,6 +50,15 @@
 				}
 			}
 		}
+	}
+	.ui-confirm-dialog {
+		display: contents;
+	}
+	.ui-dialog-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 50;
+		background: oklch(0 0 0 / 0.5);
 	}
 	.ui-dialog-header {
 		display: flex;

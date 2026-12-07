@@ -49,6 +49,7 @@ export const KIT_MESSAGES = {
 	"dateField.second": "Second",
 	"dateField.times": "Times",
 	"dateField.year": "Year",
+	"dialog.cancel": "Cancel",
 	"dialog.close": "Close",
 	"dropzone.browse": "Browse",
 	"dropzone.title": "Drop files here",

@@ -7,6 +7,7 @@
 import { DateTime } from "effect";
 import type { View } from "effect/ui";
 import {
+	AlertDialog,
 	Calendar,
 	Combobox,
 	ContextMenu,
@@ -671,3 +672,75 @@ export const dateRangePicker = <M>(h: H<M>, o: DateRangePickerOptions<M>) => {
 			),
 	});
 };
+
+export interface ConfirmDialogOptions<M> {
+	/** Tells two dialogs under one parent apart. */
+	readonly key?: string | undefined;
+	/** Whether it shows: the Page keeps it in its Model and sets it from any message. */
+	readonly open: boolean;
+	readonly title: string;
+	readonly description?: string | undefined;
+	/** The confirming button's text. */
+	readonly confirm: string;
+	/** The other button's text. Default "Cancel". */
+	readonly cancel?: string | undefined;
+	/** Draws the confirming button red, for what can't be undone. */
+	readonly destructive?: boolean | undefined;
+	readonly size?: "default" | "sm" | undefined;
+	/** More content between the description and the buttons. */
+	readonly body?: View.Input<M>;
+	/** Cancel and Escape send `onOpenChange(false)`. */
+	readonly onOpenChange: (open: boolean) => M;
+	readonly onConfirm: M;
+}
+
+/**
+ * `Ui.alertDialog` that the Page opens from its Model rather than a button's
+ * attributes, so a message (a row menu's item, an update) can ask for a
+ * confirmation. Focus starts on Cancel; neither Escape nor a click outside
+ * confirms.
+ */
+export const confirmDialog = <M>(h: H<M>, o: ConfirmDialogOptions<M>) =>
+	AlertDialog(h, {
+		key: o.key,
+		props: { open: o.open },
+		onEmit: {
+			RequestedOpen: () => o.onOpenChange(true),
+			RequestedClose: () => o.onOpenChange(false),
+			Settled: () => undefined,
+		},
+		view: (parts) =>
+			h.div.class("ui-confirm-dialog").children(
+				parts.portal(h.div)?.children(
+					parts.backdrop(h.div.class("ui-dialog-backdrop")),
+					parts
+						.popup(
+							h.div.class("ui-dialog").attrs({ "data-size": o.size === "sm" ? "sm" : undefined }),
+						)
+						.children(
+							h.div
+								.class("ui-dialog-header")
+								.children(
+									parts.title(h.h2.class("ui-dialog-title")).children(o.title),
+									o.description === undefined
+										? null
+										: parts.description(h.p.class("ui-dialog-description")).children(o.description),
+								),
+							o.body ?? null,
+							h.div.class("ui-dialog-footer").children(
+								parts
+									.initialFocus(parts.close(apply(h, h.button, buttonNode({ variant: "outline" }))))
+									.children(o.cancel ?? kitText("dialog.cancel")),
+								apply(
+									h,
+									h.button,
+									buttonNode({ variant: o.destructive ? "destructive" : "default" }),
+								)
+									.attrs({ type: "button" })
+									.on("click", o.onConfirm)
+									.children(o.confirm),
+							),
+						),
+				),
+			),
+	});
