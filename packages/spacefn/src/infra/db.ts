@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { createClient } from "@libsql/client";
-import { Config, Effect, Option, Redacted, type Layer, type Scope } from "effect";
+import { Config, Effect, Layer, Option, Redacted, type Scope } from "effect";
 import type { PlatformName } from "spacefn";
 import { dbClassName, type PlannedDb } from "spacefn/internal/codegen";
 import {
@@ -252,16 +252,26 @@ const importDefault = (file: string) =>
 		() => import(pathToFileURL(file).href) as Promise<{ readonly default?: unknown }>,
 	).pipe(Effect.map((module) => module.default));
 
+/** An env variable a seed may read: where `infra/` exports it. */
+export interface SeedVar {
+	readonly file: string;
+	readonly exportName: string;
+}
+
 /**
  * Runs each database's `database/<name>/seed.ts`: its default export is an Effect
- * that needs the database (through its Models or queries). Migrate first. `out` is
- * the `.space/` folder of an App that uses the database: `""` in a Stack of one App.
+ * that needs the database (through its Models or queries) and may read the App's
+ * env variables. It runs in one transaction where the database has them (not D1),
+ * so a seed that fails leaves nothing behind. Migrate first. `out` is the
+ * `.space/` folder of an App that uses the database: `""` in a Stack of one App;
+ * `vars` are that App's env variables.
  */
 export const dbSeed = (
 	dbs: readonly PlannedDb[],
 	connect: Connect,
 	root: string,
 	out: (db: string) => string = () => "",
+	vars: (db: string) => readonly SeedVar[] = () => [],
 ) =>
 	each(
 		dbs,
@@ -285,10 +295,20 @@ export const dbSeed = (
 						connect: Effect.Effect<DbConnection>,
 						options: { readonly migrate: boolean },
 					) => Layer.Layer<never, unknown>;
+					readonly transaction: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, unknown>;
 				};
-				yield* Effect.provide(
-					seed as Effect.Effect<unknown, unknown>,
-					Db.layer(Effect.succeed(connection), { migrate: false }),
+				const env = yield* Effect.forEach(vars(db.name), ({ file, exportName }) =>
+					Effect.promise(
+						() =>
+							import(pathToFileURL(join(root, file)).href) as Promise<
+								Record<string, { readonly layer: Layer.Layer<never, unknown> }>
+							>,
+					).pipe(Effect.map((module) => module[exportName]!.layer)),
+				);
+				const run = seed as Effect.Effect<unknown, unknown>;
+				yield* (connection.transaction ? Db.transaction(run) : run).pipe(
+					Effect.provide(env.reduce((all, layer) => Layer.merge(all, layer), Layer.empty)),
+					Effect.provide(Db.layer(Effect.succeed(connection), { migrate: false })),
 				);
 				return file;
 			}),

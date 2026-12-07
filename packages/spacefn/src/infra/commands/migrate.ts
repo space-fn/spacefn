@@ -11,6 +11,7 @@ import {
 	dbMigrate,
 	dbPretend,
 	dbSeed,
+	type SeedVar,
 	dbStatus,
 	dbTarget,
 	formatReport,
@@ -35,6 +36,8 @@ type Run = (
 	root: string,
 	/** Each database's App folder in `.space/`. */
 	outs: ReadonlyMap<string, string>,
+	/** Each database's App's env variables, for its seed. */
+	vars: ReadonlyMap<string, readonly SeedVar[]>,
 ) => Effect.Effect<readonly DbReport[], unknown>;
 
 /** The databases a verb works on: each once, with the Platform of the first App that uses it. */
@@ -43,11 +46,19 @@ const selectDbs = (root: string, name: Option.Option<string>) =>
 		const plans = yield* loadPlan(root, "dev", yield* loadInfra(root));
 		const used = new Map<
 			string,
-			{ db: PlannedDb; platform: AppPlan["platform"]; out: AppPlan["out"] }
+			{
+				db: PlannedDb;
+				platform: AppPlan["platform"];
+				out: AppPlan["out"];
+				vars: readonly SeedVar[];
+			}
 		>();
-		for (const plan of plans)
+		for (const plan of plans) {
+			const vars = plan.resources.filter((resource) => resource.info.kind === "env");
 			for (const db of plan.db)
-				if (!used.has(db.name)) used.set(db.name, { db, platform: plan.platform, out: plan.out });
+				if (!used.has(db.name))
+					used.set(db.name, { db, platform: plan.platform, out: plan.out, vars });
+		}
 		const all = [...used.values()];
 		return Option.match(name, {
 			// A `manual` database has no one URL to migrate; --db names one for DB_<NAME>_URL.
@@ -98,7 +109,8 @@ const dbAction = <R = never>(
 		const connect = connectFor(selected[0]?.platform ?? "cloudflare", root);
 		for (const step of steps) {
 			const outs = new Map(selected.map(({ db, out }) => [db.name, out]));
-			const reports = yield* step(dbs, connect, root, outs);
+			const vars = new Map(selected.map(({ db, vars }) => [db.name, vars]));
+			const reports = yield* step(dbs, connect, root, outs, vars);
 			yield* Console.log(reports.map(formatReport).join("\n"));
 			if (reports.some(isUnhealthy)) process.exitCode = 1;
 		}
@@ -110,8 +122,14 @@ const dbAction = <R = never>(
 		),
 	);
 
-const seed: Run = (dbs, connect, root, outs) =>
-	dbSeed(dbs, connect, root, (db) => outs.get(db) ?? "");
+const seed: Run = (dbs, connect, root, outs, vars) =>
+	dbSeed(
+		dbs,
+		connect,
+		root,
+		(db) => outs.get(db) ?? "",
+		(db) => vars.get(db) ?? [],
+	);
 
 const seedFlag = Flag.Boolean("seed").pipe(
 	Flag.withDescription("Then run database/<name>/seed.ts"),

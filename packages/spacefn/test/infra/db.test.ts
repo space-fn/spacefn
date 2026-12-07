@@ -203,4 +203,65 @@ describe("space migrate", () => {
 				expect(formatReport(none!)).toBe("other: no database/other/seed.ts");
 			}).pipe(Effect.scoped, Effect.provide(env())),
 	);
+
+	it.effect("reads the App's env variables, and leaves nothing behind when it fails", () =>
+		Effect.gen(function* () {
+			const root = yield* Effect.promise(() => mkdtemp(join(import.meta.dirname, ".seed-")));
+			yield* Effect.addFinalizer(() =>
+				Effect.promise(() => rm(root, { recursive: true, force: true })),
+			);
+			const seed = [
+				'import { Effect } from "effect";',
+				'import { Model } from "spacefn";',
+				'import MainDb from "../../.space/db/main.ts";',
+				'import { SeedTodos } from "../../infra/env.ts";',
+				'class Todo extends Model.Class<Todo>("Todo")({ id: Model.Id }, { table: "todos", db: MainDb }) {}',
+				"export default Effect.gen(function* () {",
+				"\tconst n = yield* SeedTodos;",
+				"\tfor (let i = 0; i < n; i++) yield* Todo.create({});",
+				'\tif (n > 2) return yield* Effect.fail("too many");',
+				"});",
+			];
+			const write = (file: string, lines: readonly string[]) =>
+				Effect.promise(async () => {
+					await mkdir(join(root, file, ".."), { recursive: true });
+					await writeFile(join(root, file), lines.join("\n"));
+				});
+			yield* write(".space/db/main.ts", [
+				'import { database } from "spacefn/internal/runtime";',
+				"export const migrations = [] as const;",
+				'export default class MainDb extends database<MainDb, {}>()({ name: "main", migrations, queries: {} }) {}',
+			]);
+			yield* write("infra/env.ts", [
+				'import { Env } from "spacefn";',
+				'export const SeedTodos = Env.int("SEED_TODOS");',
+			]);
+			const count = Effect.promise(async () => {
+				const client = createClient({ url: `file:${join(dir, "main.db")}` });
+				const { rows } = await client.execute("SELECT COUNT(*) AS n FROM todos");
+				client.close();
+				return rows[0]?.n;
+			});
+			const vars = () => [{ file: "infra/env.ts", exportName: "SeedTodos" }];
+
+			yield* write("database/main/seed.ts", seed);
+			const run = (todos: string) =>
+				dbSeed([main], connectFromEnv, root, () => "", vars).pipe(
+					Effect.provide(
+						ConfigProvider.layer(
+							ConfigProvider.fromUnknown({
+								DB_MAIN_URL: `file:${join(dir, "main.db")}`,
+								SEED_TODOS: todos,
+							}),
+						),
+					),
+				);
+
+			yield* dbMigrate([main], connectFromEnv);
+			expect((yield* Effect.exit(run("3")))._tag).toBe("Failure");
+			expect(yield* count).toBe(0);
+			yield* run("2");
+			expect(yield* count).toBe(2);
+		}).pipe(Effect.scoped, Effect.provide(env())),
+	);
 });
