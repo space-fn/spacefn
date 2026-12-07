@@ -4,7 +4,9 @@ icon: server
 
 # Services
 
-spacefn gives every app five services. Call them through their class, `yield* Kv.get(key)`, the same way on every Platform; what backs them depends on where the app runs. `yield* Kv` gives the whole service, to pass around.
+spacefn gives every app five services for the things most apps need: small values, files, background work, live updates and rate limits. Why use them instead of a cloud's own SDK? Your code stays the same on every Platform, and tests get fast in-memory versions for free.
+
+Call them through their class, such as `yield* Kv.get(key)`. What backs them depends on where the app runs. `yield* Kv` gives the whole service, to pass around.
 
 | Service       | What it's for                           | Cloudflare                 | Node                            | AWS                   |
 | ------------- | --------------------------------------- | -------------------------- | ------------------------------- | --------------------- |
@@ -14,7 +16,7 @@ spacefn gives every app five services. Call them through their class, `yield* Kv
 | `Bus`         | change notices to live pages            | a Durable Object per topic | the state database, plus memory | none: nothing is sent |
 | `RateLimiter` | counting hits per key                   | a Durable Object per key   | the state database              | DynamoDB              |
 
-Two more are built on them: a [`Bucket`](#buckets) of your own, and typed [`Cache`](#cache) entries on `Kv`.
+More are built on them: a [`Bucket`](#buckets) of your own, typed [`Cache`](#cache) entries and [Features](#features) on `Kv`, an [`Http`](#http) client and [encryption](#encryption). Email has its own service, `Mail`; see [Mail](7-jobs.md#mail).
 
 On Cloudflare, the Platform creates the KV namespace and the R2 bucket behind `Kv` and `Blob` for every App (R2 must be enabled on the account).
 
@@ -22,10 +24,12 @@ On Node, the web server, the Jobs and the schedule run in separate processes, so
 
 ## Kv
 
+`Kv` keeps small strings by key. The todo app remembers which filter each user last picked:
+
 ```ts
-yield* Kv.set("greeting", "hi", { ttl: "10 minutes" });
-const greeting = yield* Kv.get("greeting"); // Option<string>
-yield* Kv.delete("greeting");
+yield* Kv.set(`todos:filter:${userId}`, "open", { ttl: "30 days" });
+const filter = yield* Kv.get(`todos:filter:${userId}`); // Option<string>
+yield* Kv.delete(`todos:filter:${userId}`);
 ```
 
 Workers KV is eventually consistent and keeps a value for at least 60 seconds, so shorter TTLs are raised to 60 there. Don't use it for counters; that's what `RateLimiter` is for.
@@ -38,18 +42,30 @@ The stores have their own limits, so keep keys and values small enough for the t
 | ---------- | -------------------------------------------- | -------- |
 | Cloudflare | 512 bytes, not empty, not `.` or `..`        | 25 MB    |
 | AWS        | key and value share one 400 KB DynamoDB item | 400 KB   |
-| Bun        | no limit                                     | no limit |
+| Node       | no limit                                     | no limit |
 
 ## Blob
 
+`Blob` keeps files. The todo app stores each attachment under its todo:
+
+```ts [modules/todos/attachments.ts]
+import { Effect } from "effect";
+import { Blob, Upload } from "spacefn";
+
+export const attach = (todoId: number, upload: File) =>
+	Effect.gen(function* () {
+		// The file's `name` is the uploader's own text (`../../x`, a line break), so clean it for the key.
+		const key = `attachments/${todoId}/${Upload.safeName(upload)}`;
+		const bytes = new Uint8Array(yield* Effect.promise(() => upload.arrayBuffer()));
+		yield* Blob.put(key, bytes, { contentType: upload.type });
+		return key;
+	});
+```
+
 ```ts
-// An `Upload` from Input.body is a File. Its `name` is the uploader's own text (`../../x`, a line
-// break): for a key, a path or a header use `Upload.safeName(upload)`.
-const bytes = new Uint8Array(yield* Effect.promise(() => upload.arrayBuffer()));
-yield* Blob.put(`avatars/${userId}.png`, bytes, { contentType: upload.type });
-const avatar = yield* Blob.get(`avatars/${userId}.png`); // Option<{ body, size, contentType, uploadedAt }>
-const keys = yield* Blob.list({ prefix: "avatars/", limit: 100 });
-yield* Blob.delete(`avatars/${userId}.png`);
+const file = yield* Blob.get(key); // Option<{ body, size, contentType, uploadedAt }>
+const keys = yield* Blob.list({ prefix: `attachments/${todoId}/`, limit: 100 });
+yield* Blob.delete(key);
 ```
 
 `Blob.list` returns keys in key order, and without a `limit` it returns every key under the prefix, so give one when the prefix can grow. An empty key is refused. Keep keys apart by more than their case: on Node the objects are files, and a file system that ignores case (macOS by default) holds `A.png` and `a.png` as one.
@@ -57,51 +73,60 @@ yield* Blob.delete(`avatars/${userId}.png`);
 To send a stored object to a browser, return `Blob.download(object)` from the handler. A file a user uploaded is theirs, not the App's, so it is a download by default, and it is never served as a page: HTML, SVG, XML and scripts go out as `application/octet-stream`, with `nosniff` and a sandbox policy.
 
 ```ts
-const file = yield* Blob.get(`invoices/${id}.pdf`);
+const file = yield* Blob.get(attachment.key);
 if (Option.isNone(file)) return yield* new NotFound();
-return Blob.download(file.value, { filename: "invoice.pdf", inline: true });
+return Blob.download(file.value, { filename: attachment.name, inline: true });
 ```
 
 `inline: true` shows it in the page, and only for images, audio, video, PDF and plain text; anything else is still a download. Without `filename` the name is the last part of the key. It works for a Bucket's objects too.
 
 ## Buckets
 
-`Blob` is one store every App shares. A bucket is a store of its own, a Resource declared in `infra/storage.ts`, that only the Apps listing it in `uses` can reach:
+`Blob` is one store every App shares. A bucket is a store of its own, a Resource declared in `infra/storage.ts`, that only the Apps listing it in `uses` can reach. Use one to keep users' files apart from an admin App, say:
 
 ```ts [infra/storage.ts]
 import { Bucket } from "spacefn";
 
-export const Uploads = Bucket.make("uploads");
+export const Attachments = Bucket.make("attachments");
 ```
 
 ```ts
-yield* Uploads.put(`avatars/${user.id}.png`, bytes, { contentType: "image/png" });
-const avatar = yield* Uploads.get(`avatars/${user.id}.png`); // Option<{ body, size, contentType, uploadedAt }>
+yield* Attachments.put(key, bytes, { contentType: "application/pdf" });
+const file = yield* Attachments.get(key); // Option<{ body, size, contentType, uploadedAt }>
 ```
 
-It has `Blob`'s methods. A deploy makes it an R2 bucket on Cloudflare and an S3 bucket on AWS; on Node it's a folder, `.space/data/buckets/uploads`. In tests it's in memory.
+It has `Blob`'s methods. A deploy makes it an R2 bucket on Cloudflare and an S3 bucket on AWS; on Node it's a folder, `.space/data/buckets/attachments`. In tests it's in memory.
 
 ## Cache
 
-`Cache.key` names a typed entry on `Kv`: its name, the Schema of its value and how long it's kept.
+`Cache.key` names a typed entry on `Kv`: its name, the Schema of its value and how long it's kept. Use it for a value that's slow to work out and read often, such as the open-todo count in the header of every page:
 
-```ts [modules/shops/shops.ts]
-import { Schema } from "effect";
-import { Cache } from "spacefn";
+```ts [modules/todos/stats.ts]
+import { Effect, Schema } from "effect";
+import { Cache, Model } from "spacefn";
 
-const ShopList = Cache.key("shops", Schema.Array(ShopJson), { ttl: "10 minutes" });
+import { Todo } from "./models.ts";
 
-export const list = ShopList.remember(Shop.query().get());
+const OpenCount = (userId: number) =>
+	Cache.key(`open-todos:${userId}`, Schema.Number, { ttl: "10 minutes" });
 
-export const create = (input: NewShop) =>
+export const openCount = (userId: number) =>
+	OpenCount(userId).remember(
+		Todo.query()
+			.where(Model.and(Todo.userId.eq(userId), Todo.done.eq(false)))
+			.count(),
+	);
+
+// Completing a todo changes the count, so it drops the cached one.
+export const complete = (todo: Todo) =>
 	Effect.gen(function* () {
-		const shop = yield* Shop.create(input);
-		yield* ShopList.forget;
-		return shop;
+		const done = yield* todo.update({ done: true });
+		yield* OpenCount(todo.userId).forget;
+		return done;
 	});
 ```
 
-`remember(effect)` returns the cached value, else runs `effect` and caches its result. `get`, `put(value)` and `forget` do one step each. The value is stored as JSON through its Schema, so dates and Options come back as they went in. A Kv failure, or an entry that no longer decodes because its Schema changed, reads as a miss: the cache never fails a read. The Kv key is `cache:<name>`; for one entry per argument, put it in the name: ``Cache.key(`shop:${slug}`, ShopJson)``.
+`remember(effect)` returns the cached value, else runs `effect` and caches its result. `get`, `put(value)` and `forget` do one step each. The value is stored as JSON through its Schema, so dates and Options come back as they went in. A Kv failure, or an entry that no longer decodes because its Schema changed, reads as a miss: the cache never fails a read. The Kv key is `cache:<name>`; for one entry per argument, put it in the name, as `open-todos:${userId}` does above.
 
 Requests that miss together share one run of `effect`: the others wait for it (up to 10 seconds) and read its result. That holds inside one isolate or process, so an expired entry costs one run per instance, not one per request.
 
@@ -113,20 +138,34 @@ For effect's `PersistedCache`, with an in-memory cache in front and concurrent l
 services: [platform(manifest), resources(manifest), Cache.persistence, ...],
 ```
 
-```ts
-const rates =
-	yield *
-	PersistedCache.make((rate: Rate) => fetchRate(rate.currency), {
-		storeId: "rates",
-		timeToLive: () => "1 hour",
-	});
+```ts [modules/todos/holidays.ts]
+import { Effect, Schema } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
+import { Persistable, PersistedCache } from "effect/persistence";
+
+const Days = Schema.Array(Schema.Struct({ date: Schema.String, name: Schema.String }));
+
+// The public holidays of a country, so a due date can warn when it falls on one.
+class Holidays extends Persistable.Class<{ payload: { country: string } }>()("Holidays", {
+	primaryKey: ({ country }) => country,
+	success: Days,
+}) {}
+
+export const holidays = PersistedCache.make(
+	({ country }: Holidays) =>
+		HttpClient.get(`https://date.nager.at/api/v3/NextPublicHolidays/${country}`).pipe(
+			Effect.flatMap(HttpClientResponse.schemaBodyJson(Days)),
+			Effect.orDie,
+		),
+	{ storeId: "holidays", timeToLive: () => "1 day" },
+);
 ```
 
 Kv lists no keys, so the store can't be cleared at once; `invalidate` each key instead.
 
 ## Http
 
-`Http.client` is the Platform's `HttpClient`, with a circuit breaker per host when asked: after `failures` failed calls in a row, the host's calls fail at once, without a request, until `reset` has passed and one call probes it.
+`Http.client` is the Platform's `HttpClient` with the safety settings a call to another service needs. It adds a circuit breaker per host when asked: after `failures` failed calls in a row, the host's calls fail at once, without a request, until `reset` has passed and one call probes it.
 
 ```ts
 const client = yield* Http.client({ breaker: { failures: 5, reset: "30 seconds" } });
@@ -145,30 +184,39 @@ Each breaker's state is the `http.breaker.state` gauge, with a `host` attribute:
 
 A Feature is a named switch, decided once per scope (a user, a team) and stored on Kv. Server code checks it where the new path starts.
 
-```ts [modules/checkout/features.ts]
-export const NewCheckout = Feature.make("new-checkout", {
+Why? To ship a change to some users first, and turn it off without a deploy if it goes wrong. The todo app tries smart lists on its own team before everyone:
+
+```ts [modules/todos/features.ts]
+import { Feature } from "spacefn";
+
+import { User } from "#modules/users/models.ts";
+
+export const SmartLists = Feature.make("smart-lists", {
 	for: User,
-	resolve: (user) => user.email.endsWith("@acme.test"),
+	resolve: (user) => user.email.endsWith("@example.com"),
 });
 ```
 
 ```ts
-if (yield* Feature.active(NewCheckout, user)) return yield* newCheckout(cart);
+if (yield* Feature.active(SmartLists, user)) return yield* smartLists(user);
 ```
 
-`resolve` decides a scope the first time it is checked, and the answer is stored, so it stays decided; without `resolve` a Feature is off. A scope's key is its `id`, or `key: (scope) => ...`. `Feature.activate(F, user)` and `Feature.deactivate(F, user)` set it for one scope, and without a scope for everyone, which overrides every scope's value; `Feature.forget` drops a stored value so `resolve` decides again. From a terminal: `space feature:activate new-checkout`, `--for <key>` for one scope.
+`resolve` decides a scope the first time it is checked, and the answer is stored, so it stays decided; without `resolve` a Feature is off. A scope's key is its `id`, or `key: (scope) => ...`. `Feature.activate(F, user)` and `Feature.deactivate(F, user)` set it for one scope, and without a scope for everyone, which overrides every scope's value; `Feature.forget` drops a stored value so `resolve` decides again. From a terminal: `space feature:activate smart-lists`, `--for <key>` for one scope.
 
 A request gets one answer per Feature and scope however often it asks, so a switch flipped halfway doesn't split it. When Kv can't be reached, `Feature.active` logs a warning and answers with `resolve`, without storing it: a check doesn't fail the request. Every decided scope keeps its value until `Feature.forget`; Kv lists no keys, so there is no purge of a whole Feature. To retire one, remove the checks and the Feature, and name the next one differently. On Cloudflare a change takes up to a minute to reach every location.
 
 ## Encryption
 
-`Crypt` encrypts with the App's key, `APP_KEY` (AES-256-GCM). A Model field of `Crypt.encrypted(schema)` is stored encrypted and read back decrypted, so handlers and the browser see the value:
+`Crypt` encrypts with the App's key, `APP_KEY` (AES-256-GCM). Use it for what would hurt if the database leaked, such as a user's private notes. A Model field of `Crypt.encrypted(schema)` is stored encrypted and read back decrypted, so handlers and the browser see the value:
 
-```ts [modules/shops/models.ts]
-class Shop extends Model.Class<Shop>("Shop")({ ..., url: Crypt.encrypted(Schema.String) }, ...) {}
+```ts [modules/todos/models.ts]
+export class Todo extends Model.Class<Todo>("Todo")(
+	{ id: Model.Id, title: Schema.String, notes: Crypt.encrypted(Schema.String, "todos.notes") },
+	{ table: "todos", db: MainDb },
+) {}
 ```
 
-A second argument binds the stored text to its column: `Crypt.encrypted(Schema.String, "shops.url")` decrypts nowhere else, so someone who can write the database can't copy one encrypted column into another. Choose it when you add the field, since values stored without it no longer decrypt.
+The second argument binds the stored text to its column: `"todos.notes"` decrypts nowhere else, so someone who can write the database can't copy one encrypted column into another. Choose it when you add the field, since values stored without it no longer decrypt.
 
 ```ts [infra/env.ts]
 export const AppKey = Crypt.Key;
@@ -180,10 +228,10 @@ List both in the App's `uses`. `space key:generate` writes a new `APP_KEY` to `.
 ## Queue
 
 ```ts
-yield* SendWelcome.dispatch({ user }, { delay: "5 minutes" });
+yield* CompleteTodo.dispatch({ id: todo.id }, { delay: "5 minutes" });
 ```
 
-A queue is a Resource, `export const Emails = Queue.make("emails")` in `infra/queue.ts`. Jobs run on it: an App dispatches to it when its `uses` lists it, and runs its Jobs when its entry lists them in `jobs`. See [Jobs, Events and the schedule](7-jobs.md).
+A queue is a Resource, `export const Todos = Queue.make("todos")` in `infra/queues.ts`. Jobs run on it: an App dispatches to it when its `uses` lists it, and runs its Jobs when its entry lists them in `jobs`. See [Jobs, Events and the schedule](7-jobs.md).
 
 ## Bus
 
@@ -195,39 +243,46 @@ Every subscriber to the topic gets the message; nothing is stored, so only those
 
 ## RateLimiter
 
-Use it through `rateLimit`, which fails with `TooManyRequests` (a 429 with `Retry-After`) past the limit:
+It stops someone guessing passwords, or one user flooding the app. Use it through `rateLimit`, which fails with `TooManyRequests` (a 429 with `Retry-After`) past the limit:
 
 ```ts
 yield* rateLimit(`sign-in:${email}`, { limit: 5, window: "15 minutes" });
 yield* rateLimit(`sign-in:${yield* clientNetwork}`, { limit: 20, window: "15 minutes" });
 ```
 
-Counts are fixed windows, and every process and instance agrees on them. On Cloudflare each key is a Durable Object: a hit is a request to it with a storage read and write, and an alarm clears it when its window ends. That is what makes the count exact everywhere, and it is billed per hit, so a flood from many addresses costs as many objects. Put a Cloudflare WAF rate limiting rule in front for floods, and keep `rateLimit` for the limits that have to be exact (a login, a password reset). A window ends and the count starts again, so a burst across the boundary can pass up to twice the limit: set limits with that in mind. On AWS a window starts on the clock (every 15 minutes from the hour, say); on Cloudflare and Bun it starts at the first hit, so `Retry-After` differs between them. A `window` has to be above zero and finite, or `rateLimit` dies. `clientNetwork` is the key to count a client by: `clientAddress`, with an IPv6 address as its /64 (`2001:db8:1:2::/64`), since one IPv6 connection has that many addresses to send from. `clientAddress` is Cloudflare's `cf-connecting-ip`, else the connection's address. When the server doesn't know the address, both are `"unknown"`, so those requests share one count. Behind your own reverse proxy that is the proxy's address, so every visitor would share one limit: set `trustProxy` in the entry to the number of proxies in front (`app(manifest, { trustProxy: 1 })`) and the address comes from that many entries from the end of `X-Forwarded-For`. Never set it higher than the proxies you run, or a client can pick its own address.
+Counts are fixed windows, and every process and instance agrees on them.
+
+On Cloudflare each key is a Durable Object: a hit is a request to it with a storage read and write, and an alarm clears it when its window ends. That is what makes the count exact everywhere, and it is billed per hit, so a flood from many addresses costs as many objects. Put a Cloudflare WAF rate limiting rule in front for floods, and keep `rateLimit` for the limits that have to be exact (a login, a password reset). A window ends and the count starts again, so a burst across the boundary can pass up to twice the limit: set limits with that in mind. On AWS a window starts on the clock (every 15 minutes from the hour, say); on Cloudflare and Node it starts at the first hit, so `Retry-After` differs between them. A `window` has to be above zero and finite, or `rateLimit` dies.
+
+`clientNetwork` is the key to count a client by: `clientAddress`, with an IPv6 address as its /64 (`2001:db8:1:2::/64`), since one IPv6 connection has that many addresses to send from. `clientAddress` is Cloudflare's `cf-connecting-ip`, else the connection's address. When the server doesn't know the address, both are `"unknown"`, so those requests share one count.
+
+Behind your own reverse proxy that is the proxy's address, so every visitor would share one limit: set `trustProxy` in the entry to the number of proxies in front (`app(manifest, { trustProxy: 1 })`) and the address comes from that many entries from the end of `X-Forwarded-For`. Never set it higher than the proxies you run, or a client can pick its own address.
 
 ## Your own services
 
-A service of your own is an Effect `Context.Service` with a layer, in `lib/` when every feature can use it, or in its feature's `modules/` folder. Here a mailer, over the `HttpClient` that `platform(manifest)` gives:
+A service of your own is an Effect `Context.Service` with a layer. Put it in `lib/` when every feature can use it, or in its feature's `modules/` folder. Why a service and not a plain function? A test can swap it for a fake, and the type says which code needs it.
 
-```ts [lib/mailer.ts]
-import { Context, Effect, Layer } from "effect";
+Here the todo app posts to a Slack channel, over the `HttpClient` that `platform(manifest)` gives. The webhook URL is `Env.secret("SLACK_WEBHOOK_URL")` in `infra/env.ts`:
+
+```ts [lib/slack.ts]
+import { Context, Effect, Layer, Redacted } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { MailToken } from "#infra/env.ts";
+import { SlackWebhook } from "#infra/env.ts";
 
-export class Mailer extends Context.Service<
-	Mailer,
-	{ readonly send: (to: string, subject: string) => Effect.Effect<void, unknown> }
->()("app/Mailer") {
+export class Slack extends Context.Service<
+	Slack,
+	{ readonly post: (text: string) => Effect.Effect<void, unknown> }
+>()("app/Slack") {
 	static readonly layer = Layer.effect(
-		Mailer,
+		Slack,
 		Effect.gen(function* () {
-			const token = yield* MailToken;
+			const url = yield* SlackWebhook;
 			const http = yield* HttpClient.HttpClient;
 			return {
-				send: (to, subject) =>
-					HttpClientRequest.post("https://api.mail.example/send").pipe(
-						HttpClientRequest.bearerToken(token),
-						HttpClientRequest.bodyJsonUnsafe({ to, subject }),
+				post: (text) =>
+					HttpClientRequest.post(Redacted.value(url)).pipe(
+						HttpClientRequest.bodyJsonUnsafe({ text }),
 						http.execute,
 						Effect.asVoid,
 					),
@@ -235,20 +290,19 @@ export class Mailer extends Context.Service<
 		}),
 	);
 
-	static readonly send = (to: string, subject: string) =>
-		Mailer.use((mailer) => mailer.send(to, subject));
+	static readonly post = (text: string) => Slack.use((slack) => slack.post(text));
 }
 ```
 
-The static `send` lets code call `Mailer.send(to, subject)`, as spacefn's own services are called. In a test, provide `Layer.succeed(Mailer)({ send: ... })` instead.
+The static `post` lets code call `Slack.post("Ada finished Write docs")`, as spacefn's own services are called. In a test, provide `Layer.succeed(Slack)({ post: ... })` instead.
 
 List the layer in the entry's `services`, after spacefn's. It can use the App's Resources and the services above, and everything in the app can use it:
 
 ```ts [app/entry.ts]
-import { Mailer } from "#lib/mailer.ts";
+import { Slack } from "#lib/slack.ts";
 
 export default app(manifest, {
-	services: [platform(manifest), resources(manifest), telemetry(manifest), Mailer.layer],
+	services: [platform(manifest), resources(manifest), telemetry(manifest), Slack.layer],
 });
 ```
 
