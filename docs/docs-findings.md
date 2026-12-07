@@ -13,3 +13,7 @@ Code in `app/durable-objects/` and `app/workflows/` imports `cloudflare:workers`
 ## `database/` isn't type-checked
 
 The new app's `configs/tsconfig.json` includes `infra`, `app`, `lib`, `modules`, `console` and `configs`, but not `database`. So `pnpm check` never type-checks a migration or `seed.ts`. A migration still fails loudly, as `space gen` runs it to plan the schema, but a mistake in `seed.ts` shows only when `space db:seed` runs. Adding `"../database"` to `include` would catch it. The docs don't claim either way.
+
+## `TestApp.rpc`'s JSDoc says a defect fails the test
+
+`packages/spacefn/src/testing/index.ts` documents `rpc` with "A defect fails the test", but the call ends in `Effect.exit`, so a defect comes back as a `Die` in the `Exit` like any other failure. The Testing guide follows the code. Either change the comment, or make `rpc` die on a defect.
