@@ -242,7 +242,7 @@ export const Lang = {
 	load: <const N extends keyof Registered>(..._namespaces: readonly N[]): Translate<N | Always> =>
 		Object.defineProperty(
 			(key: string, values?: Values) =>
-				(activeTranslator() as (k: string, v?: Values) => string)(key, values),
+				(activeTranslator() as unknown as (k: string, v?: Values) => string)(key, values),
 			"locale",
 			{ get: () => activeLang().locale },
 		) as unknown as Translate<N | Always>,
