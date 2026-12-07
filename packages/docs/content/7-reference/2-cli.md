@@ -6,6 +6,8 @@ icon: terminal-2
 
 `space` comes with `spacefn`. Run it with `npx space <command>`, or through the app's scripts (`npm run dev`). `space list` prints every command, then the app's own in [`console/`](../4-folders/10-console.md).
 
+Every command reads `infra/app.ts`, so it already knows your Apps, databases and Platform. There is nothing else to set up.
+
 ## Run
 
 | Command                                         | What it does                                                                                                                                                                                                                                   |
@@ -24,6 +26,8 @@ icon: terminal-2
 | `space feature:activate <name> [--for key]`     | Turns a [Feature](../6-guides/6-services.md#features) on for everyone, or `--for` one scope's key, on the App's Kv. `space feature:deactivate` turns it off.                                                                                   |
 | `space jobs:failed [--queue name]`              | Lists the [failed Jobs](../6-guides/7-jobs.md#failed-jobs) kept on the state database (Node and `space dev`). `space jobs:retry --id <id>`, `--queue <name>` or `--all` sends them back to run again.                                          |
 | `space key:generate [--rotate] [--show]`        | Writes a new `APP_KEY` for [Crypt](../6-guides/6-services.md#encryption) to `.env`. `--rotate` keeps the old one in `APP_PREVIOUS_KEYS`; `--show` prints a key instead.                                                                        |
+| `space lang:add <locale> [--app name]`          | Copies the default Locale's Lang files into `app/lang/<locale>/` to translate. See [I18n](../6-guides/13-i18n.md).                                                                                                                             |
+| `space lang:set <locale> <key> <text>`          | Sets an [Override](../6-guides/13-i18n.md#overrides) on the App's Kv; `--unset` drops it.                                                                                                                                                      |
 | `space upgrade`                                 | Updates spacefn and what moves with it, then regenerates. See [Upgrading](#upgrading).                                                                                                                                                         |
 | `space upgrade:code`                            | Rewrites the app's imports for what a release moved, such as pages to `spacefn/datastar`. `space upgrade` runs it.                                                                                                                             |
 
@@ -31,7 +35,7 @@ Tests run with the app's `test` script: Vitest, with `configs/vitest.ts`.
 
 ## Database
 
-These reach libSQL databases, at `<BINDING>_URL` from `.env`. D1 and Durable Object databases migrate when the app starts. `--db name` picks one database; without it, each one. See [Database](../6-guides/5-database.md).
+These reach libSQL databases, at `DB_<NAME>_URL` from `.env`. D1 and Durable Object databases migrate when the app starts. `--db name` picks one database; without it, each one. See [Database](../6-guides/5-database.md).
 
 | Command                                | What it does                                                                                                                                     |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -49,12 +53,12 @@ Each writes files to start from and prints them. None overwrites a file: a name 
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `space make:module <name>`                          | `modules/<name>/`: `api.ts`, `api.server.ts` and its logic.                                                                                                                      |
 | `space make:model <Name> [--migration] [--factory]` | A Model in `modules/<module>/models.ts`, by default the module of its plural. `--migration` adds its `create_<table>` migration, `--factory` its factory.                        |
-| `space make:migration <name> [--db name]`           | A migration in `database/<db>/migrations/`. `create_<table>` creates the table; another name, like `add_sku_to_products`, changes one.                                           |
+| `space make:migration <name> [--db name]`           | A migration in `database/<db>/migrations/`. `create_<table>` creates the table; another name, like `add_due_on_to_todos`, changes one.                                           |
 | `space make:job <Name> [--queue Q] [--module m]`    | A Job in `modules/<module>/jobs.ts`.                                                                                                                                             |
 | `space make:event <Name>`                           | An Event in `modules/<module>/events.ts`.                                                                                                                                        |
 | `space make:mail <Name>`                            | A Mailable in `modules/<module>/mail.ts`.                                                                                                                                        |
-| `space make:page <path> [--app name]`               | A Page in `app/routes/`: `orders/[id]` is `/orders/:id`.                                                                                                                         |
-| `space make:console <name>`                         | A command in `console/`: `orders:prune` is `console/orders/prune.ts`.                                                                                                            |
+| `space make:page <path> [--app name]`               | A Page in `app/routes/`: `todos/[id]` is `/todos/:id`.                                                                                                                           |
+| `space make:console <name>`                         | A command in `console/`: `todos:prune` is `console/todos/prune.ts`.                                                                                                              |
 | `space make:auth [--db name]`                       | A `users` module: sign-up, sign-in, password reset and email verification. See [Auth](../6-guides/8-auth.md).                                                                    |
 | `space make:theme --from <url> [--app name]`        | Rewrites the App's `theme.css` from a [tweakcn](https://tweakcn.com) theme or a shadcn registry item. Unlike the others, it replaces the file. See [Kit](../6-guides/11-kit.md). |
 
