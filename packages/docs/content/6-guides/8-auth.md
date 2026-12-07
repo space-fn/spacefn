@@ -4,7 +4,13 @@ icon: lock
 
 # Auth
 
-`space make:auth` writes a users module into your app, on the Auth Capability: cookie sessions over your own tables. The module is yours to change, and the building blocks under it (passwords, rate limits, TOTP, signed tokens, OAuth) work on their own too. All of it runs on Workers and Node alike.
+Most apps need to know who is calling: the todo app shows each user their own todos, and only the owner may change one.
+
+`space make:auth` writes a users module into your app, on the Auth Capability: cookie sessions over your own tables. Why generate it, and not hide it in spacefn? Sign-up and sign-in differ from app to app, so the module is yours to change. The building blocks under it (passwords, rate limits, TOTP, signed tokens, OAuth) work on their own too. All of it runs on Workers and Node alike.
+
+```bash
+space make:auth
+```
 
 ## Passwords
 
@@ -13,7 +19,9 @@ const hash = yield* Password.hash(password); // fails with WeakPassword under 12
 const { valid, needsRehash } = yield* Password.verify(password, user.password);
 ```
 
-PBKDF2-SHA256 at 100,000 iterations, the most Workers allow, on every Platform, so a hash made on one verifies on the others. That is below OWASP's advice, so rate-limit sign-in (below). On Node and AWS pass `{ iterations: RECOMMENDED_ITERATIONS }` (600,000) to both `hash` and `verify`; a Worker can't verify such a hash, so keep the default if the App may move to Cloudflare. The stored hash records its parameters, so they can change later without breaking old hashes; `needsRehash` says when to store a new one. Both take a `pepper`, a secret from your env mixed in so a stolen database alone can't be brute-forced.
+PBKDF2-SHA256 at 100,000 iterations, the most Workers allow, on every Platform, so a hash made on one verifies on the others. That is below OWASP's advice, so rate-limit sign-in (below).
+
+On Node and AWS pass `{ iterations: RECOMMENDED_ITERATIONS }` (600,000) to both `hash` and `verify`; a Worker can't verify such a hash, so keep the default if the App may move to Cloudflare. The stored hash records its parameters, so they can change later without breaking old hashes; `needsRehash` says when to store a new one. Both take a `pepper`, a secret from your env mixed in so a stolen database alone can't be brute-forced.
 
 A password is NFKC-normalized before it is hashed or checked, so the same password typed on two devices matches, and its 12 are characters as the user counts them (an emoji is one). `verify` treats a stored value that isn't its own hash as a defect, not as a wrong password. If you imported users with another library's hashes, ask `Password.isHash(user.password)` first: when it is `false`, check the password with that library and store `Password.hash` of it once it passes.
 
@@ -69,12 +77,33 @@ These read `Auth` from the context, so a handler that uses them needs `Auth.sess
 
 ### Who may call
 
-`access` on a Page, Command or Endpoint checks the user before the handler runs, and the handler gets them as `user`, typed by the access:
+`access` on a Page, Query, Command or Endpoint checks the user before the handler runs, and the handler gets them as `user`, typed by the access. A policy is a plain function of the user and the payload:
 
-```ts
-Endpoint.delete({ params, access: "authenticated" }); // a signed-in user, or 401
-Command.make("ArchiveShop", { payload, access: { authenticated: canEditShop } }); // and the policy allows, or 403
+```ts [modules/todos/api.ts]
+import { Effect, Schema } from "effect";
+import { Command } from "spacefn/ui";
+
+import type { User } from "#modules/users/models.ts";
+
+/** Only the owner may archive a todo. */
+const ownsTodo = ({ user, payload }: { readonly user: User; readonly payload: { readonly id: number } }) =>
+	Effect.map(Todo.findOrFail(payload.id), (todo) => todo.userId === user.id);
+
+export const ArchiveTodo = Command.make("ArchiveTodo", {
+	payload: { id: Schema.Number },
+	access: { authenticated: ownsTodo }, // a signed-in user the policy allows: else 401, or 403
+});
 ```
+
+| `access`                    | Who gets in                                                   |
+| --------------------------- | ------------------------------------------------------------- |
+| `"anyone"`                  | everyone                                                      |
+| `"authenticated"`           | a signed-in user, else `401`                                  |
+| `{ authenticated: policy }` | a signed-in user the policy allows, else `401` or `403`       |
+| a policy alone              | whoever it allows; `user` is `undefined` for nobody signed in |
+| `Auth.can("todos:read")`    | a user whose session or [API token](#api-tokens) may do it    |
+
+A policy alone suits a webhook, which checks a signature instead of a user.
 
 A Page with `"authenticated"` sends a visitor who isn't signed in to `/login` with a `303`. For a whole folder, put the `authenticated` middleware in its `_middleware.ts`; it redirects a `GET` to `/login` and answers anything else with `401`:
 
@@ -95,26 +124,30 @@ Sign-up says when an email has an account already (a `Conflict`, and the form's 
 `Auth.session({ user: User, tokens: true })` lets a request carry an API token as `Authorization: Bearer <token>` instead of the cookie. `space make:auth` writes the migration of their table, `personal_access_tokens`.
 
 ```ts
-const token = yield* Auth.token({ user, abilities: ["shops:read"], name: "CI" });
+const token = yield* Auth.token({ user, abilities: ["todos:read"], name: "CI" });
 ```
 
-Give the token to the user then: only its hash is kept. An Endpoint, Query or Command with `access: Auth.can("shops:read")` takes a signed-in user whose request may do it: a token that lists the ability (or `"*"`), or a session, which may do everything. Nobody signed in is a 401; a token without the ability is a 403.
+Give the token to the user then: only its hash is kept. An Endpoint, Query or Command with `access: Auth.can("todos:read")` takes a signed-in user whose request may do it: a token that lists the ability (or `"*"`), or a session, which may do everything. Nobody signed in is a 401; a token without the ability is a 403.
 
 `Auth.tokens(user)` lists a user's tokens for a page where they manage them: each one's `id`, `name`, `abilities`, `expiresAt` and `lastUsedAt`. The `id` is the token's hash, which signs nobody in. `Auth.revokeToken(user, id)` revokes that one and `Auth.revokeTokens(user)` all of them. `Auth.deleteExpiredSessions` also deletes the tokens past their `expiresIn`.
 
-Abilities are checked only where a route asks with `Auth.can`: `access: "authenticated"` takes any token of the user, whatever it lists. So give every route a token should not reach an `Auth.can`. `Auth.token` called in a request that a token signed in fails with `Forbidden` for abilities that token lacks, so a token can't issue itself a stronger one. Nor a longer-lived one: the new token expires no later than the token that made it, whatever its `expiresIn`. A request signed in by a session cookie gives a token the `expiresIn` it asks for.
+Abilities are checked only where a route asks with `Auth.can`: `access: "authenticated"` takes any token of the user, whatever it lists. So give every route a token should not reach an `Auth.can`.
+
+`Auth.token` called in a request that a token signed in fails with `Forbidden` for abilities that token lacks, so a token can't issue itself a stronger one. Nor a longer-lived one: the new token expires no later than the token that made it, whatever its `expiresIn`. A request signed in by a session cookie gives a token the `expiresIn` it asks for.
 
 Name the abilities once, and `Auth.token` and `Auth.can` check them:
 
 ```ts
 declare module "spacefn/ui" {
 	interface Register {
-		abilities: "shops:read" | "shops:write";
+		abilities: "todos:read" | "todos:write";
 	}
 }
 ```
 
 ## Rate limiting
+
+Sign-in is where an attacker guesses passwords, so limit how often it can be tried:
 
 ```ts
 const address = yield* clientNetwork;
@@ -141,11 +174,27 @@ Codes from authenticator apps (RFC 6238). `verify` accepts a step either side fo
 
 For links in emails: verification, password reset, invites.
 
-```ts
-const token =
-	yield *
-	SignedToken.sign({ purpose: "reset", subject: String(user.id) }, yield* AuthSecret, "1 hour");
-const claims = yield* SignedToken.verify(token, yield* AuthSecret, "reset"); // fails with InvalidToken
+The todo app mails an invite link to share a list:
+
+```ts [modules/todos/invites.ts]
+import { Effect } from "effect";
+import { SignedToken } from "spacefn";
+
+import { AuthSecret } from "#infra/auth.ts";
+
+export const inviteLink = (list: { readonly id: number }) =>
+	Effect.gen(function* () {
+		const secret = yield* AuthSecret;
+		const token = yield* SignedToken.sign({ purpose: "invite", subject: String(list.id) }, secret, "7 days");
+		return `/invites/${token}`;
+	});
+
+/** The list an invite is for; fails with InvalidToken when forged, expired or for another purpose. */
+export const acceptInvite = (token: string) =>
+	Effect.gen(function* () {
+		const claims = yield* SignedToken.verify(token, yield* AuthSecret, "invite");
+		return Number(claims.subject);
+	});
 ```
 
 HMAC-signed, with a purpose, an expiry and a unique `jti`. A link works until it expires unless you record its `jti` when it is used and refuse it the next time; `make:auth`'s reset link is tied to the user's current password instead, so it stops working once the password changes.
