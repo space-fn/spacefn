@@ -240,7 +240,7 @@ Ui.splitView(h, { start: list, end: detail, size: 35, label: "Resize the list" }
 
 Every part is drawn by the Kit, so it looks the same in Chrome, Firefox and Safari and follows the theme: number spinners, search clear buttons and the textarea grip are gone (a textarea without `autoGrow` stays `rows` high and scrolls), the file button and autofilled fields take the theme's colours, and scrollbars are thin and themed. A control you write yourself, like an `<input type="date">`, stays the browser's.
 
-**Icons.** `Ui.icon(h, "package")` draws a Lucide icon. The name is typed, so a typo is a type error. Only the icons your `app/` source names are served, in one sprite at `/__space/icons.svg`.
+**Icons.** `Ui.icon(h, "package")` draws a Lucide icon. The name is typed, so a typo is a type error. Only the icons your source names are served, in one sprite at `/__space/icons.svg`. The whole project is read (`app/`, `lib/`, `modules/` and the rest, but not `node_modules`, `dist` or dot folders), so an icon in a shared layout in `lib/` shows too.
 
 ## In a Datastar page
 
