@@ -124,7 +124,9 @@ export interface TestApp {
 	/**
 	 * Calls a Query or Command the way a page does, over RPC, and gives how it
 	 * ended: `yield* app.rpc(CreateShop, { slug: "acme" })` is an `Exit` with
-	 * its success or a declared error. A defect fails the test.
+	 * its success or a declared error. A defect, a refused `access` included,
+	 * is a `Die` in the `Exit`, as the page sees it. A Query or Command the App
+	 * doesn't declare fails the test.
 	 */
 	readonly rpc: <S extends Callable>(
 		service: S,
