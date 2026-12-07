@@ -6,6 +6,8 @@ icon: palette
 
 The Kit is spacefn's set of UI components: buttons, fields, dialogs, menus, tables, charts, a sidebar and the rest, in shadcn's look. It is one stylesheet and two ways to draw the same markup: Effect UI builders for Pages, and `html` helpers for Datastar pages. Each App's `theme.css` makes it look like its own.
 
+Why a Kit? So an app looks finished from its first page, and you don't rebuild a date picker or a data table for every project. Every part draws its own UI, so it looks the same in every browser.
+
 ## Load it
 
 An App loads the Kit from its stylesheet: the Kit first, then the App's Theme, then its own CSS.
@@ -32,20 +34,20 @@ An App loads the Kit from its stylesheet: the Kit first, then the App's Theme, t
 
 `space make:theme --from <url>` rewrites `theme.css` from a [tweakcn](https://tweakcn.com) theme's URL. It replaces the whole file, so commit your edits first. In a Stack each App has its own, at `app/<app>/theme.css`.
 
-The scheme follows the system until someone picks one with the theme toggle; the choice is kept in `localStorage`. Put `themeScript()` in the page's head to apply it before the first paint.
+The scheme follows the system until someone picks one with the theme toggle; the choice is kept in `localStorage`. Put `themeScript()`, from `spacefn/ui/kit`, in the page's head to apply it before the first paint, so a dark-mode visitor never sees a white flash.
 
 ## In a Page
 
 `Ui` from `spacefn/ui/kit` draws each component on the Page's `h` and returns the builder, so you keep chaining `.attr`, `.on` and `.children`:
 
-```ts
+```ts [app/routes/index.ts]
 import { Ui } from "spacefn/ui/kit";
 
 view: (h, model) =>
 	Ui.card(h).children(
-		Ui.cardHeader(h).children(Ui.cardTitle(h).children("Products")),
+		Ui.cardHeader(h).children(Ui.cardTitle(h).children("Todos")),
 		Ui.cardContent(h).children(
-			Ui.button(h, { variant: "outline" }).on("click", Message.Cancelled()).children("Cancel"),
+			Ui.button(h, { variant: "outline" }).on("click", Message.ClearedDone()).children("Clear done"),
 		),
 	),
 ```
@@ -83,7 +85,7 @@ Ui.timePicker(h, { id: "at", name: "at", value: "09:30", stepMinutes: 15 }),
 Ui.tagsInput(h, {
 	name: "labels",
 	state: model.labels, // { value: ["urgent"], draft: "" }
-	suggestions: ["gift", "urgent", "wholesale"],
+	suggestions: ["home", "urgent", "work"],
 	onChange: (labels) => Message.Labelled({ labels }),
 }),
 Ui.dropzone(h, {
@@ -303,10 +305,13 @@ Ui.form(h, SignUpForm, {
 **`Ui.table`** draws a Query's rows. Sorting, filtering and paging are messages to the Page, which puts them in the Query's args, so the server does them. Give the Query `payload: Ui.Table.payload` and `success: Ui.Table.page(Row)`; `Ui.Table.offset(args, size)` gives its handler the rows to skip.
 
 ```ts
-queries: { shops: { query: ListShops, args: ({ model }) => model.table } },
+queries: { todos: { query: ListTodos, args: ({ model }) => model.table } },
 view: (h, model) =>
-	Ui.table(h, h.queries.shops, {
-		columns: { name: { header: "Name", sortable: true }, plan: (shop) => Ui.badge(h).children(shop.plan) },
+	Ui.table(h, h.queries.todos, {
+		columns: {
+			title: { header: "Title", sortable: true },
+			done: (todo) => Ui.badge(h).children(todo.done ? "Done" : "Open"),
+		},
 		state: model.table,
 		onChange: (table) => Message.Table({ table }),
 	}),
@@ -352,15 +357,15 @@ update: {
 subscriptions: ($) => [Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell }))],
 view: (h, model) =>
 	Ui.shell(h, {
-		app: "Mini Shopify",
-		nav: [{ label: "Shops", href: "/", icon: "store" }],
+		app: "Todos",
+		nav: [{ label: "Todos", href: "/", icon: "list-todo" }],
 		current: "/",
 		state: model.shell,
 		onChange: (shell) => Message.Shell({ shell }),
 	}).children(page),
 ```
 
-`examples/mini-shopify` uses all three: `Ui.form` on its home, `Ui.table` on a shop, and `Ui.shell` around both. `Ui.Shell.update` also runs the theme toggle's `ApplyScheme`, which pins the scheme in the browser.
+The `examples/mini-shopify` app uses all three: `Ui.form` on its home, `Ui.table` on a shop, and `Ui.shell` around both. `Ui.Shell.update` also runs the theme toggle's `ApplyScheme`, which pins the scheme in the browser.
 
 ## The showcase
 
