@@ -79,10 +79,19 @@ An App's name is lowercase letters, digits and `-`, starting with a letter, and 
 | `platform` | A Platform for this App alone; the Stack's otherwise                                          |
 | `lang`     | The default Locale and where a request's Locale comes from. See [I18n](13-i18n.md)            |
 | `routes`   | The App's folder. Default: `app` with one App, `app/<name>` with several. Rarely worth moving |
+| `modules`  | The folders of `modules/` whose `*.server.ts` files the App serves. Default: every module     |
 
 ## Each App's own settings
 
 `uses` is checked per App. `space gen` reads each App's routes, `*.server.ts` files and entry, and `App.make` is a type error when that App's code needs a Resource its own `uses` doesn't list. An App gets only what it lists: above, `Admin` never sees `ResendKey`, and `Web` never sees `AdminToken`.
+
+By default every App serves every `*.server.ts` file, so an App's `uses` covers the needs of each module's Commands and Queries, even those it never calls. `modules` narrows that to the modules the App is for, and its `uses` to what they need:
+
+```ts [infra/app.ts]
+export const Admin = App.make("admin", { uses: [Main, AdminToken], modules: ["billing"] });
+```
+
+`lib/` and the other code folders are served either way, and a name with no `modules/<name>/` folder fails `space gen`.
 
 `platform` lets Apps of one Stack run in different places:
 
