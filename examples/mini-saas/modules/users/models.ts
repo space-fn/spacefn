@@ -21,6 +21,8 @@ export class User extends Model.Class<User>("User")(
 declare module "spacefn/ui" {
 	interface Register {
 		user: User;
+		// What an API token may do; Auth.can checks one.
+		abilities: "issues:read" | "issues:write";
 	}
 }
 

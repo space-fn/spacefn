@@ -17,9 +17,11 @@ export const CurrentUser = Query.make("CurrentUser", {
 /**
  * Signs in with an email and password. A wrong pair is Unauthorized, without
  * saying which; too many tries for the email or from the address is TooManyRequests.
+ * With two-factor on it answers a `challenge` for SignInTwoFactor instead.
  */
 export const SignIn = Command.make("SignIn", {
 	payload: { email: Schema.String, password: Schema.String },
+	success: Schema.Struct({ challenge: Schema.NullOr(Schema.String) }),
 	errors: [Unauthorized, TooManyRequests],
 	access: "anyone",
 	invalidates: () => [CurrentUser],

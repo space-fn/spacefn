@@ -12,6 +12,7 @@ import {
 } from "spacefn";
 
 import { AuthSecret } from "#infra/auth.ts";
+import { challengeFor } from "#modules/account/account.ts";
 
 import { SendPasswordReset, SendVerification } from "./jobs.ts";
 import { User } from "./models.ts";
@@ -95,7 +96,9 @@ export const signIn = ({
 				Effect.flatMap((hash) => user.update({ password: hash })),
 				Effect.ignore,
 			);
-		yield* Auth.login(user);
+		const challenge = yield* challengeFor(user);
+		if (challenge === null) yield* Auth.login(user);
+		return { challenge };
 	});
 
 /**
