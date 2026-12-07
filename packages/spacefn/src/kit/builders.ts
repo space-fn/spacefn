@@ -455,8 +455,10 @@ export interface DropzonePageOptions<M> extends DropzoneOptions {
 	readonly onFiles?: ((files: ReadonlyArray<File>) => M) | undefined;
 }
 /**
- * A zone that takes files dropped on it or picked with its button. Send the
- * files to a Command, and keep only their names and sizes in the Model.
+ * A zone that takes files dropped on it or picked with its button. A Command
+ * can't carry files: upload them with a multipart form posted to an Endpoint.
+ * Without `onFiles` the form sends the picked files; keep only names and sizes
+ * in the Model.
  */
 export const dropzone = <M>(h: H<M>, o: DropzonePageOptions<M> = {}) => {
 	const onFiles = o.onFiles;
