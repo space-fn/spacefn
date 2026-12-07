@@ -1,8 +1,8 @@
 # Findings
 
 What building mini-saas showed about spacefn: bugs (fixed in this branch, each
-with a test), rough edges in the design, and problems in the docs. The docs
-weren't edited here; each doc item says what to change.
+with a test), rough edges in the design, and problems in the docs, each with
+what came of it.
 
 ## Bugs fixed
 
@@ -147,6 +147,19 @@ Every item below is now settled:
     The CSRF section could lead with "on by default; `csrf` in `app()` to configure it".
 
 ## Docs
+
+Every item below is now settled:
+
+| #   | Outcome                                                                                                                   | Commits          |
+| --- | ------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| 1   | The CLI reference, Auth and Several Apps list `make:auth --app`.                                                          | 97ad04d, 1e779e8 |
+| 2   | The docs never said `emailVerifiedAt` (only OAuth's `emailVerified`, which is right); Auth now names `email_verified_at`. | 6eaf2eb          |
+| 3   | Testing says `testApp(Admin)` boots that App, with no `--app`.                                                            | 97ad04d          |
+| 4   | `FindTodo` has a `staleTime`; every `Query.make` in the docs has `staleTime` or `refreshOn`.                              | 2dcd66a          |
+| 5   | I18n says a Stack of several Apps keeps Lang files in `app/<name>/lang/`.                                                 | 1769544          |
+| 6   | I18n says a new key typechecks once `space dev` or `space gen` has run codegen.                                           | 45fdaba          |
+| 7   | Kit posts a dropzone's files in a multipart form to an Endpoint, and says what it does without `onFiles`.                 | eadd01c, 05930d3 |
+| 8   | Kit labels a `Ui.select` with `Ui.label`'s `for`, or `.attr("aria-label", ...)`.                                          | ab31c2f          |
 
 1. CLI reference and the "Several Apps" page: `make:auth --app`.
 2. The make:auth template writes `email_verified_at` (snake_case); the auth docs say
