@@ -8,7 +8,7 @@ import { User } from "#modules/users/models.ts";
 import { Board } from "#modules/workspaces/features.ts";
 import { Member, type Workspace } from "#modules/workspaces/models.ts";
 import { manager, membership } from "#modules/workspaces/workspaces.ts";
-import Db from "#space/web/db/main.ts";
+import Db from "#space/db/main.ts";
 
 import type * as Api from "./api.ts";
 import { CommentAdded, IssueAssigned, IssueChanged } from "./events.ts";

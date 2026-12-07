@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { Model } from "spacefn";
 
-import Db from "#space/web/db/main.ts";
+import Db from "#space/db/main.ts";
 
 export const Plan = Schema.Literals(["free", "pro"]);
 export type Plan = typeof Plan.Type;

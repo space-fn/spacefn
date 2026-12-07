@@ -5,7 +5,7 @@ import { BadRequest, Conflict, Forbidden, Kv, NotFound, SignedToken } from "spac
 
 import { AuthSecret } from "#infra/auth.ts";
 import { User } from "#modules/users/models.ts";
-import Db from "#space/web/db/main.ts";
+import Db from "#space/db/main.ts";
 
 import type * as Api from "./api.ts";
 import { MemberJoined, PlanChanged } from "./events.ts";

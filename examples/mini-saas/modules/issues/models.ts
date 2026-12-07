@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { Model } from "spacefn";
 
-import Db from "#space/web/db/main.ts";
+import Db from "#space/db/main.ts";
 
 export const Status = Schema.Literals(["todo", "doing", "done"]);
 export type Status = typeof Status.Type;
