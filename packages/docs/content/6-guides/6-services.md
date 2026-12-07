@@ -228,7 +228,7 @@ List both in the App's `uses`. `space key:generate` writes a new `APP_KEY` to `.
 ## Queue
 
 ```ts
-yield* CompleteTodo.dispatch({ id: todo.id }, { delay: "5 minutes" });
+yield* CompleteTodo.dispatch({ todo }, { delay: "5 minutes" });
 ```
 
 A queue is a Resource, `export const Todos = Queue.make("todos")` in `infra/queues.ts`. Jobs run on it: an App dispatches to it when its `uses` lists it, and runs its Jobs when its entry lists them in `jobs`. See [Jobs, Events and the schedule](7-jobs.md).
