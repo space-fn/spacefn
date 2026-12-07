@@ -4,21 +4,31 @@ icon: database
 
 # Database
 
-Each folder in `database/` is a database, SQLite or Postgres: `database/main/` is `main`. You write its schema as migrations in TypeScript, its rows as **Models**, and the queries a Model can't say in SQL; `space gen` turns them into a typed service.
+Each folder in `database/` is one database, SQLite or Postgres: `database/main/` is `main`. In it you write:
+
+- the schema, as **migrations** in TypeScript,
+- the queries a Model can't express, as `.sql` files,
+- the rows to try the app with, as a **seed**.
+
+A table's rows are **Models**, which live with the feature that owns them. `space gen` reads all of this and writes a typed `MainDb`, so a typo in a column name is a type error, not a crash in production.
+
+The todo app has users, their todos, and the files attached to a todo:
 
 ```txt
 database/main/
 ├── migrations/
-│   ├── 2026_01_01_000000_create_todos.ts
+│   ├── 2026_01_01_000000_create_users.ts
+│   ├── 2026_01_02_000000_create_todos.ts
 │   └── 2026_02_01_000000_add_due_dates.ts
 ├── queries/
-│   └── toggle-todo.sql
+│   ├── count-open.sql
+│   └── search-todos.sql
 └── seed.ts
 ```
 
 ## `Database.make`
 
-Each database is a Resource declared in `infra/db.ts`, saying how it's reached and when it migrates. An App gets it by listing it in its `uses` in `infra/app.ts`:
+Each database is a Resource declared in `infra/db.ts`. It says how the database is reached and when it migrates. An App gets it by listing it in its `uses` in `infra/app.ts`:
 
 ```ts [infra/db.ts]
 import { Database } from "spacefn";
@@ -31,30 +41,53 @@ export const Main = Database.make("main", { driver: "d1", migrateOn: "startup" }
 - `migrateOn`: `startup` applies pending migrations as the app starts. `call` never migrates by itself: your code calls `MainDb.migrate()`, or you run `space migrate`.
 - `open` (optional): `startup`, the default, has `resources(manifest)` in `app/entry.ts` open the database once. `manual` leaves it to your code, for a database per tenant; see [Databases the app opens](#databases-the-app-opens).
 
-A folder in `database/` with no `Database.make` stops `space gen` with `DB_UNDECLARED`, so each database's settings are written down.
+A folder in `database/` with no `Database.make` stops `space gen` with `DB_UNDECLARED`. That way every database's settings are written down in one place.
 
 ## Migrations
 
-`<YYYY_MM_DD_HHMMSS>_<name>.ts`, run in name order, each once. A migration's default export is `Migration.make`, describing the change with a schema builder:
+A migration is one change to the schema. Why not edit the tables by hand? Because the same files build your laptop's database, the test database and production's, in the same order, so they never drift apart.
 
-```ts [database/main/migrations/2026_01_01_000000_create_todos.ts]
+Each file is named `<YYYY_MM_DD_HHMMSS>_<name>.ts`. They run in name order, each once. A migration's default export is `Migration.make`, which describes the change with a schema builder:
+
+```ts [database/main/migrations/2026_01_02_000000_create_todos.ts]
 import { Migration } from "spacefn";
 
 export default Migration.make((schema) =>
-	schema.create("todos", (t) => {
-		t.id();
-		t.string("title");
-		t.boolean("done").default(false);
-		t.timestamps();
+	schema
+		.create("todos", (t) => {
+			t.id();
+			t.foreignId("user_id").constrained().cascadeOnDelete();
+			t.string("title");
+			t.boolean("done").default(false);
+			t.timestamps();
+		})
+		.create("attachments", (t) => {
+			t.id();
+			t.foreignId("todo_id").constrained().cascadeOnDelete();
+			t.string("name");
+			t.string("key"); // where the file is in Blob
+		}),
+);
+```
+
+A later change is a new file. This one adds an optional due date, with an index for the "due soon" page:
+
+```ts [database/main/migrations/2026_02_01_000000_add_due_dates.ts]
+import { Migration } from "spacefn";
+
+export default Migration.make((schema) =>
+	schema.table("todos", (t) => {
+		t.date("due_on").nullable().index();
 	}),
 );
 ```
 
-- **Tables:** `schema.create`, `schema.table` (change one), `schema.drop`, `schema.dropIfExists`, `schema.rename`, and `schema.raw(sql)` for what the builder has no word for.
-- **Columns:** `id`, `integer`, `bigInteger`, `float`, `decimal`, `string`, `text`, `boolean`, `date`, `dateTime`, `timestamp`, `timestamps`, `json`, `binary`, `uuid` and `foreignId("shop_id").constrained()`. Each takes `.nullable()`, `.default(value)`, `.unique()` and `.index()`.
-- **Changes:** `t.dropColumn`, `t.renameColumn`, `t.index`, `t.unique`, `t.dropIndex`.
+- **Tables:** `schema.create`, `schema.table` (change one), `schema.drop`, `schema.dropIfExists`, `schema.rename`, and `schema.raw(sql)` for what the builder has no word for. `schema.on("postgres", (s) => ...)` runs steps on one dialect only.
+- **Columns:** `id`, `integer`, `bigInteger`, `float`, `decimal`, `string`, `text`, `boolean`, `date`, `dateTime`, `timestamp`, `timestamps`, `json`, `binary`, `uuid`, `translated` (see [i18n](13-i18n.md)) and `foreignId("user_id")`. Each takes `.nullable()`, `.default(value)`, `.unique()` and `.index()`.
+- **Foreign keys:** `foreignId(...).constrained()` points at the table its name implies (`user_id` → `users.id`). Add `.cascadeOnDelete()`, `.nullOnDelete()`, or `.onDelete(action)` to say what happens when that row is deleted.
+- **Changes:** `t.dropColumn`, `t.renameColumn`, `t.index`, `t.unique`, `t.dropIndex`, `t.dropUnique`.
 
-Migrations only move forward: there is no `down`. A migration runs all at once or not at all, and is recorded with a checksum in a `space_migrations` table; one edited after it ran is refused, so change the schema with a new one. Files starting with `_` are drafts and are skipped.
+Migrations only move forward: there is no `down`. A migration runs all at once or not at all. It's recorded with a checksum in a `space_migrations` table, so one edited after it ran is refused: change the schema with a new one instead. Files starting with `_` are drafts and are skipped.
 
 Some statements can't run in a transaction, such as Postgres' `CREATE INDEX CONCURRENTLY`. `Migration.make((schema) => ..., { transaction: false })` runs that migration's steps one by one instead. A step that fails then leaves the ones before it applied, so keep such a migration to one step.
 
@@ -73,53 +106,69 @@ export default Endpoint.post({ access: "authenticated" }).handle(() => MainDb.mi
 
 ## Models
 
-A Model is a table's rows as an Effect `Model.Class`, in the feature that owns them (`modules/<feature>/models.ts`). Fields are camelCase; their columns are snake_case:
+A Model is a table's rows as an Effect `Model.Class`. Use one for the everyday work: create a row, find it, change it, delete it. It lives in the feature that owns the rows, `modules/<feature>/models.ts`. Fields are camelCase; their columns are snake_case:
 
-```ts [modules/catalog/models.ts]
+```ts [modules/todos/models.ts]
 import { Schema } from "effect";
 import { Model } from "spacefn";
 
-import ShopDb from "#space/db/shop.ts";
+import MainDb from "#space/db/main.ts";
+import { User } from "#modules/users/models.ts";
 
-export class Shop extends Model.Class<Shop>("Shop")(
+export class Todo extends Model.Class<Todo>("Todo")(
 	{
 		id: Model.Id,
-		slug: Schema.String,
-		name: Schema.String,
-		open: Model.Boolean,
+		userId: Schema.Number,
+		title: Schema.String,
+		done: Model.Boolean,
+		dueOn: Schema.NullOr(Schema.String),
 		createdAt: Model.CreatedAt,
 		updatedAt: Model.UpdatedAt,
 	},
-	{ table: "shops", db: ShopDb },
+	{ table: "todos", db: MainDb },
 ) {
-	static products = Model.hasMany(() => Product);
+	static user = Model.belongsTo(() => User);
+	static attachments = Model.hasMany(() => Attachment);
 }
 
-export class Product extends Model.Class<Product>("Product")(
-	{ id: Model.Id, shopId: Schema.Number, name: Schema.String, price: Schema.Number },
-	{ table: "products", db: ShopDb },
+export class Attachment extends Model.Class<Attachment>("Attachment")(
+	{ id: Model.Id, todoId: Schema.Number, name: Schema.String, key: Schema.String },
+	{ table: "attachments", db: MainDb },
 ) {
-	static shop = Model.belongsTo(() => Shop);
+	static todo = Model.belongsTo(() => Todo);
 }
 ```
 
 - `Model.Id` is generated by the database, `Model.CreatedAt` and `Model.UpdatedAt` are set for you, and `Model.Boolean` stores `true`/`false` as SQLite's `1`/`0`. `primaryKey` names another field as the key.
-- **Drift is a type error.** `space gen` writes the schema the migrations leave into `ShopDb`, so a field with no column (`ownerEmail has no column in shops`) or a table no migration creates fails `pnpm typecheck`. It checks that columns exist, not their types.
+- **Drift is a type error.** `space gen` writes the schema the migrations leave into `MainDb`. A field with no column (`priority has no column in todos`) or a table no migration creates then fails `pnpm typecheck`. It checks that columns exist, not their types.
 
-Read and write rows through the class. Each needs its database, like a query:
+Read and write rows through the class. Each call needs its database, like a query does:
 
-```ts
-const shop = yield* Shop.create({ slug: "acme", name: "Acme", open: true });
-const found = yield* Shop.query().where(Shop.slug.eq("acme")).firstOrFail();
-const open = yield* Shop.query().where(Shop.open.eq(true)).orderBy(Shop.id.desc()).limit(10).get();
-const renamed = yield* shop.update({ name: "Acme Inc." });
-yield* renamed.delete();
+```ts [modules/todos/todos.ts]
+import { Effect } from "effect";
+import { Model } from "spacefn";
+
+import { Todo } from "./models.ts";
+
+export const basics = (userId: number) =>
+	Effect.gen(function* () {
+		const todo = yield* Todo.create({ userId, title: "Write docs", done: false, dueOn: null });
+		const found = yield* Todo.findOrFail(todo.id);
+		const open = yield* Todo.query()
+			.where(Model.and(Todo.userId.eq(userId), Todo.done.eq(false)))
+			.orderBy(Todo.id.desc())
+			.limit(10)
+			.get();
+		const withFiles = yield* Todo.query().with(Todo.attachments, Todo.user).get();
+		const done = yield* found.update({ done: true });
+		yield* done.delete();
+	});
 ```
 
-- `find(key)` gives an `Option`; `findOrFail(key)` and `firstOrFail()` fail with `NotFound`. `count()` counts.
-- Each column is a static with `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `contains`, `startsWith`, `endsWith`, `in`, `isNull`, `asc` and `desc`; `Model.and` and `Model.or` combine conditions. A field named like a class static, such as `name`, is only in `Shop.columns.name`.
+- `find(key)` gives an `Option`; `findOrFail(key)` and `firstOrFail()` fail with `NotFound`, which a route answers with a 404. `count()` counts.
+- Each column is a static with `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `contains`, `startsWith`, `endsWith`, `in`, `isNull`, `asc` and `desc`; `Model.and` and `Model.or` combine conditions. A field named like a class static, such as `name`, is only in `User.columns.name`.
 - `like` takes its pattern as it is, so a `%` or `_` in it is a wildcard. For text a user typed, use `contains`, `startsWith` or `endsWith`: they escape it, so a search for `%` doesn't match every row. In a query file, pass `Model.escapeLike(q)` and end the pattern with `ESCAPE '\'`.
-- **Relations** are `hasMany`, `hasOne` and `belongsTo`, with the key `<model>Id` unless `foreignKey` says otherwise. `.with(Shop.products)` loads them onto each row with one more query each; there is no lazy loading. A `hasOne` or `belongsTo` is an `Option`.
+- **Relations** are `hasMany`, `hasOne` and `belongsTo`, with the key `<model>Id` unless `foreignKey` says otherwise. `.with(Todo.attachments, Todo.user)` loads them onto each row, with one more query per relation. There is no lazy loading, so a page never runs a query per row by accident. A `hasOne` or `belongsTo` is an `Option`.
 
 A Model covers one table's rows. For a join, an aggregate, or an update that must be one statement, write a query file.
 
@@ -127,20 +176,22 @@ A Model covers one table's rows. For a join, an aggregate, or an update that mus
 
 `Model.factory` makes rows for tests and seeds:
 
-```ts
-export const ShopFactory = Model.factory(Shop, {
-	definition: (n) => ({ slug: `shop-${n}`, name: `Shop ${n}`, open: true }),
-	states: { closed: { open: false } },
+```ts [modules/todos/models.ts]
+export const TodoFactory = Model.factory(Todo, {
+	definition: (n) => ({ userId: 1, title: `Todo ${n}`, done: false, dueOn: null }),
+	states: { done: { done: true } },
 });
+```
 
-yield* ShopFactory.createMany(3);
-yield* ShopFactory.state("closed").create({ slug: "shut" });
-const unsaved = ShopFactory.make();
+```ts
+yield* TodoFactory.createMany(3);
+yield* TodoFactory.state("done").create({ title: "Ship it" });
+const unsaved = TodoFactory.make(); // the fields, not saved
 ```
 
 ## Queries
 
-SQL that a Model can't say: one query per file in `queries/`. The file's name is the function's: `find-todo.sql` (or `find_todo.sql`, or `findTodo.sql`) is `findTodo`. What it returns comes from the statement:
+SQL that a Model can't say, such as a join, a count or a search: one query per file in `queries/`. You write plain SQL, and `space gen` gives it a typed function. The file's name is the function's: `find-todo.sql` (or `find_todo.sql`, or `findTodo.sql`) is `findTodo`. What it returns comes from the statement:
 
 | Statement                                                    | Returns              |
 | ------------------------------------------------------------ | -------------------- |
@@ -150,10 +201,11 @@ SQL that a Model can't say: one query per file in `queries/`. The file's name is
 
 `-- :many` and `-- :exec` set the other two the same way, when the statement says otherwise.
 
-```sql [database/main/queries/find-todo.sql]
+```sql [database/main/queries/count-open.sql]
 -- :one
--- @param id number
-SELECT id, title, done FROM todos WHERE id = :id;
+-- @param userId number
+-- @column n number
+SELECT count(*) AS n FROM todos WHERE user_id = :userId AND done = 0;
 ```
 
 - **Parameters** are `:name`. Declare their type with `-- @param name type`, or they're `unknown`.
@@ -197,7 +249,7 @@ Import the generated class and call its queries on it:
 import MainDb from "#space/db/main.ts";
 
 const todos = yield* MainDb.searchTodos({ q: "ship" });
-yield* MainDb.toggleTodo({ id: 1 });
+const open = yield* MainDb.countOpen({ userId: 1 }); // Option<{ n: number }>
 ```
 
 `yield* MainDb` gives every query at once, as a service to pass around. Queries and Models fail with Effect's `SqlError`, which says why (a constraint, for example), so you can handle it. A row that doesn't match the generated types or the Model is a defect. For SQL that doesn't fit a query file, get Effect's `SqlClient` with `` sql`...` `` templates; the VS Code extension checks those too.
@@ -206,14 +258,16 @@ yield* MainDb.toggleTodo({ id: 1 });
 
 `database/<name>/seed.ts` fills a database with rows to try the app with. Its default export is an Effect that uses the database, usually through factories:
 
-```ts [database/shop/seed.ts]
+```ts [database/main/seed.ts]
 import { Effect } from "effect";
 
-import { ProductFactory } from "#modules/catalog/models.ts";
+import { TodoFactory } from "#modules/todos/models.ts";
+import { UserFactory } from "#modules/users/models.ts";
 
 export default Effect.gen(function* () {
-	yield* ProductFactory.createMany(3);
-	yield* ProductFactory.state("soldOut").create({ name: "Last season's mug" });
+	const ada = yield* UserFactory.create({ name: "Ada", email: "ada@example.com" });
+	yield* TodoFactory.createMany(3, { userId: ada.id });
+	yield* TodoFactory.state("done").create({ userId: ada.id, title: "Set up the app" });
 });
 ```
 
@@ -231,7 +285,7 @@ Each database names its driver in `Database.make`, so one app can mix them: `mai
 | `postgres`       | Postgres | all        | `DB_<NAME>_URL`: Supabase, RDS, Neon, a container, any Postgres server.                       |
 | `neon`           | Postgres | all        | A Neon project the deploy creates; behind Hyperdrive on Cloudflare.                           |
 
-On Node, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, queue and cron processes share it. D1 has no transactions, so spacefn runs atomic work there as one batch.
+On Node, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, jobs and schedule processes share it. D1 has no transactions, so spacefn runs atomic work there as one batch.
 
 ## Postgres
 
@@ -251,23 +305,23 @@ export const Main = Database.make("main", { dialect: "postgres", migrateOn: "sta
 
 ## Databases the app opens
 
-Some apps have many databases of one shape, such as one per customer. Write the shape once as a folder in `database/`, with `open: "manual"`:
+Some apps have many databases of one shape, such as one per customer team. Why? Each team's data is then apart from the others', and can be moved or deleted on its own. Write the shape once as a folder in `database/`, with `open: "manual"`:
 
 ```ts [infra/db.ts]
-export const Shop = Database.make("shop", {
+export const Team = Database.make("team", {
 	driver: "libsql",
 	migrateOn: "startup",
 	open: "manual",
 });
 ```
 
-`space gen` types `ShopDb`'s queries as usual, but `resources(manifest)` doesn't open it, a deploy creates nothing for it, and `space migrate` skips it unless `--db shop` names it. Open each database yourself with `ShopDb.layer(connection)`, which applies the migrations when it builds, and provide it where it's used:
+`space gen` types `TeamDb`'s queries as usual. But `resources(manifest)` doesn't open it, a deploy creates nothing for it, and `space migrate` skips it unless `--db team` names it. Open each database yourself with `TeamDb.layer(connection)`, which applies the migrations when it builds, and provide it where it's used:
 
 ```ts
 import { libsql } from "spacefn/libsql";
 
-const acme = ShopDb.layer(libsql({ url: "libsql://shop-acme.turso.io", authToken }));
-yield* Product.query().get().pipe(Effect.provide(acme));
+const acme = TeamDb.layer(libsql({ url: "libsql://team-acme.turso.io", authToken }));
+yield* Todo.query().get().pipe(Effect.provide(acme));
 ```
 
 `libsql` from `spacefn/libsql` talks to libSQL over HTTP (Turso, `sqld`, `turso dev`) with the fetch-only client, so it runs on every Platform, in Workers and Durable Objects too. A local `file:` database needs the native client, `libsqlDatabase` from `spacefn/node/runtime`. A Postgres database per tenant opens the same way, with `postgres({ url })` from `spacefn/postgres`.
@@ -278,7 +332,7 @@ To keep one connection per tenant across requests, an Effect `LayerMap` from the
 
 For libSQL and Postgres databases:
 
-```sh
+```bash
 space migrate:status             # applied, pending, and edited migrations
 space migrate                    # apply what's pending
 space migrate --pretend          # print the SQL it would run
