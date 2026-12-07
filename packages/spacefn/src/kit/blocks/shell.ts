@@ -257,7 +257,8 @@ const paletteView = <M>(h: H<M>, o: ShellOptions<M>) => {
 									...matches.map((link, index) =>
 										h.a
 											.class("ui-command-item")
-											.key(link.href)
+											// One list of every group: a Page may be linked from two.
+											.key(`${link.group ?? ""}\u0000${link.href}`)
 											.attrs({
 												id: itemId(index),
 												role: "option",

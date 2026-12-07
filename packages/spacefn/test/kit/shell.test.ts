@@ -63,4 +63,19 @@ describe("Ui.shell", () => {
 			/href="\/products" aria-selected="true"|aria-selected="true"[^>]*href="\/products"/,
 		);
 	});
+
+	it("lists a Page linked from two groups once in each", async () => {
+		const out = await render((h) =>
+			shell(h, {
+				app: "Mini SaaS",
+				nav: [
+					{ label: "Issues", href: "/w/acme" },
+					{ label: "Acme", href: "/w/acme", group: "Workspaces" },
+				],
+				state: { ...Shell.init, palette: true },
+				onChange: () => "changed",
+			}),
+		);
+		expect(out.match(/class="ui-command-item"/g)).toHaveLength(2);
+	});
 });
