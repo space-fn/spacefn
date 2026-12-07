@@ -35,11 +35,13 @@ import { Env } from "spacefn";
 export const Greeting = Env.string("GREETING", { default: "Hello" });
 export const MaxTodos = Env.int("MAX_TODOS", { default: 100 });
 export const Debug = Env.boolean("DEBUG", { optional: true });
-export const SiteUrl = Env.url("SITE_URL");
-export const StripeKey = Env.secret("STRIPE_KEY");
+export const AppUrl = Env.url("APP_URL");
+export const ResendKey = Env.secret("RESEND_API_KEY");
 ```
 
-Read one with `yield* Greeting`. A secret is `Redacted`, so it never shows up in logs; `Redacted.value(yield* StripeKey)` reads it. `Env.schema(name, schema)` takes any Effect Schema that decodes from a string. A missing or invalid variable stops the App at start with an error naming it. An App gets a variable only when it lists it in `uses`.
+Why a Resource per variable, and not `process.env`? So a typo is a type error, a missing value fails at start instead of mid-request, and each App gets only the variables it lists.
+
+Read one with `yield* Greeting`. A secret is `Redacted`, so it never shows up in logs; `Redacted.value(yield* ResendKey)` reads it. `Env.schema(name, schema)` takes any Effect Schema that decodes from a string. A missing or invalid variable stops the App at start with an error naming it. An App gets a variable only when it lists it in `uses`.
 
 ## `configs/vite.ts`
 
