@@ -1,9 +1,9 @@
 // GET /lang/fr: keeps French in the `lang` cookie (Locale.cookie reads it) and goes back
-// to the page it came from. Lang.switch does the same in browser code, but a Page's
-// update can't call it, so the palette links here.
+// to the page it came from. The palette's items are links, so they come here rather than
+// call Lang.switch in the browser.
 import { Effect, Schema } from "effect";
-import { HttpServerRequest, HttpServerResponse } from "effect/http";
-import { Endpoint, redirect } from "spacefn";
+import { HttpServerRequest } from "effect/http";
+import { Endpoint, Lang, redirect } from "spacefn";
 
 import { backTo } from "#modules/users/visit.ts";
 import { locales } from "#space/web/lang/index.ts";
@@ -22,10 +22,6 @@ export default Endpoint.get({
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest;
 		const back = cameFrom(request.headers.referer, request.headers.host);
-		return HttpServerResponse.setCookieUnsafe(redirect(back), "lang", params.locale, {
-			path: "/",
-			sameSite: "lax",
-			maxAge: "365 days",
-		});
+		return Lang.remember(redirect(back), params.locale);
 	}),
 );
