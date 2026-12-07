@@ -1,0 +1,10 @@
+{
+	"extends": "../../configs/tsconfig.base.json",
+	"compilerOptions": {
+		"types": ["node", "@cloudflare/workers-types"]
+	},
+	"include": ["src"],
+	// An App on Cloudflare checks spacefn with the DOM and the Workers types together,
+	// and the Workers types' Element replaces the DOM's append, before, remove and more.
+	"exclude": ["src/node"]
+}
