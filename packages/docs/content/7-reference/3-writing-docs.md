@@ -7,6 +7,8 @@ icon: pencil
 
 `space docs` shows your app's `docs/` folder next to spacefn's docs, and `space dev` serves the same reader at `/__space/docs/`. Pages are Markdown files; edit one and the open page reloads.
 
+Why keep docs in the repo? They change in the same commit as the code they describe, and every teammate reads them beside spacefn's own, with the same search.
+
 ## Pages and the sidebar
 
 Every `.md` file in `docs/` is a page, and every folder is a group in the sidebar. A folder's `index.md` (or `README.md`) is its first page and names the group. Groups collapse: the one with the open page starts open, and the reader remembers the ones you open or close.
@@ -45,17 +47,19 @@ Link between pages by their file names, as you would on GitHub: `[deploys](2-run
 Fenced code is highlighted by [Shiki](https://shiki.style). Name the file in brackets after the language, and list lines to highlight in braces:
 
 ````md
-```ts [app/routes/health.ts] {3}
+```ts [app/routes/health.ts] {4}
 import { Effect } from "effect";
+import { Endpoint } from "spacefn";
 
-export const GET = () => Effect.succeed(Response.json({ ok: true }));
+export default Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed({ ok: true }));
 ```
 ````
 
-```ts [app/routes/health.ts] {3}
+```ts [app/routes/health.ts] {4}
 import { Effect } from "effect";
+import { Endpoint } from "spacefn";
 
-export const GET = () => Effect.succeed(Response.json({ ok: true }));
+export default Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed({ ok: true }));
 ```
 
 Comments mark lines too, and the comment is left out of the page: `// [!code ++]` and `// [!code --]` for a diff, `// [!code highlight]`, `// [!code focus]`, and `// [!code error]` or `// [!code warning]`.
@@ -63,7 +67,7 @@ Comments mark lines too, and the comment is left out of the page: `// [!code ++]
 ```ts
 const limit = 10; // [!code --]
 const limit = 50; // [!code ++]
-const page = yield* Pages.list({ limit }); // [!code focus]
+const todos = yield* Todos.list({ limit }); // [!code focus]
 ```
 
 ### Code groups
