@@ -4,21 +4,49 @@ icon: brand-docker
 
 # Node
 
-On the Node Platform, each App is a Docker image built from its source, run as a container with a volume for its data. The image runs the server with Bun; `spacefn/node/runtime` runs on Node too. `Node` from `spacefn/node`, in `infra/app.ts`, builds and runs it in your local Docker.
+Pick the Node Platform to run your app on a server you control, such as a VPS, instead of a cloud's own runtime. Each App becomes a Docker image built from its source, run as a container with a volume for its data. The image runs the server with Bun; `spacefn/node/runtime` runs on Node too.
+
+`Node` from `spacefn/node`, in `infra/app.ts`, builds and runs it in the Docker on the machine that deploys:
 
 ```ts [infra/app.ts]
+import { App } from "spacefn";
+import { Stack } from "spacefn/infra";
 import { Node } from "spacefn/node";
 
-export default Stack.make("todo", { platform: Node.make({ port: 8080 }), apps: [Web] });
+import { Main } from "./db.ts";
+
+export const Web = App.make("web", { uses: [Main] });
+
+export default Stack.make("todo", { platform: Node, apps: [Web] });
 ```
 
-`Node` alone listens on host port 3000; in a Stack of several Apps, each takes the next port, in Stack order. The port is bound to `127.0.0.1`, so only the server itself reaches it, for the reverse proxy in front. Docker's published ports go around a host firewall such as `ufw`, so `Node.make({ host: "0.0.0.0" })` puts the app on the network whatever the firewall says; use it when the proxy is on another machine.
-
-The container runs with no Linux capabilities, can't gain privileges, and has a read-only file system: an App writes to `/data`, the volume its databases and blobs are in, and to `/tmp`, which is in memory and empty after a restart. `Node.make({ writable: true })` lets it write to its own files too. There is no memory limit unless you set one: `Node.make({ memory: "512m" })`.
-
-```sh
+```bash
 space deploy
 ```
+
+The app is then on `http://localhost:3000`, ready for a reverse proxy in front of it.
+
+## Options
+
+`Node.make` changes where the container listens and what it may do:
+
+```ts [infra/app.ts]
+export default Stack.make("todo", {
+	platform: Node.make({ port: 8080, memory: "512m" }),
+	apps: [Web],
+});
+```
+
+| Option     | Default       | What it does                                                                              |
+| ---------- | ------------- | ----------------------------------------------------------------------------------------- |
+| `port`     | `3000`        | The host port of the first App; in a Stack of several Apps, each takes the next, in order |
+| `host`     | `"127.0.0.1"` | The host address the port is published on                                                 |
+| `memory`   | no limit      | The most memory a container may use, as Docker writes it: `"512m"`, `"2g"`                |
+| `writable` | `false`       | `true` lets the App write to its own files, not only to `/data` and `/tmp`                |
+
+Why `127.0.0.1`? So only the server itself reaches the app, through the reverse proxy. Docker's published ports go around a host firewall such as `ufw`, so `host: "0.0.0.0"` puts the app on the network whatever the firewall says; use it only when the proxy is on another machine.
+
+The container runs with no Linux capabilities, can't gain privileges, and has a read-only file system: an App writes to `/data`, the volume its databases and blobs are in, and to `/tmp`, which is in memory and empty after a restart.
 
 ## The processes
 
@@ -43,13 +71,13 @@ A deploy replaces the container, then waits up to 90 seconds for the new one to 
 
 ## Variables
 
-| Variable          | Default                              | What it does                                                      |
-| ----------------- | ------------------------------------ | ----------------------------------------------------------------- |
-| `PORT`, `HOST`    | `3000`, all                          | Where the web server listens                                      |
-| `SPACE_DATA_DIR`  | `.space/data` (`/data` in the image) | Local databases, the state database, blobs                        |
-| `SPACE_STATE_URL` | a file in the data dir               | The state database behind Kv, Queue, Bus and RateLimiter (libSQL) |
-| `DB_<NAME>_URL`   | a file in the data dir               | libSQL (`libsql://`, `https://`, `file:`) or `postgres://`        |
-| `SPACE_ROLE`      | unset: web, starting the others      | `web`, `jobs` or `schedule`: run one part per process             |
+| Variable          | Default                              | What it does                                                                                        |
+| ----------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `PORT`, `HOST`    | `3000`, all                          | Where the web server listens                                                                        |
+| `SPACE_DATA_DIR`  | `.space/data` (`/data` in the image) | Local databases, the state database, blobs                                                          |
+| `SPACE_STATE_URL` | a file in the data dir               | The state database behind Kv, Queue, Bus and RateLimiter (libSQL)                                   |
+| `DB_<NAME>_URL`   | a file in the data dir               | libSQL (`libsql://`, `https://`, `file:`) or `postgres://`; set by the deploy for a `neon` database |
+| `SPACE_ROLE`      | unset: web, starting the others      | `web`, `jobs` or `schedule`: run one part per process                                               |
 
 ## On a server
 
@@ -68,7 +96,7 @@ The Stack keeps its deploy state in `.alchemy/`, on the machine that deployed. T
 | Hetzner, any server | `space deploy` on the server, or `docker build -f configs/Dockerfile -t app .` and `docker run -v data:/data -p 3000:3000 app`                   |
 | Kubernetes          | push the image to a registry, and run it as below                                                                                                |
 
-```sh
+```bash
 docker build -f configs/Dockerfile -t registry.example.com/todo:1 .
 docker push registry.example.com/todo:1
 ```
@@ -83,7 +111,7 @@ On Kubernetes that is three Deployments of the same image, differing only in `SP
 
 ## Without Docker
 
-```sh
+```bash
 space build
 bun install --cwd dist/server
 bun dist/server/index.js
