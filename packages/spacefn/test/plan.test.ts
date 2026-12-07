@@ -167,11 +167,18 @@ describe("planApp units", () => {
 		expect(plan(tree({ routes, public: ["favicon.ico", "users/1"] })).routes).toHaveLength(4);
 		expect(planError(tree({ routes, public: ["health"] }))).toMatchObject({
 			code: "PUBLIC_SHADOWS_ROUTE",
-			message: "public/health is served at /health, before app/routes/health.ts could answer",
-			file: "public/health",
+			message: "app/public/health is served at /health, before app/routes/health.ts could answer",
+			file: "app/public/health",
 		});
 		expect(planError(tree({ routes, public: ["about.html"] })).code).toBe("PUBLIC_SHADOWS_ROUTE");
 		expect(planError(tree({ routes, public: ["index.html"] })).code).toBe("PUBLIC_SHADOWS_ROUTE");
+	});
+
+	it("points a public/ at the app root to the App's own folder", () => {
+		expect(planError(tree({ rootPublic: true }))).toMatchObject({
+			code: "PUBLIC_AT_ROOT",
+			hint: expect.stringContaining("mv public app/public"),
+		});
 	});
 });
 

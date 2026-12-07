@@ -36,6 +36,7 @@ describe("scanApp", () => {
 				workflows: [],
 				assets: [],
 				public: [],
+				rootPublic: false,
 				db: [],
 				gitignore: undefined,
 			});
@@ -52,8 +53,8 @@ describe("scanApp", () => {
 				"app/durable-objects/chat-room.ts": "",
 				"app/assets/main.ts": "",
 				"app/assets/style.css": "",
-				"public/favicon.ico": "",
-				"public/images/logo.svg": "",
+				"app/public/favicon.ico": "",
+				"app/public/images/logo.svg": "",
 				"app/lang/en/common.json": '{"hi":"Hi"}',
 				".gitignore": ".space\n",
 			});

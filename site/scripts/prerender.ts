@@ -1,5 +1,5 @@
 /// <reference types="node" />
-// Renders spacefn's docs into modules/docs/pages.gen.js, and writes public/: the reader's
+// Renders spacefn's docs into modules/docs/pages.gen.js, and writes app/public/: the reader's
 // styles, script and search index, and the brand's icons.
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -17,7 +17,7 @@ const reader = join(
 	"..",
 	"assets",
 );
-const publicDir = join(root, "public");
+const publicDir = join(root, "app", "public");
 
 const started = performance.now();
 const site = await renderSite({ dir: contentDir, name: NAME, version, logo: "/logo.svg", head });

@@ -44,19 +44,20 @@ Found when `space gen`, `space dev`, `space build` or `space deploy` reads `infr
 
 Found by `space gen`, or when the App starts.
 
-| Code                   | What it means                                                                            |
-| ---------------------- | ---------------------------------------------------------------------------------------- |
-| `ROUTE_BAD_SEGMENT`    | A file or folder name in `app/routes/` is not a valid path segment.                      |
-| `ROUTE_DUP`            | Two route files serve the same path.                                                     |
-| `ROUTE_EXPORT`         | A route file's default export is not an Endpoint or an array of them.                    |
-| `MIDDLEWARE_EXPORT`    | A `_middleware.ts` file's default export is not a middleware or an array of them.        |
-| `UI_TAG_DUP`           | Two pages get the same route name.                                                       |
-| `UI_EXPORT`            | `.space/ui/server.ts` is out of date: run `space gen`.                                   |
-| `UI_API`               | An `api.ts` and its `api.server.ts` don't match: a Query or Command is missing or extra. |
-| `API_SHARED_MISSING`   | An `api.server.ts` has no `api.ts` beside it.                                            |
-| `PUBLIC_SHADOWS_ROUTE` | A file in `public/` is served at a route's path, so the route never answers.             |
-| `ASSETS_DUP_ENTRY`     | Two files in `assets/` share a name, so their bundles would collide.                     |
-| `REDIRECT_EXTERNAL`    | `redirect()` got a target that is not a path of this App, without `external: true`.      |
+| Code                   | What it means                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------- |
+| `ROUTE_BAD_SEGMENT`    | A file or folder name in `app/routes/` is not a valid path segment.                         |
+| `ROUTE_DUP`            | Two route files serve the same path.                                                        |
+| `ROUTE_EXPORT`         | A route file's default export is not an Endpoint or an array of them.                       |
+| `MIDDLEWARE_EXPORT`    | A `_middleware.ts` file's default export is not a middleware or an array of them.           |
+| `UI_TAG_DUP`           | Two pages get the same route name.                                                          |
+| `UI_EXPORT`            | `.space/ui/server.ts` is out of date: run `space gen`.                                      |
+| `UI_API`               | An `api.ts` and its `api.server.ts` don't match: a Query or Command is missing or extra.    |
+| `API_SHARED_MISSING`   | An `api.server.ts` has no `api.ts` beside it.                                               |
+| `PUBLIC_AT_ROOT`       | `public/` is at the app root; each App serves its own `app/public/` (`app/<name>/public/`). |
+| `PUBLIC_SHADOWS_ROUTE` | A file in `app/public/` is served at a route's path, so the route never answers.            |
+| `ASSETS_DUP_ENTRY`     | Two files in `assets/` share a name, so their bundles would collide.                        |
+| `REDIRECT_EXTERNAL`    | `redirect()` got a target that is not a path of this App, without `external: true`.         |
 
 ## Databases, migrations and queries
 

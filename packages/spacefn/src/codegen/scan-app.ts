@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
@@ -42,8 +43,10 @@ export interface AppTree {
 	readonly durableObjects: readonly string[];
 	readonly workflows: readonly string[];
 	readonly assets: readonly string[];
-	/** Every file under `public/` at the app root, recursively. */
+	/** Every file under the App's `<dir>/public/`, recursively. */
 	readonly public: readonly string[];
+	/** Whether the app root still has a `public/`, which Apps no longer read. */
+	readonly rootPublic: boolean;
 	/** The folders of `database/`, which every App shares. */
 	readonly db: readonly DbFolder[];
 	/** Source of each code file in `<dir>/routes/`, to tell Effect UI pages from routes. */
@@ -155,7 +158,8 @@ export const scanApp = Effect.fnUntraced(function* (
 		durableObjects: yield* flat("durable-objects"),
 		workflows: yield* flat("workflows"),
 		assets: yield* flat("assets"),
-		public: yield* listFiles(join(root, "public"), true),
+		public: yield* listFiles(join(app, "public"), true),
+		rootPublic: dir !== "." && existsSync(join(root, "public")),
 		db: yield* Effect.forEach(dbNames, (name) =>
 			scanDb(join(root, "database", name), name, importModule),
 		),

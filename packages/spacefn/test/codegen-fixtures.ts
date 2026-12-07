@@ -15,6 +15,7 @@ export const tree = (parts: Partial<AppTree> = {}): AppTree => ({
 	workflows: [],
 	assets: [],
 	public: [],
+	rootPublic: false,
 	db: [],
 	gitignore: "node_modules\n.space/\n",
 	...parts,

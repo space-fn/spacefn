@@ -125,7 +125,7 @@ export const entriesModule = (entries: Readonly<Record<string, string>>): string
  * answers a file before the Worker runs, so the app's own headers never reach
  * it: `_headers` gives every file the ones responses get. `.assetsignore`
  * keeps every dotfile but `.well-known/` out of the upload, as Bun and Lambda
- * refuse them: a `.env` in `public/`, and Vite's manifest, which lists the
+ * refuse them: a `.env` in `app/public/`, and Vite's manifest, which lists the
  * source files. Its patterns are gitignore's: `.*` at any depth, and nothing
  * below an ignored folder comes back, so `.well-known/.x` stays out too.
  * Neither file is itself served.
@@ -356,8 +356,8 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			const inputs = app.ui ? [...app.assets, uiClientEntry(app.out)] : app.assets;
 			return {
 				root,
-				// Served as they are at /, before the app, and copied into the client build.
-				publicDir: join(root, "public"),
+				// The App's <dir>/public/: served as they are at /, before the app, and copied into the client build.
+				publicDir: join(root, plan.dir, "public"),
 				build: { outDir: join(root, "dist") },
 				environments: {
 					client: {
@@ -402,9 +402,9 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 		},
 		generateBundle() {
 			if (this.environment.name !== "client" || app.platform !== "cloudflare") return;
-			// The App's own, in public/, is copied over these.
+			// The App's own, in <dir>/public/, is copied over these.
 			for (const [fileName, source] of Object.entries(cloudflareAssetFiles()))
-				if (!existsSync(join(app.root, "public", fileName)))
+				if (!existsSync(join(app.root, app.dir, "public", fileName)))
 					this.emitFile({ type: "asset", fileName, source });
 		},
 		configureServer: async (dev) => {

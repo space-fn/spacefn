@@ -295,7 +295,7 @@ export const assetEntryName = (file: string): string =>
 		.replace(/\.[^.]+$/, "");
 
 /**
- * The URLs a `public/` file answers: its path, and for HTML what Cloudflare's
+ * The URLs a `<dir>/public/` file answers: its path, and for HTML what Cloudflare's
  * assets also serve it at (`about.html` at `/about`, `docs/index.html` at `/docs/`).
  */
 const publicUrls = (file: string): string[] => {
@@ -308,9 +308,18 @@ const publicUrls = (file: string): string[] => {
 
 /** Public files are served before the app, so one at a route's URL would hide the route. */
 const checkPublic = Effect.fnUntraced(function* (
-	files: readonly string[],
+	tree: AppTree,
+	dir: string,
 	routes: readonly PlannedRoute[],
 ) {
+	if (tree.rootPublic)
+		return yield* fail(
+			"PUBLIC_AT_ROOT",
+			`public/ is at the app root, but each App serves its own ${dir}/public/`,
+			`Move it: mv public ${dir}/public (with several Apps, give each App's folder the files it serves).`,
+			"public",
+		);
+	const files = tree.public;
 	const fixed = new Map<string, PlannedRoute>(
 		routes.filter((route) => route.params.length === 0).map((route) => [route.path, route]),
 	);
@@ -320,9 +329,9 @@ const checkPublic = Effect.fnUntraced(function* (
 			if (route)
 				return yield* fail(
 					"PUBLIC_SHADOWS_ROUTE",
-					`public/${file} is served at ${url}, before ${route.file} could answer`,
+					`${dir}/public/${file} is served at ${url}, before ${route.file} could answer`,
 					"Rename or move one of them.",
-					`public/${file}`,
+					`${dir}/public/${file}`,
 				);
 		}
 });
@@ -505,7 +514,7 @@ export const planApp = Effect.fnUntraced(function* (
 	yield* checkDbFolders(tree, stack.databases);
 
 	const all = yield* planRoutes(tree, dir, mode);
-	yield* checkPublic(tree.public, all);
+	yield* checkPublic(tree, dir, all);
 	const { server: routes, ui } = yield* planUi(tree, dir, all);
 	const lang = yield* planLang(dir, tree.lang, app.lang?.default, app.lang?.from);
 	for (const page of ui) {
