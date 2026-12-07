@@ -1,6 +1,6 @@
 // space db:seed: Ada owns the acme workspace, Grace is in it, and WEB has three issues.
-// Both sign in with "correct horse battery". The seed gets the database and nothing else
-// (no Env, no queue), so it writes Models rather than calling the modules.
+// Both sign in with "correct horse battery". The seed gets the database and the App's env
+// variables, but no queue or signed-in user, so it writes Models rather than calling the modules.
 import { Effect } from "effect";
 import { Password } from "spacefn";
 

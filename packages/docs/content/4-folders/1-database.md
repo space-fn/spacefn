@@ -111,6 +111,8 @@ export default Effect.gen(function* () {
 });
 ```
 
+The seed runs in one transaction (except on D1, which has none), so one that fails half way leaves no rows behind. Besides the database it may read the env variables of the App that uses it, from `.env` (or `.env.<stage>` with `--stage`): `yield* FreeProjects`. Nothing else is there: no queue, no mail, no signed-in user, so write the Models, or their factories, rather than call code that needs those.
+
 ## Using it
 
 A feature reads and writes one table's rows through its Model, and calls the query files for the rest:
