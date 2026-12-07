@@ -1,0 +1,103 @@
+/* The dashboard's own layout, over the Kit's components. */
+.dashboard {
+	display: grid;
+	gap: calc(var(--spacing) * 6);
+	max-width: 56rem;
+}
+.dashboard-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: calc(var(--spacing) * 3);
+}
+.dashboard-head h1 {
+	margin: 0;
+	font-size: 1.5rem;
+	font-weight: 600;
+}
+.dashboard-head .ui-combobox {
+	width: min(100%, 18rem);
+}
+
+.stack {
+	display: grid;
+	gap: calc(var(--spacing) * 4);
+}
+/* A row of filters over a list: the search grows, the rest keep their width. */
+.toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: calc(var(--spacing) * 2);
+	& > :first-child {
+		flex: 1 1 14rem;
+	}
+	& > .ui-select {
+		flex: 0 1 12rem;
+	}
+}
+.columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+	align-items: start;
+	gap: calc(var(--spacing) * 6);
+}
+
+/* The account pages (sign in, register, reset) stay plain HTML outside the shell. */
+body:not(:has(.ui-shell)) {
+	max-width: 40rem;
+	margin: calc(var(--spacing) * 12) auto;
+	padding: 0 calc(var(--spacing) * 4);
+	& h1 {
+		margin-block-end: calc(var(--spacing) * 4);
+		font-size: 1.5rem;
+		font-weight: 600;
+	}
+	& form {
+		display: grid;
+		gap: calc(var(--spacing) * 3);
+		margin-block-end: calc(var(--spacing) * 4);
+	}
+	& label {
+		display: grid;
+		gap: calc(var(--spacing) * 1.5);
+		font-size: 0.875rem;
+		font-weight: 500;
+	}
+	& input {
+		block-size: calc(var(--spacing) * 9);
+		padding-inline: calc(var(--spacing) * 3);
+		border: 1px solid var(--input);
+		border-radius: var(--radius-md);
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		&[aria-invalid="true"] {
+			border-color: var(--destructive);
+		}
+	}
+	& form p {
+		color: var(--destructive);
+		font-size: 0.8125rem;
+		&:empty {
+			display: none;
+		}
+	}
+	& button {
+		justify-self: start;
+		block-size: calc(var(--spacing) * 9);
+		padding-inline: calc(var(--spacing) * 4);
+		border: 0;
+		border-radius: var(--radius-md);
+		background: var(--primary);
+		color: var(--primary-foreground);
+		font: inherit;
+		font-weight: 500;
+		cursor: pointer;
+	}
+	& a {
+		color: inherit;
+		text-decoration: underline;
+	}
+}
