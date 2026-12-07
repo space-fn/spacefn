@@ -6,6 +6,8 @@ icon: activity
 
 Observe is a dashboard of what your Apps do: their requests with a waterfall of each trace, exceptions grouped by cause, slow SQL and N+1 queries, Jobs, the schedule, logs linked to their traces, and metrics. It ships in spacefn and runs as an App of your own Stack, so the telemetry stays on your account.
 
+Why? When a user says "the todo page is slow", Observe shows which request it was, which SQL ran, and how long each step took.
+
 ## Add it
 
 Declare it in `infra/observe.ts`, list it in the Stack's `apps`, and list it in the `uses` of each App that should report to it:
@@ -20,9 +22,9 @@ export const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
 ```ts [infra/app.ts]
 import { Dashboard } from "./observe.ts";
 
-export const Web = App.make("web", { uses: [Greeting, Main, Dashboard] });
+export const Web = App.make("web", { uses: [Main, Todos, Dashboard] });
 
-export default Stack.make("my-app", { platform: Cloudflare, apps: [Web, Dashboard] });
+export default Stack.make("todo", { platform: Cloudflare, apps: [Web, Dashboard] });
 ```
 
 An App that doesn't list it sends nothing to it. `telemetry(manifest)` in `app/entry.ts` does the sending; it still honours `OTEL_EXPORTER_OTLP_ENDPOINT`, so you can report to Observe and another OpenTelemetry backend at once.
@@ -40,7 +42,7 @@ With a token, the Overview has a Sign out button. It clears the cookie in that b
 
 ## What it records
 
-Spans and metrics are named after what they are: `Page /products/:id`, `Endpoint POST /webhooks/stripe`, `Query FindShop`, `Command CreateShop`, `Job NotifyAdmin`, `Schedule prune`, `Mail ShopOpenedMail`, and `SQL main` for each statement on the `main` database. Each carries the App, the Platform and the signed-in `user.id`. Every concept span also records a duration histogram of the same name, for the Metrics screen. Add spans of your own with `Effect.withSpan`.
+Spans and metrics are named after what they are: `Page /todos/:id`, `Endpoint POST /webhooks/stripe`, `Query FindTodo`, `Command AddTodo`, `Job CompleteTodo`, `Schedule clear-done`, `Mail DueMail`, and `SQL main` for each statement on the `main` database. A scheduled task is named `schedule <cron>` unless you name it: `Schedule.dailyAt("03:00").run(Todos.clearDone, { name: "clear-done" })`. Each carries the App, the Platform and the signed-in `user.id`. Every concept span also records a duration histogram of the same name, for the Metrics screen. Add spans of your own with `Effect.withSpan`.
 
 A request span holds the request's URL with the values of query parameters that carry secrets left out: `token`, `code`, `state`, `signature`, `password`, `secret`, `key`, `api_key`, `access_token`, `refresh_token`, `id_token`, `client_secret`, and the signatures of signed cloud URLs. Other values are stored as sent, so keep secrets and personal data out of query strings, or add the names of yours in the entry's `services`:
 
@@ -63,8 +65,8 @@ Exceptions are grouped by type, message (with ids and numbers taken out) and the
 
 ## Options
 
-```ts
-Observe.make({
+```ts [infra/observe.ts]
+export const Dashboard = Observe.make({
 	token: Env.secret("OBSERVE_TOKEN"),
 	sample: 0.1, // keep one trace in ten; errors and slow traces are always kept
 	slow: "2 seconds", // a trace this slow is kept, and counts as slow (default 1 second)
@@ -86,12 +88,13 @@ Exception groups live in Observe's own Database. Spans, logs and metrics go to a
 | ----------- | -------------------------------------------------------------------------- |
 | `space dev` | SQLite, in `.space/`, every trace kept                                     |
 | Cloudflare  | Basin: Pipelines into Iceberg tables on R2, read with R2 SQL               |
-| Node, Bun   | ClickHouse: a container the deploy runs, on a network only Observe reaches |
+| Node        | ClickHouse: a container the deploy runs, on a network only Observe reaches |
 | AWS         | ClickHouse, at the URL you give                                            |
 
 To use a ClickHouse server of your own, on Node or AWS, give its URL as a secret:
 
 ```ts [infra/observe.ts]
+import { Env } from "spacefn";
 import { ClickHouse, Observe } from "spacefn/observe";
 
 export const Telemetry = ClickHouse.make("telemetry", { url: Env.secret("CLICKHOUSE_URL") });
