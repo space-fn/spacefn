@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { alchemyArgs, checkDevPort, envFileValues } from "../../src/infra/alchemy.ts";
 import { checkProject, formatChecks } from "../../src/infra/check.ts";
 import { clean } from "../../src/infra/clean.ts";
-import { loadStageEnv } from "../../src/infra/commands/kit.ts";
+import { describeFailure, loadStageEnv } from "../../src/infra/commands/kit.ts";
 import type { DocsModule } from "../../src/infra/docs.ts";
 import { addCommand, detectPackageManager } from "../../src/infra/package-manager.ts";
 import { installedSpacefn, upgradePlan, upgradeSteps } from "../../src/infra/upgrade.ts";
@@ -80,6 +80,23 @@ describe("loadStageEnv", () => {
 		expect(names.map((name) => process.env[name])).toEqual([undefined, undefined]);
 		loadStageEnv(root, Option.none());
 		expect(names.map((name) => process.env[name])).toEqual(["local", undefined]);
+	});
+});
+
+describe("describeFailure", () => {
+	it("says what caused an error, as a database's does", () => {
+		const unique = new Error("UNIQUE constraint failed: users.email");
+		expect(describeFailure(new Error("Failed to execute statement", { cause: unique }))).toBe(
+			"Failed to execute statement: UNIQUE constraint failed: users.email",
+		);
+		expect(describeFailure(new Error("Gone: no file", { cause: new Error("no file") }))).toBe(
+			"Gone: no file",
+		);
+		const said = new Error("Failed to execute statement: SQLITE_CONSTRAINT", { cause: unique });
+		expect(describeFailure(new Error("Failed to execute statement", { cause: said }))).toBe(
+			"Failed to execute statement: SQLITE_CONSTRAINT: UNIQUE constraint failed: users.email",
+		);
+		expect(describeFailure("plain")).toBe("plain");
 	});
 });
 

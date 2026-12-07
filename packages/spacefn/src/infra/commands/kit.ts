@@ -28,8 +28,13 @@ export const exitWith = (message: string) =>
 		),
 	);
 
-export const describeFailure = (error: unknown): string =>
-	error instanceof Error ? error.message : String(error);
+/** An error's message, with its causes' after it: a SqlError's own says only "Failed to execute statement". */
+export const describeFailure = (error: unknown): string => {
+	if (!(error instanceof Error)) return String(error);
+	const cause = error.cause === undefined ? "" : describeFailure(error.cause);
+	if (cause === "" || error.message.includes(cause)) return error.message;
+	return cause.includes(error.message) ? cause : `${error.message}: ${cause}`;
+};
 
 /** Ends a command on its error: a SpaceError formatted, anything else by its message. */
 export const report = (error: unknown) =>
