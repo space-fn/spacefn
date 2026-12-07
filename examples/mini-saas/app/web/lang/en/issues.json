@@ -40,7 +40,6 @@
 		"submit": "Open project"
 	},
 	"detail": {
-		"missing": "There's no such issue here.",
 		"nobody": "Nobody",
 		"files": "Files",
 		"noFiles": "No files yet.",

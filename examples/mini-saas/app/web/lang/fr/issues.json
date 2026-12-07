@@ -40,7 +40,6 @@
 		"submit": "Ouvrir le projet"
 	},
 	"detail": {
-		"missing": "Ce ticket n'existe pas ici.",
 		"nobody": "Personne",
 		"files": "Fichiers",
 		"noFiles": "Aucun fichier pour l'instant.",

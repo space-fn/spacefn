@@ -53,9 +53,9 @@ const today = () => DateTime.startOf(DateTime.nowUnsafe(), "day");
 const day = (iso: string | null) =>
 	iso === null ? null : Option.getOrNull(DateTime.make(`${iso}T00:00:00Z`));
 
-// A Query param is run with its own segment alone, so the issue, which needs the
-// workspace too, is one of the page's queries.
-export default Page.params({ workspace: FindWorkspace, ref: Schema.String })
+// The issue's Query reads both segments, so it's the ref param: an issue that isn't
+// there, or isn't the user's to see, is a 404 before the page renders.
+export default Page.params({ workspace: FindWorkspace, ref: FindIssue })
 	.access("authenticated")
 	.model(
 		Schema.Struct({
@@ -70,13 +70,9 @@ export default Page.params({ workspace: FindWorkspace, ref: Schema.String })
 	.queries({
 		workspaces: { query: ListWorkspaces, args: () => ({}) },
 		me: { query: CurrentUser, args: () => ({}) },
-		issue: {
-			query: FindIssue,
-			args: ($) => ({ workspace: $.props.params.workspace.slug, ref: $.props.params.ref }),
-		},
 		comments: {
 			query: ListComments,
-			args: ($) => ({ workspace: $.props.params.workspace.slug, ref: $.props.params.ref }),
+			args: ($) => ({ workspace: $.props.params.workspace.slug, ref: $.props.params.ref.ref }),
 		},
 		members: { query: ListMembers, args: ($) => ({ workspace: $.props.params.workspace.slug }) },
 	})
@@ -102,7 +98,7 @@ export default Page.params({ workspace: FindWorkspace, ref: Schema.String })
 				),
 			SignedOut: ($) => $.run(Visit.make({ to: "/login" })),
 			Changed: ($, { field, value }) => {
-				const target = { workspace: $.props.params.workspace.slug, ref: $.props.params.ref };
+				const target = { workspace: $.props.params.workspace.slug, ref: $.props.params.ref.ref };
 				const change =
 					field === "status"
 						? { status: Schema.is(StatusName)(value) ? value : undefined }
@@ -115,7 +111,7 @@ export default Page.params({ workspace: FindWorkspace, ref: Schema.String })
 				$.set({ ...$.model, dueOpen: false }).run(
 					UpdateIssue.make({
 						workspace: $.props.params.workspace.slug,
-						ref: $.props.params.ref,
+						ref: $.props.params.ref.ref,
 						dueOn: due === null ? null : DateTime.formatIsoDate(due),
 					}).pipe(saved),
 				),
@@ -126,7 +122,7 @@ export default Page.params({ workspace: FindWorkspace, ref: Schema.String })
 				$.set({ ...$.model, comment: "" }).run(
 					AddComment.make({
 						workspace: $.props.params.workspace.slug,
-						ref: $.props.params.ref,
+						ref: $.props.params.ref.ref,
 						body,
 					}).pipe(saved),
 				),
@@ -145,146 +141,135 @@ export default Page.params({ workspace: FindWorkspace, ref: Schema.String })
 			Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell })),
 			...Ui.Shell.expire($.model.toast ? [$.model.toast] : [], (id) => Message.Dismissed({ id })),
 		],
-		head: ({ props }) => [Head.title(props.params.ref)],
+		head: ({ props }) => [Head.title(`${props.params.ref.ref} · ${props.params.ref.title}`)],
 		view: (h, { shell, dueOpen, month, comment, toast }) => {
-			const { workspace, ref } = h.props.params;
+			const { workspace, ref: issue } = h.props.params;
 			const members = Option.match(AsyncResult.value(h.queries.members), {
 				onNone: () => [],
 				onSome: (all) => all.members,
 			});
 			const comments = Option.getOrElse(AsyncResult.value(h.queries.comments), () => []);
-			const body = Option.match(AsyncResult.value(h.queries.issue), {
-				onNone: () =>
-					AsyncResult.isFailure(h.queries.issue)
-						? Ui.empty(h).children(Ui.emptyTitle(h).children(t("issues.detail.missing")))
-						: Ui.skeleton(h),
-				onSome: (issue) => {
-					const facts = Ui.descriptionList(h, {
-						items: [
-							{
-								term: t("issues.columns.status"),
-								detail: Ui.select(h, {
-									value: issue.status,
-									options: STATUSES.map((status) => ({
-										value: status,
-										label: t(`issues.status.${status}`),
-									})),
-								})
-									.attr("aria-label", t("issues.columns.status"))
-									.on("change", ({ value }) => Message.Changed({ field: "status", value })),
-							},
-							{
-								term: t("issues.columns.priority"),
-								detail: Ui.select(h, {
-									value: String(issue.priority),
-									options: PRIORITIES.map((label, value) => ({ value: String(value), label })),
-								})
-									.attr("aria-label", t("issues.columns.priority"))
-									.on("change", ({ value }) => Message.Changed({ field: "priority", value })),
-							},
-							{
-								term: t("issues.columns.assignee"),
-								detail: Ui.select(h, {
-									value: issue.assigneeId === null ? NOBODY : String(issue.assigneeId),
-									options: [
-										{ value: NOBODY, label: t("issues.detail.nobody") },
-										...members.map((member) => ({
-											value: String(member.userId),
-											label: member.name,
-										})),
-									],
-								})
-									.attr("aria-label", t("issues.columns.assignee"))
-									.on("change", ({ value }) => Message.Changed({ field: "assignee", value })),
-							},
-							{
-								term: t("issues.columns.due"),
-								detail: Ui.datePicker(h, {
-									key: "due",
-									value: day(issue.dueOn),
-									open: dueOpen,
-									month,
-									today: today(),
-									label: t("issues.columns.due"),
-									onPick: (due) => Message.PickedDue({ due }),
-									onOpenChange: (open) => Message.ToggledDue({ open }),
-									onMonth: (next) => Message.ShowedMonth({ month: next }),
+			const facts = Ui.descriptionList(h, {
+				items: [
+					{
+						term: t("issues.columns.status"),
+						detail: Ui.select(h, {
+							value: issue.status,
+							options: STATUSES.map((status) => ({
+								value: status,
+								label: t(`issues.status.${status}`),
+							})),
+						})
+							.attr("aria-label", t("issues.columns.status"))
+							.on("change", ({ value }) => Message.Changed({ field: "status", value })),
+					},
+					{
+						term: t("issues.columns.priority"),
+						detail: Ui.select(h, {
+							value: String(issue.priority),
+							options: PRIORITIES.map((label, value) => ({ value: String(value), label })),
+						})
+							.attr("aria-label", t("issues.columns.priority"))
+							.on("change", ({ value }) => Message.Changed({ field: "priority", value })),
+					},
+					{
+						term: t("issues.columns.assignee"),
+						detail: Ui.select(h, {
+							value: issue.assigneeId === null ? NOBODY : String(issue.assigneeId),
+							options: [
+								{ value: NOBODY, label: t("issues.detail.nobody") },
+								...members.map((member) => ({
+									value: String(member.userId),
+									label: member.name,
+								})),
+							],
+						})
+							.attr("aria-label", t("issues.columns.assignee"))
+							.on("change", ({ value }) => Message.Changed({ field: "assignee", value })),
+					},
+					{
+						term: t("issues.columns.due"),
+						detail: Ui.datePicker(h, {
+							key: "due",
+							value: day(issue.dueOn),
+							open: dueOpen,
+							month,
+							today: today(),
+							label: t("issues.columns.due"),
+							onPick: (due) => Message.PickedDue({ due }),
+							onOpenChange: (open) => Message.ToggledDue({ open }),
+							onMonth: (next) => Message.ShowedMonth({ month: next }),
+						}),
+					},
+				],
+			});
+			const files = Ui.card(h).children(
+				Ui.cardHeader(h).children(Ui.cardTitle(h).children(t("issues.detail.files"))),
+				Ui.cardContent(h).children(
+					h.div.class("stack").children(
+						issue.attachments.length === 0
+							? h.p.class("muted").children(t("issues.detail.noFiles"))
+							: Ui.attachmentGroup(h).children(
+									...issue.attachments.map((file) =>
+										Ui.attachment(h, { name: file.name, size: file.size, href: file.href }),
+									),
+								),
+						// A plain form: the browser sends the file as multipart, no script needed.
+						h.form
+							.class("stack")
+							.attr("method", "post")
+							.attr("enctype", "multipart/form-data")
+							.attr("action", `${issueHref(workspace.slug, issue.ref)}/files`)
+							.children(
+								Ui.dropzone(h, {
+									name: "file",
+									required: true,
+									description: t("issues.detail.fileLimit"),
 								}),
-							},
-						],
-					});
-					const files = Ui.card(h).children(
-						Ui.cardHeader(h).children(Ui.cardTitle(h).children(t("issues.detail.files"))),
-						Ui.cardContent(h).children(
-							h.div.class("stack").children(
-								issue.attachments.length === 0
-									? h.p.class("muted").children(t("issues.detail.noFiles"))
-									: Ui.attachmentGroup(h).children(
-											...issue.attachments.map((file) =>
-												Ui.attachment(h, { name: file.name, size: file.size, href: file.href }),
-											),
-										),
-								// A plain form: the browser sends the file as multipart, no script needed.
-								h.form
-									.class("stack")
-									.attr("method", "post")
-									.attr("enctype", "multipart/form-data")
-									.attr("action", `${issueHref(workspace.slug, ref)}/files`)
+								Ui.button(h, { type: "submit", variant: "outline" }).children(
+									t("issues.detail.upload"),
+								),
+							),
+					),
+				),
+			);
+			const thread = Ui.card(h).children(
+				Ui.cardHeader(h).children(Ui.cardTitle(h).children(t("issues.detail.comments"))),
+				Ui.cardContent(h).children(
+					h.div.class("stack").children(
+						comments.length === 0
+							? h.p.class("muted").children(t("issues.detail.noComments"))
+							: h.ol
+									.class("comments")
 									.children(
-										Ui.dropzone(h, {
-											name: "file",
-											required: true,
-											description: t("issues.detail.fileLimit"),
-										}),
-										Ui.button(h, { type: "submit", variant: "outline" }).children(
-											t("issues.detail.upload"),
+										...comments.map((each) =>
+											h.li.children(
+												h.div
+													.class("comment-meta")
+													.children(h.strong(each.author), Ui.relativeTime(h, { date: each.at })),
+												h.p(each.body),
+											),
 										),
 									),
-							),
-						),
-					);
-					const thread = Ui.card(h).children(
-						Ui.cardHeader(h).children(Ui.cardTitle(h).children(t("issues.detail.comments"))),
-						Ui.cardContent(h).children(
-							h.div.class("stack").children(
-								comments.length === 0
-									? h.p.class("muted").children(t("issues.detail.noComments"))
-									: h.ol
-											.class("comments")
-											.children(
-												...comments.map((each) =>
-													h.li.children(
-														h.div
-															.class("comment-meta")
-															.children(
-																h.strong(each.author),
-																Ui.relativeTime(h, { date: each.at }),
-															),
-														h.p(each.body),
-													),
-												),
-											),
-								Ui.composer(h, {
-									name: "body",
-									label: t("issues.detail.comment"),
-									placeholder: t("issues.detail.comment"),
-									value: comment,
-									onInput: (text) => Message.Typed({ body: text }),
-									onSend: (text) => Message.Commented({ body: text }),
-								}),
-							),
-						),
-					);
-					return h.div
-						.class("dashboard")
-						.children(
-							Ui.pageHeader(h, { title: `${issue.ref} · ${issue.title}` }),
-							issue.body === "" ? null : h.p(issue.body),
-							facts,
-							h.div.class("columns").children(thread, files),
-						);
-				},
-			});
+						Ui.composer(h, {
+							name: "body",
+							label: t("issues.detail.comment"),
+							placeholder: t("issues.detail.comment"),
+							value: comment,
+							onInput: (text) => Message.Typed({ body: text }),
+							onSend: (text) => Message.Commented({ body: text }),
+						}),
+					),
+				),
+			);
+			const body = h.div
+				.class("dashboard")
+				.children(
+					Ui.pageHeader(h, { title: `${issue.ref} · ${issue.title}` }),
+					issue.body === "" ? null : h.p(issue.body),
+					facts,
+					h.div.class("columns").children(thread, files),
+				);
 			return frame(h, {
 				workspaces: h.queries.workspaces,
 				user: h.queries.me,
@@ -294,7 +279,7 @@ export default Page.params({ workspace: FindWorkspace, ref: Schema.String })
 				breadcrumbs: [
 					{ label: "Workspaces", href: "/" },
 					{ label: workspace.name, href: workspaceHref(workspace.slug) },
-					{ label: ref },
+					{ label: issue.ref },
 				],
 				state: shell,
 				onChange: (next) => Message.Shell({ shell: next }),
