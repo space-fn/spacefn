@@ -1,9 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Fiber, Layer, Redacted, Schema } from "effect";
+import { ConfigProvider, Effect, Fiber, Layer, Logger, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 
 import { Mail, Mailable, MailError, MailOutbox, renderMail } from "../src/services/mail.ts";
+
+/** The log lines of the Effects it is provided to. */
+const logged: string[] = [];
+const collect = Logger.layer([
+	Logger.make(({ message }) => void logged.push((message as unknown[]).join(" "))),
+]);
 
 class WelcomeMail extends Mailable.Class<WelcomeMail>("WelcomeMail")(
 	{ to: Schema.String, name: Schema.String },
@@ -98,8 +104,27 @@ describe("Mail", () => {
 	);
 
 	it.effect("logs mail with the log driver", () =>
-		Mail.send(new WelcomeMail({ to: "ada@example.com", name: "Ada" })).pipe(
-			Effect.provide(Mail.log),
+		Effect.gen(function* () {
+			logged.length = 0;
+			yield* Mail.send(new WelcomeMail({ to: "ada@example.com", name: "Ada" }));
+			expect(logged).toEqual(["Mail to ada@example.com: Welcome, Ada"]);
+		}).pipe(Effect.provide([Mail.log, collect])),
+	);
+
+	it.effect("says where Observe shows the mail in space dev", () =>
+		Effect.gen(function* () {
+			logged.length = 0;
+			yield* Mail.send(new WelcomeMail({ to: "ada@example.com", name: "Ada" }));
+			expect(logged).toEqual([
+				"Mail to ada@example.com: Welcome, Ada (preview at http://localhost:4318/mail)",
+			]);
+		}).pipe(
+			Effect.provide([Mail.platform({ dev: true }), collect]),
+			Effect.provide(
+				ConfigProvider.layer(
+					ConfigProvider.fromUnknown({ SPACE_OBSERVE_URL: "http://localhost:4318/" }),
+				),
+			),
 		),
 	);
 

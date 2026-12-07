@@ -1,4 +1,5 @@
 import {
+	Config,
 	Context,
 	type Duration,
 	Effect,
@@ -206,11 +207,16 @@ export interface ResendOptions<E, R> {
  * A driver that logs each message instead of sending it. `preview` also keeps
  * the message on the `Mail` span for Observe's previews: it holds addresses
  * and reset and verify links, so only in `space dev`. Without it the span
- * says how many recipients there were, and no more.
+ * says how many recipients there were, and no more. The log line then says
+ * where Observe shows it, so a reset or invite link is a click away.
  */
 const logged = (options: { readonly preview: boolean }): MailShape => ({
 	send: (message) =>
-		Effect.logInfo(`Mail to ${message.to.join(", ")}: ${message.subject}`).pipe(
+		Effect.gen(function* () {
+			const line = `Mail to ${message.to.join(", ")}: ${message.subject}`;
+			const observe = options.preview ? yield* observeUrl : undefined;
+			yield* Effect.logInfo(observe ? `${line} (preview at ${observe}/mail)` : line);
+		}).pipe(
 			Effect.annotateLogs({ mailable: message.mailable ?? "" }),
 			Effect.tap(() =>
 				Effect.annotateCurrentSpan(
@@ -225,6 +231,14 @@ const logged = (options: { readonly preview: boolean }): MailShape => ({
 			),
 		),
 });
+
+/** Observe's address in `space dev`, set by the Platform. */
+const observeUrl = Effect.orElseSucceed(
+	Effect.map(Config.String("SPACE_OBSERVE_URL").pipe(Config.option), (url) =>
+		url._tag === "Some" ? url.value.replace(/\/+$/, "") : undefined,
+	),
+	() => undefined,
+);
 
 /**
  * What a deployed App has until it names a driver: each send fails, so a
