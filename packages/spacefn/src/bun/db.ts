@@ -91,14 +91,14 @@ export const libsqlFromConfig = (
 
 /**
  * How the Bun Platform reaches each database of the manifest: libSQL, or
- * Postgres at `<BINDING>_URL` (a Neon project's, set by the deploy).
+ * Postgres at `<BINDING>_URL`.
  */
 export const connect = (
 	db: Unchecked<ManifestDb>,
 ): Effect.Effect<DbConnection, unknown, Scope.Scope> =>
 	db.driver === "libsql"
 		? libsqlFromConfig(db.binding, db.name)
-		: db.driver === "postgres" || db.driver === "neon"
+		: db.driver === "postgres"
 			? postgresFromConfig(db.binding)
 			: Effect.fail(
 					new SpaceError({

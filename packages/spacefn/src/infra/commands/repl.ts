@@ -22,7 +22,7 @@ import { appFlag, envStageFlag, exitWith, loadEnvOf, report } from "./kit.ts";
 export const SCOPE_FILES = ["models", "jobs", "events", "mail", "policies"] as const;
 
 /** Drivers the CLI reaches with a stage's env. D1 needs its HTTP API, DO SQLite lives in each object. */
-const STAGE_DRIVERS: ReadonlySet<PlannedDb["driver"]> = new Set(["postgres", "neon", "libsql"]);
+const STAGE_DRIVERS: ReadonlySet<PlannedDb["driver"]> = new Set(["postgres", "libsql"]);
 
 /** The local file `space dev` keeps for these drivers, on Cloudflare. */
 const LOCAL_FILE_DRIVERS: ReadonlySet<PlannedDb["driver"]> = new Set(["d1", "durable-object"]);

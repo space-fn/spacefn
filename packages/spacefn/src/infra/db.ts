@@ -28,7 +28,7 @@ export type Connect = (
 	db: PlannedDb,
 ) => Effect.Effect<DbConnection, unknown, Scope.Scope> | undefined;
 
-/** Postgres from `<BINDING>_URL`; for a `neon` database, the project's URL from the Neon console. */
+/** Postgres from `<BINDING>_URL`. */
 const connectPostgres = (db: PlannedDb) =>
 	Config.Redacted(`${db.binding}_URL`).pipe(
 		Effect.mapError(
@@ -55,8 +55,7 @@ export const dbTarget = (
 	environment: Readonly<Record<string, string | undefined>> = process.env,
 ): string => {
 	const libsql = db.driver === "libsql";
-	if (!libsql && db.driver !== "postgres" && db.driver !== "neon")
-		return `${db.driver}, inside the app`;
+	if (!libsql && db.driver !== "postgres") return `${db.driver}, inside the app`;
 	const url =
 		environment[`${db.binding}_URL`] ||
 		(libsql && platform === "bun" ? localFile(root, db) : undefined);
@@ -79,7 +78,7 @@ export const dbTarget = (
 export const connectFor =
 	(platform: PlatformName, root: string): Connect =>
 	(db) => {
-		if (db.driver === "postgres" || db.driver === "neon") return connectPostgres(db);
+		if (db.driver === "postgres") return connectPostgres(db);
 		if (db.driver !== "libsql") return undefined;
 		return Effect.gen(function* () {
 			const fallback = platform === "bun" ? localFile(root, db) : undefined;

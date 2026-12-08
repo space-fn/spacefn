@@ -24,7 +24,6 @@ import {
 } from "spacefn/internal/runtime";
 
 import { loadBackground } from "./load-entry.ts";
-import { neonProviders } from "./neon.ts";
 import { DEPLOYING, unreadable, variables } from "./variables.ts";
 
 /** A database an App opens at startup, with its driver resolved for the App's Platform. */
@@ -438,14 +437,8 @@ export const Stack = {
 	 */
 	make: (name: string, options: StackOptions) => {
 		const platforms = platformsOf(options);
-		const neon = options.apps.some((app) =>
-			infos(app).some(
-				(info) => info.kind === "database" && (info as DatabaseInfo).driver === "neon",
-			),
-		);
 		const providers = Layer.mergeAll(
 			...(platforms.map((platform) => platform.providers()) as [Layer.Layer<any, never, any>]),
-			...(neon ? [neonProviders()] : []),
 		);
 		const made = new Map<string, unknown>();
 		const shared = <A, E, R>(id: string, make: Effect.Effect<A, E, R>) =>

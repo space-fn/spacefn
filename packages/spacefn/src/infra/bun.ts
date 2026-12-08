@@ -12,7 +12,6 @@ import * as Alchemy from "alchemy";
 import { Duration, Effect } from "effect";
 import { SpaceError } from "spacefn";
 
-import { neonProject } from "./neon.ts";
 import { megabytes, type Size } from "./size.ts";
 import { bindVariables, type DeployApp, type Platform } from "./stack.ts";
 
@@ -141,14 +140,10 @@ const deploy = (options: BunOptions) => (app: DeployApp) =>
 		);
 		// File databases, the state database and blobs.
 		const data = yield* app.keep(app.own("Data", (id) => Docker.Volume(id)));
-		// A Neon project's URL, as DB_<NAME>_URL; a postgres database's comes from the deploy's env.
 		const environment: Record<string, any> = {
 			...app.variables,
 			...(yield* bindVariables(app)),
 		};
-		for (const db of app.databases)
-			if (db.driver === "neon")
-				environment[`${db.binding}_URL`] = (yield* neonProject(app, db)).connectionUri;
 		const networks = app.observe ? yield* clickhouse(app, environment) : [];
 		// Several Apps take the ports after the first, in Stack order.
 		const port = (options.port ?? PORT) + app.index;

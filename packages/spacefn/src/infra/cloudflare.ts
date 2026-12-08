@@ -13,7 +13,7 @@
 import * as CF from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import type * as Output from "alchemy/Output";
-import { Effect } from "effect";
+import { Effect, Redacted } from "effect";
 import { SpaceError } from "spacefn";
 import {
 	bucketUploadsBinding,
@@ -23,7 +23,6 @@ import {
 } from "spacefn/internal/runtime";
 
 import { cloudflareProviders, PullConsumer } from "./cloudflare-pull.ts";
-import { neonProject } from "./neon.ts";
 import { megabytes, type Size } from "./size.ts";
 import type { DeployApp, Platform } from "./stack.ts";
 
@@ -291,6 +290,21 @@ const deploy = (options: CloudflareDeployOptions) => {
 	return (app: DeployApp) => deployApp(options, app, claim);
 };
 
+/** A Hyperdrive origin from a `postgres://user:password@host:port/db?sslmode=` URL. */
+export const postgresOrigin = (url: string): CF.Hyperdrive.DevOrigin => {
+	const { protocol, hostname, port, pathname, username, password, searchParams } = new URL(url);
+	const sslmode = searchParams.get("sslmode");
+	return {
+		scheme: protocol === "postgresql:" ? "postgresql" : "postgres",
+		host: hostname,
+		...(port ? { port: Number(port) } : {}),
+		database: decodeURIComponent(pathname.slice(1)),
+		user: decodeURIComponent(username),
+		password: Redacted.make(decodeURIComponent(password)),
+		...(sslmode ? { sslmode: sslmode as NonNullable<CF.Hyperdrive.DevOrigin["sslmode"]> } : {}),
+	};
+};
+
 const deployApp = (
 	options: CloudflareDeployOptions,
 	app: DeployApp,
@@ -314,15 +328,14 @@ const deployApp = (
 		for (const db of app.databases)
 			if (db.driver === "d1")
 				bindings[db.binding] = yield* app.shared(db.binding, app.keep(CF.D1.Database(db.binding)));
-			else if (db.driver === "neon") {
-				// Neon behind Hyperdrive, which pools and caches the Worker's connections.
-				const project = yield* neonProject(app, db);
+			else if (db.driver === "postgres") {
+				// A Worker can't keep a pool, so Hyperdrive pools and caches its connections to the URL's server.
+				const url = app.variables[`${db.binding}_URL`];
+				if (url === undefined) continue;
+				const origin = postgresOrigin(Redacted.isRedacted(url) ? Redacted.value(url) : url);
 				bindings[db.binding] = yield* app.shared(
 					`${db.binding}_HYPERDRIVE`,
-					CF.Hyperdrive.Connection(`${db.binding}_HYPERDRIVE`, {
-						origin: project.origin,
-						dev: project.pooledOrigin,
-					}),
+					CF.Hyperdrive.Connection(`${db.binding}_HYPERDRIVE`, { origin, dev: origin }),
 				);
 			}
 
@@ -389,8 +402,15 @@ const deployApp = (
 		yield* reservedBindings(app.name, app.bind, bindings);
 		for (const [name, resource] of Object.entries(app.bind)) bindings[name] = yield* resource;
 
-		yield* shadowedBindings(app.name, app.variables, bindings);
-		Object.assign(bindings, app.variables);
+		// A Postgres URL reaches the Worker as its Hyperdrive binding, so the password stays out of its env.
+		const variables = Object.fromEntries(
+			Object.entries(app.variables).filter(
+				([name]) =>
+					!app.databases.some((db) => db.driver === "postgres" && name === `${db.binding}_URL`),
+			),
+		);
+		yield* shadowedBindings(app.name, variables, bindings);
+		Object.assign(bindings, variables);
 
 		const space = app.out ? `.space/${app.out}` : ".space";
 		const up = app.out ? "../../" : "../";

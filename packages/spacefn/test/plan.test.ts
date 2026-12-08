@@ -243,12 +243,12 @@ describe("planApp Platform and database checks", () => {
 
 	it("plans a Postgres database on its own driver, with a Postgres snapshot", () => {
 		const shop = usedDb("shop", { dialect: "postgres" });
-		const neon = usedDb("main", { dialect: "postgres", driver: "neon" });
+		const main = usedDb("main", { dialect: "postgres", driver: "postgres" });
 		for (const platform of ["cloudflare", "bun"] as const) {
-			const result = plan(tree(), appConfig({ platform, uses: [shop, neon] }));
+			const result = plan(tree(), appConfig({ platform, uses: [shop, main] }));
 			expect(result.db.map((d) => [d.driver, d.snapshot.dialect])).toEqual([
 				["postgres", "postgres"],
-				["neon", "postgres"],
+				["postgres", "postgres"],
 			]);
 		}
 	});

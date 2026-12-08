@@ -69,7 +69,8 @@ export const durableObjectSql = (
 
 /**
  * How the Worker reaches each database of the manifest: D1 by its binding,
- * libSQL and Postgres by `<BINDING>_URL`, Neon through its Hyperdrive binding.
+ * libSQL by `<BINDING>_URL`, Postgres through its Hyperdrive binding (or
+ * `<BINDING>_URL` when the deploy made none).
  * Durable Object databases are left to their objects.
  */
 export const connectFor =
@@ -84,8 +85,7 @@ export const connectFor =
 				return undefined;
 			// A Worker's socket can't outlive the request that opened it, so no pool here; Hyperdrive pools behind it.
 			case "postgres":
-				return postgresFromConfig(db.binding, { pool: false });
-			case "neon":
+				if (env[db.binding] === undefined) return postgresFromConfig(db.binding, { pool: false });
 				return Effect.suspend(() =>
 					postgres({
 						url: Redacted.make(binding<Hyperdrive>(env, db.binding, "Hyperdrive").connectionString),

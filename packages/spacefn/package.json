@@ -196,7 +196,6 @@
 	"devDependencies": {
 		"@alchemy.run/cloudflare": "catalog:",
 		"@alchemy.run/docker": "catalog:",
-		"@alchemy.run/neon": "catalog:",
 		"@cloudflare/workers-types": "^5.20261030.1",
 		"@distilled.cloud/aws": "1.0.0-rc.23",
 		"@distilled.cloud/cloudflare": "1.0.0-rc.23",
@@ -218,7 +217,6 @@
 	"peerDependencies": {
 		"@alchemy.run/cloudflare": "2.0.0-beta.88",
 		"@alchemy.run/docker": "2.0.0-beta.88",
-		"@alchemy.run/neon": "2.0.0-beta.88",
 		"@distilled.cloud/cloudflare": "1.0.0-rc.23",
 		"@effect/sql-pglite": "^4.2.0",
 		"effect": "^4.2.0",
@@ -230,9 +228,6 @@
 			"optional": true
 		},
 		"@alchemy.run/docker": {
-			"optional": true
-		},
-		"@alchemy.run/neon": {
 			"optional": true
 		},
 		"@distilled.cloud/cloudflare": {

@@ -110,7 +110,7 @@ const readOnlyPostgresUrl = (url: string) =>
 const stageDatabase = (db: Unchecked<ManifestDb>, readOnly: boolean) =>
 	Effect.gen(function* () {
 		const url = yield* stageUrl(db);
-		if (db.driver === "postgres" || db.driver === "neon")
+		if (db.driver === "postgres")
 			return yield* postgres({
 				url: readOnly ? Redacted.make(readOnlyPostgresUrl(Redacted.value(url))) : url,
 				maxConnections: 2,
