@@ -78,6 +78,12 @@ const PullConsumerProvider = Provider.succeed(PullConsumer, {
 	}),
 });
 
+type CloudflareProviders = ReturnType<typeof CF.providers>;
+type PullConsumerProviders = typeof PullConsumerProvider;
+
 /** Alchemy's Cloudflare providers, with {@link PullConsumer}'s. */
-export const cloudflareProviders = () =>
-	PullConsumerProvider.pipe(Layer.provideMerge(CF.providers()));
+export const cloudflareProviders = (): Layer.Layer<
+	Layer.Success<CloudflareProviders> | Layer.Success<PullConsumerProviders>,
+	Layer.Error<CloudflareProviders>,
+	Layer.Services<CloudflareProviders>
+> => PullConsumerProvider.pipe(Layer.provideMerge(CF.providers()));

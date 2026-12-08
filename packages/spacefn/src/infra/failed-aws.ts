@@ -91,7 +91,9 @@ const attributes = (ref: FailedSqsQueue, url: string) =>
 	);
 
 /** {@link FailedJobs} on the SQS queues of a deployed stage, whose names start with `prefix`. */
-export const awsFailedJobs = (prefix: string) =>
+export const awsFailedJobs = (
+	prefix: string,
+): Layer.Layer<FailedJobs, Layer.Error<ReturnType<typeof Credentials.fromChain>>> =>
 	Layer.effect(
 		FailedJobs,
 		Effect.gen(function* () {
