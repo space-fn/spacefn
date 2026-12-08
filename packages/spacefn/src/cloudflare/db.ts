@@ -7,6 +7,8 @@ import {
 	libsqlFromConfig,
 	postgres,
 	postgresFromConfig,
+	CHANGES,
+	changesOf,
 	transactional,
 	type DbConnection,
 	type Unchecked,
@@ -14,7 +16,10 @@ import {
 
 import { binding, type WorkerEnv } from "./bindings.ts";
 
-/** A D1 database. D1 has no transactions, so atomic work runs as one batch. */
+/**
+ * A D1 database. D1 has no transactions, so atomic work runs as one batch: a
+ * statement that counts its changes is followed by `SELECT changes()` in it.
+ */
 export const d1 = (db: D1Database): Effect.Effect<DbConnection, never, Scope.Scope> =>
 	Effect.gen(function* () {
 		const client = yield* D1Client.make({ db });
@@ -22,7 +27,17 @@ export const d1 = (db: D1Database): Effect.Effect<DbConnection, never, Scope.Sco
 			dialect: "sqlite",
 			sql: client,
 			atomic: (statements) =>
-				Effect.asVoid(client.batch(statements.map((s) => client.unsafe(s.sql, s.params ?? [])))),
+				Effect.gen(function* () {
+					const sent = statements.flatMap((s) => (s.count ? [s, CHANGES] : [s]));
+					const results = yield* client.batch(
+						sent.map((s) => client.unsafe<Record<string, unknown>>(s.sql, s.params ?? [])),
+					);
+					let at = 0;
+					return statements.map((s) => {
+						const rows = results[at++] as readonly Record<string, unknown>[];
+						return s.count ? changesOf(results[at++] as readonly Record<string, unknown>[]) : rows;
+					});
+				}),
 		} satisfies DbConnection;
 	}).pipe(Effect.provide(Reactivity.layer));
 
