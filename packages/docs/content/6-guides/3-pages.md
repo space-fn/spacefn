@@ -192,7 +192,9 @@ export const OpenTodos = Query.make("OpenTodos", {
 yield* TodoCompleted.dispatch({ todo });
 ```
 
-`refreshOn` lists Event classes or their tags; a tag keeps the Event's code out of the browser bundle, since `api.ts` is imported there. The server streams the Query's result over the [Bus](6-services.md#bus), and checks `access` again on each run, so a user who loses access stops getting updates. A live Query takes no `staleTime`: it's fresh while the page is open. On AWS it answers once and doesn't update; see [AWS](../5-deployment/3-aws.md#things-to-know).
+`refreshOn` lists Event classes or their tags; a tag keeps the Event's code out of the browser bundle, since `api.ts` is imported there. The server streams the Query's result over the [Bus](6-services.md#bus), and checks `access` again on each run, so a user who loses access stops getting updates.
+
+When the topics depend on who is asking, `refreshOn` is a function of `{ user, payload }`, the user that passed `access` and the decoded payload. It returns Events and topics that spacefn makes for one user, so a page watches its own and not everyone's. The server calls it once, when the page starts watching. A live Query takes no `staleTime`: it's fresh while the page is open. On AWS it answers once and doesn't update; see [AWS](../5-deployment/3-aws.md#things-to-know).
 
 ## Head
 
