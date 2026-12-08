@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Option } from "effect";
+import { Effect, Option, Stream } from "effect";
 import { Blob } from "spacefn";
 
 import { blobLayer } from "../../src/node/blob.ts";
@@ -22,6 +22,30 @@ describe("blob", () => {
 			yield* blob.delete("avatars/ada.png");
 			expect(yield* blob.get("avatars/ada.png")).toEqual(Option.none());
 		}).pipe(Effect.provide(blobLayer(join(dir, "blob")))),
+	);
+
+	it.live("streams an object in and out, and keeps the old one when a stream fails", () =>
+		Effect.gen(function* () {
+			const blob = yield* Blob;
+			const big = new Uint8Array(200_000).map((_, i) => i % 251);
+			const chunks = Stream.fromIterable([big.subarray(0, 70_000), big.subarray(70_000)]);
+			yield* Blob.put("big.bin", chunks, {
+				size: big.byteLength,
+				contentType: "application/x-big",
+			});
+			const opened = Option.getOrThrow(yield* blob.open("big.bin"));
+			expect(opened).toMatchObject({ size: 200_000, contentType: "application/x-big" });
+			const read = yield* Stream.runCollect(opened.stream);
+			const joined = Buffer.concat(read);
+			expect(joined.equals(Buffer.from(big))).toBe(true);
+			expect(Option.getOrThrow(yield* blob.get("big.bin")).size).toBe(200_000);
+
+			const short = yield* Effect.flip(Blob.put("big.bin", chunks, { size: 300_000 }));
+			expect(short).toMatchObject({ _tag: "BlobError", operation: "put" });
+			expect(Option.getOrThrow(yield* blob.get("big.bin")).size).toBe(200_000);
+			expect(readdirSync(join(dir, "blob-stream"))).toHaveLength(1);
+			expect(yield* blob.open("missing")).toEqual(Option.none());
+		}).pipe(Effect.provide(blobLayer(join(dir, "blob-stream")))),
 	);
 
 	it.live("stores a key longer than a file name, and replaces an object whole", () =>
@@ -55,6 +79,8 @@ describe("blob", () => {
 			const blob = yield* Blob;
 			const old = Option.getOrThrow(yield* blob.get("old.txt"));
 			expect([new TextDecoder().decode(old.body), old.contentType]).toEqual(["old", "text/plain"]);
+			const opened = Option.getOrThrow(yield* blob.open("old.txt"));
+			expect(Buffer.concat(yield* Stream.runCollect(opened.stream)).toString()).toBe("old");
 			expect(yield* blob.list()).toEqual(["old.txt"]);
 			yield* blob.put("old.txt", "new");
 			expect(new TextDecoder().decode(Option.getOrThrow(yield* blob.get("old.txt")).body)).toBe(

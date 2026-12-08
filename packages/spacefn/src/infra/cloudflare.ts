@@ -14,7 +14,12 @@ import * as CF from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import { Effect } from "effect";
 import { SpaceError } from "spacefn";
-import { cloudflareCron, failedQueue, queueBinding } from "spacefn/internal/runtime";
+import {
+	bucketUploadsBinding,
+	cloudflareCron,
+	failedQueue,
+	queueBinding,
+} from "spacefn/internal/runtime";
 
 import { neonProject } from "./neon.ts";
 import type { DeployApp, Platform } from "./stack.ts";
@@ -159,6 +164,19 @@ const zoneOf = (domain: string) =>
 		});
 	});
 
+/**
+ * Lets browsers PUT a presigned upload from any origin: each PUT carries a
+ * signature for one key, type and size, so the origin adds nothing to check.
+ */
+const R2_UPLOAD_CORS = [
+	{
+		allowedMethods: ["PUT" as const],
+		allowedOrigins: ["*"],
+		allowedHeaders: ["content-type"],
+		maxAgeSeconds: 3600,
+	},
+];
+
 /** A variable named as a binding would take its place in the Worker's env: the deploy stops. */
 export const shadowedBindings = (
 	app: string,
@@ -235,9 +253,17 @@ const deployApp = (
 				);
 			}
 
-		// One R2 bucket per bucket Resource, bound only to the Apps that list it.
-		for (const { binding } of app.buckets)
-			bindings[binding] = yield* app.shared(binding, app.keep(CF.R2.Bucket(binding)));
+		// One R2 bucket per bucket Resource, bound only to the Apps that list it. One that takes
+		// direct uploads lets browsers PUT to it, and the App signs those with an S3 API token.
+		for (const { binding, directUploads } of app.buckets) {
+			const bucket = yield* app.shared(
+				binding,
+				app.keep(CF.R2.Bucket(binding, directUploads ? { cors: R2_UPLOAD_CORS } : {})),
+			);
+			bindings[binding] = bucket;
+			if (directUploads)
+				bindings[bucketUploadsBinding(binding)] = CF.R2.S3Credentials(bucket, { access: "write" });
+		}
 
 		// A Mailer is a `send_email` binding, from a sending subdomain set up in its zone.
 		for (const { name: domain, binding } of app.mailers) {

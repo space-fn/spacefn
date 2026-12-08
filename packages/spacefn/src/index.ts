@@ -98,18 +98,28 @@ export {
 export {
 	Blob,
 	BlobError,
+	type BlobBody,
 	type BlobDownloadOptions,
 	type BlobListOptions,
 	type BlobObject,
+	type BlobPut,
 	type BlobPutOptions,
 	type BlobShape,
+	type BlobStreamPutOptions,
+	type BlobUpload,
+	type OpenedBlob,
+	type PresignedUpload,
 } from "./services/blob.ts";
 export {
 	Bucket,
 	bucketBinding,
 	type BucketInfo,
+	type BucketOptions,
+	type BucketPresignUploadOptions,
 	type BucketResource,
+	type BucketSignedUrlOptions,
 	type BucketShape,
+	type DirectUploads,
 } from "./services/bucket.ts";
 export { Bus, BusError, type BusShape } from "./services/bus.ts";
 export { Cache, type CacheKey, type CacheOptions } from "./services/cache.ts";

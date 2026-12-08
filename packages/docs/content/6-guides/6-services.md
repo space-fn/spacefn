@@ -80,6 +80,23 @@ return Blob.download(file.value, { filename: attachment.name, inline: true });
 
 `inline: true` shows it in the page, and only for images, audio, video, PDF and plain text; anything else is still a download. Without `filename` the name is the last part of the key. It works for a Bucket's objects too.
 
+### Large files
+
+`get` reads the whole object into memory, and `put` takes it whole. For a file too big for that, `open` gives a stream with its size, and `put` takes a stream with the `size` it adds up to:
+
+```ts
+const opened = yield* Blob.open(key); // Option<{ stream, size, contentType, uploadedAt }>
+if (Option.isNone(opened)) return yield* new NotFound();
+return Blob.download(opened.value); // streams it, with its Content-Length
+
+yield* Blob.put(key, Stream.fromReadableStream({ evaluate: () => file.stream(), onError }), {
+	size: file.size,
+	contentType: file.type,
+});
+```
+
+The size is needed up front: R2 takes a stream only with its length, and on AWS anything over 8 MiB goes up to S3 in parts. A stream that ends short of `size`, or runs past it, fails the `put` with a `BlobError`, and the object that was there stays as it was.
+
 ## Buckets
 
 `Blob` is one store every App shares. A bucket is a store of its own, a Resource declared in `infra/storage.ts`, that only the Apps listing it in `uses` can reach. Use one to keep users' files apart from an admin App, say:
@@ -96,6 +113,48 @@ const file = yield* Attachments.get(key); // Option<{ body, size, contentType, u
 ```
 
 It has `Blob`'s methods. A deploy makes it an R2 bucket on Cloudflare and an S3 bucket on AWS; on Node it's a folder, `.space/data/buckets/attachments`. In tests it's in memory.
+
+### Signed URLs
+
+A **signed URL** lets a browser fetch one object without a session, until it expires. Put it in an `<img src>`, an email, or a page shown to someone signed out:
+
+```ts
+const url = yield* Attachments.signedUrl(key, { expiresIn: "15 minutes" });
+// "/_space/blob/attachments/invoices%2F42.pdf?exp=1765180800&sig=…"
+```
+
+It's the App's own path, relative to its origin, signed with `APP_KEY`; a link signed with a key in `APP_PREVIOUS_KEYS` still works after a rotation. The App serves it the way `Blob.download` would, so add `inline: true` to show it in the page. Changing the key, the expiry or the bucket in the link makes it a 403, and the App serves only the buckets it lists in `uses`. On Cloudflare and Node the App streams the object; on AWS it answers with a redirect to an S3 link that lasts five minutes at most, so the bytes don't pass through Lambda.
+
+### Direct uploads
+
+A **direct upload** goes from the browser straight to the store, so a big file never passes through the App (a Worker or a Lambda can only take so much of a request body). Make the bucket with `directUploads`:
+
+```ts [infra/storage.ts]
+export const Videos = Bucket.make("videos", { directUploads: true });
+```
+
+Then sign an upload for the file the browser says it will send, and give the browser the result:
+
+```ts
+const upload = yield* Videos.presignUpload(`clips/${clip.id}.mp4`, {
+	contentType: "video/mp4",
+	size: 48_211_002,
+}); // { url, headers }, for 15 minutes unless you pass expiresIn
+```
+
+```ts
+await fetch(upload.url, { method: "PUT", headers: upload.headers, body: file });
+```
+
+The type and the size are signed into the URL, so the store refuses any other file than the one you agreed to, and the key is yours to choose: check the size before signing, and save the key once the browser says it's done. `presignUpload` exists only on a bucket made with `directUploads`; on any other it's a type error.
+
+| Platform   | Where the PUT goes                                            | What the deploy adds                                     |
+| ---------- | ------------------------------------------------------------- | -------------------------------------------------------- |
+| Cloudflare | R2's S3 endpoint                                              | a CORS rule for PUT, and an R2 API token for this bucket |
+| AWS        | S3                                                            | a CORS rule for PUT                                      |
+| Node       | the App, `/_space/blob/<bucket>/<key>`, signed with `APP_KEY` | nothing: the App writes the stream to disk               |
+
+The CORS rule lets a PUT come from any origin: each URL is signed for one key, type and size, so the origin adds nothing to check. On Cloudflare the token reaches the Worker as `BUCKET_<NAME>_S3`, so don't give a variable that name.
 
 ## Cache
 

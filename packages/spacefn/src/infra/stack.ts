@@ -37,6 +37,11 @@ export interface DeployBinding {
 	readonly binding: string;
 }
 
+export interface DeployBucket extends DeployBinding {
+	/** Browsers upload to it directly: the store needs a CORS rule, and R2 an S3 API token. */
+	readonly directUploads: boolean;
+}
+
 export interface DeployClass {
 	readonly className: string;
 	readonly binding: string;
@@ -58,7 +63,7 @@ export interface DeployApp {
 	/** The queues it uses: it sends to them, and consumes those its Jobs run on. */
 	readonly queues: readonly DeployBinding[];
 	/** The buckets it lists. */
-	readonly buckets: readonly DeployBinding[];
+	readonly buckets: readonly DeployBucket[];
 	/** The Mailers it lists: `name` is the domain each sends from. */
 	readonly mailers: readonly DeployBinding[];
 	/** The queues its entry's `jobs` run on. */
@@ -279,7 +284,11 @@ const deployOf = (
 		];
 		const buckets = used
 			.filter((info): info is BucketInfo => info.kind === "bucket")
-			.map((info) => ({ name: info.name, binding: info.binding }));
+			.map((info) => ({
+				name: info.name,
+				binding: info.binding,
+				directUploads: info.directUploads,
+			}));
 		const mailers = used
 			.filter((info): info is MailerInfo => info.kind === "mailer")
 			.map((info) => ({ name: info.domain, binding: info.binding }));

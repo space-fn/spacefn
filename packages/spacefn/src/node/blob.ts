@@ -1,9 +1,18 @@
 import { createHash } from "node:crypto";
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+	type FileHandle,
+	mkdir,
+	open,
+	readdir,
+	readFile,
+	rename,
+	rm,
+	stat,
+} from "node:fs/promises";
 import { join } from "node:path";
 
-import { Clock, type Config, Effect, Layer, Option } from "effect";
-import { Blob, BlobError, Bucket, type BlobObject, type BlobShape } from "spacefn";
+import { Clock, type Config, Effect, Layer, Option, Stream } from "effect";
+import { Blob, BlobError, Bucket, type BlobObject, type BlobShape, type OpenedBlob } from "spacefn";
 
 import { dataDir } from "./db.ts";
 
@@ -25,21 +34,26 @@ interface Meta {
 	readonly uploadedAt: number;
 }
 
-/** The first line of an object's file, read a block at a time: the object can be large. */
+/** The first line of an open file, read a block at a time: the object can be large. */
+const lineOf = async (handle: FileHandle): Promise<Buffer | undefined> => {
+	const chunks: Buffer[] = [];
+	const block = Buffer.alloc(4096);
+	for (let position = 0; ;) {
+		const { bytesRead } = await handle.read(block, 0, block.length, position);
+		if (bytesRead === 0) return undefined;
+		const end = block.subarray(0, bytesRead).indexOf(10);
+		chunks.push(Buffer.from(block.subarray(0, end === -1 ? bytesRead : end)));
+		if (end !== -1) return Buffer.concat(chunks);
+		position += bytesRead;
+	}
+};
+
+/** The first line of an object's file. */
 const firstLine = async (file: string): Promise<string | undefined> => {
 	const handle = await open(file, "r").catch(() => undefined);
 	if (!handle) return undefined;
 	try {
-		const chunks: Buffer[] = [];
-		const block = Buffer.alloc(4096);
-		for (let position = 0; ;) {
-			const { bytesRead } = await handle.read(block, 0, block.length, position);
-			if (bytesRead === 0) return undefined;
-			const end = block.subarray(0, bytesRead).indexOf(10);
-			chunks.push(Buffer.from(block.subarray(0, end === -1 ? bytesRead : end)));
-			if (end !== -1) return Buffer.concat(chunks).toString("utf8");
-			position += bytesRead;
-		}
+		return (await lineOf(handle))?.toString("utf8");
 	} finally {
 		await handle.close();
 	}
@@ -105,23 +119,102 @@ const blobAt = (root: string): BlobShape => {
 		await rm(path(key, OLD_DATA), { force: true });
 		await rm(path(key, OLD_META), { force: true });
 	};
+	/**
+	 * The object's file opened at its bytes, with its meta line. The stream
+	 * reads from this handle, so an object replaced meanwhile doesn't mix in.
+	 */
+	const openObject = async (key: string) => {
+		const handle = await open(path(key, OBJECT), "r").catch((error) => {
+			if (isMissing(error)) return undefined;
+			throw error;
+		});
+		if (!handle) return undefined;
+		try {
+			const line = await lineOf(handle);
+			if (!line) throw new Error(`The object ${key} has no meta line`);
+			const { size } = await handle.stat();
+			return {
+				handle,
+				meta: JSON.parse(line.toString("utf8")) as Meta,
+				start: line.length + 1,
+				size,
+			};
+		} catch (error) {
+			await handle.close();
+			throw error;
+		}
+	};
+	/** Writes `meta` then `body` beside the object, then renames it into place. */
+	const write = (key: string, meta: Meta, body: Stream.Stream<Uint8Array, BlobError>) => {
+		const file = path(key, OBJECT);
+		const temp = `${file.slice(0, -OBJECT.length)}.${crypto.randomUUID()}.tmp`;
+		return Effect.acquireUseRelease(
+			attempt("put", key, async () => {
+				await mkdir(root, { recursive: true });
+				const handle = await open(temp, "w");
+				await handle.write(`${JSON.stringify(meta)}\n`);
+				return handle;
+			}),
+			(handle) =>
+				Stream.runForEach(body, (chunk) => attempt("put", key, () => handle.write(chunk))),
+			(handle, exit) =>
+				Effect.promise(async () => {
+					await handle.close().catch(() => {});
+					if (exit._tag === "Failure") await rm(temp, { force: true }).catch(() => {});
+				}),
+		).pipe(
+			Effect.andThen(
+				attempt("put", key, async () => {
+					await rename(temp, file);
+					await removeOld(key);
+					await sweep(meta.uploadedAt).catch(() => {});
+				}),
+			),
+		);
+	};
 	return {
 		put: (key, body, options) =>
 			Effect.gen(function* () {
 				yield* Blob.checkKey(key);
 				const now = yield* Clock.currentTimeMillis;
 				const meta: Meta = { key, contentType: options?.contentType, uploadedAt: now };
-				yield* attempt("put", key, async () => {
-					await mkdir(root, { recursive: true });
-					const file = path(key, OBJECT);
-					const temp = `${file.slice(0, -OBJECT.length)}.${crypto.randomUUID()}.tmp`;
-					await writeFile(
-						temp,
-						Buffer.concat([Buffer.from(`${JSON.stringify(meta)}\n`), Buffer.from(body)]),
-					);
-					await rename(temp, file);
-					await removeOld(key);
-					await sweep(now).catch(() => {});
+				yield* write(
+					key,
+					meta,
+					Stream.isStream(body)
+						? Blob.sizedStream(key, body, options)
+						: Stream.succeed(typeof body === "string" ? new TextEncoder().encode(body) : body),
+				);
+			}),
+		open: (key) =>
+			Effect.gen(function* () {
+				const opened = yield* attempt("get", key, () => openObject(key));
+				if (!opened) {
+					// An object in the old two-file layout is small enough to read whole.
+					const old = yield* attempt("get", key, () => read(key));
+					return Option.map(Option.fromNullishOr(old), (found): OpenedBlob => ({
+						key,
+						stream: Stream.succeed(found.body),
+						size: found.body.byteLength,
+						contentType: found.meta.contentType,
+						uploadedAt: new Date(found.meta.uploadedAt),
+					}));
+				}
+				const { handle, meta, start, size } = opened;
+				return Option.some<OpenedBlob>({
+					key,
+					stream: Stream.fromAsyncIterable(
+						handle.createReadStream({ start, autoClose: true }),
+						(cause) => new BlobError({ operation: "get", key, cause }),
+					).pipe(
+						Stream.map(
+							(chunk: Buffer) => new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength),
+						),
+						Stream.ensuring(Effect.promise(() => handle.close().catch(() => {}))),
+					),
+					size: size - start,
+					contentType: meta.contentType,
+					uploadedAt: new Date(meta.uploadedAt),
 				});
 			}),
 		get: (key) =>
