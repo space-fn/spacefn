@@ -14,7 +14,7 @@ The parallel plan is at the end.
 
 Paths are relative to `packages/spacefn/src` unless they start with `packages/` or `docs/`.
 
-**Every API here is type-checked ([ADR 0029](../adr/0029-names-are-declared-once.md)).** No public API takes a free-form string name or key. A name is declared once as a value and passed around, or typed as a literal union of what was declared. Wave 1 starts with an audit of the App-facing APIs that take string keys today.
+**Every API here is type-checked ([ADR 0029](../adr/0029-names-are-declared-once.md)).** No public API takes a free-form string name or key. A name is declared once as a value and passed around, or typed as a literal union of what was declared. Wave 1 starts with one PR for the existing APIs: `Ability` and `Role` fall back to `never` until registered, and `SignedToken` purposes become declared values. `rateLimit` moves to `RateLimit.make` in gap 9. Kv keys, Bus topics and Blob keys stay strings.
 
 ---
 

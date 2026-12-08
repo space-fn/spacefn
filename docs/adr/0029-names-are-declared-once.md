@@ -11,4 +11,7 @@ Spacefn should catch a misspelled name at type-check time, not in production. So
 
 - `rateLimit(key: string, …)` is replaced by a declared `RateLimit.make(name, { key, limit, window })`.
 - `Lock` is declared with `Lock.make`, not called with a string key.
-- New APIs are reviewed against this rule, and existing App-facing string-keyed APIs are audited in wave 1.
+- `Ability` and `Role` fall back to `never`, not `string`, when `Register` doesn't declare them. `Auth.can` and `Role.has` are type errors until the App declares its abilities and roles, which `make:auth` writes.
+- `SignedToken` purposes are declared values, `SignedToken.make(purpose, { ttl })`, with `issue` and `verify` on the value.
+- Kv keys, Bus topics and Blob keys stay strings. Kv and the Bus are the exempt low-level Capabilities, which Apps reach through `Cache.key`, Events and Channels. Blob keys are paths, not names.
+- New APIs are reviewed against this rule.
