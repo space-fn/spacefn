@@ -1,6 +1,5 @@
-import { Effect } from "effect";
+import { Context, Effect } from "effect";
 
-import { binding, CloudflareEnv } from "../../cloudflare/bindings.ts";
 import { senderOn, type MailerShape } from "./mailer.ts";
 import { MailError, type MailShape, MiB } from "./message.ts";
 
@@ -10,7 +9,7 @@ export interface CloudflareMailOptions {
 }
 
 /** The part of a `send_email` binding the driver uses, in its builder form. */
-interface SendEmail {
+export interface SendEmail {
 	send(message: {
 		from: string;
 		to: string[];
@@ -30,6 +29,15 @@ interface SendEmail {
 }
 
 /**
+ * The Worker's `send_email` bindings by name, which the Cloudflare Platform's
+ * `platform(manifest)` gives: `Mail.cloudflare` runs nowhere else.
+ */
+export class SendEmailBindings extends Context.Service<
+	SendEmailBindings,
+	(binding: string) => SendEmail
+>()("spacefn/mail/SendEmailBindings") {}
+
+/**
  * Sends through Cloudflare Email Service, with the Mailer's `send_email`
  * binding. Cloudflare has no idempotency key: a send that is tried again after
  * a lost answer may mail twice.
@@ -37,9 +45,9 @@ interface SendEmail {
 export const cloudflare = (
 	mailer: MailerShape,
 	options: CloudflareMailOptions = {},
-): Effect.Effect<MailShape, never, CloudflareEnv> =>
+): Effect.Effect<MailShape, never, SendEmailBindings> =>
 	Effect.gen(function* () {
-		const env = yield* CloudflareEnv;
+		const bindings = yield* SendEmailBindings;
 		return {
 			// Cloudflare takes 25 MiB a message; base64 grows a file by a third.
 			maxAttachmentBytes: 18 * MiB,
@@ -50,7 +58,7 @@ export const cloudflare = (
 						return yield* new MailError({
 							message: `${message.mailable ?? "The mail"} has more than one Reply-To address, and Cloudflare takes one`,
 						});
-					const email = binding<SendEmail>(env, mailer.binding, "send_email");
+					const email = bindings(mailer.binding);
 					yield* Effect.tryPromise({
 						try: () =>
 							email.send({

@@ -1,10 +1,9 @@
 import { Config, Context, Effect, Layer } from "effect";
 import type { HttpClient } from "effect/http";
 
-import type { CloudflareEnv } from "../../cloudflare/bindings.ts";
 import type { ResourceId } from "../../resource.ts";
 import { attach, attachFrom } from "./attachment.ts";
-import { cloudflare, type CloudflareMailOptions } from "./cloudflare.ts";
+import { cloudflare, type CloudflareMailOptions, type SendEmailBindings } from "./cloudflare.ts";
 import { mailJob, type MailJob, type MailJobOptions } from "./job.ts";
 import { type MailerResource, sender } from "./mailer.ts";
 import { MailError, type MailMessage, type MailShape } from "./message.ts";
@@ -208,7 +207,7 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 	static readonly cloudflare = <Domain extends string>(
 		mailer: MailerResource<Domain>,
 		options?: CloudflareMailOptions,
-	): Layer.Layer<Mail, never, ResourceId<`mailer:${Domain}`> | CloudflareEnv> =>
+	): Layer.Layer<Mail, never, ResourceId<`mailer:${Domain}`> | SendEmailBindings> =>
 		Layer.effect(
 			Mail,
 			Effect.gen(function* () {

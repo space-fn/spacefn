@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Schema } from "effect";
 
-import { CloudflareEnv } from "../src/cloudflare/bindings.ts";
+import { binding } from "../src/cloudflare/bindings.ts";
+import { SendEmailBindings } from "../src/services/mail/cloudflare.ts";
 import { Mail, Mailable } from "../src/services/mail/index.ts";
 
 const Mailer = Mail.sender({ domain: "mail.example.com" });
@@ -21,7 +22,12 @@ class Invoice extends Mailable.Class<Invoice>("Invoice")(
 
 const sent: unknown[] = [];
 const cloudflare = (env: Record<string, unknown>) =>
-	Mail.cloudflare(Mailer).pipe(Layer.provide([Mailer.layer, Layer.succeed(CloudflareEnv, env)]));
+	Mail.cloudflare(Mailer).pipe(
+		Layer.provide([
+			Mailer.layer,
+			Layer.succeed(SendEmailBindings, (name: string) => binding(env, name, "send_email")),
+		]),
+	);
 const worker = cloudflare({
 	MAILER_MAIL_EXAMPLE_COM: { send: async (message: unknown) => void sent.push(message) },
 });
