@@ -72,7 +72,7 @@ Every item below is now settled:
    workspace, so a nested resource can't be a Query param. The issue page loads it in
    `.queries` instead.
 6. **A Feature stays as first decided.** Moving a workspace to pro didn't turn the board
-   on until `Feature.forget(Board, workspace)`. Right for rollouts, surprising for a
+   on until `Board.forget(workspace)`. Right for rollouts, surprising for a
    plan gate; `setPlan` forgets it.
 7. **`Query.make` without `staleTime` gives a misleading error.** It names the last
    overload's missing `refreshOn`, not `staleTime`.
