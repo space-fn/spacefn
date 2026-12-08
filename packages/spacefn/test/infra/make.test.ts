@@ -12,7 +12,11 @@ import event from "../../src/infra/make/event.ts";
 import { addImports, kebab, pascal, tableName } from "../../src/infra/make/generator.ts";
 import job from "../../src/infra/make/job.ts";
 import mail from "../../src/infra/make/mail.ts";
-import migration, { migrationSource, timestamp } from "../../src/infra/make/migration.ts";
+import migration, {
+	migrationSource,
+	pivotSource,
+	timestamp,
+} from "../../src/infra/make/migration.ts";
 import model from "../../src/infra/make/model.ts";
 import module from "../../src/infra/make/module.ts";
 import page from "../../src/infra/make/page.ts";
@@ -32,6 +36,15 @@ describe("names", () => {
 	it("stamps a migration in UTC", () => {
 		expect(timestamp(new Date(Date.UTC(2026, 0, 2, 3, 4, 5)))).toBe("2026_01_02_030405");
 		expect(migrationSource("add_sku_to_products")).toContain('schema.table("products"');
+	});
+
+	it("writes a Pivot with a unique index on its two keys", () => {
+		const source = pivotSource("product_tags", ["product", "tag"]);
+		expect(source).toContain('schema.create("product_tags"');
+		expect(source).toContain('t.foreignId("product_id").constrained();');
+		expect(source).toContain('t.foreignId("tag_id").constrained();');
+		expect(source).toContain('t.unique(["product_id", "tag_id"]);');
+		expect(source).not.toContain("t.id()");
 	});
 });
 
@@ -74,7 +87,11 @@ describe("space make:*", () => {
 						migration: true,
 						factory: true,
 					})),
-					...(yield* migration.run(root, { name: "add_note_to_orders", db: Option.some("shop") })),
+					...(yield* migration.run(root, {
+						name: "add_note_to_orders",
+						db: Option.some("shop"),
+						pivot: none,
+					})),
 					...(yield* job.run(root, { name: "SendReceipt", module: shops, queue: none })),
 					...(yield* event.run(root, { name: "ShopClosed", module: shops })),
 					...(yield* mail.run(root, { name: "ShopClosedMail", module: shops })),
@@ -101,6 +118,14 @@ describe("space make:*", () => {
 
 				const again = yield* Effect.flip(event.run(root, { name: "ShopClosed", module: shops }));
 				expect(again.message).toBe("modules/shops/events.ts already declares ShopClosed");
+				const pivot = yield* Effect.flip(
+					migration.run(root, {
+						name: "order_tags",
+						db: Option.some("shop"),
+						pivot: Option.some("order,tag"),
+					}),
+				);
+				expect(pivot.hint).toContain("create_product_tags --pivot product,tag");
 				const queues = yield* Effect.flip(
 					job.run(root, { name: "X", module: shops, queue: Option.some("Nope") }),
 				);

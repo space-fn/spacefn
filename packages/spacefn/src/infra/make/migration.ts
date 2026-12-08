@@ -33,6 +33,25 @@ export const migrationSource = (name: string, table?: string, columns: readonly 
 };
 
 /**
+ * A Pivot's migration: a table of only the two models' keys, with the unique
+ * index `belongsToMany`'s `attach` and `sync` rely on.
+ */
+export const pivotSource = (table: string, models: readonly [string, string]) => {
+	const keys = models.map((model) => `${snake(model)}_id`);
+	return [
+		'import { Migration } from "spacefn";',
+		"",
+		"export default Migration.make((schema) =>",
+		`\tschema.create("${table}", (t) => {`,
+		...keys.map((key) => `\t\tt.foreignId("${key}").constrained();`),
+		`\t\tt.unique([${keys.map((key) => `"${key}"`).join(", ")}]);`,
+		"\t}),",
+		");",
+		"",
+	].join("\n");
+};
+
+/**
  * A stamp later than every migration in `dir`: two made in the same second
  * would otherwise run in the order of their names.
  */
@@ -53,15 +72,12 @@ export const writeMigration = (
 	name: string,
 	table?: string,
 	columns?: readonly string[],
+	source = migrationSource(name, table, columns),
 ) =>
 	Effect.gen(function* () {
 		const dir = `database/${db}/migrations`;
 		const stamp = yield* nextStamp(join(root, dir), new Date());
-		return yield* createFile(
-			root,
-			`${dir}/${stamp}_${name}.ts`,
-			migrationSource(name, table, columns),
-		);
+		return yield* createFile(root, `${dir}/${stamp}_${name}.ts`, source);
 	});
 
 export const dbOption = Flag.String("db").pipe(
@@ -75,8 +91,12 @@ export default generator({
 	config: {
 		name: Argument.String("name").pipe(Argument.withDescription("e.g. create_orders")),
 		db: dbOption,
+		pivot: Flag.String("pivot").pipe(
+			Flag.withDescription("A Pivot linking two models, e.g. product,tag with create_product_tags"),
+			Flag.optional,
+		),
 	},
-	run: (root, { name, db }) =>
+	run: (root, { name, db, pivot }) =>
 		Effect.gen(function* () {
 			const file = snake(name);
 			if (file === "")
@@ -84,6 +104,16 @@ export default generator({
 					`${JSON.stringify(name)} can't name a migration`,
 					"e.g. create_orders",
 				);
-			return [yield* writeMigration(root, yield* pickDb(root, Option.getOrUndefined(db)), file)];
+			const dbName = yield* pickDb(root, Option.getOrUndefined(db));
+			if (Option.isNone(pivot)) return [yield* writeMigration(root, dbName, file)];
+			const table = /^create_(\w+?)(?:_table)?$/.exec(file)?.[1];
+			const models = pivot.value.split(",").map(snake);
+			if (table === undefined || models.length !== 2 || models.includes(""))
+				return yield* makeError(
+					"--pivot takes two models, and the migration's name the Pivot table",
+					"e.g. space make:migration create_product_tags --pivot product,tag",
+				);
+			const source = pivotSource(table, models as [string, string]);
+			return [yield* writeMigration(root, dbName, file, undefined, undefined, source)];
 		}),
 });
