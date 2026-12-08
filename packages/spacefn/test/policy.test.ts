@@ -104,7 +104,7 @@ describe("Policy", () => {
 	it.effect("can takes a loaded Model as is, as a Page's params give it", () =>
 		Effect.gen(function* () {
 			const access: Access<unknown, { readonly post: Post }> = {
-				authenticated: PostPolicy.can("view", ({ params }) => Effect.succeed(params.post)),
+				authenticated: PostPolicy.can("view", ({ params }) => params.post),
 			};
 			const params = { post: posts.get(1)! };
 			yield* runCheck(access as never, { user: ada, payload: {}, params });

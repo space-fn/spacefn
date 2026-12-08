@@ -41,12 +41,15 @@ type Ran<T, Pick extends "E" | "R"> = {
 		: never;
 }[keyof T];
 
-/** Where a Check's loader finds the Model: from the payload on a Command, from the params on a Page. */
+/**
+ * Where a Check's loader finds the Model: from the payload on a Command, from
+ * the params on a Page. It answers the Model or an `Option` of it, or an Effect of either.
+ */
 export type Loader<M, Input, Params> = (input: {
 	readonly user: User;
 	readonly payload: Input;
 	readonly params: Params;
-}) => Effect.Effect<M | Option.Option<M>, unknown, any>;
+}) => Answer<M | Option.Option<M>, unknown, any>;
 
 /** The rules for one Model, from {@link Policy.for}. `Action` is its keys but `before`. */
 export interface Policy<M, Action extends string, E = never, R = never> {
@@ -56,6 +59,7 @@ export interface Policy<M, Action extends string, E = never, R = never> {
 	 *
 	 * ```ts
 	 * access: { authenticated: PostPolicy.can("update", ({ payload }) => Post.find(payload.id)) },
+	 * access: { authenticated: PostPolicy.can("update", ({ params }) => params.post) }, // a Page
 	 * ```
 	 */
 	readonly can: <Input = any, Params = any>(
@@ -95,7 +99,7 @@ const make = <M, const T extends Record<string, (input: RuleInput<M>) => unknown
 	return {
 		can: (action, load) => (input) =>
 			Effect.gen(function* () {
-				const loaded = yield* load(input);
+				const loaded = yield* run(load(input));
 				const model = Option.isOption(loaded) ? loaded : Option.some(loaded);
 				if (Option.isNone(model)) return yield* new NotFound({});
 				return yield* allows(action, input.user, model.value);
