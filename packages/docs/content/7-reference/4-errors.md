@@ -14,6 +14,8 @@ spacefn's own errors have a code, a message, usually the file, and a hint that s
 
 The message and the hint name the file, the variable or the value at fault, so read them first. This page lists every code, to search for one or to see what else a check covers. An error without a code is not spacefn's own: it comes from your code or from a library.
 
+A request's errors (`NotFound`, `Conflict` and the rest) are not codes: they are answered with their HTTP status. See [Errors](../6-guides/2-routes.md#errors) in the routes guide.
+
 ## Stack and infra/
 
 Found when `space gen`, `space dev`, `space build` or `space deploy` reads `infra/`.

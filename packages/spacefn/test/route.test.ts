@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Schema } from "effect";
+import { DateTime, Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
-import { NotFound } from "../src/errors.ts";
+import { Conflict, NotFound } from "../src/errors.ts";
 import { entriesToRecord } from "../src/http/body.ts";
 import { Input } from "../src/http/input.ts";
 import { Endpoint, routesLayer } from "../src/http/route.ts";
@@ -133,6 +133,68 @@ describe("routesLayer", () => {
 			}
 		}),
 	);
+});
+
+class Teapot extends Schema.TaggedError<Teapot>()(
+	"Teapot",
+	{ brew: Schema.String },
+	{ httpApiStatus: 418 },
+) {}
+
+class Undeclared extends Schema.TaggedError<Undeclared>()(
+	"Undeclared",
+	{},
+	{ httpApiStatus: 402 },
+) {}
+
+const failing = Endpoint.get({
+	params: { kind: Schema.String },
+	success: Schema.Struct({ at: Schema.DateTimeUtcFromString }),
+	errors: [Conflict, Teapot],
+	access: "anyone",
+}).handle(({ params }) =>
+	Effect.gen(function* () {
+		if (params.kind === "conflict") return yield* new Conflict({ message: "Taken" });
+		if (params.kind === "teapot") return yield* new Teapot({ brew: "earl grey" });
+		if (params.kind === "undeclared") return yield* new Undeclared({});
+		return { at: DateTime.makeUnsafe("2026-01-02T03:04:05Z") };
+	}),
+);
+
+describe("Endpoint success and errors", () => {
+	it("encodes the value with success", async () => {
+		const fetch = serve([entry("/brew/:kind", failing)]);
+		expect(await fetch("/brew/ok")).toMatchObject({
+			status: 200,
+			body: '{"at":"2026-01-02T03:04:05.000Z"}',
+		});
+	});
+
+	it("answers a declared error with its class's httpApiStatus", async () => {
+		const fetch = serve([entry("/brew/:kind", failing)]);
+		expect(await fetch("/brew/conflict")).toMatchObject({
+			status: 409,
+			body: '{"error":"Conflict","message":"Taken"}',
+		});
+		expect(await fetch("/brew/teapot")).toMatchObject({
+			status: 418,
+			body: '{"error":"Teapot","brew":"earl grey"}',
+		});
+	});
+
+	it("answers an undeclared failure with 500", async () => {
+		const fetch = serve([entry("/brew/:kind", failing)]);
+		expect(await fetch("/brew/undeclared")).toMatchObject({
+			status: 500,
+			body: '{"error":"InternalError","message":"Something went wrong"}',
+		});
+	});
+
+	it("types the handler's value by success", () => {
+		Endpoint.get({ success: Schema.Number, access: "anyone" })
+			// @ts-expect-error a string is not the declared Number
+			.handle(() => Effect.succeed("one"));
+	});
 });
 
 describe("Input.body", () => {

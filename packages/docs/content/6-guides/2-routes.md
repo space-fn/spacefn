@@ -50,6 +50,14 @@ What the handler returns becomes the response:
 | nothing (`undefined`)                    | `204 No Content` |
 | an `HttpServerResponse`, `redirect("/")` | sent as it is    |
 
+To type the response, declare it with `success`: the handler must return that Schema's type, and the value is encoded with it before it is sent as JSON. Both `success` and `errors` (see [Errors](#errors)) are optional.
+
+```ts [app/routes/todos/[id].ts]
+Endpoint.get({ params, success: Todo, access: "anyone" }).handle(
+	({ params }) => Todos.find(params.id),
+);
+```
+
 A method the file doesn't handle is `405` with an `Allow` header, and an unknown URL is `404`.
 
 `redirect(to)` answers `303`, or the status you give: `redirect("/todos", 302)`. `to` is a path of your App, so `redirect(query.next)` can never send a visitor to another site; anything else throws. For another site's URL that your own code chose, a checkout page say, pass `redirect(url, { external: true })`.
@@ -129,7 +137,23 @@ Fail with spacefn's errors and they become their status:
 | `TooManyRequests`      | 429, with `Retry-After` |
 | `ServiceUnavailable`   | 503, with `Retry-After` |
 
-The body is JSON, `{ "error": "NotFound", "message": "No todo 7" }`. A browser navigating to a page gets an HTML [error page](#error-pages) with the same status instead. Any other failure or defect is logged with its full cause and answered with an opaque `500`, so internals never reach the client. They're schema-backed tagged errors, so `Effect.catchTag("NotFound", ...)` works.
+The body is JSON, `{ "error": "NotFound", "message": "No todo 7" }`. A browser navigating to a page gets an HTML [error page](#error-pages) with the same status instead. They're schema-backed tagged errors, so `Effect.catchTag("NotFound", ...)` works. Each class carries its status in Effect's `httpApiStatus` annotation.
+
+For an error of your own, give its class an `httpApiStatus` and list it in the Endpoint's `errors`. It is answered with that status and its fields as JSON, `{ "error": "OutOfStock", "sku": "A1" }`:
+
+```ts
+class OutOfStock extends Schema.TaggedError<OutOfStock>()(
+	"OutOfStock",
+	{ sku: Schema.String },
+	{ httpApiStatus: 409 },
+) {}
+
+Endpoint.post({ body: Order, errors: [OutOfStock], access: "authenticated" }).handle(
+	({ body }) => Orders.place(body),
+);
+```
+
+Effect's own `HttpApiError` classes, such as `HttpApiError.Conflict`, carry the annotation too, so they can be listed as they are. spacefn's errors above need no listing. Any other failure, an error class you didn't list included, and any defect is logged with its full cause and answered with an opaque `500`, so internals never reach the client.
 
 ### Error pages
 
