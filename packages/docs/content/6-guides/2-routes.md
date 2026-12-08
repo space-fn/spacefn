@@ -128,7 +128,28 @@ Fail with spacefn's errors and they become their status:
 | `UnsupportedMediaType` | 415                     |
 | `TooManyRequests`      | 429, with `Retry-After` |
 
-The body is JSON, `{ "error": "NotFound", "message": "No todo 7" }`. A browser navigating to a page gets a plain HTML error page with the same status instead. Any other failure or defect is logged with its full cause and answered with an opaque `500`, so internals never reach the client. They're schema-backed tagged errors, so `Effect.catchTag("NotFound", ...)` works.
+The body is JSON, `{ "error": "NotFound", "message": "No todo 7" }`. A browser navigating to a page gets an HTML [error page](#error-pages) with the same status instead. Any other failure or defect is logged with its full cause and answered with an opaque `500`, so internals never reach the client. They're schema-backed tagged errors, so `Effect.catchTag("NotFound", ...)` works.
+
+### Error pages
+
+A browser gets the Kit's error page for a status: its words in the request's Locale and a link home, styled even in an App without the Kit. To show your own, add one of these to `app/routes/`:
+
+- `_404.ts` for a URL nothing serves and for a `NotFound`, from a Page's `notFound` too.
+- `_500.ts` for a failure nothing handled. It never gets the failure, so no details leak; in `space dev` you see the cause instead.
+- `_503.ts` while the App is [down for maintenance](../7-reference/2-cli.md#maintenance).
+
+Each one's default export is a GET Endpoint anyone may see, and spacefn sets its status:
+
+```ts [app/routes/_404.ts]
+import { Effect } from "effect";
+import { Endpoint, html } from "spacefn";
+
+export default Endpoint.get({ access: "anyone" }).handle(() =>
+	Effect.succeed(html`<h1>Nothing here</h1><a href="/">Home</a>`),
+);
+```
+
+An API call and an Endpoint called with `fetch` keep their JSON. When your page fails, the Kit's shows instead.
 
 ## Middleware
 
