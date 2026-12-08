@@ -91,8 +91,8 @@ const ada = yield* app.run(UserFactory.create());
 const admin = yield* app.run(UserFactory.create({ roles: ["admin"] }));
 const post = yield* app.run(PostFactory.create({ authorId: ada.id, published: false }));
 
-expect(yield* PostPolicy.allows("update", ada, post)).toBe(true);
-expect(yield* PostPolicy.allows("delete", admin, post)).toBe(true); // `before`
+expect(yield* PostPolicy.allows("update", post, { user: ada })).toBe(true);
+expect(yield* PostPolicy.allows("delete", post, { user: admin })).toBe(true); // `before`
 ```
 
 To see the Policy refuse a route, call it as a user it denies: `app.actingAs(user)` takes the user row, Roles included.
