@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import { Auth, Console } from "spacefn";
+import { ApiToken, Console } from "spacefn";
 
 import { Shops } from "#infra/app.ts";
 import { User } from "#modules/users/models.ts";
@@ -12,7 +12,7 @@ export default Console.command({
 	run: ({ email, name = "cli" }) =>
 		Effect.gen(function* () {
 			const user = yield* User.query().where(User.columns.email.eq(email)).firstOrFail();
-			const token = yield* Auth.token({ user, abilities: ["shops:read"], name });
+			const token = yield* ApiToken.issue({ user, abilities: ["shops:read"], name });
 			yield* Effect.log(`Authorization: Bearer ${token}`);
 		}),
 });

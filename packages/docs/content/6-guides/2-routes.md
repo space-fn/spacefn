@@ -93,7 +93,7 @@ Every Endpoint says who may call it:
 - `"anyone"`: no check.
 - `"authenticated"`: a signed-in user, or `401`. The handler gets them as `user`.
 - a Check, `({ user, payload, params }) => Effect<boolean>`: `false` is a `403`.
-- `{ authenticated: check }`: signed in, or `401`, and then the Check. `Auth.can("todos:delete")` makes one that checks an API token's abilities; see [Auth](8-auth.md).
+- `{ authenticated: check }`: signed in, or `401`, and then the Check. `ApiToken.can("todos:delete")` makes one that checks an API token's abilities; see [Auth](8-auth.md).
 
 spacefn checks the sign-in before reading anything, then loads the params (one that names nothing is a `404`), then runs the Check, and only then reads the search params and body. The Check gets the params as loaded, a Query param's record and all, and `payload`, the raw path params as strings.
 
@@ -101,7 +101,7 @@ Here only the todo's owner may rename it. `FindTodo` is the Query from [Pages](3
 
 ```ts [app/routes/todos/[id].ts]
 import { Effect, Schema } from "effect";
-import { Auth, Endpoint } from "spacefn";
+import { ApiToken, Endpoint } from "spacefn";
 
 import { FindTodo } from "#modules/todos/api.ts";
 import * as Todos from "#modules/todos/todos.ts";
@@ -114,7 +114,7 @@ export default [
 	}).handle(({ params, body }) => Todos.rename(params.todo, body.title)),
 	Endpoint.delete({
 		params: { id: Schema.FiniteFromString },
-		access: Auth.can("todos:delete"),
+		access: ApiToken.can("todos:delete"),
 	}).handle(({ params }) => Todos.remove(params.id)),
 ];
 ```

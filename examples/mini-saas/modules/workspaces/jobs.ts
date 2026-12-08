@@ -1,7 +1,7 @@
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Job, Mail, Model, SignedToken } from "spacefn";
 
-import { AppUrl, AuthSecret } from "#infra/auth.ts";
+import { AppUrl } from "#infra/auth.ts";
 import { Emails } from "#infra/queue.ts";
 import { User } from "#modules/users/models.ts";
 
@@ -9,7 +9,7 @@ import { InviteMail, ReceiptMail } from "./mail.ts";
 import { Invite, Member, Plan, Workspace } from "./models.ts";
 
 /** The token in an invite link. */
-export const InviteLink = SignedToken.make("invite", { ttl: "7 days" });
+export const InviteLink = SignedToken.make("invite", { subject: Schema.String, ttl: "7 days" });
 
 /** An invite link's subject: the invite and the email it went to. */
 export const inviteSubject = (invite: Invite) => `${invite.id}.${invite.email}`;
@@ -28,7 +28,7 @@ export class SendInvite extends Job.Class<SendInvite>("SendInvite")(
 		Effect.gen(function* () {
 			if (invite.acceptedAt !== null) return;
 			const workspace = yield* Workspace.findOrFail(invite.workspaceId);
-			const token = yield* InviteLink.issue(inviteSubject(invite), yield* AuthSecret);
+			const token = yield* InviteLink.issue(inviteSubject(invite));
 			yield* Mail.send(
 				new InviteMail({
 					workspace: workspace.name,

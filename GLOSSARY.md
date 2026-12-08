@@ -179,7 +179,7 @@ A function an `access` takes that decides from the user, the payload and the loa
 _Avoid_: policy (a **Policy** is per **Model**), guard, gate
 
 **Policy**:
-The rules for one **Model**, declared with `Policy.for`, one per **Action**, plus an optional `before` that decides first for every **Action**.
+The rules for one **Model**, declared with `Policy.make`, one per **Action**, plus an optional `before` that decides first for every **Action**.
 _Avoid_: gate, permission set, check
 
 **Action**:
@@ -187,7 +187,7 @@ One named thing a **Policy** decides, such as `view` or `update`, typed from the
 _Avoid_: ability (an **API token**'s word), permission, verb
 
 **Role**:
-A name such as `admin` kept in a user's `roles` column, typed through `Register`, that **Policy** rules may check; it grants nothing by itself.
+A name such as `admin` kept in a user's `roles` column, typed through `Register`, that `access` asks for with `Role.has` and **Policy** rules read with `Role.of`; it grants nothing by itself.
 _Avoid_: group, permission, team role (a team member's role lives on the App's own membership **Model**)
 
 ### Storage

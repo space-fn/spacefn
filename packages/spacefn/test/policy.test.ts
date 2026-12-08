@@ -1,9 +1,10 @@
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
-import { Effect, Exit, Option, Schema } from "effect";
+import { Effect, Exit, Layer, Option, Schema } from "effect";
 
+import { Auth } from "../src/auth/auth.ts";
 import { Policy } from "../src/auth/policy.ts";
 import { Role } from "../src/auth/role.ts";
-import { Forbidden, NotFound } from "../src/errors.ts";
+import { Forbidden, NotFound, Unauthorized } from "../src/errors.ts";
 import { runCheck } from "../src/http/access.ts";
 import type { Access } from "../src/ui/access.ts";
 import { Command } from "../src/ui/define.ts";
@@ -32,11 +33,11 @@ class Post {
 
 const me = (user: object) => user as Account;
 
-const PostPolicy = Policy.for(Post, {
-	before: ({ user }) => (Role.has(user, "admin") ? true : undefined),
+const PostPolicy = Policy.make(Post, {
+	before: ({ user }) => (Role.of(user).includes("admin") ? true : undefined),
 	view: ({ user, model }) => model.published || model.authorId === me(user).id,
 	update: ({ user, model }) =>
-		Effect.succeed(model.authorId === me(user).id || Role.has(user, "editor")),
+		Effect.succeed(model.authorId === me(user).id || Role.of(user).includes("editor")),
 	delete: () => false,
 });
 
@@ -55,32 +56,57 @@ describe("Policy", () => {
 	it.effect("asks the Action's rule, which may answer a boolean or an Effect", () =>
 		Effect.gen(function* () {
 			const draft = posts.get(1)!;
-			expect(yield* PostPolicy.allows("view", ada, draft)).toBe(true);
-			expect(yield* PostPolicy.allows("view", bob, draft)).toBe(false);
-			expect(yield* PostPolicy.allows("view", bob, posts.get(2)!)).toBe(true);
-			expect(yield* PostPolicy.allows("update", ada, draft)).toBe(true);
-			expect(yield* PostPolicy.allows("update", bob, draft)).toBe(false);
-			expect(yield* PostPolicy.allows("update", eve, draft)).toBe(true);
+			expect(yield* PostPolicy.allows("view", draft, { user: ada })).toBe(true);
+			expect(yield* PostPolicy.allows("view", draft, { user: bob })).toBe(false);
+			expect(yield* PostPolicy.allows("view", posts.get(2)!, { user: bob })).toBe(true);
+			expect(yield* PostPolicy.allows("update", draft, { user: ada })).toBe(true);
+			expect(yield* PostPolicy.allows("update", draft, { user: bob })).toBe(false);
+			expect(yield* PostPolicy.allows("update", draft, { user: eve })).toBe(true);
 		}),
 	);
 
 	it.effect("lets before decide first, and falls through on undefined", () =>
 		Effect.gen(function* () {
-			expect(yield* PostPolicy.allows("delete", root, posts.get(1)!)).toBe(true);
-			expect(yield* PostPolicy.allows("delete", ada, posts.get(1)!)).toBe(false);
-			const Strict = Policy.for(Post, {
+			expect(yield* PostPolicy.allows("delete", posts.get(1)!, { user: root })).toBe(true);
+			expect(yield* PostPolicy.allows("delete", posts.get(1)!, { user: ada })).toBe(false);
+			const Strict = Policy.make(Post, {
 				before: () => Effect.succeed(false),
 				view: () => true,
 			});
-			expect(yield* Strict.allows("view", root, posts.get(2)!)).toBe(false);
+			expect(yield* Strict.allows("view", posts.get(2)!, { user: root })).toBe(false);
 		}),
 	);
 
 	it.effect("authorize fails with Forbidden when the rule says no", () =>
 		Effect.gen(function* () {
-			yield* PostPolicy.authorize("update", ada, posts.get(1)!);
-			const refused = yield* Effect.exit(PostPolicy.authorize("update", bob, posts.get(1)!));
+			yield* PostPolicy.authorize("update", posts.get(1)!, { user: ada });
+			const refused = yield* Effect.exit(
+				PostPolicy.authorize("update", posts.get(1)!, { user: bob }),
+			);
 			expect(refused).toEqual(Exit.fail(new Forbidden({})));
+		}),
+	);
+
+	it.effect("asks for the signed-in user when no user is passed", () =>
+		Effect.gen(function* () {
+			const draft = posts.get(1)!;
+			const as = (user: Account | undefined) =>
+				Layer.succeed(Auth, { current: Effect.succeed(Option.fromNullishOr(user)) } as never);
+			expect(yield* PostPolicy.allows("update", draft).pipe(Effect.provide(as(ada)))).toBe(true);
+			expect(yield* PostPolicy.allows("update", draft).pipe(Effect.provide(as(bob)))).toBe(false);
+			yield* PostPolicy.authorize("update", draft).pipe(Effect.provide(as(ada)));
+			const forbidden = yield* Effect.exit(
+				PostPolicy.authorize("update", draft).pipe(Effect.provide(as(bob))),
+			);
+			expect(forbidden).toEqual(Exit.fail(new Forbidden({})));
+			// Nobody signed in: never allowed, and authorize asks them to sign in.
+			expect(
+				yield* PostPolicy.allows("view", posts.get(2)!).pipe(Effect.provide(as(undefined))),
+			).toBe(false);
+			const nobody = yield* Effect.flip(
+				PostPolicy.authorize("view", posts.get(2)!).pipe(Effect.provide(as(undefined))),
+			);
+			expect(nobody).toBeInstanceOf(Unauthorized);
 		}),
 	);
 
@@ -118,9 +144,9 @@ describe("Policy", () => {
 	it("types the Actions from the Policy's keys, and the loader from access", () => {
 		expectTypeOf(PostPolicy.allows).parameter(0).toEqualTypeOf<"view" | "update" | "delete">();
 		// @ts-expect-error: the Policy declares no `publish`
-		void PostPolicy.allows("publish", ada, posts.get(1)!);
+		void PostPolicy.allows("publish", posts.get(1)!, { user: ada });
 		// @ts-expect-error: `before` is not an Action
-		void PostPolicy.allows("before", ada, posts.get(1)!);
+		void PostPolicy.allows("before", posts.get(1)!, { user: ada });
 		const Rename = Command.make("RenamePost", {
 			payload: { id: Schema.Number, title: Schema.String },
 			access: {
@@ -136,16 +162,26 @@ describe("Policy", () => {
 
 describe("Role", () => {
 	it("reads the user's roles column", () => {
-		expect(Role.has(root, "admin")).toBe(true);
-		expect(Role.has(root, "editor")).toBe(false);
-		expect(Role.has(ada, "admin")).toBe(false);
+		expect(Role.of(root)).toEqual(["admin"]);
+		expect(Role.of(eve).includes("admin")).toBe(false);
 		// A user row without the column has no Role.
-		expect(Role.has({ id: 1 }, "admin")).toBe(false);
+		expect(Role.of({ id: 1 })).toEqual([]);
 	});
+
+	it.effect("has is a Check for the signed-in user", () =>
+		Effect.gen(function* () {
+			const access: Access<unknown> = Role.has("admin");
+			yield* runCheck(access as never, { user: root, payload: {} });
+			const refused = yield* Effect.exit(runCheck(access as never, { user: ada, payload: {} }));
+			expect(refused).toEqual(Exit.fail(new Forbidden({})));
+		}),
+	);
 
 	it("types Roles from Register", () => {
 		expectTypeOf<Role>().toEqualTypeOf<"admin" | "editor">();
 		// @ts-expect-error: `owner` is not a registered Role
-		void Role.has(root, "owner");
+		void Role.has("owner");
+		// @ts-expect-error: `owner` is not a registered Role
+		void Role.of(root).includes("owner");
 	});
 });

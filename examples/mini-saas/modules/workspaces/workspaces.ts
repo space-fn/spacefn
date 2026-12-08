@@ -3,7 +3,6 @@
 import { Effect, Option } from "effect";
 import { BadRequest, Conflict, Forbidden, Kv, NotFound } from "spacefn";
 
-import { AuthSecret } from "#infra/auth.ts";
 import { User } from "#modules/users/models.ts";
 import Db from "#space/db/main.ts";
 
@@ -162,7 +161,7 @@ const EXPIRED = () =>
  */
 export const accept = (user: User, token: string) =>
 	Effect.gen(function* () {
-		const claims = yield* InviteLink.verify(token, yield* AuthSecret).pipe(
+		const claims = yield* InviteLink.verify(token).pipe(
 			Effect.catchTag("InvalidToken", () => Effect.fail(EXPIRED())),
 		);
 		const [id] = claims.subject.split(".");

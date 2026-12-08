@@ -5,7 +5,7 @@ import { HttpMiddleware, HttpServerRequest, HttpServerResponse } from "effect/ht
 
 import { app, type AppOptions, type SpaceApp } from "../app.ts";
 import { constantTimeEqual } from "../auth/encoding.ts";
-import { SignedToken } from "../auth/signed-token.ts";
+import { secretToken } from "../auth/signed-token.ts";
 import type { DbConnection } from "../db/connection.ts";
 import { currentUser } from "../http/access.ts";
 import { MiB, readWith } from "../http/body.ts";
@@ -116,7 +116,7 @@ export const digest = async (text: string) =>
 
 /** How long the dashboard's cookie lasts, and what its signed token is for. */
 const COOKIE_PURPOSE = "observe-dashboard";
-const DashboardCookie = SignedToken.make(COOKIE_PURPOSE, { ttl: "30 days" });
+const DashboardCookie = secretToken(COOKIE_PURPOSE, { ttl: "30 days" });
 
 /** The cookie's signing key: from the token, so a new token ends every sign-in. */
 const cookieKey = (token: Redacted.Redacted<string>) =>

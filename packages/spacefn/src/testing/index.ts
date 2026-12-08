@@ -40,6 +40,7 @@ import { NotificationRecorder, type SentNotification } from "../notifications/re
 import { generateKey } from "../services/crypt.ts";
 import { fake as fakeHttp, TestHttp, type HttpFake, type SentRequest } from "../services/http.ts";
 import { MailOutbox, type SentMail, MailDriver } from "../services/mail/index.ts";
+import type { User } from "../ui/access.ts";
 import { apiGroup, apiServices, RPC_PATH, rpcProtocol, type ApiService } from "../ui/api.ts";
 import { fieldErrorsOf } from "../ui/define.ts";
 
@@ -280,7 +281,7 @@ export const testApp = <R = never>(
 					current: Effect.gen(function* () {
 						const request = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
 						const id = Option.isSome(request) ? request.value.headers[ACTING_AS] : undefined;
-						if (id !== undefined && users.has(id)) return Option.some(users.get(id));
+						if (id !== undefined && users.has(id)) return Option.some(users.get(id) as User);
 						return Option.isSome(own) ? yield* own.value.current : Option.none();
 					}),
 					keyOf: (user) =>
