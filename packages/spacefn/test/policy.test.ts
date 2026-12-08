@@ -2,14 +2,21 @@ import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { Effect, Exit, Option, Schema } from "effect";
 
 import { Policy } from "../src/auth/policy.ts";
+import { Role } from "../src/auth/role.ts";
 import { Forbidden, NotFound } from "../src/errors.ts";
 import { runCheck } from "../src/http/access.ts";
 import type { Access } from "../src/ui/access.ts";
 import { Command } from "../src/ui/define.ts";
 
+declare module "../src/ui/access.ts" {
+	interface Register {
+		roles: "admin" | "editor";
+	}
+}
+
 interface Account {
 	readonly id: number;
-	readonly admin?: boolean;
+	readonly roles: readonly Role[];
 }
 
 class Post {
@@ -26,9 +33,10 @@ class Post {
 const me = (user: object) => user as Account;
 
 const PostPolicy = Policy.for(Post, {
-	before: ({ user }) => (me(user).admin ? true : undefined),
+	before: ({ user }) => (Role.has(user, "admin") ? true : undefined),
 	view: ({ user, model }) => model.published || model.authorId === me(user).id,
-	update: ({ user, model }) => Effect.succeed(model.authorId === me(user).id),
+	update: ({ user, model }) =>
+		Effect.succeed(model.authorId === me(user).id || Role.has(user, "editor")),
 	delete: () => false,
 });
 
@@ -38,9 +46,10 @@ const posts = new Map([
 ]);
 const find = (id: number) => Effect.succeed(Option.fromNullishOr(posts.get(id)));
 
-const ada: Account = { id: 7 };
-const bob: Account = { id: 8 };
-const root: Account = { id: 9, admin: true };
+const ada: Account = { id: 7, roles: [] };
+const bob: Account = { id: 8, roles: [] };
+const root: Account = { id: 9, roles: ["admin"] };
+const eve: Account = { id: 10, roles: ["editor"] };
 
 describe("Policy", () => {
 	it.effect("asks the Action's rule, which may answer a boolean or an Effect", () =>
@@ -51,6 +60,7 @@ describe("Policy", () => {
 			expect(yield* PostPolicy.allows("view", bob, posts.get(2)!)).toBe(true);
 			expect(yield* PostPolicy.allows("update", ada, draft)).toBe(true);
 			expect(yield* PostPolicy.allows("update", bob, draft)).toBe(false);
+			expect(yield* PostPolicy.allows("update", eve, draft)).toBe(true);
 		}),
 	);
 
@@ -121,5 +131,21 @@ describe("Policy", () => {
 			},
 		});
 		expect(Rename.access).toHaveProperty("authenticated");
+	});
+});
+
+describe("Role", () => {
+	it("reads the user's roles column", () => {
+		expect(Role.has(root, "admin")).toBe(true);
+		expect(Role.has(root, "editor")).toBe(false);
+		expect(Role.has(ada, "admin")).toBe(false);
+		// A user row without the column has no Role.
+		expect(Role.has({ id: 1 }, "admin")).toBe(false);
+	});
+
+	it("types Roles from Register", () => {
+		expectTypeOf<Role>().toEqualTypeOf<"admin" | "editor">();
+		// @ts-expect-error: `owner` is not a registered Role
+		void Role.has(root, "owner");
 	});
 });

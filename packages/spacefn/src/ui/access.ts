@@ -32,6 +32,18 @@ export type User = Register extends { readonly user: infer U } ? U : object;
 export type Ability = Register extends { readonly abilities: infer A extends string } ? A : never;
 
 /**
+ * A user's Role, from {@link Register}'s `roles`; `never` until they are
+ * registered, so no Role can be named before it is declared:
+ *
+ * ```ts
+ * declare module "spacefn/ui" {
+ *   interface Register { roles: "admin" | "editor" }
+ * }
+ * ```
+ */
+export type Role = Register extends { readonly roles: infer R extends string } ? R : never;
+
+/**
  * A Check: decides from the user and the input whether a call goes ahead.
  * `Policy.for(...).can(...)` makes one from a Policy's rule; a check that
  * isn't about a Model is a plain function.

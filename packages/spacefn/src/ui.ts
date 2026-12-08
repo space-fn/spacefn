@@ -27,6 +27,7 @@ import type { PageLang } from "./ui/page.ts";
 
 export { apiClient, RPC_PATH, type ApiModule } from "./ui/api.ts";
 export type { Ability, Access, Check, Register, User } from "./ui/access.ts";
+export { Role } from "./auth/role.ts";
 export { Command, FieldErrors, Query } from "./ui/define.ts";
 export { Form, type FormOptions } from "./ui/form.ts";
 export { Page, type PageBuilder, type PageLang } from "./ui/page.ts";

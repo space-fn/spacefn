@@ -20,6 +20,8 @@ describe("public exports", () => {
 			"Input",
 			"Upload",
 			"redirect",
+			"Policy",
+			"Role",
 		] as const)
 			expect(spacefn[name], name).toBeDefined();
 	});
@@ -47,6 +49,7 @@ describe("public exports", () => {
 			"Forbidden",
 			"NotFound",
 			"Unauthorized",
+			"Role",
 		] as const)
 			expect(ui[name], name).toBeDefined();
 	});
