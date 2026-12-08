@@ -157,6 +157,10 @@ The type and the size are signed into the URL, so the store refuses any other fi
 
 The CORS rule lets a PUT come from any origin: each URL is signed for one key, type and size, so the origin adds nothing to check. On Cloudflare the token reaches the Worker as `BUCKET_<NAME>_S3`, so don't give a variable that name.
 
+### Attachments
+
+To keep a file on a Model, make it an **Attachment**: a column that holds its key, name, size and type, written, checked and deleted with the row, with smaller Variants of an image made on first request. See [Attachments](5-database.md#attachments) in the database guide.
+
 ## Cache
 
 `Cache.key` names a typed entry on `Kv`: its name, the Schema of its value and how long it's kept. Use it for a value that's slow to work out and read often, such as the open-todo count in the header of every page:

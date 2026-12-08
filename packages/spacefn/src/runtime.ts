@@ -3,6 +3,7 @@ export { delayMillis, encodeBody, queueBinding } from "./services/queue.ts";
 export { FailedJobs, type FailedJob, type FailedJobsShape } from "./jobs/failed.ts";
 export { BasinPipelines, pipelinesOf } from "./observe/basin.ts";
 export { bucketBinding, bucketUploadsBinding } from "./services/bucket.ts";
+export { Images, ImagesError, type Image, type ImageTransform } from "./services/images.ts";
 export { httpLayer, routerConfig, webHandler } from "./http/app.ts";
 export { DbConnector } from "./app-layer.ts";
 export { appServices } from "./app.ts";

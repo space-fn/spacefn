@@ -23,6 +23,7 @@ import {
 import { binding, CloudflareEnv, configProvider, type WorkerEnv } from "./bindings.ts";
 import { busLayer } from "./bus.ts";
 import { connectFor } from "./db.ts";
+import { imagesLayer } from "./images.ts";
 import { lockLayer } from "./lock.ts";
 import { rateLimiterLayer } from "./rate-limiter.ts";
 import { blobLayer, bucketLayer, kvLayer, MAX_DELAY_MILLIS, queueLayer } from "./storage.ts";
@@ -50,6 +51,7 @@ export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 				kvLayer(env),
 				blobLayer(env),
 				bucketLayer(env),
+				imagesLayer(env, manifest.dev === true),
 				queueLayer(env),
 				busLayer(env),
 				rateLimiterLayer(env),

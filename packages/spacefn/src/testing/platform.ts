@@ -17,6 +17,7 @@ import { Blob } from "../services/blob.ts";
 import { Bucket } from "../services/bucket.ts";
 import { Bus } from "../services/bus.ts";
 import { testClientLayer } from "../services/http.ts";
+import { Images } from "../services/images.ts";
 import { Kv } from "../services/kv.ts";
 import { Lock } from "../services/lock.ts";
 import { Mail } from "../services/mail/index.ts";
@@ -33,6 +34,7 @@ export const memoryCapabilities = Layer.mergeAll(
 	RateLimiter.memory,
 	Lock.memory,
 	Mail.memory,
+	Images.unchanged,
 );
 
 /**

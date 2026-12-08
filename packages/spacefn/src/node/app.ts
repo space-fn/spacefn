@@ -2,6 +2,7 @@ import { Cause, Effect, Fiber, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { formatSpaceError, Mail, SpaceError, type SpaceApp, type SpaceManifest } from "spacefn";
 import { appServices, DbConnector, internalError, webHandler } from "spacefn/internal/runtime";
+import { sharpImages } from "spacefn/internal/sharp";
 
 import { blobLayer, bucketLayer } from "./blob.ts";
 import { busLayer } from "./bus.ts";
@@ -34,6 +35,7 @@ export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 		Layer.provideMerge(SpaceState.layer),
 		Layer.merge(blobLayer()),
 		Layer.merge(bucketLayer()),
+		Layer.merge(sharpImages),
 		Layer.merge(FetchHttpClient.layer),
 		Layer.merge(Layer.succeed(DbConnector, connect)),
 	);

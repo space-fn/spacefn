@@ -2,11 +2,14 @@ import { afterEach, describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
+import * as Attachment from "../src/db/model/attachment-ns.ts";
+import { attachmentConfig, register } from "../src/db/model/attachment.ts";
 import { httpLayer } from "../src/http/app.ts";
 import { INFRA } from "../src/resource.ts";
 import { memoryBlob, type BlobShape } from "../src/services/blob.ts";
 import { Bucket } from "../src/services/bucket.ts";
 import { Crypt } from "../src/services/crypt.ts";
+import { Images, type ImageTransform } from "../src/services/images.ts";
 
 const Uploads = Bucket.make("uploads");
 const Private = Bucket.make("private");
@@ -119,6 +122,120 @@ describe("Bucket.signedUrl", () => {
 		const response = await app.fetch(url);
 		expect(response.status).toBe(302);
 		expect(response.headers.get("location")).toBe("https://s3.test/a.txt?X-Amz-Expires=300");
+	});
+});
+
+describe("a public Attachment", () => {
+	const photo = Attachment.field(Uploads, {
+		types: ["image/png"],
+		maxBytes: 1024,
+		visibility: "public",
+		variants: { thumb: { width: 8 } },
+	});
+	register("posts/photo/", attachmentConfig(photo)!);
+	const key = "posts/photo/0123/cat.png";
+
+	it("is served without a signature and cached for a year", async () => {
+		const app = serve(keys(Crypt.generateKey()));
+		await app.run(Uploads.put(key, "png!", { contentType: "image/png" }));
+		const response = await app.fetch(`/_space/blob/uploads/${encodeURIComponent(key)}`);
+		expect(response.status).toBe(200);
+		expect(await response.text()).toBe("png!");
+		expect(response.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+		expect(response.headers.get("content-disposition")).toMatch(/^inline/);
+
+		// Any other key in the bucket still needs a signature.
+		await app.run(Uploads.put("posts/other/0123/cat.png", "png!"));
+		const other = await app.fetch(
+			`/_space/blob/uploads/${encodeURIComponent("posts/other/0123/cat.png")}`,
+		);
+		expect(other.status).toBe(403);
+	});
+
+	it("names only the Variants its field declares", async () => {
+		const app = serve(keys(Crypt.generateKey()));
+		const path = (name: string) =>
+			`/_space/blob/uploads/${encodeURIComponent(`variants/${name}/${key}`)}`;
+		expect((await app.fetch(path("huge"))).status).toBe(404);
+	});
+
+	it("redirects to a store link that lasts an hour, and caches the redirect", async () => {
+		const blob: BlobShape = {
+			...memoryBlob(),
+			presignGet: (key, expiresIn) =>
+				Effect.succeed(`https://s3.test/${key}?X-Amz-Expires=${expiresIn}`),
+		};
+		const app = serve(keys(Crypt.generateKey()), Layer.succeed(Bucket, { open: () => blob }));
+		const response = await app.fetch(`/_space/blob/uploads/${encodeURIComponent(key)}`);
+		expect(response.status).toBe(302);
+		expect(response.headers.get("location")).toBe(`https://s3.test/${key}?X-Amz-Expires=3600`);
+		expect(response.headers.get("cache-control")).toBe("public, max-age=3540");
+	});
+});
+
+describe("an Attachment's Variant", () => {
+	const photo = Attachment.field(Uploads, {
+		types: ["image/png", "application/pdf"],
+		maxBytes: 1024,
+		variants: { thumb: { width: 8, height: 8 } },
+	});
+	register("albums/photo/", attachmentConfig(photo)!);
+	const key = "albums/photo/0123/cat.png";
+
+	/** Images that answers `made` and records each resize. */
+	const images = (made: (bytes: Uint8Array) => Option.Option<Uint8Array>) => {
+		const calls: ImageTransform[] = [];
+		const layer = Layer.succeed(Images, {
+			resize: (image, transform) => {
+				calls.push(transform);
+				return Effect.succeed(
+					Option.map(made(image.bytes), (bytes) => ({ bytes, contentType: image.contentType })),
+				);
+			},
+		});
+		return { calls, layer };
+	};
+
+	const variantUrl = (app: ReturnType<typeof serve>, of = key) =>
+		app.run(Uploads.signedUrl(`variants/thumb/${of}`, { expiresIn: "5 minutes" }));
+
+	it("is made on its first request and kept for the next", async () => {
+		const { calls, layer } = images(() => Option.some(new TextEncoder().encode("small")));
+		const app = serve(Layer.merge(keys(Crypt.generateKey()), layer));
+		await app.run(Uploads.put(key, "png!", { contentType: "image/png" }));
+
+		const first = await app.fetch(await variantUrl(app));
+		expect(first.status).toBe(200);
+		expect(await first.text()).toBe("small");
+		expect(first.headers.get("content-type")).toBe("image/png");
+		expect(calls).toEqual([{ width: 8, height: 8 }]);
+		const kept = Option.getOrThrow(await app.run(Uploads.get(`variants/thumb/${key}`)));
+		expect(new TextDecoder().decode(kept.body)).toBe("small");
+
+		const again = await app.fetch(await variantUrl(app));
+		expect(await again.text()).toBe("small");
+		expect(calls).toHaveLength(1);
+	});
+
+	it("is not found for an original that isn't an image, or isn't there", async () => {
+		const { calls, layer } = images(() => Option.some(new Uint8Array()));
+		const app = serve(Layer.merge(keys(Crypt.generateKey()), layer));
+		const pdf = "albums/photo/0123/doc.pdf";
+		await app.run(Uploads.put(pdf, "%PDF", { contentType: "application/pdf" }));
+		expect((await app.fetch(await variantUrl(app, pdf))).status).toBe(404);
+		expect((await app.fetch(await variantUrl(app, "albums/photo/0123/gone.png"))).status).toBe(404);
+		expect(calls).toEqual([]);
+	});
+
+	it("serves the original, uncached and not kept, when Images can't make it here", async () => {
+		const { layer } = images(() => Option.none());
+		const app = serve(Layer.merge(keys(Crypt.generateKey()), layer));
+		await app.run(Uploads.put(key, "png!", { contentType: "image/png" }));
+		const response = await app.fetch(await variantUrl(app));
+		expect(response.status).toBe(200);
+		expect(await response.text()).toBe("png!");
+		expect(response.headers.get("cache-control")).toBe("no-store");
+		expect(await app.run(Uploads.get(`variants/thumb/${key}`))).toEqual(Option.none());
 	});
 });
 

@@ -287,6 +287,69 @@ yield* todo.forceDelete(); // removes the row for good
 - `upsert` on a Trashed row updates it and leaves it Trashed.
 - `withTrashed`, `onlyTrashed`, `restore` and `forceDelete` exist only on a soft-deleting Model: on any other they are a type error.
 
+### Attachments
+
+An **Attachment** is a file on a Model: a JSON column, `{ key, filename, size, contentType }`, whose object lives in a bucket. Declare the field with the bucket, the types it takes and its largest size; its migration column is `t.attachment("avatar")`, a nullable JSON column, and Drift checks both:
+
+```ts [modules/users/models.ts]
+import { Attachment, Model } from "spacefn";
+
+import { Uploads } from "#infra/storage.ts";
+
+export class User extends Model.Class<User>("User")(
+	{
+		id: Model.Id,
+		name: Schema.String,
+		avatar: Attachment.field(Uploads, { types: ["image/png", "image/jpeg"], maxBytes: 2_000_000 }),
+	},
+	{ table: "users", db: MainDb },
+) {}
+```
+
+```ts
+const user = yield* User.create({ name, avatar: yield* Attachment.store(file) });
+const src = yield* user.avatar!.url(); // a Signed URL, for an hour unless you pass expiresIn
+yield* user.update({ avatar: null }); // clears it, and deletes the object
+```
+
+- `Attachment.store(file)` takes a `File`, such as one from a multipart form. The write checks the size, then the type the bytes prove, not the one the browser sent: a `.png` that isn't a PNG fails with `UnsupportedMediaType`, a file over `maxBytes` with `PayloadTooLarge`. `types` may say `image/*`.
+- The framework picks the key, `<table>/<field>/<random id>/<filename>`, so two files never collide and none can be guessed.
+- Replacing an Attachment, or deleting its row, deletes the old object once the transaction commits; a rollback keeps it. A soft delete keeps the object, and `forceDelete` deletes it. A delete that fails logs a warning instead of failing the request, since the row is already right.
+- An object written for a row that then fails to save is deleted. One written in an outer transaction that later rolls back is left behind, as is the object of a row `upsert` replaces: orphaned objects are allowed, and nothing sweeps them yet.
+- Set an Attachment on one row at a time, with `create`, `update` or `upsert`; a bulk `update` that sets one is refused.
+- Several files on one row are a `hasMany` Model with an Attachment each.
+
+**Direct uploads.** On a bucket made with `directUploads`, the field signs an upload under one of its keys, and gives a `token` to hand back once the browser has sent the file:
+
+```ts
+const upload = yield* User.avatar.presignUpload({ filename, contentType, size }); // { url, headers, key, token }
+// …the browser PUTs the file to upload.url…
+yield* user.update({ avatar: yield* Attachment.fromUpload(token) });
+```
+
+The token is signed for that field and lasts a day, so a request can't claim another row's file. `fromUpload` reads the first bytes back and checks them like `store` does; an object that fails is deleted.
+
+**Public Attachments.** `visibility: "public"` gives stable URLs with no signature, cached for a year: use it for files anyone may see, such as product photos. On AWS the App answers with a redirect to an S3 link that lasts an hour, and the redirect is cached a minute less than that.
+
+**Variants.** A Variant is a smaller copy of an image Attachment, such as a thumbnail. Declare each on the field, with a width, a height or both, in pixels:
+
+```ts
+avatar: Attachment.field(Uploads, {
+	types: ["image/png", "image/jpeg"],
+	maxBytes: 2_000_000,
+	variants: { thumb: { width: 64, height: 64 }, card: { width: 400, fit: "contain" } },
+}),
+```
+
+```ts
+const src = yield* user.avatar!.url("thumb"); // only a declared name type-checks
+```
+
+- `fit` is how the image fills the box: `cover` (the default) crops it to fill, `contain` fits it inside, `scale-down` fits it inside but never enlarges it. A Variant keeps the original's format.
+- The App makes a Variant on its first request and keeps it at `variants/<name>/<key>` in the same bucket, so later requests are served like any object. It's deleted with the original. A Variant of a file that isn't a PNG, JPEG, WebP, AVIF or GIF is a 404.
+- On Cloudflare the deploy binds the Images service, `IMAGES`, to an App that uses a bucket. If `space dev`'s local binding can't resize, the App serves the original instead and logs one warning.
+- On Node, Bun and AWS the App resizes with `sharp`: add it to the App's dependencies with `pnpm add sharp`. Without it, a Variant request fails and says so. On AWS, `sharp`'s native module must be built for Lambda's Linux and shipped with the Function.
+
 ### Factories
 
 `Model.factory` makes rows for tests and seeds:

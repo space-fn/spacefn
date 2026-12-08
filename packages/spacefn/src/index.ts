@@ -43,7 +43,7 @@ export {
 	mailerBinding,
 	MailOutbox,
 	type AttachFromOptions,
-	type Attachment,
+	type Attachment as MailAttachment,
 	type AttachOptions,
 	type CloudflareMailOptions,
 	type MailableOptions,
@@ -87,6 +87,7 @@ export {
 	type DbDriver,
 } from "./db/resource.ts";
 export * as Model from "./db/model/index.ts";
+export * as Attachment from "./db/model/attachment-ns.ts";
 export * as Statement from "./db/statement.ts";
 export {
 	Migration,
