@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
 import { CLICKHOUSE_IMAGE } from "../../src/infra/bun.ts";
-import { clickhouseStore, ttlDaysOf } from "../../src/observe/clickhouse.ts";
+import { clickhouseSchema, clickhouseStore, ttlDaysOf } from "../../src/observe/clickhouse.ts";
 import type { SpanRow } from "../../src/observe/otlp.ts";
 import { storeContract } from "./store-contract.ts";
 
@@ -177,6 +177,29 @@ describe.skipIf(!hasDocker)("clickhouseStore", () => {
 				expect(yield* ttls()).toEqual([30, 30, 30]);
 				yield* clickhouseStore(url, 7).spans({ since: 0 });
 				expect(yield* ttls()).toEqual([7, 7, 7]);
+			}),
+		60_000,
+	);
+
+	it.effect(
+		"stores a batch sent again once in tables made before it did",
+		() =>
+			Effect.gen(function* () {
+				const run = (sql: string, database = "default") =>
+					Effect.promise(async () => {
+						const params = new URLSearchParams({ database, query: sql });
+						const response = await fetch(`${new URL(url).origin}/?${params}`, { method: "POST" });
+						if (!response.ok) throw new Error(await response.text());
+					});
+				yield* run("DROP DATABASE IF EXISTS before_dedupe");
+				yield* run("CREATE DATABASE before_dedupe");
+				for (const sql of clickhouseSchema(30))
+					yield* run(sql.replace(/\nSETTINGS .*$/, ""), "before_dedupe");
+				const store = clickhouseStore(`${new URL(url).origin}/before_dedupe`);
+				const batch = { spans: [span({ start: Date.now() })], logs: [], metrics: [] };
+				yield* store.write(batch);
+				yield* store.write(batch);
+				expect(yield* store.spans({ since: 0 })).toHaveLength(1);
 			}),
 		60_000,
 	);
