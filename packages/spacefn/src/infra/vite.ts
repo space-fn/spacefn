@@ -9,7 +9,7 @@ import { Cause, Effect, Exit } from "effect";
 import { formatSpaceError, SpaceError, type PlatformName } from "spacefn";
 import { assetEntryName, genPlan, uiClientEntry } from "spacefn/internal/codegen";
 import { SPACE_PATH } from "spacefn/internal/kit";
-import { HSTS, SECURITY_HEADERS } from "spacefn/internal/runtime";
+import { CHANNELS_PATH, HSTS, SECURITY_HEADERS } from "spacefn/internal/runtime";
 import {
 	isRunnableDevEnvironment,
 	loadEnv,
@@ -19,6 +19,7 @@ import {
 	type ViteDevServer,
 } from "vite";
 
+import { channelUpgrades } from "../node/upgrade.ts";
 import { DOCS_BASE, docsMismatch, loadDocs } from "./docs.ts";
 import { lambdaDir } from "./lambda-dir.ts";
 import { loadInfra, pickApp } from "./load-infra.ts";
@@ -652,7 +653,17 @@ const node = (app: App): Plugin => {
 				"listening",
 				() => void load().catch((error) => console.error(error)),
 			);
+			// WebSocket Channels; Vite's own HMR socket answers only its own upgrades.
+			const sockets = channelUpgrades();
+			server.httpServer?.on("upgrade", (req: IncomingMessage, socket, head: Buffer) => {
+				if (!(req.url ?? "").startsWith(`${CHANNELS_PATH}/`)) return;
+				const request = toRequest(req, `http://${req.headers.host ?? "localhost"}`);
+				void sockets.upgrade(req, socket, head, request, (request) =>
+					load().then((app) => app.fetch(request, req.socket.remoteAddress)),
+				);
+			});
 			server.httpServer?.once("close", () => {
+				sockets.terminate();
 				void current?.stopJobs().then(() => current?.app.dispose());
 			});
 			// After Vite's own middleware, so /@vite/client and source files are served first.
