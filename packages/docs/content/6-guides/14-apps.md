@@ -91,7 +91,7 @@ By default every App serves every `*.server.ts` file, so an App's `uses` covers 
 export const Admin = App.make("admin", { uses: [Main, AdminToken], modules: ["billing"] });
 ```
 
-`lib/` and the other code folders are served either way, and a name with no `modules/<name>/` folder fails `space gen`.
+`lib/` and the other code folders are served either way. Codegen writes the names of the `modules/` folders into `.space/register.d.ts`, so a name with no `modules/<name>/` folder is a type error.
 
 `platform` lets Apps of one Stack run in different places:
 
