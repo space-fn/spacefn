@@ -104,6 +104,22 @@ describe("buildMime", () => {
 	});
 });
 
+describe("threading", () => {
+	it("writes In-Reply-To and References for a reply", () => {
+		const raw = buildMime({
+			from: "a@example.com",
+			to: ["b@example.com"],
+			subject: "Re: Hi",
+			html: "",
+			inReplyTo: "<2@example.com>",
+			references: ["<1@example.com>", "<2@example.com>"],
+		});
+		const head = raw.split("\r\n\r\n")[0]!.split("\r\n");
+		expect(head).toContain("In-Reply-To: <2@example.com>");
+		expect(head).toContain("References: <1@example.com> <2@example.com>");
+	});
+});
+
 describe("encodeAddress", () => {
 	it("quotes or encodes a display name as it needs", () => {
 		expect(encodeAddress("ada@example.com")).toBe("ada@example.com");

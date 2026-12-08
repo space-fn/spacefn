@@ -2,7 +2,7 @@
 // mail (SMTP, SES). Every line is ASCII and ends in CRLF: headers that aren't
 // ASCII are encoded words (RFC 2047), filenames RFC 2231 parameters, and
 // bodies base64. Bcc is never written: the envelope carries it.
-import type { Attachment, MailMessage } from "./message.ts";
+import { type Attachment, type MailMessage, threadHeaders } from "./message.ts";
 
 const CRLF = "\r\n";
 const encoder = new TextEncoder();
@@ -128,6 +128,7 @@ export const buildMime = (
 		...(message.replyTo?.length
 			? [`Reply-To: ${message.replyTo.map(encodeAddress).join(`,${CRLF} `)}`]
 			: []),
+		...Object.entries(threadHeaders(message)).map(([name, value]) => `${name}: ${value}`),
 		`Subject: ${headerText(message.subject)}`,
 		`Date: ${rfc5322Date(options?.date ?? new Date())}`,
 		`Message-ID: ${options?.messageId ?? `<${crypto.randomUUID()}@${domain}>`}`,

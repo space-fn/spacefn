@@ -14,6 +14,7 @@ import type { AnyJob, JobRequirements } from "./jobs/job.ts";
 import type { Scheduled, ScheduledRequirements } from "./jobs/schedule.ts";
 import { LangModules } from "./lang/lang.ts";
 import type { SpaceManifest } from "./manifest.ts";
+import type { InboxHandler, InboxRequirements } from "./services/mail/inbox.ts";
 
 /** Options only the Node Platform reads. */
 export interface NodeOptions {
@@ -59,6 +60,8 @@ export interface AppOptions {
 	readonly schedule?: readonly Scheduled[];
 	/** Each Event's listeners: `Listen.to(ShopCreated, [SendWelcome])`. */
 	readonly listen?: readonly Listening[];
+	/** What runs on each mail an Inbox receives: `Support.handle(mail => ...)`. */
+	readonly inboxes?: readonly InboxHandler[];
 	/** Middleware around every request, outside `app/routes/_middleware.ts`: `staticFiles()`, ... */
 	readonly before?: readonly Middleware[];
 	/** Effect `HttpRouter` layers beside the file routes, e.g. an `HttpApi`. */
@@ -133,16 +136,22 @@ export const app = <
 	J extends AnyJob = never,
 	S extends Scheduled = never,
 	E extends Listening = never,
+	I extends InboxHandler = never,
 >(
 	manifest: SpaceManifest,
-	options?: Omit<AppOptions, "services" | "jobs" | "schedule" | "listen"> & {
+	options?: Omit<AppOptions, "services" | "jobs" | "schedule" | "listen" | "inboxes"> & {
 		readonly services?: readonly L[];
 		readonly jobs?: readonly J[];
 		readonly schedule?: readonly S[];
 		readonly listen?: readonly E[];
+		readonly inboxes?: readonly I[];
 	},
 ): SpaceApp<
-	ServicesIn<L> | JobRequirements<J> | ScheduledRequirements<S> | ListeningRequirements<E>
+	| ServicesIn<L>
+	| JobRequirements<J>
+	| ScheduledRequirements<S>
+	| ListeningRequirements<E>
+	| InboxRequirements<I>
 > => ({
 	manifest,
 	options: options ?? {},

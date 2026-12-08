@@ -1,6 +1,15 @@
 // For generated code and the Platforms' runtimes (spacefn/cloudflare/runtime, spacefn/node/runtime), not for app code.
 export { delayMillis, encodeBody, queueBinding } from "./services/queue.ts";
-export { FailedJobs, type FailedJob, type FailedJobsShape } from "./jobs/failed.ts";
+export {
+	describeFailed,
+	FailedJobs,
+	failedOf,
+	retriedJob,
+	storedJob,
+	type FailedJob,
+	type FailedJobsShape,
+	type FailedJobsWhich,
+} from "./jobs/failed.ts";
 export { BasinPipelines, pipelinesOf } from "./observe/basin.ts";
 export { bucketBinding, bucketUploadsBinding } from "./services/bucket.ts";
 export { Images, ImagesError, type Image, type ImageTransform } from "./services/images.ts";
@@ -26,6 +35,7 @@ export {
 	failedQueue,
 	jobsByQueue,
 	noConsumer,
+	queueConcurrency,
 	type Delivery,
 } from "./jobs/job.ts";
 export type { SpaceApp } from "./app.ts";
@@ -34,7 +44,14 @@ export { INFRA, isResource } from "./resource.ts";
 export type { DatabaseInfo } from "./db/resource.ts";
 export type { EnvInfo } from "./env.ts";
 export type { BucketInfo } from "./services/bucket.ts";
-export type { MailerInfo } from "./services/mail/mailer.ts";
+export { mailerBinding, type MailerInfo } from "./services/mail/mailer.ts";
+export {
+	handlerFor,
+	receiveMail,
+	type Envelope,
+	type InboxHandler,
+	type InboxInfo,
+} from "./services/mail/inbox.ts";
 export { SendEmailBindings } from "./services/mail/cloudflare.ts";
 export type { QueueInfo } from "./services/queue.ts";
 export type { Unchecked } from "./manifest.ts";
@@ -78,6 +95,10 @@ export {
 	describeConsoleCommand,
 	featureCommand,
 	jobsFailedCommand,
+	jobsForgetCommand,
+	forgetFailedJobs,
+	listFailedJobs,
+	retryFailedJobs,
 	jobsRetryCommand,
 	langSetCommand,
 	maintenanceCommand,

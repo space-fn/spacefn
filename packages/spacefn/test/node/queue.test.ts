@@ -58,6 +58,28 @@ describe("queue", () => {
 		}).pipe(Effect.scoped),
 	);
 
+	it.live("runs up to the queue's concurrency at once, claiming at least that many", () =>
+		Effect.gen(function* () {
+			const state = stateAt("queue-concurrency.db");
+			const q = yield* build(Queue, queueLayer.pipe(Layer.provide(state)));
+			const Thumbs = Queue.make("thumbs", { concurrency: 12 });
+			let running = 0;
+			let most = 0;
+			class Thumb extends Job.Class<Thumb>("Thumb")({ n: Schema.Number }, { queue: Thumbs }, () =>
+				Effect.gen(function* () {
+					most = Math.max(most, ++running);
+					yield* Effect.sleep("200 millis");
+					running--;
+				}),
+			) {}
+			const thumbs = Thumbs.layer.pipe(Layer.provide(Layer.succeed(Queue, q)));
+			for (let n = 0; n < 13; n++) yield* Thumb.dispatch({ n }).pipe(Effect.provide(thumbs));
+			const services = Layer.merge(state, Layer.succeed(Queue, q));
+			yield* Effect.provide(consumeQueue("thumbs", [Thumb], Effect.sleep("600 millis")), services);
+			expect(most).toBe(12);
+		}).pipe(Effect.scoped),
+	);
+
 	it.live("ends a Job that outruns its timeout, and goes on to the next", () =>
 		Effect.gen(function* () {
 			const state = stateAt("queue-timeout.db");

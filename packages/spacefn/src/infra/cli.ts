@@ -10,7 +10,7 @@ import { build } from "./build.ts";
 import { checkProject, formatChecks } from "./check.ts";
 import { clean, KEPT } from "./clean.ts";
 import { featureActivateCommand, featureDeactivateCommand } from "./commands/feature.ts";
-import { jobsFailedCommand, jobsRetryCommand } from "./commands/jobs.ts";
+import { jobsFailedCommand, jobsForgetCommand, jobsRetryCommand } from "./commands/jobs.ts";
 import { keyGenerateCommand } from "./commands/key.ts";
 import {
 	appFlag,
@@ -297,6 +297,7 @@ const builtins = [
 	upCommand,
 	jobsFailedCommand,
 	jobsRetryCommand,
+	jobsForgetCommand,
 	replCommand,
 	langAddCommand,
 	langSetCommand,

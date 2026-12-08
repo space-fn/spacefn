@@ -46,6 +46,12 @@ describe("failed Jobs", () => {
 			// What isn't a Job stays where it can be read.
 			expect(yield* jobs.retry({})).toBe(1);
 			expect((yield* jobs.list()).map((job) => job.job)).toEqual(["(not a Job)"]);
+
+			// Forgotten for good, and only a failed one.
+			expect(yield* jobs.forget({ id: waiting!.id })).toBe(0);
+			expect(yield* jobs.forget({ queue: "emails" })).toBe(0);
+			expect(yield* jobs.forget({ queue: "sms" })).toBe(1);
+			expect(yield* jobs.list()).toEqual([]);
 		}),
 	);
 });

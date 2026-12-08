@@ -12,6 +12,7 @@ import {
 	jobsByQueue,
 	noConsumer,
 	pipelinesOf,
+	receiveMail,
 	runSchedule,
 	runScheduleOnce,
 	scheduleCrons,
@@ -199,5 +200,28 @@ export const worker = (space: SpaceApp): ExportedHandler<WorkerEnv> => {
 				app.flush(ctx);
 			}
 		},
+
+		// Mail from an Email Routing rule of an Inbox. It never throws: a throw would bounce it.
+		...(space.options.inboxes?.length && {
+			async email(message: ForwardableEmailMessage, env: WorkerEnv, ctx: ExecutionContext) {
+				const app = appFor(env);
+				try {
+					const raw = new Uint8Array(await new Response(message.raw).arrayBuffer());
+					await app.runtime.runPromise(
+						receiveMail(space.options.inboxes ?? [], {
+							from: message.from,
+							to: message.to,
+							raw,
+							forward: (address) => Effect.tryPromise(() => message.forward(address)),
+							reject: (reason) => Effect.sync(() => message.setReject(reason)),
+						}),
+					);
+				} catch (error) {
+					logError(error);
+				} finally {
+					app.flush(ctx);
+				}
+			},
+		}),
 	};
 };

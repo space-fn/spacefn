@@ -12,6 +12,7 @@
  */
 import * as CF from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
+import type * as Output from "alchemy/Output";
 import { Effect } from "effect";
 import { SpaceError } from "spacefn";
 import {
@@ -21,8 +22,12 @@ import {
 	queueBinding,
 } from "spacefn/internal/runtime";
 
+import { cloudflareProviders, PullConsumer } from "./cloudflare-pull.ts";
 import { neonProject } from "./neon.ts";
 import type { DeployApp, Platform } from "./stack.ts";
+
+/** 14 days, the longest Cloudflare keeps a message: a failed Job is gone after that. */
+const FAILED_RETENTION_SECONDS = 14 * 24 * 60 * 60;
 
 /** What `Cloudflare.with` takes: how the Apps' Workers are reached and which runtime they run on. */
 export interface CloudflareDeployOptions {
@@ -147,6 +152,43 @@ export const oneWafPerZone = (zone: string, first: string, app: string) =>
 					hint: "Set waf on one of them: a zone's custom firewall rules are one list, and each deploy replaces it.",
 				}),
 			);
+
+/**
+ * Email Routing for each Inbox: on in its zone, on its subdomain, and a rule
+ * per address that hands the mail to `workerName`. The zone itself only with
+ * `apex`, since its MX records then take all of the domain's mail.
+ */
+const inboxRouting = (app: DeployApp, workerName: Output.Output<string>) =>
+	Effect.forEach(app.inboxes, ({ name, domain, addresses, apex }) =>
+		Effect.gen(function* () {
+			const zone = yield* zoneOf(domain);
+			if (zone.name === domain && !apex)
+				return yield* new SpaceError({
+					code: "DEPLOY_INBOX_APEX",
+					message: `Inbox ${name} would take every mail of ${domain}: it is the zone itself`,
+					file: "infra/",
+					hint: `Receive on a subdomain such as in.${domain}, or pass apex: true to Mail.inbox if no one else gets mail at ${domain}.`,
+				});
+			yield* app.shared(
+				`EMAIL_ROUTING_${zone.id}`,
+				CF.Email.Routing(`EMAIL_ROUTING_${zone.id}`, { zone: { zoneId: zone.id } }),
+			);
+			if (zone.name !== domain)
+				yield* app.shared(
+					`EMAIL_ROUTING_${domain}`,
+					CF.Email.RoutingSubdomain(`EMAIL_ROUTING_${domain}`, { zoneId: zone.id, name: domain }),
+				);
+			for (const address of addresses)
+				yield* app.own(`Inbox-${name}-${address.replace(/[^a-z0-9]/g, "-")}`, (id) =>
+					CF.Email.Rule(id, {
+						zone: { zoneId: zone.id },
+						name: `${app.stack} ${name}: ${address}`,
+						matchers: [{ type: "literal", field: "to", value: address }],
+						actions: [{ type: "worker", value: [workerName] }],
+					}),
+				);
+		}),
+	);
 
 /** The zone `domain` is in: the domain itself or its closest parent in the account. */
 const zoneOf = (domain: string) =>
@@ -292,12 +334,22 @@ const deployApp = (
 		}
 
 		// Where each consumed queue's given-up Jobs are kept; the Worker moves them there itself.
+		// Kept as long as Cloudflare keeps a message, and pulled only by `space jobs:failed`.
 		for (const { name } of app.consumes) {
 			const failed = queueBinding(failedQueue(name));
-			bindings[failed] = yield* app.shared(
+			const queue = yield* app.shared(
 				failed,
-				CF.Queues.Queue(failed, { name: prefix + failedQueue(name) }),
+				CF.Queues.Queue(failed, {
+					name: prefix + failedQueue(name),
+					messageRetentionPeriod: FAILED_RETENTION_SECONDS,
+				}),
 			);
+			bindings[failed] = queue;
+			if (!process.env.ALCHEMY_DEV)
+				yield* app.shared(
+					`${failed}_PULL`,
+					PullConsumer(`${failed}_PULL`, { queueId: queue.queueId }),
+				);
 		}
 
 		for (const { className, binding } of app.durableObjects)
@@ -334,7 +386,7 @@ const deployApp = (
 		};
 		const worker = yield* app.own("Worker", (id) => CF.Website.Vite(id, settings));
 
-		for (const { name, binding } of app.consumes)
+		for (const { name, binding, concurrency } of app.consumes)
 			yield* app.own(`${binding}_CONSUMER`, (id) =>
 				CF.Queues.Consumer(id, {
 					queueId: queues.get(binding)!.queueId,
@@ -342,9 +394,15 @@ const deployApp = (
 					// Each Job's tries and backoff decide its retries; this only stops a runaway,
 					// which ends in the failed queue too.
 					deadLetterQueue: prefix + failedQueue(name),
-					settings: { maxRetries: 100 },
+					// Batches of it at once; each batch runs its messages one after another.
+					settings: {
+						maxRetries: 100,
+						...(concurrency === undefined ? {} : { maxConcurrency: concurrency }),
+					},
 				}),
 			);
+
+		if (!process.env.ALCHEMY_DEV) yield* inboxRouting(app, worker.workerName);
 
 		if (rules.length > 0) {
 			const zone = yield* zoneOf(options.domain!);
@@ -364,7 +422,7 @@ const deployApp = (
 
 const platform = (options: CloudflareDeployOptions): Platform => ({
 	name: "cloudflare",
-	providers: () => CF.providers(),
+	providers: cloudflareProviders,
 	// Deploy state in the Cloudflare account, so CI and other machines share it. Local under `space dev`.
 	state: () => (process.env.ALCHEMY_DEV ? Alchemy.localState() : CF.state()),
 	deploy: deploy(options),

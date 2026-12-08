@@ -84,19 +84,72 @@ Rules worth knowing:
 - A run longer than the Job's `timeout` (default 1 minute) is interrupted and counts as failed, so one stuck Job doesn't hold up its queue. On AWS a run also ends with the Function's own timeout of 30 seconds.
 - Dispatched inside `Db.transaction`, a Job is sent once the transaction commits, so its worker finds the rows, and not at all when it rolls back. This goes for Jobs that listen to an Event too. If the send fails after the commit, the request fails while the rows stay.
 - The handler gets the run as a second argument: `run.attempts` is 1 on the first, `run.id` identifies the message in logs.
-- Several Jobs can share a queue. Delivery is at least once on every Platform, so a Job may run twice: make its handler safe for that. There are no unique Jobs either: the same Job dispatched twice is queued twice. Where a second run would do harm (a charge, an email), have the handler check first, with a row or a `Kv` key it writes when done, or pass an `idempotencyKey` as `SendDueMail` does.
+- Several Jobs can share a queue. Delivery is at least once on every Platform, so a Job may run twice: make its handler safe for that. The same Job dispatched twice is queued twice, unless it is a Unique job (below). Where a second run would do harm (a charge, an email), have the handler check first, with a row or a `Kv` key it writes when done, or pass an `idempotencyKey` as `SendDueMail` does.
 
-On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Node it is a table in the state database, and the jobs process runs it, one Job of a queue at a time: a slow Job holds back the ones behind it on its queue, and another jobs process on the same state database adds a second at a time. A message whose process died is delivered again about a minute later.
+On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Node it is a table in the state database, and the jobs process runs it, one Job of a queue at a time unless the queue sets `concurrency`: a slow Job holds back the ones behind it on its queue, and another jobs process on the same state database adds a second at a time. A message whose process died is delivered again about a minute later.
+
+### Concurrency
+
+A queue can cap how many of its Jobs run at once, for an API with a rate limit or a database that takes so many connections:
+
+```ts [infra/queues.ts]
+export const Thumbnails = Queue.make("thumbnails", { concurrency: 5 });
+```
+
+Without it, each Platform runs as many as it likes. With it:
+
+- **Node** runs up to 5 of a batch side by side, and claims at least 5 messages at a time. Each jobs process has its own 5.
+- **Cloudflare** runs up to 5 batches at once, each batch one message after another (the consumer's `maxConcurrency`).
+- **AWS** runs up to 5 batches at once, each one message after another (the event source's maximum concurrency). Lambda can't go below 2, so `concurrency: 1` stops the deploy: to run one Job per key at a time, make it a Unique job instead.
+
+### Unique jobs
+
+A Unique job drops a second dispatch with the same key while the first is queued or running: a shop synced once, however often it is asked for.
+
+```ts [modules/shops/jobs.ts]
+export class SyncShop extends Job.Class<SyncShop>("SyncShop")(
+	{ shopId: Schema.String },
+	{ queue: Sync, unique: { key: ({ shopId }) => shopId, for: "10 minutes" } },
+	({ shopId }) => syncShop(shopId),
+) {}
+
+const sent = yield* SyncShop.dispatch({ shopId }); // false: a duplicate, dropped
+```
+
+`dispatch` takes a [Lock](./6-services.md#lock) on the key, and returns `false` without queuing anything when another holds it. The Lock is freed:
+
+- when the Job is done, whether it succeeded or was given up (the default, `until: "done"`). Not between tries: a retry still holds it.
+- when the Job starts, with `until: "started"`, so a dispatch while it runs is queued again.
+- always once `for` passes, so a worker that died can't keep it. `for` is required: make it longer than the Job takes, retries included.
+
+There is no "last one wins": the second dispatch is dropped, not the first. Dispatched inside `Db.transaction`, the Lock is taken at once and the Job sent after the commit; a rollback leaves the Lock until `for` passes.
+
+### Chains
+
+A Chain runs Jobs one after another: the next is queued only once the one before it succeeds.
+
+```ts [modules/orders/actions.ts]
+yield* Job.chain([new PackOrder({ order }), new ChargeOrder({ order }), new ShipOrder({ order })], {
+	catch: new CancelOrder({ order }),
+});
+```
+
+Only the first Job is queued by `Job.chain`; the rest of the Chain rides along in its message. When a Job succeeds, its consumer queues the next on that Job's own queue, so each Job can be on a different queue. When one is given up (or dropped, because its rows are gone), the Chain stops there and `catch` is queued instead. The Job given up is kept as a [Failed Job](#failed-jobs) like any other.
+
+- The App that calls `Job.chain` needs the first Job's queue in its `uses`. The App that consumes a Job needs the next Job's queue as well, to queue it. When it is missing, queuing the next fails: the Job runs again, and once it is out of tries it is given up as a Failed Job, with the error. Add the binding, deploy, and retry it.
+- A Job whose next one couldn't be queued runs again, so make Jobs in a Chain safe to run twice.
+- Payloads are encoded when the Chain is made, so a bad one fails `Job.chain`, before anything is queued.
+- A Unique job can't be in a Chain: `Job.chain` throws. The Chain doesn't take its Lock.
 
 ### Failed Jobs
 
 A Job that is given up is kept on a queue of its own, which nothing consumes: `todos-failed` for the queue `todos`. Why keep it? So you can read the error, fix the bug, and run it again. Its message is the Job as it was queued, plus `failed`: when, after how many tries, and the error. So `Queue.make` refuses a name ending in `-failed`.
 
-Where they are read and retried depends on the Platform:
+Where they are read and retried depends on the Platform. On each, `space jobs:forget <id>` deletes one for good, once it isn't worth running, and `space jobs:forget --queue todos` all of one queue.
 
 - **Node**, and `space dev`: `space jobs:failed` lists them, with each one's id, queue, Job and error. `space jobs:retry --id <id>` sends one back to its queue to run from its first try; `--queue todos` sends back all of one queue, `--all` every one. Both read the state database that `space` finds from where it runs, so on a server run them there, with the App's `.env`.
-- **Cloudflare**: the queue `<stack>-<stage>-todos-failed` in the dashboard, where its messages can be read. It is also the dead letter queue of `todos`.
-- **AWS**: the SQS queue of the same name, kept for 14 days. A redrive in the SQS console sends its messages back to `todos`.
+- **Cloudflare**: the queue `<stack>-<stage>-todos-failed`, kept 14 days, the longest Cloudflare keeps a message. `space jobs:failed --stage prod` lists them and `space jobs:retry --stage prod` sends them back, with the same flags as on Node. They use your `alchemy login`, not the App: the deployed Worker has no token or route for its failed Jobs. Reading leaves each message on the queue, hidden from other reads for a few seconds. Cloudflare counts each read as a try, though, and drops a message read 100 times, so don't list them in a loop. A retry sends the Job to `todos` first, then takes it off the failed queue: if the command stops between the two, the Job can run twice.
+- **AWS**: the SQS queue `<stack>-<stage>-todos-failed`, kept for 14 days. `space jobs:failed --stage prod`, `jobs:retry` and `jobs:forget` work as on Cloudflare, with your own AWS credentials (`AWS_PROFILE`, SSO or the `AWS_*` variables) in `AWS_REGION`. Reading hides each message from other reads for a few seconds and leaves it on the queue. Retrying a whole queue starts an SQS message move task, which sends the Jobs back in the background, as a redrive in the SQS console does; one `--id` is sent back, then deleted, so it can run twice if the command stops between the two.
 
 ## Events
 
@@ -349,6 +402,61 @@ export const SendMail = Mail.job({ queue: Todos, mailables: [DueMail, ExportMail
 `yield* SendMail.send(new DueMail({ ... }))` encodes the mail's fields and queues them; the Job renders and sends it when it runs. List `SendMail` in the entry's `jobs` like any Job. It takes `tries`, `backoff` and `timeout` like `Job.Class`, and `send` takes `delay`. Each send's idempotency key is the queue message's id, so Resend mails it once however often the Job runs. Queueing a Mailable it doesn't list is a type error.
 
 `space make:mail <Name> --queued` writes a Mailable and the `Mail.job` that sends it.
+
+### Receiving mail
+
+An **Inbox** takes mail sent to its addresses and hands each one to a handler. Declare it in `infra/` on a subdomain of its own, whose MX records become the Inbox's:
+
+```ts [infra/mail.ts]
+import { Mail } from "spacefn";
+
+export const Support = Mail.inbox("support", {
+	domain: "in.example.com",
+	addresses: ["help@in.example.com", "billing@in.example.com"],
+});
+```
+
+Its handler goes in the entry's `inboxes`:
+
+```ts [app/entry.ts]
+import { Effect } from "effect";
+
+import { Support } from "#infra/mail.ts";
+
+const support = Support.handle((mail) =>
+	Effect.gen(function* () {
+		if (mail.auth.dmarc !== "pass") return yield* mail.forward("triage@example.com");
+		yield* Tickets.open({ from: mail.from, subject: mail.subject, text: mail.text ?? "" });
+		yield* mail.reply(new Acknowledged({ to: mail.from, subject: mail.subject }));
+	}),
+);
+
+export default app(manifest, { services: [...], inboxes: [support] });
+```
+
+The handler gets the mail parsed: `from`, `to`, `subject`, `text`, `html`, `attachments`, `headers`, and `recipient`, the Inbox address it was delivered to. `help+order-7@in.example.com` reaches the `help@` handler, with the `+order-7` still in `recipient`. `From` alone can be forged, so `auth` gives the receiving server's SPF, DKIM and DMARC verdicts from `Authentication-Results`.
+
+- `mail.reply(mailable)` sends a Mailable through the App's Mail driver with `In-Reply-To` and `References`, so it joins the sender's thread. `Mail.send` takes `inReplyTo` and `references` too.
+- `mail.forward(address)` sends it on as it is. On Cloudflare the address must be a verified destination.
+- `mail.reject(reason)` bounces it to the sender.
+
+Each mail's original bytes are kept first, in a bucket the Inbox brings along (`inbox-support` here), under `<date>/<id>.eml`: `mail.key` names the object, and `mail.raw` reads them. Mail to an address no Inbox lists bounces with "No such address". A handler that fails is logged with its trace, and the mail isn't bounced: the sender's server would only send it again.
+
+`apex: true` receives on the zone itself (`example.com`). Its MX records then send every mail of the domain to the Inbox, so mail to the people there stops reaching them; without it, an Inbox on a zone's own domain fails the deploy.
+
+Deploying an Inbox:
+
+- On Cloudflare, it turns on Email Routing for the zone, and for the subdomain when the Inbox has one, and routes each address to the App's Worker. The Worker's `email` handler runs the Inbox's handler.
+- On AWS, it adds an SES receipt rule per Inbox. The rule stores each mail in the Inbox's bucket under `incoming/` and invokes the App's Function, which runs the handler and then deletes that copy. The deploy also verifies the domain as an SES identity and makes the stage's rule set the active one. Add the identity's DKIM records yourself, plus an MX record pointing the domain at `inbound-smtp.<region>.amazonaws.com`. Some limits:
+  - SES receives mail only in some regions. Deploying an Inbox anywhere else stops with `DEPLOY_INBOX_REGION`.
+  - An account has one active rule set per region, so give one stage per region the Inboxes.
+  - SES has already accepted the mail when the handler runs. `mail.forward` fails with an `InboxError`, and `mail.reject` (or mail to an unknown address) is only logged, not bounced.
+
+In `space dev` the App takes test mail at `POST /_space/inbox?to=<address>&from=<address>`, whose body is a raw message, and answers with what the handler did. Observe's Mail screen has a form that sends one:
+
+```sh
+curl -X POST "http://localhost:5173/_space/inbox?to=help@in.example.com" --data-binary @hello.eml
+```
 
 ## Notifications
 

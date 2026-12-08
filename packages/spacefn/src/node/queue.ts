@@ -5,12 +5,13 @@ import {
 	delayMillis,
 	encodeBody,
 	jobsByQueue,
+	queueConcurrency,
 	type Delivery,
 } from "spacefn/internal/runtime";
 
 import { SpaceState } from "./state.ts";
 
-/** Messages claimed at once, as on Cloudflare. */
+/** Messages claimed at once, as on Cloudflare, or the queue's concurrency when that is more. */
 const BATCH_SIZE = 10;
 /**
  * A claimed message is delivered again if it isn't settled by then, i.e. its
@@ -82,6 +83,9 @@ export const consumeQueue = (
 ) =>
 	Effect.gen(function* () {
 		const sql = yield* SpaceState;
+		// Up to the queue's concurrency at once, so a batch holds at least that many.
+		const concurrency = queueConcurrency(jobs) ?? 1;
+		const batchSize = Math.max(BATCH_SIZE, concurrency);
 		let stopping = false;
 		const watch = yield* Effect.forkChild(
 			Effect.andThen(
@@ -96,7 +100,7 @@ export const consumeQueue = (
 				UPDATE space_queue SET attempts = attempts + 1, visible_at = ${now + LEASE_MILLIS}
 				WHERE id IN (
 					SELECT id FROM space_queue WHERE queue = ${queue} AND visible_at <= ${now}
-					ORDER BY visible_at LIMIT ${BATCH_SIZE}
+					ORDER BY visible_at LIMIT ${batchSize}
 				)
 				RETURNING id, body, attempts, sent_at`;
 			return [...rows].sort((a, b) => Number(a.sent_at) - Number(b.sent_at));
@@ -145,6 +149,8 @@ export const consumeQueue = (
 				jobs,
 				rows.map((row) => delivery(row, unsettled)),
 				() => stopping,
+				undefined,
+				concurrency,
 			).pipe(
 				// Interrupted mid-batch, the rest is handed back now instead of when the lease ends.
 				Effect.onInterrupt(() => release([...unsettled])),

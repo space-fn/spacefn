@@ -189,6 +189,14 @@ export const Mails = Query.make("Mails", {
 	refetchInterval: Refresh,
 });
 
+/** In `space dev`, a mail to the App's Inboxes; answers with what the handler did. */
+export const SendTestMail = Command.make("SendTestMail", {
+	payload: { to: Schema.String, from: Schema.String, subject: Schema.String, text: Schema.String },
+	success: Schema.String,
+	access: "anyone",
+	invalidates: () => [Mails],
+});
+
 export const Logs = Query.make("Logs", {
 	payload: { ...Window, search: Schema.String, level: Schema.String },
 	success: Schema.Array(Log),
