@@ -24,7 +24,7 @@ export default Stack.make("todo", { platform: Bun, apps: [Web] });
 space deploy
 ```
 
-The app is then on `http://localhost:3000`, ready for a reverse proxy in front of it.
+The app is then on `http://localhost:3000`, ready for a reverse proxy in front of it, such as the one [`domains`](#https) runs.
 
 ## Options
 
@@ -45,6 +45,7 @@ export default Stack.make("todo", {
 | `writable` | `false`        | `true` lets the App write to its own files, not only to `/data` and `/tmp`                |
 | `context`  | the active one | The Docker to deploy to: `"ssh://user@host"`, or a context name from `docker context ls`  |
 | `platform` | the host's     | The CPU the images are built for: `"linux/amd64"` or `"linux/arm64"`                      |
+| `domains`  | none           | Serves the Apps over HTTPS, in Stack order, through Caddy; see [HTTPS](#https)            |
 
 Why `127.0.0.1`? So only the server itself reaches the app, through the reverse proxy. Docker's published ports go around a host firewall such as `ufw`, so `host: "0.0.0.0"` puts the app on the network whatever the firewall says; use it only when the proxy is on another machine.
 
@@ -94,7 +95,22 @@ export default Stack.make("todo", {
 
 That deploys to a Raspberry Pi in a home lab over SSH, as `pi`. The Pi needs Docker, and `ssh pi@raspberrypi.local` has to log in without a password prompt (an SSH key), since Docker runs `ssh` itself. Building on the Pi makes an arm64 image already; `platform` says so explicitly, and builds for it under emulation when the Docker you deploy to runs on another CPU. A context name, such as `context: "homelab"` from `docker context create homelab --docker host=ssh://pi@raspberrypi.local`, works too.
 
-The ports are published on the Pi's `127.0.0.1`, so the deploy reports `http://localhost:3000`, as seen from the Pi. Put a reverse proxy, such as Caddy, in front for HTTPS, or publish them on the network with `host: "0.0.0.0"`, and the deploy reports `http://raspberrypi.local:3000`.
+The ports are published on the Pi's `127.0.0.1`, so the deploy reports `http://localhost:3000`, as seen from the Pi. Give it [`domains`](#https) for HTTPS, or publish the ports on the network with `host: "0.0.0.0"`, and the deploy reports `http://raspberrypi.local:3000`.
+
+## HTTPS
+
+`domains` puts Caddy in front of the Apps, one domain per App in Stack order:
+
+```ts [infra/app.ts]
+export default Stack.make("todo", {
+	platform: Bun.make({ domains: ["todo.example.com"] }),
+	apps: [Web],
+});
+```
+
+The deploy runs one Caddy container for the Stack, on the host's network: it takes ports 80 and 443, gets each domain a certificate from Let's Encrypt, renews it, and proxies the domain to its App's port on `127.0.0.1`, which stays closed to the network. The deploy then reports `https://todo.example.com`. Before the first deploy, point each domain's DNS at the machine and open ports 80 and 443 in its firewall. The certificates live in a volume, so a deploy doesn't ask for new ones. Behind Caddy, set the [entry](../6-guides/1-entry.md)'s `trustProxy` to `1` so the rate limits see each visitor's address.
+
+Caddy needs the machine to be reachable from the internet on those ports, and host networking needs Linux. At home, behind a router, forward 80 and 443 to the machine, or leave `domains` out and use a tunnel, such as Cloudflare Tunnel, which brings its own HTTPS. With a proxy of your own, leave `domains` out too.
 
 The Stack keeps its deploy state in `.alchemy/`, on the machine that deployed. To deploy from CI or from more than one machine, pass `Stack.make` a shared store as `state`, such as `state()` from `@alchemy.run/cloudflare`; see [Infrastructure](4-infrastructure.md#state).
 
