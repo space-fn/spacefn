@@ -19,7 +19,7 @@ export interface ClickHouseInfo<Name extends string = string> extends ResourceIn
 	readonly managed: boolean;
 }
 
-/** A ClickHouse server, the **Telemetry store** Observe uses on Node, Bun and AWS. */
+/** A ClickHouse server, the **Telemetry store** Observe uses on Node and Bun. */
 export type ClickHouseResource<Name extends string = string> = Resource<ClickHouseInfo<Name>>;
 
 const NAME = /^[a-z][a-z0-9-]*$/;

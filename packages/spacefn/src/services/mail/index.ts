@@ -274,9 +274,8 @@ export const MailDriver = {
 		),
 
 	/**
-	 * Sends through Amazon SES from the Mailer's domain, on any Platform. On
-	 * AWS the Function's role may send; elsewhere set `AWS_ACCESS_KEY_ID`,
-	 * `AWS_SECRET_ACCESS_KEY` and `AWS_REGION`.
+	 * Sends through Amazon SES from the Mailer's domain, on any Platform. Set
+	 * `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION`.
 	 */
 	ses: <Name extends string>(
 		mailer: MailerResource<Name>,
@@ -290,7 +289,7 @@ export const MailDriver = {
 		),
 
 	/**
-	 * Sends through an SMTP server, on Node, AWS and in `space dev`: not on
+	 * Sends through an SMTP server, on Node and in `space dev`: not on
 	 * Workers, which have no node:net.
 	 *
 	 * ```ts

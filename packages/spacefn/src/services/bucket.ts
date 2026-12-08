@@ -89,7 +89,7 @@ export type BucketResource<Name extends string> = Context.Service<Id<Name>, Blob
 		 * A link to `key` that works without a session until `expiresIn` has
 		 * passed: the App's own `/_space/blob/<bucket>/<key>?exp=…&sig=…`, signed
 		 * with `APP_KEY`, relative to the App's origin. The route serves the
-		 * object as {@link Blob.download} does; on AWS it redirects to S3.
+		 * object as {@link Blob.download} does.
 		 */
 		readonly signedUrl: (
 			key: string,
@@ -144,7 +144,7 @@ export const bucketBinding = (name: string) =>
 	`BUCKET_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
 
 /**
- * The Bucket Capability: R2 on Cloudflare, S3 on AWS, a directory per bucket
+ * The Bucket Capability: R2 on Cloudflare, a directory per bucket
  * on Node. Apps reach a bucket through its Resource, `Bucket.make`.
  */
 export class Bucket extends Context.Service<Bucket, BucketShape>()("spacefn/Bucket") {

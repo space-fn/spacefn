@@ -77,7 +77,7 @@ export interface JobOptions<Name extends string> {
 	readonly backoff?: DurationInput | readonly DurationInput[];
 	/**
 	 * How long one run may take before it is interrupted and counts as failed.
-	 * Default 1 minute. On AWS a run also ends with the Function's own timeout.
+	 * Default 1 minute.
 	 */
 	readonly timeout?: DurationInput;
 }

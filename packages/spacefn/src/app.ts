@@ -84,8 +84,7 @@ export interface AppOptions {
 	 * balancer, CloudFront). The client's address is then read that many
 	 * entries from the end of `X-Forwarded-For`, so `clientAddress` and the
 	 * rate limits see each visitor, not the proxy. Default 0: the header is
-	 * ignored. On AWS the request's host is then the proxy's `X-Forwarded-Host`
-	 * (the Function URL's own otherwise). Leave it unset on Cloudflare, and
+	 * ignored. Leave it unset on Cloudflare, and
 	 * never set it higher than the proxies you control: a client could then
 	 * choose its own address.
 	 */

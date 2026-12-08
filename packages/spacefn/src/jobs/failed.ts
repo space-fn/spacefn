@@ -38,7 +38,7 @@ export interface FailedJobsWhich {
 /**
  * Reads, retries and forgets the given-up Jobs, for `space jobs:failed`,
  * `jobs:retry` and `jobs:forget`. The Node Platform has it on its state
- * database; the CLI has its own for a deployed Cloudflare or AWS stage.
+ * database; the CLI has its own for a deployed Cloudflare stage.
  */
 export class FailedJobs extends Context.Service<FailedJobs, FailedJobsShape>()(
 	"spacefn/FailedJobs",

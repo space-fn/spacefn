@@ -103,7 +103,7 @@ const failedJobs = Effect.flatMap(Effect.serviceOption(FailedJobs), (service) =>
 				new SpaceError({
 					code: "JOBS_FAILED",
 					message: "This App's entry has no failed Jobs to read here",
-					hint: "They are read from the state database of the Node Platform: list platform(manifest) in the services of its entry.ts. On Cloudflare and AWS pass --stage, to read the failed queues of the deployed stage.",
+					hint: "They are read from the state database of the Node Platform: list platform(manifest) in the services of its entry.ts. On Cloudflare pass --stage, to read the failed queues of the deployed stage.",
 				}),
 			),
 );

@@ -246,7 +246,7 @@ export const ownOf =
 
 /**
  * The bound resources as env variables, for a Platform without bindings
- * (AWS, Node): each must give a string or an Alchemy Output of one.
+ * (Node): each must give a string or an Alchemy Output of one.
  */
 export const bindVariables = (app: Pick<DeployApp, "name" | "bind">) =>
 	Effect.gen(function* () {
