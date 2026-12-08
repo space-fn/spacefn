@@ -4,6 +4,8 @@ icon: home
 
 # Introduction
 
+**Write the app. spacefn writes the wiring.**
+
 spacefn is a full-stack TypeScript framework built on [Effect](https://effect.website). You write pages, HTTP endpoints, SQL, background jobs and tests in folders with fixed names. spacefn reads those folders and writes the wiring for you into `.space/`. The `space` CLI then runs, tests, builds and deploys the app.
 
 The same app runs on **Cloudflare Workers** or on **Bun** (in Docker). You pick one in `infra/app.ts`, and your app code doesn't change.
@@ -45,12 +47,13 @@ The same app runs on **Cloudflare Workers** or on **Bun** (in Docker). You pick 
 
 **Reference**
 
-| Page                                          | What it covers                                                  |
-| --------------------------------------------- | --------------------------------------------------------------- |
-| [Configuration](7-reference/1-config.md)      | `infra/app.ts`, `infra/env.ts`, `configs/vite.ts`, `.env` files |
-| [CLI](7-reference/2-cli.md)                   | Every `space` command                                           |
-| [Writing docs](7-reference/3-writing-docs.md) | Your app's own `docs/`, in the same reader                      |
-| [Errors](7-reference/4-errors.md)             | Every error code spacefn prints, and what to do about it        |
+| Page                                            | What it covers                                                  |
+| ----------------------------------------------- | --------------------------------------------------------------- |
+| [Configuration](7-reference/1-config.md)        | `infra/app.ts`, `infra/env.ts`, `configs/vite.ts`, `.env` files |
+| [CLI](7-reference/2-cli.md)                     | Every `space` command                                           |
+| [Writing docs](7-reference/3-writing-docs.md)   | Your app's own `docs/`, in the same reader                      |
+| [Errors](7-reference/4-errors.md)               | Every error code spacefn prints, and what to do about it        |
+| [How spacefn works](7-reference/5-internals.md) | Codegen, the Vite plugin, the wiring and a request's path       |
 
 **Examples.** Every convention here is shown in full by an app in the repo's `examples/`, tested and shipped with these docs in `node_modules/spacefn-docs/examples/`: the starters, Tailwind, Lightning CSS and a database per shop on Effect UI pages, and Datastar with Rocket.
 
