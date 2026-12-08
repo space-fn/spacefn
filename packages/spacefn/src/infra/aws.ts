@@ -92,6 +92,15 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 			),
 		);
 
+		// A Mailer is an SES identity for its domain, which only the Apps that list it may send from.
+		for (const { name: domain, binding } of app.mailers) {
+			const identity = yield* app.shared(
+				binding,
+				AWS.SES.EmailIdentity(binding, { emailIdentity: domain }),
+			);
+			statements.push(allow(["ses:SendEmail", "ses:SendRawEmail"], [identity.identityArn]));
+		}
+
 		// A Neon project's URL, as DB_<NAME>_URL; a postgres database's comes from the deploy's env.
 		for (const db of app.databases)
 			if (db.driver === "neon")

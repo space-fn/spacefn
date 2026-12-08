@@ -239,6 +239,18 @@ const deployApp = (
 		for (const { binding } of app.buckets)
 			bindings[binding] = yield* app.shared(binding, app.keep(CF.R2.Bucket(binding)));
 
+		// A Mailer is a `send_email` binding, from a sending subdomain set up in its zone.
+		for (const { name: domain, binding } of app.mailers) {
+			if (!process.env.ALCHEMY_DEV)
+				yield* app.shared(
+					`${binding}_SENDING`,
+					Effect.flatMap(zoneOf(domain), (zone) =>
+						CF.Email.SendingSubdomain(`${binding}_SENDING`, { zoneId: zone.id, name: domain }),
+					),
+				);
+			bindings[binding] = yield* CF.Email.SendEmail(binding);
+		}
+
 		// Queue names are unique per account, so they carry the Stack and stage.
 		const prefix = `${app.stack}-${stage}-`.toLowerCase();
 		bindings.SPACE_QUEUE_PREFIX = prefix;
