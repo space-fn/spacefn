@@ -36,6 +36,12 @@ export interface MetricFilter extends Window {
 }
 
 export interface Batch {
+	/**
+	 * The batch's identity, a {@link batchKey} of the request it came in: an exporter's
+	 * retry sends the same request, though rows read from it, such as a log's time where
+	 * it had none, can differ. A batch without one is known by its rows.
+	 */
+	readonly key?: string;
 	readonly spans: readonly SpanRow[];
 	readonly logs: readonly LogRow[];
 	readonly metrics: readonly MetricRow[];
@@ -264,7 +270,7 @@ export const sqliteStore = (connection: DbConnection): Store => {
 					...inserts("metrics", METRIC_COLUMNS, batch.metrics.map(metricValues)),
 				];
 				if (statements.length === 0) return;
-				const key = yield* batchKey(batch);
+				const key = batch.key ?? (yield* batchKey(batch));
 				const seen = yield* query(connection, "SELECT 1 FROM written_batches WHERE key = ?", [key]);
 				if (seen.length) return;
 				yield* connection.atomic([

@@ -98,3 +98,33 @@ describe("OTLP values", () => {
 		]);
 	});
 });
+
+describe("OTLP metric points", () => {
+	const metric = (resource: object, data: Record<string, unknown>) =>
+		decodeMetrics({
+			resourceMetrics: [{ resource, scopeMetrics: [{ metrics: [{ name: "m", ...data }] }] }],
+		});
+
+	it("reads a histogram with no sum, or a point with no value, as no reading", () => {
+		const rows = [
+			...metric(resource, { histogram: { dataPoints: [{ timeUnixNano: "1000000", count: "3" }] } }),
+			...metric(resource, { gauge: { dataPoints: [{ timeUnixNano: "1000000" }] } }),
+		];
+		expect(rows).toEqual([]);
+	});
+
+	it("keeps each instance of an App a series of its own", () => {
+		const of = (id: string) => ({
+			attributes: [
+				...resource.attributes,
+				{ key: "service.instance.id", value: { stringValue: id } },
+			],
+		});
+		const point = { gauge: { dataPoints: [{ timeUnixNano: "1000000", asInt: "1" }] } };
+		const rows = [...metric(of("one"), point), ...metric(of("two"), point)];
+		expect(rows.map((r) => r.attributes)).toEqual([
+			{ "service.instance.id": "one" },
+			{ "service.instance.id": "two" },
+		]);
+	});
+});

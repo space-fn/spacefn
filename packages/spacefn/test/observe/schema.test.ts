@@ -49,4 +49,17 @@ describe("rollups", () => {
 			}),
 		),
 	);
+
+	it.effect("keeps the buckets only one side has, when the bounds change length", () =>
+		withObserveDb((db) =>
+			Effect.gen(function* () {
+				const rollup = { hour: HOUR, app: "shops", name: "Page /", errors: 0, total: 1 };
+				yield* recordRollups(db, [{ ...rollup, count: 1, buckets: [1, 2, 3] }]);
+				yield* recordRollups(db, [{ ...rollup, count: 1, buckets: [10, 20, 30, 40, 50] }]);
+				yield* recordRollups(db, [{ ...rollup, count: 1, buckets: [100] }]);
+				const [row] = yield* db.sql.unsafe<{ buckets: string }>("SELECT buckets FROM rollups");
+				expect(JSON.parse(row!.buckets)).toEqual([111, 22, 33, 40, 50]);
+			}),
+		),
+	);
 });

@@ -47,29 +47,39 @@ export default Page.access("anyone")
 					onInitial: () => h.p.attr("class", "empty").children("Loading…"),
 					onFailure: () => h.p.attr("role", "alert").children("Couldn't load the metrics."),
 					onSuccess: ({ value }) =>
-						table(
-							h,
-							["Metric", "Attributes", "App", "Kind", "Last", "Over the window"],
-							value.map((metric) => {
-								const points = metric.points.slice(-BARS);
-								const peak = Math.max(...points.map((p) => Math.abs(p.value)), 1e-9);
-								return h.tr.attr("class", "ui-table-row").children(
-									h.td.attr("class", "ui-table-cell").children(h.code.children(metric.name)),
-									h.td.attr("class", "ui-table-cell").children(metric.labels),
-									h.td.attr("class", "ui-table-cell").children(metric.app),
-									h.td.attr("class", "ui-table-cell").children(metric.kind),
-									h.td.attr("class", "ui-table-cell num").children(number(metric.last)),
-									h.td.attr("class", "ui-table-cell").children(
-										h.span.attr("class", "spark").children(
-											...points.map((p) =>
-												h.span.attr("title", `${clock(p.time)}: ${number(p.value)}`).style({
-													height: `${Math.max(4, (100 * Math.abs(p.value)) / peak)}%`,
-												}),
+						h.div.children(
+							value.coversFrom === null
+								? null
+								: h.p
+										.attr("class", "note")
+										.attr("role", "status")
+										.children(
+											`Too many rows to read them all: this covers only from ${clock(value.coversFrom)}.`,
+										),
+							table(
+								h,
+								["Metric", "Attributes", "App", "Kind", "Last", "Over the window"],
+								value.series.map((metric) => {
+									const points = metric.points.slice(-BARS);
+									const peak = Math.max(...points.map((p) => Math.abs(p.value)), 1e-9);
+									return h.tr.attr("class", "ui-table-row").children(
+										h.td.attr("class", "ui-table-cell").children(h.code.children(metric.name)),
+										h.td.attr("class", "ui-table-cell").children(metric.labels),
+										h.td.attr("class", "ui-table-cell").children(metric.app),
+										h.td.attr("class", "ui-table-cell").children(metric.kind),
+										h.td.attr("class", "ui-table-cell num").children(number(metric.last)),
+										h.td.attr("class", "ui-table-cell").children(
+											h.span.attr("class", "spark").children(
+												...points.map((p) =>
+													h.span.attr("title", `${clock(p.time)}: ${number(p.value)}`).style({
+														height: `${Math.max(4, (100 * Math.abs(p.value)) / peak)}%`,
+													}),
+												),
 											),
 										),
-									),
-								);
-							}),
+									);
+								}),
+							),
 						),
 				}),
 			),

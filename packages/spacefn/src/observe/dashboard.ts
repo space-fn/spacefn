@@ -227,13 +227,24 @@ const statementOf = (span: SpanRow) => {
 	return typeof text === "string" ? text : span.name;
 };
 
+/**
+ * Where a report read from `limit` rows, newest first, begins: `null` when they
+ * came in under it and cover the whole window, else the oldest row's time, as
+ * the limit cut the ones before it.
+ */
+export const coversFrom = <A>(rows: readonly A[], limit: number, time: (row: A) => number) =>
+	rows.length < limit ? null : rows.reduce((oldest, row) => Math.min(oldest, time(row)), Infinity);
+
+/** The most rows a report over the window reads. */
+const REPORT_LIMIT = 5000;
+
 export const sqlQueries = ({ hours }: { readonly hours: number }) =>
 	Effect.gen(function* () {
 		const { store } = yield* ObserveRuntime;
 		const spans = yield* store.spans({
 			since: sinceHours(hours),
 			namePrefix: "SQL ",
-			limit: 5000,
+			limit: REPORT_LIMIT,
 		});
 		const byStatement = new Map<
 			string,
@@ -275,6 +286,7 @@ export const sqlQueries = ({ hours }: { readonly hours: number }) =>
 				.toSorted((a, b) => b.total - a.total)
 				.slice(0, 100),
 			repeated: repeated.map((r) => ({ ...r, request: names.get(r.traceId) ?? "" })),
+			coversFrom: coversFrom(spans, REPORT_LIMIT, (span) => span.start),
 		};
 	});
 
@@ -407,7 +419,11 @@ export const logs = (input: {
 export const metrics = ({ hours }: { readonly hours: number }) =>
 	Effect.gen(function* () {
 		const { store } = yield* ObserveRuntime;
-		return seriesOf(yield* store.metrics({ since: sinceHours(hours), limit: 5000 }));
+		const rows = yield* store.metrics({ since: sinceHours(hours), limit: REPORT_LIMIT });
+		return {
+			series: seriesOf(rows),
+			coversFrom: coversFrom(rows, REPORT_LIMIT, (row) => row.time),
+		};
 	});
 
 /** A metric's attributes as one label, its keys in order: `route=/, status=200`. */

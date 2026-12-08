@@ -107,6 +107,45 @@ describe.skipIf(!hasDocker)("clickhouseStore", () => {
 
 	storeContract((body) => body(clickhouseStore(url)), { expires: false, timeout: 60_000 });
 
+	it.live(
+		"writes all of a batch when one table's insert fails once, as tables can't share a transaction",
+		() =>
+			Effect.gen(function* () {
+				let failed = false;
+				const flaky: typeof fetch = (input, init) => {
+					if (!failed && (input as string).includes("INSERT+INTO+logs")) {
+						failed = true;
+						return Promise.resolve(new Response("Too many parts", { status: 500 }));
+					}
+					return fetch(input, init);
+				};
+				const store = clickhouseStore(url, 30, { fetch: flaky });
+				const app = `flaky-${crypto.randomUUID()}`;
+				const batch = {
+					key: app,
+					spans: [span({ app, spanId: "a" })],
+					logs: [
+						{
+							time: Date.now(),
+							app,
+							platform: "bun",
+							level: "INFO",
+							message: "hello",
+							traceId: null,
+							spanId: null,
+							attributes: {},
+						},
+					],
+					metrics: [],
+				};
+				yield* store.write(batch);
+				expect(failed).toBe(true);
+				expect(yield* store.spans({ since: 0, app })).toHaveLength(1);
+				expect(yield* store.logs({ since: 0, app })).toHaveLength(1);
+			}),
+		60_000,
+	);
+
 	it.effect(
 		"writes spans, logs and metrics and reads them back by window",
 		() =>
