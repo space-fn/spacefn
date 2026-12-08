@@ -173,6 +173,9 @@ catalogs:
     '@alchemy.run/docker':
       specifier: 2.0.0-beta.88
       version: 2.0.0-beta.88
+    '@alchemy.run/github':
+      specifier: 2.0.0-beta.88
+      version: 2.0.0-beta.88
     '@alchemy.run/neon':
       specifier: 2.0.0-beta.88
       version: 2.0.0-beta.88
@@ -763,6 +766,9 @@ importers:
       '@alchemy.run/cloudflare':
         specifier: 'catalog:'
         version: 2.0.0-beta.88(@cloudflare/workers-types@5.20261201.1)(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@effect/sql-libsql@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@types/node@26.6.6)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)(typescript@7.0.2)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      '@alchemy.run/github':
+        specifier: 'catalog:'
+        version: 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.0(effect@4.2.0)(vitest@5.1.1)
@@ -863,6 +869,12 @@ packages:
     peerDependenciesMeta:
       '@effect/platform-bun':
         optional: true
+
+  '@alchemy.run/github@2.0.0-beta.88':
+    resolution: {integrity: sha512-jhxITTqMH0nFgR2Gbs1NUWtS7/L1hHDzT3BwPZApTwgVwzrWCaJewZ4J/pwsQQjKJJy/6m21Uec8kzmPe36r7g==}
+    peerDependencies:
+      alchemy: 2.0.0-beta.88
+      effect: ~4.2.0
 
   '@alchemy.run/kubernetes@2.0.0-beta.88':
     resolution: {integrity: sha512-OJXrrnP3w7NI1artjH4Nv0E0wyO4KKjDiTyl4s5MurgtXnmf7zB3l/B5rmvF2lypwCGHeueIGig/faMkmk3Auw==}
@@ -1102,6 +1114,11 @@ packages:
 
   '@distilled.cloud/core@1.0.0-rc.23':
     resolution: {integrity: sha512-l5ZY88rb4gU8DT2gyg/yXBz6QTgfK8LzogavFLpe4b04dJ8eZXKRpBPGMtytAa15TltT3wRfEZJQn5Qd1ieNQw==}
+    peerDependencies:
+      effect: ~4.1.7
+
+  '@distilled.cloud/github@1.0.0-rc.23':
+    resolution: {integrity: sha512-28tQqxFycxpSblzT0K+KO3+MsupVZk/GDPASIDIl2SfHNODBxxYGMl4Q/j5uuYg3r4GrQyAMotqEZaTPKB7skg==}
     peerDependencies:
       effect: ~4.1.7
 
@@ -3259,6 +3276,12 @@ packages:
     resolution: {integrity: sha512-o+NO+8WrRiQEE4/7nwRJhN1HWpVmJm511pBHUxPLtp0BUISzlBplORYSmTclCnJvQq2tKu/sgl3xVpkc7ZWuQQ==}
     engines: {node: '>=6'}
 
+  libsodium-wrappers@0.8.4:
+    resolution: {integrity: sha512-mu8aAWucZjTB5O/BtGXtW4e1agy7uHxNYG7zPthmmD1jU43LCDmSWZLN4JhflbdPXj3yDO4lxM1O9hLDgIOXDw==}
+
+  libsodium@0.8.4:
+    resolution: {integrity: sha512-lMcYaRi0zcs7tarATsQUYC7rstliIXZuoq0c6zXSgNtSNtdvBgkSegjWhpMJAXzKX3SUSwIp7+zEsob+j3LuRw==}
+
   libsql@0.5.29:
     resolution: {integrity: sha512-8lMP8iMgiBzzoNbAPQ59qdVcj6UaE/Vnm+fiwX4doX4Narook0a4GPKWBEv+CR8a1OwbfkgL18uBfBjWdF0Fzg==}
     cpu: [x64, arm64, wasm32, arm]
@@ -4169,6 +4192,14 @@ snapshots:
       effect: 4.2.0
       rolldown: 1.2.16
 
+  '@alchemy.run/github@2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)':
+    dependencies:
+      '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.0)
+      '@distilled.cloud/github': 1.0.0-rc.23(effect@4.2.0)
+      alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0)
+      effect: 4.2.0
+      libsodium-wrappers: 0.8.4
+
   '@alchemy.run/kubernetes@2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)':
     dependencies:
       '@alchemy.run/docker': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)
@@ -4387,6 +4418,11 @@ snapshots:
 
   '@distilled.cloud/core@1.0.0-rc.23(effect@4.2.0)':
     dependencies:
+      effect: 4.2.0
+
+  '@distilled.cloud/github@1.0.0-rc.23(effect@4.2.0)':
+    dependencies:
+      '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.0)
       effect: 4.2.0
 
   '@distilled.cloud/iceberg@1.0.0-rc.23(effect@4.2.0)':
@@ -5964,6 +6000,12 @@ snapshots:
       safe-buffer: 5.2.1
 
   kleur@4.1.5: {}
+
+  libsodium-wrappers@0.8.4:
+    dependencies:
+      libsodium: 0.8.4
+
+  libsodium@0.8.4: {}
 
   libsql@0.5.29:
     dependencies:

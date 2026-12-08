@@ -7,4 +7,7 @@ import { SiteUrl } from "./env.ts";
 
 export const Web = App.make("web", { uses: [SiteUrl] });
 
-export default Stack.make("spacefn-site", { platform: Cloudflare, apps: [Web] });
+export default Stack.make("spacefn-site", {
+	platform: Cloudflare.with({ domain: "spacefn.dev" }),
+	apps: [Web],
+});
