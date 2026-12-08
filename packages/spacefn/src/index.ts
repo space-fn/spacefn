@@ -132,6 +132,7 @@ export {
 	type DirectUploads,
 } from "./services/bucket.ts";
 export { Bus, BusError, type BusShape } from "./services/bus.ts";
+export * as Channel from "./realtime/channel-ns.ts";
 export { Cache, type CacheKey, type CacheOptions } from "./services/cache.ts";
 export { Feature } from "./services/feature.ts";
 export { Crypt, DecryptError } from "./services/crypt.ts";

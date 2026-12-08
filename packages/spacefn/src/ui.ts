@@ -29,6 +29,7 @@ export { apiClient, RPC_PATH, type ApiModule } from "./ui/api.ts";
 export type { Ability, Access, Check, Register, User } from "./ui/access.ts";
 export { Role } from "./auth/role.ts";
 export { Command, FieldErrors, Query } from "./ui/define.ts";
+export * as Channel from "./realtime/channel-ns.ts";
 import { topic as notificationsTopic } from "./notifications/topic.ts";
 /** For a live Query's `refreshOn`: `({ user }) => [Notifications.topic(user)]`. */
 export const Notifications = { topic: notificationsTopic } as const;
