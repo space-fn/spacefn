@@ -1,5 +1,6 @@
 // For generated code and the Platforms' runtimes (spacefn/cloudflare/runtime, spacefn/node/runtime), not for app code.
 export { delayMillis, encodeBody, queueBinding } from "./services/queue.ts";
+export { RateLimiter, type RateHit, type RateLimiterShape } from "./services/rate-limiter.ts";
 export {
 	describeFailed,
 	FailedJobs,

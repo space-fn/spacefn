@@ -147,11 +147,15 @@ const clientKey: Effect.Effect<string, never, HttpServerRequest.HttpServerReques
 
 /**
  * Hits allowed per window, declared once by name and used through the value
- * this returns (ADR 0029). Counts are on the Platform's {@link RateLimiter}.
+ * this returns (ADR 0029). Counts are on the Platform's rate limiter.
  *
  * ```ts
- * export const SignIn = RateLimit.make("sign-in", { key: Schema.String, limit: 5, window: "15 minutes" });
- * yield* SignIn.hit(`${email}:${yield* clientNetwork}`);
+ * export const SignIn = RateLimit.make("sign-in", {
+ * 	key: Schema.Struct({ email: Schema.String, network: Schema.String }),
+ * 	limit: 5,
+ * 	window: "15 minutes",
+ * });
+ * yield* SignIn.hit({ email, network: yield* clientNetwork });
  *
  * // app/routes/api/_middleware.ts
  * export const Api = RateLimit.make("api", { limit: 60, window: "1 minute" });

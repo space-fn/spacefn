@@ -4,7 +4,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { createClient } from "@libsql/client";
 import { Effect, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
-import { Kv, Lock, RateLimiter } from "spacefn";
+import { Kv, Lock } from "spacefn";
+import { RateLimiter } from "spacefn/internal/runtime";
 
 import { kvLayer } from "../../src/node/kv.ts";
 import { lockLayer } from "../../src/node/lock.ts";

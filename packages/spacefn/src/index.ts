@@ -140,7 +140,7 @@ export {
 	type PresenceSignal,
 } from "./services/bus.ts";
 export * as Channel from "./realtime/channel-ns.ts";
-export { Cache, type CacheKey, type CacheOptions } from "./services/cache.ts";
+export { Cache, type CacheDeclaration, type CacheOptions } from "./services/cache.ts";
 export { Feature } from "./services/feature.ts";
 export { Crypt, DecryptError } from "./services/crypt.ts";
 export { Http, type HttpFake, type SentRequest } from "./services/http.ts";
@@ -216,11 +216,8 @@ export {
 	clientNetwork,
 	RateLimit,
 	rateLimited,
-	RateLimiter,
 	RateLimiterError,
-	type RateHit,
 	type RateLimitDeclaration,
-	type RateLimiterShape,
 	type RateLimitOptions,
 } from "./services/rate-limiter.ts";
 export {

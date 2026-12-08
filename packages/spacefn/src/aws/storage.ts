@@ -14,13 +14,18 @@ import {
 	KvError,
 	Queue,
 	QueueError,
-	RateLimiter,
 	RateLimiterError,
 	type BlobObject,
 	type BlobShape,
 	type OpenedBlob,
 } from "spacefn";
-import { bucketBinding, delayMillis, encodeBody, queueBinding } from "spacefn/internal/runtime";
+import {
+	bucketBinding,
+	delayMillis,
+	encodeBody,
+	queueBinding,
+	RateLimiter,
+} from "spacefn/internal/runtime";
 
 /** The Lambda's own credentials and region, from its environment, and fetch to reach AWS. */
 export const clients = Layer.mergeAll(
