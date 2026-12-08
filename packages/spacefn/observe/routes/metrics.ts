@@ -49,12 +49,13 @@ export default Page.access("anyone")
 					onSuccess: ({ value }) =>
 						table(
 							h,
-							["Metric", "App", "Kind", "Last", "Over the window"],
+							["Metric", "Attributes", "App", "Kind", "Last", "Over the window"],
 							value.map((metric) => {
 								const points = metric.points.slice(-BARS);
 								const peak = Math.max(...points.map((p) => Math.abs(p.value)), 1e-9);
 								return h.tr.attr("class", "ui-table-row").children(
 									h.td.attr("class", "ui-table-cell").children(h.code.children(metric.name)),
+									h.td.attr("class", "ui-table-cell").children(metric.labels),
 									h.td.attr("class", "ui-table-cell").children(metric.app),
 									h.td.attr("class", "ui-table-cell").children(metric.kind),
 									h.td.attr("class", "ui-table-cell num").children(number(metric.last)),

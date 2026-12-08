@@ -242,7 +242,10 @@ export const bounded = (o: Occurrence, now = Date.now()): Occurrence => ({
 	time: Math.min(o.time, now),
 });
 
-/** Adds occurrences to their Exception groups; a resolved group that recurs opens again. */
+/**
+ * Adds occurrences to their Exception groups; a resolved group that recurs opens again.
+ * The trace the group last saw counts once: its spans can come in more than one batch.
+ */
 export const recordExceptions = (connection: DbConnection, list: readonly Occurrence[]) =>
 	list.length === 0
 		? Effect.void
@@ -251,7 +254,7 @@ export const recordExceptions = (connection: DbConnection, list: readonly Occurr
 					sql: `INSERT INTO exception_groups (fingerprint, app, type, message, frame, stack, count, first_seen, last_seen, last_trace_id, status)
 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 'open')
 ON CONFLICT (fingerprint) DO UPDATE SET
-	count = count + 1,
+	count = count + CASE WHEN last_trace_id = excluded.last_trace_id THEN 0 ELSE 1 END,
 	message = excluded.message,
 	stack = COALESCE(excluded.stack, stack),
 	first_seen = MIN(first_seen, excluded.first_seen),

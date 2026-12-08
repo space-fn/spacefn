@@ -75,13 +75,23 @@ export const whereOf = (
 	if (filter.app) add((p) => `app = ${p}`, filter.app);
 	if (filter.traceId) add((p) => `trace_id = ${p}`, filter.traceId);
 	if (filter.name) add((p) => `name = ${p}`, filter.name);
-	if (filter.namePrefix) add((p) => `name LIKE ${p}`, `${filter.namePrefix}%`);
-	if (filter.rootOnly) clauses.push("parent_id IS NULL");
+	// A range, not `LIKE`: exact in case and in `%` and `_`, the same on every store.
+	// Every name that starts with the prefix sorts from it to it followed by the last code point.
+	if (filter.namePrefix) {
+		add((p) => `name >= ${p}`, filter.namePrefix);
+		add((p) => `name < ${p}`, `${filter.namePrefix}\u{10FFFF}`);
+	}
+	// Where an App's part of a trace starts (`isRoot`): no parent, or a request the
+	// server answered for a caller whose trace it joined, which has the caller's span as parent.
+	if (filter.rootOnly) clauses.push("(parent_id IS NULL OR kind = 2)");
 	if (filter.errorOnly) clauses.push("error = 1");
 	if (filter.minDuration !== undefined) add((p) => `duration >= ${p}`, filter.minDuration);
 	if (filter.level) add((p) => `level = ${p}`, filter.level);
 	return { where: clauses.join(" AND "), params };
 };
+
+/** A nullable text column: `""` stays `""`, only a missing value is `null`. */
+const text = (value: unknown) => (typeof value === "string" ? value : null);
 
 const json = (text: unknown): Attributes => {
 	try {
@@ -95,7 +105,7 @@ const json = (text: unknown): Attributes => {
 export const spanOf = (row: Record<string, unknown>): SpanRow => ({
 	traceId: String(row.trace_id),
 	spanId: String(row.span_id),
-	parentId: (row.parent_id as string) || null,
+	parentId: text(row.parent_id),
 	app: String(row.app),
 	platform: String(row.platform),
 	name: String(row.name),
@@ -103,9 +113,9 @@ export const spanOf = (row: Record<string, unknown>): SpanRow => ({
 	start: Number(row.start),
 	duration: Number(row.duration),
 	error: Number(row.error) === 1,
-	errorType: (row.error_type as string) || null,
-	errorMessage: (row.error_message as string) || null,
-	stack: (row.stack as string) || null,
+	errorType: text(row.error_type),
+	errorMessage: text(row.error_message),
+	stack: text(row.stack),
 	attributes: json(row.attributes),
 });
 
@@ -115,8 +125,8 @@ export const logOf = (row: Record<string, unknown>): LogRow => ({
 	platform: String(row.platform),
 	level: String(row.level),
 	message: String(row.message),
-	traceId: (row.trace_id as string) || null,
-	spanId: (row.span_id as string) || null,
+	traceId: text(row.trace_id),
+	spanId: text(row.span_id),
 	attributes: json(row.attributes),
 });
 
