@@ -84,21 +84,35 @@ const keyOf = (text: string, name = "APP_KEY") =>
 		);
 	});
 
-/** The current key, then the previous ones. */
-const appKeys = Effect.gen(function* () {
+/** The text of the current key, then of the previous ones. */
+const keyTexts = Effect.gen(function* () {
 	const current = yield* Effect.serviceOption(Key);
 	if (Option.isNone(current)) return yield* Effect.die(keyError("This App has no APP_KEY"));
 	const previous = Option.getOrUndefined(yield* Effect.serviceOption(PreviousKeys));
-	const texts = [
-		Redacted.value(current.value),
-		...(previous ? Redacted.value(previous).split(",") : []),
-	]
+	return [Redacted.value(current.value), ...(previous ? Redacted.value(previous).split(",") : [])]
 		.map((text) => text.trim())
 		.filter((text) => text !== "");
-	return yield* Effect.forEach(texts, (text, index) =>
-		keyOf(text, index === 0 ? "APP_KEY" : `Key ${index} of APP_PREVIOUS_KEYS`),
-	);
 });
+
+const keyName = (index: number) => (index === 0 ? "APP_KEY" : `Key ${index} of APP_PREVIOUS_KEYS`);
+
+/** The current key, then the previous ones. */
+const appKeys = Effect.flatMap(keyTexts, (texts) =>
+	Effect.forEach(texts, (text, index) => keyOf(text, keyName(index))),
+);
+
+/**
+ * The bytes of `APP_KEY`, then of `APP_PREVIOUS_KEYS`, for a signature made
+ * with the App's key, such as a signed blob URL. Dies without `APP_KEY`.
+ */
+export const keyBytes: Effect.Effect<readonly Uint8Array[]> = Effect.flatMap(keyTexts, (texts) =>
+	Effect.forEach(texts, (text, index) => {
+		const bytes = fromBase64Url(text);
+		return !bytes || bytes.length !== KEY_BYTES
+			? Effect.die(keyError(`${keyName(index)} isn't a key: 32 bytes, base64url`))
+			: Effect.succeed(bytes);
+	}),
+);
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
