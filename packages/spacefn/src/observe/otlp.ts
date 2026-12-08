@@ -72,7 +72,11 @@ const value = (input: Json | undefined): AttributeValue => {
 	if (!input) return null;
 	if ("stringValue" in input) return String(input.stringValue);
 	if ("boolValue" in input) return Boolean(input.boolValue);
-	if ("intValue" in input) return Number(input.intValue);
+	if ("intValue" in input) {
+		// An int64, sent as its digits: past 2^53 a Number would round it, so keep the digits.
+		const int = Number(input.intValue);
+		return Number.isSafeInteger(int) ? int : String(input.intValue);
+	}
 	if ("doubleValue" in input) return Number(input.doubleValue);
 	if ("arrayValue" in input) return ((input.arrayValue?.values ?? []) as Json[]).map(value);
 	if ("kvlistValue" in input) return attributes(input.kvlistValue?.values);
@@ -226,20 +230,35 @@ export const decodeMetrics = (body: Json): MetricRow[] => {
 							? "histogram"
 							: undefined;
 				if (!kind) continue;
-				for (const point of metric[kind].dataPoints ?? [])
+				for (const point of metric[kind].dataPoints ?? []) {
+					const value = pointValue(kind, point);
+					// NaN or ±Infinity (JSON's null) is no reading: storing 0 would invent one.
+					if (!Number.isFinite(value)) continue;
 					rows.push({
 						time: millis(point.timeUnixNano),
 						app,
 						platform,
 						name: String(metric.name),
 						kind,
-						value: Number(
-							kind === "histogram" ? (point.sum ?? 0) : (point.asDouble ?? point.asInt ?? 0),
-						),
+						value,
 						count: kind === "histogram" ? Number(point.count ?? 0) : 1,
 						attributes: attributes(point.attributes),
 					});
+				}
 			}
 	}
 	return rows;
+};
+
+/** A data point's value; a histogram's is its sum. `null`, as JSON writes NaN, is NaN. */
+const pointValue = (kind: MetricRow["kind"], point: Json) => {
+	const raw =
+		kind === "histogram"
+			? (point.sum ?? 0)
+			: "asDouble" in point
+				? point.asDouble
+				: "asInt" in point
+					? point.asInt
+					: 0;
+	return raw === null ? Number.NaN : Number(raw);
 };
