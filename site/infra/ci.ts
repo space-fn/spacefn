@@ -37,12 +37,14 @@ export default Alchemy.Stack(
 				},
 				{
 					effect: "allow",
-					// spacefn.dev as the Worker's custom domain: its DNS record and certificate.
+					// spacefn.dev as the Worker's custom domain: its DNS record and certificate,
+					// and the WAF rule that blocks bot probes.
 					permissionGroups: [
 						"Zone Read",
 						"DNS Write",
 						"Workers Routes Write",
 						"SSL and Certificates Write",
+						"Zone WAF Write",
 					],
 					resources: { [account]: { "com.cloudflare.api.account.zone.*": "*" } },
 				},
