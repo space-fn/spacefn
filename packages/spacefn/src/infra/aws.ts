@@ -43,6 +43,19 @@ const allow = (actions: readonly string[], resources: readonly unknown[]) => ({
 	Resource: resources.map((arn) => Output.interpolate`${arn}`),
 });
 
+/**
+ * Lets browsers PUT a presigned upload from any origin: each PUT carries a
+ * signature for one key, type and size, so the origin adds nothing to check.
+ */
+const S3_UPLOAD_CORS = [
+	{
+		AllowedMethods: ["PUT"],
+		AllowedOrigins: ["*"],
+		AllowedHeaders: ["content-type"],
+		MaxAgeSeconds: 3600,
+	},
+];
+
 const deploy = (options: AwsOptions) => (app: DeployApp) =>
 	Effect.gen(function* () {
 		const stage = yield* Alchemy.Stage;
@@ -76,8 +89,12 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 		const buckets = [blob];
 
 		// One S3 bucket per bucket Resource, reachable only by the Apps that list it.
-		for (const { binding } of app.buckets) {
-			const bucket = yield* app.shared(binding, app.keep(AWS.S3.Bucket(binding, {})));
+		// One that takes direct uploads lets browsers PUT the App's presigned URLs to it.
+		for (const { binding, directUploads } of app.buckets) {
+			const bucket = yield* app.shared(
+				binding,
+				app.keep(AWS.S3.Bucket(binding, directUploads ? { cors: S3_UPLOAD_CORS } : {})),
+			);
 			env[binding] = bucket.bucketName;
 			buckets.push(bucket);
 		}
