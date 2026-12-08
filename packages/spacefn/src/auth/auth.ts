@@ -12,7 +12,7 @@ import type { DbService } from "../db/model/model.ts";
 import { sqlFor } from "../db/model/query.ts";
 import type { ModelLike } from "../db/model/relation.ts";
 import { Forbidden, SpaceError, Unauthorized } from "../errors.ts";
-import type { Ability, Policy, User } from "../ui/access.ts";
+import type { Ability, Check, User } from "../ui/access.ts";
 import { fromBase64Url, randomBytes, toBase64Url } from "./encoding.ts";
 
 const TOKEN_BYTES = 32;
@@ -562,7 +562,7 @@ export class Auth extends Context.Service<Auth, AuthService>()("spacefn/Auth") {
 	 * export default Endpoint.get({ access: Auth.can("orders:read") }).handle(...)
 	 * ```
 	 */
-	static can = (ability: Ability): { readonly authenticated: Policy<User, unknown> } => ({
+	static can = (ability: Ability): { readonly authenticated: Check<User, unknown> } => ({
 		authenticated: () =>
 			Effect.flatMap(Effect.serviceOption(Auth), (auth) =>
 				Option.isSome(auth) ? auth.value.can(ability) : Effect.succeed(false),

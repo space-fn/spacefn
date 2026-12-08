@@ -77,7 +77,7 @@ These read `Auth` from the context, so a handler that uses them needs `Auth.sess
 
 ### Who may call
 
-`access` on a Page, Query, Command or Endpoint checks the user before the handler runs, and the handler gets them as `user`, typed by the access. A policy is a plain function of the user and the payload:
+`access` on a Page, Query, Command or Endpoint checks the user before the handler runs, and the handler gets them as `user`, typed by the access. A Check is a plain function of the user and the payload:
 
 ```ts [modules/todos/api.ts]
 import { Effect, Schema } from "effect";
@@ -91,19 +91,19 @@ const ownsTodo = ({ user, payload }: { readonly user: User; readonly payload: { 
 
 export const ArchiveTodo = Command.make("ArchiveTodo", {
 	payload: { id: Schema.Number },
-	access: { authenticated: ownsTodo }, // a signed-in user the policy allows: else 401, or 403
+	access: { authenticated: ownsTodo }, // a signed-in user the Check allows: else 401, or 403
 });
 ```
 
-| `access`                    | Who gets in                                                   |
-| --------------------------- | ------------------------------------------------------------- |
-| `"anyone"`                  | everyone                                                      |
-| `"authenticated"`           | a signed-in user, else `401`                                  |
-| `{ authenticated: policy }` | a signed-in user the policy allows, else `401` or `403`       |
-| a policy alone              | whoever it allows; `user` is `undefined` for nobody signed in |
-| `Auth.can("todos:read")`    | a user whose session or [API token](#api-tokens) may do it    |
+| `access`                   | Who gets in                                                   |
+| -------------------------- | ------------------------------------------------------------- |
+| `"anyone"`                 | everyone                                                      |
+| `"authenticated"`          | a signed-in user, else `401`                                  |
+| `{ authenticated: check }` | a signed-in user the Check allows, else `401` or `403`        |
+| a Check alone              | whoever it allows; `user` is `undefined` for nobody signed in |
+| `Auth.can("todos:read")`   | a user whose session or [API token](#api-tokens) may do it    |
 
-A policy alone suits a webhook, which checks a signature instead of a user.
+A Check alone suits a webhook, which checks a signature instead of a user.
 
 A Page with `"authenticated"` sends a visitor who isn't signed in to `/login` with a `303`, and `?to=` the page they asked for: `/login?to=%2Finvites%2F42`. The login Page that `make:auth` writes goes back there after sign-in, if it's a path on this site. For a whole folder, put the `authenticated` middleware in its `_middleware.ts`; it redirects a `GET` to `/login` and answers anything else with `401`:
 

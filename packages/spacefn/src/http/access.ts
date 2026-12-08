@@ -1,8 +1,8 @@
-import { Effect, Option, type Tracer } from "effect";
+import { Effect, Option, Predicate, type Tracer } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { Auth } from "../auth/auth.ts";
-import { Forbidden, Unauthorized } from "../errors.ts";
+import { Forbidden, NotFound, Unauthorized } from "../errors.ts";
 import type { Access, User } from "../ui/access.ts";
 import { middleware } from "./middleware.ts";
 
@@ -33,7 +33,7 @@ const annotateUser = (id: string) =>
 /**
  * The first half of `access`: the signed-in user, or `Unauthorized` where one
  * is required. Pages and Endpoints load their params between this and
- * {@link checkPolicy}.
+ * {@link runCheck}.
  */
 export const checkSignedIn = (
 	access: Access<unknown, unknown>,
@@ -45,33 +45,42 @@ export const checkSignedIn = (
 		return user;
 	});
 
-/** The second half of `access`: its policy, if any; `false` is `Forbidden`, a failure a defect. */
-export const checkPolicy = (
+/**
+ * The second half of `access`: its Check, if any. `false` is `Forbidden`, a
+ * `NotFound` stays one (a Policy's loader found no row), any other failure is
+ * a defect.
+ */
+export const runCheck = (
 	access: Access<unknown, unknown>,
 	input: { readonly user: User | undefined; readonly payload: unknown; readonly params?: unknown },
-): Effect.Effect<void, Forbidden> =>
+): Effect.Effect<void, Forbidden | NotFound> =>
 	Effect.gen(function* () {
 		if (access === "anyone" || access === "authenticated") return;
-		const policy = (typeof access === "function" ? access : access.authenticated) as (
+		const check = (typeof access === "function" ? access : access.authenticated) as (
 			input: unknown,
 		) => Effect.Effect<boolean, unknown>;
-		const allowed = yield* policy(input).pipe(Effect.orDie);
+		const allowed = yield* check(input).pipe(
+			Effect.catch((error) =>
+				Predicate.isTagged(error, "NotFound") ? Effect.fail(error as NotFound) : Effect.die(error),
+			),
+		);
 		if (!allowed) return yield* new Forbidden({});
 	});
 
 /**
  * Checks `access` for a payload and gives the signed-in user: no user where
- * one is required is `Unauthorized`, a policy that answers `false` is
- * `Forbidden`. A policy that fails is a defect.
+ * one is required is `Unauthorized`, a Check that answers `false` is
+ * `Forbidden`, and one that finds no row is `NotFound`. Any other failure is
+ * a defect.
  */
 export const checkAccess = <P>(
 	access: Access<P>,
 	payload: P,
-): Effect.Effect<User | undefined, Unauthorized | Forbidden> =>
+): Effect.Effect<User | undefined, Unauthorized | Forbidden | NotFound> =>
 	Effect.gen(function* () {
 		const loose = access as Access<unknown, unknown>;
 		const user = yield* checkSignedIn(loose);
-		yield* checkPolicy(loose, { user, payload });
+		yield* runCheck(loose, { user, payload });
 		return user;
 	});
 

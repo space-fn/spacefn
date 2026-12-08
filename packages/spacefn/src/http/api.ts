@@ -139,7 +139,9 @@ export interface BuiltApi {
 }
 
 const refused = (error: unknown) =>
-	Predicate.isTagged(error, "Unauthorized") || Predicate.isTagged(error, "Forbidden");
+	Predicate.isTagged(error, "Unauthorized") ||
+	Predicate.isTagged(error, "Forbidden") ||
+	Predicate.isTagged(error, "NotFound");
 
 /** A Query, Command or live Query's implementation: a live Query's is a Stream. */
 type ApiImplementation = (
@@ -158,7 +160,7 @@ const run = (
 			const user = yield* checkAccess(service.info.access, payload);
 			return yield* handler(payload, { user });
 		}).pipe(
-			// Access keeps its 401 or 403 for the server's own renders and Endpoints; RPC makes it a defect.
+			// Access keeps its 401, 403 or 404 for the server's own renders and Endpoints; RPC makes it a defect.
 			Effect.catch((error) =>
 				declared(error) || refused(error) ? Effect.fail(error) : Effect.die(error),
 			),
