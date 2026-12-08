@@ -65,13 +65,47 @@ export default Stack.make("todo", {
 });
 ```
 
-| Option              | What it does                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------------ |
-| `domain`            | The hostname the Worker answers on. Left out, domains set in the dashboard are kept.       |
-| `workersDev`        | `false` turns off the `workers.dev` address and preview URLs. On by default.               |
-| `compatibilityDate` | The Workers runtime's compatibility date. Pinned by spacefn, and raised with its releases. |
+| Option              | What it does                                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `domain`            | The hostname the Worker answers on. Left out, domains set in the dashboard are kept.                            |
+| `workersDev`        | `false` turns off the `workers.dev` address and preview URLs. On by default.                                    |
+| `compatibilityDate` | The Workers runtime's compatibility date. Pinned by spacefn, and raised with its releases.                      |
+| `waf`               | Blocks bot probes on `domain` with a WAF rule. Off by default; see [Blocking bot probes](#blocking-bot-probes). |
 
-A hostname goes to one Worker. In a Stack of several Apps, give each its own with `App.make("web", { uses, platform: Cloudflare.with({ domain }) })`. `space dev` ignores `domain` and `workersDev`.
+A hostname goes to one Worker. In a Stack of several Apps, give each its own with `App.make("web", { uses, platform: Cloudflare.with({ domain }) })`. `space dev` ignores `domain`, `workersDev` and `waf`.
+
+## Blocking bot probes
+
+Bots crawl every site for PHP files, WordPress logins and leaked secrets. `waf: true` blocks them with a WAF custom rule on the zone, before they reach the Worker:
+
+```ts [infra/app.ts]
+platform: Cloudflare.with({ domain: "todos.example.com", waf: true }),
+```
+
+It blocks these URIs, case-insensitive: `*.php*`, `*.env`, `*.aws*`, `/wp*`, `/vendor*`, `/function*`, `/.git*`, `/.svn*`, `/cgi-bin*`, `/phpmyadmin*`, `*/.config*`, `*/config.json`, `*/config.yml` and `*/config.yaml`. `/function*` also blocks an App's own `/functions` page: if you have one, set `probes: false` and list the rest in `paths`.
+
+Give an object to add your own:
+
+```ts [infra/app.ts]
+waf: {
+	paths: ["/admin*", "*.asp"], // more URI wildcards
+	rules: ['ip.src.country eq "XX"'], // whole expressions in Cloudflare's Rules language
+},
+```
+
+| Option   | What it does                                               |
+| -------- | ---------------------------------------------------------- |
+| `probes` | `false` leaves out the built-in list above. On by default. |
+| `paths`  | More URI wildcards to block, such as `"/admin*"`.          |
+| `rules`  | Rule expressions to block, each its own rule.              |
+
+Every rule only matches requests to `domain` (`http.host eq "todos.example.com" and (...)`), so the zone's other hostnames are left alone.
+
+Things to know:
+
+- **It owns the zone's custom rules.** Cloudflare keeps one list of WAF custom rules per zone, and the deploy writes the whole list: rules added in the dashboard, or by another Stack, are replaced. Add yours in `paths` and `rules` instead. Destroying the Stack, or dropping `waf`, removes only the rules it made.
+- **One WAF per zone.** `shop.example.com` and `admin.example.com` are one zone, `example.com`. In one Stack, a second App with `waf` on the same zone stops the deploy. Across Stacks nothing can check it, and each deploy would replace the other's rules, so turn it on in one of them.
+- **A CI token** needs **Zone WAF: Edit** too; see [CI/CD](5-ci-cd.md#cloudflare-credentials).
 
 ## Locally
 

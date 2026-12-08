@@ -136,6 +136,9 @@ Raised when the App starts or while it runs.
 | `DEPLOY_ENV_INVALID`   | A deploy was stopped because the App can't start with the stage's variables.                                                    |
 | `DEPLOY_ENV_RESERVED`  | On Cloudflare, a variable has the name of one of the Worker's bindings (`KV`, `BLOB`, a database's or a queue's).               |
 | `DEPLOY_DOMAIN_SHARED` | On Cloudflare, two Apps would deploy to the `domain` of one Platform: give each App its own.                                    |
+| `DEPLOY_WAF_DOMAIN`    | On Cloudflare, `waf` is set on a Platform with no `domain` to protect.                                                          |
+| `DEPLOY_WAF_SHARED`    | On Cloudflare, two Apps of the Stack would set the WAF rules of one zone: set `waf` on one of them.                             |
+| `DEPLOY_ZONE_MISSING`  | On Cloudflare, no zone in the account holds the `domain` that `waf` protects.                                                   |
 | `DEPLOY_UNHEALTHY`     | On Node, the new container didn't pass its health check: `docker logs <container>` says why.                                    |
 | `UPGRADE_NO_APP`       | `space upgrade` can't read `package.json`: run it from the app's root.                                                          |
 | `UPGRADE_NO_SPACEFN`   | `spacefn` isn't in `package.json`.                                                                                              |
