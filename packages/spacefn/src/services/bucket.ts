@@ -1,5 +1,6 @@
 import { Context, Duration, Effect, Layer, type Option } from "effect";
 
+import type { DurationInput } from "../duration.ts";
 import {
 	INFRA,
 	resourceInfo,
@@ -45,7 +46,7 @@ export interface BucketOptions {
 
 export interface BucketPresignUploadOptions extends BlobUpload {
 	/** How long the upload URL works. 15 minutes by default. */
-	readonly expiresIn?: Duration.Input;
+	readonly expiresIn?: DurationInput;
 }
 
 /** `presignUpload`, on a bucket made with `{ directUploads: true }` only. */
@@ -99,7 +100,7 @@ export type BucketResource<Name extends string> = Context.Service<Id<Name>, Blob
 
 export interface BucketSignedUrlOptions {
 	/** How long the link works, e.g. `"15 minutes"`. */
-	readonly expiresIn: Duration.Input;
+	readonly expiresIn: DurationInput;
 	/** Show it in the page when its type allows (`Blob.download`'s `inline`), instead of saving it. */
 	readonly inline?: boolean;
 }
@@ -111,7 +112,7 @@ export interface BucketSignedUrlOptions {
 export const bucketUploadsBinding = (binding: string) => `${binding}_S3`;
 
 /** How long an upload URL works when `presignUpload` isn't told. */
-const UPLOAD_EXPIRES_IN: Duration.Input = "15 minutes";
+const UPLOAD_EXPIRES_IN: DurationInput = "15 minutes";
 
 const presignUpload = (
 	name: string,

@@ -13,6 +13,7 @@ import {
 
 import { AfterCommit } from "../db/after-commit.ts";
 import { isModelRef, refModel, type ModelRef, type RefRequirements } from "../db/model/ref.ts";
+import type { DurationInput } from "../duration.ts";
 import { SpaceError } from "../errors.ts";
 import { INFRA, type ResourceId } from "../resource.ts";
 import { Lock, LockError } from "../services/lock.ts";
@@ -53,7 +54,7 @@ export interface UniqueOptions<P> {
 	/** The key two dispatches share when they are the same work: a shop's id, say. */
 	readonly key: (payload: P) => string;
 	/** How long the Lock is held at most, so a crashed worker can't keep it. Required. */
-	readonly for: Duration.Input;
+	readonly ttl: DurationInput;
 	/**
 	 * When the Lock is freed: once the Job is done, whether it succeeded or
 	 * was given up (the default), or once it starts.
@@ -73,12 +74,12 @@ export interface JobOptions<Name extends string> {
 	 * Wait before each retry: one duration for all, or one per retry with the
 	 * last repeated (`["10 seconds", "1 minute", "10 minutes"]`). Default none.
 	 */
-	readonly backoff?: Duration.Input | readonly Duration.Input[];
+	readonly backoff?: DurationInput | readonly DurationInput[];
 	/**
 	 * How long one run may take before it is interrupted and counts as failed.
 	 * Default 1 minute. On AWS a run also ends with the Function's own timeout.
 	 */
-	readonly timeout?: Duration.Input;
+	readonly timeout?: DurationInput;
 }
 
 /** What `Job.Class(tag)` returns: a Unique job's class when the options have `unique`. */
@@ -109,11 +110,11 @@ export const failedQueue = (queue: string) => `${queue}-failed`;
 
 export interface DispatchOptions {
 	/** Run no sooner than this. */
-	readonly delay?: Duration.Input;
+	readonly delay?: DurationInput;
 	/** Overrides the Job's `tries` for this dispatch. */
 	readonly tries?: number;
 	/** Overrides the Job's `backoff` for this dispatch. */
-	readonly backoff?: Duration.Input | readonly Duration.Input[];
+	readonly backoff?: DurationInput | readonly DurationInput[];
 }
 
 /** What is queued for a Job: which Job, its encoded payload, and how to retry it. */
@@ -253,10 +254,10 @@ export const isJob = (value: unknown): value is AnyJob => Predicate.hasProperty(
 
 export const jobInfo = (job: AnyJob): JobInfo => job[JobTypeId];
 
-const millis = (backoff: Duration.Input | readonly Duration.Input[] | undefined): number[] =>
+const millis = (backoff: DurationInput | readonly DurationInput[] | undefined): number[] =>
 	backoff === undefined
 		? []
-		: (Array.isArray(backoff) ? backoff : [backoff as Duration.Input]).map((input) =>
+		: (Array.isArray(backoff) ? backoff : [backoff as DurationInput]).map((input) =>
 				Duration.toMillis(Duration.fromInputUnsafe(input)),
 			);
 
@@ -268,9 +269,9 @@ const checkTries = (tag: string, tries: number) => {
 
 const checkUnique = (tag: string, unique: UniqueOptions<any> | undefined): JobInfo["unique"] => {
 	if (unique === undefined) return undefined;
-	const millis = Duration.toMillis(Duration.fromInputUnsafe(unique.for));
+	const millis = Duration.toMillis(Duration.fromInputUnsafe(unique.ttl));
 	if (!Number.isFinite(millis) || millis <= 0)
-		throw new Error(`Job ${tag}: unique.for must be a time above zero`);
+		throw new Error(`Job ${tag}: unique.ttl must be a time above zero`);
 	return { key: unique.key, millis, until: unique.until ?? "done" };
 };
 
@@ -297,7 +298,7 @@ const releaseUnique = (envelope: {
 					);
 			});
 
-const checkTimeout = (tag: string, timeout: Duration.Input | undefined) => {
+const checkTimeout = (tag: string, timeout: DurationInput | undefined) => {
 	if (timeout === undefined) return DEFAULT_TIMEOUT_MILLIS;
 	const millis = Duration.toMillis(Duration.fromInputUnsafe(timeout));
 	if (!Number.isFinite(millis) || millis <= 0)

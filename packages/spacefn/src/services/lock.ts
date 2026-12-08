@@ -1,5 +1,7 @@
 import { Clock, Context, Duration, Effect, Layer, Option, Schema } from "effect";
 
+import type { DurationInput } from "../duration.ts";
+
 export class LockError extends Schema.TaggedError<LockError>()("LockError", {
 	key: Schema.String,
 	cause: Schema.optional(Schema.Defect()),
@@ -36,12 +38,12 @@ export interface LockOptions<K extends Schema.Top | undefined> {
 	/** The Schema of the key, for one Lock per value: a shop's id, say. Without it, one Lock. */
 	readonly key?: K;
 	/** How long a holder keeps it at most, so a crashed holder can't keep it. */
-	readonly ttl: Duration.Input;
+	readonly ttl: DurationInput;
 }
 
 export interface WithOptions {
 	/** How long to keep trying while someone else holds it. Without it, `LockTaken` at once. */
-	readonly wait?: Duration.Input;
+	readonly wait?: DurationInput;
 }
 
 /** The arguments that name one Lock of a declaration: none, or its key. */
@@ -71,7 +73,7 @@ export interface LockDeclaration<Name extends string, K extends Schema.Top | und
 	) => Effect.Effect<A, E | LockTaken | LockError, R | Lock>;
 }
 
-const millisOf = (input: Duration.Input, what: string) => {
+const millisOf = (input: DurationInput, what: string) => {
 	const millis = Duration.toMillis(Duration.fromInputUnsafe(input));
 	if (!Number.isFinite(millis) || millis <= 0)
 		throw new RangeError(`A Lock's ${what} has to be above zero and finite, got ${millis} ms`);

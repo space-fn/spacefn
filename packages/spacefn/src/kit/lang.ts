@@ -1,6 +1,6 @@
 /**
  * The Kit's own words, the `kit` Namespace: English here, translated by the
- * App's `lang/<locale>/kit.json` (`space lang:add` writes one to translate).
+ * App's `lang/<locale>/kit.json` (`space locale:add` writes one to translate).
  * Kit draws them in the Page's Locale, and its dates and numbers too.
  */
 import { activeLang } from "../lang/active.ts";

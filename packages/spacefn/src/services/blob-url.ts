@@ -7,6 +7,7 @@ import { Mac } from "effect/crypto";
 
 import { hmacSign, hmacVerify } from "../auth/crypto.ts";
 import { fromBase64Url, toBase64Url } from "../auth/encoding.ts";
+import type { DurationInput } from "../duration.ts";
 import { Key, keyBytes } from "./crypt.ts";
 
 /** Where the App serves its buckets' objects. */
@@ -63,7 +64,7 @@ export const parseBlobPath = (
 export const signBlob = (
 	bucket: string,
 	key: string,
-	expiresIn: Duration.Input,
+	expiresIn: DurationInput,
 	grant: BlobGrant,
 ): Effect.Effect<{ readonly exp: number; readonly sig: string }> =>
 	Effect.gen(function* () {
@@ -82,7 +83,7 @@ export const signBlob = (
 export const signedBlobUrl = (
 	bucket: string,
 	key: string,
-	expiresIn: Duration.Input,
+	expiresIn: DurationInput,
 	grant: BlobGrant,
 ): Effect.Effect<string> =>
 	Effect.map(

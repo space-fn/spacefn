@@ -75,19 +75,19 @@ Why a Query and not a plain id? Because then the page never runs without its rec
 
 ### Search params
 
-`.search` names the query string's params the Page reads. Each is a string, or `undefined` when the URL leaves it out:
+`.search` declares the query string's params the Page reads, each with a Schema that decodes it from the URL's string. A param is `undefined` when the URL leaves it out or it doesn't decode:
 
 ```ts
-export default Page.search("q", "sort")
+export default Page.search({ q: Schema.String, page: Schema.FiniteFromString })
 	.model(Model)
 	.message(Message)
 	.make({
-		init: ($) => ({ query: $.props.search.q ?? "" }), // /todos?q=milk
+		init: ($) => ({ query: $.props.search.q ?? "", page: $.props.search.page ?? 1 }), // /todos?q=milk&page=2
 		// ...
 	});
 ```
 
-Codegen reads the names from the call, so give them as string literals. `AppRoute.Todos.href({ search: { q: "milk" } })` links to it.
+A key the Page didn't declare, such as `$.props.search.qq`, is a type error. Codegen reads the keys from the record, so write it inline in the call. `AppRoute.Todos.href({ search: { q: "milk" } })` links to it.
 
 ## Access
 
@@ -96,7 +96,7 @@ Codegen reads the names from the call, so give them as string literals. `AppRout
 - **`"anyone"`**, the default.
 - **`"authenticated"`**: a visitor who isn't signed in is sent to `/login?to=<the page>` with a `303`.
 - **A Check**, `({ user, payload, params }) => Effect<boolean>`. `false` is a `403`.
-- **`{ authenticated: check }`**: signed in, or `/login`, and then the Check, whose `user` is never undefined. `Auth.can("todos:read")` is one of these, so a page takes the same [abilities](8-auth.md) as an Endpoint.
+- **`{ authenticated: check }`**: signed in, or `/login`, and then the Check, whose `user` is never undefined. `ApiToken.can("todos:read")` is one of these, so a page takes the same [abilities](8-auth.md) as an Endpoint.
 
 These are the forms an Endpoint, Query and Command take, so each page can have its own rule. The server checks the sign-in first, then loads the params (one that names nothing is a `404`), then runs the Check. It gets `params` as loaded, a Query param's record and all, and `payload`, the raw params as strings:
 
@@ -169,7 +169,7 @@ export default Api.handle({
 - **`payload`**, what it's called with. A Command's payload that doesn't decode fails with `FieldErrors`, which hold the message for each field.
 - **`errors`**, the failures the page may see, typed: `BadRequest`, `NotFound`, `Conflict` and the others `spacefn/ui` exports, or your own `Schema.TaggedErrorClass`. A handler that fails with anything else is a defect: the page sees it as a failure, and the server logs it.
 - **`access`**, the same as a Page's, with `payload` the decoded payload. The server checks it on every call.
-- **`staleTime`** (Queries), how long a result stays fresh before the page asks again, such as `"1 minute"` or `"Infinity"`. Every Query but a live one needs it.
+- **`staleTime`** (Queries), how long a result stays fresh before the page asks again, such as `"1 minute"` or `"forever"`. Every Query but a live one needs it.
 - **`invalidates`** (Commands), the Queries to load again when it succeeds.
 
 `$.run(Command.make(payload))` runs a Command. Every Command can fail, with `FieldErrors` if nothing else, so pipe it through `Command.match` to say what the page does either way. `Component.noop` does nothing.
@@ -192,7 +192,7 @@ export const OpenTodos = Query.make("OpenTodos", {
 yield* TodoCompleted.dispatch({ todo });
 ```
 
-`refreshOn` lists Event classes or their tags; a tag keeps the Event's code out of the browser bundle, since `api.ts` is imported there. The server streams the Query's result over the [Bus](6-services.md#bus), and checks `access` again on each run, so a user who loses access stops getting updates.
+`refreshOn` lists Event classes or their tags; a tag keeps the Event's code out of the browser bundle, since `api.ts` is imported there. Codegen writes every Event tag the App declares into `.space/register.d.ts`, so a misspelt tag such as `"TodoCompleteed"` is a type error. The server streams the Query's result over the [Bus](6-services.md#bus), and checks `access` again on each run, so a user who loses access stops getting updates.
 
 When the topics depend on who is asking, `refreshOn` is a function of `{ user, payload }`, the user that passed `access` and the decoded payload. It returns Events and topics that spacefn makes for one user, so a page watches its own and not everyone's. The server calls it once, when the page starts watching.
 
@@ -204,7 +204,7 @@ import { Notifications, Query } from "spacefn/ui";
 export const Bell = Query.make("Bell", {
 	success: BellItems,
 	access: "authenticated",
-	refreshOn: ({ user }) => [Notifications.topic(user)],
+	refreshOn: ({ user }) => [Notification.topic(user)],
 });
 ```
 

@@ -44,8 +44,20 @@ export type Ability = Register extends { readonly abilities: infer A extends str
 export type Role = Register extends { readonly roles: infer R extends string } ? R : never;
 
 /**
+ * The tag of an Event the project declares, from {@link Register}'s `events`,
+ * which codegen writes into `.space/register.d.ts`; `never` until it does.
+ */
+export type EventTag = Register extends { readonly events: infer E extends string } ? E : never;
+
+/**
+ * A folder of the project's `modules/`, from {@link Register}'s `modules`,
+ * which codegen writes into `.space/register.d.ts`; `never` until it does.
+ */
+export type ModuleName = Register extends { readonly modules: infer M extends string } ? M : never;
+
+/**
  * A Check: decides from the user and the input whether a call goes ahead.
- * `Policy.for(...).can(...)` makes one from a Policy's rule; a check that
+ * `Policy.make(...).can(...)` makes one from a Policy's rule; a check that
  * isn't about a Model is a plain function.
  */
 export type Check<U, Input, Params = unknown> = (input: {

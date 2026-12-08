@@ -208,7 +208,7 @@ export const jobsForgetCommand = command({
 	run: forgetFailedJobs,
 });
 
-/** `space lang:set`: sets or drops an Override on the App's Kv, for a Locale and key its Lang files have. */
+/** `space locale:set`: sets or drops an Override on the App's Kv, for a Locale and key its Lang files have. */
 export const langSetCommand = command({
 	args: Schema.Struct({
 		locale: Schema.String,
@@ -229,7 +229,7 @@ export const langSetCommand = command({
 				return yield* new SpaceError({
 					code: "LANG_OVERRIDE",
 					message: `${locale} is not a Locale of this App`,
-					hint: `Its Locales are ${module.locales.join(", ")}. Add one with space lang:add ${locale}.`,
+					hint: `Its Locales are ${module.locales.join(", ")}. Add one with space locale:add ${locale}.`,
 				});
 			const namespace = key.slice(0, key.indexOf("."));
 			const known = yield* Effect.promise(() =>

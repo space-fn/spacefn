@@ -43,7 +43,7 @@ describe("containerLimits", () => {
 	});
 
 	it("takes another host, writable files and a memory limit when asked", () => {
-		const limits = containerLimits({ host: "0.0.0.0", writable: true, memory: "512m" }, 3001);
+		const limits = containerLimits({ host: "0.0.0.0", writable: true, memory: "512 MB" }, 3001);
 		expect(limits.ports[0]!.external).toBe("0.0.0.0:3001");
 		expect("readOnlyRootFilesystem" in limits).toBe(false);
 		expect(limits.memory).toBe("512m");

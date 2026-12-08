@@ -1,6 +1,7 @@
 import { Layer, Logger } from "effect";
 import { Statement } from "effect/sql";
 
+import type { DurationInput } from "./duration.ts";
 import type { CsrfOptions } from "./http/csrf.ts";
 import type { Middleware } from "./http/middleware.ts";
 import { OnError, type ErrorHandler } from "./http/respond.ts";
@@ -10,11 +11,14 @@ import {
 	type Listening,
 	type ListeningRequirements,
 } from "./jobs/event.ts";
-import type { AnyJob, JobRequirements } from "./jobs/job.ts";
+import { jobInfo, type AnyJob, type JobRequirements } from "./jobs/job.ts";
 import type { Scheduled, ScheduledRequirements } from "./jobs/schedule.ts";
 import { LangModules } from "./lang/lang.ts";
 import type { SpaceManifest } from "./manifest.ts";
+import { queuedNotificationJobs } from "./notifications/send.ts";
+import { INFRA } from "./resource.ts";
 import type { InboxHandler, InboxRequirements } from "./services/mail/inbox.ts";
+import { queuedMailJobs } from "./services/mail/index.ts";
 
 /** Options only the Node Platform reads. */
 export interface NodeOptions {
@@ -22,16 +26,16 @@ export interface NodeOptions {
 	readonly port?: number;
 	/** Default `HOST`, else every interface. */
 	readonly hostname?: string;
-	/** Seconds a connection may idle. Default 60, above live pages' 15s keepalive. */
-	readonly idleTimeout?: number;
+	/** How long a connection may idle. Default `"60 seconds"`, above live pages' 15s keepalive. */
+	readonly idleTimeout?: DurationInput;
 	/**
-	 * Seconds the requests in flight get to finish when the server is stopped
+	 * How long the requests in flight get to finish when the server is stopped
 	 * (SIGTERM); connections still open after that, live pages included, are
 	 * closed. The Job in hand and running scheduled tasks get the same before
-	 * they are interrupted. Default 10. Keep it below what the host waits before it kills the
+	 * they are interrupted. Default `"10 seconds"`. Keep it below what the host waits before it kills the
 	 * process (30s in the generated Stack).
 	 */
-	readonly drainTimeout?: number;
+	readonly drainTimeout?: DurationInput;
 }
 
 /** Options only the Cloudflare Platform reads. */
@@ -58,7 +62,7 @@ export interface AppOptions {
 	readonly jobs?: readonly AnyJob[];
 	/** What runs on a schedule: `Schedule.dailyAt("03:00").run(...)`. */
 	readonly schedule?: readonly Scheduled[];
-	/** Each Event's listeners: `Listen.to(ShopCreated, [SendWelcome])`. */
+	/** Each Event's listeners: `ShopCreated.listen([SendWelcome])`. */
 	readonly listen?: readonly Listening[];
 	/** What runs on each mail an Inbox receives: `Support.handle(mail => ...)`. */
 	readonly inboxes?: readonly InboxHandler[];
@@ -126,7 +130,7 @@ export interface SpaceApp<R = any> {
  *   services: [platform(manifest), resources(manifest), telemetry(manifest)],
  *   jobs: [SendWelcome],
  *   schedule: [Schedule.dailyAt("03:00").run(Sessions.deleteExpired)],
- *   listen: [Listen.to(ShopCreated, [SendWelcome])],
+ *   listen: [ShopCreated.listen([SendWelcome])],
  *   before: [staticFiles()],
  * });
  * ```
@@ -154,8 +158,25 @@ export const app = <
 	| InboxRequirements<I>
 > => ({
 	manifest,
-	options: options ?? {},
+	options: { ...options, jobs: [...(options?.jobs ?? []), ...queuedJobs(manifest)] },
 });
+
+/**
+ * The Jobs the framework builds, one per queue that a loaded Mailable or
+ * Notification class names, for the queues this App uses: `space gen` imports
+ * the classes in the manifest, so they are loaded.
+ */
+const queuedJobs = (manifest: SpaceManifest): AnyJob[] => {
+	const used = new Set(
+		manifest.resources.flatMap((resource) => {
+			const info = (resource as { readonly [INFRA]?: { kind: string; name: string } })[INFRA];
+			return info?.kind === "queue" ? [info.name] : [];
+		}),
+	);
+	return [...queuedMailJobs(), ...queuedNotificationJobs()].filter((job) =>
+		used.has(jobInfo(job).queue),
+	);
+};
 
 /** The app's services as one layer, each with the ones before it, its `onError` and its listeners. */
 /** SQL spans are named `SQL <database>`; the statement is their `db.query.text`. */

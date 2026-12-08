@@ -5,7 +5,7 @@ import { HtmlServer } from "effect/ui/html";
 
 import { NotFound, SpaceError } from "../errors.ts";
 import { endRender, enterRender, leaveRender, makeLangHolder } from "../lang/active.ts";
-import { CurrentLocalePath, Lang } from "../lang/lang.ts";
+import { CurrentLocalePath, Locale } from "../lang/lang.ts";
 import { directionOf } from "../lang/locale.ts";
 import type { ManifestUi, Unchecked } from "../manifest.ts";
 import { pageInfo, type RawParams } from "../ui/page.ts";
@@ -207,7 +207,7 @@ export const uiLayer = (
 				return yield* uiError("The generated Effect UI app is incomplete");
 			const router = yield* HttpRouter.HttpRouter;
 			const props = lang
-				? Effect.all([Router.props(AppRoute), Lang.locale]).pipe(
+				? Effect.all([Router.props(AppRoute), Locale.current]).pipe(
 						Effect.map(([props, locale]) => ({ ...props, locale })),
 					)
 				: Router.props(AppRoute);
@@ -232,7 +232,7 @@ export const uiLayer = (
 				const rendered = yield* ownTranslations(render, AppRoute, paths?.prefix).pipe(
 					Effect.provide(Router.static({ routes: AppRoute, url: request.url })),
 				);
-				const locale = lang ? ((yield* Lang.locale) as string) : undefined;
+				const locale = lang ? ((yield* Locale.current) as string) : undefined;
 				const url = HttpServerRequest.toURL(request);
 				const alternates = paths && Option.isSome(url) ? hreflangTags(url.value, paths) : undefined;
 				const pageTags = [extraTags, alternates, tags()].filter(Boolean).join("\n");

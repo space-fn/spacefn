@@ -12,6 +12,8 @@ export const tree = (parts: Partial<AppTree> = {}): AppTree => ({
 	lang: {},
 	codeFiles: [],
 	channelFiles: [],
+	queuedFiles: [],
+	eventTags: [],
 	durableObjects: [],
 	workflows: [],
 	assets: [],

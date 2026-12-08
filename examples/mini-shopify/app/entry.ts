@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { app, Auth, errorPage, Listen, resources, Schedule, staticFiles, telemetry } from "spacefn";
+import { app, Auth, errorPage, resources, Schedule, staticFiles, telemetry } from "spacefn";
 import { platform } from "spacefn/platform";
 
 import { ShopCreated } from "#modules/shops/events.ts";
@@ -18,7 +18,7 @@ export default app(manifest, {
 		// open: "manual": the schema of every shop's own database, which Shops opens per request.
 		resources(manifest),
 		// Who is signed in: a session cookie, and its row in database/platform's sessions table,
-		// or an API token from Auth.token as Authorization: Bearer, in personal_access_tokens.
+		// or an API token from ApiToken.issue as Authorization: Bearer, in personal_access_tokens.
 		Auth.session({ user: User, tokens: true }),
 		// Where the shops' databases live: Turso with TURSO_API_TOKEN, else local files.
 		hostLayer,
@@ -31,9 +31,7 @@ export default app(manifest, {
 	// Sessions past their timeouts would otherwise stay in the table.
 	schedule: [Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)],
 	// A Job listener is queued; an Effect runs in the request that dispatched the Event.
-	listen: [
-		Listen.to(ShopCreated, [NotifyAdmin, ({ shop }) => Effect.log(`Shop ${shop.slug} opened`)]),
-	],
+	listen: [ShopCreated.listen([NotifyAdmin, ({ shop }) => Effect.log(`Shop ${shop.slug} opened`)])],
 	before: [staticFiles()],
 	onError: errorPage,
 });

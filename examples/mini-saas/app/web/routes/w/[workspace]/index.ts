@@ -4,7 +4,7 @@
 import { DateTime, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Head, UiSchema } from "effect/ui";
-import { Lang, Page } from "spacefn/ui";
+import { Page, Translation } from "spacefn/ui";
 import { Ui } from "spacefn/ui/kit";
 
 import { frame, issueHref, workspaceHref } from "#lib/ui/frame.ts";
@@ -25,7 +25,7 @@ import { CurrentUser, SignOut } from "#modules/users/api.ts";
 import { Visit } from "#modules/users/visit.ts";
 import { FindWorkspace, ListWorkspaces } from "#modules/workspaces/api.ts";
 
-const t = Lang.load("issues");
+const t = Translation.load("issues");
 
 const STATUSES = ["todo", "doing", "done"] as const;
 const PRIORITIES = ["Low", "Normal", "High", "Urgent"] as const;
@@ -40,7 +40,7 @@ const Draft = Schema.Struct({
 });
 
 const Message = UiSchema.TaggedEnum({
-	Shell: { shell: Ui.ShellState },
+	Shell: { shell: Ui.Shell.state },
 	ClickedSignOut: {},
 	SignedOut: {},
 	Tab: { value: Schema.String },
@@ -71,10 +71,10 @@ const today = () => DateTime.startOf(DateTime.nowUnsafe(), "day");
 
 export default Page.params({ workspace: FindWorkspace })
 	.access("authenticated")
-	.search("q", "status", "page")
+	.search({ q: Schema.String, status: StatusName, page: Schema.FiniteFromString })
 	.model(
 		Schema.Struct({
-			shell: Ui.ShellState,
+			shell: Ui.Shell.state,
 			tab: Schema.String,
 			draft: Draft,
 			project: Schema.Struct({ key: Schema.String, name: Schema.String }),
@@ -93,8 +93,8 @@ export default Page.params({ workspace: FindWorkspace })
 			args: ($) => ({
 				workspace: $.props.params.workspace.slug,
 				q: $.props.search.q,
-				status: statusOf($.props.search.status),
-				page: Math.max(1, Number($.props.search.page ?? 1) || 1),
+				status: $.props.search.status,
+				page: Math.max(1, $.props.search.page ?? 1),
 			}),
 		},
 		board: {
@@ -219,10 +219,10 @@ export default Page.params({ workspace: FindWorkspace })
 			const counts = AsyncResult.value(h.queries.counts);
 			const projects = Option.getOrElse(AsyncResult.value(h.queries.projects), () => []);
 			const found = AsyncResult.value(h.queries.issues);
-			const page = Math.max(1, Number(search.page ?? 1) || 1);
+			const page = Math.max(1, search.page ?? 1);
 			const pages = Option.match(found, {
 				onNone: () => 1,
-				onSome: ({ total, pageSize }) => Math.max(1, Math.ceil(total / pageSize)),
+				onSome: (result) => Math.max(1, result.pages),
 			});
 			const href = (next: number) => {
 				const params = new URLSearchParams();
@@ -240,7 +240,7 @@ export default Page.params({ workspace: FindWorkspace })
 					}),
 				});
 			const issueTable = (rows: AsyncResult.AsyncResult<ReadonlyArray<IssueRow>, unknown>) =>
-				Ui.table(h, rows, {
+				Ui.Table.view(h, rows, {
 					caption: t("issues.title"),
 					empty: t("issues.empty"),
 					key: (issue) => issue.ref,
@@ -292,7 +292,7 @@ export default Page.params({ workspace: FindWorkspace })
 						}),
 						Ui.button(h, { type: "submit", variant: "outline" }).children(t("issues.find")),
 					),
-				issueTable(AsyncResult.map(h.queries.issues, (result) => result.issues)),
+				issueTable(AsyncResult.map(h.queries.issues, (result) => result.rows)),
 				pages > 1 ? Ui.pagination(h, { page, pages, href }) : null,
 			);
 			const board =

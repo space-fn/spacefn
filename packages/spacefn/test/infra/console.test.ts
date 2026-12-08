@@ -110,20 +110,20 @@ describe("console/ commands", () => {
 		expect((await run(["jobs:retry", "--all"])).log).toContain("sent 0 Job(s) back");
 	}, 180_000);
 
-	it("adds a Locale with lang:add, then overrides its Translations with lang:set", async () => {
-		const add = await run(["lang:add", "fr"]);
+	it("adds a Locale with locale:add, then overrides its Translations with locale:set", async () => {
+		const add = await run(["locale:add", "fr"]);
 		expect(add.log).toContain("copied cart.json from en to app/lang/fr/");
 		expect(await readFile(join(app.root, "app/lang/fr/cart.json"), "utf8")).toContain("Cart");
-		const set = await run(["lang:set", "fr", "cart.title", "Panier"]);
+		const set = await run(["locale:set", "fr", "cart.title", "Panier"]);
 		expect(set.log).toContain('cart.title in fr is now "Panier"');
 		expect(set.code).toBe(0);
 		expect((await run(["kv:show", "--key", "lang:fr"])).log).toContain(
 			'kv lang:fr={"cart.title":"Panier"}',
 		);
-		const unknown = await run(["lang:set", "fr", "cart.nope", "x"]);
+		const unknown = await run(["locale:set", "fr", "cart.nope", "x"]);
 		expect(unknown.log).toContain("[LANG_OVERRIDE] cart.nope is not a key of the en Lang files");
 		expect(unknown.code).toBe(1);
-		expect((await run(["lang:set", "fr", "cart.title", "--unset"])).code).toBe(0);
+		expect((await run(["locale:set", "fr", "cart.title", "--unset"])).code).toBe(0);
 		expect((await run(["kv:show", "--key", "lang:fr"])).log).toContain("kv lang:fr=none");
 	}, 180_000);
 

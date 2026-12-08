@@ -38,6 +38,7 @@ describe("renderApp", () => {
 			"infra.json",
 			"lang.d.ts",
 			"manifest.ts",
+			"register.d.ts",
 			"vite.config.ts",
 		]);
 		expect(files["entry.ts"]).toMatchInlineSnapshot(`
@@ -64,6 +65,7 @@ describe("renderApp", () => {
 			"infra.json",
 			"lang.d.ts",
 			"manifest.ts",
+			"register.d.ts",
 			"server.ts",
 			"vite.config.ts",
 		]);
@@ -100,6 +102,7 @@ describe("renderApp", () => {
 			"lambda.ts",
 			"lang.d.ts",
 			"manifest.ts",
+			"register.d.ts",
 			"vite.config.ts",
 		]);
 		expect(files["app.ts"]).toBe(render("node")["app.ts"]);

@@ -4,11 +4,11 @@
  *
  * ```ts
  * export const NewCheckout = Feature.make("new-checkout", {
- * 	for: User,
+ * 	per: User,
  * 	resolve: (user) => user.email.endsWith("@acme.test"),
  * });
  *
- * if (yield* Feature.active(NewCheckout, user)) ...
+ * if (yield* NewCheckout.active(user)) ...
  * ```
  *
  * `space feature:activate new-checkout` turns it on for everyone, and
@@ -31,8 +31,8 @@ export type Resolve<S, E, R> = (scope: S) => boolean | Effect.Effect<boolean, E,
 export type ScopeOf<S> = (abstract new (...args: any) => S) | { readonly Type: S };
 
 export interface FeatureOptions<S, E, R> {
-	/** The kind of scope it is decided for, e.g. the `User` Model or a Schema. Only its type is used. */
-	readonly for: ScopeOf<S>;
+	/** The kind of scope it is decided per, e.g. the `User` Model or a Schema. Only its type is used. */
+	readonly per: ScopeOf<S>;
 	/** Decides it for a scope that has no stored value yet. Default: off. */
 	readonly resolve?: Resolve<S, E, R>;
 	/** A scope's key in storage. Default: its `id`. */
@@ -54,6 +54,23 @@ export interface Feature<S = unknown, E = never, R = never> {
 		readonly remember: boolean;
 	};
 	readonly name: string;
+	/**
+	 * Whether it is on for `scope`: everyone's value if one was set, then the
+	 * value stored for the scope, else what `resolve` decides, stored so it is
+	 * decided once (unless `remember: false`). A request gets the same answer
+	 * each time it asks. When Kv can't be reached, the answer is `resolve`'s,
+	 * unsaved, and a warning is logged: a check doesn't fail the request.
+	 */
+	readonly active: (scope: S) => Effect.Effect<boolean, E, R | Kv>;
+	/** Turns it on for `scope`, or for everyone without one. */
+	readonly activate: (scope?: S) => Effect.Effect<void, KvError, Kv>;
+	/** Turns it off for `scope`, or for everyone without one. */
+	readonly deactivate: (scope?: S) => Effect.Effect<void, KvError, Kv>;
+	/**
+	 * Drops the value stored for `scope`, so `resolve` decides it again; without
+	 * one, drops everyone's value, so each scope's own counts again.
+	 */
+	readonly forget: (scope?: S) => Effect.Effect<void, KvError, Kv>;
 }
 
 const defaultKey = (scope: unknown) => {
@@ -61,20 +78,6 @@ const defaultKey = (scope: unknown) => {
 	if (typeof id === "string" || typeof id === "number" || typeof id === "bigint") return `${id}`;
 	throw new Error("Feature: the scope has no id; pass key: (scope) => ... to Feature.make");
 };
-
-/** A Feature named `name`, decided per scope of `options.for` by `options.resolve`. */
-export const make = <S, E = never, R = never>(
-	name: string,
-	options: FeatureOptions<S, E, R>,
-): Feature<S, E, R> => ({
-	name,
-	[FEATURE]: {
-		name,
-		resolve: options.resolve ?? (() => false),
-		key: options.key ?? defaultKey,
-		remember: options.remember ?? true,
-	},
-});
 
 /** `:` separates the parts of a key and `*` is everyone, so a name or a scope key holds neither as typed. */
 const part = (text: string) =>
@@ -104,19 +107,13 @@ const told = Effect.map(Effect.serviceOption(HttpServerRequest.HttpServerRequest
 const changed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 	Effect.tap(effect, () => Effect.map(told, (seen) => seen?.clear()));
 
-/**
- * Whether `feature` is on for `scope`: everyone's value if one was set, then
- * the value stored for the scope, else what `resolve` decides, stored so it
- * is decided once (unless the Feature has `remember: false`). A request gets the same answer each time it asks. When Kv
- * can't be reached, the answer is `resolve`'s, unsaved, and a warning is logged:
- * a check doesn't fail the request for it.
- */
-export const active = <S, E, R>(
-	feature: Feature<S, E, R>,
+/** Whether a Feature is on for `scope`; see {@link Feature}'s `active`. */
+const active = <S, E, R>(
+	feature: Feature<S, E, R>[typeof FEATURE],
 	scope: S,
 ): Effect.Effect<boolean, E, R | Kv> =>
 	Effect.gen(function* () {
-		const { name, resolve, key, remember } = feature[FEATURE];
+		const { name, resolve, key, remember } = feature;
 		const own = storageKey(name, key(scope));
 		const seen = yield* told;
 		const before = seen?.get(own);
@@ -145,39 +142,30 @@ export const active = <S, E, R>(
 		return value;
 	});
 
-/** Turns `feature` on for `scope`, or for everyone without one. */
-export const activate = <S>(
-	feature: Feature<S, any, any>,
-	scope?: S,
-): Effect.Effect<void, KvError, Kv> =>
-	write(
-		storageKey(feature.name, scope === undefined ? undefined : feature[FEATURE].key(scope)),
-		true,
-	).pipe(changed);
+/** Where `feature`'s value for `scope` is stored, or everyone's without one. */
+const keyOf = <S>(feature: Feature<S, any, any>[typeof FEATURE], scope: S | undefined) =>
+	storageKey(feature.name, scope === undefined ? undefined : feature.key(scope));
 
-/** Turns `feature` off for `scope`, or for everyone without one. */
-export const deactivate = <S>(
-	feature: Feature<S, any, any>,
-	scope?: S,
-): Effect.Effect<void, KvError, Kv> =>
-	write(
-		storageKey(feature.name, scope === undefined ? undefined : feature[FEATURE].key(scope)),
-		false,
-	).pipe(changed);
-
-/**
- * Drops the value stored for `scope`, so `resolve` decides it again; without
- * one, drops everyone's value, so each scope's own counts again.
- */
-export const forget = <S>(
-	feature: Feature<S, any, any>,
-	scope?: S,
-): Effect.Effect<void, KvError, Kv> =>
-	Kv.use((kv) =>
-		kv.delete(
-			storageKey(feature.name, scope === undefined ? undefined : feature[FEATURE].key(scope)),
-		),
-	).pipe(changed);
+/** A Feature named `name`, decided per scope of `options.per` by `options.resolve`. */
+const make = <S, E = never, R = never>(
+	name: string,
+	options: FeatureOptions<S, E, R>,
+): Feature<S, E, R> => {
+	const state = {
+		name,
+		resolve: options.resolve ?? (() => false),
+		key: options.key ?? defaultKey,
+		remember: options.remember ?? true,
+	};
+	return {
+		name,
+		[FEATURE]: state,
+		active: (scope) => active(state, scope),
+		activate: (scope) => write(keyOf(state, scope), true).pipe(changed),
+		deactivate: (scope) => write(keyOf(state, scope), false).pipe(changed),
+		forget: (scope) => Kv.use((kv) => kv.delete(keyOf(state, scope))).pipe(changed),
+	};
+};
 
 /**
  * Sets a Feature by name, as `space feature:activate` does: `scope` is a
@@ -192,5 +180,5 @@ export const setByName = (
 	return value === undefined ? Kv.use((kv) => kv.delete(key)) : write(key, value);
 };
 
-/** Features: `Feature.make`, then `Feature.active(F, user)` where the new path starts. */
-export const Feature = { make, active, activate, deactivate, forget } as const;
+/** Features: `Feature.make`, then `F.active(user)` where the new path starts. */
+export const Feature = { make } as const;

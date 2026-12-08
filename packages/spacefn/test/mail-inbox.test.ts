@@ -15,10 +15,10 @@ import {
 	type Envelope,
 	type ReceivedMail,
 } from "../src/services/mail/inbox.ts";
-import { Mail, Mailable, MailOutbox } from "../src/services/mail/index.ts";
+import { Mailable, MailOutbox, MailDriver, Inbox } from "../src/services/mail/index.ts";
 import { dir } from "./node/helpers.ts";
 
-const Support = Mail.inbox("support", {
+const Support = Inbox.make("support", {
 	domain: "in.example.com",
 	addresses: ["help@in.example.com", "billing@in.example.com"],
 });
@@ -62,7 +62,7 @@ const envelope = (to: string, done: string[] = []): Envelope => ({
 	reject: (reason) => Effect.sync(() => void done.push(`reject ${reason}`)),
 });
 
-const layer = Layer.merge(bucketLayer(join(dir, "inbox")), Mail.memory);
+const layer = Layer.merge(bucketLayer(join(dir, "inbox")), MailDriver.memory);
 
 describe("Inbox", () => {
 	it("is a Resource with a bucket of its own", () => {
@@ -75,13 +75,13 @@ describe("Inbox", () => {
 			bucket: "inbox-support",
 			bucketBinding: "BUCKET_INBOX_SUPPORT",
 		});
-		const bad = (options: Parameters<typeof Mail.inbox>[1]) => () => Mail.inbox("x", options);
+		const bad = (options: Parameters<typeof Inbox.make>[1]) => () => Inbox.make("x", options);
 		expect(bad({ domain: "In.example.com", addresses: [] })).toThrow(/lowercase domain/);
 		expect(bad({ domain: "in.example.com", addresses: [] })).toThrow(/at least one/);
 		expect(bad({ domain: "in.example.com", addresses: ["a@example.com" as never] })).toThrow(
 			/not a lowercase address on in.example.com/,
 		);
-		expect(() => Mail.inbox("Support", { domain: "in.example.com", addresses: [] })).toThrow(
+		expect(() => Inbox.make("Support", { domain: "in.example.com", addresses: [] })).toThrow(
 			/lowercase letters/,
 		);
 	});

@@ -10,10 +10,10 @@ import { sendTestMail } from "../../src/observe/dashboard.ts";
 import { Observe } from "../../src/observe/resource.ts";
 import { ObserveRuntime } from "../../src/observe/service.ts";
 import { INFRA } from "../../src/resource.ts";
-import { Mail } from "../../src/services/mail/index.ts";
+import { MailDriver, Inbox } from "../../src/services/mail/index.ts";
 import { dir } from "../node/helpers.ts";
 
-const observe = Observe.make({ access: () => true });
+const observe = Observe.make("observe", { access: "authenticated" });
 const runtime = (dev: boolean) =>
 	Layer.mergeAll(
 		ConfigProvider.layer(
@@ -30,7 +30,7 @@ const runtime = (dev: boolean) =>
 		}),
 	);
 
-const Support = Mail.inbox("support", {
+const Support = Inbox.make("support", {
 	domain: "in.example.com",
 	addresses: ["help@in.example.com"],
 });
@@ -52,7 +52,9 @@ describe("Observe's test mail", () => {
 			);
 			const app = HttpRouter.toWebHandler(
 				Layer.effectDiscard(inboxRoute([handler])).pipe(
-					HttpRouter.provideRequest(Layer.merge(bucketLayer(join(dir, "test-mail")), Mail.memory)),
+					HttpRouter.provideRequest(
+						Layer.merge(bucketLayer(join(dir, "test-mail")), MailDriver.memory),
+					),
 					Layer.provide(HttpServer.layerServices),
 				),
 				{ disableLogger: true },

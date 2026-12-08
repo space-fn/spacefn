@@ -52,7 +52,7 @@ const renderUiApp = (
 		'import { Schema } from "effect";',
 		'import { Router, UiSchema } from "effect/ui";',
 		'import { Html } from "effect/ui/html";',
-		'import { pageView } from "spacefn/ui";',
+		'import { pageView } from "spacefn/internal/ui";',
 		"",
 		...(head ? [`import head from ${str(fromUi(head, out))};`] : []),
 		...pages.map((page, i) => `import Page${i} from ${str(fromUi(page.file, out))};`),
@@ -113,8 +113,8 @@ const renderClient = (lang: boolean, pathPrefix: boolean) =>
 		'import { Router } from "effect/ui";',
 		'import { BrowserRouter, HtmlHydrate } from "effect/ui/html";',
 		lang
-			? 'import { apiClient, langLayer } from "spacefn/ui";'
-			: 'import { apiClient } from "spacefn/ui";',
+			? 'import { apiClient, translationLayer } from "spacefn/internal/ui";'
+			: 'import { apiClient } from "spacefn/internal/ui";',
 		'import { defineGestures } from "spacefn/ui/client";',
 		"",
 		...(lang ? ['import * as lang from "../lang/index.ts";'] : []),
@@ -136,8 +136,8 @@ const renderClient = (lang: boolean, pathPrefix: boolean) =>
 					"\t\tstate,",
 					"\t).pipe(",
 					pathPrefix
-						? "\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute, base: (segment) => lang.locales.some((locale) => locale === segment) }), apiClient(api), langLayer(lang)]),"
-						: "\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute }), apiClient(api), langLayer(lang)]),",
+						? "\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute, base: (segment) => lang.locales.some((locale) => locale === segment) }), apiClient(api), translationLayer(lang)]),"
+						: "\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute }), apiClient(api), translationLayer(lang)]),",
 				]
 			: [
 					'\tHtmlHydrate.hydrate(App, Router.props(AppRoute), document.getElementById("app")!, state).pipe(',

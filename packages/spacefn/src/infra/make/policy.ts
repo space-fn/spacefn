@@ -17,7 +17,7 @@ export const policyCode = (
 		` * a boolean or an Effect of one. Ask it with \`${Name}Policy.can(...)\` in \`access\`,`,
 		` * or \`${Name}Policy.authorize(...)\` in a handler.`,
 		` */`,
-		`export const ${Name}Policy = Policy.for(${Name}, {`,
+		`export const ${Name}Policy = Policy.make(${Name}, {`,
 		...rules.map(
 			(rule) => `\t${rule}: () => ${answer},${comment === undefined ? "" : ` // ${comment}`}`,
 		),

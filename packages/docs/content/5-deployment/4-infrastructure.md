@@ -41,6 +41,29 @@ A Lambda Function answers in one piece, so AWS has no live updates: the `Bus` de
 
 A Resource two Apps list, such as one database, is created once and shared.
 
+## Raw Alchemy resources
+
+When spacefn has no Resource for what you need, make the Alchemy resource yourself and hand it to an App with `bind`. Each key is the binding's name, in capitals:
+
+```ts [infra/app.ts]
+import * as CF from "@alchemy.run/cloudflare";
+
+export const Web = App.make("web", {
+	uses: [Main],
+	bind: { AUDIT: CF.KV.Namespace("AUDIT") },
+});
+```
+
+On Cloudflare each becomes a binding of the Worker, read in Cloudflare-only code with `const { AUDIT } = yield* CloudflareEnv`. A name spacefn's own bindings use, such as `KV`, stops the deploy.
+
+AWS and Node have no bindings: each value must be a string, which the App gets as an env variable. Bind what the App needs of the resource, such as its URL:
+
+```ts [infra/app.ts]
+bind: { AUDIT_QUEUE_URL: Effect.map(AWS.SQS.Queue("AUDIT"), (queue) => queue.queueUrl) },
+```
+
+On AWS the Function gets no permissions for a bound resource: grant them in the stack yourself. A resource bound to several Apps is made once.
+
 ## Variables
 
 Each App gets only the variables it lists in `uses`, read from `.env.<stage>` and the environment. Secrets become Worker secrets on Cloudflare. A variable an App needs (one with no default that isn't optional) must be set at deploy: `space deploy` fails before it changes anything and names the ones that are missing. libSQL databases add `DB_<NAME>_URL` and `DB_<NAME>_AUTH_TOKEN`, Postgres ones `DB_<NAME>_URL`, and every App gets `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`. An App that uses Observe gets `SPACE_OBSERVE_URL` and Observe's token. On Node, Observe gets a ClickHouse container on a network of its own, unless its `store` names a ClickHouse URL, which it then gets as a secret.

@@ -3,7 +3,7 @@ import { Mailable } from "spacefn";
 
 /** An invite to join a workspace, with the link that accepts it. */
 export class InviteMail extends Mailable.Class<InviteMail>("InviteMail")(
-	{ to: Schema.String, workspace: Schema.String, link: Schema.String },
+	{ workspace: Schema.String, link: Schema.String },
 	{
 		subject: (mail) => `You're invited to ${mail.workspace}`,
 		view: (h, mail) =>
@@ -19,7 +19,7 @@ export class InviteMail extends Mailable.Class<InviteMail>("InviteMail")(
 
 /** What the billing stub sends instead of a charge. */
 export class ReceiptMail extends Mailable.Class<ReceiptMail>("ReceiptMail")(
-	{ to: Schema.String, workspace: Schema.String, plan: Schema.String },
+	{ workspace: Schema.String, plan: Schema.String },
 	{
 		subject: (mail) => `${mail.workspace} is on the ${mail.plan} plan`,
 		view: (h, mail) =>

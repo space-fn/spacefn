@@ -1,5 +1,6 @@
 import { Effect, Layer } from "effect";
-import { RateLimiter, RateLimiterError, type RateHit } from "spacefn";
+import { RateLimiterError } from "spacefn";
+import { RateLimiter, type RateHit } from "spacefn/internal/runtime";
 
 import { binding, type WorkerEnv } from "./bindings.ts";
 

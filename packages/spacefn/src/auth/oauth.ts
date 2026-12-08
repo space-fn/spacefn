@@ -8,6 +8,7 @@ import {
 	HttpServerResponse,
 } from "effect/http";
 
+import type { DurationInput } from "../duration.ts";
 import { constantTimeEqual, randomBytes, toBase64Url } from "./encoding.ts";
 
 /** Who signed in, the same shape for every provider. */
@@ -48,7 +49,7 @@ export interface OAuthClient {
 	 * (the code exchange, then the profile). Default 10 seconds. Past it the
 	 * sign-in fails with an `OAuthError`, not the Platform's own time limit.
 	 */
-	readonly timeout?: Duration.Input;
+	readonly timeout?: DurationInput;
 }
 
 /** How a provider works: where to send the user, where to trade the code, and how to read the profile. */

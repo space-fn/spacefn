@@ -62,10 +62,10 @@ export const renderLang = (plan: AppPlan): Record<string, string> => {
 
 /**
  * Source of `.space/lang.d.ts`: adds the Apps' Translation keys and Locales to
- * `LangRegistry`, so `t` checks each key and its arguments. A Stack's Apps
+ * `TranslationRegistry`, so `t` checks each key and its arguments. A Stack's Apps
  * share it, so with several, `t` takes any of their keys.
  */
-export const renderLangRegistry = (plans: readonly AppPlan[]): string => {
+export const renderTranslationRegistry = (plans: readonly AppPlan[]): string => {
 	const index = plans
 		.filter((plan) => plan.lang)
 		.map((plan) => `import(${str(`./${plan.out ? `${plan.out}/` : ""}lang/index.ts`)})`);
@@ -75,9 +75,9 @@ export const renderLangRegistry = (plans: readonly AppPlan[]): string => {
 		"",
 		'declare module "spacefn" {',
 		index.length === 0
-			? "\tinterface LangRegistry {}"
+			? "\tinterface TranslationRegistry {}"
 			: [
-					"\tinterface LangRegistry {",
+					"\tinterface TranslationRegistry {",
 					`\t\treadonly translations: ${index.map((i) => `${i}.Translations`).join(" & ")};`,
 					`\t\treadonly locale: ${index.map((i) => `${i}.Locale`).join(" | ")};`,
 					"\t}",

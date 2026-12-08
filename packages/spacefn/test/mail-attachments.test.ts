@@ -3,16 +3,21 @@ import { Effect, Layer, Redacted, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import { Bucket } from "../src/services/bucket.ts";
-import { Mail, Mailable, MailError, MailOutbox, renderMail } from "../src/services/mail/index.ts";
+import {
+	Mail,
+	Mailable,
+	MailError,
+	MailOutbox,
+	renderMail,
+	MailDriver,
+} from "../src/services/mail/index.ts";
 import { MiB } from "../src/services/mail/message.ts";
 
 const Invoices = Bucket.make("invoices");
 
 class InvoiceMail extends Mailable.Class<InvoiceMail>("InvoiceMail")(
-	{ to: Schema.String, key: Schema.String },
+	{ key: Schema.String },
 	{
-		cc: () => "Accounts <accounts@example.com>",
-		bcc: () => ["audit@example.com"],
 		replyTo: () => "billing@example.com",
 		subject: () => "Your invoice",
 		view: (h) => h.p("Attached."),
@@ -24,7 +29,7 @@ class InvoiceMail extends Mailable.Class<InvoiceMail>("InvoiceMail")(
 ) {}
 
 class Sized extends Mailable.Class<Sized>("Sized")(
-	{ to: Schema.String, sizes: Schema.Array(Schema.Number) },
+	{ sizes: Schema.Array(Schema.Number) },
 	{
 		subject: () => "Files",
 		view: (h) => h.p("Files"),
@@ -36,17 +41,12 @@ class Sized extends Mailable.Class<Sized>("Sized")(
 ) {}
 
 class BadName extends Mailable.Class<BadName>("BadName")(
-	{ to: Schema.String },
+	{},
 	{
 		subject: () => "Bad",
 		view: (h) => h.p("Bad"),
 		attachments: () => [Mail.attach({ filename: "a\r\nb.txt", content: "x" })],
 	},
-) {}
-
-class BadCc extends Mailable.Class<BadCc>("BadCc")(
-	{ to: Schema.String },
-	{ cc: () => "eve@evil.test\r\nBcc: x@y.z", subject: () => "Bad", view: (h) => h.p("Bad") },
 ) {}
 
 const invoices = Invoices.layer.pipe(Layer.provide(Bucket.memory));
@@ -72,9 +72,11 @@ describe("Mail attachments", () => {
 	it.effect("renders cc, bcc, replyTo and the attachments, read from a Bucket", () =>
 		Effect.gen(function* () {
 			yield* withInvoice;
-			const message = yield* renderMail(
-				new InvoiceMail({ to: "ada@example.com", key: "2026/inv-7.pdf" }),
-			);
+			const message = yield* renderMail(new InvoiceMail({ key: "2026/inv-7.pdf" }), {
+				to: "ada@example.com",
+				cc: "Accounts <accounts@example.com>",
+				bcc: ["audit@example.com"],
+			});
 			expect(message).toMatchObject({
 				cc: ["Accounts <accounts@example.com>"],
 				bcc: ["audit@example.com"],
@@ -96,7 +98,11 @@ describe("Mail attachments", () => {
 	it.effect("fails when the Bucket has no such object", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
-				renderMail(new InvoiceMail({ to: "ada@example.com", key: "missing.pdf" })),
+				renderMail(new InvoiceMail({ key: "missing.pdf" }), {
+					to: "ada@example.com",
+					cc: "Accounts <accounts@example.com>",
+					bcc: ["audit@example.com"],
+				}),
 			);
 			expect(error).toBeInstanceOf(MailError);
 			expect(error.message).toContain("missing.pdf is not in the bucket");
@@ -105,12 +111,14 @@ describe("Mail attachments", () => {
 
 	it.effect("refuses a cc that isn't an address and a control character in a filename", () =>
 		Effect.gen(function* () {
-			const refused = (mail: object) =>
-				Effect.flip(renderMail(mail)).pipe(Effect.map((error) => error.message));
-			expect(yield* refused(new BadCc({ to: "ada@example.com" }))).toContain(
+			const refused = (mail: object, cc?: string) =>
+				Effect.flip(renderMail(mail, { to: "ada@example.com", cc })).pipe(
+					Effect.map((error) => error.message),
+				);
+			expect(yield* refused(new BadName({}), "eve@evil.test\r\nBcc: x@y.z")).toContain(
 				"is not an email address",
 			);
-			expect(yield* refused(new BadName({ to: "ada@example.com" }))).toContain("control character");
+			expect(yield* refused(new BadName({}))).toContain("control character");
 		}),
 	);
 
@@ -118,7 +126,7 @@ describe("Mail attachments", () => {
 		Effect.gen(function* () {
 			const driver = limited(MiB);
 			const error = yield* Effect.flip(
-				Mail.send(new Sized({ to: "ada@example.com", sizes: [600 * 1024, 600 * 1024] })).pipe(
+				Mail.send(new Sized({ sizes: [600 * 1024, 600 * 1024] }), { to: "ada@example.com" }).pipe(
 					Effect.provide(driver.layer),
 				),
 			);
@@ -126,7 +134,7 @@ describe("Mail attachments", () => {
 				"Sized: file-1.bin takes the attachments to 1.2 MiB, over the Mail driver's limit of 1.0 MiB",
 			);
 			expect(driver.sent).toHaveLength(0);
-			yield* Mail.send(new Sized({ to: "ada@example.com", sizes: [MiB] })).pipe(
+			yield* Mail.send(new Sized({ sizes: [MiB] }), { to: "ada@example.com" }).pipe(
 				Effect.provide(driver.layer),
 			);
 			expect(driver.sent).toHaveLength(1);
@@ -136,13 +144,17 @@ describe("Mail attachments", () => {
 	it.effect("asks for the Bucket the attachments are read from", () =>
 		Effect.gen(function* () {
 			yield* withInvoice;
-			const send = Mail.send(new InvoiceMail({ to: "ada@example.com", key: "2026/inv-7.pdf" }));
+			const send = Mail.send(new InvoiceMail({ key: "2026/inv-7.pdf" }), {
+				to: "ada@example.com",
+				cc: "Accounts <accounts@example.com>",
+				bcc: ["audit@example.com"],
+			});
 			// @ts-expect-error: the Bucket's Resource is needed too.
 			const _withoutBucket: Effect.Effect<void, MailError, Mail> = send;
 			yield* send;
 			const sent = yield* (yield* MailOutbox).sent;
 			expect(sent[0]!.attachments).toHaveLength(2);
-		}).pipe(Effect.provide([invoices, Mail.memory])),
+		}).pipe(Effect.provide([invoices, MailDriver.memory])),
 	);
 
 	it.effect("keeps the attachments' names on the span in space dev", () =>
@@ -166,7 +178,7 @@ describe("Mail attachments", () => {
 			expect(JSON.parse(attributes["mail.attachments"] as string)).toEqual([
 				{ filename: "a.pdf", contentType: "application/pdf", size: 3 },
 			]);
-		}).pipe(Effect.withSpan("Mail Test"), Effect.provide(Mail.platform({ dev: true }))),
+		}).pipe(Effect.withSpan("Mail Test"), Effect.provide(MailDriver.platform({ dev: true }))),
 	);
 
 	it.effect("sends cc, bcc, reply_to and base64 attachments to Resend", () =>
@@ -183,9 +195,13 @@ describe("Mail attachments", () => {
 				),
 			);
 			yield* withInvoice;
-			yield* Mail.send(new InvoiceMail({ to: "ada@example.com", key: "2026/inv-7.pdf" })).pipe(
+			yield* Mail.send(new InvoiceMail({ key: "2026/inv-7.pdf" }), {
+				to: "ada@example.com",
+				cc: "Accounts <accounts@example.com>",
+				bcc: ["audit@example.com"],
+			}).pipe(
 				Effect.provide(
-					Mail.resend({ apiKey: Redacted.make("re_test"), from: "hello@example.com" }).pipe(
+					MailDriver.resend({ apiKey: Redacted.make("re_test"), from: "hello@example.com" }).pipe(
 						Layer.provide(client),
 					),
 				),

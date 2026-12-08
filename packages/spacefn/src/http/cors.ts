@@ -1,5 +1,6 @@
 import { HttpMiddleware } from "effect/http";
 
+import { toSeconds, type DurationInput } from "../duration.ts";
 import { middleware, type Middleware } from "./middleware.ts";
 
 export interface CorsOptions {
@@ -11,8 +12,8 @@ export interface CorsOptions {
 	readonly headers?: readonly string[];
 	/** The response headers a page may read, besides the few a browser always shows. */
 	readonly exposedHeaders?: readonly string[];
-	/** How long a browser may keep a preflight's answer, in seconds. */
-	readonly maxAge?: number;
+	/** How long a browser may keep a preflight's answer, such as `"10 minutes"`. */
+	readonly maxAge?: DurationInput;
 	/** Lets a page send and receive cookies. Browsers refuse it with `origins: "*"`. */
 	readonly credentials?: boolean;
 }
@@ -37,7 +38,7 @@ export const cors = (options: CorsOptions): Middleware =>
 			allowedMethods: options.methods,
 			allowedHeaders: options.headers,
 			exposedHeaders: options.exposedHeaders,
-			maxAge: options.maxAge,
+			maxAge: options.maxAge === undefined ? undefined : toSeconds(options.maxAge),
 			credentials: options.credentials,
 		}),
 	);

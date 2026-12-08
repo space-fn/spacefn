@@ -79,7 +79,7 @@ describe("Lock", () => {
 	);
 
 	it("needs a ttl above zero", () => {
-		expect(() => Lock.make("never", { ttl: 0 })).toThrow(RangeError);
+		expect(() => Lock.make("never", { ttl: "0 millis" })).toThrow(RangeError);
 	});
 
 	it("takes only keys of its Schema", () => {

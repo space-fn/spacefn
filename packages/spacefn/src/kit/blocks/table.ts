@@ -1,5 +1,5 @@
 /**
- * `Ui.table(h, h.queries.<name>, { columns })`: a Query's rows as a table.
+ * `Ui.Table.view(h, h.queries.<name>, { columns })`: a Query's rows as a table.
  * Its columns are typed from the Query's result, and sorting, searching,
  * filtering and paging are messages for the Page, which puts them in the
  * Query's payload, so the server does them. Rows can be selected for bulk
@@ -16,7 +16,7 @@
  * // In the Page:
  * queries: { shops: { query: ListShops, args: ({ model }) => model.table } },
  * view: (h, model) =>
- *   Ui.table(h, h.queries.shops, {
+ *   Ui.Table.view(h, h.queries.shops, {
  *     columns: { name: { header: "Name", sortable: true }, plan: (shop) => Ui.badge(h).children(shop.plan) },
  *     state: model.table,
  *     onChange: (table) => Message.Table({ table }),
@@ -33,7 +33,7 @@ import type { IconName } from "../icons/names.ts";
 import { kitText, pageLocale } from "../lang.ts";
 
 /** What the table asks the server for: a sort, a search, filters and a page. */
-export const TableArgs = Schema.Struct({
+const args = Schema.Struct({
 	sort: Schema.optionalKey(Schema.String),
 	desc: Schema.optionalKey(Schema.Boolean),
 	q: Schema.optionalKey(Schema.String),
@@ -41,23 +41,15 @@ export const TableArgs = Schema.Struct({
 	filters: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 	page: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
 });
-export type TableArgs = typeof TableArgs.Type;
+export type TableArgs = typeof args.Type;
 
 /** A page of rows and how many there are in all. */
-export const TablePage = <S extends Schema.Top>(row: S) =>
+const pageOf = <S extends Schema.Top>(row: S) =>
 	Schema.Struct({ rows: Schema.Array(row), total: Schema.Int });
 export interface TablePage<Row> {
 	readonly rows: ReadonlyArray<Row>;
 	readonly total: number;
 }
-
-/** For a Query that a table draws: `payload: Table.payload`, `success: Table.page(Row)`. */
-export const Table = {
-	payload: TableArgs.fields,
-	page: TablePage,
-	/** The rows to skip for `args.page`, for the Query's handler. */
-	offset: (args: TableArgs, pageSize: number) => ((args.page ?? 1) - 1) * pageSize,
-} as const;
 
 /** One column: its header, how a row's cell draws, and whether it sorts. */
 export interface TableColumn<Row, M> {
@@ -177,7 +169,7 @@ const without = <A>(list: ReadonlyArray<A>, drop: ReadonlyArray<A>) =>
 	list.filter((item) => !drop.includes(item));
 
 /** A table of a Query's rows: an array, or a {@link TablePage} when it pages. */
-export const table = <Row, E, M>(
+const view = <Row, E, M>(
 	h: H<M>,
 	result: AsyncResult.AsyncResult<ReadonlyArray<Row> | TablePage<Row>, E>,
 	o: TableBlockOptions<Row, M>,
@@ -480,3 +472,17 @@ export const table = <Row, E, M>(
 				: null,
 		);
 };
+
+/**
+ * The table block: `Table.view(h, result, options)` draws it, and a Query it
+ * draws takes `payload: Table.payload` and `success: Table.page(Row)`.
+ */
+export const Table = {
+	view,
+	/** What the Page keeps in its Model and the Query takes as its payload. */
+	state: args,
+	payload: args.fields,
+	page: pageOf,
+	/** The rows to skip for `state.page`, for the Query's handler. */
+	offset: (state: TableArgs, pageSize: number) => ((state.page ?? 1) - 1) * pageSize,
+} as const;

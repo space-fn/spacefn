@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import type { SpaceApp } from "spacefn";
-import { StaticFiles } from "spacefn/internal/runtime";
+import { StaticFiles, toSeconds } from "spacefn/internal/runtime";
 
 import { nodeApp, logError, type NodeApp } from "./app.ts";
 import { bunServer, nodeServer } from "./http.ts";
@@ -85,7 +85,7 @@ const supervise = (role: "jobs" | "schedule") => {
 };
 
 /** Below the 30s a container gets to stop, with room left to close the databases. */
-const DRAIN_SECONDS = 10;
+const DRAIN = "10 seconds";
 
 const serveWeb = async (app: NodeApp, children: ("jobs" | "schedule")[]) => {
 	await start(app);
@@ -94,7 +94,7 @@ const serveWeb = async (app: NodeApp, children: ("jobs" | "schedule")[]) => {
 		port: options.port ?? Number(process.env.PORT ?? 3000),
 		hostname: options.hostname ?? process.env.HOST ?? "0.0.0.0",
 		// Bun's default of 10s would cut live pages, whose keepalive comes every 15s.
-		idleTimeout: options.idleTimeout ?? 60,
+		idleTimeout: toSeconds(options.idleTimeout ?? "60 seconds"),
 		fetch: app.fetch,
 	});
 	console.log(`${app.manifest.name} is listening on ${server.url}`);
@@ -104,7 +104,7 @@ const serveWeb = async (app: NodeApp, children: ("jobs" | "schedule")[]) => {
 		// that never ends would otherwise keep the process up until it is killed.
 		const cut = setTimeout(
 			() => void server.stop(true),
-			(options.drainTimeout ?? DRAIN_SECONDS) * 1000,
+			toSeconds(options.drainTimeout ?? DRAIN) * 1000,
 		);
 		await Promise.all([server.stop(), ...supervised.map((child) => child.stop())]);
 		clearTimeout(cut);
@@ -114,7 +114,7 @@ const serveWeb = async (app: NodeApp, children: ("jobs" | "schedule")[]) => {
 
 /**
  * Runs the Jobs or the schedule until SIGTERM. Then `program` is told to stop
- * (its `stop` completes): what is running gets `drainTimeout` seconds to
+ * (its `stop` completes): what is running gets `drainTimeout` to
  * finish, as requests do, before it is interrupted.
  */
 const runJobs = async (
@@ -136,7 +136,7 @@ const runJobs = async (
 		stopNow();
 		const cut = setTimeout(
 			() => void Effect.runPromise(Fiber.interrupt(fiber)),
-			(app.options.drainTimeout ?? DRAIN_SECONDS) * 1000,
+			toSeconds(app.options.drainTimeout ?? DRAIN) * 1000,
 		);
 		await Effect.runPromise(Fiber.await(fiber));
 		clearTimeout(cut);

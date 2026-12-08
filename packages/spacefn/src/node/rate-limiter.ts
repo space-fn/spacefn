@@ -1,5 +1,6 @@
 import { Clock, Effect, Layer } from "effect";
-import { RateLimiter, RateLimiterError } from "spacefn";
+import { RateLimiterError } from "spacefn";
+import { RateLimiter } from "spacefn/internal/runtime";
 
 import { SpaceState, atMostEvery } from "./state.ts";
 

@@ -145,7 +145,7 @@ describe("space make:scaffold", () => {
 					'access: { authenticated: NotePolicy.can("update", ({ payload }) => Note.find(payload.id)) },',
 				);
 				expect(yield* read("app/routes/notes/index.ts")).toContain(
-					"Ui.table(h, h.queries.notes, {",
+					"Ui.Table.view(h, h.queries.notes, {",
 				);
 				expect(yield* read("app/routes/api/reviews/[id].ts")).toContain(
 					'access: { authenticated: ReviewPolicy.can("delete", ({ params }) => Review.find(params.id)) },',
@@ -166,7 +166,7 @@ describe("space make:scaffold", () => {
 
 				// The App's env, which the scaffolded test leaves to the App.
 				const test = join(root, "modules/notes/notes.test.ts");
-				const env = `const env = { SPACE_DATA_DIR: ${JSON.stringify(data)}, AUTH_SECRET: "a-test-secret-that-is-long-enough!", APP_URL: "http://app.test" };`;
+				const env = `const env = { SPACE_DATA_DIR: ${JSON.stringify(data)}, APP_URL: "http://app.test" };`;
 				yield* Effect.promise(async () =>
 					writeFile(test, (await readFile(test, "utf8")).replace("const env = {};", env)),
 				);

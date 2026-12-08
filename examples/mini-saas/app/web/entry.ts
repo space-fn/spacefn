@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { app, Auth, errorPage, Listen, resources, Schedule, staticFiles, telemetry } from "spacefn";
+import { app, Auth, errorPage, resources, Schedule, staticFiles, telemetry } from "spacefn";
 import { platform } from "spacefn/platform";
 
 import { CommentAdded, IssueAssigned } from "#modules/issues/events.ts";
@@ -35,9 +35,9 @@ export default app(manifest, {
 	],
 	// A Job listener is queued; an Effect runs in the request that dispatched the Event.
 	listen: [
-		Listen.to(PlanChanged, [SendReceipt]),
-		Listen.to(IssueAssigned, [NotifyAssignee]),
-		Listen.to(CommentAdded, [({ comment }) => Effect.log(`Comment ${comment.id} added`)]),
+		PlanChanged.listen([SendReceipt]),
+		IssueAssigned.listen([NotifyAssignee]),
+		CommentAdded.listen([({ comment }) => Effect.log(`Comment ${comment.id} added`)]),
 	],
 	onError: errorPage,
 });

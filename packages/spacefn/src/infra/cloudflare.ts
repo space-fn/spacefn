@@ -7,7 +7,7 @@
  * export default Stack.make("shop", { platform: Cloudflare, apps: [Web] });
  * ```
  *
- * `Cloudflare.with({ domain, workersDev, compatibilityDate, waf })` is the
+ * `Cloudflare.make({ domain, workersDev, compatibilityDate, waf })` is the
  * same Platform on your own domain.
  */
 import * as CF from "@alchemy.run/cloudflare";
@@ -24,19 +24,20 @@ import {
 
 import { cloudflareProviders, PullConsumer } from "./cloudflare-pull.ts";
 import { neonProject } from "./neon.ts";
+import { megabytes, type Size } from "./size.ts";
 import type { DeployApp, Platform } from "./stack.ts";
 
 /** 14 days, the longest Cloudflare keeps a message: a failed Job is gone after that. */
 const FAILED_RETENTION_SECONDS = 14 * 24 * 60 * 60;
 
-/** What `Cloudflare.with` takes: how the Apps' Workers are reached and which runtime they run on. */
+/** What `Cloudflare.make` takes: how the Apps' Workers are reached and which runtime they run on. */
 export interface CloudflareDeployOptions {
 	/**
 	 * The hostname the Worker answers on, such as `"shop.example.com"`. Its zone
 	 * must already be in the Cloudflare account; the DNS record and certificate
 	 * are made for it. Left out, domains set in the dashboard are kept as they
 	 * are. One Worker per hostname: with several Apps, give each its own with
-	 * `App.make(name, { platform: Cloudflare.with({ domain }) })`.
+	 * `App.make(name, { platform: Cloudflare.make({ domain }) })`.
 	 */
 	readonly domain?: string;
 	/**
@@ -57,9 +58,18 @@ export interface CloudflareDeployOptions {
 	 * those made in the dashboard or by another Stack.
 	 */
 	readonly waf?: boolean | CloudflareWaf;
+	/**
+	 * The memory each Worker needs. A Worker has 128 MB, which can't be
+	 * raised: more than `"128 MB"` is an error rather than a Worker that runs
+	 * out of memory.
+	 */
+	readonly memory?: Size;
 }
 
-/** The WAF rules `Cloudflare.with({ waf })` blocks, all on the App's `domain` only. */
+/** The memory of a Worker, in MB. */
+export const WORKER_MEMORY = 128;
+
+/** The WAF rules `Cloudflare.make({ waf })` blocks, all on the App's `domain` only. */
 export interface CloudflareWaf {
 	/** `false` leaves out {@link BOT_PROBES}. On by default. */
 	readonly probes?: boolean;
@@ -108,9 +118,9 @@ export const wafRules = (options: CloudflareDeployOptions, dev: boolean) => {
 		return Effect.fail(
 			new SpaceError({
 				code: "DEPLOY_WAF_DOMAIN",
-				message: "Cloudflare.with({ waf }) has no domain to protect",
+				message: "Cloudflare.make({ waf }) has no domain to protect",
 				file: "infra/app.ts",
-				hint: 'Set the App\'s domain too: Cloudflare.with({ domain: "example.com", waf: true }).',
+				hint: 'Set the App\'s domain too: Cloudflare.make({ domain: "example.com", waf: true }).',
 			}),
 		);
 	const paths = [...(waf.probes === false ? [] : BOT_PROBES), ...(waf.paths ?? [])];
@@ -167,7 +177,7 @@ const inboxRouting = (app: DeployApp, workerName: Output.Output<string>) =>
 					code: "DEPLOY_INBOX_APEX",
 					message: `Inbox ${name} would take every mail of ${domain}: it is the zone itself`,
 					file: "infra/",
-					hint: `Receive on a subdomain such as in.${domain}, or pass apex: true to Mail.inbox if no one else gets mail at ${domain}.`,
+					hint: `Receive on a subdomain such as in.${domain}, or pass apex: true to Inbox.make if no one else gets mail at ${domain}.`,
 				});
 			yield* app.shared(
 				`EMAIL_ROUTING_${zone.id}`,
@@ -219,6 +229,25 @@ const R2_UPLOAD_CORS = [
 	},
 ];
 
+/** A bound resource named as one of spacefn's bindings would take its place in the Worker's env: the deploy stops. */
+export const reservedBindings = (
+	app: string,
+	bind: Readonly<Record<string, unknown>>,
+	bindings: Readonly<Record<string, unknown>>,
+) => {
+	const taken = Object.keys(bind).filter((name) => name in bindings);
+	return taken.length === 0
+		? Effect.void
+		: Effect.fail(
+				new SpaceError({
+					code: "DEPLOY_BIND_RESERVED",
+					message: `App ${app} binds resources under names spacefn's bindings use: ${taken.join(", ")}`,
+					file: "infra/app.ts",
+					hint: "Give each another name in App.make's bind.",
+				}),
+			);
+};
+
 /** A variable named as a binding would take its place in the Worker's env: the deploy stops. */
 export const shadowedBindings = (
 	app: string,
@@ -251,7 +280,7 @@ export const oneAppPerDomain = (domain: string | undefined) => {
 						code: "DEPLOY_DOMAIN_SHARED",
 						message: `Apps ${first} and ${app} would both deploy to ${domain}`,
 						file: "infra/app.ts",
-						hint: "Give each App its own: App.make(name, { platform: Cloudflare.with({ domain }) }), and leave the domain off the Stack's Platform.",
+						hint: "Give each App its own: App.make(name, { platform: Cloudflare.make({ domain }) }), and leave the domain off the Stack's Platform.",
 					}),
 				);
 	};
@@ -357,6 +386,9 @@ const deployApp = (
 		for (const { className, binding } of app.workflows)
 			bindings[binding] = CF.Workflow(className, { className });
 
+		yield* reservedBindings(app.name, app.bind, bindings);
+		for (const [name, resource] of Object.entries(app.bind)) bindings[name] = yield* resource;
+
 		yield* shadowedBindings(app.name, app.variables, bindings);
 		Object.assign(bindings, app.variables);
 
@@ -420,13 +452,19 @@ const deployApp = (
 		return { url: worker.url };
 	});
 
-const platform = (options: CloudflareDeployOptions): Platform => ({
-	name: "cloudflare",
-	providers: cloudflareProviders,
-	// Deploy state in the Cloudflare account, so CI and other machines share it. Local under `space dev`.
-	state: () => (process.env.ALCHEMY_DEV ? Alchemy.localState() : CF.state()),
-	deploy: deploy(options),
-});
+const make = (options: CloudflareDeployOptions = {}): Platform => {
+	if (options.memory && megabytes(options.memory) > WORKER_MEMORY)
+		throw new Error(
+			`Cloudflare.make({ memory: "${options.memory}" }): a Worker has ${WORKER_MEMORY} MB, which can't be raised.`,
+		);
+	return {
+		name: "cloudflare",
+		providers: cloudflareProviders,
+		// Deploy state in the Cloudflare account, so CI and other machines share it. Local under `space dev`.
+		state: () => (process.env.ALCHEMY_DEV ? Alchemy.localState() : CF.state()),
+		deploy: deploy(options),
+	};
+};
 
 export const Cloudflare: Platform & {
 	/**
@@ -434,8 +472,8 @@ export const Cloudflare: Platform & {
 	 * compatibility date, or behind a WAF rule that blocks bot probes:
 	 *
 	 * ```ts
-	 * platform: Cloudflare.with({ domain: "shop.example.com", workersDev: false, waf: true })
+	 * platform: Cloudflare.make({ domain: "shop.example.com", workersDev: false, waf: true })
 	 * ```
 	 */
-	readonly with: (options: CloudflareDeployOptions) => Platform;
-} = { ...platform({}), with: platform };
+	readonly make: typeof make;
+} = { ...make(), make };

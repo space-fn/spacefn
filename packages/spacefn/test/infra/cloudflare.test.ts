@@ -64,7 +64,7 @@ describe("the Cloudflare Platform's Worker settings", () => {
 	});
 
 	it("is the same Platform with options", () => {
-		expect(Cloudflare.with({ domain: "shop.example.com" }).name).toBe(Cloudflare.name);
+		expect(Cloudflare.make({ domain: "shop.example.com" }).name).toBe(Cloudflare.name);
 	});
 });
 

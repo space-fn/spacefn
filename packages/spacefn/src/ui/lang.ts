@@ -48,7 +48,7 @@ const fetchOverrides: LoadOverrides = (module, locale) =>
 	);
 
 /** {@link LangQuery}, loading from the App's generated Lang module, with its Overrides. */
-export const langLayer = (module: LangModule, overrides: LoadOverrides = fetchOverrides) => {
+export const translationLayer = (module: LangModule, overrides: LoadOverrides = fetchOverrides) => {
 	setAppLocales(module);
 	return LangQuery.toLayer(({ locale, namespaces }) =>
 		overrides(module, locale).pipe(

@@ -15,7 +15,7 @@ The guides build one app as they go: a todo list where people sign in, add todos
 | [Pages](3-pages.md)                        | Pages: params, access, Queries and Commands, Datastar pages               |
 | [Frontend](4-frontend.md)                  | Effect UI pages, server queries and commands, the head, CSS               |
 | [Database](5-database.md)                  | Migrations, typed SQL queries, drivers, a database per tenant             |
-| [Services](6-services.md)                  | Kv, Blob, Queue, Bus and RateLimiter, and what backs them per Platform    |
+| [Services](6-services.md)                  | Kv, Blob, Queue, Bus, rate limits, and what backs them per Platform       |
 | [Jobs, Events and the schedule](7-jobs.md) | Background Jobs, Events, scheduled tasks, Mail and Notifications          |
 | [Auth](8-auth.md)                          | make:auth, sessions, passwords, rate limiting, TOTP, signed tokens, OAuth |
 | [Testing](9-testing.md)                    | Testing modules, pages and routes in memory                               |

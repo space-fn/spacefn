@@ -66,7 +66,7 @@ export const About = Query.make("About", {
 		token: Schema.Boolean,
 	}),
 	access: "anyone",
-	staleTime: "Infinity",
+	staleTime: "forever",
 });
 
 export const Overview = Query.make("Overview", {

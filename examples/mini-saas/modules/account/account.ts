@@ -1,6 +1,7 @@
 // The account page's server side: two-factor sign-in and API tokens.
 import { Effect, Option, Schema } from "effect";
 import {
+	ApiToken,
 	Auth,
 	BadRequest,
 	clientNetwork,
@@ -13,11 +14,13 @@ import {
 } from "spacefn";
 import type { Ability } from "spacefn/ui";
 
-import { AuthSecret } from "#infra/auth.ts";
 import { TwoFactor, User } from "#modules/users/models.ts";
 
 /** The token SignIn answers with when the user has two-factor on. */
-export const TwoFactorChallenge = SignedToken.make("two-factor", { ttl: "5 minutes" });
+export const TwoFactorChallenge = SignedToken.make("two-factor", {
+	subject: Schema.String,
+	ttl: "5 minutes",
+});
 
 const ISSUER = "mini-saas";
 
@@ -39,7 +42,7 @@ const hashes = (row: TwoFactor): string[] => JSON.parse(row.recoveryCodes) as st
 export const challengeFor = (user: User) =>
 	Effect.gen(function* () {
 		if (Option.isNone(yield* confirmedOf(user))) return null;
-		return yield* TwoFactorChallenge.issue(String(user.id), yield* AuthSecret);
+		return yield* TwoFactorChallenge.issue(String(user.id));
 	});
 
 /**
@@ -138,7 +141,7 @@ export const signInTwoFactor = ({
 		yield* TwoFactorTries.hit(yield* clientNetwork).pipe(
 			Effect.catchTag("RateLimiterError", Effect.die),
 		);
-		const claims = yield* TwoFactorChallenge.verify(challenge, yield* AuthSecret).pipe(
+		const claims = yield* TwoFactorChallenge.verify(challenge).pipe(
 			Effect.catchTag("InvalidToken", () => Effect.fail(refused)),
 		);
 		const user = yield* User.find(Number(claims.subject));
@@ -149,7 +152,7 @@ export const signInTwoFactor = ({
 	});
 
 export const tokens = Effect.gen(function* () {
-	const list = yield* Auth.tokens(yield* Auth.user);
+	const list = yield* ApiToken.list(yield* Auth.user);
 	return list.map((token) => ({
 		id: token.id,
 		name: token.name,
@@ -166,15 +169,15 @@ export const createToken = ({
 	readonly abilities: readonly Ability[];
 }) =>
 	Effect.map(
-		Effect.flatMap(Auth.user, (user) => Auth.token({ user, name, abilities })),
+		Effect.flatMap(Auth.user, (user) => ApiToken.issue({ user, name, abilities })),
 		(token) => ({ token }),
 	);
 
 export const revokeToken = ({ id }: { readonly id: string }) =>
 	Effect.gen(function* () {
 		const user = yield* Auth.user;
-		const list = yield* Auth.tokens(user);
+		const list = yield* ApiToken.list(user);
 		if (!list.some((token) => token.id === id))
 			return yield* new NotFound({ message: "No such token" });
-		yield* Auth.revokeToken(user, id);
+		yield* ApiToken.revoke(user, id);
 	});

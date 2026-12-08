@@ -7,6 +7,6 @@ import { User } from "#modules/users/models.ts";
  * `space feature:activate public-api --for <user id>` lets one in early.
  */
 export const PublicApi = Feature.make("public-api", {
-	for: User,
+	per: User,
 	resolve: (user) => user.email_verified_at !== null,
 });

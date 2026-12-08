@@ -33,6 +33,8 @@ describe("scanApp", () => {
 				lang: {},
 				codeFiles: [],
 				channelFiles: [],
+				queuedFiles: [],
+				eventTags: [],
 				durableObjects: [],
 				workflows: [],
 				assets: [],
@@ -41,6 +43,34 @@ describe("scanApp", () => {
 				db: [],
 				gitignore: undefined,
 			});
+		}),
+	);
+
+	it.effect("lists the files that declare a Mailable or Notification naming a queue", () =>
+		Effect.gen(function* () {
+			yield* write({
+				"modules/shops/mail.ts": 'Mailable.Class<A>("A")({}, { queue: Emails })',
+				"modules/shops/notifications.ts": 'Notification.Class<B>("B")({}, { recipient: User })',
+				"modules/shops/mail.test.ts": 'Mailable.Class<C>("C")({}, { queue: Emails })',
+			});
+			expect((yield* scanApp(root, "app", ["modules"])).queuedFiles).toEqual([
+				"modules/shops/mail.ts",
+			]);
+		}),
+	);
+
+	it.effect("lists the tags of the Events the code declares, not the tests", () =>
+		Effect.gen(function* () {
+			yield* write({
+				"modules/issues/events.ts":
+					'class B extends Event.Class<B>("IssueChanged")({}) {}\nclass A extends Event.Class<A>(\n\t"CommentAdded",\n)({}) {}',
+				"lib/again.ts": "Event.Class<C>('IssueChanged')({})",
+				"modules/issues/events.test.ts": 'Event.Class<D>("TestOnly")({})',
+			});
+			expect((yield* scanApp(root, "app", ["modules", "lib"])).eventTags).toEqual([
+				"CommentAdded",
+				"IssueChanged",
+			]);
 		}),
 	);
 

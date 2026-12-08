@@ -5,6 +5,7 @@ import type { ApiHandlers } from "./http/api.ts";
 import type { Endpoint } from "./http/route.ts";
 import type { LocaleSource } from "./lang/locale.ts";
 import { INFRA, type Resource, type ResourceId, type ResourceInfo } from "./resource.ts";
+import type { ModuleName } from "./ui/access.ts";
 
 /** The Platforms spacefn ships. Each is a module: `spacefn/cloudflare`, `spacefn/node`, `spacefn/aws`. */
 export type PlatformName = "cloudflare" | "node" | "aws";
@@ -79,17 +80,29 @@ export interface AppDefinition<U extends readonly Resource[] = readonly Resource
 	/** Overrides the Stack's Platform. */
 	readonly platform?: PlatformRef;
 	/** Translations: `default` is the Locale whose Lang files give the keys and their types. Default `en`. */
-	readonly lang?: LangDefinition;
+	readonly locale?: LocaleDefinition;
 	/**
 	 * The folders of `modules/` whose `*.server.ts` files this App serves, such as
 	 * `["workspaces"]`. Default every module. `lib/` and the other code folders
-	 * are served either way.
+	 * are served either way. Checked against the folders codegen finds.
 	 */
-	readonly modules?: readonly string[];
+	readonly modules?: readonly ModuleName[];
+	/**
+	 * Raw Alchemy resources for the App, by binding name, for what spacefn has
+	 * no Resource for: on Cloudflare each is a binding of the Worker
+	 * (`env.ALERTS`); on AWS and Node each must give a string, such as a
+	 * topic's ARN, which is the App's env variable of that name. A resource
+	 * bound to several Apps is made once.
+	 *
+	 * ```ts
+	 * bind: { ALERTS: Cloudflare.Queues.Queue("alerts") }
+	 * ```
+	 */
+	readonly bind?: Readonly<Record<string, Effect.Effect<unknown, any, any>>>;
 }
 
 /** An App's Translation settings, from `App.make`. */
-export interface LangDefinition {
+export interface LocaleDefinition {
 	/** The Locale whose Lang files give every key; `en` when not set. */
 	readonly default?: string;
 	/** Where a request's Locale comes from, first match wins: `[Locale.path(), Locale.cookie(), Locale.header()]`. Locales are URL prefixes only where `Locale.path()` is listed. The cookie, then `Accept-Language`, when not set. */
@@ -108,12 +121,14 @@ export interface App<
 		readonly routes: string | undefined;
 		readonly uses: U;
 		readonly platform: PlatformRef | undefined;
-		readonly lang?: LangDefinition;
+		readonly lang?: LocaleDefinition;
 		readonly modules?: readonly string[];
+		readonly bind?: Readonly<Record<string, Effect.Effect<unknown, any, any>>>;
 	};
 }
 
 const NAME = /^[a-z][a-z0-9-]*$/;
+const BINDING = /^[A-Z][A-Z0-9_]*$/;
 
 export const App = {
 	/**
@@ -143,14 +158,20 @@ export const App = {
 			throw new Error(
 				`App "${name}" is not a valid name: use lowercase letters, digits and -, starting with a letter (and not "db").`,
 			);
+		const misnamed = Object.keys(definition.bind ?? {}).filter((key) => !BINDING.test(key));
+		if (misnamed.length > 0)
+			throw new Error(
+				`App "${name}" binds ${misnamed.join(", ")}: name each binding in capitals, digits and _, such as ALERTS.`,
+			);
 		return {
 			[APP]: {
 				name,
 				routes: definition.routes,
 				uses: definition.uses,
 				platform: definition.platform,
-				...(definition.lang ? { lang: definition.lang } : {}),
+				...(definition.locale ? { lang: definition.locale } : {}),
 				...(definition.modules ? { modules: definition.modules } : {}),
+				...(definition.bind ? { bind: definition.bind } : {}),
 			},
 		};
 	},

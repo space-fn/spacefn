@@ -11,7 +11,7 @@ class Shop extends Schema.Class<Shop>("Shop")({
 	openedAt: Schema.DateTimeUtc,
 }) {}
 
-const Shops = Cache.key("shops", Schema.Array(Shop), { ttl: "10 minutes" });
+const Shops = Cache.make("shops", { value: Schema.Array(Shop), ttl: "10 minutes" });
 const acme = new Shop({ slug: "acme", openedAt: DateTime.makeUnsafe("2026-12-04T10:00:00Z") });
 
 describe("Cache", () => {
@@ -68,7 +68,7 @@ describe("Cache", () => {
 			yield* Shops.remember(list);
 			yield* TestClock.adjust("11 minutes");
 			yield* Shops.remember(list);
-			yield* Shops.forget;
+			yield* Shops.forget();
 			yield* Shops.remember(list);
 			expect(yield* Ref.get(runs)).toBe(3);
 		}).pipe(Effect.provide(Kv.memory)),
@@ -77,7 +77,7 @@ describe("Cache", () => {
 	it.effect("reads an entry that no longer decodes as a miss", () =>
 		Effect.gen(function* () {
 			yield* Kv.set("cache:shops", JSON.stringify([{ slug: 1 }]));
-			expect(yield* Shops.get).toEqual(Option.none());
+			expect(yield* Shops.get()).toEqual(Option.none());
 			expect(yield* Shops.remember(Effect.succeed([acme]))).toEqual([acme]);
 		}).pipe(Effect.provide(Kv.memory)),
 	);

@@ -252,7 +252,7 @@ export class Blueprint {
 	translated(name: string): Column {
 		return this.json(name);
 	}
-	/** An `Attachment.field`'s column: nullable JSON that holds the file's key, name, size and type. */
+	/** An `Model.Attachment.field`'s column: nullable JSON that holds the file's key, name, size and type. */
 	attachment(name: string): Column {
 		return this.json(name).nullable();
 	}

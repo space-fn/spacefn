@@ -1,16 +1,14 @@
 import { createServer, type AddressInfo, type Server } from "node:net";
 
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 
-import { Mail, Mailable } from "../src/services/mail/index.ts";
+import { Mail, Mailable, MailDriver } from "../src/services/mail/index.ts";
 import { converse, dotStuff, open } from "../src/services/mail/smtp.ts";
 
 class Receipt extends Mailable.Class<Receipt>("Receipt")(
-	{ to: Schema.String },
+	{},
 	{
-		cc: () => "books@example.com",
-		bcc: () => "audit@example.com",
 		subject: () => "Your receipt",
 		view: (h) => h.p("Thanks."),
 	},
@@ -91,13 +89,17 @@ const message = {
 	html: "<p>Hi</p>",
 };
 
-describe("Mail.smtp", () => {
+describe("MailDriver.smtp", () => {
 	it.live("sends a Mailable to every recipient, naming the Bcc in no header", () =>
 		Effect.gen(function* () {
 			const server = yield* Effect.promise(() => catcher());
-			yield* Mail.send(new Receipt({ to: "Ada <ada@example.com>" })).pipe(
+			yield* Mail.send(new Receipt({}), {
+				to: "Ada <ada@example.com>",
+				cc: "books@example.com",
+				bcc: "audit@example.com",
+			}).pipe(
 				Effect.provide(
-					Mail.smtp({
+					MailDriver.smtp({
 						host: "127.0.0.1",
 						port: server.port,
 						tls: "none",
@@ -126,9 +128,18 @@ describe("Mail.smtp", () => {
 				catcher({ answer: (c) => (c.startsWith("RCPT") ? "550 no such user" : undefined) }),
 			);
 			const error = yield* Effect.flip(
-				Mail.send(new Receipt({ to: "ada@example.com" })).pipe(
+				Mail.send(new Receipt({}), {
+					to: "ada@example.com",
+					cc: "books@example.com",
+					bcc: "audit@example.com",
+				}).pipe(
 					Effect.provide(
-						Mail.smtp({ host: "127.0.0.1", port: server.port, tls: "none", from: "a@example.com" }),
+						MailDriver.smtp({
+							host: "127.0.0.1",
+							port: server.port,
+							tls: "none",
+							from: "a@example.com",
+						}),
 					),
 				),
 			);
@@ -142,9 +153,13 @@ describe("Mail.smtp", () => {
 		Effect.gen(function* () {
 			const server = yield* Effect.promise(() => catcher({ greet: false }));
 			const error = yield* Effect.flip(
-				Mail.send(new Receipt({ to: "ada@example.com" })).pipe(
+				Mail.send(new Receipt({}), {
+					to: "ada@example.com",
+					cc: "books@example.com",
+					bcc: "audit@example.com",
+				}).pipe(
 					Effect.provide(
-						Mail.smtp({
+						MailDriver.smtp({
 							host: "127.0.0.1",
 							port: server.port,
 							tls: "none",
@@ -166,7 +181,7 @@ describe("Mail.smtp", () => {
 			expect(error.message).toContain("won't send a password to smtp.example.com without TLS");
 		}).pipe(
 			Effect.provide(
-				Mail.smtp({
+				MailDriver.smtp({
 					host: "smtp.example.com",
 					tls: "none",
 					auth: { user: "shop", password: "secret" },

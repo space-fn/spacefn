@@ -94,7 +94,7 @@ export interface ReceivedMail {
 	readonly raw: Effect.Effect<Uint8Array>;
 	/**
 	 * Sends `mail` as a reply, through the App's Mail driver: it carries
-	 * `In-Reply-To` and `References`, so it joins the thread. Address it to
+	 * `In-Reply-To` and `References`, so it joins the thread, and goes to
 	 * `mail.from`.
 	 */
 	readonly reply: <M extends object>(mail: M) => Effect.Effect<void, MailError, Mail | NeedsOf<M>>;
@@ -104,10 +104,14 @@ export interface ReceivedMail {
 	readonly reject: (reason: string) => Effect.Effect<void>;
 }
 
-/** Sends a rendered Mailable with threading headers: `Mail.inbox` passes it in. */
+/** Sends a rendered Mailable with threading headers: `Inbox.make` passes it in. */
 export type SendReply = <M extends object>(
 	mail: M,
-	thread: { readonly inReplyTo?: string; readonly references: readonly string[] },
+	reply: {
+		readonly to: string;
+		readonly inReplyTo?: string;
+		readonly references: readonly string[];
+	},
 ) => Effect.Effect<void, MailError, any>;
 
 type Id<Name extends string> = ResourceId<`inbox:${Name}`>;
@@ -123,7 +127,7 @@ export interface InboxHandler<R = any> {
 /** What the handlers in `inboxes` need, for the check in `App.make`. */
 export type InboxRequirements<I> = I extends InboxHandler<infer R> ? R : never;
 
-/** An **Inbox**, the Resource `Mail.inbox` declares in `infra/`. */
+/** An **Inbox**, the Resource `Inbox.make` declares in `infra/`. */
 export type InboxResource<Name extends string = string> = Resource<InboxInfo<Name>> & {
 	readonly name: Name;
 	/**
@@ -287,7 +291,7 @@ export const receiveMail = (
 			...parsed,
 			key,
 			raw: Effect.succeed(envelope.raw),
-			reply: (reply) => handler.sendReply(reply, thread),
+			reply: (reply) => handler.sendReply(reply, { to: parsed.from, ...thread }),
 			forward: (address) =>
 				envelope
 					.forward(address)

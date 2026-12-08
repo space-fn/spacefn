@@ -18,7 +18,7 @@ export class User extends Model.Class<User>("User")(
 ) {}
 
 // `Auth.user` and the `user` of handlers and `access` policies are a User, and
-// `Auth.can` and `Auth.token` take only these abilities (the account page's Ability).
+// `ApiToken.can` and `ApiToken.issue` take only these abilities (the account page's Ability).
 declare module "spacefn/ui" {
 	interface Register {
 		user: User;

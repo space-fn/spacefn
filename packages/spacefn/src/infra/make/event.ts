@@ -23,7 +23,7 @@ export default generator({
 						{ from: "spacefn", names: ["Event"] },
 					],
 					code: [
-						`/** Its listeners are in the entry's \`listen\`: Listen.to(${Name}, [...]). */`,
+						`/** Its listeners are in the entry's \`listen\`: ${Name}.listen([...]). */`,
 						`export class ${Name} extends Event.Class<${Name}>("${Name}")({`,
 						"\tid: Schema.Number,",
 						"}) {}",

@@ -32,7 +32,7 @@ export interface PlannedUiPage extends PlannedRoute {
 	readonly tag: string;
 	/** The query string's params its `Page.search(...)` names, in order. */
 	readonly search: readonly string[];
-	/** The Namespaces its `Lang.load(...)` names, in order. */
+	/** The Namespaces its `Translation.load(...)` names, in order. */
 	readonly namespaces: readonly string[];
 }
 
@@ -102,6 +102,8 @@ export interface AppPlan {
 	readonly folders: readonly string[];
 	/** The Resources it lists in `uses`, and where `infra/` exports them. */
 	readonly resources: readonly UsedResource[];
+	/** The files of its modules that declare a Mailable or a Notification naming a queue. */
+	readonly queued: readonly string[];
 	/** Files in `<dir>/routes/` served on the server (routes and Datastar pages), most specific first. */
 	readonly routes: readonly PlannedRoute[];
 	/** Effect UI pages in `app/routes/`, most specific first: one app, rendered on the server and hydrated. */
@@ -122,6 +124,10 @@ export interface AppPlan {
 	readonly db: readonly PlannedDb[];
 	/** Its Lang files, when it has any. */
 	readonly lang?: PlannedLang;
+	/** The Event tags the project declares, sorted: `Register["events"]`. */
+	readonly events: readonly string[];
+	/** The folders of `modules/`, sorted: `Register["modules"]`, which `App.make({ modules })` picks from. */
+	readonly modules: readonly string[];
 }
 
 const fail = (code: string, message: string, hint: string, file?: string) =>
@@ -168,19 +174,56 @@ const planRoutes = Effect.fnUntraced(function* (tree: AppTree, dir: string, mode
 	return routes.sort(compareRoutePaths);
 });
 
-/** `.search("q", "page")`: the string literals a page's `Page.search` call names. */
-const SEARCH_CALL = /\.search\(\s*((?:(["'])[A-Za-z_$][\w$]*\2\s*,?\s*)+)\)/;
+/** Where a page's `.search({ ... })` record starts: its `{`. */
+const SEARCH_CALL = /\.search\(\s*\{/;
 
-/** The search params a page's source names with `.search(...)`. */
+const CLOSING: Readonly<Record<string, string>> = { "{": "}", "(": ")", "[": "]" };
+
+/**
+ * The search params a page's source names with `.search({ q: ..., page: ... })`:
+ * the record's own keys, read by matching brackets, so a key's Schema may
+ * span lines or hold records of its own.
+ */
 export const searchNames = (source: string): string[] => {
-	const list = SEARCH_CALL.exec(source)?.[1] ?? "";
-	return [...new Set([...list.matchAll(/["']([\w$]+)["']/g)].map((m) => m[1]!))];
+	const call = SEARCH_CALL.exec(source);
+	if (!call) return [];
+	const names: string[] = [];
+	const open: string[] = [];
+	let expectKey = true;
+	for (let i = call.index + call[0].length - 1; i < source.length; i++) {
+		const char = source[i]!;
+		if (char === "/" && (source[i + 1] === "/" || source[i + 1] === "*")) {
+			const end = source[i + 1] === "/" ? source.indexOf("\n", i) : source.indexOf("*/", i) + 1;
+			if (end <= 0) break;
+			i = end;
+		} else if (char === '"' || char === "'" || char === "`") {
+			const end = source.indexOf(char, i + 1);
+			if (end < 0) break;
+			const text = source.slice(i + 1, end);
+			if (open.length === 1 && expectKey && /^\s*:/.test(source.slice(end + 1))) names.push(text);
+			expectKey = false;
+			i = end;
+		} else if (char in CLOSING) {
+			open.push(CLOSING[char]!);
+			expectKey = open.length === 1;
+		} else if (char === open.at(-1)) {
+			open.pop();
+			if (open.length === 0) break;
+		} else if (open.length === 1 && char === ",") expectKey = true;
+		else if (open.length === 1 && expectKey && /[A-Za-z_$]/.test(char)) {
+			const key = /^[A-Za-z_$][\w$]*/.exec(source.slice(i))![0];
+			if (/^\s*[:,}]/.test(source.slice(i + key.length))) names.push(key);
+			expectKey = false;
+			i += key.length - 1;
+		}
+	}
+	return [...new Set(names)];
 };
 
-/** `Lang.load("cart", "checkout")`: the string literals a page's `Lang.load` call names. */
-const LOAD_CALL = /\bLang\.load\(\s*((?:(["'])[a-z][a-z0-9-]*\2\s*,?\s*)*)\)/;
+/** `Translation.load("cart", "checkout")`: the string literals a page's `Translation.load` call names. */
+const LOAD_CALL = /\bTranslation\.load\(\s*((?:(["'])[a-z][a-z0-9-]*\2\s*,?\s*)*)\)/;
 
-/** The Namespaces a page's source names with `Lang.load(...)`. */
+/** The Namespaces a page's source names with `Translation.load(...)`. */
 export const langNamespaces = (source: string): string[] => {
 	const list = LOAD_CALL.exec(source)?.[1] ?? "";
 	return [...new Set([...list.matchAll(/["']([a-z][a-z0-9-]*)["']/g)].map((m) => m[1]!))];
@@ -247,6 +290,10 @@ const SERVER_FILE = /^(.*)\.server\.(tsx?)$/;
 
 const MODULE_FILE = /^modules\/([^/]+)\//;
 
+/** The folders of `modules/` that hold code, sorted. */
+const moduleNames = (files: readonly string[]) =>
+	[...new Set(files.flatMap((file) => MODULE_FILE.exec(file)?.[1] ?? []))].sort();
+
 /**
  * Pairs each `*.server.ts` file with the shared file beside it: `api.server.ts` with `api.ts`.
  * With `modules`, those in other folders of `modules/` are left out.
@@ -257,13 +304,13 @@ const planApi = Effect.fnUntraced(function* (
 ) {
 	const present = new Set(files);
 	if (modules) {
-		const found = new Set(files.flatMap((file) => MODULE_FILE.exec(file)?.[1] ?? []));
-		const missing = modules.find((name) => !found.has(name));
+		const found = moduleNames(files);
+		const missing = modules.find((name) => !found.includes(name));
 		if (missing !== undefined)
 			return yield* fail(
 				"APP_MODULE_MISSING",
 				`App.make's modules lists ${missing}, which has no modules/${missing}/ folder`,
-				`Pick from the folders of modules/: ${[...found].sort().join(", ") || "(none)"}.`,
+				`Pick from the folders of modules/: ${found.join(", ") || "(none)"}.`,
 			);
 	}
 	const api: PlannedApi[] = [];
@@ -580,7 +627,7 @@ export const planApp = Effect.fnUntraced(function* (
 			return yield* fail(
 				"LANG_NAMESPACE",
 				`${page.file} loads the Namespace ${missing}, which ${dir}/lang/${lang?.default ?? "en"}/ lacks`,
-				`Add ${dir}/lang/${lang?.default ?? "en"}/${missing}.json, or fix the name in Lang.load(...).`,
+				`Add ${dir}/lang/${lang?.default ?? "en"}/${missing}.json, or fix the name in Translation.load(...).`,
 				page.file,
 			);
 	}
@@ -596,6 +643,10 @@ export const planApp = Effect.fnUntraced(function* (
 		mode,
 		folders: stack.folders,
 		resources: app.uses,
+		queued: tree.queuedFiles.filter((file) => {
+			const module = MODULE_FILE.exec(file)?.[1];
+			return !app.modules || module === undefined || app.modules.includes(module);
+		}),
 		routes,
 		ui,
 		head: tree.head,
@@ -607,5 +658,7 @@ export const planApp = Effect.fnUntraced(function* (
 		assets: yield* planAssets(dir, tree.assets),
 		db: yield* planDb(tree, app),
 		...(lang ? { lang } : {}),
+		events: tree.eventTags,
+		modules: moduleNames(tree.codeFiles),
 	};
 });

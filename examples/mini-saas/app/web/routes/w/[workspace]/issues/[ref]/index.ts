@@ -4,7 +4,7 @@
 import { DateTime, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Head, UiSchema } from "effect/ui";
-import { Lang, Page } from "spacefn/ui";
+import { Page, Translation } from "spacefn/ui";
 import { Ui } from "spacefn/ui/kit";
 
 import { frame, issueHref, workspaceHref } from "#lib/ui/frame.ts";
@@ -22,14 +22,14 @@ import { CurrentUser, SignOut } from "#modules/users/api.ts";
 import { Visit } from "#modules/users/visit.ts";
 import { FindWorkspace, ListMembers, ListWorkspaces } from "#modules/workspaces/api.ts";
 
-const t = Lang.load("issues");
+const t = Translation.load("issues");
 
 const STATUSES = ["todo", "doing", "done"] as const;
 const PRIORITIES = ["Low", "Normal", "High", "Urgent"] as const;
 const NOBODY = "";
 
 const Message = UiSchema.TaggedEnum({
-	Shell: { shell: Ui.ShellState },
+	Shell: { shell: Ui.Shell.state },
 	ClickedSignOut: {},
 	SignedOut: {},
 	Changed: { field: Schema.Literals(["status", "priority", "assignee"]), value: Schema.String },
@@ -60,7 +60,7 @@ export default Page.params({ workspace: FindWorkspace, ref: FindIssue })
 	.access("authenticated")
 	.model(
 		Schema.Struct({
-			shell: Ui.ShellState,
+			shell: Ui.Shell.state,
 			dueOpen: Schema.Boolean,
 			month: Schema.DateTimeUtc,
 			comment: Schema.String,

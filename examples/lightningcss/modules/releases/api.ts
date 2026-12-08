@@ -15,5 +15,5 @@ export type Release = typeof Release.Type;
 export const ListReleases = Query.make("ListReleases", {
 	success: Schema.Array(Release),
 	access: "anyone",
-	staleTime: "Infinity",
+	staleTime: "forever",
 });

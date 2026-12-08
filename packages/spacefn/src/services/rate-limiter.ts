@@ -2,6 +2,7 @@ import { Clock, Context, Duration, Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest } from "effect/http";
 
 import { Auth } from "../auth/auth.ts";
+import type { DurationInput } from "../duration.ts";
 import { TooManyRequests } from "../errors.ts";
 import { middleware, type Middleware } from "../http/middleware.ts";
 
@@ -84,7 +85,7 @@ export interface RateLimitOptions<K extends Schema.Top | undefined = undefined> 
 	readonly key?: K;
 	/** Hits allowed per window. */
 	readonly limit: number;
-	readonly window: Duration.Input;
+	readonly window: DurationInput;
 }
 
 /** The arguments that name one count of a declaration: its key, or none for the client's. */
@@ -147,11 +148,15 @@ const clientKey: Effect.Effect<string, never, HttpServerRequest.HttpServerReques
 
 /**
  * Hits allowed per window, declared once by name and used through the value
- * this returns (ADR 0029). Counts are on the Platform's {@link RateLimiter}.
+ * this returns (ADR 0029). Counts are on the Platform's rate limiter.
  *
  * ```ts
- * export const SignIn = RateLimit.make("sign-in", { key: Schema.String, limit: 5, window: "15 minutes" });
- * yield* SignIn.hit(`${email}:${yield* clientNetwork}`);
+ * export const SignIn = RateLimit.make("sign-in", {
+ * 	key: Schema.Struct({ email: Schema.String, network: Schema.String }),
+ * 	limit: 5,
+ * 	window: "15 minutes",
+ * });
+ * yield* SignIn.hit({ email, network: yield* clientNetwork });
  *
  * // app/routes/api/_middleware.ts
  * export const Api = RateLimit.make("api", { limit: 60, window: "1 minute" });
@@ -257,7 +262,7 @@ let local: RateLimiterShape | undefined;
 
 export const addressOverLimit = (
 	action: string,
-	options: { readonly limit: number; readonly window: Duration.Input },
+	options: { readonly limit: number; readonly window: DurationInput },
 ): Effect.Effect<boolean, never, HttpServerRequest.HttpServerRequest> =>
 	Effect.gen(function* () {
 		const limiter = yield* Effect.serviceOption(RateLimiter);

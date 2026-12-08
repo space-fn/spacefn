@@ -173,5 +173,5 @@ export default app(manifest, {
 		),
 	],
 	before: [staticFiles()],
-	node: { drainTimeout: 1 },
+	node: { drainTimeout: "1 second" },
 });

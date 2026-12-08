@@ -35,9 +35,12 @@ import {
 	type JobEnvelope,
 	type RunOutcome,
 } from "../jobs/job.ts";
+import type { AnyNotification } from "../notifications/notification.ts";
+import { NotificationRecorder, type SentNotification } from "../notifications/recorder.ts";
 import { generateKey } from "../services/crypt.ts";
 import { fake as fakeHttp, TestHttp, type HttpFake, type SentRequest } from "../services/http.ts";
-import { Mail, MailOutbox, type SentMail } from "../services/mail/index.ts";
+import { MailOutbox, type SentMail, MailDriver } from "../services/mail/index.ts";
+import type { User } from "../ui/access.ts";
 import { apiGroup, apiServices, RPC_PATH, rpcProtocol, type ApiService } from "../ui/api.ts";
 import { fieldErrorsOf } from "../ui/define.ts";
 
@@ -149,6 +152,12 @@ export interface TestApp {
 		/** The mail sent so far, or only that of one Mailable. */
 		readonly sent: (mailable?: object) => readonly SentMail[];
 	};
+	readonly notifications: {
+		/** The Notifications sent or queued so far, or only those of one class. */
+		readonly sent: <N extends AnyNotification = AnyNotification>(
+			notification?: N,
+		) => readonly SentNotification<N>[];
+	};
 	readonly jobs: {
 		/** The Jobs dispatched so far, or only those of one Job. */
 		readonly dispatched: (job?: AnyJob) => readonly DispatchedJob[];
@@ -228,9 +237,10 @@ export const testApp = <R = never>(
 						jobs.push({ job: jobInfo(job).tag, payload: envelope.payload, outcome: undefined }) - 1;
 					if (options.jobs === "record") return;
 					// One run, as its last: a failure is given up and logged, not retried.
+					// The Job too: the one a queue's Mailables or Notifications get may be in no App's jobs.
 					const outcome = yield* runEnvelope(
 						jobInfo(job).queue,
-						space.options.jobs ?? [],
+						[job, ...(space.options.jobs ?? [])],
 						envelope,
 						{
 							id: `test-${index + 1}`,
@@ -271,7 +281,7 @@ export const testApp = <R = never>(
 					current: Effect.gen(function* () {
 						const request = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
 						const id = Option.isSome(request) ? request.value.headers[ACTING_AS] : undefined;
-						if (id !== undefined && users.has(id)) return Option.some(users.get(id));
+						if (id !== undefined && users.has(id)) return Option.some(users.get(id) as User);
 						return Option.isSome(own) ? yield* own.value.current : Option.none();
 					}),
 					keyOf: (user) =>
@@ -295,7 +305,17 @@ export const testApp = <R = never>(
 				});
 			}),
 		);
-		const fakes = Layer.mergeAll(Mail.memory, dispatcher, recordEvents, actingAs);
+		const notifications: SentNotification[] = [];
+		const recordNotifications = Layer.succeed(NotificationRecorder, (sent) => {
+			notifications.push(sent);
+		});
+		const fakes = Layer.mergeAll(
+			MailDriver.memory,
+			dispatcher,
+			recordEvents,
+			recordNotifications,
+			actingAs,
+		);
 		const http = options.http ?? fakeHttp({});
 		const entry = Layer.provideMerge(
 			(options.services ?? Layer.empty) as Layer.Layer<any, unknown, any>,
@@ -433,6 +453,12 @@ export const testApp = <R = never>(
 						const tag = mailable && mailableTag(mailable);
 						return tag === undefined ? all : all.filter((mail) => mail.mailable === tag);
 					},
+				},
+				notifications: {
+					sent: (notification) =>
+						(notification
+							? notifications.filter((sent) => sent.notification instanceof notification)
+							: [...notifications]) as never,
 				},
 				jobs: {
 					dispatched: (job) =>

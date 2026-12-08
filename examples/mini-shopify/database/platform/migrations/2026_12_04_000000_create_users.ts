@@ -1,6 +1,6 @@
 import { Migration } from "spacefn";
 
-// The users, their sessions for Auth.session and their API tokens for Auth.token: a session
+// The users, their sessions for Auth.session and their API tokens for ApiToken.issue: a session
 // or token row is the SHA-256 of its token.
 export default Migration.make((schema) =>
 	schema
@@ -23,7 +23,7 @@ export default Migration.make((schema) =>
 			t.string("id", 64).primary();
 			t.foreignId("user_id").constrained().cascadeOnDelete();
 			t.string("name");
-			// A JSON array of what the token may do, as Auth.can checks it.
+			// A JSON array of what the token may do, as ApiToken.can checks it.
 			t.text("abilities");
 			t.bigInteger("expires_at").nullable();
 			t.bigInteger("last_used_at").nullable();

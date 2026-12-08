@@ -4,18 +4,11 @@
  * the file against the field's `types` and `maxBytes`, and deletes the object
  * once nothing holds it.
  */
-import {
-	Duration,
-	Effect,
-	Option,
-	Schema,
-	SchemaTransformation,
-	Stream,
-	type Context,
-} from "effect";
+import { Effect, Option, Schema, SchemaTransformation, Stream, type Context } from "effect";
 import { Model as EffectModel, type VariantSchema } from "effect/schema";
 
 import { fromBase64Url } from "../../auth/encoding.ts";
+import type { DurationInput } from "../../duration.ts";
 import { BadRequest, PayloadTooLarge, UnsupportedMediaType } from "../../errors.ts";
 import { safeName, trustedType } from "../../http/multipart.ts";
 import { INFRA } from "../../resource.ts";
@@ -57,7 +50,7 @@ export interface StoredAttachment {
 
 export interface AttachmentUrlOptions {
 	/** How long a private link works. Default 1 hour; a public link never expires. */
-	readonly expiresIn?: Duration.Input;
+	readonly expiresIn?: DurationInput;
 }
 
 /** An Attachment as a row holds it. `V` names its Variants. */
@@ -75,7 +68,7 @@ type Source =
 	| { readonly _tag: "Upload"; readonly token: string }
 	| { readonly _tag: "Stored"; readonly stored: StoredAttachment };
 
-/** A file to attach, from `Attachment.store` or `Attachment.fromUpload`: give it to `create` or `update`. */
+/** A file to attach, from `Model.Attachment.store` or `Model.Attachment.fromUpload`: give it to `create` or `update`. */
 export interface AttachmentInput {
 	readonly [PENDING]: Source;
 }
@@ -131,7 +124,7 @@ export const objectKeys = (config: AttachmentConfig, key: string): string[] => [
 	...Object.keys(config.variants).map((name) => variantKey(name, key)),
 ];
 
-const DEFAULT_EXPIRES_IN: Duration.Input = "1 hour";
+const DEFAULT_EXPIRES_IN: DurationInput = "1 hour";
 
 class AttachmentValue implements StoredAttachment {
 	readonly key: string;
@@ -189,15 +182,15 @@ const storedOf = (value: AttachmentInput): StoredAttachment => {
 /**
  * A file column, `t.attachment("avatar")` in its migration: the file lives in
  * `bucket` under a key the framework picks, `<table>/<field>/<id>/<filename>`.
- * Set it with `Attachment.store(file)` or, after a Direct upload,
- * `Attachment.fromUpload(token)`; `null` removes it. Replacing it, or deleting
+ * Set it with `Model.Attachment.store(file)` or, after a Direct upload,
+ * `Model.Attachment.fromUpload(token)`; `null` removes it. Replacing it, or deleting
  * the row for good, deletes the old file once the transaction has committed.
  *
  * ```ts
  * class User extends Model.Class<User>("User")(
  * 	{
  * 		id: Model.Id,
- * 		avatar: Attachment.field(Uploads, {
+ * 		avatar: Model.Attachment.field(Uploads, {
  * 			types: ["image/png", "image/jpeg"],
  * 			maxBytes: 2 * 1024 * 1024,
  * 			variants: { thumb: { width: 96, height: 96 } },
@@ -205,7 +198,7 @@ const storedOf = (value: AttachmentInput): StoredAttachment => {
  * 	},
  * 	{ table: "users", db: AppDb },
  * ) {}
- * yield* user.update({ avatar: Attachment.store(file) });
+ * yield* user.update({ avatar: Model.Attachment.store(file) });
  * const src = yield* user.avatar!.url("thumb");
  * ```
  */
@@ -297,11 +290,11 @@ const unsupported = (name: string, type: string, types: readonly string[]) =>
 const randomId = () => crypto.randomUUID().replaceAll("-", "");
 
 /** How long a claim token from `presignUpload` lasts. */
-const CLAIM_EXPIRES_IN: Duration.Input = "1 day";
+const CLAIM_EXPIRES_IN: DurationInput = "1 day";
 
 /**
  * A URL for the browser to PUT one file to, under a key of this field, and
- * the token that claims it: `Attachment.fromUpload(token)`.
+ * the token that claims it: `Model.Attachment.fromUpload(token)`.
  */
 export const presignUpload = (
 	config: AttachmentConfig,

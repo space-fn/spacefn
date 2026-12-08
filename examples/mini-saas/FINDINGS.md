@@ -49,7 +49,7 @@ Every item below is now settled:
 | 22  | A seed runs in one transaction (not on D1) and may read its App's env variables.                                  | f1e47c2, 79f4ee7                   |
 | 23  | `space check` warns (fails with `--stage`) when a libSQL database on Cloudflare has no URL.                       | 5d41573, 61c0f51                   |
 | 24  | `space dev --app` on Cloudflare runs that App alone, with Observe if it reports there.                            | ede3f70                            |
-| 25  | `Lang.remember(response, locale)` sets the cookie from the server; mini-saas's `/lang/:locale` uses it.           | 439e3ba, a32c67b                   |
+| 25  | `Locale.remember(response, locale)` sets the cookie from the server; mini-saas's `/lang/:locale` uses it.         | 439e3ba, a32c67b                   |
 | 26  | The CSRF docs lead with the default and the entry's `csrf`; mini-saas drops its middleware.                       | 171ff93, a70da25                   |
 
 1. **Every App serves every module's `api.server.ts`.** The admin App never calls the
@@ -72,7 +72,7 @@ Every item below is now settled:
    workspace, so a nested resource can't be a Query param. The issue page loads it in
    `.queries` instead.
 6. **A Feature stays as first decided.** Moving a workspace to pro didn't turn the board
-   on until `Feature.forget(Board, workspace)`. Right for rollouts, surprising for a
+   on until `Board.forget(workspace)`. Right for rollouts, surprising for a
    plan gate; `setPlan` forgets it.
 7. **`Query.make` without `staleTime` gives a misleading error.** It names the last
    overload's missing `refreshOn`, not `staleTime`.
@@ -120,7 +120,7 @@ Every item below is now settled:
 20. **The template pins `<html lang="en">`.** `app/head.ts` in `create-spacefn`'s template
     (and every example) has `HtmlHead.lang("en")`, which wins over the request's Locale, and
     the browser hydrates with the document's `lang`. So an App that adds a second language
-    (`space lang:add fr`) renders and hydrates in English whatever the cookie says. mini-saas
+    (`space locale:add fr`) renders and hydrates in English whatever the cookie says. mini-saas
     dropped the line, as spacefn writes `lang` itself. Drop it from the template too, or let
     the Locale win when the App has lang files.
 21. **A Model's `name` column is `Function.name`.** `Workspace.name` is the class's name, so
@@ -138,7 +138,7 @@ Every item below is now settled:
     pages, the `lang` cookie and the queues' consumers.
 24. **On Cloudflare, `space dev --app web` starts every App** (web, admin and Observe), where on
     Bun it starts only that one. Either is fine; the two should agree.
-25. **`Lang.switch` works only in the browser.** It sets the cookie and reloads, and there's no
+25. **`Locale.switch` works only in the browser.** It sets the cookie and reloads, and there's no
     Command or Page update to call it from. mini-saas switches with a plain link to an
     Endpoint (`/lang/:locale`) that sets the cookie and goes back.
 26. **CSRF is on by default, which the middleware docs don't make obvious.** `app()` adds
@@ -167,7 +167,7 @@ Every item below is now settled:
 3. Testing: nothing says how to test a Stack of several Apps (`testApp(Web)` works).
 4. Pages, `FindTodo`: the example `Query.make` has no `staleTime`, so it doesn't compile.
 5. i18n says lang files go in `app/lang/`; in a Stack of several Apps it's `app/<app>/lang/`.
-6. i18n: `Lang.load("ns")` returned `t` needs the generated keys (`space gen`) before a new
+6. i18n: `Translation.load("ns")` returned `t` needs the generated keys (`space gen`) before a new
    key typechecks. Saying so next to the example saves a confusing type error.
 7. Kit, Dropzone: the doc says to send the files to a Command, but RPC payloads can't
    carry `File`s. Post a native multipart form to an Endpoint instead (the issue page

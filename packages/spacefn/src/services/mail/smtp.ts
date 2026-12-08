@@ -4,6 +4,7 @@ import type { Socket } from "node:net";
 
 import { Duration, Effect, Redacted } from "effect";
 
+import type { DurationInput } from "../../duration.ts";
 import { MailError, type MailMessage, type MailShape, MiB } from "./message.ts";
 import { bareAddress, base64, buildMime } from "./mime.ts";
 
@@ -30,7 +31,7 @@ export interface SmtpOptions<E = never, R = never> {
 	/** The name it greets the server with. Default: `localhost`. */
 	readonly name?: string;
 	/** How long a send may take: 30 seconds by default. */
-	readonly timeout?: Duration.Input;
+	readonly timeout?: DurationInput;
 	/**
 	 * The most a mail's attachments may weigh. Default: 18 MiB, which base64
 	 * makes about the 25 MB most servers take.
@@ -144,7 +145,7 @@ export const open = async (host: string, port: number, implicit: boolean): Promi
 	]).catch((cause) => {
 		throw new MailError({
 			message:
-				"Mail.smtp needs node:net, which this Platform lacks: send with Mail.cloudflare, Mail.ses or Mail.resend",
+				"MailDriver.smtp needs node:net, which this Platform lacks: send with MailDriver.cloudflare, MailDriver.ses or MailDriver.resend",
 			cause,
 		});
 	});
@@ -248,7 +249,7 @@ export const smtp = <E, R>(options: SmtpOptions<E, R>): Effect.Effect<MailShape,
 				Effect.gen(function* () {
 					if (auth && tls === "none")
 						return yield* new MailError({
-							message: `Mail.smtp won't send a password to ${host} without TLS: set tls to "starttls" or "implicit"`,
+							message: `MailDriver.smtp won't send a password to ${host} without TLS: set tls to "starttls" or "implicit"`,
 						});
 					const failed = (cause: unknown) =>
 						cause instanceof MailError

@@ -1,6 +1,7 @@
-import { Clock, Config, type Duration, Effect, Option, Redacted, Schedule } from "effect";
+import { Clock, Config, Effect, Option, Redacted, Schedule } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
+import type { DurationInput } from "../../duration.ts";
 import { senderOn, type MailerShape } from "./mailer.ts";
 import { MailError, type MailShape, MiB } from "./message.ts";
 import { bareAddress, base64, buildMime } from "./mime.ts";
@@ -21,7 +22,7 @@ export interface SesOptions {
 		readonly sessionToken?: string | Redacted.Redacted<string>;
 	};
 	/** How long a send may take, with its retries: 30 seconds by default. */
-	readonly timeout?: Duration.Input;
+	readonly timeout?: DurationInput;
 	/** How often a send is tried again after a 429, a 5xx or a network error: 2 by default. */
 	readonly retries?: number;
 }
@@ -89,7 +90,7 @@ export const ses = (
 							(cause) =>
 								new MailError({
 									message:
-										"SES needs AWS credentials and a region: set AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_REGION, or pass them to Mail.ses",
+										"SES needs AWS credentials and a region: set AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_REGION, or pass them to MailDriver.ses",
 									cause,
 								}),
 						),

@@ -15,7 +15,7 @@ import {
 import { ChannelClient, channelSubscription, rpcChannelClient } from "../src/realtime/client.ts";
 import { sseEvent } from "../src/realtime/sse.ts";
 import { Bus } from "../src/services/bus.ts";
-import { pageView } from "../src/ui.ts";
+import { pageView } from "../src/ui-internal.ts";
 import { Command } from "../src/ui/define.ts";
 import { Page } from "../src/ui/page.ts";
 import { serve } from "./serve.ts";

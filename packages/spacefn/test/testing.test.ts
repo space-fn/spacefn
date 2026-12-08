@@ -9,16 +9,7 @@ import { App } from "../src/apps.ts";
 import { database } from "../src/db/database.ts";
 import { Api } from "../src/http/api.ts";
 import { Endpoint } from "../src/http/route.ts";
-import {
-	Env,
-	Event,
-	Job,
-	Listen,
-	Mail,
-	Mailable,
-	Queue,
-	type SpaceManifest,
-} from "../src/index.ts";
+import { Env, Event, Job, Mail, Mailable, Queue, type SpaceManifest } from "../src/index.ts";
 import { type ExitOf, memoryPlatform, testApp } from "../src/testing/index.ts";
 import { Command, FieldErrors, Query } from "../src/ui/define.ts";
 
@@ -59,7 +50,7 @@ const count = Effect.gen(function* () {
 });
 
 class NoteMail extends Mailable.Class<NoteMail>("NoteMail")(
-	{ to: Schema.String, body: Schema.String },
+	{ body: Schema.String },
 	{ subject: (mail) => `New note: ${mail.body}`, view: (h, mail) => h.p(mail.body) },
 ) {}
 
@@ -71,7 +62,7 @@ class Notify extends Job.Class<Notify>("Notify")(
 	({ body }) =>
 		Effect.gen(function* () {
 			const from = yield* From;
-			yield* Mail.send(new NoteMail({ to: from, body }));
+			yield* Mail.send(new NoteMail({ body }), { to: from });
 		}),
 ) {}
 
@@ -124,7 +115,7 @@ const manifest: SpaceManifest = {
 const entry = app(manifest, {
 	services: [memoryPlatform(manifest), resources(manifest)],
 	jobs: [Notify],
-	listen: [Listen.to(NoteAdded, [Notify])],
+	listen: [NoteAdded.listen([Notify])],
 });
 
 const env = { FROM: "notes@app.test" };
@@ -135,7 +126,7 @@ describe("testApp", () => {
 			success: Schema.Number,
 			errors: [FieldErrors],
 			access: "anyone",
-			refreshOn: ["NoteAdded"],
+			refreshOn: [NoteAdded],
 		});
 		expectTypeOf<ExitOf<typeof Live>>().toEqualTypeOf<Exit.Exit<number, FieldErrors>>();
 	});

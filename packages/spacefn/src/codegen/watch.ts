@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Duration, Effect, Queue, type Result, Stream } from "effect";
 
 import type { StackConfig } from "../app-config.ts";
+import type { DurationInput } from "../duration.ts";
 import type { SpaceError } from "../errors.ts";
 import { gen } from "./gen.ts";
 import { loadFolders } from "./load-app-config.ts";
@@ -62,7 +63,7 @@ export const watchGen = (
 	root: string,
 	mode: Mode,
 	load: Effect.Effect<StackConfig, SpaceError>,
-	debounce: Duration.Input = Duration.millis(50),
+	debounce: DurationInput = Duration.millis(50),
 ): Stream.Stream<Result.Result<WriteResult, SpaceError>> =>
 	Stream.unwrap(
 		// The code folders as package.json has them when the watch starts.

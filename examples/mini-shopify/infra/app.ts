@@ -3,7 +3,7 @@ import { App } from "spacefn";
 import { Stack } from "spacefn/infra";
 import { Node } from "spacefn/node";
 
-import { AppUrl, AuthMail, AuthSecret } from "./auth.ts";
+import { AppUrl, AuthMail } from "./auth.ts";
 import { Platform, Shop } from "./db.ts";
 import {
 	AdminEmail,
@@ -27,7 +27,6 @@ export const Shops = App.make("shops", {
 		Platform,
 		Shop,
 		Emails,
-		AuthSecret,
 		AppUrl,
 		AuthMail,
 		AppKey,

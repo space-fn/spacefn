@@ -6,6 +6,8 @@ import { NotFound, type PayloadTooLarge, type UnsupportedMediaType } from "../..
 import { defaultLocale } from "../../lang/lang.ts";
 import type { BlobError, PresignedUpload } from "../../services/blob.ts";
 import { AfterCommit } from "../after-commit.ts";
+import { withStatement, type Statement as AtomicStatement } from "../atomic.ts";
+import * as Write from "../statement.ts";
 import {
 	attachmentConfig,
 	deleteLater,
@@ -113,7 +115,7 @@ type AttachmentUploads<B> = B extends {
 	? {
 			/**
 			 * A URL for the browser to send one file to, under a key of this
-			 * field, and the `token` to give `Attachment.fromUpload` once it has.
+			 * field, and the `token` to give `Model.Attachment.fromUpload` once it has.
 			 */
 			readonly presignUpload: (upload: {
 				readonly filename: string;
@@ -176,14 +178,19 @@ export interface ModelStatics<Self, F extends Fields, D, P extends string, S ext
 	findOrFail(
 		key: TypeOf<Select<F>[P & keyof Select<F>]>,
 	): Effect.Effect<Self, NotFound | SqlError.SqlError, DbService<D>>;
-	/** Inserts a row from the insert fields (generated ones are left out) and gives it as stored. */
+	/**
+	 * Inserts a row from the insert fields (generated ones are left out) and gives it
+	 * as stored. It is a statement too, so `atomic([...])` takes it; there an
+	 * Attachment field takes a value already stored, not a file.
+	 */
 	create(
 		input: Variant<"insert", F>["~type.make.in"],
 	): Effect.Effect<
 		Self,
 		SqlError.SqlError | AttachmentErrors<F>,
 		DbService<D> | AttachmentNeeds<F>
-	>;
+	> &
+		AtomicStatement<Self, DbService<D>>;
 	/**
 	 * Inserts a row, or updates the row that has its values in the `on` columns, and gives
 	 * it as stored: one statement. The update sets `update`, by default every column the
@@ -193,6 +200,8 @@ export interface ModelStatics<Self, F extends Fields, D, P extends string, S ext
 	 * ```ts
 	 * yield* Product.upsert({ sku, name, price }, { on: [Product.sku] });
 	 * ```
+	 *
+	 * It is a statement too, so `atomic([...])` takes it.
 	 */
 	upsert(
 		input: Variant<"insert", F>["~type.make.in"],
@@ -201,7 +210,8 @@ export interface ModelStatics<Self, F extends Fields, D, P extends string, S ext
 		Self,
 		SqlError.SqlError | AttachmentErrors<F>,
 		DbService<D> | AttachmentNeeds<F>
-	>;
+	> &
+		AtomicStatement<Self, DbService<D>>;
 }
 
 export interface UpsertOptions<Self> {
@@ -409,12 +419,15 @@ export const Class =
 			},
 			create: {
 				value: function (this: Insertable, input: unknown) {
-					return create(this, input);
+					return withStatement(create(this, input), Write.insert(this as never, input as never));
 				},
 			},
 			upsert: {
 				value: function (this: Insertable, input: unknown, options: UpsertOptions<unknown>) {
-					return upsert(this, input, options);
+					return withStatement(
+						upsert(this, input, options),
+						Write.upsert(this as never, input as never, options as never),
+					);
 				},
 			},
 		});

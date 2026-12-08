@@ -32,7 +32,7 @@ describe("Kv.memory", () => {
 			const kv = yield* Kv;
 			yield* kv.set("k", "kept");
 			for (const ttl of [0, -1, Infinity, Number.NaN]) {
-				const error = yield* Effect.flip(kv.set("k", "new", { ttl }));
+				const error = yield* Effect.flip(kv.set("k", "new", { ttl: ttl as never }));
 				expect(error).toMatchObject({ _tag: "KvError", operation: "set", key: "k" });
 				expect(String(error.cause)).toContain("above zero and finite");
 			}

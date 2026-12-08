@@ -51,7 +51,7 @@ const BOUNDARIES: Record<Area, Boundary> = {
 	core: {
 		forbid: [ALCHEMY, CLOUDFLARE, NODE_PLATFORM, PLATFORM, INFRA],
 		runtimeForbid: [NODE],
-		// Mail.smtp loads node:net only when it sends, so it never runs on a Worker.
+		// MailDriver.smtp loads node:net only when it sends, so it never runs on a Worker.
 		nodeOnly: /^(codegen\/|services\/mail\/smtp\.ts$)/,
 		reaches: ["sql"],
 	},

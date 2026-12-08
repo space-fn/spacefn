@@ -29,7 +29,7 @@ export default app(manifest, {
 As the todo app grows, its entry adds real mail, a Job and a nightly cleanup:
 
 ```ts [app/entry.ts]
-import { app, errorPage, Mail, resources, Schedule, staticFiles, telemetry } from "spacefn";
+import { app, errorPage, MailDriver, resources, Schedule, staticFiles, telemetry } from "spacefn";
 import { platform } from "spacefn/platform";
 
 import { ResendKey } from "#infra/env.ts";
@@ -42,7 +42,7 @@ export default app(manifest, {
 		platform(manifest),
 		resources(manifest),
 		telemetry(manifest),
-		Mail.resend({ apiKey: ResendKey, from: "Todos <hello@example.com>" }),
+		MailDriver.resend({ apiKey: ResendKey, from: "Todos <hello@example.com>" }),
 	],
 	jobs: [CompleteTodo],
 	schedule: [Schedule.dailyAt("03:00").run(Todos.clearDone)],
@@ -63,7 +63,7 @@ The app's services, in order. Each layer can use the ones listed before it, and 
 | `resources(manifest)` | Every Resource the App uses: env variables from `infra/env.ts`, read and checked when the app starts; databases from `infra/db.ts`, migrated as `Database.make` says; queues.            |
 | `telemetry(manifest)` | Traces, logs and metrics to [Observe](10-observe.md) when the App uses it, and over OTLP once `OTEL_EXPORTER_OTLP_ENDPOINT` is set.                                                      |
 
-Your own services go after them, so they can use everything above, as `Mail.resend(...)` does above. See [Your own services](6-services.md#your-own-services).
+Your own services go after them, so they can use everything above, as `MailDriver.resend(...)` does above. See [Your own services](6-services.md#your-own-services).
 
 Leave a piece out and it's gone: without `telemetry(...)` nothing is exported, and without `resources(manifest)` no env variable is read and no database connects.
 
@@ -72,7 +72,7 @@ Leave a piece out and it's gone: without `telemetry(...)` nothing is exported, a
 ## `jobs`, `listen` and `schedule`
 
 - **`jobs`**: the Job classes this App runs. The App consumes their queues, so each Job's queue must be in its `uses`. Other Apps can still dispatch them.
-- **`listen`**: `Listen.to(Event, [listeners])` for each Event the App reacts to.
+- **`listen`**: `ShopCreated.listen([listeners])` for each Event the App reacts to.
 - **`schedule`**: what runs when, such as `Schedule.dailyAt("03:00").run(Todos.clearDone)`. Times are in UTC.
 
 See [Jobs, Events and the schedule](7-jobs.md).
@@ -147,7 +147,7 @@ Turn `trustTraceParent` on only for an App that nothing but your own services ca
 
 ```ts [app/entry.ts]
 export default app(manifest, {
-	node: { port: 8080, hostname: "127.0.0.1", idleTimeout: 120, drainTimeout: 20 },
+	node: { port: 8080, hostname: "127.0.0.1", idleTimeout: "2 minutes", drainTimeout: "20 seconds" },
 	cloudflare: {
 		handlers: {
 			email: async (message, env, ctx) => {
@@ -162,8 +162,8 @@ export default app(manifest, {
 | --------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `node.port`           | `PORT`, else `3000` | Where the server listens                                                                                        |
 | `node.hostname`       | `HOST`, else all    | The address it listens on                                                                                       |
-| `node.idleTimeout`    | `60`                | Seconds a connection may idle; above live pages' 15-second keepalive                                            |
-| `node.drainTimeout`   | `10`                | Seconds requests, the Job in hand and scheduled tasks get to finish on `SIGTERM`                                |
+| `node.idleTimeout`    | `"60 seconds"`      | How long a connection may idle; above live pages' 15-second keepalive                                           |
+| `node.drainTimeout`   | `"10 seconds"`      | How long requests, the Job in hand and scheduled tasks get to finish on `SIGTERM`                               |
 | `cloudflare.handlers` | none                | More Worker handlers, such as `email` or `tail`, beside the `fetch`, `queue` and `scheduled` that spacefn makes |
 
 Keep `drainTimeout` below what the host waits before it kills the process: 30 seconds in the Node Platform's Stack.

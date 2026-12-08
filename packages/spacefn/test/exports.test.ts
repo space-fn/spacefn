@@ -43,7 +43,6 @@ describe("public exports", () => {
 			"Query",
 			"Command",
 			"FieldErrors",
-			"apiClient",
 			"BadRequest",
 			"Conflict",
 			"Forbidden",
@@ -52,6 +51,24 @@ describe("public exports", () => {
 			"Role",
 		] as const)
 			expect(ui[name], name).toBeDefined();
+	});
+
+	it("keeps internals out of spacefn and spacefn/ui", () => {
+		for (const name of [
+			"mailerBinding",
+			"bucketBinding",
+			"databases",
+			"MAX_ITERATIONS",
+			"RECOMMENDED_ITERATIONS",
+			"MAX_PASSWORD_LENGTH",
+			"MIN_PASSWORD_LENGTH",
+			"RateLimiter",
+			"runEnvelope",
+			"JobDispatcher",
+		])
+			expect(spacefn, name).not.toHaveProperty(name);
+		for (const name of ["pageView", "apiClient", "RPC_PATH", "translationLayer"])
+			expect(ui, name).not.toHaveProperty(name);
 	});
 
 	it("gives auth through the Auth Capability only", () => {

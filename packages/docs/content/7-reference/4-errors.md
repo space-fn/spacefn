@@ -14,6 +14,8 @@ spacefn's own errors have a code, a message, usually the file, and a hint that s
 
 The message and the hint name the file, the variable or the value at fault, so read them first. This page lists every code, to search for one or to see what else a check covers. An error without a code is not spacefn's own: it comes from your code or from a library.
 
+A request's errors (`NotFound`, `Conflict` and the rest) are not codes: they are answered with their HTTP status. See [Errors](../6-guides/2-routes.md#errors) in the routes guide.
+
 ## Stack and infra/
 
 Found when `space gen`, `space dev`, `space build` or `space deploy` reads `infra/`.
@@ -103,7 +105,7 @@ Found by `space gen` and the `migrate` commands, or when a database opens.
 | `LANG_SYNTAX`    | A Translation's placeholders or plural rules don't parse.                                 |
 | `LANG_DEFAULT`   | The default Locale has no Lang files.                                                     |
 | `LANG_NAMESPACE` | A page loads a Namespace the default Locale lacks.                                        |
-| `LANG_ADD`       | `space lang:add` found no Lang files to copy from.                                        |
+| `LANG_ADD`       | `space locale:add` found no Lang files to copy from.                                      |
 | `LANG_OVERRIDE`  | An override names a Locale or key the App doesn't have, or its text is not a Translation. |
 
 ## Configuration and services
@@ -140,6 +142,8 @@ Raised when the App starts or while it runs.
 | `BUILD_TEST_MODE`          | A build was started with `--mode test`, which would ship the memory Platform.                                                   |
 | `DEPLOY_ENV_INVALID`       | A deploy was stopped because the App can't start with the stage's variables.                                                    |
 | `DEPLOY_ENV_RESERVED`      | On Cloudflare, a variable has the name of one of the Worker's bindings (`KV`, `BLOB`, a database's or a queue's).               |
+| `DEPLOY_BIND_RESERVED`     | On Cloudflare, an App's `bind` names a binding spacefn makes (`KV`, `BLOB`, a database's or a queue's).                         |
+| `DEPLOY_BIND_VALUE`        | On AWS or Node, an App's `bind` gives something other than a string: bind its URL or ARN.                                       |
 | `DEPLOY_DOMAIN_SHARED`     | On Cloudflare, two Apps would deploy to the `domain` of one Platform: give each App its own.                                    |
 | `DEPLOY_WAF_DOMAIN`        | On Cloudflare, `waf` is set on a Platform with no `domain` to protect.                                                          |
 | `DEPLOY_WAF_SHARED`        | On Cloudflare, two Apps of the Stack would set the WAF rules of one zone: set `waf` on one of them.                             |

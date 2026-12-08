@@ -4,7 +4,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { createClient } from "@libsql/client";
 import { Effect, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
-import { Kv, Lock, RateLimiter } from "spacefn";
+import { Kv, Lock } from "spacefn";
+import { RateLimiter } from "spacefn/internal/runtime";
 
 import { kvLayer } from "../../src/node/kv.ts";
 import { lockLayer } from "../../src/node/lock.ts";
@@ -37,7 +38,9 @@ describe("state database", () => {
 			expect(yield* kv.get("b")).toEqual(Option.some("2"));
 			yield* kv.delete("b");
 			expect(yield* kv.get("b")).toEqual(Option.none());
-			expect(yield* Effect.flip(kv.set("c", "3", { ttl: 0 }))).toMatchObject({ _tag: "KvError" });
+			expect(yield* Effect.flip(kv.set("c", "3", { ttl: "0 millis" }))).toMatchObject({
+				_tag: "KvError",
+			});
 			expect(yield* kv.get("c")).toEqual(Option.none());
 		}).pipe(Effect.provide(kvLayer.pipe(Layer.provide(stateAt("kv.db"))))),
 	);

@@ -4,6 +4,7 @@ import type { SqlError } from "effect/sql";
 import { Class } from "../../db/model/model.ts";
 import { makeQuery, sqlFor, type Paginated } from "../../db/model/query.ts";
 import type { ModelLike } from "../../db/model/relation.ts";
+import type { DurationInput } from "../../duration.ts";
 import { Bus, topicOf } from "../../services/bus.ts";
 import type { RecipientModel, RowDb, StoredData } from "../notification.ts";
 import { recipientOf, topic } from "../topic.ts";
@@ -185,7 +186,7 @@ export const markAllRead = <T extends object>(
 
 export interface PruneOptions {
 	/** Read notifications older than this are deleted: `"30 days"`. */
-	readonly olderThan: Duration.Input;
+	readonly olderThan: DurationInput;
 }
 
 /**

@@ -15,14 +15,15 @@ import * as AWS from "@alchemy.run/aws";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import { Duration, Effect } from "effect";
-import { SpaceError } from "spacefn";
+import { SpaceError, type DurationInput } from "spacefn";
 import { failedQueue, queueBinding } from "spacefn/internal/runtime";
 
 import { awsCron } from "./aws-cron.ts";
 import { awsInboxes } from "./aws-inbox.ts";
 import { lambdaDir } from "./lambda-dir.ts";
 import { neonProject } from "./neon.ts";
-import type { DeployApp, DeployConsumer, Platform } from "./stack.ts";
+import { megabytes, type Size } from "./size.ts";
+import { bindVariables, type DeployApp, type DeployConsumer, type Platform } from "./stack.ts";
 
 /** How long a request, a queue batch or a scheduled task may run. */
 const TIMEOUT = Duration.seconds(30);
@@ -30,13 +31,16 @@ const TIMEOUT = Duration.seconds(30);
 const MAX_RECEIVES = 100;
 
 export interface AwsOptions {
-	/** The Function's memory in MB; Lambda gives CPU in proportion. Default 1024. */
-	readonly memorySize?: number;
+	/**
+	 * The Function's memory, from `"128 MB"` to `"10240 MB"`, such as `"2 GB"`;
+	 * Lambda gives CPU in proportion. Default `"1 GB"`.
+	 */
+	readonly memory?: Size;
 	/**
 	 * How long CloudWatch keeps each Function's logs, such as `"90 days"`;
 	 * `"forever"` never expires them. Default `"30 days"`.
 	 */
-	readonly logRetention?: Duration.Input | "forever";
+	readonly logRetention?: DurationInput | "forever";
 }
 
 const allow = (actions: readonly string[], resources: readonly unknown[]) => ({
@@ -70,7 +74,7 @@ export const awsScaling = ({ name, concurrency }: DeployConsumer) =>
 					new SpaceError({
 						code: "DEPLOY_QUEUE_CONCURRENCY",
 						message: `Queue "${name}" has concurrency 1, and Lambda runs at least 2 of a queue's batches at once`,
-						hint: "To run one Job per key at a time, make it a Unique job (`unique: { key, for }`); else set concurrency to 2 or more.",
+						hint: "To run one Job per key at a time, make it a Unique job (`unique: { key, ttl }`); else set concurrency to 2 or more.",
 					}),
 				)
 			: Effect.succeed({ scalingConfig: { MaximumConcurrency: concurrency } });
@@ -98,6 +102,7 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 			SPACE_KV_TABLE: table.tableName,
 			SPACE_BLOB_BUCKET: blob.bucketName,
 			...app.variables,
+			...(yield* bindVariables(app)),
 		};
 		const statements = [
 			allow(
@@ -215,7 +220,7 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 				// Only the schedule invokes it asynchronously. A retry would run every task of the cron
 				// again, those that succeeded too; a task that failed waits for its next time.
 				eventInvokeConfig: { maximumRetryAttempts: 0 },
-				memorySize: options.memorySize ?? 1024,
+				memorySize: options.memory ? megabytes(options.memory) : 1024,
 				// Lambda's own log group never expires.
 				logging: { retention: options.logRetention ?? "30 days" },
 				env,
@@ -269,13 +274,23 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 		return { url: fn.functionUrl };
 	});
 
-const make = (options: AwsOptions = {}): Platform => ({
-	name: "aws",
-	providers: () => AWS.providers(),
-	// Deploy state on this machine, in .alchemy/. Pass Stack.make a shared `state` to deploy from CI.
-	state: () => Alchemy.localState(),
-	deploy: deploy(options),
-});
+/** Lambda's memory range, in MB. */
+const LAMBDA_MEMORY = { min: 128, max: 10240 };
 
-/** The AWS Platform; `Aws.make({ memorySize, logRetention })` sizes the Functions and keeps their logs longer. */
+const make = (options: AwsOptions = {}): Platform => {
+	const memory = options.memory && megabytes(options.memory);
+	if (memory && (memory < LAMBDA_MEMORY.min || memory > LAMBDA_MEMORY.max))
+		throw new Error(
+			`Aws.make({ memory: "${options.memory}" }): a Lambda Function has 128 MB to 10240 MB.`,
+		);
+	return {
+		name: "aws",
+		providers: () => AWS.providers(),
+		// Deploy state on this machine, in .alchemy/. Pass Stack.make a shared `state` to deploy from CI.
+		state: () => Alchemy.localState(),
+		deploy: deploy(options),
+	};
+};
+
+/** The AWS Platform; `Aws.make({ memory, logRetention })` sizes the Functions and keeps their logs longer. */
 export const Aws: Platform & { readonly make: typeof make } = { ...make(), make };

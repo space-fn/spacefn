@@ -1,6 +1,12 @@
 import { Cause, Effect, Fiber, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { formatSpaceError, Mail, SpaceError, type SpaceApp, type SpaceManifest } from "spacefn";
+import {
+	formatSpaceError,
+	MailDriver,
+	SpaceError,
+	type SpaceApp,
+	type SpaceManifest,
+} from "spacefn";
 import { appServices, DbConnector, internalError, webHandler } from "spacefn/internal/runtime";
 import { sharpImages } from "spacefn/internal/sharp";
 
@@ -29,7 +35,7 @@ export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 		queueLayer,
 		failedJobsLayer,
 		busLayer,
-		Mail.platform(manifest),
+		MailDriver.platform(manifest),
 	).pipe(
 		// Kept in the app's context too: the queue consumers claim from it.
 		Layer.provideMerge(SpaceState.layer),

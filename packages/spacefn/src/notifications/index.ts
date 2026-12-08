@@ -1,27 +1,32 @@
 import { list, markAllRead, markRead, prune, unread } from "./deliveries/database.ts";
-import { memory } from "./memory.ts";
 import { Class } from "./notification.ts";
-import { job, send, sendNow } from "./notify.ts";
+import { queue, send } from "./send.ts";
 import { topic } from "./topic.ts";
 
-/** `Notification.Class`: declares something a Recipient is told. */
-export const Notification = { Class } as const;
-
 /**
- * Sends Notifications: queued through `Notify.job` by default, or now.
- * `Notify.memory` records them in `NotifyOutbox` instead, for tests.
+ * Notifications: `Class` declares one; `send` tells a Recipient now and
+ * `queue` later; the rest read and keep a Recipient's stored ones, from the
+ * `database` Delivery, and `topic` is where they change live.
  */
-export const Notify = { job, send, sendNow, memory } as const;
+export const Notification = {
+	Class,
+	send,
+	queue,
+	unread,
+	list,
+	markRead,
+	markAllRead,
+	prune,
+	topic,
+} as const;
 
-/** A Recipient's stored notifications, from the `database` Delivery, and its live topic. */
-export const Notifications = { topic, unread, list, markRead, markAllRead, prune } as const;
-
-export { NotifyOutbox, type NotifyOutboxShape, type SentNotification } from "./memory.ts";
-export { NotifyError, type NotifyJobOptions } from "./notify.ts";
+export { NotificationError, type NotificationSendOptions } from "./send.ts";
+export type { SentNotification } from "./recorder.ts";
 export type {
 	AnyNotification,
 	DeliveryName,
 	NotificationClass,
+	NotificationQueue,
 	RecipientModel,
 	RecipientOf,
 	StoredData,
