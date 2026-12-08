@@ -28,7 +28,7 @@ const SCHEMA = [
 ];
 
 /**
- * The database behind Kv, RateLimiter, Queue, Bus and the schedule's lock. The web, queue and cron
+ * The database behind Kv, RateLimiter, Lock, Queue, Bus and the schedule's locks. The web, queue and cron
  * processes share nothing else, so whatever one writes the others must see.
  * Configured by `SPACE_STATE_URL`; locally `file:<SPACE_DATA_DIR>/state.db`.
  */

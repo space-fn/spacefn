@@ -4,9 +4,10 @@ import { describe, expect, it } from "@effect/vitest";
 import { createClient } from "@libsql/client";
 import { Effect, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
-import { Kv, RateLimiter } from "spacefn";
+import { Kv, Lock, RateLimiter } from "spacefn";
 
 import { kvLayer } from "../../src/node/kv.ts";
+import { lockLayer } from "../../src/node/lock.ts";
 import { rateLimiterLayer } from "../../src/node/rate-limiter.ts";
 import { dir, stateAt } from "./helpers.ts";
 
@@ -50,5 +51,21 @@ describe("state database", () => {
 			yield* TestClock.adjust("61 seconds");
 			expect(yield* limiter.hit("k", 60_000)).toEqual({ count: 1, resetAt: 121_000 });
 		}).pipe(Effect.provide(rateLimiterLayer.pipe(Layer.provide(stateAt("rate.db"))))),
+	);
+
+	it.effect("Lock takes a free or expired row, and frees it only for its holder", () =>
+		Effect.gen(function* () {
+			const lock = yield* Lock;
+			expect(yield* lock.acquire("lock:a", "one", 60_000)).toBe(true);
+			expect(yield* lock.acquire("lock:a", "two", 60_000)).toBe(false);
+			yield* lock.release("lock:a", "two");
+			expect(yield* lock.acquire("lock:a", "two", 60_000)).toBe(false);
+			yield* lock.release("lock:a", "one");
+			expect(yield* lock.acquire("lock:a", "two", 60_000)).toBe(true);
+			yield* TestClock.adjust("61 seconds");
+			expect(yield* lock.acquire("lock:a", "three", 60_000)).toBe(true);
+			yield* lock.release("lock:a", "two");
+			expect(yield* lock.acquire("lock:a", "four", 60_000)).toBe(false);
+		}).pipe(Effect.provide(lockLayer.pipe(Layer.provide(stateAt("lock.db"))))),
 	);
 });

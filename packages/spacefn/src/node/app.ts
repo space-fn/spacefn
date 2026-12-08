@@ -8,6 +8,7 @@ import { busLayer } from "./bus.ts";
 import { connect } from "./db.ts";
 import { failedJobsLayer } from "./failed-jobs.ts";
 import { kvLayer } from "./kv.ts";
+import { lockLayer } from "./lock.ts";
 import { consumeQueues, queueLayer } from "./queue.ts";
 import { rateLimiterLayer } from "./rate-limiter.ts";
 import { runScheduler } from "./scheduler.ts";
@@ -15,7 +16,7 @@ import { SpaceState } from "./state.ts";
 
 /**
  * The Node Platform's Capabilities, for the entry's `services` (through
- * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus and RateLimiter on the App's state
+ * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus, RateLimiter and Lock on the App's state
  * database and files, Mail that logs (put a real driver after it), an `HttpClient`, and how databases connect (libSQL).
  * Config comes from the environment (Bun loads `.env`; give `node` `--env-file-if-exists=.env`).
  */
@@ -23,6 +24,7 @@ export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 	Layer.mergeAll(
 		kvLayer,
 		rateLimiterLayer,
+		lockLayer,
 		queueLayer,
 		failedJobsLayer,
 		busLayer,
