@@ -15,7 +15,8 @@
 		"deploy": "node scripts/prerender.ts && space deploy",
 		"test": "node scripts/prerender.ts && vitest run --config configs/vitest.ts",
 		"typecheck": "tsrs --noEmit",
-		"deploy:ci": "alchemy deploy infra/ci.ts --stage prod"
+		"deploy:ci": "alchemy deploy infra/ci.ts --stage prod",
+		"deploy:waf": "alchemy deploy infra/waf.ts --stage prod"
 	},
 	"dependencies": {
 		"effect": "catalog:",
