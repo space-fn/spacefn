@@ -5,6 +5,7 @@ import { Html as EffectHtml, HtmlServer } from "effect/ui/html";
 import { describe, expect, it } from "vitest";
 
 import { Shell, type ShellLink } from "../../src/kit/blocks/shell.ts";
+import { Command } from "../../src/ui/define.ts";
 
 const nav: ReadonlyArray<ShellLink> = [
 	{ label: "Orders", href: "/orders", icon: "package", group: "Shop" },
@@ -103,4 +104,12 @@ describe("Ui.Shell.view", () => {
 			expect(yield* Fiber.join(fiber)).toEqual([["dismiss a"], ["dismiss b"]]);
 		}),
 	);
+});
+
+describe("the Kit's Command names", () => {
+	it("are reserved: an App's Command.make with one is a type error and throws", () => {
+		// @ts-expect-error ApplyScheme is the Kit's
+		expect(() => Command.make("ApplyScheme", { access: "anyone" })).toThrow(/the Kit's/);
+		expect(() => Command.make("ApplyTheme", { access: "anyone" })).not.toThrow();
+	});
 });

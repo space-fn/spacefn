@@ -417,7 +417,7 @@ view: (h, model) =>
 	}).children(page),
 ```
 
-The `examples/mini-shopify` app uses all three: `Ui.form` on its home, `Ui.Table.view` on a shop, and `Ui.Shell.view` around both. `Ui.Shell.update` also runs the theme toggle's `ApplyScheme` which pins the scheme in the browser.
+The `examples/mini-shopify` app uses all three: `Ui.form` on its home, `Ui.Table.view` on a shop, and `Ui.Shell.view` around both. `Ui.Shell.update` also runs the theme toggle's `ApplyScheme`, a Command the Kit declares, which pins the scheme in the browser. The Kit's Command names are reserved: an App's `Command.make("ApplyScheme", ...)` is a type error.
 
 ## The showcase
 
