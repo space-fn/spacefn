@@ -8,6 +8,7 @@ import { SiteUrl } from "./env.ts";
 export const Web = App.make("web", { uses: [SiteUrl] });
 
 export default Stack.make("spacefn-site", {
-	platform: Cloudflare.with({ domain: "spacefn.dev" }),
+	// waf: spacefn.dev's custom firewall rules are this Stack's; add new ones here, not in the dashboard.
+	platform: Cloudflare.with({ domain: "spacefn.dev", waf: true }),
 	apps: [Web],
 });
