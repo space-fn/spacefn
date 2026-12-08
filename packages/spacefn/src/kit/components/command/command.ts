@@ -94,7 +94,7 @@ export const commandPanelNode = (
 /**
  * A command palette in a dialog: a search box over a list of links. Open it
  * with `openDialog(id)`. On a Datastar page, `defineUi()` filters the list and
- * moves through it with the arrow keys; `Ui.shell` draws a Page's.
+ * moves through it with the arrow keys; `Ui.Shell.view` draws a Page's.
  */
 export const commandNode = (o: CommandOptions): Node =>
 	el(

@@ -17,6 +17,6 @@ export class NotifyAdmin extends Job.Class<NotifyAdmin>("NotifyAdmin")(
 	({ shop }) =>
 		Effect.gen(function* () {
 			const to = yield* AdminEmail;
-			yield* Mail.send(new ShopOpenedMail({ to, name: shop.name, slug: shop.slug }));
+			yield* Mail.send(new ShopOpenedMail({ name: shop.name, slug: shop.slug }), { to });
 		}),
 ) {}

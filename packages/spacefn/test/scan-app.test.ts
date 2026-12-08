@@ -32,6 +32,9 @@ describe("scanApp", () => {
 				routeSources: {},
 				lang: {},
 				codeFiles: [],
+				channelFiles: [],
+				queuedFiles: [],
+				eventTags: [],
 				durableObjects: [],
 				workflows: [],
 				assets: [],
@@ -40,6 +43,34 @@ describe("scanApp", () => {
 				db: [],
 				gitignore: undefined,
 			});
+		}),
+	);
+
+	it.effect("lists the files that declare a Mailable or Notification naming a queue", () =>
+		Effect.gen(function* () {
+			yield* write({
+				"modules/shops/mail.ts": 'Mailable.Class<A>("A")({}, { queue: Emails })',
+				"modules/shops/notifications.ts": 'Notification.Class<B>("B")({}, { recipient: User })',
+				"modules/shops/mail.test.ts": 'Mailable.Class<C>("C")({}, { queue: Emails })',
+			});
+			expect((yield* scanApp(root, "app", ["modules"])).queuedFiles).toEqual([
+				"modules/shops/mail.ts",
+			]);
+		}),
+	);
+
+	it.effect("lists the tags of the Events the code declares, not the tests", () =>
+		Effect.gen(function* () {
+			yield* write({
+				"modules/issues/events.ts":
+					'class B extends Event.Class<B>("IssueChanged")({}) {}\nclass A extends Event.Class<A>(\n\t"CommentAdded",\n)({}) {}',
+				"lib/again.ts": "Event.Class<C>('IssueChanged')({})",
+				"modules/issues/events.test.ts": 'Event.Class<D>("TestOnly")({})',
+			});
+			expect((yield* scanApp(root, "app", ["modules", "lib"])).eventTags).toEqual([
+				"CommentAdded",
+				"IssueChanged",
+			]);
 		}),
 	);
 
@@ -117,6 +148,21 @@ describe("scanApp", () => {
 			const error = yield* Effect.flip(scanApp(root));
 			expect(error.code).toBe("MIGRATION_SCHEMA");
 			expect(error.file).toBe("database/main/migrations/2026_01_01_000000_todos.ts");
+		}),
+	);
+
+	it.effect("lists the api.ts files beside an api.server.ts that declare a Channel", () =>
+		Effect.gen(function* () {
+			yield* write({
+				"modules/orders/api.ts": 'export const C = Channel.make("orders/:id", {});',
+				"modules/orders/api.server.ts": "",
+				"modules/shop/api.ts": 'export const Q = Query.make("Q", {});',
+				"modules/shop/api.server.ts": "",
+				"modules/lone/api.ts": 'export const C = Channel.make("x", {});',
+			});
+			expect((yield* scanApp(root, "app", ["modules"])).channelFiles).toEqual([
+				"modules/orders/api.ts",
+			]);
 		}),
 	);
 });

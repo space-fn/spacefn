@@ -41,13 +41,17 @@ const pickDb = async (root: string, db: string | undefined) => {
 };
 
 /** The Apps with a folder of their own, `app/<name>/entry.ts`: none when the Stack has one App. */
-const appFolders = async (root: string) =>
+export const appFolders = async (root: string) =>
 	(await readdir(join(root, "app"), { withFileTypes: true }).catch(() => []))
 		.filter((entry) => entry.isDirectory() && existsSync(join(root, "app", entry.name, "entry.ts")))
 		.map((entry) => entry.name);
 
 /** The App's folder: the one given, else none with one App. Several Apps need `--app`. */
-const pickFolder = async (root: string, app: string | undefined) => {
+export const pickFolder = async (
+	root: string,
+	app: string | undefined,
+	what = "the sign-in Pages",
+) => {
 	const folders = await appFolders(root);
 	if (app !== undefined) {
 		if (!folders.includes(app))
@@ -55,14 +59,14 @@ const pickFolder = async (root: string, app: string | undefined) => {
 		return app;
 	}
 	if (folders.length === 0) return undefined;
-	throw new Error(`Pick the App for the sign-in Pages with --app: ${folders.join(", ")}`);
+	throw new Error(`Pick the App for ${what} with --app: ${folders.join(", ")}`);
 };
 
 /**
  * The App the test boots: the `App.make` of `folder` in infra/app.ts, else the first one,
  * else `Web`, as create-spacefn names it.
  */
-const pickApp = async (root: string, folder: string | undefined) => {
+export const testedApp = async (root: string, folder: string | undefined) => {
 	const source = await readFile(join(root, "infra/app.ts"), "utf8").catch(() => "");
 	const named =
 		folder === undefined
@@ -110,11 +114,12 @@ const nextSteps = (db: string, folder: string | undefined) => `Next, in the file
     schedule: [Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)],
 
   infra/app.ts
-    import { AppUrl, AuthMail, AuthSecret } from "./auth.ts";
-    uses: [..., AuthSecret, AppUrl, AuthMail],
+    import { Crypt } from "spacefn";
+    import { AppUrl, AuthMail } from "./auth.ts";
+    uses: [..., AppUrl, AuthMail, Crypt.Key],   (the links in mail are signed with APP_KEY)
 
   .env
-    AUTH_SECRET=   (openssl rand -base64 32)
+    APP_KEY=   (space key:generate)
     APP_URL=http://localhost:5173   (the App's own address; each stage's .env.<stage> has its own)
 
 Then: space migrate --db ${db}`;
@@ -142,7 +147,7 @@ export const makeAuth = async (
 	const written: string[] = [];
 	const skipped: string[] = [];
 	for (const [path, text] of Object.entries(
-		renderAuth(db, await pickApp(root, folder), options.now, folder),
+		renderAuth(db, await testedApp(root, folder), options.now, folder),
 	)) {
 		const target = join(root, path);
 		if (existsSync(target) || (hasUsers && path.endsWith("_create_users.ts"))) {

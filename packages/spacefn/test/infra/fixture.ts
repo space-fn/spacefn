@@ -12,13 +12,16 @@ import { loadInfra } from "../../src/infra/load-infra.ts";
 
 const spacefn = fileURLToPath(new URL("../..", import.meta.url));
 
-const SKIP = new Set(["node_modules", ".space", ".alchemy", "dist"]);
+// `.env` is the developer's own, so each copy starts without keys.
+const SKIP = new Set(["node_modules", ".space", ".alchemy", "dist", ".env"]);
 
 /**
  * A fresh copy of an app in the repo's `examples/`, freshly generated. Each test
  * gets its own: tests run in parallel, and Vite restarts when `.space/` is rewritten.
  */
-export const fixtureApp = async (name: "services-cloudflare" | "services-bun" | "mini-shopify") => {
+export const fixtureApp = async (
+	name: "services-cloudflare" | "services-bun" | "mini-shopify" | "starter-bun",
+) => {
 	const example = join(spacefn, "..", "..", "examples", name);
 	// The real path, as watchers and process lists name it (macOS's tmpdir is a symlink).
 	const root = await realpath(await mkdtemp(join(tmpdir(), `${name}-`)));
@@ -43,14 +46,20 @@ export const fixtureApp = async (name: "services-cloudflare" | "services-bun" | 
 
 const cli = join(spacefn, "src", "infra", "cli.ts");
 
-/** Runs the `space` CLI in `cwd`, collecting its output. */
-export const space = (cwd: string, args: readonly string[], env: Record<string, string> = {}) => {
+/** Runs the `space` CLI in `cwd`, collecting its output; `input` is written to its stdin, then closed. */
+export const space = (
+	cwd: string,
+	args: readonly string[],
+	env: Record<string, string> = {},
+	input?: string,
+) => {
 	let log = "";
 	const child = spawn(process.execPath, [cli, ...args], {
 		cwd,
 		env: { ...process.env, ...env },
-		stdio: ["ignore", "pipe", "pipe"],
+		stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
 	});
+	if (input !== undefined) child.stdin!.end(input);
 	child.stdout!.on("data", (chunk) => (log += chunk));
 	child.stderr!.on("data", (chunk) => (log += chunk));
 	const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));

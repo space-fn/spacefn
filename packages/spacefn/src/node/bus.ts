@@ -1,7 +1,8 @@
-import { Clock, Duration, Effect, Layer, PubSub, Semaphore, Stream } from "effect";
-import { Bus, BusError } from "spacefn";
+import { Clock, Duration, Effect, Layer, PubSub, Schedule, Semaphore, Stream } from "effect";
+import { Bus, BusError, type BusShape } from "spacefn";
+import { joinOver, presenceTopic } from "spacefn/internal/runtime";
 
-import { SpaceState, throttled } from "./state.ts";
+import { SpaceState, atMostEvery } from "./state.ts";
 
 /** How often a process with subscribers reads what other processes published. */
 const POLL = Duration.millis(250);
@@ -13,6 +14,10 @@ const KEEP_MILLIS = 60_000;
  * one such subscriber can't fill the memory.
  */
 export const BUFFER = 1024;
+/** How often a joined connection marks its Presence row as still there. */
+export const PRESENCE_REFRESH = Duration.seconds(15);
+/** A Presence row not marked for this long is gone: its process stopped without leaving. */
+export const PRESENCE_GONE_MILLIS = 30_000;
 
 /**
  * Bus across processes. Subscribers in this process get a message at once;
@@ -27,7 +32,7 @@ export const busLayer: Layer.Layer<Bus, never, SpaceState> = Layer.effect(
 		const origin = crypto.randomUUID();
 		const topics = new Map<string, { pubsub: PubSub.PubSub<string>; subscribers: number }>();
 		const lock = yield* Semaphore.make(1);
-		const prune = throttled(30_000);
+		const prune = atMostEvery(30_000);
 		let subscribers = 0;
 		let cursor = 0;
 
@@ -55,7 +60,7 @@ export const busLayer: Layer.Layer<Bus, never, SpaceState> = Layer.effect(
 			Effect.forever(Effect.andThen(lock.withPermit(poll), Effect.sleep(POLL))),
 		);
 
-		return {
+		const bus: Pick<BusShape, "publish" | "subscribe"> = {
 			publish: (topic, message) =>
 				Effect.gen(function* () {
 					yield* deliver(topic, message);
@@ -89,5 +94,51 @@ export const busLayer: Layer.Layer<Bus, never, SpaceState> = Layer.effect(
 					return Stream.fromSubscription(yield* PubSub.subscribe(entry.pubsub));
 				}).pipe(Effect.mapError((cause) => new BusError({ operation: "subscribe", topic, cause }))),
 		};
+
+		/**
+		 * Marks the row as still there, and removes the rows of connections whose
+		 * process stopped, announcing each as gone.
+		 */
+		const refresh = (topic: string, conn: string) =>
+			Effect.gen(function* () {
+				const now = yield* Clock.currentTimeMillis;
+				yield* sql`UPDATE space_presence SET seen_at = ${now} WHERE topic = ${topic} AND conn = ${conn}`;
+				const gone = yield* sql<{ conn: string; member: string }>`
+					DELETE FROM space_presence WHERE topic = ${topic} AND seen_at < ${now - PRESENCE_GONE_MILLIS}
+					RETURNING conn, member`;
+				for (const entry of gone)
+					yield* bus.publish(presenceTopic(topic), JSON.stringify({ _tag: "Leave", ...entry }));
+			}).pipe(
+				Effect.catchCause((cause) => Effect.logWarning("Presence: refreshing failed", cause)),
+			);
+
+		const join = joinOver(bus, {
+			add: (topic, { conn, member }) =>
+				Effect.flatMap(
+					Clock.currentTimeMillis,
+					(now) => sql`
+						INSERT INTO space_presence (topic, conn, member, seen_at) VALUES (${topic}, ${conn}, ${member}, ${now})`,
+				),
+			remove: (topic, { conn }) =>
+				sql<{ conn: string }>`
+					DELETE FROM space_presence WHERE topic = ${topic} AND conn = ${conn} RETURNING conn`.pipe(
+					Effect.map((rows) => rows.length > 0),
+				),
+			list: (topic) =>
+				Effect.flatMap(
+					Clock.currentTimeMillis,
+					(now) => sql<{ conn: string; member: string }>`
+						SELECT conn, member FROM space_presence
+						WHERE topic = ${topic} AND seen_at >= ${now - PRESENCE_GONE_MILLIS}`,
+				),
+			keep: (topic, { conn }) =>
+				Effect.asVoid(
+					Effect.forkScoped(
+						Effect.repeat(Effect.delay(refresh(topic, conn), PRESENCE_REFRESH), Schedule.forever),
+					),
+				),
+		});
+
+		return { ...bus, join };
 	}),
 );

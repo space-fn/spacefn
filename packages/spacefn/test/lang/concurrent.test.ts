@@ -4,8 +4,8 @@ import { Query as UiQuery, Route } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { kitText } from "../../src/kit/lang.ts";
-import { Lang, type LangModule } from "../../src/lang/lang.ts";
-import { pageView } from "../../src/ui.ts";
+import { Translation, type LangModule } from "../../src/lang/lang.ts";
+import { pageView } from "../../src/ui-internal.ts";
 import { Page } from "../../src/ui/page.ts";
 import { serve } from "../serve.ts";
 
@@ -21,7 +21,7 @@ const module: LangModule = {
 	},
 };
 
-const t = Lang.load("common");
+const t = Translation.load("common");
 
 /** Answers after `ms`, so a component waiting on it draws after other requests have. */
 const Slow = UiQuery.Service()("test/Slow", {

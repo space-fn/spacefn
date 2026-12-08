@@ -59,7 +59,8 @@ describe("an error page", () => {
 	it("uses its status's own words", () => {
 		expect(errorPage({ status: 404 }).toString()).toContain("Page not found");
 		expect(errorPage({ status: 403 }).toString()).toContain("Access denied");
-		expect(errorPage({ status: 503 }).toString()).toContain("Something went wrong");
+		expect(errorPage({ status: 503 }).toString()).toContain("Back soon");
+		expect(errorPage({ status: 502 }).toString()).toContain("Something went wrong");
 	});
 
 	it("takes its own title and actions", () => {

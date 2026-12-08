@@ -10,6 +10,7 @@ import {
 	consumeBatch,
 	JobDispatcher,
 	jobsByQueue,
+	queueConcurrency,
 	runEnvelope,
 	type Delivery,
 } from "../src/jobs/job.ts";
@@ -22,6 +23,7 @@ import {
 	scheduleCrons,
 	toUtc,
 } from "../src/jobs/schedule.ts";
+import { Lock } from "../src/services/lock.ts";
 import { Queue, QueueError, QueueInbox } from "../src/services/queue.ts";
 import { RateLimiter, RateLimiterError } from "../src/services/rate-limiter.ts";
 
@@ -70,6 +72,186 @@ const run = (body: unknown, attempts = 1) =>
 /** What dispatching sends, read back from the memory queue. */
 const sent = Effect.gen(function* () {
 	return (yield* (yield* QueueInbox).messages).map((message) => message.body);
+});
+
+const Sync = Queue.make("sync");
+const shops: string[] = [];
+let shopFails = false;
+class SyncShop extends Job.Class<SyncShop>("SyncShop")(
+	{ shopId: Schema.String },
+	{ queue: Sync, tries: 2, unique: { key: ({ shopId }) => shopId, ttl: "10 minutes" } },
+	({ shopId }) =>
+		shopFails ? Effect.fail("shop down") : Effect.sync(() => void shops.push(shopId)),
+) {}
+/** What SyncLate runs while it runs: a dispatch of itself, set by its test. */
+let duringLate: Effect.Effect<boolean, unknown, any> = Effect.succeed(false);
+class SyncLate extends Job.Class<SyncLate>("SyncLate")(
+	{ shopId: Schema.String },
+	{ queue: Sync, unique: { key: ({ shopId }) => shopId, ttl: "1 minute", until: "started" } },
+	({ shopId }) =>
+		Effect.gen(function* () {
+			// Freed as it starts: a dispatch from inside the run is sent.
+			shops.push(`${shopId} again ${yield* duringLate}`);
+		}),
+) {}
+const uniqueServices = Layer.mergeAll(
+	Sync.layer.pipe(Layer.provideMerge(Queue.memory)),
+	Lock.memory,
+);
+/** Runs the last message sent to the sync queue, as its consumer would. */
+const runLast = (attempts = 1) =>
+	Effect.gen(function* () {
+		const body = (yield* sent).at(-1);
+		return yield* runEnvelope("sync", [SyncShop, SyncLate], body, { id: "m", attempts });
+	});
+
+describe("Unique jobs", () => {
+	it.effect("drop a second dispatch with the same key until the first is done", () =>
+		Effect.gen(function* () {
+			shops.length = 0;
+			shopFails = false;
+			expect(yield* SyncShop.dispatch({ shopId: "a" })).toBe(true);
+			expect(yield* SyncShop.dispatch({ shopId: "a" })).toBe(false);
+			expect(yield* SyncShop.dispatch({ shopId: "b" })).toBe(true);
+			expect((yield* sent).length).toBe(2);
+			// b ran; a is still held.
+			expect(yield* runLast()).toBe("done");
+			expect(yield* SyncShop.dispatch({ shopId: "a" })).toBe(false);
+			expect(yield* SyncShop.dispatch({ shopId: "b" })).toBe(true);
+			expect(shops).toEqual(["b"]);
+		}).pipe(Effect.provide(uniqueServices)),
+	);
+
+	it.effect(
+		"keep the Lock between tries, free it when given up, and always once `for` passes",
+		() =>
+			Effect.gen(function* () {
+				shopFails = true;
+				expect(yield* SyncShop.dispatch({ shopId: "c" })).toBe(true);
+				expect(yield* runLast(1)).toEqual({ retryIn: undefined });
+				expect(yield* SyncShop.dispatch({ shopId: "c" })).toBe(false);
+				expect(yield* runLast(2)).toBe("failed");
+				expect(yield* SyncShop.dispatch({ shopId: "c" })).toBe(true);
+				// Never run: held until its 10 minutes pass.
+				expect(yield* SyncShop.dispatch({ shopId: "c" })).toBe(false);
+				yield* TestClock.adjust("10 minutes");
+				expect(yield* SyncShop.dispatch({ shopId: "c" })).toBe(true);
+				shopFails = false;
+			}).pipe(Effect.provide(uniqueServices)),
+	);
+
+	it.effect('free the Lock as the Job starts with `until: "started"`', () =>
+		Effect.gen(function* () {
+			shops.length = 0;
+			duringLate = SyncLate.dispatch({ shopId: "d" });
+			expect(yield* SyncLate.dispatch({ shopId: "d" })).toBe(true);
+			expect(yield* SyncLate.dispatch({ shopId: "d" })).toBe(false);
+			expect(yield* runLast()).toBe("done");
+			expect(shops).toEqual(["d again true"]);
+		}).pipe(Effect.provide(uniqueServices)),
+	);
+
+	it("need a time above zero", () => {
+		expect(() =>
+			Job.Class("Bad")(
+				{},
+				{ queue: Sync, unique: { key: () => "k", ttl: "0 seconds" } },
+				() => Effect.void,
+			),
+		).toThrow(/unique.ttl/);
+	});
+});
+
+const Steps = Queue.make("steps");
+const Billing = Queue.make("billing");
+const steps: string[] = [];
+let failStep = "";
+const step = (name: string) =>
+	name === failStep ? Effect.fail(`${name} broke`) : Effect.sync(() => void steps.push(name));
+class Pack extends Job.Class<Pack>("Pack")(
+	{ order: Schema.Number },
+	{ queue: Steps },
+	({ order }) => step(`pack ${order}`),
+) {}
+class Bill extends Job.Class<Bill>("Bill")(
+	{ order: Schema.Number },
+	{ queue: Billing, tries: 1 },
+	({ order }) => step(`bill ${order}`),
+) {}
+class Refund extends Job.Class<Refund>("Refund")(
+	{ order: Schema.Number },
+	{ queue: Steps },
+	({ order }) => step(`refund ${order}`),
+) {}
+const chainServices = Layer.mergeAll(Steps.layer, Billing.layer).pipe(
+	Layer.provideMerge(Queue.memory),
+);
+/** Runs every message sent so far, oldest first, as each queue's consumer would; once each. */
+const runQueued = Effect.gen(function* () {
+	const inbox = yield* QueueInbox;
+	const outcomes: unknown[] = [];
+	for (const queue of ["steps", "billing"])
+		for (const body of yield* inbox.take(queue))
+			outcomes.push(
+				yield* runEnvelope(queue, [Pack, Bill, Refund], body, { id: "c", attempts: 1 }),
+			);
+	return outcomes;
+});
+
+describe("Chains", () => {
+	it.effect("queue each Job on its own queue once the one before it succeeds", () =>
+		Effect.gen(function* () {
+			steps.length = 0;
+			failStep = "";
+			yield* Job.chain([new Pack({ order: 1 }), new Bill({ order: 1 }), new Pack({ order: 2 })], {
+				catch: new Refund({ order: 1 }),
+			});
+			// Only the first is queued now.
+			expect((yield* sent).map((body: any) => body.job)).toEqual(["Pack"]);
+			expect(yield* runQueued).toEqual(["done", "done"]);
+			expect(yield* runQueued).toEqual(["done"]);
+			expect(steps).toEqual(["pack 1", "bill 1", "pack 2"]);
+			expect(yield* runQueued).toEqual([]);
+		}).pipe(Effect.provide(chainServices)),
+	);
+
+	it.effect("stop at a Job given up, and queue `catch`", () =>
+		Effect.gen(function* () {
+			steps.length = 0;
+			failStep = "bill 3";
+			yield* Job.chain([new Pack({ order: 3 }), new Bill({ order: 3 }), new Pack({ order: 4 })], {
+				catch: new Refund({ order: 3 }),
+			});
+			// Pack, then Bill, which is given up.
+			expect(yield* runQueued).toEqual(["done", "failed"]);
+			const failed = (yield* (yield* QueueInbox).take("billing-failed")) as any[];
+			expect(failed[0].job).toBe("Bill");
+			expect(yield* runQueued).toEqual(["done"]);
+			expect(steps).toEqual(["pack 3", "refund 3"]);
+			expect(yield* runQueued).toEqual([]);
+			failStep = "";
+		}).pipe(Effect.provide(chainServices)),
+	);
+
+	it.effect("run the Job again when the next can't be queued", () =>
+		Effect.gen(function* () {
+			steps.length = 0;
+			yield* Job.chain([new Pack({ order: 5 }), new Bill({ order: 5 })]);
+			const [body] = yield* (yield* QueueInbox).take("steps");
+			const outcome = yield* runEnvelope("steps", [Pack], body, { id: "c", attempts: 1 }).pipe(
+				Effect.provideService(Queue, {
+					send: (queue) => Effect.fail(new QueueError({ queue, message: "down" })),
+				}),
+			);
+			expect(outcome).toEqual({ retryIn: undefined });
+		}).pipe(Effect.provide(chainServices)),
+	);
+
+	it("refuse a Unique job", () => {
+		expect(() => Job.chain([new Pack({ order: 6 }), new SyncShop({ shopId: "a" })])).toThrow(
+			"SyncShop is a Unique job",
+		);
+	});
 });
 
 describe("Job", () => {
@@ -293,6 +475,41 @@ describe("Job", () => {
 		}).pipe(Effect.provide(withLog)),
 	);
 
+	it.effect("runs up to the queue's concurrency of a batch at once", () =>
+		Effect.gen(function* () {
+			let running = 0;
+			let most = 0;
+			const Resize = Queue.make("resize", { concurrency: 2 });
+			class Thumb extends Job.Class<Thumb>("Thumb")({}, { queue: Resize }, () =>
+				Effect.gen(function* () {
+					most = Math.max(most, ++running);
+					yield* Effect.yieldNow;
+					yield* Effect.yieldNow;
+					running--;
+				}),
+			) {}
+			const delivery = (id: string): Delivery => ({
+				id,
+				body: { job: "Thumb", payload: {}, tries: 1, backoff: [] },
+				attempts: 1,
+				ack: Effect.void,
+				retry: () => Effect.void,
+			});
+			const batch = ["1", "2", "3", "4", "5"].map(delivery);
+			expect(queueConcurrency([Thumb])).toBe(2);
+			yield* consumeBatch("resize", [Thumb], batch, undefined, undefined, 2);
+			expect(most).toBe(2);
+			most = 0;
+			yield* consumeBatch("resize", [Thumb], batch);
+			expect(most).toBe(1);
+		}),
+	);
+
+	it("takes a concurrency of at least 1", () => {
+		expect(() => Queue.make("zero", { concurrency: 0 })).toThrow(/at least 1, got 0/);
+		expect(() => Queue.make("half", { concurrency: 1.5 })).toThrow(/whole number/);
+	});
+
 	it("refuses a queue named as another queue's failed queue", () => {
 		expect(() => Queue.make("emails-failed")).toThrow(/given-up Jobs of the queue "emails"/);
 		expect(Queue.make("failed-emails")).toBeDefined();
@@ -303,17 +520,17 @@ describe("Job", () => {
 		expect(() => Job.Class("Bad")({}, { queue: Emails, tries: 0 }, () => Effect.void)).toThrow(
 			/tries/,
 		);
-		expect(() => Job.Class("Bad")({}, { queue: Emails, timeout: 0 }, () => Effect.void)).toThrow(
-			/timeout/,
-		);
+		expect(() =>
+			Job.Class("Bad")({}, { queue: Emails, timeout: "0 millis" }, () => Effect.void),
+		).toThrow(/timeout/);
 	});
 });
 
 class Signup extends Event.Class<Signup>("Signup")({ user: ref(User) }) {}
 
 describe("Event", () => {
-	const listening = (listeners: Parameters<typeof Event.to<typeof Signup, any>>[1]) =>
-		Layer.succeed(EventListeners, listenersByEvent([Event.to(Signup, listeners)]));
+	const listening = (listeners: Parameters<typeof Signup.listen>[0]) =>
+		Layer.succeed(EventListeners, listenersByEvent([Signup.listen(listeners)]));
 
 	it.effect("runs inline listeners in order and queues Job listeners", () =>
 		Effect.gen(function* () {
@@ -359,7 +576,7 @@ describe("Event", () => {
 			const Counted = Event.Class("Counted")({ count: Schema.Number });
 			const heard = Layer.succeed(
 				EventListeners,
-				listenersByEvent([Event.to(Counted, [note("heard")])]),
+				listenersByEvent([Counted.listen([note("heard")])]),
 			);
 			const exit = yield* Effect.exit(
 				Counted.dispatch({ count: "three" } as never).pipe(Effect.provide(heard)),

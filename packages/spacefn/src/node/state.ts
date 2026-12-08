@@ -19,6 +19,10 @@ const SCHEMA = [
 		id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT NOT NULL, message TEXT NOT NULL,
 		origin TEXT NOT NULL, at INTEGER NOT NULL
 	)`,
+	`CREATE TABLE IF NOT EXISTS space_presence (
+		topic TEXT NOT NULL, conn TEXT NOT NULL, member TEXT NOT NULL, seen_at INTEGER NOT NULL,
+		PRIMARY KEY (topic, conn)
+	) WITHOUT ROWID`,
 	`CREATE TABLE IF NOT EXISTS space_schedule (
 		cron TEXT NOT NULL, minute INTEGER NOT NULL, PRIMARY KEY (cron, minute)
 	) WITHOUT ROWID`,
@@ -28,7 +32,7 @@ const SCHEMA = [
 ];
 
 /**
- * The database behind Kv, RateLimiter, Queue, Bus and the schedule's lock. The web, queue and cron
+ * The database behind Kv, RateLimiter, Lock, Queue, Bus, Presence and the schedule's locks. The web, queue and cron
  * processes share nothing else, so whatever one writes the others must see.
  * Configured by `SPACE_STATE_URL`; locally `file:<SPACE_DATA_DIR>/state.db`.
  */
@@ -46,7 +50,7 @@ export class SpaceState extends Context.Service<SpaceState, SqlClient.SqlClient>
 }
 
 /** Runs `effect` when at least `everyMillis` passed since it last ran in this process. */
-export const throttled = (everyMillis: number) => {
+export const atMostEvery = (everyMillis: number) => {
 	let last = Number.NEGATIVE_INFINITY;
 	return <E, R>(now: number, effect: Effect.Effect<void, E, R>): Effect.Effect<void, E, R> => {
 		if (now - last < everyMillis) return Effect.void;

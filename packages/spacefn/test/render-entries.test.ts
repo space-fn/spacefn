@@ -38,6 +38,7 @@ describe("renderApp", () => {
 			"infra.json",
 			"lang.d.ts",
 			"manifest.ts",
+			"register.d.ts",
 			"vite.config.ts",
 		]);
 		expect(files["entry.ts"]).toMatchInlineSnapshot(`
@@ -46,8 +47,8 @@ describe("renderApp", () => {
 			import entry from "../app/entry.ts";
 
 			export default worker(entry);
-			// The Durable Objects behind Bus and RateLimiter.
-			export { SpaceBus, SpaceRateLimiter } from "spacefn/cloudflare/runtime";
+			// The Durable Objects behind Bus, RateLimiter and Lock.
+			export { SpaceBus, SpaceLock, SpaceRateLimiter } from "spacefn/cloudflare/runtime";
 			export { default as ChatRoom } from "../app/durable-objects/chat-room.ts";
 			export { default as OrderFlow } from "../app/workflows/order-flow.ts";
 			"
@@ -64,6 +65,7 @@ describe("renderApp", () => {
 			"infra.json",
 			"lang.d.ts",
 			"manifest.ts",
+			"register.d.ts",
 			"server.ts",
 			"vite.config.ts",
 		]);
@@ -100,6 +102,7 @@ describe("renderApp", () => {
 			"lambda.ts",
 			"lang.d.ts",
 			"manifest.ts",
+			"register.d.ts",
 			"vite.config.ts",
 		]);
 		expect(files["app.ts"]).toBe(render("node")["app.ts"]);

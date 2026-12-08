@@ -2,7 +2,7 @@
  * Translations at runtime: the generated `.space/lang/index.ts` module, loading
  * a Locale's Namespaces with their fallbacks merged in, and `t`, which looks a
  * key up and formats it. Keys and their arguments are typed through
- * {@link LangRegistry}, which `space gen` fills in.
+ * {@link TranslationRegistry}, which `space gen` fills in.
  */
 import { Context, Effect, Option } from "effect";
 import { HttpServerResponse } from "effect/http";
@@ -12,13 +12,15 @@ import type { SpaceError } from "../errors.ts";
 import type { Kv, KvError } from "../services/kv.ts";
 import { activeLang, type LoadedLang, type Messages } from "./active.ts";
 import { format, type Values } from "./format.ts";
-import { fallbackChain, LANG_COOKIE } from "./locale.ts";
+import { fallbackChain, LANG_COOKIE, LocaleSources, usesPathPrefix } from "./locale.ts";
 import { overridesOf, setOverride, type Overrides } from "./overrides.ts";
 
 /** `.space/lang/index.ts`: the App's Locales and a loader per Locale and Namespace. */
 export interface LangModule {
 	readonly locales: readonly string[];
 	readonly defaultLocale: string;
+	/** Set when the App lists `Locale.path()`: Locales are URL prefixes. */
+	readonly pathPrefix?: boolean;
 	readonly namespaces: Readonly<
 		Record<
 			string,
@@ -33,14 +35,14 @@ export interface LangModule {
  * `space gen` adds `translations` (each Namespace's keys and their arguments)
  * and `locale` (the App's Locales) to this, from the default Locale's Lang files.
  */
-export interface LangRegistry {}
+export interface TranslationRegistry {}
 
-type Registered = LangRegistry extends { readonly translations: infer T }
+type Registered = TranslationRegistry extends { readonly translations: infer T }
 	? T
 	: Record<string, Record<string, Record<string, unknown>>>;
 
 /** A Locale of the App, e.g. `"en" | "fr"`. */
-export type LocaleName = LangRegistry extends { readonly locale: infer L } ? L : string;
+export type LocaleName = TranslationRegistry extends { readonly locale: infer L } ? L : string;
 
 /** The Namespaces every `t` has besides the ones it names. */
 export type Always = Extract<"common" | "kit", keyof Registered>;
@@ -146,6 +148,16 @@ export class CurrentLocale extends Context.Service<CurrentLocale, string>()(
 	"spacefn/CurrentLocale",
 ) {}
 
+/** With `Locale.path()`: the request's Locale prefix (`/fr`, `""` for the default Locale) and the App's Locales. */
+export const CurrentLocalePath = Context.Reference<
+	| {
+			readonly prefix: string;
+			readonly locales: readonly string[];
+			readonly defaultLocale: string;
+	  }
+	| undefined
+>("spacefn/CurrentLocalePath", { defaultValue: () => undefined });
+
 const noLang = () =>
 	Effect.die(
 		new Error(
@@ -172,88 +184,94 @@ export const defaultLocale: Effect.Effect<string> = Effect.map(
 	Option.match({ onNone: () => "en", onSome: (module) => module.defaultLocale }),
 );
 
-export const Lang = {
-	/** The Locale this request chose, else the App's default (in a Job or schedule). */
-	locale: Effect.gen(function* () {
-		const current = yield* Effect.serviceOption(CurrentLocale);
-		if (Option.isSome(current)) return current.value as LocaleName;
-		return (yield* defaultLocale) as LocaleName;
-	}),
+/** The Locale this request chose, else the App's default (in a Job or schedule). */
+const current: Effect.Effect<LocaleName> = Effect.gen(function* () {
+	const chosen = yield* Effect.serviceOption(CurrentLocale);
+	if (Option.isSome(chosen)) return chosen.value as LocaleName;
+	return (yield* defaultLocale) as LocaleName;
+});
+
+/** `t` for Namespaces `N`, which also gives the request's `t` when yielded on the server. */
+export type Loaded<N extends keyof Registered> = Translate<N | Always> & {
+	[Symbol.iterator](): Effect.EffectIterator<Effect.Effect<Translate<N | Always>>>;
+	/** On the server: `t` in `locale`, e.g. a mail's recipient's. */
+	readonly in: (locale: LocaleName) => Effect.Effect<Translate<N | Always>>;
+};
+
+/** On the server: `t` for `namespaces`, plus `common` and `kit`, in the Locale `chosen` gives. */
+const loadOn = <N extends keyof Registered>(
+	namespaces: readonly N[],
+	chosen: Effect.Effect<LocaleName>,
+): Effect.Effect<Translate<N | Always>> =>
+	Effect.gen(function* () {
+		const module = yield* Effect.serviceOption(LangModules);
+		if (Option.isNone(module)) return yield* noLang();
+		const locale = (yield* chosen) as string;
+		const overrides = yield* chainOverrides(module.value, locale);
+		const messages = yield* Effect.promise(() =>
+			loadMessages(
+				module.value,
+				locale,
+				[...ALWAYS, ...(namespaces as readonly string[])],
+				overrides,
+			),
+		);
+		return translator(messages, locale) as Translate<N | Always>;
+	});
+
+/** Translations: `Translation.load` for `t`, `pick` for a Translated column, `override` without a deploy. */
+export const Translation = {
+	/**
+	 * `t` for `namespaces`, plus `common` and `kit`. In a Page, call it at the
+	 * top of the file: the Page loads them before it draws, in the request's
+	 * Locale, and codegen reads the names from this call, so give them as
+	 * string literals. On the server (Endpoints, Datastar pages, mail, Jobs),
+	 * `yield*` it for the request's Locale, or `.in(locale)` for another.
+	 *
+	 * ```ts
+	 * const t = Translation.load("cart");
+	 * export default Page.make({ ..., view: (h) => h.h1(t("cart.title")) });
+	 *
+	 * const t = yield* Translation.load("emails");
+	 * t("emails.welcome", { name: user.name });
+	 * ```
+	 */
+	load: <const N extends keyof Registered>(...namespaces: readonly N[]): Loaded<N> => {
+		const t = Object.defineProperty(
+			(key: string, values?: Values) =>
+				(activeTranslator() as unknown as (k: string, v?: Values) => string)(key, values),
+			"locale",
+			{ get: () => activeLang().locale },
+		);
+		const onServer = loadOn(namespaces, current);
+		return Object.assign(t, {
+			[Symbol.iterator]: () => onServer[Symbol.iterator](),
+			in: (locale: LocaleName) => loadOn(namespaces, Effect.succeed(locale)),
+		}) as unknown as Loaded<N>;
+	},
 	/**
 	 * A Translated column's value in this request's Locale, else the Locale it
 	 * falls back to, else the default Locale's.
 	 *
 	 * ```ts
-	 * const name = yield* Lang.pick(product.name);
+	 * const name = yield* Translation.pick(product.name);
 	 * ```
 	 */
 	pick: <A>(translations: Translations<A>): Effect.Effect<A> =>
 		Effect.gen(function* () {
 			const values = translations as Readonly<Record<string, A | undefined>>;
-			const locale = (yield* Lang.locale) as string;
+			const locale = (yield* current) as string;
 			for (const each of fallbackChain(locale, yield* defaultLocale))
 				if (values[each] !== undefined) return values[each];
 			return Object.values(values)[0] as A;
 		}),
-	/**
-	 * `t` for server code (Endpoints, Datastar pages, mail, Jobs), in this
-	 * request's Locale or `locale`: loads `namespaces`, plus `common` and `kit`.
-	 *
-	 * ```ts
-	 * const t = yield* Lang.use("emails");
-	 * t("emails.welcome", { name: user.name });
-	 * ```
-	 */
-	use: <const N extends keyof Registered>(
-		...namespaces: readonly N[]
-	): Effect.Effect<Translate<N | Always>> & {
-		readonly in: (locale: LocaleName) => Effect.Effect<Translate<N | Always>>;
-	} => {
-		const load = (chosen: Effect.Effect<LocaleName>) =>
-			Effect.gen(function* () {
-				const module = yield* Effect.serviceOption(LangModules);
-				if (Option.isNone(module)) return yield* noLang();
-				const locale = (yield* chosen) as string;
-				const overrides = yield* chainOverrides(module.value, locale);
-				const messages = yield* Effect.promise(() =>
-					loadMessages(
-						module.value,
-						locale,
-						[...ALWAYS, ...(namespaces as readonly string[])],
-						overrides,
-					),
-				);
-				return translator(messages, locale) as Translate<N | Always>;
-			});
-		return Object.assign(load(Lang.locale), {
-			in: (locale: LocaleName) => load(Effect.succeed(locale)),
-		});
-	},
-	/**
-	 * `t` for a Page, at the top of its file: the Page loads `namespaces`, plus
-	 * `common` and `kit`, before it draws, in the request's Locale. Codegen
-	 * reads the names from this call, so give them as string literals. A
-	 * component the Page draws can use them too.
-	 *
-	 * ```ts
-	 * const t = Lang.load("cart");
-	 * export default Page.make({ ..., view: (h) => h.h1(t("cart.title")) });
-	 * ```
-	 */
-	load: <const N extends keyof Registered>(..._namespaces: readonly N[]): Translate<N | Always> =>
-		Object.defineProperty(
-			(key: string, values?: Values) =>
-				(activeTranslator() as unknown as (k: string, v?: Values) => string)(key, values),
-			"locale",
-			{ get: () => activeLang().locale },
-		) as unknown as Translate<N | Always>,
 	/**
 	 * Changes a Translation without a deploy: `text` takes the place of the
 	 * Lang file's for `key` in `locale`; `undefined` drops the Override. Every
 	 * server sees it within 30 seconds.
 	 *
 	 * ```ts
-	 * yield* Lang.override("fr", "cart.title", "Votre panier");
+	 * yield* Translation.override("fr", "cart.title", "Votre panier");
 	 * ```
 	 */
 	override: (
@@ -261,16 +279,23 @@ export const Lang = {
 		key: KeyOf<keyof Registered>,
 		text: string | undefined,
 	): Effect.Effect<void, KvError | SpaceError, Kv> => setOverride(locale as string, key, text),
+} as const;
+
+/** Locales: where a request's comes from, the one it chose, and switching it. */
+export const Locale = {
+	...LocaleSources,
+	/** The Locale this request chose, else the App's default (in a Job or schedule). */
+	current,
 	/**
 	 * On the server: `response`, with the `lang` cookie that makes `locale` stick,
-	 * as `Lang.switch` does in the browser. For an Endpoint a link or form goes to:
+	 * as `Locale.switch` does in the browser. For an Endpoint a link or form goes to:
 	 *
 	 * ```ts
-	 * // app/routes/lang/[locale].ts
+	 * // app/routes/locale/[locale].ts
 	 * export default Endpoint.get({
 	 * 	params: { locale: Schema.Literals(locales) },
 	 * 	access: "anyone",
-	 * }).handle(({ params }) => Effect.succeed(Lang.remember(redirect("/"), params.locale)));
+	 * }).handle(({ params }) => Effect.succeed(Locale.remember(redirect("/"), params.locale)));
 	 * ```
 	 */
 	remember: (
@@ -282,10 +307,20 @@ export const Lang = {
 			sameSite: "lax",
 			maxAge: "365 days",
 		}),
-	/** In the browser: makes `locale` stick, in the `lang` cookie, and reloads the page in it. */
+	/**
+	 * In the browser: makes `locale` stick, in the `lang` cookie, and reloads the
+	 * page in it. With `Locale.path()`, it goes to the page's URL in `locale`.
+	 */
 	switch: (locale: LocaleName): void => {
 		const secure = location.protocol === "https:" ? "; secure" : "";
 		document.cookie = `${LANG_COOKIE}=${encodeURIComponent(locale as string)}; path=/; max-age=31536000; samesite=lax${secure}`;
-		location.reload();
+		if (usesPathPrefix())
+			location.assign(
+				LocaleSources.url(
+					`${location.pathname}${location.search}${location.hash}` as `/${string}`,
+					locale,
+				),
+			);
+		else location.reload();
 	},
 } as const;

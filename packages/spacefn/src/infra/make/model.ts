@@ -14,6 +14,29 @@ import {
 } from "./generator.ts";
 import { dbOption, writeMigration } from "./migration.ts";
 
+/** A Model's class: its fields, one per line when they don't fit on one, and its relations. */
+export const modelCode = (model: {
+	readonly Name: string;
+	readonly db: string;
+	readonly table: string;
+	readonly fields: readonly string[];
+	readonly statics?: readonly string[];
+	readonly soft?: boolean;
+}) => {
+	const { Name, db, table, fields, statics = [], soft = false } = model;
+	const inline = `\t{ ${fields.join(", ")} },`;
+	return [
+		`/** A ${Name}, in the ${db} database's \`${table}\` table. */`,
+		`export class ${Name} extends Model.Class<${Name}>("${Name}")(`,
+		...(inline.length <= 90
+			? [inline]
+			: ["\t{", ...fields.map((field) => `\t\t${field},`), "\t},"]),
+		`\t{ table: "${table}", db: ${dbClassName(db)}${soft ? ", softDeletes: true" : ""} },`,
+		statics.length === 0 ? ") {}" : [") {", ...statics.map((line) => `\t${line}`), "}"].join("\n"),
+		"",
+	].join("\n");
+};
+
 export default generator({
 	name: "model",
 	description: "A Model in modules/<module>/models.ts, by default the module of its plural",
@@ -34,6 +57,10 @@ export default generator({
 			Flag.withDescription("Also make its factory, for tests and seeds"),
 			Flag.withDefault(false),
 		),
+		softDeletes: Flag.Boolean("soft-deletes").pipe(
+			Flag.withDescription("delete() sets deletedAt, and queries leave Trashed rows out"),
+			Flag.withDefault(false),
+		),
 	},
 	run: (root, input) =>
 		Effect.gen(function* () {
@@ -42,6 +69,7 @@ export default generator({
 			const module = Option.getOrElse(input.module, () => moduleName(Name));
 			const table = tableName(Name);
 			const Db = dbClassName(db);
+			const soft = input.softDeletes;
 			const written: Written[] = [
 				yield* appendToFile(root, `modules/${module}/models.ts`, {
 					name: Name,
@@ -50,14 +78,15 @@ export default generator({
 						{ from: "spacefn", names: ["Model"] },
 						{ from: `#space/db/${db}.ts`, default: Db },
 					],
-					code: [
-						`/** A ${Name}, in the ${db} database's \`${table}\` table. */`,
-						`export class ${Name} extends Model.Class<${Name}>("${Name}")(`,
-						"\t{ id: Model.Id, name: Schema.String },",
-						`\t{ table: "${table}", db: ${Db} },`,
-						") {}",
-						"",
-					].join("\n"),
+					code: modelCode({
+						Name,
+						db,
+						table,
+						fields: soft
+							? ["id: Model.Id", "name: Schema.String", "deletedAt: Model.DeletedAt"]
+							: ["id: Model.Id", "name: Schema.String"],
+						soft,
+					}),
 				}),
 			];
 			if (input.factory)
@@ -75,7 +104,10 @@ export default generator({
 				);
 			if (input.migration)
 				written.push(
-					yield* writeMigration(root, db, `create_${table}`, table, ['t.string("name");']),
+					yield* writeMigration(root, db, `create_${table}`, table, [
+						't.string("name");',
+						...(soft ? ['t.dateTime("deleted_at").nullable();'] : []),
+					]),
 				);
 			// The factory adds to the file the Model was written to: report it once.
 			return written.filter(

@@ -3,11 +3,13 @@
  * in a module's `api.ts`. Browser-safe: pages import them, and the server
  * implements them with `Api.handle` in the `api.server.ts` beside it.
  */
-import { Predicate, Schema, SchemaIssue, type Duration } from "effect";
+import { Predicate, Schema, SchemaIssue } from "effect";
 import { Command as UiCommand, Query as UiQuery, type Component } from "effect/ui";
 
-import { eventTopic } from "../services/bus.ts";
-import type { Access } from "./access.ts";
+import type { DurationInput } from "../duration.ts";
+import { isKitCommandName, type KitCommandName } from "../kit/commands.ts";
+import { eventTopic, isLiveTopic, topicOf, type LiveTopic } from "../services/bus.ts";
+import type { Access, EventTag, UserFor } from "./access.ts";
 
 /**
  * A payload that failed its schema: the first messages per field, the 422 of a
@@ -49,8 +51,11 @@ export interface ApiInfo {
 	readonly access: Access<any>;
 	/** The declared errors; anything else the handler fails with is a defect. */
 	readonly errors: Schema.Top;
-	/** A live Query's Bus topics: it runs again on each, for as long as a page watches it. */
-	readonly refreshOn?: readonly string[];
+	/**
+	 * A live Query's Bus topics: it runs again on each, for as long as a page
+	 * watches it. A function gives them per call, from its user and payload.
+	 */
+	readonly refreshOn?: readonly string[] | RefreshTopics;
 	/** A Command's precheck: the Command it checks the payload of, without running it. */
 	readonly precheckOf?: string;
 }
@@ -83,18 +88,31 @@ export interface QueryOptions<
 	readonly errors?: Es;
 	/** Who may call it. The handler's `user` is set whenever this requires one. */
 	readonly access: A;
-	/** How long a result stays fresh; see effect/ui `Query.Service`. */
-	readonly staleTime: Duration.Input;
+	/** How long a result stays fresh, or `"forever"`; see effect/ui `Query.Service`. */
+	readonly staleTime: DurationInput | "forever";
 	/** Fetches it again this often while a page shows it: a dashboard's poll. */
-	readonly refetchInterval?: Duration.Input;
+	readonly refetchInterval?: DurationInput;
 	readonly refreshOn?: never;
-	readonly idleTimeToLive?: Duration.Input;
+	readonly idleTimeToLive?: DurationInput;
 	readonly tags?: ReadonlyArray<UiQuery.Tag>;
 	readonly persist?: boolean;
 }
 
-/** An Event class, or its tag: `ProductSold` or `"ProductSold"`. */
-export type RefreshOn = { readonly tag: string } | string;
+/**
+ * An Event class, or its tag: `ProductSold` or `"ProductSold"`. The tag keeps
+ * the Event's code out of the browser, and is checked against the Event tags
+ * codegen finds.
+ */
+export type RefreshOn = { readonly tag: string } | EventTag;
+
+/** What a per-call `refreshOn` gets: the caller, once `access` let them in, and the payload. */
+export interface RefreshContext<U, P> {
+	readonly user: U;
+	readonly payload: P;
+}
+
+/** @internal A per-call `refreshOn` as the server runs it: the Bus topics to watch. */
+export type RefreshTopics = (context: RefreshContext<any, any>) => readonly string[];
 
 /** A live Query's options: `refreshOn` in place of `staleTime`. */
 export interface LiveQueryOptions<
@@ -106,8 +124,14 @@ export interface LiveQueryOptions<
 	/**
 	 * The Events that run it again, in every browser that has it open, over
 	 * the Bus Capability. Each run checks `access` again. Fresh while open.
+	 *
+	 * A function picks them for each caller, once `access` has let them in:
+	 * `({ user }) => [Notification.topic(user)]` runs again only for the
+	 * user a notification was sent to.
 	 */
-	readonly refreshOn: ReadonlyArray<RefreshOn>;
+	readonly refreshOn:
+		| ReadonlyArray<RefreshOn>
+		| ((context: RefreshContext<UserFor<A>, Payload<In>>) => ReadonlyArray<RefreshOn | LiveTopic>);
 	readonly staleTime?: never;
 	readonly refetchInterval?: never;
 }
@@ -180,14 +204,21 @@ export function makeQuery(
 		...(tags === undefined ? {} : { tags }),
 		...(persist === undefined ? {} : { persist }),
 	};
-	const refreshOn = options.refreshOn?.map((event) =>
-		eventTopic(typeof event === "string" ? event : event.tag),
-	);
+	const topic = (event: RefreshOn | LiveTopic) =>
+		isLiveTopic(event) ? topicOf(event) : eventTopic(typeof event === "string" ? event : event.tag);
+	const declared = options.refreshOn;
+	const refreshOn: ApiInfo["refreshOn"] =
+		declared === undefined
+			? undefined
+			: typeof declared === "function"
+				? (context) =>
+						(declared as (c: unknown) => ReadonlyArray<RefreshOn | LiveTopic>)(context).map(topic)
+				: declared.map(topic);
 	const service = refreshOn
 		? UiQuery.StreamService()(name, shared as never)
 		: UiQuery.Service()(name, {
 				...shared,
-				staleTime: options.staleTime,
+				staleTime: options.staleTime === "forever" ? "Infinity" : options.staleTime,
 				...(options.refetchInterval === undefined
 					? {}
 					: { refetchInterval: options.refetchInterval }),
@@ -275,6 +306,8 @@ const makePrecheck = (name: string, payload: Schema.Struct.Fields, access: Acces
  *   errors: [Conflict],
  * });
  * ```
+ *
+ * The Kit's own Command names are reserved: naming one is a type error.
  */
 export const makeCommand = <
 	const Name extends string,
@@ -284,7 +317,7 @@ export const makeCommand = <
 	const A extends Access<Payload<In>> = Access<Payload<In>>,
 	const Pre extends boolean = false,
 >(
-	name: Name,
+	name: Name & (Name extends KitCommandName ? never : unknown),
 	options: CommandOptions<In, Success, Es, A, Pre>,
 ): UiCommand.Service<
 	CommandId<Name>,
@@ -299,6 +332,7 @@ export const makeCommand = <
 	/** The fields the payload has, for `Form.of`. */
 	readonly fields: In;
 } & (Pre extends true ? { readonly precheck: Precheck<Name, In> } : {}) => {
+	if (isKitCommandName(name)) throw new Error(`Command ${name} is the Kit's: give it another name`);
 	const payload = options.payload ?? ({} as In);
 	const declared = unionOf(options.errors ?? []);
 	const errors = Schema.Union([...(options.errors ?? []), FieldErrors]);

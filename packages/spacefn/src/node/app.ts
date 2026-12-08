@@ -1,13 +1,21 @@
 import { Cause, Effect, Fiber, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { formatSpaceError, Mail, SpaceError, type SpaceApp, type SpaceManifest } from "spacefn";
+import {
+	formatSpaceError,
+	MailDriver,
+	SpaceError,
+	type SpaceApp,
+	type SpaceManifest,
+} from "spacefn";
 import { appServices, DbConnector, internalError, webHandler } from "spacefn/internal/runtime";
+import { sharpImages } from "spacefn/internal/sharp";
 
 import { blobLayer, bucketLayer } from "./blob.ts";
 import { busLayer } from "./bus.ts";
 import { connect } from "./db.ts";
 import { failedJobsLayer } from "./failed-jobs.ts";
 import { kvLayer } from "./kv.ts";
+import { lockLayer } from "./lock.ts";
 import { consumeQueues, queueLayer } from "./queue.ts";
 import { rateLimiterLayer } from "./rate-limiter.ts";
 import { runScheduler } from "./scheduler.ts";
@@ -15,7 +23,7 @@ import { SpaceState } from "./state.ts";
 
 /**
  * The Node Platform's Capabilities, for the entry's `services` (through
- * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus and RateLimiter on the App's state
+ * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus, RateLimiter and Lock on the App's state
  * database and files, Mail that logs (put a real driver after it), an `HttpClient`, and how databases connect (libSQL).
  * Config comes from the environment (Bun loads `.env`; give `node` `--env-file-if-exists=.env`).
  */
@@ -23,15 +31,17 @@ export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 	Layer.mergeAll(
 		kvLayer,
 		rateLimiterLayer,
+		lockLayer,
 		queueLayer,
 		failedJobsLayer,
 		busLayer,
-		Mail.platform(manifest),
+		MailDriver.platform(manifest),
 	).pipe(
 		// Kept in the app's context too: the queue consumers claim from it.
 		Layer.provideMerge(SpaceState.layer),
 		Layer.merge(blobLayer()),
 		Layer.merge(bucketLayer()),
+		Layer.merge(sharpImages),
 		Layer.merge(FetchHttpClient.layer),
 		Layer.merge(Layer.succeed(DbConnector, connect)),
 	);

@@ -1,7 +1,8 @@
 import { Clock, Effect, Layer } from "effect";
-import { RateLimiter, RateLimiterError } from "spacefn";
+import { RateLimiterError } from "spacefn";
+import { RateLimiter } from "spacefn/internal/runtime";
 
-import { SpaceState, throttled } from "./state.ts";
+import { SpaceState, atMostEvery } from "./state.ts";
 
 /**
  * Fixed windows on the state database. One upsert counts the hit and returns
@@ -11,7 +12,7 @@ export const rateLimiterLayer: Layer.Layer<RateLimiter, never, SpaceState> = Lay
 	RateLimiter,
 	Effect.gen(function* () {
 		const sql = yield* SpaceState;
-		const sweep = throttled(60_000);
+		const sweep = atMostEvery(60_000);
 		return {
 			hit: (key, windowMillis) =>
 				Effect.gen(function* () {

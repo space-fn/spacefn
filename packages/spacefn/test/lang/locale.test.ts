@@ -2,15 +2,16 @@ import { HttpServerResponse } from "effect/http";
 import { describe, expect, it } from "vitest";
 
 import { redirect } from "../../src/http/respond.ts";
-import { Lang } from "../../src/lang/lang.ts";
+import { Locale } from "../../src/lang/lang.ts";
 import {
 	acceptedLanguages,
 	DEFAULT_SOURCES,
 	directionOf,
 	fallbackChain,
-	Locale,
 	matchLocale,
 	resolveLocale,
+	setAppLocales,
+	splitLocalePath,
 	type LocaleRequest,
 } from "../../src/lang/locale.ts";
 
@@ -61,6 +62,41 @@ describe("resolveLocale", () => {
 	});
 });
 
+describe("Locale.path", () => {
+	it("reads a supported Locale from the URL's first segment", () => {
+		expect(resolve(request({ url: "/fr/about?x=1" }), [Locale.path()])).toBe("fr");
+		expect(resolve(request({ url: "/pt-BR" }), [Locale.path()])).toBe("pt-BR");
+		expect(
+			resolve(request({ url: "/about", cookies: { lang: "fr" } }), [
+				Locale.path(),
+				Locale.cookie(),
+			]),
+		).toBe("fr");
+		expect(resolve(request({ url: "/de/about" }), [Locale.path()])).toBe("en");
+	});
+
+	it("splits the prefix off the rest of the URL", () => {
+		expect(splitLocalePath("/fr/about?x=1", supported)).toEqual({
+			locale: "fr",
+			rest: "/about?x=1",
+		});
+		expect(splitLocalePath("/fr?x=1", supported)).toEqual({ locale: "fr", rest: "/?x=1" });
+		expect(splitLocalePath("/french/about", supported)).toBeUndefined();
+	});
+});
+
+describe("Locale.url", () => {
+	it("prefixes a route with its Locale, except the default", () => {
+		setAppLocales({ locales: supported, defaultLocale: "en" });
+		expect(Locale.url("/about", "fr")).toBe("/fr/about");
+		expect(Locale.url("/", "pt-BR")).toBe("/pt-BR");
+		expect(Locale.url("/about?tab=1", "en")).toBe("/about?tab=1");
+		// A route already in a Locale moves to the other.
+		expect(Locale.url("/fr/about", "pt-BR")).toBe("/pt-BR/about");
+		expect(Locale.url("/fr/about", "en")).toBe("/about");
+	});
+});
+
 describe("fallbackChain and directionOf", () => {
 	it("falls back from a region to its language, then the default", () => {
 		expect(fallbackChain("zh-Hant-TW", "en")).toEqual(["zh-Hant-TW", "zh-Hant", "zh", "en"]);
@@ -74,9 +110,9 @@ describe("fallbackChain and directionOf", () => {
 	});
 });
 
-describe("Lang.remember", () => {
+describe("Locale.remember", () => {
 	it("keeps a Locale in the cookie Locale.cookie reads, on any response", () => {
-		const response = Lang.remember(redirect("/settings"), "fr" as never);
+		const response = Locale.remember(redirect("/settings"), "fr" as never);
 		const header = HttpServerResponse.toWeb(response).headers.get("set-cookie");
 		expect(header).toMatch(/^lang=fr; Max-Age=31536000; Path=\/; SameSite=Lax/);
 		expect(response.headers.location).toBe("/settings");

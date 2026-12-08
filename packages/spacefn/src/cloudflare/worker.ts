@@ -1,10 +1,17 @@
 import { ConfigProvider, Duration, Effect, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { OtlpExporter } from "effect/observability";
-import { formatSpaceError, Mail, SpaceError, type SpaceApp, type SpaceManifest } from "spacefn";
+import {
+	formatSpaceError,
+	MailDriver,
+	SpaceError,
+	type SpaceApp,
+	type SpaceManifest,
+} from "spacefn";
 import {
 	appServices,
 	BasinPipelines,
+	claimSocket,
 	cloudflareCron,
 	consumeBatch,
 	DbConnector,
@@ -12,16 +19,21 @@ import {
 	jobsByQueue,
 	noConsumer,
 	pipelinesOf,
+	receiveMail,
 	runSchedule,
 	runScheduleOnce,
 	scheduleCrons,
+	SendEmailBindings,
 	webHandler,
 	type Delivery,
+	type SocketSession,
 } from "spacefn/internal/runtime";
 
-import { CloudflareEnv, configProvider, type WorkerEnv } from "./bindings.ts";
+import { binding, CloudflareEnv, configProvider, type WorkerEnv } from "./bindings.ts";
 import { busLayer } from "./bus.ts";
 import { connectFor } from "./db.ts";
+import { imagesLayer } from "./images.ts";
+import { lockLayer } from "./lock.ts";
 import { rateLimiterLayer } from "./rate-limiter.ts";
 import { blobLayer, bucketLayer, kvLayer, MAX_DELAY_MILLIS, queueLayer } from "./storage.ts";
 
@@ -35,8 +47,8 @@ export const QUEUE_PREFIX_VAR = "SPACE_QUEUE_PREFIX";
 
 /**
  * The Cloudflare Platform's Capabilities, for the entry's `services` (through
- * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus and RateLimiter on the Worker's
- * bindings, Mail that logs (put a real driver after it), an `HttpClient`, how databases connect (D1 or libSQL), and the
+ * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus, RateLimiter and Lock on the Worker's
+ * bindings, Mail that logs (put a real driver after it) and the `send_email` bindings `MailDriver.cloudflare` sends through, an `HttpClient`, how databases connect (D1 or libSQL), and the
  * Worker's vars and secrets as config. It reads the bindings from
  * `CloudflareEnv`, which the Worker provides.
  */
@@ -48,10 +60,14 @@ export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 				kvLayer(env),
 				blobLayer(env),
 				bucketLayer(env),
+				imagesLayer(env, manifest.dev === true),
 				queueLayer(env),
 				busLayer(env),
 				rateLimiterLayer(env),
-				Mail.platform(manifest),
+				lockLayer(env),
+				MailDriver.platform(manifest),
+				// What MailDriver.cloudflare sends through.
+				Layer.succeed(SendEmailBindings, (name: string) => binding(env, name, "send_email")),
 				FetchHttpClient.layer,
 				Layer.succeed(DbConnector, connectFor(env)),
 				// Observe's Basin store writes through these.
@@ -112,6 +128,25 @@ const delivery = (message: Message): Delivery => ({
 });
 
 /**
+ * A WebSocket Channel's socket, held by the Worker that admitted it: the
+ * client's messages go to its session, and broadcasts reach it over the Bus.
+ */
+const acceptSocket = (session: SocketSession): Response => {
+	const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
+	server.accept();
+	server.addEventListener("message", (event) => {
+		if (typeof event.data === "string") session.message(event.data);
+	});
+	server.addEventListener("close", () => session.close());
+	server.addEventListener("error", () => session.close());
+	session.open({
+		send: (text) => server.send(text),
+		close: (code, reason) => server.close(code, reason),
+	});
+	return new Response(null, { status: 101, webSocket: client });
+};
+
+/**
  * Runs an App's `entry.ts` as a Worker: what `.space/entry.ts` default-exports. The
  * app (its services, migrated databases and routes) is built once per
  * isolate, on the first event, and shared by requests, queue batches and
@@ -140,7 +175,9 @@ export const worker = (space: SpaceApp): ExportedHandler<WorkerEnv> => {
 			try {
 				// Cloudflare sets this header at its edge and drops a client's own.
 				const ip = request.headers.get("cf-connecting-ip") ?? undefined;
-				return await app.http.handler(request as unknown as Request, ip);
+				const response = await app.http.handler(request as unknown as Request, ip);
+				const session = claimSocket(response);
+				return session ? acceptSocket(session) : response;
 			} catch (error) {
 				logError(error);
 				return internalError(request as unknown as Request);
@@ -192,5 +229,28 @@ export const worker = (space: SpaceApp): ExportedHandler<WorkerEnv> => {
 				app.flush(ctx);
 			}
 		},
+
+		// Mail from an Email Routing rule of an Inbox. It never throws: a throw would bounce it.
+		...(space.options.inboxes?.length && {
+			async email(message: ForwardableEmailMessage, env: WorkerEnv, ctx: ExecutionContext) {
+				const app = appFor(env);
+				try {
+					const raw = new Uint8Array(await new Response(message.raw).arrayBuffer());
+					await app.runtime.runPromise(
+						receiveMail(space.options.inboxes ?? [], {
+							from: message.from,
+							to: message.to,
+							raw,
+							forward: (address) => Effect.tryPromise(() => message.forward(address)),
+							reject: (reason) => Effect.sync(() => message.setReject(reason)),
+						}),
+					);
+				} catch (error) {
+					logError(error);
+				} finally {
+					app.flush(ctx);
+				}
+			},
+		}),
 	};
 };

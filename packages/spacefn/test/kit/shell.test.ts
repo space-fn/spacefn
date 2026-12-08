@@ -4,7 +4,8 @@ import { TestClock } from "effect/testing";
 import { Html as EffectHtml, HtmlServer } from "effect/ui/html";
 import { describe, expect, it } from "vitest";
 
-import { Shell, paletteMatches, shell, type ShellLink } from "../../src/kit/blocks/shell.ts";
+import { Shell, type ShellLink } from "../../src/kit/blocks/shell.ts";
+import { Command } from "../../src/ui/define.ts";
 
 const nav: ReadonlyArray<ShellLink> = [
 	{ label: "Orders", href: "/orders", icon: "package", group: "Shop" },
@@ -19,10 +20,10 @@ const render = async (view: (h: EffectHtml.H<string>) => unknown) => {
 	return (await Effect.runPromise(HtmlServer.renderToHtml(C, {}))).html;
 };
 
-describe("Ui.shell", () => {
+describe("Ui.Shell.view", () => {
 	it("frames the Page's content with the sidebar, top bar and toasts", async () => {
 		const out = await render((h) =>
-			shell(h, {
+			Shell.view(h, {
 				app: "Mini Shopify",
 				nav,
 				current: "/orders",
@@ -49,10 +50,10 @@ describe("Ui.shell", () => {
 	});
 
 	it("lists the Pages the palette's search finds, the active one selected", async () => {
-		expect(paletteMatches(nav, "cata").map((link) => link.href)).toEqual(["/products"]);
-		expect(paletteMatches(nav, "shop").map((link) => link.href)).toEqual(["/orders", "/products"]);
+		expect(Shell.matches(nav, "cata").map((link) => link.href)).toEqual(["/products"]);
+		expect(Shell.matches(nav, "shop").map((link) => link.href)).toEqual(["/orders", "/products"]);
 		const out = await render((h) =>
-			shell(h, {
+			Shell.view(h, {
 				app: "Mini Shopify",
 				nav,
 				state: { ...Shell.init, palette: true, query: "s", active: 1 },
@@ -68,7 +69,7 @@ describe("Ui.shell", () => {
 
 	it("lists a Page linked from two groups once in each", async () => {
 		const out = await render((h) =>
-			shell(h, {
+			Shell.view(h, {
 				app: "Mini SaaS",
 				nav: [
 					{ label: "Issues", href: "/w/acme" },
@@ -103,4 +104,12 @@ describe("Ui.shell", () => {
 			expect(yield* Fiber.join(fiber)).toEqual([["dismiss a"], ["dismiss b"]]);
 		}),
 	);
+});
+
+describe("the Kit's Command names", () => {
+	it("are reserved: an App's Command.make with one is a type error and throws", () => {
+		// @ts-expect-error ApplyScheme is the Kit's
+		expect(() => Command.make("ApplyScheme", { access: "anyone" })).toThrow(/the Kit's/);
+		expect(() => Command.make("ApplyTheme", { access: "anyone" })).not.toThrow();
+	});
 });

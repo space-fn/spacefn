@@ -14,7 +14,8 @@ import { Duration, Effect } from "effect";
 import { SpaceError } from "spacefn";
 
 import { neonProject } from "./neon.ts";
-import type { DeployApp, Platform } from "./stack.ts";
+import { megabytes, type Size } from "./size.ts";
+import { bindVariables, type DeployApp, type Platform } from "./stack.ts";
 
 const PORT = 3000;
 
@@ -28,8 +29,8 @@ export interface NodeOptions {
 	 * opens past the host's firewall (ufw, firewalld).
 	 */
 	readonly host?: string;
-	/** The most memory an App's container may use, as Docker writes it: `"512m"`, `"2g"`. No limit by default. */
-	readonly memory?: string;
+	/** The most memory an App's container may use, such as `"512 MB"` or `"2 GB"`. No limit by default. */
+	readonly memory?: Size;
 	/**
 	 * Lets the App write to its container's own files. By default they are
 	 * read-only: the App writes to `/data` (the volume) and `/tmp` (in memory).
@@ -142,7 +143,10 @@ const deploy = (options: NodeOptions) => (app: DeployApp) =>
 		// File databases, the state database and blobs.
 		const data = yield* app.keep(app.own("Data", (id) => Docker.Volume(id)));
 		// A Neon project's URL, as DB_<NAME>_URL; a postgres database's comes from the deploy's env.
-		const environment: Record<string, any> = { ...app.variables };
+		const environment: Record<string, any> = {
+			...app.variables,
+			...(yield* bindVariables(app)),
+		};
 		for (const db of app.databases)
 			if (db.driver === "neon")
 				environment[`${db.binding}_URL`] = (yield* neonProject(app, db)).connectionUri;
@@ -177,16 +181,19 @@ export const containerLimits = (options: NodeOptions, port: number) => ({
 	...(options.writable
 		? {}
 		: { readOnlyRootFilesystem: true, tmpfs: [{ path: "/tmp", mode: 0o1777 }] }),
-	...(options.memory ? { memory: options.memory } : {}),
+	...(options.memory ? { memory: `${megabytes(options.memory)}m` } : {}),
 });
 
-const make = (options: NodeOptions = {}): Platform => ({
-	name: "node",
-	providers: () => Docker.providers(),
-	// Deploy state on this machine, in .alchemy/. Pass Stack.make a shared `state` to deploy from CI.
-	state: () => Alchemy.localState(),
-	deploy: deploy(options),
-});
+const make = (options: NodeOptions = {}): Platform => {
+	if (options.memory) megabytes(options.memory);
+	return {
+		name: "node",
+		providers: () => Docker.providers(),
+		// Deploy state on this machine, in .alchemy/. Pass Stack.make a shared `state` to deploy from CI.
+		state: () => Alchemy.localState(),
+		deploy: deploy(options),
+	};
+};
 
-/** The Node Platform on 127.0.0.1:3000; `Node.make({ port, host })` picks another. */
+/** The Node Platform on 127.0.0.1:3000; `Node.make({ port, host, memory })` picks another. */
 export const Node: Platform & { readonly make: typeof make } = { ...make(), make };

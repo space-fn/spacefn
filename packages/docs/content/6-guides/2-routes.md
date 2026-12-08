@@ -50,6 +50,14 @@ What the handler returns becomes the response:
 | nothing (`undefined`)                    | `204 No Content` |
 | an `HttpServerResponse`, `redirect("/")` | sent as it is    |
 
+To type the response, declare it with `success`: the handler must return that Schema's type, and the value is encoded with it before it is sent as JSON. Both `success` and `errors` (see [Errors](#errors)) are optional.
+
+```ts [app/routes/todos/[id].ts]
+Endpoint.get({ params, success: Todo, access: "anyone" }).handle(
+	({ params }) => Todos.find(params.id),
+);
+```
+
 A method the file doesn't handle is `405` with an `Allow` header, and an unknown URL is `404`.
 
 `redirect(to)` answers `303`, or the status you give: `redirect("/todos", 302)`. `to` is a path of your App, so `redirect(query.next)` can never send a visitor to another site; anything else throws. For another site's URL that your own code chose, a checkout page say, pass `redirect(url, { external: true })`.
@@ -84,16 +92,16 @@ Every Endpoint says who may call it:
 
 - `"anyone"`: no check.
 - `"authenticated"`: a signed-in user, or `401`. The handler gets them as `user`.
-- a policy, `({ user, payload, params }) => Effect<boolean>`: `false` is a `403`.
-- `{ authenticated: policy }`: signed in, or `401`, and then the policy. `Auth.can("todos:delete")` makes one that checks an API token's abilities; see [Auth](8-auth.md).
+- a Check, `({ user, payload, params }) => Effect<boolean>`: `false` is a `403`.
+- `{ authenticated: check }`: signed in, or `401`, and then the Check. `ApiToken.can("todos:delete")` makes one that checks an API token's abilities; see [Auth](8-auth.md).
 
-spacefn checks the sign-in before reading anything, then loads the params (one that names nothing is a `404`), then runs the policy, and only then reads the search params and body. The policy gets the params as loaded, a Query param's record and all, and `payload`, the raw path params as strings.
+spacefn checks the sign-in before reading anything, then loads the params (one that names nothing is a `404`), then runs the Check, and only then reads the search params and body. The Check gets the params as loaded, a Query param's record and all, and `payload`, the raw path params as strings.
 
 Here only the todo's owner may rename it. `FindTodo` is the Query from [Pages](3-pages.md#queries-and-commands), so `params.todo` is the todo itself:
 
 ```ts [app/routes/todos/[id].ts]
 import { Effect, Schema } from "effect";
-import { Auth, Endpoint } from "spacefn";
+import { ApiToken, Endpoint } from "spacefn";
 
 import { FindTodo } from "#modules/todos/api.ts";
 import * as Todos from "#modules/todos/todos.ts";
@@ -106,7 +114,7 @@ export default [
 	}).handle(({ params, body }) => Todos.rename(params.todo, body.title)),
 	Endpoint.delete({
 		params: { id: Schema.FiniteFromString },
-		access: Auth.can("todos:delete"),
+		access: ApiToken.can("todos:delete"),
 	}).handle(({ params }) => Todos.remove(params.id)),
 ];
 ```
@@ -127,8 +135,46 @@ Fail with spacefn's errors and they become their status:
 | `PayloadTooLarge`      | 413                     |
 | `UnsupportedMediaType` | 415                     |
 | `TooManyRequests`      | 429, with `Retry-After` |
+| `ServiceUnavailable`   | 503, with `Retry-After` |
 
-The body is JSON, `{ "error": "NotFound", "message": "No todo 7" }`. A browser navigating to a page gets a plain HTML error page with the same status instead. Any other failure or defect is logged with its full cause and answered with an opaque `500`, so internals never reach the client. They're schema-backed tagged errors, so `Effect.catchTag("NotFound", ...)` works.
+The body is JSON, `{ "error": "NotFound", "message": "No todo 7" }`. A browser navigating to a page gets an HTML [error page](#error-pages) with the same status instead. They're schema-backed tagged errors, so `Effect.catchTag("NotFound", ...)` works. Each class carries its status in Effect's `httpApiStatus` annotation.
+
+For an error of your own, give its class an `httpApiStatus` and list it in the Endpoint's `errors`. It is answered with that status and its fields as JSON, `{ "error": "OutOfStock", "sku": "A1" }`:
+
+```ts
+class OutOfStock extends Schema.TaggedError<OutOfStock>()(
+	"OutOfStock",
+	{ sku: Schema.String },
+	{ httpApiStatus: 409 },
+) {}
+
+Endpoint.post({ body: Order, errors: [OutOfStock], access: "authenticated" }).handle(
+	({ body }) => Orders.place(body),
+);
+```
+
+Effect's own `HttpApiError` classes, such as `HttpApiError.Conflict`, carry the annotation too, so they can be listed as they are. spacefn's errors above need no listing. Any other failure, an error class you didn't list included, and any defect is logged with its full cause and answered with an opaque `500`, so internals never reach the client.
+
+### Error pages
+
+A browser gets the Kit's error page for a status: its words in the request's Locale and a link home, styled even in an App without the Kit. To show your own, add one of these to `app/routes/`:
+
+- `_404.ts` for a URL nothing serves and for a `NotFound`, from a Page's `notFound` too.
+- `_500.ts` for a failure nothing handled. It never gets the failure, so no details leak; in `space dev` you see the cause instead.
+- `_503.ts` while the App is [down for maintenance](../7-reference/2-cli.md#maintenance).
+
+Each one's default export is a GET Endpoint anyone may see, and spacefn sets its status:
+
+```ts [app/routes/_404.ts]
+import { Effect } from "effect";
+import { Endpoint, html } from "spacefn";
+
+export default Endpoint.get({ access: "anyone" }).handle(() =>
+	Effect.succeed(html`<h1>Nothing here</h1><a href="/">Home</a>`),
+);
+```
+
+An API call and an Endpoint called with `fetch` keep their JSON. When your page fails, the Kit's shows instead.
 
 ## Middleware
 
@@ -198,7 +244,7 @@ A `(group)` folder works too, so `(account)/_middleware.ts` covers its pages wit
 
 ### One Endpoint
 
-Middleware is per folder. To guard a single Endpoint, give it an `access` policy; to guard one method, chain the check in its handler: `.handle(() => Effect.andThen(requireAdmin, Reports.clear))`.
+Middleware is per folder. To guard a single Endpoint, give it an `access` Check; to guard one method, chain the check in its handler: `.handle(() => Effect.andThen(requireAdmin, Reports.clear))`.
 
 ### CSRF
 
@@ -225,6 +271,6 @@ import { cors } from "spacefn";
 export default cors({ origins: ["https://admin.example.com"] });
 ```
 
-`origins: "*"` allows any origin; `credentials: true` lets the page send cookies and needs the origins named. `methods`, `headers`, `exposedHeaders` and `maxAge` (seconds) narrow or extend what a preflight allows.
+`origins: "*"` allows any origin; `credentials: true` lets the page send cookies and needs the origins named. `methods`, `headers`, `exposedHeaders` and `maxAge` (such as `"10 minutes"`) narrow or extend what a preflight allows.
 
 CORS only opens reading. A change (`POST` and the like) from another origin still meets the CSRF check, so name the same origins in the entry's `csrf.origins`. A request that carries an API token (`Authorization: Bearer`) and no cookie passes the check from any origin.

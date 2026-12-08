@@ -8,13 +8,14 @@ spacefn gives every app five services for the things most apps need: small value
 
 Call them through their class, such as `yield* Kv.get(key)`. What backs them depends on where the app runs. `yield* Kv` gives the whole service, to pass around.
 
-| Service       | What it's for                           | Cloudflare                 | Node                            | AWS                   |
-| ------------- | --------------------------------------- | -------------------------- | ------------------------------- | --------------------- |
-| `Kv`          | strings by key, with an optional expiry | Workers KV                 | the state database              | DynamoDB              |
-| `Blob`        | files and uploads                       | R2                         | a folder, `.space/data/blob`    | S3                    |
-| `Queue`       | background jobs                         | Cloudflare Queues          | the state database              | SQS                   |
-| `Bus`         | change notices to live pages            | a Durable Object per topic | the state database, plus memory | none: nothing is sent |
-| `RateLimiter` | counting hits per key                   | a Durable Object per key   | the state database              | DynamoDB              |
+| Service     | What it's for                           | Cloudflare                 | Node                            | AWS                   |
+| ----------- | --------------------------------------- | -------------------------- | ------------------------------- | --------------------- |
+| `Kv`        | strings by key, with an optional expiry | Workers KV                 | the state database              | DynamoDB              |
+| `Blob`      | files and uploads                       | R2                         | a folder, `.space/data/blob`    | S3                    |
+| `Queue`     | background jobs                         | Cloudflare Queues          | the state database              | SQS                   |
+| `Bus`       | change notices to live pages            | a Durable Object per topic | the state database, plus memory | none: nothing is sent |
+| `RateLimit` | counting hits per key                   | a Durable Object per key   | the state database              | DynamoDB              |
+| `Lock`      | one holder at a time per key            | a Durable Object per key   | the state database              | DynamoDB              |
 
 More are built on them: a [`Bucket`](#buckets) of your own, typed [`Cache`](#cache) entries and [Features](#features) on `Kv`, an [`Http`](#http) client and [encryption](#encryption). Email has its own service, `Mail`; see [Mail](7-jobs.md#mail).
 
@@ -32,7 +33,7 @@ const filter = yield* Kv.get(`todos:filter:${userId}`); // Option<string>
 yield* Kv.delete(`todos:filter:${userId}`);
 ```
 
-Workers KV is eventually consistent and keeps a value for at least 60 seconds, so shorter TTLs are raised to 60 there. Don't use it for counters; that's what `RateLimiter` is for.
+Workers KV is eventually consistent and keeps a value for at least 60 seconds, so shorter TTLs are raised to 60 there. Don't use it for counters; that's what `RateLimit` is for.
 
 A `ttl` has to be above zero and finite, or `set` fails with a `KvError`: leave it out for a value that never expires, and `delete` one that should go now.
 
@@ -80,6 +81,23 @@ return Blob.download(file.value, { filename: attachment.name, inline: true });
 
 `inline: true` shows it in the page, and only for images, audio, video, PDF and plain text; anything else is still a download. Without `filename` the name is the last part of the key. It works for a Bucket's objects too.
 
+### Large files
+
+`get` reads the whole object into memory, and `put` takes it whole. For a file too big for that, `open` gives a stream with its size, and `put` takes a stream with the `size` it adds up to:
+
+```ts
+const opened = yield* Blob.open(key); // Option<{ stream, size, contentType, uploadedAt }>
+if (Option.isNone(opened)) return yield* new NotFound();
+return Blob.download(opened.value); // streams it, with its Content-Length
+
+yield* Blob.put(key, Stream.fromReadableStream({ evaluate: () => file.stream(), onError }), {
+	size: file.size,
+	contentType: file.type,
+});
+```
+
+The size is needed up front: R2 takes a stream only with its length, and on AWS anything over 8 MiB goes up to S3 in parts. A stream that ends short of `size`, or runs past it, fails the `put` with a `BlobError`, and the object that was there stays as it was.
+
 ## Buckets
 
 `Blob` is one store every App shares. A bucket is a store of its own, a Resource declared in `infra/storage.ts`, that only the Apps listing it in `uses` can reach. Use one to keep users' files apart from an admin App, say:
@@ -97,9 +115,55 @@ const file = yield* Attachments.get(key); // Option<{ body, size, contentType, u
 
 It has `Blob`'s methods. A deploy makes it an R2 bucket on Cloudflare and an S3 bucket on AWS; on Node it's a folder, `.space/data/buckets/attachments`. In tests it's in memory.
 
+### Signed URLs
+
+A **signed URL** lets a browser fetch one object without a session, until it expires. Put it in an `<img src>`, an email, or a page shown to someone signed out:
+
+```ts
+const url = yield* Attachments.signedUrl(key, { expiresIn: "15 minutes" });
+// "/_space/blob/attachments/invoices%2F42.pdf?exp=1765180800&sig=…"
+```
+
+It's the App's own path, relative to its origin, signed with `APP_KEY`; a link signed with a key in `APP_PREVIOUS_KEYS` still works after a rotation. The App serves it the way `Blob.download` would, so add `inline: true` to show it in the page. Changing the key, the expiry or the bucket in the link makes it a 403, and the App serves only the buckets it lists in `uses`. On Cloudflare and Node the App streams the object; on AWS it answers with a redirect to an S3 link that lasts five minutes at most, so the bytes don't pass through Lambda.
+
+### Direct uploads
+
+A **direct upload** goes from the browser straight to the store, so a big file never passes through the App (a Worker or a Lambda can only take so much of a request body). Make the bucket with `directUploads`:
+
+```ts [infra/storage.ts]
+export const Videos = Bucket.make("videos", { directUploads: true });
+```
+
+Then sign an upload for the file the browser says it will send, and give the browser the result:
+
+```ts
+const upload = yield* Videos.presignUpload(`clips/${clip.id}.mp4`, {
+	contentType: "video/mp4",
+	size: 48_211_002,
+}); // { url, headers }, for 15 minutes unless you pass expiresIn
+```
+
+```ts
+await fetch(upload.url, { method: "PUT", headers: upload.headers, body: file });
+```
+
+The type and the size are signed into the URL, so the store refuses any other file than the one you agreed to, and the key is yours to choose: check the size before signing, and save the key once the browser says it's done. `presignUpload` exists only on a bucket made with `directUploads`; on any other it's a type error.
+
+| Platform   | Where the PUT goes                                            | What the deploy adds                                     |
+| ---------- | ------------------------------------------------------------- | -------------------------------------------------------- |
+| Cloudflare | R2's S3 endpoint                                              | a CORS rule for PUT, and an R2 API token for this bucket |
+| AWS        | S3                                                            | a CORS rule for PUT                                      |
+| Node       | the App, `/_space/blob/<bucket>/<key>`, signed with `APP_KEY` | nothing: the App writes the stream to disk               |
+
+The CORS rule lets a PUT come from any origin: each URL is signed for one key, type and size, so the origin adds nothing to check. On Cloudflare the token reaches the Worker as `BUCKET_<NAME>_S3`, so don't give a variable that name.
+
+### Attachments
+
+To keep a file on a Model, make it an **Attachment**: a column that holds its key, name, size and type, written, checked and deleted with the row, with smaller Variants of an image made on first request. See [Attachments](5-database.md#attachments) in the database guide.
+
 ## Cache
 
-`Cache.key` names a typed entry on `Kv`: its name, the Schema of its value and how long it's kept. Use it for a value that's slow to work out and read often, such as the open-todo count in the header of every page:
+`Cache.make` declares a typed cache on `Kv`: its name, the Schema of its value, how long an entry is kept, and a `key` Schema for one entry per value. Use it for a value that's slow to work out and read often, such as the open-todo count in the header of every page:
 
 ```ts [modules/todos/stats.ts]
 import { Effect, Schema } from "effect";
@@ -107,11 +171,15 @@ import { Cache, Model } from "spacefn";
 
 import { Todo } from "./models.ts";
 
-const OpenCount = (userId: number) =>
-	Cache.key(`open-todos:${userId}`, Schema.Number, { ttl: "10 minutes" });
+const OpenCount = Cache.make("open-todos", {
+	key: Schema.Number,
+	value: Schema.Number,
+	ttl: "10 minutes",
+});
 
 export const openCount = (userId: number) =>
-	OpenCount(userId).remember(
+	OpenCount.remember(
+		userId,
 		Todo.query()
 			.where(Model.and(Todo.userId.eq(userId), Todo.done.eq(false)))
 			.count(),
@@ -121,14 +189,14 @@ export const openCount = (userId: number) =>
 export const complete = (todo: Todo) =>
 	Effect.gen(function* () {
 		const done = yield* todo.update({ done: true });
-		yield* OpenCount(todo.userId).forget;
+		yield* OpenCount.forget(todo.userId);
 		return done;
 	});
 ```
 
-`remember(effect)` returns the cached value, else runs `effect` and caches its result. `get`, `put(value)` and `forget` do one step each. The value is stored as JSON through its Schema, so dates and Options come back as they went in. A Kv failure, or an entry that no longer decodes because its Schema changed, reads as a miss: the cache never fails a read. The Kv key is `cache:<name>`; for one entry per argument, put it in the name, as `open-todos:${userId}` does above.
+`remember(key, effect)` returns the cached value, else runs `effect` and caches its result. `get(key)`, `put(key, value)` and `forget(key)` do one step each. Without `key` there is one entry for the name, and the methods take no key: `ShopList.remember(effect)`, `ShopList.forget()`. The value is stored as JSON through its Schema, so dates and Options come back as they went in. A Kv failure, or an entry that no longer decodes because its Schema changed, reads as a miss: the cache never fails a read. The Kv key is `cache:<name>`, or `cache:<name>:<key>` with the key in its JSON form.
 
-Requests that miss together share one run of `effect`: the others wait for it (up to 10 seconds) and read its result. That holds inside one isolate or process, so an expired entry costs one run per instance, not one per request.
+Requests that miss the same entry together share one run of `effect`: the others wait for it (up to 10 seconds) and read its result. That holds inside one isolate or process, so an expired entry costs one run per instance, not one per request.
 
 Every Platform keeps Kv across restarts, so a cache entry does too: Workers KV on Cloudflare, DynamoDB on AWS, the state database on Node.
 
@@ -192,18 +260,18 @@ import { Feature } from "spacefn";
 import { User } from "#modules/users/models.ts";
 
 export const SmartLists = Feature.make("smart-lists", {
-	for: User,
+	per: User,
 	resolve: (user) => user.email.endsWith("@example.com"),
 });
 ```
 
 ```ts
-if (yield* Feature.active(SmartLists, user)) return yield* smartLists(user);
+if (yield* SmartLists.active(user)) return yield* smartLists(user);
 ```
 
-`resolve` decides a scope the first time it is checked, and the answer is stored, so it stays decided; without `resolve` a Feature is off. A scope's key is its `id`, or `key: (scope) => ...`. `Feature.activate(F, user)` and `Feature.deactivate(F, user)` set it for one scope, and without a scope for everyone, which overrides every scope's value; `Feature.forget` drops a stored value so `resolve` decides again. A Feature that follows your data, such as a plan gate, takes `remember: false`: `resolve` then decides on every request and nothing it says is stored, while `activate` and `deactivate` still are, and win. From a terminal: `space feature:activate smart-lists`, `--for <key>` for one scope.
+`per` names what it is decided per, here each `User`. `resolve` decides a scope the first time it is checked, and the answer is stored, so it stays decided; without `resolve` a Feature is off. A scope's key is its `id`, or `key: (scope) => ...`. `SmartLists.activate(user)` and `SmartLists.deactivate(user)` set it for one scope, and without a scope for everyone, which overrides every scope's value; `SmartLists.forget(user)` drops a stored value so `resolve` decides again. A Feature that follows your data, such as a plan gate, takes `remember: false`: `resolve` then decides on every request and nothing it says is stored, while `activate` and `deactivate` still are, and win. From a terminal: `space feature:activate smart-lists`, `--for <key>` for one scope.
 
-A request gets one answer per Feature and scope however often it asks, so a switch flipped halfway doesn't split it. When Kv can't be reached, `Feature.active` logs a warning and answers with `resolve`, without storing it: a check doesn't fail the request. Every decided scope keeps its value until `Feature.forget`; Kv lists no keys, so there is no purge of a whole Feature. To retire one, remove the checks and the Feature, and name the next one differently. On Cloudflare a change takes up to a minute to reach every location.
+A request gets one answer per Feature and scope however often it asks, so a switch flipped halfway doesn't split it. When Kv can't be reached, `active` logs a warning and answers with `resolve`, without storing it: a check doesn't fail the request. Every decided scope keeps its value until `forget`; Kv lists no keys, so there is no purge of a whole Feature. To retire one, remove the checks and the Feature, and name the next one differently. On Cloudflare a change takes up to a minute to reach every location.
 
 ## Encryption
 
@@ -247,22 +315,61 @@ yield* Bus.publish("todos", "changed");
 
 Every subscriber to the topic gets the message; nothing is stored, so only those subscribed right now see it. `Bus.watch(topics, effect)` is a Stream of `effect`'s result, then again after each message on `topics`; it subscribes before the first run, so no change in between is missed. Datastar pages use it through `Datastar.watch` (see [Pages](3-pages.md#live-updates)), and Queries through `refreshOn` (see [Pages](3-pages.md#live-queries)); a dispatched Event is published on the topic `event:<Tag>`. On Node, subscribers in the same process get it at once and those in other processes within about a quarter of a second; a subscriber more than 1,024 messages behind on a topic loses the oldest.
 
-## RateLimiter
+## Rate limits
 
-It stops someone guessing passwords, or one user flooding the app. Use it through `rateLimit`, which fails with `TooManyRequests` (a 429 with `Retry-After`) past the limit:
+It stops someone guessing passwords, or one user flooding the app. Declare a rate limit once with `RateLimit.make`, by name, and count through the value. `hit` fails with `TooManyRequests` (a 429 with `Retry-After`) past the limit:
 
 ```ts
-yield* rateLimit(`sign-in:${email}`, { limit: 5, window: "15 minutes" });
-yield* rateLimit(`sign-in:${yield* clientNetwork}`, { limit: 20, window: "15 minutes" });
+export const SignIn = RateLimit.make("sign-in", { key: Schema.String, limit: 5, window: "15 minutes" });
+
+yield* SignIn.hit(email);
 ```
+
+With `key`, there is one count per value; any Schema works, so `Schema.Struct({ email: Schema.String, network: Schema.String })` counts the two together. Without `key`, `hit()` counts the client: the signed-in user's id, else their `clientNetwork`, plus the route's path, so each route counts apart.
+
+To limit every route in a folder, export `rateLimited` from its `_middleware.ts`:
+
+```ts [app/routes/api/_middleware.ts]
+import { RateLimit, rateLimited } from "spacefn";
+
+export const Api = RateLimit.make("api", { limit: 60, window: "1 minute" });
+export default rateLimited(Api);
+```
+
+Each client gets 60 requests a minute on each route under `app/routes/api/`. In `app/routes/_middleware.ts`, which runs before a route is matched, the path is the URL's: `/users/1` and `/users/2` count apart. Queries and Commands share one path, so a limit for one of them goes in its handler.
 
 Counts are fixed windows, and every process and instance agrees on them.
 
-On Cloudflare each key is a Durable Object: a hit is a request to it with a storage read and write, and an alarm clears it when its window ends. That is what makes the count exact everywhere, and it is billed per hit, so a flood from many addresses costs as many objects. Put a Cloudflare WAF rate limiting rule in front for floods, and keep `rateLimit` for the limits that have to be exact (a login, a password reset). A window ends and the count starts again, so a burst across the boundary can pass up to twice the limit: set limits with that in mind. On AWS a window starts on the clock (every 15 minutes from the hour, say); on Cloudflare and Node it starts at the first hit, so `Retry-After` differs between them. A `window` has to be above zero and finite, or `rateLimit` dies.
+On Cloudflare each key is a Durable Object: a hit is a request to it with a storage read and write, and an alarm clears it when its window ends. That is what makes the count exact everywhere, and it is billed per hit, so a flood from many addresses costs as many objects. Put a Cloudflare WAF rate limiting rule in front for floods, and keep `RateLimit` for the limits that have to be exact (a login, a password reset). A window ends and the count starts again, so a burst across the boundary can pass up to twice the limit: set limits with that in mind. On AWS a window starts on the clock (every 15 minutes from the hour, say); on Cloudflare and Node it starts at the first hit, so `Retry-After` differs between them. A `window` has to be above zero and finite, or `hit` dies.
 
 `clientNetwork` is the key to count a client by: `clientAddress`, with an IPv6 address as its /64 (`2001:db8:1:2::/64`), since one IPv6 connection has that many addresses to send from. `clientAddress` is Cloudflare's `cf-connecting-ip`, else the connection's address. When the server doesn't know the address, both are `"unknown"`, so those requests share one count.
 
 Behind your own reverse proxy that is the proxy's address, so every visitor would share one limit: set `trustProxy` in the entry to the number of proxies in front (`app(manifest, { trustProxy: 1 })`) and the address comes from that many entries from the end of `X-Forwarded-For`. Never set it higher than the proxies you run, or a client can pick its own address.
+
+## Lock
+
+A Lock lets one caller at a time do something: sync a shop, run a migration, send a digest. Declare it once with a name and how long a holder keeps it at most, and use it through the value:
+
+```ts
+export const ShopSync = Lock.make("shop-sync", { key: Schema.String, ttl: "10 minutes" });
+
+yield* ShopSync.with(shopId)(syncShop(shopId)); // LockTaken if a sync of this shop runs
+yield* ShopSync.with(shopId, { wait: "30 seconds" })(syncShop(shopId)); // or wait for it
+```
+
+`with` takes the Lock, runs the effect and frees it, however the effect ends. Without `wait` it fails at once with `LockTaken` when someone holds it; with `wait` it tries again, backing off from 25 ms to a second, until that much time has passed. Without `key` there is one Lock for the name; with it, one per value, typed by the Schema.
+
+`acquire` and `release` do the same by hand. `acquire` gives `Some({ token })` to the new holder and `None` when it is held; `release` frees it only for that token, and does nothing for any other, so a caller whose Lock expired can't free the next holder's:
+
+```ts
+const lock = yield* ShopSync.acquire(shopId);
+if (Option.isSome(lock)) {
+	yield* syncShop(shopId);
+	yield* ShopSync.release(shopId, lock.value.token);
+}
+```
+
+`ttl` is required: a holder that crashes keeps the Lock until it passes, and then it is free. Pick one longer than the work takes; nothing extends it. The Lock is on one source of truth, never on `Kv`, which can lag: a Durable Object per key on Cloudflare, the `space_lock` table in the state database on Node, a conditional write on the Kv table (under `lock:`) on AWS, and memory in tests.
 
 ## Your own services
 

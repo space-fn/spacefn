@@ -52,6 +52,7 @@ describe("gen", () => {
 				"infra.json",
 				"lang.d.ts",
 				"manifest.ts",
+				"register.d.ts",
 				"vite.config.ts",
 			]);
 			expect(yield* gen(root, "dev", withDb)).toEqual({ written: [], removed: [] });

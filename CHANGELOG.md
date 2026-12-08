@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.13.0
+
+The API redesign: names are declared once, `send` is now and `queue` is later, durations are readable, and internals leave the public entry points (ADRs 0029 to 0032). `Mail.sender`, `Mail.inbox`, the `Mail.*` drivers and `make:mail` keep an alias for one minor version; every other rename breaks.
+
+### Breaking
+
+- **db:** `Model.Boolean` is `Model.Bool`; the root `Attachment` is `Model.Attachment`; `MailAttachment` leaves the root export. Model writes are statements that `yield*` runs and `db.atomic([...])` collects.
+- **http:** an Endpoint's error statuses come from each error class's `httpApiStatus`; an undeclared failure is a 500.
+- **Mail:** `Mail.sender` is `Mailer.make`, `Mail.inbox` is `Inbox.make`, the drivers are `MailDriver.*`, `Mail.job` is `Mail.queue`, and recipients go in the send options (`{ to, cc, bcc }`).
+- **Notifications:** `Notify` is `Notification` (`send` and `queue`), `for` is `recipient`, `via` is `deliveries`; tests read `app.notifications.sent`, and `NotifyOutbox` and `Notify.memory` are gone.
+- **Auth:** `Auth.token`, `tokens`, `revokeToken(s)` and `can` move to `ApiToken`; `Policy.for` is `Policy.make(Model, rules)`; `Role.has` is a Check; `SignedToken.make(purpose, { subject, ttl })` signs with `APP_KEY` and takes no secret.
+- **Services:** `Cache.key` is `Cache.make(name, { key, value, ttl })` with its methods; `Feature.make` takes `per` (was `for`) and carries `active`, `activate`, `deactivate` and `forget`; `RateLimiter` is no longer public.
+- **Platforms:** `Cloudflare.with` is `Cloudflare.make`; `memorySize` is `memory`, a Size such as `"512 MB"`, on every Platform.
+- **Typed names:** `refreshOn` takes Event classes or tags from `Register["events"]`; `Page.search` takes a Schema record; `App.make({ modules })` checks `Register["modules"]`.
+- **Events and Jobs:** `Listen.to(Event, ...)` is `Event.listen([...])`; `unique.for` is `unique.ttl`.
+- **Channels and Observe:** `Channel.Here`, `Joining`, `Leaving` and `Reconnected`; `Observe.make(name, { access })` takes a Check.
+- **Kit:** one export per block: `Table.view`/`Table.state`, `Shell.view`/`Shell.state`; the Kit's Command names are reserved.
+- **i18n:** `Lang` is replaced by `Locale` and `Translation`; `space lang:add` and `lang:set` are `locale:add` and `locale:set`.
+- **Durations:** every duration option takes `` `${number} ${Unit}` `` (`"30 seconds"`) or a `Duration`; bare numbers and `"Infinity"` are type errors. `staleTime` takes `"forever"`; CORS `maxAge` and Node's `idleTimeout` and `drainTimeout` take durations.
+- **Internals:** `databases`, `mailerBinding`, `bucketBinding` and the password limits move to `spacefn/internal/runtime`; `pageView`, `apiClient`, `RPC_PATH` and `translationLayer` move to `spacefn/internal/ui`. Pass `{ iterations: 600_000 }` in place of `RECOMMENDED_ITERATIONS`.
+
+### Added
+
+- `Paginated.schema(Row)` for a Query's `success`; optional `success` and `errors` on Endpoints.
+- `ApiToken` for issuing and checking API tokens with typed abilities; `Role.of` for Policy rules.
+- A `bind` option that hands a raw Alchemy resource to an App.
+- `make:mailable`, `make:query`, `make:command`, `make:endpoint` and `make:channel`.
+- Codegen writes Event tags and modules into `.space/register.d.ts`.
+
 ## 0.12.0
 
 spacefn 0.12 rebuilds the framework around Apps, Resources and Platforms (see `docs/v0.12/spec.md`). It is still 0.x: breaking changes may land before v1, without compatibility shims. `space upgrade` runs `space upgrade:code` to rewrite moved imports.

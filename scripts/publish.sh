@@ -4,6 +4,7 @@
 # vscode-spacefn never goes to npm: the same workflow's vscode job
 # publishes it to the VS Code Marketplace.
 # Usage: pnpm run publish
+# CHECKED=1 skips the audit, lint, typecheck and tests, for code CI passed already.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,12 +12,30 @@ cd "$(dirname "$0")/.."
 # create-spacefn goes last: the apps it creates install the other two.
 packages=(packages/spacefn packages/docs packages/create-spacefn)
 
-# Nothing goes out with a dependency that has a known advisory, or with a type error.
-pnpm audit --prod
-pnpm lint "${packages[@]}"
-pnpm -r --filter './packages/*' --filter '!vscode-spacefn' typecheck
-# examples.test.ts builds the examples, so it's left to pnpm test.
-pnpm -r --filter './packages/*' --filter '!vscode-spacefn' test --no-fsModuleCache --exclude '**/infra/examples.test.ts'
+pending=()
+for dir in "${packages[@]}"; do
+  release=$(node -p "const p = require('./$dir/package.json'); p.name + '@' + p.version")
+  if npm view "$release" version >/dev/null 2>&1; then
+    echo "$release is already published"
+  else
+    pending+=("$dir")
+  fi
+done
+if [ ${#pending[@]} -eq 0 ]; then
+  echo "Nothing to publish"
+  exit 0
+fi
+
+if [ "${CHECKED:-}" = 1 ]; then
+  echo "CI passed on this code, so the checks are skipped"
+else
+  # Nothing goes out with a dependency that has a known advisory, or with a type error.
+  pnpm audit --prod
+  pnpm lint "${packages[@]}"
+  pnpm -r --filter './packages/*' --filter '!vscode-spacefn' typecheck
+  # examples.test.ts builds the examples, so it's left to pnpm test.
+  pnpm -r --filter './packages/*' --filter '!vscode-spacefn' test --no-fsModuleCache --exclude '**/infra/examples.test.ts'
+fi
 
 # CI authenticates through npm trusted publishing, with no token.
 [ -n "${CI:-}" ] || npm whoami >/dev/null 2>&1 || npm login
@@ -24,12 +43,7 @@ pnpm -r --filter './packages/*' --filter '!vscode-spacefn' test --no-fsModuleCac
 tarballs=$(mktemp -d)
 trap 'rm -rf "$tarballs"' EXIT
 
-for dir in "${packages[@]}"; do
-  release=$(node -p "const p = require('./$dir/package.json'); p.name + '@' + p.version")
-  if npm view "$release" version >/dev/null 2>&1; then
-    echo "$release is already published"
-    continue
-  fi
+for dir in "${pending[@]}"; do
   # pnpm packs, as npm can't resolve catalog: and workspace: versions or publishConfig's exports.
   tarball="$tarballs/${dir##*/}.tgz"
   (cd "$dir" && pnpm build && pnpm pack --out "$tarball")

@@ -1,6 +1,6 @@
 /**
  * The Kit's own words, the `kit` Namespace: English here, translated by the
- * App's `lang/<locale>/kit.json` (`space lang:add` writes one to translate).
+ * App's `lang/<locale>/kit.json` (`space locale:add` writes one to translate).
  * Kit draws them in the Page's Locale, and its dates and numbers too.
  */
 import { activeLang } from "../lang/active.ts";
@@ -55,11 +55,14 @@ export const KIT_MESSAGES = {
 	"dropzone.title": "Drop files here",
 	"error.forbidden.message": "You don't have permission to view this page.",
 	"error.forbidden.title": "Access denied",
+	"error.home": "Go home",
 	"error.notFound.message": "The page you're looking for doesn't exist or has moved.",
 	"error.notFound.title": "Page not found",
 	"error.other.title": "Something's not right",
 	"error.server.message": "An unexpected error stopped this page. Try again in a moment.",
 	"error.server.title": "Something went wrong",
+	"error.unavailable.message": "This page isn't available right now. Please try again soon.",
+	"error.unavailable.title": "Back soon",
 	"form.checking": "Checking…",
 	"form.save": "Save",
 	"nav.main": "Main",

@@ -3,7 +3,7 @@ import { Mailable } from "spacefn";
 
 /** Tells the platform's admin that a shop opened. */
 export class ShopOpenedMail extends Mailable.Class<ShopOpenedMail>("ShopOpenedMail")(
-	{ to: Schema.String, name: Schema.String, slug: Schema.String },
+	{ name: Schema.String, slug: Schema.String },
 	{
 		subject: (mail) => `New shop: ${mail.name}`,
 		view: (h, mail) =>

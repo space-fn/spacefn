@@ -1,12 +1,12 @@
 /**
- * `Ui.shell(h, options)`: an App's frame around a Page. It draws a sidebar of
+ * `Ui.Shell.view(h, options)`: an App's frame around a Page. It draws a sidebar of
  * the App's Pages, a top bar with breadcrumbs, a ⌘K palette of those Pages,
  * the theme toggle and an account menu, and the toasts a Command's result
  * flashes. Its state (`Shell.state`) lives in the Page's Model, like any
  * other: the shell sends the new state with `onChange` for the Page to keep.
  *
  * ```ts
- * model: Schema.Struct({ shell: Ui.ShellState, ... }),
+ * model: Schema.Struct({ shell: Ui.Shell.state, ... }),
  * init: () => ({ shell: Ui.Shell.init, ... }),
  * update: {
  *   Shell: ($, { shell }) => Ui.Shell.update($.model.shell, shell, $.evolve({ shell: () => shell })),
@@ -16,7 +16,7 @@
  *   ...Ui.Shell.expire($.model.toasts, (id) => Message.Dismiss({ id })),
  * ],
  * view: (h, model) =>
- *   Ui.shell(h, {
+ *   Ui.Shell.view(h, {
  *     app: "Mini Shopify",
  *     nav: [{ label: "Orders", href: "/orders", icon: "package" }],
  *     current: "/orders",
@@ -31,6 +31,7 @@ import { HtmlSubscription } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 
 import * as Ui from "../builders.ts";
+import { KitCommand } from "../commands.ts";
 import type { Crumb } from "../components/breadcrumb/breadcrumb.ts";
 import { applyScheme, nextScheme } from "../components/theme-toggle/theme-toggle.client.ts";
 import type { H } from "../core/effect.ts";
@@ -39,7 +40,7 @@ import type { IconName } from "../icons/names.ts";
 import { kitText } from "../lang.ts";
 
 /** What the shell keeps between messages: the palette, the account menu, the scheme. */
-export const ShellState = Schema.Struct({
+const state = Schema.Struct({
 	/** The ⌘K palette is open. */
 	palette: Schema.Boolean,
 	/** The palette's search. */
@@ -51,11 +52,11 @@ export const ShellState = Schema.Struct({
 	/** The colour scheme the theme toggle shows. */
 	scheme: Schema.Literals(["system", "light", "dark"]),
 });
-export type ShellState = typeof ShellState.Type;
+export type ShellState = typeof state.Type;
 
 /** Pins the colour scheme in the browser and remembers it, as the theme toggle asks. */
-export const ApplyScheme = Command.make(
-	"ApplyScheme",
+const ApplyScheme = Command.make(
+	KitCommand.ApplyScheme,
 	{ args: { scheme: Schema.Literals(["system", "light", "dark"]) } },
 	({ scheme }) =>
 		Effect.sync(() => {
@@ -108,7 +109,7 @@ export interface ShellOptions<M> {
 const SIDEBAR = "ui-shell-sidebar";
 
 /** The links the palette's search finds, in nav order. */
-export const paletteMatches = (nav: ReadonlyArray<ShellLink>, query: string) => {
+const paletteMatches = (nav: ReadonlyArray<ShellLink>, query: string) => {
 	const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 	return nav.filter((link) => {
 		const text = [link.label, link.group ?? "", ...(link.keywords ?? [])].join(" ").toLowerCase();
@@ -127,9 +128,9 @@ const initials = (name: string) =>
 /** How long a toast shows, in milliseconds, as the Datastar toasts do. */
 const TOAST_DURATION = 5000;
 
-/** For a Page that draws `Ui.shell`: its state, the ⌘K key, the scheme and the toasts' time. */
-export const Shell = {
-	state: ShellState,
+/** For a Page that draws `Ui.Shell.view`: its state, the ⌘K key, the scheme and the toasts' time. */
+const helpers = {
+	state,
 	init: { palette: false, query: "", active: 0, menu: false, scheme: "system" } as ShellState,
 	/** ⌘K, or Ctrl+K, opens the palette: one of the Page's `subscriptions`. */
 	shortcut: <M>(state: ShellState, onChange: (state: ShellState) => M) =>
@@ -383,7 +384,7 @@ const toastsView = <M>(h: H<M>, o: ShellOptions<M>) =>
  * The App's frame: sidebar, top bar, ⌘K palette and toasts. It returns the
  * Page's `<main>`, framed, so `.children(...)` puts the Page's content in it.
  */
-export const shell = <M>(h: H<M>, o: ShellOptions<M>) =>
+const view = <M>(h: H<M>, o: ShellOptions<M>) =>
 	h.main
 		.class("ui-shell-main")
 		.attrs({ id: "main", tabindex: "-1" })
@@ -398,3 +399,14 @@ export const shell = <M>(h: H<M>, o: ShellOptions<M>) =>
 					toastsView(h, o),
 				),
 		);
+
+/**
+ * The shell block: `Shell.view(h, options)` draws it; `Shell.state` is what
+ * the Page keeps of it in its Model.
+ */
+export const Shell = {
+	view,
+	...helpers,
+	/** The links the palette's search finds, in nav order. */
+	matches: paletteMatches,
+} as const;

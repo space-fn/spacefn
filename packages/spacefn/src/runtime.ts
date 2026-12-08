@@ -1,10 +1,21 @@
 // For generated code and the Platforms' runtimes (spacefn/cloudflare/runtime, spacefn/node/runtime), not for app code.
 export { delayMillis, encodeBody, queueBinding } from "./services/queue.ts";
-export { FailedJobs, type FailedJob, type FailedJobsShape } from "./jobs/failed.ts";
+export { RateLimiter, type RateHit, type RateLimiterShape } from "./services/rate-limiter.ts";
+export {
+	describeFailed,
+	FailedJobs,
+	failedOf,
+	retriedJob,
+	storedJob,
+	type FailedJob,
+	type FailedJobsShape,
+	type FailedJobsWhich,
+} from "./jobs/failed.ts";
 export { BasinPipelines, pipelinesOf } from "./observe/basin.ts";
-export { bucketBinding } from "./services/bucket.ts";
+export { bucketBinding, bucketUploadsBinding } from "./services/bucket.ts";
+export { Images, ImagesError, type Image, type ImageTransform } from "./services/images.ts";
 export { httpLayer, routerConfig, webHandler } from "./http/app.ts";
-export { DbConnector } from "./app-layer.ts";
+export { databases, DbConnector, StartupMigrations } from "./app-layer.ts";
 export { appServices } from "./app.ts";
 export { HSTS, SECURITY_HEADERS } from "./http/middleware.ts";
 export { OnError } from "./http/respond.ts";
@@ -25,6 +36,7 @@ export {
 	failedQueue,
 	jobsByQueue,
 	noConsumer,
+	queueConcurrency,
 	type Delivery,
 } from "./jobs/job.ts";
 export type { SpaceApp } from "./app.ts";
@@ -33,12 +45,24 @@ export { INFRA, isResource } from "./resource.ts";
 export type { DatabaseInfo } from "./db/resource.ts";
 export type { EnvInfo } from "./env.ts";
 export type { BucketInfo } from "./services/bucket.ts";
+export { mailerBinding, type MailerInfo } from "./services/mail/mailer.ts";
+export {
+	handlerFor,
+	receiveMail,
+	type Envelope,
+	type InboxHandler,
+	type InboxInfo,
+} from "./services/mail/inbox.ts";
+export { SendEmailBindings } from "./services/mail/cloudflare.ts";
 export type { QueueInfo } from "./services/queue.ts";
 export type { Unchecked } from "./manifest.ts";
 export {
+	CHANGES,
+	changesOf,
 	placeholders,
 	transactional,
 	unsafe,
+	type AtomicResult,
 	type DbConnection,
 	type DbDialect,
 	type SqlStatement,
@@ -72,8 +96,13 @@ export {
 	describeConsoleCommand,
 	featureCommand,
 	jobsFailedCommand,
+	jobsForgetCommand,
+	forgetFailedJobs,
+	listFailedJobs,
+	retryFailedJobs,
 	jobsRetryCommand,
 	langSetCommand,
+	maintenanceCommand,
 	runConsoleCommand,
 	type ConsoleExit,
 	type ConsoleFlag,
@@ -86,3 +115,13 @@ export {
 	type Observe,
 	type ObserveInfo,
 } from "./observe/resource.ts";
+export { joinOver, presenceTopic, type PresenceStore } from "./services/bus.ts";
+export { claimSocket, type ChannelSocket, type SocketSession } from "./realtime/websocket.ts";
+export { CHANNELS_PATH } from "./realtime/channel.ts";
+export { toSeconds } from "./duration.ts";
+export {
+	MAX_ITERATIONS,
+	MAX_PASSWORD_LENGTH,
+	MIN_PASSWORD_LENGTH,
+	RECOMMENDED_ITERATIONS,
+} from "./auth/password.ts";

@@ -4,8 +4,10 @@ import { SqlError } from "effect/sql";
 import { SpaceError } from "../errors.ts";
 import type { QueryMode } from "../sql/index.ts";
 import { deferring } from "./after-commit.ts";
+import { isStatement, makeStatement, type Statement, type StatementResult } from "./atomic.ts";
 import { guarded, sameReason, unsafe, type DbConnection, type DbDialect } from "./connection.ts";
 import { applyMigrations, type MigrationError, type MigrationScript } from "./migrate.ts";
+import type { DbDriver } from "./resource.ts";
 
 /** One query as `space gen` writes it into `.space/db/<name>.ts`. */
 export interface QueryDefinition {
@@ -78,15 +80,21 @@ export type Database<Q extends Record<keyof Q, QueryTypes>> = {
 	readonly [N in Namespaces<Q>]: Database<Inside<Q, N> & Record<keyof Inside<Q, N>, QueryTypes>>;
 };
 
+/** What a query file's statement gives in `atomic`: its rows, or the count of rows it changed. */
+type StatementOf<X> = [X] extends [void] ? number : X;
+
 /**
  * The queries as statics of the database class, each needing the database:
- * `yield* MainDb.listTodos()`, `yield* MainDb.todos.markDone({ id })`.
+ * `yield* MainDb.listTodos()`, `yield* MainDb.todos.markDone({ id })`. Each
+ * also builds its statement for `atomic`: `MainDb.todos.markDone.statement({ id })`.
  */
 export type DatabaseAccessors<D, Self> = {
 	readonly [K in keyof D]: D[K] extends (
 		...args: infer A
 	) => Effect.Effect<infer X, infer E, infer R>
-		? (...args: A) => Effect.Effect<X, E, R | Self>
+		? ((...args: A) => Effect.Effect<X, E, R | Self>) & {
+				readonly statement: (...args: A) => Statement<StatementOf<X>, Self>;
+			}
 		: DatabaseAccessors<D[K], Self>;
 };
 
@@ -99,6 +107,7 @@ export const RESERVED_QUERY_NAMES: readonly string[] = [
 	"layer",
 	"migrate",
 	"transaction",
+	"atomic",
 	"key",
 	"of",
 	"context",
@@ -182,28 +191,45 @@ export const buildQuery = (
 	return { sql: sql.join("\n"), values };
 };
 
-const makeQuery = (connection: DbConnection, db: string, name: string, query: QueryDefinition) => {
+/** Decodes a query's rows into what its function gives: the rows, or the first as an `Option`. */
+const readRows = (db: string, name: string, query: QueryDefinition) => {
 	const decode = Schema.decodeUnknownEffect(Schema.Array(rowSchema(query.columns)));
+	return (rows: readonly object[]) =>
+		decode(rows).pipe(
+			Effect.mapError(
+				(cause) =>
+					new Error(
+						`Query ${db}.${name} returned rows that don't match its generated types. Run \`space gen\`, or check the migrations ran.`,
+						{ cause },
+					),
+			),
+			Effect.orDie,
+			Effect.map((rows) => (query.mode === "one" ? Option.fromNullishOr(rows[0]) : rows)),
+		);
+};
+
+const makeQuery = (connection: DbConnection, db: string, name: string, query: QueryDefinition) => {
+	const read = readRows(db, name, query);
 	return (params: Readonly<Record<string, unknown>> = {}) => {
 		const { sql, values } = buildQuery(query, params, connection.dialect);
 		const statement = guarded(connection, unsafe<object>(connection, { sql, params: values }));
 		if (query.mode === "exec") return Effect.asVoid(statement);
-		return statement.pipe(
-			Effect.flatMap((rows) =>
-				decode(rows).pipe(
-					Effect.mapError(
-						(cause) =>
-							new Error(
-								`Query ${db}.${name} returned rows that don't match its generated types. Run \`space gen\`, or check the migrations ran.`,
-								{ cause },
-							),
-					),
-					Effect.orDie,
-				),
-			),
-			Effect.map((rows) => (query.mode === "one" ? Option.fromNullishOr(rows[0]) : rows)),
-		);
+		return Effect.flatMap(statement, read);
 	};
+};
+
+/** Query `name` as a statement for `atomic`: an `exec` query gives the count of rows it changed. */
+const queryStatement = (key: string, definition: DbDefinition, name: string) => {
+	const query = definition.queries[name]!;
+	const read = readRows(definition.name, name, query);
+	return (params: Readonly<Record<string, unknown>> = {}) =>
+		makeStatement<unknown, unknown>(key, (connection) => {
+			const { sql, values } = buildQuery(query, params, connection.dialect);
+			return Effect.succeed({
+				statement: { sql, params: values, count: query.mode === "exec" },
+				read: (result) => (typeof result === "number" ? Effect.succeed(result) : read(result)),
+			});
+		});
 };
 
 /** The connection each built database runs on, for `migrate()`, without widening its type. */
@@ -255,9 +281,31 @@ export interface DatabaseStatics<Self> {
 		Self
 	>;
 	/**
+	 * Runs `statements` so that all of them apply or none do, on every driver: in
+	 * one transaction on SQLite and Postgres, as one batch on D1. A statement can't
+	 * read what one before it gave, so guard a write with a `CHECK` constraint,
+	 * whose failure (`ConstraintError`) rolls them all back. Gives a tuple: per
+	 * statement its rows, or the count of rows it changed.
+	 *
+	 * ```ts
+	 * const [order, taken] = yield* ShopDb.atomic([
+	 * 	Statement.insert(Order, { productId, quantity }),
+	 * 	ShopDb.takeStock.statement({ productId, quantity }),
+	 * ]);
+	 * ```
+	 */
+	readonly atomic: <const S extends readonly Statement<any, Self>[]>(
+		statements: S,
+	) => Effect.Effect<{ -readonly [K in keyof S]: StatementResult<S[K]> }, SqlError.SqlError, Self>;
+}
+
+/** `transaction`, on every database class but a D1 one's. */
+export interface TransactionStatic<Self> {
+	/**
 	 * Runs `effect` in one transaction: every Model call and query of this database
 	 * inside it applies, or none when it fails or is interrupted. One inside another
-	 * is a savepoint. D1 has no transactions: there it dies with `DB_TRANSACTION`.
+	 * is a savepoint. D1 has no transactions, so a D1 database has `atomic` only;
+	 * where the driver isn't known, it dies there with `DB_TRANSACTION`.
 	 *
 	 * ```ts
 	 * yield* ShopDb.transaction(
@@ -277,6 +325,7 @@ export interface DatabaseStatics<Self> {
 /** Accessors for every query of `definition`, through the database service `service`. */
 const makeAccessors = (
 	service: {
+		readonly key: string;
 		readonly use: (f: (db: any) => Effect.Effect<any, any, any>) => Effect.Effect<any, any, any>;
 	},
 	definition: DbDefinition,
@@ -287,11 +336,20 @@ const makeAccessors = (
 		let level = root;
 		for (const folder of path.slice(0, -1))
 			level = (level[folder] ??= {}) as Record<string, unknown>;
-		level[path.at(-1)!] = (params?: unknown) =>
-			service.use((db) => path.reduce((at, key) => at[key], db)(params));
+		level[path.at(-1)!] = Object.assign(
+			(params?: unknown) => service.use((db) => path.reduce((at, key) => at[key], db)(params)),
+			{ statement: queryStatement(service.key, definition, name) },
+		);
 	}
 	return root;
 };
+
+/**
+ * The statics of a database class on `driver`: a D1 one has no `transaction`,
+ * as D1 has none. It writes atomically with `atomic([...])`.
+ */
+export type DriverStatics<Self, Driver extends DbDriver> = DatabaseStatics<Self> &
+	([Driver] extends ["d1"] ? {} : TransactionStatic<Self>);
 
 /** Any generated database class, as the manifest and the targets see it. */
 export type DatabaseClass = Context.Key<any, any> & DatabaseStatics<any>;
@@ -307,7 +365,7 @@ export type DatabaseClass = Context.Key<any, any> & DatabaseStatics<any>;
  * or get them all with `const db = yield* MainDb`. Targets provide it with `MainDb.layer(connection)`.
  */
 export const database =
-	<Self, Q extends Record<keyof Q, QueryTypes>>() =>
+	<Self, Q extends Record<keyof Q, QueryTypes>, Driver extends DbDriver = DbDriver>() =>
 	(definition: DbDefinition) => {
 		const Service = Context.Service<Self, Database<Q>>()(`spacefn/db/${definition.name}`);
 		const layer: DatabaseStatics<Self>["layer"] = (connect, options = {}) =>
@@ -327,7 +385,7 @@ export const database =
 				const db = yield* Service;
 				return yield* applyMigrations(connections.get(db as object)!, definition.migrations);
 			});
-		const transaction: DatabaseStatics<Self>["transaction"] = (effect) =>
+		const transaction: TransactionStatic<Self>["transaction"] = (effect) =>
 			Effect.gen(function* () {
 				const db = yield* Service;
 				const run = connections.get(db as object)!.transaction;
@@ -343,9 +401,28 @@ export const database =
 							}),
 						);
 			});
+		const atomic: DatabaseStatics<Self>["atomic"] = (statements) =>
+			Effect.gen(function* () {
+				for (const statement of statements as readonly unknown[])
+					if (!isStatement(statement) || statement.db !== Service.key)
+						return yield* Effect.die(
+							new Error(
+								`${definition.name}.atomic: each statement must be built for this database, as Statement.insert(Model, …) or <Db>.<query>.statement(…)`,
+							),
+						);
+				const db = yield* Service;
+				const connection = connections.get(db as object)!;
+				const prepared = yield* Effect.forEach(statements, (s) => s.prepare(connection));
+				const results = yield* guarded(
+					connection,
+					connection.atomic(prepared.map((p) => p.statement)),
+				);
+				return yield* Effect.forEach(prepared, (p, i) => p.read(results[i]!));
+			}) as never;
 		return Object.assign(
 			Service,
 			makeAccessors(Service, definition) as DatabaseAccessors<Database<Q>, Self>,
-			{ definition, layer, migrate, transaction } satisfies DatabaseStatics<Self>,
-		);
+			{ definition, layer, migrate, atomic, transaction } satisfies DatabaseStatics<Self> &
+				TransactionStatic<Self>,
+		) as typeof Service & DatabaseAccessors<Database<Q>, Self> & DriverStatics<Self, Driver>;
 	};

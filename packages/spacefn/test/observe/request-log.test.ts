@@ -13,7 +13,7 @@ import { dir } from "../node/helpers.ts";
 const logged = captureLogs(REQUEST_LOG);
 process.env.SPACE_DATA_DIR = `${dir}/observe-request-log`;
 
-const observe = Observe.make({ access: () => true });
+const observe = Observe.make("observe", { access: "authenticated" });
 const runtime = Layer.succeed(ObserveRuntime, {
 	info: observe[INFRA],
 	access: observe.access,

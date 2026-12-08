@@ -2,10 +2,13 @@ import { Effect, Exit } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
+	BOT_PROBES,
 	Cloudflare,
 	COMPATIBILITY_DATE,
 	oneAppPerDomain,
+	oneWafPerZone,
 	shadowedBindings,
+	wafRules,
 	workerSettings,
 } from "../../src/infra/cloudflare.ts";
 
@@ -61,6 +64,66 @@ describe("the Cloudflare Platform's Worker settings", () => {
 	});
 
 	it("is the same Platform with options", () => {
-		expect(Cloudflare.with({ domain: "shop.example.com" }).name).toBe(Cloudflare.name);
+		expect(Cloudflare.make({ domain: "shop.example.com" }).name).toBe(Cloudflare.name);
+	});
+});
+
+describe("the Cloudflare Platform's WAF", () => {
+	const rules = (options: Parameters<typeof wafRules>[0], dev = false) =>
+		Effect.runSync(wafRules(options, dev));
+
+	it("blocks the bot probes on the App's domain only", () => {
+		const [rule, ...rest] = rules({ domain: "shop.example.com", waf: true });
+		expect(rest).toEqual([]);
+		expect(rule!.action).toBe("block");
+		expect(rule!.expression).toMatch(/^http\.host eq "shop\.example\.com" and \(/);
+		for (const path of BOT_PROBES)
+			expect(rule!.expression).toContain(`(http.request.uri wildcard r"${path}")`);
+		expect(rule!.expression).not.toContain('r"*config*"');
+	});
+
+	it("adds paths and rules, and can leave out the probes", () => {
+		expect(
+			rules({
+				domain: "shop.example.com",
+				waf: { probes: false, paths: ["/admin*", "*.asp"], rules: ['ip.src.country eq "XX"'] },
+			}),
+		).toEqual([
+			{
+				description: "Block bot probes",
+				expression:
+					'http.host eq "shop.example.com" and ((http.request.uri wildcard r"/admin*") or (http.request.uri wildcard r"*.asp"))',
+				action: "block",
+			},
+			{
+				description: "Block rule 1",
+				expression: 'http.host eq "shop.example.com" and (ip.src.country eq "XX")',
+				action: "block",
+			},
+		]);
+		expect(rules({ domain: "shop.example.com", waf: { probes: false } })).toEqual([]);
+	});
+
+	it("is off unless set, and in `space dev`", () => {
+		expect(rules({ domain: "shop.example.com" })).toEqual([]);
+		expect(rules({ domain: "shop.example.com", waf: false })).toEqual([]);
+		expect(rules({ domain: "shop.example.com", waf: true }, true)).toEqual([]);
+		expect(rules({ waf: true }, true)).toEqual([]);
+	});
+
+	it("needs a domain", () => {
+		const error = Effect.runSync(Effect.flip(wafRules({ waf: true }, false)));
+		expect(error.code).toBe("DEPLOY_WAF_DOMAIN");
+	});
+
+	it("stops a deploy of two WAFs on one zone", () => {
+		expect(Effect.runSync(Effect.exit(oneWafPerZone("example.com", "web", "web")))).toEqual(
+			Exit.void,
+		);
+		const error = Effect.runSync(Effect.flip(oneWafPerZone("example.com", "web", "admin")));
+		expect(error.code).toBe("DEPLOY_WAF_SHARED");
+		expect(error.message).toBe(
+			"Apps web and admin would both own the WAF rules of zone example.com",
+		);
 	});
 });

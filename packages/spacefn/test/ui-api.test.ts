@@ -9,10 +9,10 @@ import { Conflict, NotFound } from "../src/errors.ts";
 import { Api, RPC_MAX_BYTES } from "../src/http/api.ts";
 import { Endpoint } from "../src/http/route.ts";
 import { clientAddress } from "../src/services/rate-limiter.ts";
-import { pageView } from "../src/ui.ts";
+import { pageView } from "../src/ui-internal.ts";
 import { apiServices, RPC_PATH } from "../src/ui/api.ts";
 import { Command, FieldErrors, Query } from "../src/ui/define.ts";
-import { Page } from "../src/ui/page.ts";
+import { decodeSearch, Page } from "../src/ui/page.ts";
 import { serve } from "./serve.ts";
 
 // The shared api.ts: what the browser and the server both see.
@@ -90,6 +90,7 @@ const users = Layer.succeed(
 				Option.map((name) => ({ name })),
 			),
 		),
+		keyOf: (user) => (user as { name: string }).name,
 		login: () => Effect.void,
 		logout: Effect.void,
 		logoutAll: () => Effect.void,
@@ -334,10 +335,16 @@ describe("Page", () => {
 			view: (h) => h.p(`Owned ${h.props.params.id.title}`),
 		});
 
-	const Found = Page.search("q").make({
+	const Found = Page.search({ q: Schema.String }).make({
 		init: () => ({}),
 		update: ($) => $.model,
 		view: (h) => h.p(`Searching ${h.props.search.q ?? "nothing"}`),
+	});
+	Page.search({ q: Schema.String }).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		// @ts-expect-error: the page declares no `qq` search key.
+		view: (h) => h.p(`${h.props.search.qq}`),
 	});
 
 	const AppRoute = Route.union({
@@ -424,5 +431,16 @@ describe("Page", () => {
 		await using app = serve({ ui, api }, Layer.mergeAll(store, users));
 		expect(await (await app.fetch("/find?q=tea")).text()).toContain("<p>Searching tea</p>");
 		expect(await (await app.fetch("/find")).text()).toContain("<p>Searching nothing</p>");
+	});
+});
+
+describe("decodeSearch", () => {
+	it("decodes each declared key and drops one that is missing or doesn't decode", () => {
+		const fields = { q: Schema.String, page: Schema.FiniteFromString };
+		expect(decodeSearch(fields, { q: "milk", page: "2", other: "x" })).toEqual({
+			q: "milk",
+			page: 2,
+		});
+		expect(decodeSearch(fields, { page: "abc" })).toEqual({});
 	});
 });

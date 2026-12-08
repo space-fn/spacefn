@@ -1,10 +1,20 @@
 // The signed tokens in the users module's mail links.
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
+import { SignedToken } from "spacefn";
 
 import type { User } from "./models.ts";
 
-export const VERIFY_EMAIL = "verify-email";
-export const PASSWORD_RESET = "password-reset";
+/** The token in the link that verifies a user's email. */
+export const VerifyEmail = SignedToken.make("verify-email", {
+	subject: Schema.String,
+	ttl: "1 day",
+});
+
+/** The token in the link that sets a new password. */
+export const PasswordReset = SignedToken.make("password-reset", {
+	subject: Schema.String,
+	ttl: "1 hour",
+});
 
 /** A subject of the user and a digest of `value`: the token is good while `value` stays the same. */
 const boundTo = (user: User, value: string) =>

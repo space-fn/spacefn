@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import * as Alchemy from "alchemy";
+import * as Output from "alchemy/Output";
 import { passphraseEncryption } from "alchemy/State/PassphraseEncryption";
 import { Effect, Layer, type Config, type Redacted } from "effect";
 import { SpaceError, type DbDriver, type PlatformName, type PlatformRef } from "spacefn";
@@ -15,6 +16,8 @@ import {
 	type BucketInfo,
 	type DatabaseInfo,
 	type EnvInfo,
+	type InboxInfo,
+	type MailerInfo,
 	type ObserveInfo,
 	type QueueInfo,
 	type StackInfo,
@@ -34,6 +37,28 @@ export interface DeployDatabase {
 export interface DeployBinding {
 	readonly name: string;
 	readonly binding: string;
+}
+
+export interface DeployBucket extends DeployBinding {
+	/** Browsers upload to it directly: the store needs a CORS rule, and R2 an S3 API token. */
+	readonly directUploads: boolean;
+}
+
+/** An Inbox an App receives mail at. */
+export interface DeployInbox {
+	readonly name: string;
+	readonly domain: string;
+	readonly addresses: readonly string[];
+	/** It may take over the zone's own MX records. */
+	readonly apex: boolean;
+	/** The bucket that keeps each mail's bytes. */
+	readonly bucket: string;
+}
+
+/** A queue an App's Jobs run on. */
+export interface DeployConsumer extends DeployBinding {
+	/** At most this many of its Jobs at once; `undefined` is the Platform's default. */
+	readonly concurrency: number | undefined;
 }
 
 export interface DeployClass {
@@ -57,15 +82,21 @@ export interface DeployApp {
 	/** The queues it uses: it sends to them, and consumes those its Jobs run on. */
 	readonly queues: readonly DeployBinding[];
 	/** The buckets it lists. */
-	readonly buckets: readonly DeployBinding[];
+	readonly buckets: readonly DeployBucket[];
+	/** The Mailers it lists: `name` is the domain each sends from. */
+	readonly mailers: readonly DeployBinding[];
+	/** The Inboxes it lists; each one's bucket is among `buckets`. */
+	readonly inboxes: readonly DeployInbox[];
 	/** The queues its entry's `jobs` run on. */
-	readonly consumes: readonly DeployBinding[];
+	readonly consumes: readonly DeployConsumer[];
 	/** Its entry's `schedule`: five-field cron expressions in UTC. */
 	readonly crons: readonly string[];
 	readonly durableObjects: readonly DeployClass[];
 	readonly workflows: readonly DeployClass[];
 	/** Observe's settings, when this App is Observe. */
 	readonly observe: ObserveInfo | undefined;
+	/** The raw Alchemy resources `App.make`'s `bind` hands it, by binding name; each made once per Stack. */
+	readonly bind: Readonly<Record<string, Effect.Effect<unknown, any, any>>>;
 	/** `space dev`'s port for this App, when set. */
 	readonly devPort: number | undefined;
 	/**
@@ -213,6 +244,39 @@ export const ownOf =
 		return claimsBareIds ? resource.pipe(Alchemy.renamedFrom(id)) : resource;
 	};
 
+/**
+ * The bound resources as env variables, for a Platform without bindings
+ * (AWS, Node): each must give a string or an Alchemy Output of one.
+ */
+export const bindVariables = (app: Pick<DeployApp, "name" | "bind">) =>
+	Effect.gen(function* () {
+		const out: Record<string, unknown> = {};
+		for (const [name, resource] of Object.entries(app.bind)) {
+			const value = yield* resource;
+			if (typeof value !== "string" && !Output.isOutput(value))
+				return yield* new SpaceError({
+					code: "DEPLOY_BIND_VALUE",
+					message: `App ${app.name} binds ${name} to a resource, and its Platform takes a string`,
+					file: "infra/app.ts",
+					hint: `Bind what the App needs of it, such as its ARN or URL: ${name}: Effect.map(resource, (r) => r.arn).`,
+				});
+			out[name] = value;
+		}
+		return out;
+	});
+
+/** Each bound resource of the Stack, made once however many Apps bind it. */
+const bindOnce = () => {
+	const made = new Map<Effect.Effect<unknown, any, any>, Effect.Effect<unknown, any, any>>();
+	return (bind: Readonly<Record<string, Effect.Effect<unknown, any, any>>> = {}) =>
+		Object.fromEntries(
+			Object.entries(bind).map(([name, resource]) => {
+				if (!made.has(resource)) made.set(resource, Effect.cached(resource).pipe(Effect.runSync));
+				return [name, made.get(resource)!];
+			}),
+		);
+};
+
 const deployOf = (
 	stack: string,
 	app: App,
@@ -222,6 +286,7 @@ const deployOf = (
 	shared: DeployApp["shared"],
 	retain: boolean,
 	observeUrl: unknown,
+	bound: ReturnType<typeof bindOnce>,
 ) =>
 	Effect.gen(function* () {
 		const { name } = app[APP];
@@ -274,11 +339,35 @@ const deployOf = (
 					.map((info) => [info.name, queue(info)]),
 			).values(),
 		];
-		const buckets = used
-			.filter((info): info is BucketInfo => info.kind === "bucket")
-			.map((info) => ({ name: info.name, binding: info.binding }));
+		const inboxes = used
+			.filter((info): info is InboxInfo => info.kind === "inbox")
+			.map(({ name, domain, addresses, apex, bucket }) => ({
+				name,
+				domain,
+				addresses,
+				apex,
+				bucket,
+			}));
+		const buckets = [
+			...used
+				.filter((info): info is BucketInfo => info.kind === "bucket")
+				.map((info) => ({
+					name: info.name,
+					binding: info.binding,
+					directUploads: info.directUploads,
+				})),
+			...used
+				.filter((info): info is InboxInfo => info.kind === "inbox")
+				.map((info) => ({ name: info.bucket, binding: info.bucketBinding, directUploads: false })),
+		];
+		const mailers = used
+			.filter((info): info is MailerInfo => info.kind === "mailer")
+			.map((info) => ({ name: info.domain, binding: info.binding }));
 		const background = yield* loadBackground(process.cwd(), generated.entry);
-		const consumes = background.queues.map(queue);
+		const consumes = background.queues.map((info): DeployConsumer => ({
+			...queue(info),
+			concurrency: info.concurrency,
+		}));
 		const crons = [...new Set(background.schedule.flatMap((task) => task.crons))];
 		const devPort = process.env.SPACE_DEV_PORT;
 		return {
@@ -303,11 +392,14 @@ const deployOf = (
 			databases,
 			queues,
 			buckets,
+			mailers,
+			inboxes,
 			consumes,
 			crons,
 			durableObjects: generated.durableObjects,
 			workflows: generated.workflows,
 			observe: own,
+			bind: bound(app[APP].bind),
 			devPort: devPort ? Number(devPort) + index : undefined,
 			own: ownOf(name, single && !own),
 			keep: (resource) =>
@@ -373,6 +465,7 @@ export const Stack = {
 			Effect.gen(function* () {
 				const retain = (options.retain ?? ["prod"]).includes(yield* Alchemy.Stage);
 				const urls: Record<string, unknown> = {};
+				const bound = bindOnce();
 				let observeUrl: unknown;
 				for (const [index, app] of ordered) {
 					const platform = (app[APP].platform as Platform | undefined) ?? options.platform;
@@ -385,6 +478,7 @@ export const Stack = {
 						shared,
 						retain,
 						observeUrl,
+						bound,
 					);
 					const { url } = yield* platform.deploy(deploy);
 					if (isObserve(app)) observeUrl = url;

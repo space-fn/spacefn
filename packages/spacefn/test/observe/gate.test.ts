@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Redacted } from "effect";
+import { Effect, Option, Redacted } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 
+import { Auth } from "../../src/auth/auth.ts";
+import { Role } from "../../src/auth/role.ts";
 import { Env } from "../../src/env.ts";
 import { Observe } from "../../src/observe/resource.ts";
 import { backTo, digest, mayReport, mayView, signIn, signOut } from "../../src/observe/runtime.ts";
@@ -10,8 +12,8 @@ import { ObserveRuntime } from "../../src/observe/service.ts";
 import { INFRA } from "../../src/resource.ts";
 import { RateLimiter } from "../../src/services/rate-limiter.ts";
 
-const withToken = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
-const withAccess = Observe.make({ access: () => true });
+const withToken = Observe.make("observe", { token: Env.secret("OBSERVE_TOKEN") });
+const withAccess = Observe.make("observe", { access: "authenticated" });
 
 const run = <A, E>(
 	effect: Effect.Effect<A, E, ObserveRuntime | HttpServerRequest.HttpServerRequest>,
@@ -67,6 +69,21 @@ describe("Observe's gate", () => {
 		}),
 	);
 
+	it.effect("opens the dashboard to signed-in users its access Check allows", () =>
+		Effect.gen(function* () {
+			const admins = Observe.make("observe", { access: Role.has("admin") });
+			const as = (user: object | undefined) =>
+				run(mayView, { observe: admins }).pipe(
+					Effect.provideService(Auth, {
+						current: Effect.succeed(Option.fromNullishOr(user)),
+					} as never),
+				);
+			expect(yield* as({ id: 1, roles: ["admin"] })).toBe("yes");
+			expect(yield* as({ id: 2, roles: [] })).toBe("no");
+			expect(yield* as(undefined)).toBe("signin");
+		}),
+	);
+
 	it.effect("signs out by clearing the cookie", () =>
 		Effect.gen(function* () {
 			const response = HttpServerResponse.toWeb(yield* run(signOut, { token: "secret" }));
@@ -117,7 +134,10 @@ describe("Observe's sign-in", () => {
 
 describe("Observe.make", () => {
 	it("takes a token beside access, so Apps can still report", () => {
-		const both = Observe.make({ access: () => true, token: Env.secret("OBSERVE_TOKEN") });
+		const both = Observe.make("observe", {
+			access: "authenticated",
+			token: Env.secret("OBSERVE_TOKEN"),
+		});
 		expect(both[INFRA].access).toBe(true);
 		expect(both[INFRA].token?.name).toBe("OBSERVE_TOKEN");
 	});

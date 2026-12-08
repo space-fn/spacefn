@@ -10,7 +10,7 @@ import { build } from "./build.ts";
 import { checkProject, formatChecks } from "./check.ts";
 import { clean, KEPT } from "./clean.ts";
 import { featureActivateCommand, featureDeactivateCommand } from "./commands/feature.ts";
-import { jobsFailedCommand, jobsRetryCommand } from "./commands/jobs.ts";
+import { jobsFailedCommand, jobsForgetCommand, jobsRetryCommand } from "./commands/jobs.ts";
 import { keyGenerateCommand } from "./commands/key.ts";
 import {
 	appFlag,
@@ -23,6 +23,7 @@ import {
 	yesFlag,
 } from "./commands/kit.ts";
 import { langAddCommand, langSetCommand } from "./commands/lang.ts";
+import { downCommand, upCommand } from "./commands/maintenance.ts";
 import {
 	dbSeedCommand,
 	migrateCommand,
@@ -30,6 +31,7 @@ import {
 	migrateStatusCommand,
 } from "./commands/migrate.ts";
 import { newCommand } from "./commands/new.ts";
+import { replCommand } from "./commands/repl.ts";
 import { routeListCommand } from "./commands/route-list.ts";
 import { consoleCommands, consoleFiles, formatList } from "./console.ts";
 import { devNode, devNodeWithObserve, observePort } from "./dev.ts";
@@ -291,8 +293,12 @@ const builtins = [
 	routeListCommand,
 	featureActivateCommand,
 	featureDeactivateCommand,
+	downCommand,
+	upCommand,
 	jobsFailedCommand,
 	jobsRetryCommand,
+	jobsForgetCommand,
+	replCommand,
 	langAddCommand,
 	langSetCommand,
 	keyGenerateCommand,

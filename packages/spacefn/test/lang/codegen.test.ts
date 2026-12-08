@@ -20,7 +20,7 @@ const withPages = (lang: Record<string, string>, pages: Record<string, string>) 
 const page = (load: string) =>
 	`import { Page } from "spacefn/ui";\nconst t = ${load};\nexport default Page.make({});`;
 
-describe("Lang codegen", () => {
+describe("Translation codegen", () => {
 	const files = {
 		"en/common.json":
 			'{"title":"Shop","cart":{"items":"{n, plural, one {# item} other {# items}}"}}',
@@ -52,11 +52,25 @@ describe("Lang codegen", () => {
 		);
 	});
 
+	it("routes the browser under the Locale prefix with Locale.path()", () => {
+		const pages = { "index.ts": page("1") };
+		const prefixed = renderApp([
+			plan(files, appConfig({ lang: { from: [{ kind: "path" }] } }), pages),
+		]);
+		expect(prefixed["lang/index.ts"]).toContain("export const pathPrefix = true;");
+		expect(prefixed["ui/client.ts"]).toContain(
+			"BrowserRouter.layer({ routes: AppRoute, base: (segment) => lang.locales.some((locale) => locale === segment) })",
+		);
+		const bare = renderApp([plan(files, appConfig(), pages)]);
+		expect(bare["lang/index.ts"]).not.toContain("pathPrefix");
+		expect(bare["ui/client.ts"]).toContain("BrowserRouter.layer({ routes: AppRoute })");
+	});
+
 	it("writes nothing for an App without Lang files", () => {
 		const out = renderApp([plan({})]);
 		expect(Object.keys(out).some((file) => file.startsWith("lang/"))).toBe(false);
 		expect(out["manifest.ts"]).not.toContain("lang:");
-		expect(out["lang.d.ts"]).toContain("interface LangRegistry {}");
+		expect(out["lang.d.ts"]).toContain("interface TranslationRegistry {}");
 	});
 
 	it("uses the default Locale from App.make", () => {
@@ -66,17 +80,20 @@ describe("Lang codegen", () => {
 	});
 
 	it("loads each Page's Namespaces, with common and kit, in the request's Locale", () => {
-		const pages = { "cart.ts": page("Lang.load(\"checkout\", 'common')"), "index.ts": page("1") };
+		const pages = {
+			"cart.ts": page("Translation.load(\"checkout\", 'common')"),
+			"index.ts": page("1"),
+		};
 		const out = renderApp([plan(files, appConfig(), pages)]);
 		expect(out["ui/app.ts"]).toContain(
 			'pageView(h, Page1, route, AppRoute.printPath(route), { locale: h.props.locale, namespaces: ["common","kit","checkout"] })',
 		);
 		expect(out["ui/app.ts"]).toContain("locale: Schema.String");
-		expect(out["ui/client.ts"]).toContain("langLayer(lang)");
-		expect(errorOf(files, appConfig(), { "cart.ts": page('Lang.load("cart")') }).code).toBe(
+		expect(out["ui/client.ts"]).toContain("translationLayer(lang)");
+		expect(errorOf(files, appConfig(), { "cart.ts": page('Translation.load("cart")') }).code).toBe(
 			"LANG_NAMESPACE",
 		);
-		expect(errorOf({}, appConfig(), { "cart.ts": page('Lang.load("cart")') }).code).toBe(
+		expect(errorOf({}, appConfig(), { "cart.ts": page('Translation.load("cart")') }).code).toBe(
 			"LANG_NAMESPACE",
 		);
 	});

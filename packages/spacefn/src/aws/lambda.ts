@@ -8,7 +8,7 @@ import { OtlpExporter } from "effect/observability";
 import {
 	Bus,
 	formatSpaceError,
-	Mail,
+	MailDriver,
 	SpaceError,
 	type ManifestDb,
 	type SpaceApp,
@@ -34,7 +34,10 @@ import {
 	type RequestHeaders,
 	type Unchecked,
 } from "spacefn/internal/runtime";
+import { sharpImages } from "spacefn/internal/sharp";
 
+import { isSesRecords, receiveSes, type SesRecord } from "./inbox.ts";
+import { lockLayer } from "./lock.ts";
 import {
 	blobLayer,
 	bucketLayer,
@@ -55,6 +58,8 @@ export const QUEUE_PREFIX_VAR = "SPACE_QUEUE_PREFIX";
 const onceBus = Layer.succeed(Bus, {
 	publish: () => Effect.void,
 	subscribe: () => Effect.succeed(Stream.empty),
+	// No Channels on AWS: `space check` refuses them.
+	join: () => Effect.succeed(Stream.empty),
 });
 
 /**
@@ -83,16 +88,17 @@ const connect = (db: Unchecked<ManifestDb>): Effect.Effect<DbConnection, unknown
 
 /**
  * The AWS Platform's Capabilities, for the entry's `services` (through
- * `spacefn/platform`): Kv and RateLimiter on DynamoDB, Blob and Bucket on S3,
+ * `spacefn/platform`): Kv, RateLimiter and Lock on DynamoDB, Blob and Bucket on S3,
  * Queue on SQS, a Bus that only answers once (see `onceBus`), Mail that logs,
  * an `HttpClient`, and how databases connect. Names and URLs come from the
  * Function's environment, which the deploy sets.
  */
 export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
-	Layer.mergeAll(kvLayer, rateLimiterLayer, blobLayer, bucketLayer, queueLayer).pipe(
+	Layer.mergeAll(kvLayer, rateLimiterLayer, lockLayer, blobLayer, bucketLayer, queueLayer).pipe(
 		Layer.provideMerge(clients),
 		Layer.merge(onceBus),
-		Layer.merge(Mail.platform(manifest)),
+		Layer.merge(sharpImages),
+		Layer.merge(MailDriver.platform(manifest)),
 		Layer.merge(Layer.succeed(DbConnector, connect)),
 	);
 
@@ -136,6 +142,7 @@ export interface ScheduleEvent {
 export type LambdaEvent =
 	| FunctionUrlEvent
 	| { readonly Records: readonly SqsRecord[] }
+	| { readonly Records: readonly SesRecord[] }
 	| ScheduleEvent;
 
 /** The part of Lambda's context the handler reads. */
@@ -390,8 +397,10 @@ const logError = (error: unknown) =>
 
 const isSchedule = (event: LambdaEvent): event is ScheduleEvent =>
 	(event as ScheduleEvent).spacefn === "schedule";
-const isSqs = (event: LambdaEvent): event is { readonly Records: readonly SqsRecord[] } =>
-	Array.isArray((event as { Records?: unknown }).Records);
+const recordsOf = (event: LambdaEvent): readonly unknown[] | undefined => {
+	const records = (event as { Records?: unknown }).Records;
+	return Array.isArray(records) ? records : undefined;
+};
 
 /** `arn:aws:sqs:region:account:shop-prod-emails` is `emails` under the prefix `shop-prod-`. */
 const queueOf = (arn: string, prefix: string | undefined) => {
@@ -403,8 +412,8 @@ const queueOf = (arn: string, prefix: string | undefined) => {
  * Runs an App's `entry.ts` as an AWS Lambda handler: what `.space/lambda.ts`
  * exports. The app is built once per instance, on the first event, and
  * answers its Function URL, its SQS queues (each failed message is retried on
- * its own) and its EventBridge schedule. An app that couldn't start is built
- * again on the next event.
+ * its own), its EventBridge schedule and its Inboxes' SES mail. An app that
+ * couldn't start is built again on the next event.
  */
 export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 	type App = ReturnType<typeof makeApp>;
@@ -492,16 +501,21 @@ export const lambda = (space: SpaceApp, options: LambdaOptions = {}) => {
 				return await runtime.runPromise(
 					runSchedule(space.options.schedule ?? [], event.cron, new Date()),
 				);
-			if (isSqs(event))
+			const received = recordsOf(event);
+			// Mail an Inbox's SES receipt rule stored, with no body in the event.
+			if (received && isSesRecords(received))
+				return await runtime.runPromise(receiveSes(space.options.inboxes ?? [], received));
+			if (received)
 				return await runtime.runPromise(
 					records(
 						jobs,
-						event.Records,
+						received as readonly SqsRecord[],
 						context?.getRemainingTimeInMillis && (() => context.getRemainingTimeInMillis!()),
 					),
 				);
-			const ip = event.requestContext.http.sourceIp;
-			const request = toRequest(event, space.options.trustProxy);
+			const url = event as FunctionUrlEvent;
+			const ip = url.requestContext.http.sourceIp;
+			const request = toRequest(url, space.options.trustProxy);
 			try {
 				const response = await http.handler(request, ip);
 				const left = context?.getRemainingTimeInMillis?.();

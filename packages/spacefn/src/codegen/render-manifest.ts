@@ -33,6 +33,10 @@ export const renderManifest = (plan: AppPlan): string => {
 		({ folder, file }, i) =>
 			`\t\t{ folder: ${str(folder)}, file: ${str(file)}, ${folder === `${plan.dir}/routes` ? "root: true, " : ""}module: ${use(`middleware${i}`, from(file))} },`,
 	);
+	const errorPages = plan.errorPages.map(
+		({ status, file }, i) =>
+			`\t\t{ status: ${status}, file: ${str(file)}, module: ${use(`errorPage${i}`, from(file))} },`,
+	);
 	const api = plan.api.map(
 		({ shared, server }, i) =>
 			`\t\t{ file: ${str(server)}, shared: ${use(`apiShared${i}`, from(shared))}, server: ${use(`apiServer${i}`, from(server))} },`,
@@ -45,6 +49,7 @@ export const renderManifest = (plan: AppPlan): string => {
 		([file, names]) => `import { ${[...new Set(names)].join(", ")} } from ${str(from(file))};`,
 	);
 	const resources = plan.resources.map(({ exportName }) => `\t\t${exportName},`);
+	const queued = plan.queued.map((file, i) => `\t\t${use(`queued${i}`, from(file))},`);
 	const db = plan.db.map(
 		(d, i) =>
 			`\t\t{ name: ${str(d.name)}, driver: ${str(d.driver)}, binding: ${str(d.binding)}, ${d.open === "manual" ? 'open: "manual", ' : ""}module: ${use(`db${i}`, `./db/${d.name}.ts`)} },`,
@@ -93,7 +98,9 @@ export const renderManifest = (plan: AppPlan): string => {
 		...ui,
 		...list("api", api),
 		...list("middleware", middleware),
+		...(errorPages.length === 0 ? [] : list("errorPages", errorPages)),
 		...list("resources", resources),
+		...(queued.length === 0 ? [] : list("queued", queued)),
 		...list("db", db),
 		...lang,
 		"} as const satisfies SpaceManifest;",
@@ -109,11 +116,37 @@ export const renderManifest = (plan: AppPlan): string => {
 		`/// <reference path="${plan.out ? "../" : "./"}api.d.ts" />`,
 		// Every Translation key, so t checks keys and their arguments.
 		`/// <reference path="${plan.out ? "../" : "./"}lang.d.ts" />`,
+		`/// <reference path="${plan.out ? "../" : "./"}register.d.ts" />`,
 		'import type { SpaceManifest } from "spacefn";',
 		...resourceImports,
 		...imports,
 		"",
 		...body,
+		"",
+	].join("\n");
+};
+
+const union = (names: readonly string[]) =>
+	names.length === 0 ? "never" : names.map((name) => str(name)).join(" | ");
+
+/**
+ * The names the project declares, as `Register` unions: Event tags, which a
+ * Live Query's `refreshOn` may name, and the folders of `modules/`, which
+ * `App.make({ modules })` may list.
+ */
+export const renderRegister = (plans: readonly AppPlan[]): string => {
+	const events = [...new Set(plans.flatMap((plan) => plan.events ?? []))].sort();
+	const modules = [...new Set(plans.flatMap((plan) => plan.modules ?? []))].sort();
+	return [
+		GENERATED,
+		"export {};",
+		"",
+		'declare module "spacefn/ui" {',
+		"\tinterface Register {",
+		`\t\tevents: ${union(events)};`,
+		`\t\tmodules: ${union(modules)};`,
+		"\t}",
+		"}",
 		"",
 	].join("\n");
 };

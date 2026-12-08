@@ -4,9 +4,9 @@ import { Route } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { localeAttributes } from "../../src/http/ui.ts";
-import { Lang, type LangModule } from "../../src/lang/lang.ts";
+import { Locale, Translation, type LangModule } from "../../src/lang/lang.ts";
 import { Kv } from "../../src/services/kv.ts";
-import { pageView } from "../../src/ui.ts";
+import { pageView } from "../../src/ui-internal.ts";
 import { Page } from "../../src/ui/page.ts";
 import { serve } from "../serve.ts";
 
@@ -25,7 +25,7 @@ const module: LangModule = {
 	},
 };
 
-const t = Lang.load("cart");
+const t = Translation.load("cart");
 
 const Badge = Html.component({
 	name: "Badge",
@@ -41,7 +41,12 @@ const Badge = Html.component({
 const Cart = Page.make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: (h) => h.div(h.p(t("cart.items", { n: 2 })), Badge(h, {})),
+	view: (h) =>
+		h.div(
+			h.p(t("cart.items", { n: 2 })),
+			Badge(h, {}),
+			h.a.attr("href", AppRoute.Cart.href()).children("Cart"),
+		),
 });
 
 const AppRoute = Route.union({ Cart: Route.make("/cart") });
@@ -95,6 +100,34 @@ describe("a Page's Translations", () => {
 		expect(overrides.headers.get("cache-control")).toBe("public, max-age=30");
 		expect((await app.fetch("/__space/lang/xx")).status).toBe(404);
 		expect((await app.fetch("/__space/lang/%E0")).status).toBe(404);
+	});
+});
+
+describe("a Page with Locale.path()", () => {
+	it("serves the Locale's URL, prints its links under the prefix and lists the alternates", async () => {
+		await using app = serve({ ui, lang: { module, from: [Locale.path()] } });
+		const fr = await (await app.fetch("/fr/cart", { headers: { host: "shop.test" } })).text();
+		expect(fr).toContain('<html lang="fr" dir="ltr"');
+		expect(fr).toContain("<p>2 articles</p>");
+		expect(fr).toContain('<a href="/fr/cart">');
+		expect(fr).toContain('<link rel="alternate" hreflang="en" href="http://shop.test/cart">');
+		expect(fr).toContain('<link rel="alternate" hreflang="fr" href="http://shop.test/fr/cart">');
+		expect(fr).toContain(
+			'<link rel="alternate" hreflang="x-default" href="http://shop.test/cart">',
+		);
+		const en = await (await app.fetch("/cart")).text();
+		expect(en).toContain("<p>2 items</p>");
+		expect(en).toContain('<a href="/cart">');
+		const redirected = await app.fetch("/en/cart", { redirect: "manual" });
+		expect(redirected.status).toBe(301);
+		expect(redirected.headers.get("location")).toBe("/cart");
+	});
+
+	it("leaves links bare without it", async () => {
+		await using app = serve({ ui, lang: { module } });
+		const page = await (await app.fetch("/cart")).text();
+		expect(page).toContain('<a href="/cart">');
+		expect(page).not.toContain("hreflang");
 	});
 });
 

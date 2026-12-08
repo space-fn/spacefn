@@ -1,0 +1,307 @@
+/**
+ * Channels: typed messages the server broadcasts to everyone subscribed, over
+ * the Bus. Declared in a module's `api.ts`, beside its `api.server.ts`, so the
+ * server serves them and the browser subscribes to them. Browser-safe.
+ *
+ * ```ts
+ * export const OrderChannel = Channel.make("orders/:id", {
+ *   messages: OrderUpdate,
+ *   access: OrderPolicy.can("view", ({ params }) => Order.find(params.id)),
+ * });
+ *
+ * yield* OrderChannel.broadcast({ id }, OrderUpdate.Shipped({ at }));
+ * ```
+ */
+import { Effect, Predicate, Schema } from "effect";
+
+import { Bus, type BusError } from "../services/bus.ts";
+import type { Access, User, UserFor } from "../ui/access.ts";
+
+export const ChannelTypeId = "~spacefn/Channel";
+
+/**
+ * How a Channel reaches its clients:
+ *
+ * - `"rpc"`: the Effect RPC stream that live Queries use, for Effect UI Pages;
+ * - `"sse"`: a `text/event-stream` GET at {@link CHANNELS_PATH}, for `EventSource`, Datastar and clients that aren't Effect;
+ * - `"websocket"`: a WebSocket at {@link CHANNELS_PATH}, both ways: its clients also send `incoming` messages, which `receive` handles.
+ */
+export type Transport = "rpc" | "sse" | "websocket";
+
+/** Where `"sse"` and `"websocket"` Channels are served: `/_space/channels/<path>?<params>`. */
+export const CHANNELS_PATH = "/_space/channels";
+
+type Segment<P extends string> = P extends `${infer Head}/${infer Rest}` ? Head | Segment<Rest> : P;
+type ParamName<S> = S extends `:${infer Name}` ? Name : never;
+
+/** The params a Channel's path names: `"orders/:id"` has `{ id: string }`. */
+export type ParamsOf<Path extends string> = {
+	readonly [K in ParamName<Segment<Path>>]: string;
+};
+
+/**
+ * What a client gets after its connection broke and came back: messages sent
+ * in between are lost, so it fetches again what it shows.
+ */
+export const Reconnected = Schema.TaggedStruct("Reconnected", {
+	/** The path of the Channel that reconnected, as declared. */
+	channel: Schema.String,
+});
+export type Reconnected = typeof Reconnected.Type;
+
+/** Who is in a Presence Channel: what reaches a Page when it subscribes, and again after `Reconnected`. */
+export const Here = Schema.TaggedStruct("Here", {
+	channel: Schema.String,
+	members: Schema.Array(Schema.Unknown),
+});
+/** A member joined a Presence Channel: the first tab of a user who wasn't there. */
+export const Joining = Schema.TaggedStruct("Joining", {
+	channel: Schema.String,
+	member: Schema.Unknown,
+});
+/** A member left a Presence Channel: the last tab of that user closed, or its server stopped. */
+export const Leaving = Schema.TaggedStruct("Leaving", {
+	channel: Schema.String,
+	member: Schema.Unknown,
+});
+
+export interface Here<Member> {
+	readonly _tag: "Here";
+	readonly channel: string;
+	readonly members: ReadonlyArray<Member>;
+}
+export interface Joining<Member> {
+	readonly _tag: "Joining";
+	readonly channel: string;
+	readonly member: Member;
+}
+export interface Leaving<Member> {
+	readonly _tag: "Leaving";
+	readonly channel: string;
+	readonly member: Member;
+}
+/** What a Presence Channel tells its subscribers about its members. */
+export type PresenceMessage<Member> = Here<Member> | Joining<Member> | Leaving<Member>;
+
+/**
+ * @internal The first element of an `"rpc"` Channel's stream: the
+ * subscription is open, and every later broadcast arrives. The client drops it.
+ */
+export const ChannelOpened = Schema.TaggedStruct("~spacefn/ChannelOpened", {});
+
+/** What the server needs to serve a Channel. */
+export interface ChannelInfo {
+	readonly path: string;
+	readonly transport: Transport;
+	/** The path's params, each a string. */
+	readonly params: Schema.Top;
+	readonly messages: Schema.Top;
+	readonly access: Access<any, any>;
+	/** A Presence Channel's: what a signed-in user is shown as. */
+	readonly member?: (user: User) => unknown;
+	/** A `"websocket"` Channel's: what its clients send. */
+	readonly incoming?: Schema.Top;
+	/** A `"websocket"` Channel's: handles each message a client sends, in order. */
+	readonly receive?: (
+		message: unknown,
+		context: { readonly user: User | undefined; readonly params: Readonly<Record<string, string>> },
+	) => Effect.Effect<unknown, unknown, any>;
+}
+
+/** @internal Everything a Channel sends: its messages, and a Presence Channel's members. */
+export const wireMessages = (info: ChannelInfo): Schema.Top =>
+	info.member ? Schema.Union([info.messages, Here, Joining, Leaving]) : info.messages;
+
+export interface Channel<
+	Path extends string = string,
+	Messages extends Schema.Top = Schema.Top,
+	T extends Transport = Transport,
+> {
+	readonly [ChannelTypeId]: ChannelInfo;
+	/** Its name: the path as declared, `"orders/:id"`. */
+	readonly path: Path;
+	readonly transport: T;
+	readonly messages: Messages;
+	/**
+	 * Sends `message` to everyone subscribed with these params right now, from
+	 * any server code. Nothing is stored: who isn't connected misses it.
+	 */
+	readonly broadcast: (
+		params: ParamsOf<Path>,
+		message: Messages["Type"],
+	) => Effect.Effect<void, BusError, Bus>;
+	/**
+	 * The URL an `"sse"` or `"websocket"` Channel is served at for these params, for
+	 * `EventSource`, Datastar's `@get` or `new WebSocket(new URL(url, location.href))`.
+	 */
+	readonly url: (params: ParamsOf<Path>) => string;
+}
+
+/** Any Channel, as the server and the browser handle them. */
+export type AnyChannel = Channel<string, Schema.Top, Transport>;
+
+export interface ChannelOptions<
+	Path extends string,
+	Messages extends Schema.Top,
+	T extends Transport,
+> {
+	/** What it sends: a Schema, usually a tagged union, each message's `_tag` its SSE event name. */
+	readonly messages: Messages;
+	/**
+	 * Who may subscribe, checked once when they do: a user refused later keeps
+	 * the stream until it closes. Its Check gets the params as `payload` and `params`.
+	 * `"anyone"` makes the Channel public.
+	 */
+	readonly access: Access<ParamsOf<Path>, ParamsOf<Path>>;
+	/** `"rpc"` (the default) or `"sse"`. */
+	readonly transport?: T;
+}
+
+/** A `"websocket"` Channel's options: also what its clients send, and what to do with it. */
+export interface WebSocketChannelOptions<
+	Path extends string,
+	Messages extends Schema.Top,
+	Incoming extends Schema.Top,
+	A extends Access<ParamsOf<Path>, ParamsOf<Path>>,
+> {
+	readonly messages: Messages;
+	readonly access: A;
+	readonly transport: "websocket";
+	/** What a client sends, each a text frame of its JSON. One that isn't closes the socket. */
+	readonly incoming: Incoming;
+	/**
+	 * Runs for each message a client sends, one at a time in the order they
+	 * came, with the request's services. A failure is logged; the socket stays open.
+	 */
+	readonly receive: (
+		message: Incoming["Type"],
+		context: { readonly user: UserFor<A>; readonly params: ParamsOf<Path> },
+	) => Effect.Effect<unknown, unknown, any>;
+}
+
+const PARAM = /^:[A-Za-z_][A-Za-z0-9_]*$/;
+const SEGMENT = /^[A-Za-z0-9_.~-]+$/;
+
+/** The param names of `path`, or an error naming what's wrong with it. */
+export const paramsOfPath = (path: string): readonly string[] => {
+	const segments = path.split("/");
+	const names: string[] = [];
+	for (const segment of segments) {
+		if (PARAM.test(segment)) {
+			if (names.includes(segment.slice(1)))
+				throw new Error(`Channel ${JSON.stringify(path)} names ${segment} twice`);
+			names.push(segment.slice(1));
+		} else if (!SEGMENT.test(segment))
+			throw new Error(
+				`Channel ${JSON.stringify(path)}: each segment is a name or a :param, as in "orders/:id"`,
+			);
+	}
+	return names;
+};
+
+/** The path with each param filled in. */
+export const fillPath = (path: string, params: Readonly<Record<string, string>>): string =>
+	path
+		.split("/")
+		.map((segment) =>
+			segment.startsWith(":") ? encodeURIComponent(params[segment.slice(1)] ?? "") : segment,
+		)
+		.join("/");
+
+/** @internal The Bus topic of a Channel's params. */
+export const channelTopic = (path: string, params: Readonly<Record<string, string>>): string =>
+	`channel:${fillPath(path, params)}`;
+
+/** @internal The RPC of an `"rpc"` Channel. */
+export const channelRpc = (path: string) => `channel:${path}`;
+
+/** @internal A message as the Bus carries it: its encoded JSON. */
+export const messageCodec = (messages: Schema.Top) =>
+	Schema.fromJsonString(Schema.toCodecJson(messages)) as unknown as Schema.Codec<unknown, string>;
+
+/**
+ * A Channel at `path`, whose `:params` pick who hears a broadcast: a page
+ * subscribed to `orders/42` gets what's broadcast to `{ id: "42" }`.
+ */
+export const make: {
+	<
+		const Path extends string,
+		Messages extends Schema.Top,
+		Incoming extends Schema.Top,
+		A extends Access<ParamsOf<Path>, ParamsOf<Path>>,
+	>(
+		path: Path,
+		options: WebSocketChannelOptions<Path, Messages, Incoming, A>,
+	): Channel<Path, Messages, "websocket">;
+	<const Path extends string, Messages extends Schema.Top, T extends "rpc" | "sse" = "rpc">(
+		path: Path,
+		options: ChannelOptions<Path, Messages, T>,
+	): Channel<Path, Messages, T>;
+} = (path: string, options: ChannelOptions<string, Schema.Top, Transport>) =>
+	build(path, options) as never;
+
+/** @internal A Channel, a Presence Channel when it has a `member`. */
+export const build = <Path extends string, Messages extends Schema.Top, T extends Transport>(
+	path: Path,
+	options: ChannelOptions<Path, Messages, T>,
+	member?: (user: User) => unknown,
+): Channel<Path, Messages, T> => {
+	const names = paramsOfPath(path);
+	const transport = (options.transport ?? "rpc") as T;
+	const encode = Schema.encodeEffect(messageCodec(options.messages));
+	const info: ChannelInfo = {
+		path,
+		transport,
+		params: Schema.Struct(Object.fromEntries(names.map((name) => [name, Schema.String]))),
+		messages: options.messages,
+		access: options.access as Access<any, any>,
+		...(member ? { member } : {}),
+		...socketOptions(options),
+	};
+	const fields = (params: ParamsOf<Path>) => params as Readonly<Record<string, string>>;
+	return {
+		[ChannelTypeId]: info,
+		path,
+		transport,
+		messages: options.messages,
+		broadcast: (params, message) =>
+			encode(message).pipe(
+				Effect.orDie,
+				Effect.flatMap((json) => Bus.publish(channelTopic(path, fields(params)), json)),
+			),
+		url: (params) => {
+			const query = new URLSearchParams(fields(params)).toString();
+			return `${CHANNELS_PATH}/${path}${query ? `?${query}` : ""}`;
+		},
+	};
+};
+
+const socketOptions = (options: object): Pick<ChannelInfo, "incoming" | "receive"> => {
+	const { incoming, receive } = options as Partial<
+		WebSocketChannelOptions<string, Schema.Top, Schema.Top, "anyone">
+	>;
+	if ((options as { readonly transport?: Transport }).transport !== "websocket") return {};
+	if (!incoming || !receive) throw new Error('A "websocket" Channel needs incoming and receive');
+	return { incoming, receive: receive as NonNullable<ChannelInfo["receive"]> };
+};
+
+/** The Channel `value` is, if it is one. */
+export const channelInfo = (value: unknown): ChannelInfo | undefined =>
+	Predicate.hasProperty(value, ChannelTypeId) ? (value[ChannelTypeId] as ChannelInfo) : undefined;
+
+/** The Channels the shared modules export, each once, by path. Two with one path is an error. */
+export const channelsOf = (
+	modules: readonly Readonly<Record<string, unknown>>[],
+): readonly ChannelInfo[] => {
+	const byPath = new Map<string, ChannelInfo>();
+	for (const module of modules)
+		for (const value of Object.values(module)) {
+			const info = channelInfo(value);
+			if (!info) continue;
+			const known = byPath.get(info.path);
+			if (known && known !== info)
+				throw new Error(`Two Channels are named ${JSON.stringify(info.path)}`);
+			byPath.set(info.path, info);
+		}
+	return [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path, "en"));
+};

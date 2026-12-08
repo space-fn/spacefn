@@ -23,10 +23,13 @@ export default Alchemy.Stack(
 			policies: [
 				{
 					effect: "allow",
-					// The Worker, the account's workers.dev subdomain, and Alchemy's state store,
-					// which keeps its own token in the Secrets Store.
+					// The Worker with the KV namespace and R2 bucket every spacefn App gets, the
+					// account's workers.dev subdomain, and Alchemy's state store, which keeps its
+					// own token in the Secrets Store.
 					permissionGroups: [
 						"Workers Scripts Write",
+						"Workers KV Storage Write",
+						"Workers R2 Storage Write",
 						"Account Settings Read",
 						"Secrets Store Write",
 					],
@@ -34,12 +37,14 @@ export default Alchemy.Stack(
 				},
 				{
 					effect: "allow",
-					// spacefn.dev as the Worker's custom domain: its DNS record and certificate.
+					// spacefn.dev as the Worker's custom domain: its DNS record and certificate,
+					// and the WAF rule that blocks bot probes.
 					permissionGroups: [
 						"Zone Read",
 						"DNS Write",
 						"Workers Routes Write",
 						"SSL and Certificates Write",
+						"Zone WAF Write",
 					],
 					resources: { [account]: { "com.cloudflare.api.account.zone.*": "*" } },
 				},

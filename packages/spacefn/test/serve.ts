@@ -6,6 +6,7 @@ import { HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
 import { httpLayer, routerConfig } from "../src/http/app.ts";
 import type {
 	ManifestApi,
+	ManifestErrorPage,
 	ManifestLang,
 	ManifestMiddleware,
 	ManifestRoute,
@@ -31,6 +32,8 @@ export const serve = <A, E>(
 		readonly api?: readonly ManifestApi[];
 		readonly middleware?: readonly Unchecked<ManifestMiddleware>[];
 		readonly lang?: ManifestLang;
+		readonly errorPages?: readonly Unchecked<ManifestErrorPage>[];
+		readonly dev?: boolean;
 	},
 	services?: Layer.Layer<A, E>,
 	/** The client's address, as a Platform's server gives it. */
@@ -44,6 +47,8 @@ export const serve = <A, E>(
 				api: manifest.api ?? [],
 				middleware: manifest.middleware ?? [],
 				lang: manifest.lang,
+				errorPages: manifest.errorPages,
+				dev: manifest.dev,
 			},
 			services,
 		).pipe(Layer.provide(HttpServer.layerServices)),

@@ -61,7 +61,7 @@ import { Todos } from "./queues.ts";
 
 export const Web = App.make("web", {
 	uses: [Main, Todos, ResendKey],
-	lang: { default: "en", from: [Locale.query(), Locale.cookie(), Locale.header()] },
+	locale: { default: "en", from: [Locale.query(), Locale.cookie(), Locale.header()] },
 });
 
 export const Admin = App.make("admin", {
@@ -91,7 +91,7 @@ By default every App serves every `*.server.ts` file, so an App's `uses` covers 
 export const Admin = App.make("admin", { uses: [Main, AdminToken], modules: ["billing"] });
 ```
 
-`lib/` and the other code folders are served either way, and a name with no `modules/<name>/` folder fails `space gen`.
+`lib/` and the other code folders are served either way. Codegen writes the names of the `modules/` folders into `.space/register.d.ts`, so a name with no `modules/<name>/` folder is a type error.
 
 `platform` lets Apps of one Stack run in different places:
 
@@ -135,10 +135,10 @@ An App's static files are `app/<name>/public/`, served at `/`: each App has its 
 
 ## Lang files
 
-Each App's Lang files are in `app/<name>/lang/<locale>/<namespace>.json`, and `space lang:add` copies into the folder of the App it's given:
+Each App's Lang files are in `app/<name>/lang/<locale>/<namespace>.json`, and `space locale:add` copies into the folder of the App it's given:
 
 ```sh
-space lang:add fr --app web
+space locale:add fr --app web
 ```
 
 ## Generated types
@@ -165,11 +165,12 @@ A command that works on one App takes `--app <name>`. With one App it can be lef
 | `space dev --app <name>`                     | The App to serve, with Observe if it reports |
 | `space build --app <name>`                   | The App to build into `dist/`                |
 | `space route:list --app <name>`              | Whose Pages and Endpoints to list            |
-| `space lang:add`, `lang:set`                 | Whose `lang/` and Overrides                  |
+| `space locale:add`, `locale:set`             | Whose `lang/` and Overrides                  |
 | `space feature:activate`, `:deactivate`      | Whose entry to run in                        |
 | `space jobs:failed`, `jobs:retry`            | Whose entry to run in                        |
 | `space make:page <path> --app <name>`        | Writes to `app/<name>/routes/`               |
 | `space make:auth --app <name>`               | Writes its Pages to `app/<name>/routes/`     |
+| `space make:scaffold --app <name>`           | Writes its Pages to `app/<name>/routes/`     |
 | `space make:theme --from <url> --app <name>` | Rewrites `app/<name>/theme.css`              |
 
 `space gen`, `space deploy` and `space destroy` work on the whole Stack and take no `--app`. A console command picks its App with its `app` field instead; see [console/](../4-folders/10-console.md).

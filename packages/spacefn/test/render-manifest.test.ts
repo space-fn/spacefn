@@ -20,6 +20,7 @@ describe("renderManifest", () => {
 			/// <reference path="./apps.d.ts" />
 			/// <reference path="./api.d.ts" />
 			/// <reference path="./lang.d.ts" />
+			/// <reference path="./register.d.ts" />
 			import type { SpaceManifest } from "spacefn";
 
 			export const manifest = {
@@ -58,6 +59,7 @@ describe("renderManifest", () => {
 			/// <reference path="./apps.d.ts" />
 			/// <reference path="./api.d.ts" />
 			/// <reference path="./lang.d.ts" />
+			/// <reference path="./register.d.ts" />
 			import type { SpaceManifest } from "spacefn";
 			import { Greeting, ApiKey } from "../infra/env.ts";
 			import { Emails } from "../infra/queue.ts";
@@ -93,6 +95,28 @@ describe("renderManifest", () => {
 			} as const satisfies SpaceManifest;
 			"
 		`);
+	});
+
+	it("imports the files that declare queued Mailables and Notifications, of the App's modules", () => {
+		const queuedFiles = ["modules/shops/mail.ts", "modules/blog/notifications.ts"];
+		const all = render({ queuedFiles });
+		expect(all).toContain('import * as queued0 from "../modules/shops/mail.ts";');
+		expect(all).toContain('import * as queued1 from "../modules/blog/notifications.ts";');
+		const shops = render(
+			{ queuedFiles, codeFiles: queuedFiles },
+			appConfig({ modules: ["shops"] }),
+		);
+		expect(shops).toContain("../modules/shops/mail.ts");
+		expect(shops).not.toContain("../modules/blog/notifications.ts");
+	});
+
+	it("lists error pages only when the App has some", () => {
+		const out = render({ routes: ["_404.ts"] });
+		expect(out).toContain('import * as errorPage0 from "../app/routes/_404.ts";');
+		expect(out).toContain(
+			'errorPages: [\n\t\t{ status: 404, file: "app/routes/_404.ts", module: errorPage0 },\n\t],',
+		);
+		expect(render({ routes: ["index.ts"] })).not.toContain("errorPages");
 	});
 
 	it("imports from two folders up for an App among several", () => {

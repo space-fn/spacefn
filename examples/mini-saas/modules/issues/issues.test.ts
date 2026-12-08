@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Effect, Exit } from "effect";
-import { Auth, Http } from "spacefn";
+import { ApiToken, Http } from "spacefn";
 import { testApp } from "spacefn/testing";
 
 import { Web } from "#infra/app.ts";
@@ -32,7 +32,6 @@ import { NotifyAssignee, PostWebhook } from "./jobs.ts";
 import { AssignedMail } from "./mail.ts";
 
 const env = {
-	AUTH_SECRET: "a-test-secret-that-is-long-enough!",
 	APP_URL: "http://app.test",
 	FREE_PROJECTS: "1",
 	ISSUE_WEBHOOK_URL: "https://hooks.test/issues",
@@ -157,7 +156,7 @@ describe("issues", () => {
 			);
 
 			const found = yield* ada.rpc(SearchIssues, { workspace: "acme", q: "50%", page: 1 });
-			expect(value(found).issues.map((row) => row.ref)).toEqual(["WEB-1"]);
+			expect(value(found).rows.map((row) => row.ref)).toEqual(["WEB-1"]);
 			expect(value(found).total).toBe(1);
 
 			expect(value(yield* ada.rpc(IssueCounts, { workspace: "acme" }))).toEqual({
@@ -290,10 +289,10 @@ describe("issues", () => {
 			const { app, ada, adaUser, bobUser } = yield* setup();
 			value(yield* ada.rpc(CreateProject, { workspace: "acme", key: "WEB", name: "Website" }));
 			const reader = yield* app.run(
-				Auth.token({ user: adaUser, name: "ci", abilities: ["issues:read"] }),
+				ApiToken.issue({ user: adaUser, name: "ci", abilities: ["issues:read"] }),
 			);
 			const outsider = yield* app.run(
-				Auth.token({ user: bobUser, name: "ci", abilities: ["issues:read", "issues:write"] }),
+				ApiToken.issue({ user: bobUser, name: "ci", abilities: ["issues:read", "issues:write"] }),
 			);
 			const call = (token: string | null, init: RequestInit = {}) =>
 				app.fetch("/api/v1/w/acme/issues", {
@@ -320,8 +319,8 @@ describe("issues", () => {
 			);
 			const listed = yield* call(reader);
 			expect(listed.status).toBe(200);
-			const body = (yield* Effect.promise(() => listed.json())) as { issues: { ref: string }[] };
-			expect(body.issues.map((issue) => issue.ref)).toEqual(["WEB-1"]);
+			const body = (yield* Effect.promise(() => listed.json())) as { rows: { ref: string }[] };
+			expect(body.rows.map((issue) => issue.ref)).toEqual(["WEB-1"]);
 		}),
 	);
 });

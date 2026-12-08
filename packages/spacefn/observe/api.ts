@@ -66,7 +66,7 @@ export const About = Query.make("About", {
 		token: Schema.Boolean,
 	}),
 	access: "anyone",
-	staleTime: "Infinity",
+	staleTime: "forever",
 });
 
 export const Overview = Query.make("Overview", {
@@ -172,8 +172,12 @@ export const Mail = Schema.Struct({
 	time: Schema.Number,
 	app: Schema.String,
 	to: Schema.String,
+	cc: Schema.String,
 	subject: Schema.String,
 	html: Schema.String,
+	attachments: Schema.Array(
+		Schema.Struct({ filename: Schema.String, contentType: Schema.String, size: Schema.Number }),
+	),
 	traceId: Schema.NullOr(Schema.String),
 });
 
@@ -183,6 +187,14 @@ export const Mails = Query.make("Mails", {
 	access: "anyone",
 	staleTime: "2 seconds",
 	refetchInterval: Refresh,
+});
+
+/** In `space dev`, a mail to the App's Inboxes; answers with what the handler did. */
+export const SendTestMail = Command.make("SendTestMail", {
+	payload: { to: Schema.String, from: Schema.String, subject: Schema.String, text: Schema.String },
+	success: Schema.String,
+	access: "anyone",
+	invalidates: () => [Mails],
 });
 
 export const Logs = Query.make("Logs", {

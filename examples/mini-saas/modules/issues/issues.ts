@@ -1,6 +1,6 @@
 // The issues module's server side: what api.server.ts and the v1 API run.
 import { DateTime, Effect, Option, Schema } from "effect";
-import { Blob, Cache, Conflict, Feature, Forbidden, Model, NotFound, Upload } from "spacefn";
+import { Blob, Cache, Conflict, Forbidden, Model, NotFound, Upload } from "spacefn";
 
 import { FreeProjects } from "#infra/env.ts";
 import { Attachments } from "#infra/storage.ts";
@@ -21,8 +21,11 @@ export const PAGE_SIZE = 20;
 const Counts = Schema.Struct({ todo: Schema.Number, doing: Schema.Number, done: Schema.Number });
 
 /** A workspace's issue counts, kept five minutes and dropped on each change. */
-const countsCache = (workspace: Workspace) =>
-	Cache.key(`issue-counts:${workspace.id}`, Counts, { ttl: "5 minutes" });
+const CountsCache = Cache.make("issue-counts", {
+	key: Schema.Number,
+	value: Counts,
+	ttl: "5 minutes",
+});
 
 const NO_ISSUE = (ref: string) => new NotFound({ message: `There's no issue ${ref}` });
 
@@ -98,7 +101,7 @@ export const search = (
 		const { workspace } = yield* membership(user, input.workspace);
 		const all = yield* projectsOf(workspace);
 		const shown = input.project ? all.filter((project) => project.key === input.project) : all;
-		const empty = { issues: [], total: 0, pageSize: PAGE_SIZE };
+		const empty = { rows: [], total: 0, page: input.page, perPage: PAGE_SIZE, pages: 0 };
 		if (shown.length === 0) return empty;
 		const conditions = [
 			Issue.projectId.in(shown.map((project) => project.id)),
@@ -107,24 +110,20 @@ export const search = (
 				? [Model.or(Issue.title.contains(input.q.trim()), Issue.body.contains(input.q.trim()))]
 				: []),
 		];
-		const total = yield* Issue.query()
-			.where(...conditions)
-			.count();
 		const page = yield* Issue.query()
 			.where(...conditions)
 			.orderBy(Issue.id.desc())
-			.limit(PAGE_SIZE)
-			.offset(Math.max(0, input.page - 1) * PAGE_SIZE)
-			.get();
+			.paginate({ page: Math.max(1, input.page), perPage: PAGE_SIZE });
 		const byId = new Map(all.map((project) => [project.id, project]));
-		return { issues: yield* rows(page, byId), total, pageSize: PAGE_SIZE };
+		return { ...page, rows: yield* rows(page.rows, byId) };
 	});
 
 /** Counts by status, from the status-counts.sql query, through the cache. */
 export const counts = (user: User, slug: string) =>
 	Effect.gen(function* () {
 		const { workspace } = yield* membership(user, slug);
-		return yield* countsCache(workspace).remember(
+		return yield* CountsCache.remember(
+			workspace.id,
 			Effect.map(Db.statusCounts({ workspaceId: workspace.id }), (found) => {
 				const total = (status: Status) => found.find((row) => row.status === status)?.total ?? 0;
 				return { todo: total("todo"), doing: total("doing"), done: total("done") };
@@ -136,7 +135,7 @@ export const counts = (user: User, slug: string) =>
 export const board = (user: User, slug: string) =>
 	Effect.gen(function* () {
 		const { workspace } = yield* membership(user, slug);
-		if (!(yield* Feature.active(Board, workspace)))
+		if (!(yield* Board.active(workspace)))
 			return yield* new Forbidden({ message: "The board is on the pro plan" });
 		const all = yield* projectsOf(workspace);
 		if (all.length === 0) return [];
@@ -185,7 +184,7 @@ export const find = (user: User, slug: string, ref: string) =>
 /** What happens after any change to an issue: the cache, the live Queries and the webhook. */
 const changed = (workspace: Workspace, issue: Issue) =>
 	Effect.gen(function* () {
-		yield* countsCache(workspace).forget.pipe(Effect.ignore);
+		yield* CountsCache.forget(workspace.id).pipe(Effect.ignore);
 		yield* IssueChanged.dispatch({ workspace, issue });
 		yield* PostWebhook.dispatch({ issue });
 	});

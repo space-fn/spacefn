@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Option } from "effect";
+import { Effect, Option, Stream } from "effect";
 import { HttpServerResponse } from "effect/http";
 
 import { Blob } from "../src/services/blob.ts";
@@ -15,6 +15,24 @@ describe("Blob.memory", () => {
 			expect(text(object.body)).toBe("hello");
 			expect(object).toMatchObject({ key: "avatars/1.txt", size: 5, contentType: "text/plain" });
 			expect(object.uploadedAt).toBeInstanceOf(Date);
+		}).pipe(Effect.provide(Blob.memory)),
+	);
+
+	it.effect("puts a stream of the size it was given, and opens an object as a stream", () =>
+		Effect.gen(function* () {
+			const chunks = Stream.make(new Uint8Array([1, 2]), new Uint8Array([3]));
+			yield* Blob.put("s", chunks, { size: 3, contentType: "application/x-test" });
+			const opened = Option.getOrThrow(yield* Blob.open("s"));
+			expect(opened).toMatchObject({ key: "s", size: 3, contentType: "application/x-test" });
+			const read = yield* Stream.runCollect(opened.stream);
+			expect(read.flatMap((chunk) => [...chunk])).toEqual([1, 2, 3]);
+			expect(yield* Blob.open("missing")).toEqual(Option.none());
+
+			for (const size of [2, 4, -1, 1.5]) {
+				const error = yield* Effect.flip(Blob.put("bad", chunks, { size }));
+				expect(error).toMatchObject({ _tag: "BlobError", operation: "put", key: "bad" });
+			}
+			expect(yield* Blob.get("bad")).toEqual(Option.none());
 		}).pipe(Effect.provide(Blob.memory)),
 	);
 

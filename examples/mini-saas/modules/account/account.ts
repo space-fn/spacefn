@@ -1,23 +1,26 @@
 // The account page's server side: two-factor sign-in and API tokens.
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import {
+	ApiToken,
 	Auth,
 	BadRequest,
 	clientNetwork,
 	NotFound,
 	Password,
-	rateLimit,
+	RateLimit,
 	SignedToken,
 	Totp,
 	Unauthorized,
 } from "spacefn";
 import type { Ability } from "spacefn/ui";
 
-import { AuthSecret } from "#infra/auth.ts";
 import { TwoFactor, User } from "#modules/users/models.ts";
 
-/** The purpose of the token SignIn answers when the user has two-factor on. */
-export const TWO_FACTOR = "two-factor";
+/** The token SignIn answers with when the user has two-factor on. */
+export const TwoFactorChallenge = SignedToken.make("two-factor", {
+	subject: Schema.String,
+	ttl: "5 minutes",
+});
 
 const ISSUER = "mini-saas";
 
@@ -39,11 +42,7 @@ const hashes = (row: TwoFactor): string[] => JSON.parse(row.recoveryCodes) as st
 export const challengeFor = (user: User) =>
 	Effect.gen(function* () {
 		if (Option.isNone(yield* confirmedOf(user))) return null;
-		return yield* SignedToken.sign(
-			{ purpose: TWO_FACTOR, subject: String(user.id) },
-			yield* AuthSecret,
-			"5 minutes",
-		);
+		return yield* TwoFactorChallenge.issue(String(user.id));
 	});
 
 /**
@@ -122,6 +121,13 @@ export const disable = ({ code }: { readonly code: string }) =>
 		yield* found.value.delete();
 	});
 
+/** Code tries per client network: a code is six digits, so it can't take many guesses. */
+const TwoFactorTries = RateLimit.make("two-factor", {
+	key: Schema.String,
+	limit: 10,
+	window: "15 minutes",
+});
+
 /** The second step of signing in: the challenge from SignIn and a code. */
 export const signInTwoFactor = ({
 	challenge,
@@ -132,11 +138,10 @@ export const signInTwoFactor = ({
 }) =>
 	Effect.gen(function* () {
 		const refused = new Unauthorized({ message: "That code isn't right, or the sign-in expired" });
-		yield* rateLimit(`two-factor:${yield* clientNetwork}`, {
-			limit: 10,
-			window: "15 minutes",
-		}).pipe(Effect.catchTag("RateLimiterError", Effect.die));
-		const claims = yield* SignedToken.verify(challenge, yield* AuthSecret, TWO_FACTOR).pipe(
+		yield* TwoFactorTries.hit(yield* clientNetwork).pipe(
+			Effect.catchTag("RateLimiterError", Effect.die),
+		);
+		const claims = yield* TwoFactorChallenge.verify(challenge).pipe(
 			Effect.catchTag("InvalidToken", () => Effect.fail(refused)),
 		);
 		const user = yield* User.find(Number(claims.subject));
@@ -147,7 +152,7 @@ export const signInTwoFactor = ({
 	});
 
 export const tokens = Effect.gen(function* () {
-	const list = yield* Auth.tokens(yield* Auth.user);
+	const list = yield* ApiToken.list(yield* Auth.user);
 	return list.map((token) => ({
 		id: token.id,
 		name: token.name,
@@ -164,15 +169,15 @@ export const createToken = ({
 	readonly abilities: readonly Ability[];
 }) =>
 	Effect.map(
-		Effect.flatMap(Auth.user, (user) => Auth.token({ user, name, abilities })),
+		Effect.flatMap(Auth.user, (user) => ApiToken.issue({ user, name, abilities })),
 		(token) => ({ token }),
 	);
 
 export const revokeToken = ({ id }: { readonly id: string }) =>
 	Effect.gen(function* () {
 		const user = yield* Auth.user;
-		const list = yield* Auth.tokens(user);
+		const list = yield* ApiToken.list(user);
 		if (!list.some((token) => token.id === id))
 			return yield* new NotFound({ message: "No such token" });
-		yield* Auth.revokeToken(user, id);
+		yield* ApiToken.revoke(user, id);
 	});

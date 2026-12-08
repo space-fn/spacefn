@@ -35,7 +35,7 @@ const renderIndex = (lang: PlannedLang) => {
 export const locales = ${str(lang.locales)} as const;
 export type Locale = (typeof locales)[number];
 export const defaultLocale = ${str(lang.default)};
-
+${lang.from?.some((source) => source.kind === "path") ? "/** The App lists `Locale.path()`: Locales are URL prefixes. */\nexport const pathPrefix = true;\n" : ""}
 /** Each Locale's Namespaces, each a module loaded when first needed. */
 export const namespaces: Record<Locale, Record<string, () => Promise<{ default: Record<string, string> }>>> = {
 ${loaders.join("\n")}
@@ -62,10 +62,10 @@ export const renderLang = (plan: AppPlan): Record<string, string> => {
 
 /**
  * Source of `.space/lang.d.ts`: adds the Apps' Translation keys and Locales to
- * `LangRegistry`, so `t` checks each key and its arguments. A Stack's Apps
+ * `TranslationRegistry`, so `t` checks each key and its arguments. A Stack's Apps
  * share it, so with several, `t` takes any of their keys.
  */
-export const renderLangRegistry = (plans: readonly AppPlan[]): string => {
+export const renderTranslationRegistry = (plans: readonly AppPlan[]): string => {
 	const index = plans
 		.filter((plan) => plan.lang)
 		.map((plan) => `import(${str(`./${plan.out ? `${plan.out}/` : ""}lang/index.ts`)})`);
@@ -75,9 +75,9 @@ export const renderLangRegistry = (plans: readonly AppPlan[]): string => {
 		"",
 		'declare module "spacefn" {',
 		index.length === 0
-			? "\tinterface LangRegistry {}"
+			? "\tinterface TranslationRegistry {}"
 			: [
-					"\tinterface LangRegistry {",
+					"\tinterface TranslationRegistry {",
 					`\t\treadonly translations: ${index.map((i) => `${i}.Translations`).join(" & ")};`,
 					`\t\treadonly locale: ${index.map((i) => `${i}.Locale`).join(" | ")};`,
 					"\t}",

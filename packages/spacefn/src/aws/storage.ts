@@ -1,5 +1,6 @@
 import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as DynamoDB from "@distilled.cloud/aws/dynamodb";
+import * as Presign from "@distilled.cloud/aws/Presign";
 import * as Region from "@distilled.cloud/aws/Region";
 import * as S3 from "@distilled.cloud/aws/s3";
 import * as SQS from "@distilled.cloud/aws/sqs";
@@ -13,12 +14,18 @@ import {
 	KvError,
 	Queue,
 	QueueError,
-	RateLimiter,
 	RateLimiterError,
 	type BlobObject,
 	type BlobShape,
+	type OpenedBlob,
 } from "spacefn";
-import { bucketBinding, delayMillis, encodeBody, queueBinding } from "spacefn/internal/runtime";
+import {
+	bucketBinding,
+	delayMillis,
+	encodeBody,
+	queueBinding,
+	RateLimiter,
+} from "spacefn/internal/runtime";
 
 /** The Lambda's own credentials and region, from its environment, and fetch to reach AWS. */
 export const clients = Layer.mergeAll(
@@ -27,9 +34,9 @@ export const clients = Layer.mergeAll(
 	FetchHttpClient.layer,
 );
 
-type Clients = Credentials.Credentials | Region.Region | HttpClient.HttpClient;
+export type Clients = Credentials.Credentials | Region.Region | HttpClient.HttpClient;
 
-/** The DynamoDB table behind Kv and RateLimiter. */
+/** The DynamoDB table behind Kv, RateLimiter and Lock. */
 export const KV_TABLE_VAR = "SPACE_KV_TABLE";
 /** The S3 bucket behind Blob. */
 export const BLOB_BUCKET_VAR = "SPACE_BLOB_BUCKET";
@@ -41,14 +48,17 @@ const number = (attribute: Attribute) =>
 	attribute && "N" in attribute ? Number(attribute.N) : undefined;
 
 const RATE = "rate:";
+/** Where Locks live in the table; their keys come with it, `lock:<name>[:<key>]`. */
+export const LOCK = "lock:";
 const ESCAPED = "kv:";
 /**
- * The item of a Kv key. The rate limiter's counters live in the same table
- * under `rate:`, so a Kv key that starts like one (or like an escaped key) is
- * stored behind `kv:`, and no Kv key can read or overwrite a counter.
+ * The item of a Kv key. The rate limiter's counters and the Locks live in the
+ * same table under `rate:` and `lock:`, so a Kv key that starts like one (or
+ * like an escaped key) is stored behind `kv:`, and no Kv key can read or
+ * overwrite them.
  */
 const kvItem = (key: string) =>
-	key.startsWith(RATE) || key.startsWith(ESCAPED) ? ESCAPED + key : key;
+	key.startsWith(RATE) || key.startsWith(LOCK) || key.startsWith(ESCAPED) ? ESCAPED + key : key;
 
 /**
  * Kv on a DynamoDB table keyed by `k`: the value is `v`, its expiry `exp` in
@@ -152,20 +162,133 @@ const bytesOf = (stream: Stream.Stream<Uint8Array, Error>) =>
 		}),
 	);
 
+/**
+ * The size of each part of a multipart upload, and the size above which a
+ * stream goes up in parts: S3 takes at most 10,000 parts, so large objects
+ * get larger parts. Only one part is held in memory at a time.
+ */
+export const partSize = (size: number) => Math.max(PART_SIZE, Math.ceil(size / 10_000));
+export const PART_SIZE = 8 * 1024 * 1024;
+
+/** `stream` as parts of `size` bytes, the last one shorter. */
+const parts = <E>(stream: Stream.Stream<Uint8Array, E>, size: number) =>
+	Stream.suspend(() => {
+		let buffered: Uint8Array[] = [];
+		let length = 0;
+		const take = () => {
+			const part = new Uint8Array(size);
+			let offset = 0;
+			while (offset < size) {
+				const chunk = buffered[0]!;
+				const used = Math.min(chunk.byteLength, size - offset);
+				part.set(chunk.subarray(0, used), offset);
+				offset += used;
+				if (used === chunk.byteLength) buffered.shift();
+				else buffered[0] = chunk.subarray(used);
+			}
+			length -= size;
+			return part;
+		};
+		return stream.pipe(
+			Stream.map((chunk: Uint8Array) => {
+				buffered.push(chunk);
+				length += chunk.byteLength;
+				const full: Uint8Array[] = [];
+				while (length >= size) full.push(take());
+				return full;
+			}),
+			Stream.flattenIterable,
+			Stream.concat(
+				Stream.suspend(() => {
+					if (length === 0) return Stream.empty;
+					const rest = new Uint8Array(length);
+					let offset = 0;
+					for (const chunk of buffered) {
+						rest.set(chunk, offset);
+						offset += chunk.byteLength;
+					}
+					buffered = [];
+					return Stream.succeed(rest);
+				}),
+			),
+		);
+	});
+
 /** The objects of the S3 bucket `bucket`. */
 const blobAt = (bucket: string, context: Context.Context<Clients>): BlobShape => {
 	const fail = (operation: BlobError["operation"], key: string) => (cause: unknown) =>
-		new BlobError({ operation, key, cause });
-	return {
-		put: (key, body, options) =>
-			S3.putObject({
+		cause instanceof BlobError ? cause : new BlobError({ operation, key, cause });
+	const typed = (contentType: string | undefined) =>
+		contentType ? { ContentType: contentType } : {};
+	/** A large stream in parts of a multipart upload, aborted if any part fails. */
+	const multipart = (
+		key: string,
+		stream: Stream.Stream<Uint8Array, BlobError>,
+		size: number,
+		contentType: string | undefined,
+	) =>
+		Effect.gen(function* () {
+			const { UploadId } = yield* S3.createMultipartUpload({
 				Bucket: bucket,
 				Key: key,
-				Body: body,
-				...(options?.contentType ? { ContentType: options.contentType } : {}),
-			}).pipe(Effect.asVoid, Effect.mapError(fail("put", key)), Effect.provide(context), (put) =>
-				Effect.andThen(Blob.checkKey(key), put),
-			),
+				...typed(contentType),
+			});
+			if (!UploadId) return yield* Effect.fail(new Error("S3 started no multipart upload"));
+			const upload = { Bucket: bucket, Key: key, UploadId };
+			yield* Effect.gen(function* () {
+				const done: { PartNumber: number; ETag: string | undefined }[] = [];
+				yield* Stream.runForEach(parts(stream, partSize(size)), (part) =>
+					Effect.map(
+						S3.uploadPart({
+							...upload,
+							PartNumber: done.length + 1,
+							Body: part,
+							ContentLength: part.byteLength,
+						}),
+						({ ETag }) => void done.push({ PartNumber: done.length + 1, ETag }),
+					),
+				);
+				yield* S3.completeMultipartUpload({ ...upload, MultipartUpload: { Parts: done } });
+			}).pipe(Effect.onError(() => S3.abortMultipartUpload(upload).pipe(Effect.ignore)));
+		});
+	return {
+		put: (key, body, options) =>
+			Effect.gen(function* () {
+				yield* Blob.checkKey(key);
+				if (Stream.isStream(body)) {
+					const stream = Blob.sizedStream(key, body, options);
+					const size = options?.size ?? 0;
+					if (size > PART_SIZE) return yield* multipart(key, stream, size, options?.contentType);
+					body = yield* Blob.bytesOf(key, body, options);
+				}
+				yield* S3.putObject({
+					Bucket: bucket,
+					Key: key,
+					Body: body,
+					...typed(options?.contentType),
+				});
+			}).pipe(Effect.mapError(fail("put", key)), Effect.provide(context)),
+		open: (key) =>
+			Effect.gen(function* () {
+				const found = yield* S3.getObject({ Bucket: bucket, Key: key }).pipe(
+					Effect.map(Option.some),
+					Effect.catchIf(
+						(error) => Predicate.isTagged(error, "NoSuchKey"),
+						() => Effect.succeed(Option.none()),
+					),
+				);
+				return Option.map(found, (object): OpenedBlob => ({
+					key,
+					stream: object.Body
+						? object.Body.pipe(
+								Stream.mapError((cause) => new BlobError({ operation: "get", key, cause })),
+							)
+						: Stream.empty,
+					size: object.ContentLength ?? 0,
+					contentType: object.ContentType,
+					uploadedAt: object.LastModified ?? new Date(0),
+				}));
+			}).pipe(Effect.mapError(fail("get", key)), Effect.provide(context)),
 		get: (key) =>
 			Effect.gen(function* () {
 				const found = yield* S3.getObject({ Bucket: bucket, Key: key }).pipe(
@@ -210,6 +333,24 @@ const blobAt = (bucket: string, context: Context.Context<Clients>): BlobShape =>
 				} while (token && keys.length < limit);
 				return keys.slice(0, limit);
 			}).pipe(Effect.mapError(fail("list", options?.prefix ?? "")), Effect.provide(context)),
+		presignGet: (key, expiresIn) =>
+			Presign.presignS3Url({ method: "GET", bucket, key, expiresIn }).pipe(
+				Effect.mapError(fail("get", key)),
+				Effect.provide(context),
+			),
+		presignPut: (key, { contentType, size, expiresIn }) =>
+			Presign.presignRequest(
+				S3.putObject,
+				{ Bucket: bucket, Key: key, ContentType: contentType, ContentLength: size },
+				{ expiresIn },
+			).pipe(
+				Effect.map(({ url }) => ({
+					url,
+					headers: { "content-type": contentType, "content-length": String(size) },
+				})),
+				Effect.mapError(fail("put", key)),
+				Effect.provide(context),
+			),
 	};
 };
 

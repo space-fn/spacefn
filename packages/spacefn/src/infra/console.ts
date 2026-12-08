@@ -57,7 +57,12 @@ const loadError = (file: string, cause: unknown) =>
 const RUNNER = "\0space:console-runner";
 
 /** Imports `code` as a module of `root`, through Vite, with `plugins`. */
-const runnerModule = <T>(root: string, file: string, code: string, plugins: readonly Plugin[]) =>
+export const runnerModule = <T>(
+	root: string,
+	file: string,
+	code: string,
+	plugins: readonly Plugin[],
+) =>
 	Effect.tryPromise({
 		try: async () => {
 			const { runnerImport } = await import("vite");
@@ -78,7 +83,7 @@ const runnerModule = <T>(root: string, file: string, code: string, plugins: read
 		catch: (cause) => loadError(file, cause),
 	});
 
-const importOf = (root: string, file: string) => JSON.stringify(join(root, file));
+export const importOf = (root: string, file: string) => JSON.stringify(join(root, file));
 
 /** What a command takes, read with the Platform stubbed: nothing runs. */
 export const describeConsole = (root: string, file: string) =>

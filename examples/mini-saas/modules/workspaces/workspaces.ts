@@ -1,15 +1,14 @@
 // The workspaces module's server side: what api.server.ts, the issues module and the
 // admin App run.
 import { Effect, Option } from "effect";
-import { BadRequest, Conflict, Forbidden, Kv, NotFound, SignedToken } from "spacefn";
+import { BadRequest, Conflict, Forbidden, Kv, NotFound } from "spacefn";
 
-import { AuthSecret } from "#infra/auth.ts";
 import { User } from "#modules/users/models.ts";
 import Db from "#space/db/main.ts";
 
 import type * as Api from "./api.ts";
 import { MemberJoined, PlanChanged } from "./events.ts";
-import { INVITE, inviteSubject, SendInvite } from "./jobs.ts";
+import { InviteLink, inviteSubject, SendInvite } from "./jobs.ts";
 import { Invite, Member, type Plan, type Role, Workspace } from "./models.ts";
 
 const normalize = (email: string) => email.trim().toLowerCase();
@@ -162,7 +161,7 @@ const EXPIRED = () =>
  */
 export const accept = (user: User, token: string) =>
 	Effect.gen(function* () {
-		const claims = yield* SignedToken.verify(token, yield* AuthSecret, INVITE).pipe(
+		const claims = yield* InviteLink.verify(token).pipe(
 			Effect.catchTag("InvalidToken", () => Effect.fail(EXPIRED())),
 		);
 		const [id] = claims.subject.split(".");

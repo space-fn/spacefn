@@ -76,15 +76,21 @@ describe("renderUi", () => {
 	});
 
 	it("declares the search params a page's Page.search names, as optional strings", () => {
-		const searching = `${page}\nexport default Page.search("search", 'hours').make({});`;
+		const searching = `${page}
+export default Page.search({
+	search: Schema.String, // what's typed: "a, b"
+	'hours': Schema.NumberFromString,
+	status: Schema.Literals(["open", "closed"]).pipe(Schema.check({ a: 1 })),
+	/* deprecated */ sort,
+}).make({});`;
 		const routes = renderUi(plan({ "users/[id].ts": searching, "index.ts": searching }))[
 			"ui/routes.ts"
 		];
 		expect(routes).toContain(
-			'\tIndex: Route.make("/", { search: { search: Schema.optional(Schema.String), hours: Schema.optional(Schema.String) } }),',
+			'\tIndex: Route.make("/", { search: { search: Schema.optional(Schema.String), hours: Schema.optional(Schema.String), status: Schema.optional(Schema.String), sort: Schema.optional(Schema.String) } }),',
 		);
 		expect(routes).toContain(
-			'\tUsersId: Route.make("/users/:id", { params: { id: Schema.String }, search: { search: Schema.optional(Schema.String), hours: Schema.optional(Schema.String) } }),',
+			'\tUsersId: Route.make("/users/:id", { params: { id: Schema.String }, search: { search: Schema.optional(Schema.String), hours: Schema.optional(Schema.String), status: Schema.optional(Schema.String), sort: Schema.optional(Schema.String) } }),',
 		);
 	});
 

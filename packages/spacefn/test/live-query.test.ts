@@ -3,7 +3,7 @@ import { Context, Effect, Layer, Ref, Schema, Stream } from "effect";
 
 import { Api, firstOf, type HandlerOf } from "../src/http/api.ts";
 import * as Event from "../src/jobs/event.ts";
-import { Bus } from "../src/services/bus.ts";
+import { Bus, liveTopic } from "../src/services/bus.ts";
 import { Command, Query } from "../src/ui/define.ts";
 import { serve } from "./serve.ts";
 
@@ -42,8 +42,8 @@ const api = [
 const services = Layer.mergeAll(Layer.effect(Store, Ref.make<readonly string[]>([])), Bus.memory);
 
 /** Opens a streaming RPC call and reads its messages one at a time. */
-const open = async (app: ReturnType<typeof serve>, key: string) => {
-	const response = await app.rpc({ key }, {});
+const open = async (app: ReturnType<typeof serve>, key: string, payload: unknown = {}) => {
+	const response = await app.rpc({ key }, payload);
 	const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
 	let buffer = "";
 	return async (): Promise<{ _tag: string; values?: unknown[]; exit?: unknown }> => {
@@ -78,6 +78,41 @@ describe("refreshOn", () => {
 		allowed = false;
 		await app.rpc(AddTodo, { title: "Again" });
 		expect(JSON.stringify(await next())).toMatch(/"_tag":"Defect".*Forbidden/);
+	});
+
+	it("watches the topics a per-caller refreshOn picks", async () => {
+		const room = (name: string) => liveTopic(`room:${name}`);
+		const RoomTick = Query.make("RoomTick", {
+			payload: { room: Schema.String },
+			success: Schema.Number,
+			access: "anyone",
+			refreshOn: ({ payload }) => [room(payload.room)],
+		});
+		const Poke = Command.make("Poke", { payload: { room: Schema.String }, access: "anyone" });
+		let ticks = 0;
+		const rooms = Api.handle({
+			RoomTick: () => Effect.sync(() => ticks++),
+			Poke: ({ room: name }: { readonly room: string }) =>
+				Effect.orDie(Bus.publish(`room:${name}`, "poke")),
+		} as never);
+		await using app = serve(
+			{
+				api: [
+					{ file: "app/api.server.ts", shared: { RoomTick, Poke }, server: { default: rooms } },
+				],
+			},
+			Bus.memory,
+		);
+		expect(
+			(RoomTick as unknown as Record<string, { refreshOn?: unknown }>)["~spacefn/Api"]!.refreshOn,
+		).toBeTypeOf("function");
+		const next = await open(app, "RoomTick", { room: "a" });
+		expect(await next()).toMatchObject({ _tag: "Chunk", values: [0] });
+
+		// Another room's topic doesn't rerun it; its own does.
+		await app.rpc(Poke, { room: "b" });
+		await app.rpc(Poke, { room: "a" });
+		expect(await next()).toMatchObject({ _tag: "Chunk", values: [1] });
 	});
 
 	it.effect("gives a live Query's first result where one is wanted", () =>

@@ -8,7 +8,7 @@ import { Note } from "./models.ts";
 const NoteJson = Schema.Struct({ id: Schema.Number, title: Schema.String, pinned: Schema.Boolean });
 
 /** The note list, cached on Kv (DynamoDB on AWS) until a note is added. */
-const NoteList = Cache.key("notes", Schema.Array(NoteJson), { ttl: "10 minutes" });
+const NoteList = Cache.make("notes", { value: Schema.Array(NoteJson), ttl: "10 minutes" });
 
 export const list = NoteList.remember(
 	Note.query()
@@ -20,7 +20,7 @@ export const list = NoteList.remember(
 export const add = ({ title }: { readonly title: string }) =>
 	Effect.gen(function* () {
 		const note = yield* Note.create({ title, pinned: false });
-		yield* NoteList.forget;
+		yield* NoteList.forget();
 		return note;
 	});
 

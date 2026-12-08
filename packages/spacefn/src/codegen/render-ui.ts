@@ -52,7 +52,7 @@ const renderUiApp = (
 		'import { Schema } from "effect";',
 		'import { Router, UiSchema } from "effect/ui";',
 		'import { Html } from "effect/ui/html";',
-		'import { pageView } from "spacefn/ui";',
+		'import { pageView } from "spacefn/internal/ui";',
 		"",
 		...(head ? [`import head from ${str(fromUi(head, out))};`] : []),
 		...pages.map((page, i) => `import Page${i} from ${str(fromUi(page.file, out))};`),
@@ -105,7 +105,7 @@ const renderApi = (api: readonly PlannedApi[], out: string) =>
 		"",
 	].join("\n");
 
-const renderClient = (lang: boolean) =>
+const renderClient = (lang: boolean, pathPrefix: boolean) =>
 	[
 		GENERATED,
 		"// The browser entry: hydrates the server-rendered app, then navigates in the browser.",
@@ -113,8 +113,8 @@ const renderClient = (lang: boolean) =>
 		'import { Router } from "effect/ui";',
 		'import { BrowserRouter, HtmlHydrate } from "effect/ui/html";',
 		lang
-			? 'import { apiClient, langLayer } from "spacefn/ui";'
-			: 'import { apiClient } from "spacefn/ui";',
+			? 'import { apiClient, translationLayer } from "spacefn/internal/ui";'
+			: 'import { apiClient } from "spacefn/internal/ui";',
 		'import { defineGestures } from "spacefn/ui/client";',
 		"",
 		...(lang ? ['import * as lang from "../lang/index.ts";'] : []),
@@ -135,7 +135,9 @@ const renderClient = (lang: boolean) =>
 					'\t\tdocument.getElementById("app")!,',
 					"\t\tstate,",
 					"\t).pipe(",
-					"\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute }), apiClient(api), langLayer(lang)]),",
+					pathPrefix
+						? "\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute, base: (segment) => lang.locales.some((locale) => locale === segment) }), apiClient(api), translationLayer(lang)]),"
+						: "\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute }), apiClient(api), translationLayer(lang)]),",
 				]
 			: [
 					'\tHtmlHydrate.hydrate(App, Router.props(AppRoute), document.getElementById("app")!, state).pipe(',
@@ -180,6 +182,9 @@ export const renderUi = (plan: AppPlan): Record<string, string> =>
 					plan.lang !== undefined,
 				),
 				"ui/api.ts": renderApi(plan.api, plan.out),
-				"ui/client.ts": renderClient(plan.lang !== undefined),
+				"ui/client.ts": renderClient(
+					plan.lang !== undefined,
+					plan.lang?.from?.some((source) => source.kind === "path") ?? false,
+				),
 				"ui/server.ts": renderUiServer(plan.ui, plan.out),
 			};

@@ -1,15 +1,15 @@
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Job, Mail, Model, SignedToken } from "spacefn";
 
-import { AppUrl, AuthSecret } from "#infra/auth.ts";
+import { AppUrl } from "#infra/auth.ts";
 import { Emails } from "#infra/queue.ts";
 import { User } from "#modules/users/models.ts";
 
 import { InviteMail, ReceiptMail } from "./mail.ts";
 import { Invite, Member, Plan, Workspace } from "./models.ts";
 
-/** What invite links are signed for. */
-export const INVITE = "invite";
+/** The token in an invite link. */
+export const InviteLink = SignedToken.make("invite", { subject: Schema.String, ttl: "7 days" });
 
 /** An invite link's subject: the invite and the email it went to. */
 export const inviteSubject = (invite: Invite) => `${invite.id}.${invite.email}`;
@@ -28,19 +28,14 @@ export class SendInvite extends Job.Class<SendInvite>("SendInvite")(
 		Effect.gen(function* () {
 			if (invite.acceptedAt !== null) return;
 			const workspace = yield* Workspace.findOrFail(invite.workspaceId);
-			const token = yield* SignedToken.sign(
-				{ purpose: INVITE, subject: inviteSubject(invite) },
-				yield* AuthSecret,
-				"7 days",
-			);
+			const token = yield* InviteLink.issue(inviteSubject(invite));
 			yield* Mail.send(
 				new InviteMail({
-					to: invite.email,
 					workspace: workspace.name,
 					link: `${yield* AppUrl}/invite/${token}`,
 				}),
 				// A retry after a send that got through doesn't mail it twice.
-				{ idempotencyKey: `invite/${invite.id}` },
+				{ to: invite.email, idempotencyKey: `invite/${invite.id}` },
 			);
 		}),
 ) {}
@@ -56,7 +51,8 @@ export class SendReceipt extends Job.Class<SendReceipt>("SendReceipt")(
 				.first();
 			if (Option.isNone(owner)) return;
 			const user = yield* User.findOrFail(owner.value.userId);
-			yield* Mail.send(new ReceiptMail({ to: user.email, workspace: workspace.name, plan }), {
+			yield* Mail.send(new ReceiptMail({ workspace: workspace.name, plan }), {
+				to: user.email,
 				idempotencyKey: `receipt/${workspace.id}/${plan}/${run.id}`,
 			});
 		}),

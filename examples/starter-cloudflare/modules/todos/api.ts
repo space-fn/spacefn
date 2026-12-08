@@ -12,7 +12,7 @@ export const Todo = Schema.Struct({
 export const Greeting = Query.make("Greeting", {
 	success: Schema.String,
 	access: "anyone",
-	staleTime: "Infinity",
+	staleTime: "forever",
 });
 
 export const ListTodos = Query.make("ListTodos", {

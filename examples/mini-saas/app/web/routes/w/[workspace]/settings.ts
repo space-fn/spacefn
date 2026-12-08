@@ -4,7 +4,7 @@
 import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Head, UiSchema } from "effect/ui";
-import { Lang, Page } from "spacefn/ui";
+import { Page, Translation } from "spacefn/ui";
 import { Ui } from "spacefn/ui/kit";
 
 import { frame, workspaceHref } from "#lib/ui/frame.ts";
@@ -22,12 +22,12 @@ import {
 	RemoveMember,
 } from "#modules/workspaces/api.ts";
 
-const t = Lang.load("workspaces");
+const t = Translation.load("workspaces");
 
 const Role = Schema.Literals(["admin", "member"]);
 
 const Message = UiSchema.TaggedEnum({
-	Shell: { shell: Ui.ShellState },
+	Shell: { shell: Ui.Shell.state },
 	ClickedSignOut: {},
 	SignedOut: {},
 	Typed: { email: Schema.String },
@@ -53,7 +53,7 @@ export default Page.params({ workspace: FindWorkspace })
 	.access("authenticated")
 	.model(
 		Schema.Struct({
-			shell: Ui.ShellState,
+			shell: Ui.Shell.state,
 			email: Schema.String,
 			role: Role,
 			removing: Schema.NullOr(Schema.Number),
@@ -142,7 +142,7 @@ export default Page.params({ workspace: FindWorkspace })
 			const members = Ui.card(h).children(
 				Ui.cardHeader(h).children(Ui.cardTitle(h).children(t("workspaces.settings.members"))),
 				Ui.cardContent(h).children(
-					Ui.table(h, roster, {
+					Ui.Table.view(h, roster, {
 						empty: "",
 						key: (member) => String(member.userId),
 						columns: {

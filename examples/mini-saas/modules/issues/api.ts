@@ -1,7 +1,7 @@
 // Projects, issues and comments, as the pages see them. The browser imports this file
 // too, so it only declares them: api.server.ts beside it implements them.
 import { Schema } from "effect";
-import { Command, Conflict, Forbidden, NotFound, Query } from "spacefn/ui";
+import { Channel, Command, Conflict, Forbidden, NotFound, Paginated, Query } from "spacefn/ui";
 
 export const StatusName = Schema.Literals(["todo", "doing", "done"]);
 export type StatusName = typeof StatusName.Type;
@@ -82,11 +82,7 @@ export const SearchIssues = Query.make("SearchIssues", {
 		q: Schema.optional(Schema.String),
 		page: Schema.Number,
 	},
-	success: Schema.Struct({
-		issues: Schema.Array(IssueRow),
-		total: Schema.Number,
-		pageSize: Schema.Number,
-	}),
+	success: Paginated.schema(IssueRow),
 	errors: [NotFound],
 	access: "authenticated",
 	refreshOn: ["IssueChanged"],
@@ -167,4 +163,14 @@ export const AddComment = Command.make("AddComment", {
 	payload: { ...Workspace, ref: Schema.String, body: Schema.NonEmptyString },
 	errors: [NotFound],
 	access: "authenticated",
+});
+
+/**
+ * Who has an issue open right now, as the issue page's "2 here" shows it. Each
+ * member is only an id, so a signed-in user who guesses an issue's path learns
+ * no more than how many look at it; FindIssue still guards the issue itself.
+ */
+export const IssueViewers = Channel.presence("issues/:workspace/:ref", {
+	access: "authenticated",
+	member: (user) => ({ id: user.id }),
 });

@@ -47,6 +47,7 @@ Each `testApp` builds the App once, in the test's scope: a new one is a new, emp
 | `app.actingAs(user)`            | The same App, with every request and call made as `user`                     |
 | `app.run(effect)`               | Runs an Effect with the App's services: a module's function, a factory       |
 | `app.mail.sent(Mailable?)`      | The mail sent so far, or only one Mailable's                                 |
+| `app.notifications.sent(N?)`    | The Notifications sent or queued so far, with their `to` and `deliveries`    |
 | `app.jobs.dispatched(Job?)`     | The Jobs dispatched so far, with their payload and how their run ended       |
 | `app.events.dispatched(Event?)` | The Events dispatched so far                                                 |
 
@@ -81,6 +82,27 @@ const missing = yield* app.actingAs(user).rpc(RenameTodo, { id: 99, title: "Ship
 expect(Exit.isFailure(missing) && Cause.squash(missing.cause)).toBeInstanceOf(NotFound);
 ```
 
+### Policies and Roles
+
+A [Policy](./8-auth.md#authorization) is plain code, so test its rules with `allows`, without HTTP. Give a user Roles by creating them with the column set, as any other field:
+
+```ts
+const ada = yield* app.run(UserFactory.create());
+const admin = yield* app.run(UserFactory.create({ roles: ["admin"] }));
+const post = yield* app.run(PostFactory.create({ authorId: ada.id, published: false }));
+
+expect(yield* PostPolicy.allows("update", post, { user: ada })).toBe(true);
+expect(yield* PostPolicy.allows("delete", post, { user: admin })).toBe(true); // `before`
+```
+
+To see the Policy refuse a route, call it as a user it denies: `app.actingAs(user)` takes the user row, Roles included.
+
+```ts
+const bob = yield* app.run(UserFactory.create());
+const refused = yield* app.actingAs(bob).rpc(RenamePost, { id: post.id, title: "Mine" });
+expect(Exit.isFailure(refused) && Cause.squash(refused.cause)).toBeInstanceOf(Forbidden);
+```
+
 ### Factories and a module's code
 
 `app.run` runs an Effect with the App's services, so a [factory](./5-database.md#factories) makes rows in the test's database, and a module's function runs without HTTP:
@@ -96,11 +118,12 @@ expect(yield* app.run(Todos.openCount(user.id))).toBe(3);
 
 `testApp` puts fakes over the entry's services. Each records what the App does, for the test to assert on:
 
-- **Mail** goes to `Mail.memory`: nothing is sent. `app.mail.sent(DueMail)` lists each message, rendered, with its `to`, `subject` and `html`.
+- **Mail** goes to `MailDriver.memory`: nothing is sent. `app.mail.sent(DueMail)` lists each message, rendered, with its `to`, `subject` and `html`.
 - **Jobs** run inline: `dispatch` runs the Job at once, once, in the fiber that dispatched it, so a Command's test sees what its Jobs did. `app.jobs.dispatched(CompleteTodo)` lists each, with its `outcome` (`"done"`, or `"failed"` when its run failed). `testApp(Web, { jobs: "record" })` only records them.
 
 Inline is not how a queue runs a Job: a `delay` is ignored, a Job that fails is not tried again (no `tries`, no `backoff`), and it runs inside the dispatcher's transaction, where a deployed Job runs later and on its own. Test what a Job does on failure by running it yourself, and use `jobs: "record"` when the code after `dispatch` must not see the Job's work.
 
+- **Notifications** are recorded as they are sent or queued: `app.notifications.sent(TodoDue)` lists each, with its `to` and the `deliveries` picked. A queued one then runs its Job like any other.
 - **Events** run their listeners, from the entry's `listen`, as in the app; `app.events.dispatched(TodoCompleted)` lists each.
 
 ```ts

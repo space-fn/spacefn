@@ -1,7 +1,9 @@
 // What the dashboard's Queries and Commands read and change: rollups and Exception
 // groups in Observe's Database, raw rows in the Telemetry store.
-import { Effect } from "effect";
+import { Config, Effect, Option } from "effect";
 
+import { INBOX_PATH } from "../http/inbox-route.ts";
+import { buildMime } from "../services/mail/mime.ts";
 import { query } from "./db.ts";
 import { BOUNDS, HOUR, isRequest } from "./ingest.ts";
 import type { SpanRow } from "./otlp.ts";
@@ -302,6 +304,30 @@ export const runs = ({
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
+interface MailAttachment {
+	readonly filename: string;
+	readonly contentType: string;
+	readonly size: number;
+}
+
+/** The `mail.attachments` attribute: a JSON list of names, types and sizes. */
+const attachmentsOf = (value: unknown): ReadonlyArray<MailAttachment> => {
+	if (typeof value !== "string") return [];
+	try {
+		const parsed: unknown = JSON.parse(value);
+		return Array.isArray(parsed)
+			? parsed.filter(
+					(a): a is MailAttachment =>
+						typeof a?.filename === "string" &&
+						typeof a.contentType === "string" &&
+						typeof a.size === "number",
+				)
+			: [];
+	} catch {
+		return [];
+	}
+};
+
 /** The Mail spans the Platform's Mail left its message on: `space dev`'s Mail previews. */
 export const mails = Effect.gen(function* () {
 	const { store, dev } = yield* ObserveRuntime;
@@ -313,11 +339,55 @@ export const mails = Effect.gen(function* () {
 			time: s.start,
 			app: s.app,
 			to: text(s.attributes["mail.to"]),
+			cc: text(s.attributes["mail.cc"]),
 			subject: text(s.attributes["mail.subject"]),
 			html: text(s.attributes["mail.html"]),
+			attachments: attachmentsOf(s.attributes["mail.attachments"]),
 			traceId: s.traceId,
 		}));
 });
+
+/** The App `space dev` runs beside Observe, whose Inboxes take the test mail. */
+const devAppUrl = Config.String("SPACE_DEV_APP_URL").pipe(Config.option, Effect.orDie);
+
+const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/**
+ * In `space dev`, a mail to the App's Inboxes, as if it had arrived: the App
+ * takes it at its `/_space/inbox` route. Says in a line what the handler did.
+ */
+export const sendTestMail = (input: {
+	readonly to: string;
+	readonly from: string;
+	readonly subject: string;
+	readonly text: string;
+}) =>
+	Effect.gen(function* () {
+		const { dev } = yield* ObserveRuntime;
+		const app = Option.getOrUndefined(yield* devAppUrl);
+		if (!dev || !app) return "Test mail is only sent in `space dev`.";
+		const raw = buildMime({
+			to: [input.to],
+			from: input.from,
+			subject: input.subject,
+			html: `<p>${escapeHtml(input.text)}</p>`,
+			text: input.text,
+		});
+		const query = new URLSearchParams({ to: input.to, from: input.from });
+		return yield* Effect.tryPromise(async () => {
+			const response = await fetch(`${app}${INBOX_PATH}?${query}`, { method: "POST", body: raw });
+			if (response.status === 404) return "The App has no Inbox.";
+			if (!response.ok) return `The App didn't take it: ${await response.text()}`;
+			const { rejected, forwarded } = (await response.json()) as {
+				readonly rejected: string | null;
+				readonly forwarded: readonly string[];
+			};
+			if (rejected !== null) return `Rejected: ${rejected}`;
+			return forwarded.length
+				? `Handled, and forwarded to ${forwarded.join(", ")}.`
+				: "Handled. Its trace and logs show what the handler did.";
+		}).pipe(Effect.orElseSucceed(() => `The App at ${app} didn't answer.`));
+	});
 
 export const logs = (input: {
 	readonly hours: number;

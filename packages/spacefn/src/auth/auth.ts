@@ -11,8 +11,9 @@ import type { SqlError } from "effect/sql";
 import type { DbService } from "../db/model/model.ts";
 import { sqlFor } from "../db/model/query.ts";
 import type { ModelLike } from "../db/model/relation.ts";
+import type { DurationInput } from "../duration.ts";
 import { Forbidden, SpaceError, Unauthorized } from "../errors.ts";
-import type { Ability, Policy, User } from "../ui/access.ts";
+import type { Ability, User } from "../ui/access.ts";
 import { fromBase64Url, randomBytes, toBase64Url } from "./encoding.ts";
 
 const TOKEN_BYTES = 32;
@@ -21,9 +22,9 @@ const TOUCH_AFTER = Duration.toMillis(Duration.hours(1));
 
 export interface SessionPolicy {
 	/** Longest a session lasts from sign-in. Default 30 days. */
-	readonly absolute?: Duration.Input;
+	readonly absolute?: DurationInput;
 	/** Longest a session may sit unused. Default 7 days. */
-	readonly idle?: Duration.Input;
+	readonly idle?: DurationInput;
 }
 
 /** A Model whose rows are the users: `Auth.session` finds them by primary key. */
@@ -45,7 +46,7 @@ export interface SessionOptions<M extends UserModel> {
 	/** Set `false` only for local development over plain http. Default `true`. */
 	readonly secure?: boolean;
 	/**
-	 * API tokens: `Auth.token` issues them, and a request may carry one as
+	 * API tokens: `ApiToken.issue` issues them, and a request may carry one as
 	 * `Authorization: Bearer <token>` instead of the cookie. `true` keeps them
 	 * in `personal_access_tokens`: `id` (the token's hash), `user_id`, `name`,
 	 * `abilities` (a JSON array), `expires_at` (epoch ms or null) and
@@ -55,21 +56,20 @@ export interface SessionOptions<M extends UserModel> {
 }
 
 export interface TokenOptions {
-	/** What the token may do: `Auth.can(ability)` checks it. `"*"` is every ability. */
-	// oxlint-disable-next-line no-redundant-type-constituents -- Ability is any string until it is registered.
+	/** What the token may do: `ApiToken.can(ability)` checks it. `"*"` is every ability. */
 	readonly abilities: readonly (Ability | "*")[];
 	/** What it is for, e.g. the device or integration. Default `"api"`. */
 	readonly name?: string;
 	/** How long it lasts. Default: until it is revoked. */
-	readonly expiresIn?: Duration.Input;
+	readonly expiresIn?: DurationInput;
 }
 
-/** One API token of a user, as `Auth.tokens` lists it. The token itself is not kept. */
+/** One API token of a user, as `ApiToken.list` lists it. The token itself is not kept. */
 export interface TokenInfo {
-	/** The token's hash: what `Auth.revokeToken` takes. It can't be used to sign in. */
+	/** The token's hash: what `ApiToken.revoke` takes. It can't be used to sign in. */
 	readonly id: string;
 	readonly name: string;
-	readonly abilities: readonly string[];
+	readonly abilities: readonly (Ability | "*")[];
 	readonly expiresAt: Date | undefined;
 	/** Kept to the hour. */
 	readonly lastUsedAt: Date | undefined;
@@ -83,38 +83,40 @@ export interface LogoutAllOptions {
 /** What `Auth` does; read it through `Auth.user`, `Auth.login` and the rest. */
 export interface AuthService {
 	/** The request's signed-in user, if any. Outside a request nobody is. */
-	readonly current: Effect.Effect<Option.Option<unknown>>;
+	readonly current: Effect.Effect<Option.Option<User>>;
+	/** A user's primary key, encoded: what counts a signed-in user's rate limits. */
+	readonly keyOf: (user: User) => string;
 	/** Signs `user` in: a new session, and its cookie on the response. */
-	readonly login: (user: unknown) => Effect.Effect<void>;
+	readonly login: (user: User) => Effect.Effect<void>;
 	/** Ends the request's session and expires its cookie. */
 	readonly logout: Effect.Effect<void>;
 	/**
 	 * Ends every session of `user`, on every device, e.g. after a password reset.
 	 * With `tokens: true` their API tokens are revoked too, where the App has them.
 	 */
-	readonly logoutAll: (user: unknown, options?: LogoutAllOptions) => Effect.Effect<void>;
+	readonly logoutAll: (user: User, options?: LogoutAllOptions) => Effect.Effect<void>;
 	/** Deletes the sessions past either timeout and the expired API tokens, e.g. daily from `schedule`. */
 	readonly deleteExpiredSessions: Effect.Effect<void>;
 	/**
 	 * Whether the request may do `ability`: a token must list it (or `"*"`);
 	 * a session may do everything. Nobody signed in may do nothing.
 	 */
-	readonly can: (ability: string) => Effect.Effect<boolean>;
+	readonly can: (ability: Ability) => Effect.Effect<boolean>;
 	/**
 	 * Issues an API token for `user`, given back once: only its hash is stored.
 	 * A request signed in by a token can't issue one that may do more than it
 	 * may: that is `Forbidden`.
 	 */
-	readonly token: (user: unknown, options: TokenOptions) => Effect.Effect<string, Forbidden>;
+	readonly token: (user: User, options: TokenOptions) => Effect.Effect<string, Forbidden>;
 	/** Revokes every API token of `user`. */
-	readonly revokeTokens: (user: unknown) => Effect.Effect<void>;
+	readonly revokeTokens: (user: User) => Effect.Effect<void>;
 	/** The API tokens of `user`, expired ones too until they are swept. */
-	readonly tokens: (user: unknown) => Effect.Effect<readonly TokenInfo[]>;
+	readonly tokens: (user: User) => Effect.Effect<readonly TokenInfo[]>;
 	/** Revokes the one token of `user` with this `id`; another user's is left alone. */
-	readonly revokeToken: (user: unknown, id: string) => Effect.Effect<void>;
+	readonly revokeToken: (user: User, id: string) => Effect.Effect<void>;
 }
 
-const millis = (input: Duration.Input | undefined, fallback: Duration.Duration) =>
+const millis = (input: DurationInput | undefined, fallback: Duration.Duration) =>
 	Duration.toMillis(input === undefined ? fallback : Duration.fromInputUnsafe(input));
 
 /** SHA-256 of a token, base64url. `undefined` when the token isn't one of ours. */
@@ -257,7 +259,7 @@ const makeSession = <M extends UserModel>(
 
 		const current = Effect.map(signed, (who) => who.user);
 
-		const can = (ability: string) =>
+		const can = (ability: Ability) =>
 			Effect.map(
 				signed,
 				(who) =>
@@ -352,7 +354,7 @@ const makeSession = <M extends UserModel>(
 				return rows.map((row): TokenInfo => ({
 					id: row.id,
 					name: row.name,
-					abilities: JSON.parse(row.abilities) as string[],
+					abilities: JSON.parse(row.abilities) as (Ability | "*")[],
 					expiresAt: date(row.expires_at),
 					lastUsedAt: date(row.last_used_at),
 				}));
@@ -459,7 +461,11 @@ const makeSession = <M extends UserModel>(
 		});
 
 		return {
-			current,
+			current: current as Effect.Effect<Option.Option<User>>,
+			keyOf: (user) => {
+				const key = encodeKey((user as unknown as Record<string, unknown>)[Users.primaryKey]);
+				return typeof key === "string" ? key : JSON.stringify(key);
+			},
 			login,
 			logout,
 			logoutAll,
@@ -498,14 +504,14 @@ export class Auth extends Context.Service<Auth, AuthService>()("spacefn/Auth") {
 	static user: Effect.Effect<User, Unauthorized, Auth> = Auth.use((auth) =>
 		Effect.flatMap(auth.current, (found) =>
 			Option.isSome(found)
-				? Effect.succeed(found.value as User)
+				? Effect.succeed(found.value)
 				: Effect.fail(new Unauthorized({ message: "Sign in first" })),
 		),
 	);
 
 	/** The signed-in user, if any. */
 	static userOption: Effect.Effect<Option.Option<User>, never, Auth> = Auth.use(
-		(auth) => auth.current as Effect.Effect<Option.Option<User>>,
+		(auth) => auth.current,
 	);
 
 	/** Signs `user` in for the rest of this request and, by cookie, the next ones. */
@@ -521,54 +527,6 @@ export class Auth extends Context.Service<Auth, AuthService>()("spacefn/Auth") {
 	 */
 	static logoutAll = (user: User, options?: LogoutAllOptions): Effect.Effect<void, never, Auth> =>
 		Auth.use((auth) => auth.logoutAll(user, options));
-
-	/**
-	 * Issues an API token for `user`, which a client sends as
-	 * `Authorization: Bearer <token>`. Give it to them now: only its hash is kept.
-	 * Called in a request that a token signed in, it fails with `Forbidden` (a
-	 * 403) for abilities that token lacks, and the new token expires no later
-	 * than that one.
-	 *
-	 * ```ts
-	 * const token = yield* Auth.token({ user, abilities: ["orders:read"], name: "CI" });
-	 * ```
-	 */
-	static token = (
-		options: TokenOptions & { readonly user: User },
-	): Effect.Effect<string, Forbidden, Auth> =>
-		Auth.use((auth) => auth.token(options.user, options));
-
-	/** Revokes every API token of `user`. */
-	static revokeTokens = (user: User): Effect.Effect<void, never, Auth> =>
-		Auth.use((auth) => auth.revokeTokens(user));
-
-	/**
-	 * The API tokens of `user`, for a page where they manage them: each one's
-	 * `id`, `name`, `abilities`, `expiresAt` and `lastUsedAt`. The `id` is the
-	 * token's hash, which signs nobody in, so it can be shown.
-	 */
-	static tokens = (user: User): Effect.Effect<readonly TokenInfo[], never, Auth> =>
-		Auth.use((auth) => auth.tokens(user));
-
-	/** Revokes one API token of `user`, by the `id` `Auth.tokens` lists. */
-	static revokeToken = (user: User, id: string): Effect.Effect<void, never, Auth> =>
-		Auth.use((auth) => auth.revokeToken(user, id));
-
-	/**
-	 * `access` for a signed-in user whose request may do `ability`: an API
-	 * token that lists it, or a session, which may do everything. Nobody signed
-	 * in is a 401; a token without the ability is a 403.
-	 *
-	 * ```ts
-	 * export default Endpoint.get({ access: Auth.can("orders:read") }).handle(...)
-	 * ```
-	 */
-	static can = (ability: Ability): { readonly authenticated: Policy<User, unknown> } => ({
-		authenticated: () =>
-			Effect.flatMap(Effect.serviceOption(Auth), (auth) =>
-				Option.isSome(auth) ? auth.value.can(ability) : Effect.succeed(false),
-			),
-	});
 
 	/** Deletes expired sessions and API tokens: `Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)`. */
 	static deleteExpiredSessions: Effect.Effect<void, never, Auth> = Auth.use(

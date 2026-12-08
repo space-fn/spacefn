@@ -17,12 +17,14 @@ import { Blob } from "../services/blob.ts";
 import { Bucket } from "../services/bucket.ts";
 import { Bus } from "../services/bus.ts";
 import { testClientLayer } from "../services/http.ts";
+import { Images } from "../services/images.ts";
 import { Kv } from "../services/kv.ts";
-import { Mail } from "../services/mail.ts";
+import { Lock } from "../services/lock.ts";
+import { MailDriver } from "../services/mail/index.ts";
 import { Queue } from "../services/queue.ts";
 import { RateLimiter } from "../services/rate-limiter.ts";
 
-/** Kv, Blob, Bucket, Queue, Bus, RateLimiter and Mail, in memory. */
+/** Kv, Blob, Bucket, Queue, Bus, RateLimiter, Lock and Mail, in memory. */
 export const memoryCapabilities = Layer.mergeAll(
 	Blob.memory,
 	Bucket.memory,
@@ -30,7 +32,9 @@ export const memoryCapabilities = Layer.mergeAll(
 	Kv.memory,
 	Queue.memory,
 	RateLimiter.memory,
-	Mail.memory,
+	Lock.memory,
+	MailDriver.memory,
+	Images.unchanged,
 );
 
 /**

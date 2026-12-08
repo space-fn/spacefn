@@ -41,8 +41,19 @@ jobs:
           bun-version: 1.4.4
       - run: pnpm install --frozen-lockfile
       - run: npm --version
-      # Skips each package whose version is already on npm.
+      - id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      # The mark ci.yml leaves once this exact code passed its checks.
+      - id: passed
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-passed
+          key: ci-passed-${{ steps.tree.outputs.tree }}
+          lookup-only: true
+      # Skips each package whose version is already on npm, and the checks CI passed.
       - run: pnpm run publish
+        env:
+          CHECKED: ${{ steps.passed.outputs.cache-hit == 'true' && '1' || '' }}
 
   vscode:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
@@ -71,8 +82,19 @@ jobs:
           else
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Test extension
+      - id: tree
         if: steps.check.outputs.publish == 'true'
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      # The mark ci.yml leaves once this exact code passed its checks, tests included.
+      - id: passed
+        if: steps.check.outputs.publish == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-passed
+          key: ci-passed-${{ steps.tree.outputs.tree }}
+          lookup-only: true
+      - name: Test extension
+        if: steps.check.outputs.publish == 'true' && steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter vscode-spacefn test
       - name: Compile extension
         if: steps.check.outputs.publish == 'true'

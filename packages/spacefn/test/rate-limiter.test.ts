@@ -1,14 +1,16 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Cause, Effect, Exit, Layer, Option } from "effect";
+import { Cause, Effect, Exit, Layer, Option, Schema } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { TestClock } from "effect/testing";
 
+import { Auth } from "../src/auth/auth.ts";
 import { Endpoint } from "../src/http/route.ts";
 import {
 	addressOverLimit,
 	networkOf,
 	clientAddress,
-	rateLimit,
+	RateLimit,
+	rateLimited,
 	RateLimiter,
 	RateLimiterError,
 } from "../src/services/rate-limiter.ts";
@@ -62,26 +64,45 @@ describe("networkOf", () => {
 	});
 });
 
-describe("rateLimit", () => {
+describe("RateLimit", () => {
+	const SignIn = RateLimit.make("sign-in", { key: Schema.String, limit: 2, window: "1 minute" });
+
 	it.effect("allows the limit per window, then fails with a retry delay", () =>
 		Effect.gen(function* () {
-			const signIn = rateLimit("sign-in:ada", { limit: 2, window: "1 minute" });
-			yield* signIn;
-			yield* signIn;
+			yield* SignIn.hit("ada");
+			yield* SignIn.hit("ada");
 			yield* TestClock.adjust("20 seconds");
-			const error = yield* Effect.flip(signIn);
+			const error = yield* Effect.flip(SignIn.hit("ada"));
 			expect(error).toMatchObject({ _tag: "TooManyRequests", retryAfterSeconds: 40 });
-			yield* rateLimit("sign-in:bob", { limit: 2, window: "1 minute" });
+			yield* SignIn.hit("bob");
 
 			yield* TestClock.adjust("40 seconds");
-			yield* signIn;
+			yield* SignIn.hit("ada");
 		}).pipe(Effect.provide(RateLimiter.memory)),
+	);
+
+	it.effect("counts each declaration apart, under its name", () =>
+		Effect.gen(function* () {
+			const keys: string[] = [];
+			const Other = RateLimit.make("other", { key: Schema.Number, limit: 1, window: "1 minute" });
+			yield* Effect.all([SignIn.hit("ada"), Other.hit(7)]).pipe(
+				Effect.provideService(RateLimiter, {
+					hit: (key) => Effect.sync(() => (keys.push(key), { count: 1, resetAt: 0 })),
+				}),
+			);
+			expect(keys).toEqual(["rate:sign-in:ada", "rate:other:7"]);
+		}),
 	);
 
 	it.effect("refuses a window that isn't above zero and finite", () =>
 		Effect.gen(function* () {
 			for (const window of [0, -1, Number.NaN, Infinity]) {
-				const exit = yield* Effect.exit(rateLimit("k", { limit: 1, window }));
+				const Bad = RateLimit.make("bad", {
+					key: Schema.String,
+					limit: 1,
+					window: window as never,
+				});
+				const exit = yield* Effect.exit(Bad.hit("k"));
 				expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
 				expect(String(Cause.squash((exit as Exit.Failure<never, never>).cause))).toContain(
 					"above zero and finite",
@@ -97,6 +118,7 @@ describe("rateLimit", () => {
 		const limiter = Layer.succeedContext(
 			Effect.runSync(Effect.scoped(Layer.build(RateLimiter.memory))),
 		);
+		const Tries = RateLimit.make("tries", { key: Schema.String, limit: 1, window: "1 hour" });
 		const manifest: Parameters<typeof serve>[0] = {
 			routes: [
 				{
@@ -106,10 +128,7 @@ describe("rateLimit", () => {
 					module: {
 						default: Endpoint.post({ access: "anyone" }).handle(() =>
 							Effect.gen(function* () {
-								yield* rateLimit(`sign-in:${yield* clientAddress}`, {
-									limit: 1,
-									window: "1 hour",
-								});
+								yield* Tries.hit(yield* clientAddress);
 								return "ok";
 							}),
 						),
@@ -129,6 +148,72 @@ describe("rateLimit", () => {
 		const limited = await from("1.1.1.1");
 		expect([limited.status, limited.headers.get("retry-after")]).toEqual([429, "3600"]);
 		expect((await from("2.2.2.2")).status).toBe(200);
+		for (const app of apps.values()) await app.dispose();
+	});
+});
+
+describe("rateLimited", () => {
+	const Api = RateLimit.make("api", { limit: 1, window: "1 minute" });
+	/** Signed in as whoever the `x-user` header names. */
+	const users = Layer.succeed(
+		Auth,
+		Auth.of({
+			current: Effect.map(Effect.serviceOption(HttpServerRequest.HttpServerRequest), (request) =>
+				Option.flatMap(request, (found) =>
+					Option.map(Option.fromUndefinedOr(found.headers["x-user"]), (name) => ({ name })),
+				),
+			),
+			keyOf: (user) => (user as { name: string }).name,
+			login: () => Effect.void,
+			logout: Effect.void,
+			logoutAll: () => Effect.void,
+			deleteExpiredSessions: Effect.void,
+			can: () => Effect.succeed(true),
+			token: () => Effect.succeed(""),
+			revokeTokens: () => Effect.void,
+			tokens: () => Effect.succeed([]),
+			revokeToken: () => Effect.void,
+		}),
+	);
+	const services = Layer.mergeAll(
+		users,
+		Layer.succeedContext(Effect.runSync(Effect.scoped(Layer.build(RateLimiter.memory)))),
+	);
+	const route = (path: `/${string}`) => ({
+		path,
+		params: [],
+		file: `app/routes${path}.ts`,
+		module: { default: Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed("ok")) },
+	});
+	const manifest: Parameters<typeof serve>[0] = {
+		routes: [route("/api/a"), route("/api/b"), route("/open")],
+		middleware: [
+			{
+				folder: "app/routes/api",
+				file: "app/routes/api/_middleware.ts",
+				module: { default: rateLimited(Api) },
+			},
+		],
+	};
+
+	it("counts each client per route, by user id when signed in", async () => {
+		const apps = new Map(
+			["1.1.1.1", "2.2.2.2"].map((ip) => [ip, serve(manifest, services, ip)] as const),
+		);
+		const get = (ip: string, path: string, user?: string) =>
+			apps
+				.get(ip)!
+				.fetch(path, user === undefined ? {} : { headers: { "x-user": user } })
+				.then((response) => response.status);
+
+		expect([await get("1.1.1.1", "/api/a"), await get("1.1.1.1", "/api/a")]).toEqual([200, 429]);
+		// Another route, and another address, count apart; routes outside the folder aren't limited.
+		expect(await get("1.1.1.1", "/api/b")).toBe(200);
+		expect(await get("2.2.2.2", "/api/a")).toBe(200);
+		expect([await get("1.1.1.1", "/open"), await get("1.1.1.1", "/open")]).toEqual([200, 200]);
+		// A signed-in user counts by id, from any address, and not with their address.
+		expect(await get("1.1.1.1", "/api/a", "ada")).toBe(200);
+		expect(await get("2.2.2.2", "/api/a", "ada")).toBe(429);
 		for (const app of apps.values()) await app.dispose();
 	});
 });

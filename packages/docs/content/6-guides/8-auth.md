@@ -21,7 +21,7 @@ const { valid, needsRehash } = yield* Password.verify(password, user.password);
 
 PBKDF2-SHA256 at 100,000 iterations, the most Workers allow, on every Platform, so a hash made on one verifies on the others. That is below OWASP's advice, so rate-limit sign-in (below).
 
-On Node and AWS pass `{ iterations: RECOMMENDED_ITERATIONS }` (600,000) to both `hash` and `verify`; a Worker can't verify such a hash, so keep the default if the App may move to Cloudflare. The stored hash records its parameters, so they can change later without breaking old hashes; `needsRehash` says when to store a new one. Both take a `pepper`, a secret from your env mixed in so a stolen database alone can't be brute-forced.
+On Node and AWS pass `{ iterations: 600_000 }` to both `hash` and `verify`; a Worker can't verify such a hash, so keep the default if the App may move to Cloudflare. The stored hash records its parameters, so they can change later without breaking old hashes; `needsRehash` says when to store a new one. Both take a `pepper`, a secret from your env mixed in so a stolen database alone can't be brute-forced.
 
 A password is NFKC-normalized before it is hashed or checked, so the same password typed on two devices matches, and its 12 are characters as the user counts them (an emoji is one). `verify` treats a stored value that isn't its own hash as a defect, not as a wrong password. If you imported users with another library's hashes, ask `Password.isHash(user.password)` first: when it is `false`, check the password with that library and store `Password.hash` of it once it passes.
 
@@ -45,7 +45,7 @@ export default app(manifest, {
 });
 ```
 
-Add `AuthSecret`, `AppUrl` and `AuthMail` from `infra/auth.ts` to the App's `uses`, set `AUTH_SECRET` (`openssl rand -base64 32`) and `APP_URL` (the App's own address, which the mailed links start with) in `.env`, and run `space migrate`. With several databases, pick one with `space make:auth --db main`. In a Stack of several Apps, name the App that serves sign-in with `space make:auth --app web`: its Pages go to `app/web/routes/` and import from `#space/web/...`.
+Add `AppUrl` and `AuthMail` from `infra/auth.ts` and `Crypt.Key` to the App's `uses`, set `APP_KEY` (`space key:generate`), which signs the mailed links, and `APP_URL` (the App's own address, which the mailed links start with) in `.env`, and run `space migrate`. With several databases, pick one with `space make:auth --db main`. In a Stack of several Apps, name the App that serves sign-in with `space make:auth --app web`: its Pages go to `app/web/routes/` and import from `#space/web/...`.
 
 `Auth.session({ user })` is the Auth Capability. Sessions live in a `sessions` table of the user Model's database: `id`, `user_id`, `expires_at` and `last_seen_at`. Only a hash of each token is stored, so a leaked table signs nobody in. Its options:
 
@@ -77,7 +77,7 @@ These read `Auth` from the context, so a handler that uses them needs `Auth.sess
 
 ### Who may call
 
-`access` on a Page, Query, Command or Endpoint checks the user before the handler runs, and the handler gets them as `user`, typed by the access. A policy is a plain function of the user and the payload:
+`access` on a Page, Query, Command or Endpoint checks the user before the handler runs, and the handler gets them as `user`, typed by the access. A Check is a plain function of the user and the payload:
 
 ```ts [modules/todos/api.ts]
 import { Effect, Schema } from "effect";
@@ -91,19 +91,22 @@ const ownsTodo = ({ user, payload }: { readonly user: User; readonly payload: { 
 
 export const ArchiveTodo = Command.make("ArchiveTodo", {
 	payload: { id: Schema.Number },
-	access: { authenticated: ownsTodo }, // a signed-in user the policy allows: else 401, or 403
+	access: { authenticated: ownsTodo }, // a signed-in user the Check allows: else 401, or 403
 });
 ```
 
-| `access`                    | Who gets in                                                   |
-| --------------------------- | ------------------------------------------------------------- |
-| `"anyone"`                  | everyone                                                      |
-| `"authenticated"`           | a signed-in user, else `401`                                  |
-| `{ authenticated: policy }` | a signed-in user the policy allows, else `401` or `403`       |
-| a policy alone              | whoever it allows; `user` is `undefined` for nobody signed in |
-| `Auth.can("todos:read")`    | a user whose session or [API token](#api-tokens) may do it    |
+| `access`                     | Who gets in                                                   |
+| ---------------------------- | ------------------------------------------------------------- |
+| `"anyone"`                   | everyone                                                      |
+| `"authenticated"`            | a signed-in user, else `401`                                  |
+| `{ authenticated: check }`   | a signed-in user the Check allows, else `401` or `403`        |
+| a Check alone                | whoever it allows; `user` is `undefined` for nobody signed in |
+| `ApiToken.can("todos:read")` | a user whose session or [API token](#api-tokens) may do it    |
+| `Role.has("admin")`          | a user with the [Role](#roles), else `401` or `403`           |
 
-A policy alone suits a webhook, which checks a signature instead of a user.
+A Check alone suits a webhook, which checks a signature instead of a user.
+
+A rule about one row, such as who may edit a post, belongs in the Model's [Policy](#authorization), whose `can` is a Check.
 
 A Page with `"authenticated"` sends a visitor who isn't signed in to `/login` with a `303`, and `?to=` the page they asked for: `/login?to=%2Finvites%2F42`. The login Page that `make:auth` writes goes back there after sign-in, if it's a path on this site. For a whole folder, put the `authenticated` middleware in its `_middleware.ts`; it redirects a `GET` to `/login` and answers anything else with `401`:
 
@@ -124,18 +127,18 @@ Sign-up says when an email has an account already (a `Conflict`, and the form's 
 `Auth.session({ user: User, tokens: true })` lets a request carry an API token as `Authorization: Bearer <token>` instead of the cookie. `space make:auth` writes the migration of their table, `personal_access_tokens`.
 
 ```ts
-const token = yield* Auth.token({ user, abilities: ["todos:read"], name: "CI" });
+const token = yield* ApiToken.issue({ user, abilities: ["todos:read"], name: "CI" });
 ```
 
-Give the token to the user then: only its hash is kept. An Endpoint, Query or Command with `access: Auth.can("todos:read")` takes a signed-in user whose request may do it: a token that lists the ability (or `"*"`), or a session, which may do everything. Nobody signed in is a 401; a token without the ability is a 403.
+Give the token to the user then: only its hash is kept. An Endpoint, Query or Command with `access: ApiToken.can("todos:read")` takes a signed-in user whose request may do it: a token that lists the ability (or `"*"`), or a session, which may do everything. Nobody signed in is a 401; a token without the ability is a 403.
 
-`Auth.tokens(user)` lists a user's tokens for a page where they manage them: each one's `id`, `name`, `abilities`, `expiresAt` and `lastUsedAt`. The `id` is the token's hash, which signs nobody in. `Auth.revokeToken(user, id)` revokes that one and `Auth.revokeTokens(user)` all of them. `Auth.deleteExpiredSessions` also deletes the tokens past their `expiresIn`.
+`ApiToken.list(user)` lists a user's tokens for a page where they manage them: each one's `id`, `name`, `abilities`, `expiresAt` and `lastUsedAt`. The `id` is the token's hash, which signs nobody in. `ApiToken.revoke(user, id)` revokes that one and `ApiToken.revokeAll(user)` all of them. Each one's `abilities` are typed: the [Abilities](#api-tokens) you named, or `"*"`. `Auth.deleteExpiredSessions` also deletes the tokens past their `expiresIn`.
 
-Abilities are checked only where a route asks with `Auth.can`: `access: "authenticated"` takes any token of the user, whatever it lists. So give every route a token should not reach an `Auth.can`.
+Abilities are checked only where a route asks with `ApiToken.can`: `access: "authenticated"` takes any token of the user, whatever it lists. So give every route a token should not reach an `ApiToken.can`.
 
-`Auth.token` called in a request that a token signed in fails with `Forbidden` for abilities that token lacks, so a token can't issue itself a stronger one. Nor a longer-lived one: the new token expires no later than the token that made it, whatever its `expiresIn`. A request signed in by a session cookie gives a token the `expiresIn` it asks for.
+`ApiToken.issue` called in a request that a token signed in fails with `Forbidden` for abilities that token lacks, so a token can't issue itself a stronger one. Nor a longer-lived one: the new token expires no later than the token that made it, whatever its `expiresIn`. A request signed in by a session cookie gives a token the `expiresIn` it asks for.
 
-Name the abilities once, and `Auth.token` and `Auth.can` check them:
+Name the abilities once, and `ApiToken.issue` and `ApiToken.can` check them:
 
 ```ts
 declare module "spacefn/ui" {
@@ -145,18 +148,138 @@ declare module "spacefn/ui" {
 }
 ```
 
+## Authorization
+
+`access` answers who may call a route. Who may do what to one row, say edit a post, is a rule about that Model, and most Apps need the same rule on several routes. Put it in the Model's Policy, the one place that decides it:
+
+```bash
+space make:policy Post
+```
+
+```ts [modules/posts/policies.ts]
+import { Effect } from "effect";
+import { Policy, Role } from "spacefn";
+
+import { Post } from "./models.ts";
+
+export const PostPolicy = Policy.make(Post, {
+	before: ({ user }) => (Role.of(user).includes("admin") ? true : undefined),
+	view: ({ user, model }) => model.published || model.authorId === user.id,
+	update: ({ user, model }) => model.authorId === user.id || Role.of(user).includes("editor"),
+	delete: ({ user, model }) => model.authorId === user.id,
+});
+```
+
+`make:policy` writes `view`, `create`, `update` and `delete`, each `false` until you write it. A Policy's keys are its Actions. Each rule gets `({ user, model })` and answers a boolean or an Effect of one, so it may query the database. `user` is always set: a Policy decides only for signed-in users, and nobody signed in is denied before a rule runs. For content guests may see, use `"anyone"` access and filter in the query. Asking for an Action the Policy doesn't declare, `PostPolicy.allows("publish", ...)`, is a type error.
+
+`before` is optional and runs first, for every Action. `true` allows, `false` denies, and `undefined` falls through to the Action's rule. The admin above may do everything; anyone else gets the rule.
+
+### On a Command or a Page
+
+`PostPolicy.can(action, load)` is a Check, so it goes in `access` like any other. `load` finds the Model: from the payload on a Command, from the params on a Page.
+
+```ts [modules/posts/api.ts]
+export const RenamePost = Command.make("RenamePost", {
+	payload: { id: Schema.Number, title: Schema.String },
+	access: { authenticated: PostPolicy.can("update", ({ payload }) => Post.find(payload.id)) },
+});
+```
+
+`load` answers the Model, an `Option` of it, or an Effect of either. No row (`Option.none()`) is a `404`, and the rule's `false` a `403`. The Check only answers yes or no, so the handler finds the post again to change it: a Command loads its Model twice. A Page has loaded it already, so it passes its params:
+
+```ts [app/routes/posts/[post]/edit.ts]
+access: { authenticated: PostPolicy.can("update", ({ params }) => params.post) },
+```
+
+### In a handler
+
+```ts
+yield* PostPolicy.authorize("delete", post); // Forbidden, a 403, unless the rule allows
+const canEdit = yield* PostPolicy.allows("update", post); // a boolean
+```
+
+Both ask for the signed-in user, from Auth: with nobody signed in, `authorize` is `Unauthorized`, a 401, and `allows` is `false`. To decide for another user, such as in a Job, pass them: `PostPolicy.allows("update", post, { user })`.
+
+Policies run on the server only. A Page that hides an Edit button for those who may not edit asks `allows` in its Query and returns the flag with the post.
+
+A check that isn't about a Model needs no Policy: it's a plain Check in `access`. There are no Gates.
+
+```ts
+access: Role.has("admin"),
+```
+
+### Roles
+
+A Role is a name on a user, like `admin` or `editor`. `make:auth` writes them to a JSON `roles` column on `users`, `[]` for a new user. Name them once beside your User, and `Role.has` and `Role.of` take only those:
+
+```ts [modules/users/models.ts]
+declare module "spacefn/ui" {
+	interface Register {
+		user: User;
+		roles: "admin" | "editor";
+	}
+}
+```
+
+```ts
+access: Role.has("editor"), // a Check: signed in with the Role, else 401 or 403
+Role.of(user).includes("editor"); // in a rule: true when their roles column lists it
+yield* user.update({ roles: ["editor"] });
+```
+
+A Role grants nothing on its own. It does something only where a Policy rule, or `access`, asks for it. So what an editor may do is written in the Policies, and nowhere else.
+
+Roles on `users` are global. A role per team, such as admin of one workspace and member of another, is your App's own data: a membership Model that links a user to a team, with the role on it. A Policy rule reads it:
+
+```ts [modules/issues/policies.ts]
+const roleIn = (user: User, workspaceId: number) =>
+	Member.query()
+		.where(Member.workspaceId.eq(workspaceId), Member.userId.eq(user.id))
+		.first()
+		.pipe(Effect.map(Option.map((member) => member.role)));
+
+export const IssuePolicy = Policy.make(Issue, {
+	view: ({ user, model }) => Effect.map(roleIn(user, model.workspaceId), Option.isSome),
+	delete: ({ user, model }) =>
+		Effect.map(roleIn(user, model.workspaceId), (role) =>
+			Option.exists(role, (name) => name === "owner" || name === "admin"),
+		),
+});
+```
+
+### Actions and Abilities
+
+A Policy's Actions (`update`) aren't API token [Abilities](#api-tokens) (`posts:write`). An Action is what a rule decides about a row. An Ability is what a token was granted. A rule that should also respect a token's scope asks the token itself:
+
+```ts
+update: ({ user, model }) =>
+	Effect.map(
+		Auth.use((auth) => auth.can("posts:write")),
+		(may) => may && model.authorId === user.id,
+	),
+```
+
 ## Rate limiting
 
 Sign-in is where an attacker guesses passwords, so limit how often it can be tried:
 
 ```ts
-const address = yield* clientNetwork;
-yield* rateLimit(`sign-in:${email}:${address}`, { limit: 5, window: "15 minutes" });
-yield* rateLimit(`sign-in:${email}`, { limit: 50, window: "15 minutes" });
-yield* rateLimit(`sign-in:${address}`, { limit: 20, window: "15 minutes" });
+const window = "15 minutes";
+const SignIn = RateLimit.make("sign-in", {
+  key: Schema.Struct({ email: Schema.String, network: Schema.String }),
+  limit: 5,
+  window,
+});
+const SignInByEmail = RateLimit.make("sign-in-by-email", { key: Schema.String, limit: 50, window });
+const SignInByNetwork = RateLimit.make("sign-in-by-network", { key: Schema.String, limit: 20, window });
+
+const network = yield* clientNetwork;
+yield* SignIn.hit({ email, network });
+yield* SignInByEmail.hit(email);
+yield* SignInByNetwork.hit(network);
 ```
 
-Past the limit it fails with `TooManyRequests`, a `429` with `Retry-After`. Limit by what you protect: the account and the address. Keep the small count on the two together: a small count on the email alone lets anyone lock its owner out with wrong guesses. See [Services](6-services.md).
+Past the limit it fails with `TooManyRequests`, a `429` with `Retry-After`. Limit by what you protect: the account and the address. Keep the small count on the two together: a small count on the email alone lets anyone lock its owner out with wrong guesses. Key these by `clientNetwork` yourself rather than leaving out `key`: without it, a signed-in user counts by their id, and signing up signs a new user in each time. See [Services](6-services.md).
 
 ## Two-factor codes (TOTP)
 
@@ -174,32 +297,25 @@ Codes from authenticator apps (RFC 6238). `verify` accepts a step either side fo
 
 For links in emails: verification, password reset, invites.
 
-The todo app mails an invite link to share a list:
+The todo app mails an invite link to share a list. Declare the kind of token once, by its purpose, with the Schema of its subject and how long it lasts:
 
 ```ts [modules/todos/invites.ts]
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { SignedToken } from "spacefn";
 
-import { AuthSecret } from "#infra/auth.ts";
+export const Invite = SignedToken.make("invite", { subject: Schema.Number, ttl: "7 days" });
 
 export const inviteLink = (list: { readonly id: number }) =>
-	Effect.gen(function* () {
-		const secret = yield* AuthSecret;
-		const token = yield* SignedToken.sign({ purpose: "invite", subject: String(list.id) }, secret, "7 days");
-		return `/invites/${token}`;
-	});
+	Effect.map(Invite.issue(list.id), (token) => `/invites/${token}`);
 
 /** The list an invite is for; fails with InvalidToken when forged, expired or for another purpose. */
 export const acceptInvite = (token: string) =>
-	Effect.gen(function* () {
-		const claims = yield* SignedToken.verify(token, yield* AuthSecret, "invite");
-		return Number(claims.subject);
-	});
+	Effect.map(Invite.verify(token), (claims) => claims.subject);
 ```
 
-HMAC-signed, with a purpose, an expiry and a unique `jti`. A link works until it expires unless you record its `jti` when it is used and refuse it the next time; `make:auth`'s reset link is tied to the user's current password instead, so it stops working once the password changes.
+HMAC-signed with a key derived from the App's `APP_KEY`, so `issue` and `verify` take no secret: list `Crypt.Key` in the App's `uses`. Each token has its purpose, an expiry and a unique `jti`. A link works until it expires unless you record its `jti` when it is used and refuse it the next time; `make:auth`'s reset link is tied to the user's current password instead, so it stops working once the password changes.
 
-To change the secret without breaking links already sent, sign with the new one and give `verify` both, `[newSecret, oldSecret]`, until the old one's links have expired. The secret needs 32 characters or more: `openssl rand -base64 32`.
+`space key:generate --rotate` moves the old key to `APP_PREVIOUS_KEYS`, and `verify` still takes the links it signed, so rotating doesn't break the links already sent.
 
 ## Sign in with Google, GitHub or Facebook
 

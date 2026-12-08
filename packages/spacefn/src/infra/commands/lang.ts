@@ -1,5 +1,5 @@
-// `space lang:add` copies the default Locale's Lang files into a new Locale;
-// `space lang:set` sets an Override on the App's Kv, the way console commands run.
+// `space locale:add` copies the default Locale's Lang files into a new Locale;
+// `space locale:set` sets an Override on the App's Kv, the way console commands run.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -61,7 +61,7 @@ export const addLocale = (
 };
 
 export const langAddCommand = Command.make(
-	"lang:add",
+	"locale:add",
 	{ locale: localeArgument, app: appFlag },
 	({ locale, app: appName }) =>
 		Effect.gen(function* () {
@@ -69,7 +69,7 @@ export const langAddCommand = Command.make(
 			const stack = yield* loadInfra(root);
 			const app = yield* pickApp(stack, Option.getOrUndefined(appName));
 			if (!LOCALE.test(locale))
-				return yield* exitWith(`space lang:add: ${locale} is not a Locale, e.g. fr or pt-BR`);
+				return yield* exitWith(`space locale:add: ${locale} is not a Locale, e.g. fr or pt-BR`);
 			const from = app.lang?.default ?? "en";
 			const langDir = join(root, app.dir, "lang");
 			if (!existsSync(join(langDir, from)))
@@ -81,8 +81,8 @@ export const langAddCommand = Command.make(
 			const copied = addLocale(langDir, from, locale);
 			yield* Console.log(
 				copied.length === 0
-					? `space lang:add: ${app.dir}/lang/${locale}/ already has every Namespace of ${from}`
-					: `space lang:add: copied ${copied.join(", ")} from ${from} to ${app.dir}/lang/${locale}/; translate them there`,
+					? `space locale:add: ${app.dir}/lang/${locale}/ already has every Namespace of ${from}`
+					: `space locale:add: copied ${copied.join(", ")} from ${from} to ${app.dir}/lang/${locale}/; translate them there`,
 			);
 		}).pipe(Effect.catch(report)),
 ).pipe(Command.withDescription("Add a Locale: copy the default Locale's Lang files to translate"));
@@ -90,7 +90,7 @@ export const langAddCommand = Command.make(
 const LOAD = 'import { langSetCommand as command } from "spacefn/internal/runtime";';
 
 export const langSetCommand = Command.make(
-	"lang:set",
+	"locale:set",
 	{
 		locale: localeArgument,
 		key: Argument.String("key").pipe(
@@ -109,7 +109,7 @@ export const langSetCommand = Command.make(
 	({ locale, key, text, unset, app: appName }) =>
 		Effect.gen(function* () {
 			if (unset === Option.isSome(text))
-				return yield* exitWith("space lang:set: give the new text, or --unset, not both");
+				return yield* exitWith("space locale:set: give the new text, or --unset, not both");
 			const root = process.cwd();
 			loadDotEnv(root);
 			const stack = yield* loadInfra(root);
@@ -123,8 +123,8 @@ export const langSetCommand = Command.make(
 			if (!exit.ok) return yield* exitWith(exit.error);
 			yield* Console.log(
 				unset
-					? `space lang:set: dropped the ${locale} Override of ${key} (${app.name})`
-					: `space lang:set: ${key} in ${locale} is now ${JSON.stringify(Option.getOrThrow(text))} (${app.name})`,
+					? `space locale:set: dropped the ${locale} Override of ${key} (${app.name})`
+					: `space locale:set: ${key} in ${locale} is now ${JSON.stringify(Option.getOrThrow(text))} (${app.name})`,
 			);
 		}).pipe(Effect.catch(report)),
 ).pipe(Command.withDescription("Override a Translation on the App's Kv, without a deploy"));

@@ -3,16 +3,16 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { Router } from "effect/ui";
 import { HtmlServer } from "effect/ui/html";
 
-import { SpaceError } from "../errors.ts";
+import { NotFound, SpaceError } from "../errors.ts";
 import { endRender, enterRender, leaveRender, makeLangHolder } from "../lang/active.ts";
-import { Lang } from "../lang/lang.ts";
+import { CurrentLocalePath, Locale } from "../lang/lang.ts";
 import { directionOf } from "../lang/locale.ts";
 import type { ManifestUi, Unchecked } from "../manifest.ts";
 import { pageInfo, type RawParams } from "../ui/page.ts";
-import { checkPolicy, checkSignedIn, toLogin } from "./access.ts";
+import { runCheck, checkSignedIn, toLogin } from "./access.ts";
 import { bindRoute } from "./bind.ts";
 import { noMiddleware, type AroundRoute } from "./middleware.ts";
-import { handleErrors } from "./respond.ts";
+import { handleErrors, HtmlErrorPage } from "./respond.ts";
 import { CurrentRoute } from "./route.ts";
 
 /** How long a render waits for its queries: what misses it renders loading, and the browser fetches it. */
@@ -41,11 +41,26 @@ const RenderPhases = Context.Reference<((context: Context.Context<never>) => Pha
  * whenever their Queries answer, between other requests' views, so the render
  * enters its holder before each of its views and leaves it after. Kit drawn
  * outside a Page (a Datastar page) then never sees a Page's Locale either.
+ * With a Locale prefix, `routes` print under it while its views draw, as the
+ * browser's do once it hydrates.
  */
-const ownTranslations = <A, E, R>(render: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+const ownTranslations = <A, E, R>(
+	render: Effect.Effect<A, E, R>,
+	routes: Routes,
+	prefix = "",
+): Effect.Effect<A, E, R> =>
 	Effect.contextWith((context: Context.Context<never>) => {
 		const holder = makeLangHolder();
 		const timing = Context.get(context, RenderPhases);
+		let drawing = 0;
+		const enter = () => {
+			enterRender(holder);
+			if (prefix && drawing++ === 0) routes.setBase(prefix);
+		};
+		const leave = () => {
+			leaveRender();
+			if (prefix && --drawing === 0) routes.setBase("");
+		};
 		return render.pipe(
 			Effect.provideService(RenderPhases, (context) => {
 				// An App's own phase timing keeps working.
@@ -53,17 +68,23 @@ const ownTranslations = <A, E, R>(render: Effect.Effect<A, E, R>): Effect.Effect
 				return {
 					...inner,
 					now: () => {
-						enterRender(holder);
+						enter();
 						return inner?.now() ?? 0n;
 					},
 					view: (from, inst) => {
-						leaveRender();
+						leave();
 						inner?.view?.(from, inst);
 					},
 				};
 			}),
 			// A view that threw never left.
-			Effect.ensuring(Effect.sync(endRender)),
+			Effect.ensuring(
+				Effect.sync(() => {
+					endRender();
+					if (prefix && drawing > 0) routes.setBase("");
+					drawing = 0;
+				}),
+			),
 		);
 	});
 
@@ -81,6 +102,28 @@ export const localeAttributes = (htmlAttributes: string, locale: string | undefi
 	const lang = locale ?? "en";
 	const rest = locale === undefined ? htmlAttributes : htmlAttributes.replace(LANG_DIR, "");
 	return `lang="${lang}" dir="${directionOf(lang)}" ${rest.trim()}`.trim();
+};
+
+const escapeAttribute = (text: string) =>
+	text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+/**
+ * With `Locale.path()`: a `<link rel="alternate" hreflang>` per Locale for the
+ * page at `url`, its bare URL in the default Locale, and `x-default` for it.
+ */
+export const hreflangTags = (
+	url: URL,
+	paths: { readonly locales: readonly string[]; readonly defaultLocale: string },
+): string => {
+	const route = `${url.pathname}${url.search}`;
+	const link = (hreflang: string, locale: string) => {
+		const path = locale === paths.defaultLocale ? route : `/${locale}${route === "/" ? "" : route}`;
+		return `<link rel="alternate" hreflang="${escapeAttribute(hreflang)}" href="${escapeAttribute(new URL(path, url.origin).href)}">`;
+	};
+	return [
+		...paths.locales.map((locale) => link(locale, locale)),
+		link("x-default", paths.defaultLocale),
+	].join("\n");
 };
 
 /** The page around the rendered app: its head, the state the browser adopts and the browser entry. */
@@ -119,7 +162,7 @@ const uiError = (message: string) =>
 	});
 
 /**
- * Checks a page's sign-in, binds its `.params`, then runs its policy with
+ * Checks a page's sign-in, binds its `.params`, then runs its Check with
  * them: a visitor who must sign in goes to `/login?to=` the page, a param that
  * names nothing gets a 404, a refused one a 403. Only then does the page render.
  */
@@ -130,7 +173,7 @@ const admit = (page: unknown, raw: RawParams) =>
 		const refused = yield* Effect.gen(function* () {
 			const user = yield* checkSignedIn(info.access);
 			const params = yield* bindRoute(info.bindings, raw);
-			yield* checkPolicy(info.access, { user, payload: raw, params });
+			yield* runCheck(info.access, { user, payload: raw, params });
 		}).pipe(
 			Effect.as(undefined),
 			Effect.catchTag("Unauthorized", () =>
@@ -164,7 +207,7 @@ export const uiLayer = (
 				return yield* uiError("The generated Effect UI app is incomplete");
 			const router = yield* HttpRouter.HttpRouter;
 			const props = lang
-				? Effect.all([Router.props(AppRoute), Lang.locale]).pipe(
+				? Effect.all([Router.props(AppRoute), Locale.current]).pipe(
 						Effect.map(([props, locale]) => ({ ...props, locale })),
 					)
 				: Router.props(AppRoute);
@@ -174,8 +217,10 @@ export const uiLayer = (
 			const respond = Effect.gen(function* () {
 				const request = yield* HttpServerRequest.HttpServerRequest;
 				const resolved = AppRoute.resolve(request.url);
-				if (Option.isNone(resolved)) return HttpServerResponse.text("Not found", { status: 404 });
+				// The App's `_404`, else the Kit's.
+				if (Option.isNone(resolved)) return yield* new NotFound({});
 				const { invalid, notFound, redirected, route } = resolved.value;
+				if (notFound && (yield* HtmlErrorPage).has(404)) return yield* new NotFound({});
 				if (redirected || invalid.length > 0)
 					return HttpServerResponse.redirect(AppRoute.print(route), {
 						status: invalid.length > 0 ? 302 : 301,
@@ -183,17 +228,18 @@ export const uiLayer = (
 				const { _tag, params } = route as { readonly _tag: string; readonly params?: RawParams };
 				const refused = yield* admit(pages[_tag], params ?? {});
 				if (refused) return refused;
-				const rendered = yield* ownTranslations(render).pipe(
+				const paths = yield* CurrentLocalePath;
+				const rendered = yield* ownTranslations(render, AppRoute, paths?.prefix).pipe(
 					Effect.provide(Router.static({ routes: AppRoute, url: request.url })),
 				);
-				const locale = lang ? ((yield* Lang.locale) as string) : undefined;
-				return HttpServerResponse.text(
-					uiDocument(rendered, extraTags ? `${extraTags}\n${tags()}` : tags(), locale),
-					{
-						contentType: "text/html; charset=utf-8",
-						status: notFound ? 404 : 200,
-					},
-				);
+				const locale = lang ? ((yield* Locale.current) as string) : undefined;
+				const url = HttpServerRequest.toURL(request);
+				const alternates = paths && Option.isSome(url) ? hreflangTags(url.value, paths) : undefined;
+				const pageTags = [extraTags, alternates, tags()].filter(Boolean).join("\n");
+				return HttpServerResponse.text(uiDocument(rendered, pageTags, locale), {
+					contentType: "text/html; charset=utf-8",
+					status: notFound ? 404 : 200,
+				});
 			});
 			for (const page of ui.pages)
 				yield* router.add(

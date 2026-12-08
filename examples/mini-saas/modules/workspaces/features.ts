@@ -7,7 +7,7 @@ import { Workspace } from "./models.ts";
  * isn't remembered; `space feature:activate board --for <id>` still turns it on for one.
  */
 export const Board = Feature.make("board", {
-	for: Workspace,
+	per: Workspace,
 	resolve: (workspace) => workspace.plan === "pro",
 	remember: false,
 });

@@ -2,6 +2,7 @@ import { Config, Duration, Effect, Redacted, Result, type Scope } from "effect";
 import { Reactivity } from "effect/reactivity";
 import { SqlClient, type SqlError } from "effect/sql";
 
+import type { DurationInput } from "../duration.ts";
 import { transactional, type DbConnection } from "./connection.ts";
 
 /**
@@ -87,11 +88,11 @@ export interface PostgresOptions {
 	 * with a `StatementTimeoutError` and is cancelled. Default 30 seconds;
 	 * `false` for no limit. A migration has none.
 	 */
-	readonly timeout?: Duration.Input | false | undefined;
+	readonly timeout?: DurationInput | false | undefined;
 	/** A pooled connection unused this long is closed. Default 1 minute. */
-	readonly idleTimeout?: Duration.Input | undefined;
+	readonly idleTimeout?: DurationInput | undefined;
 	/** A pooled connection is replaced once this old. Default: never. */
-	readonly maxLifetime?: Duration.Input | undefined;
+	readonly maxLifetime?: DurationInput | undefined;
 	/**
 	 * `false` sends no named prepared statements, for a pooler that gives each
 	 * transaction another server connection (PgBouncer in transaction mode).

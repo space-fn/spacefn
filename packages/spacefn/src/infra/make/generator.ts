@@ -245,3 +245,52 @@ export const appendToFile = (
 		yield* Effect.promise(() => writeFile(path, updated));
 		return { file, action: "updated" } satisfies Written as Written;
 	});
+
+/**
+ * Adds a Query's or Command's handler to the `Api.handle({ ... })` of a module's
+ * `api.server.ts`, or writes the file. A handler of the same name is an error.
+ */
+export const addHandler = (
+	root: string,
+	module: string,
+	handler: { readonly name: string; readonly imports: readonly Import[]; readonly code: string },
+) =>
+	Effect.gen(function* () {
+		const file = `modules/${module}/api.server.ts`;
+		const imports = [{ from: "spacefn", names: ["Api"] }, ...handler.imports];
+		const entry = `\t${handler.name}: ${handler.code},`;
+		const path = join(root, file);
+		if (!existsSync(path))
+			return yield* createFile(
+				root,
+				file,
+				[
+					addImports("", imports).trimEnd(),
+					"",
+					"export default Api.handle({",
+					entry,
+					"});",
+					"",
+				].join("\n"),
+			);
+		const source = yield* Effect.promise(() => readFile(path, "utf8"));
+		const start = source.indexOf("Api.handle({");
+		const end = source.lastIndexOf("\n});");
+		if (start === -1 || end < start)
+			return yield* makeError(
+				`${file} has no Api.handle({ ... })`,
+				`Add ${handler.name} to its handlers by hand.`,
+				file,
+			);
+		if (new RegExp(`^\\s*${handler.name}\\s*:`, "m").test(source.slice(start, end)))
+			return yield* makeError(
+				`${file} already handles ${handler.name}`,
+				"Pick another name.",
+				file,
+			);
+		const before = source.slice(0, end).trimEnd();
+		const comma = before.endsWith(",") || before.endsWith("{") ? "" : ",";
+		const updated = addImports(`${before}${comma}\n${entry}${source.slice(end)}`, imports);
+		yield* Effect.promise(() => writeFile(path, updated));
+		return { file, action: "updated" } satisfies Written as Written;
+	});
