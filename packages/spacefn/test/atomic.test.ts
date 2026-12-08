@@ -7,7 +7,8 @@ import { SqlClient } from "effect/sql";
 import { transactional } from "../src/db/connection.ts";
 import { database } from "../src/db/database.ts";
 import { pglite } from "../src/db/pglite.ts";
-import { OtherDb, queries, run, ShopDb, type Queries } from "./atomic-shop.ts";
+import * as Statement from "../src/db/statement.ts";
+import { OtherDb, Product, queries, run, ShopDb, type Queries } from "./atomic-shop.ts";
 
 const Sqlite = SqliteClient.layer({ filename: ":memory:" }).pipe(Layer.provide(Reactivity.layer));
 const sqlite = Effect.gen(function* () {
@@ -24,6 +25,15 @@ describe("atomic", () => {
 			const exit = yield* Effect.exit(
 				// @ts-expect-error: OtherDb's statement is not ShopDb's.
 				ShopDb.atomic([OtherDb.takeStock.statement({ quantity: 1, productId: 1 })]),
+			);
+			expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
+		}).pipe(Effect.provide(ShopDb.layer(sqlite).pipe(Layer.provide(Sqlite)))),
+	);
+
+	it.effect("dies on a bulk write whose query has an order", () =>
+		Effect.gen(function* () {
+			const exit = yield* Effect.exit(
+				ShopDb.atomic([Statement.delete(Product.query().orderBy(Product.stock.asc()))]),
 			);
 			expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
 		}).pipe(Effect.provide(ShopDb.layer(sqlite).pipe(Layer.provide(Sqlite)))),

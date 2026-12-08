@@ -8,10 +8,10 @@ import * as Statement from "../src/db/statement.ts";
 
 // A shop whose order takes its stock, run by the atomic tests on every driver.
 
-// The guard is a CHECK: stock never goes below zero.
+// The guard is a CHECK: stock never goes below zero. A name is unique, for upserts.
 // Made per driver, as an id column differs: no migrations on the class.
 const tables = (id: string) => [
-	`CREATE TABLE products (id ${id}, name TEXT NOT NULL, stock INTEGER NOT NULL CHECK (stock >= 0))`,
+	`CREATE TABLE products (id ${id}, name TEXT NOT NULL UNIQUE, stock INTEGER NOT NULL CHECK (stock >= 0), deleted_at TEXT)`,
 	`CREATE TABLE orders (id ${id}, product_id INTEGER NOT NULL, quantity INTEGER NOT NULL)`,
 ];
 
@@ -60,9 +60,9 @@ export class ShopDb extends database<ShopDb, Queries>()({
 	queries,
 }) {}
 
-class Product extends Model.Class<Product>("Product")(
-	{ id: Model.Id, name: Schema.String, stock: Schema.Number },
-	{ table: "products", db: ShopDb },
+export class Product extends Model.Class<Product>("Product")(
+	{ id: Model.Id, name: Schema.String, stock: Schema.Number, deletedAt: Model.DeletedAt },
+	{ table: "products", db: ShopDb, softDeletes: true },
 ) {}
 
 class Order extends Model.Class<Order>("Order")(
@@ -108,6 +108,39 @@ const scenario = Effect.gen(function* () {
 	expect(yield* ShopDb.findProduct({ id: lamp.id })).toEqual(
 		Option.some({ name: "Lamp", stock: 1 }),
 	);
+
+	// Upserts and bulk updates go in one atomic write too.
+	const byName = { on: [Product.columns.name] } as const;
+	const [desk, restocked, low] = yield* ShopDb.atomic([
+		Statement.upsert(Product, { name: "Desk", stock: 1 }, byName),
+		Statement.upsert(Product, { name: "Lamp", stock: 5 }, byName),
+		Statement.update(Product.query().where(Product.stock.lt(2)), { stock: 4 }),
+	]);
+	expect(desk).toBeInstanceOf(Product);
+	expect(desk).toMatchObject({ id: 2, name: "Desk", stock: 1 });
+	expect(restocked).toMatchObject({ id: 1, name: "Lamp", stock: 5 });
+	expect(low).toBe(1);
+	expect(yield* Product.query().pluck(Product.stock)).toEqual([5, 4]);
+
+	// A bulk update rolls back with the rest.
+	const overSold = yield* Effect.exit(
+		ShopDb.atomic([
+			Statement.update(Product.query(), { stock: 9 }),
+			ShopDb.takeStock.statement({ quantity: 10, productId: lamp.id }),
+		]),
+	);
+	expect(Exit.isFailure(overSold)).toBe(true);
+	expect(yield* Product.query().pluck(Product.stock)).toEqual([5, 4]);
+
+	// A delete of a soft-deleting Model trashes rows, once.
+	const desks = () => Product.query().where(Product.columns.name.eq("Desk"));
+	const [trashed, again] = yield* ShopDb.atomic([
+		Statement.delete(desks()),
+		Statement.delete(desks()),
+	]);
+	expect([trashed, again]).toEqual([1, 0]);
+	expect(yield* Product.query().count()).toBe(1);
+	expect(yield* Product.query().withTrashed().count()).toBe(2);
 });
 
 export const run = <R>(

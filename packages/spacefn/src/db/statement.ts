@@ -1,10 +1,12 @@
 import { Effect, Schema, type Context } from "effect";
+import type { Statement as Sql } from "effect/sql";
 
 import { defaultLocale } from "../lang/lang.ts";
 import { makeStatement, type Prepared, type Statement } from "./atomic.ts";
+import type { AtomicResult } from "./connection.ts";
 import { snake } from "./model/column.ts";
-import type { DbService } from "./model/model.ts";
-import { decodeRows } from "./model/query.ts";
+import type { DbService, UpsertOptions } from "./model/model.ts";
+import { decodeRows, writesOf, type ChangesOf, type Query } from "./model/query.ts";
 import type { ModelLike } from "./model/relation.ts";
 
 export type { Statement, StatementResult } from "./atomic.ts";
@@ -74,4 +76,102 @@ export const insert = <C extends InsertableModel>(
 					),
 			} satisfies Prepared<InstanceType<C>>;
 		}),
+	);
+
+/** The key of the database class Model `model` lives in. */
+const dbKey = (model: ModelLike) => (model.db as { key: string }).key;
+
+/** `build`'s SQL on the connection's dialect, with `?` or `$n` parameters. */
+const compiled = (
+	sql: Sql.Constructor,
+	build: (sql: Sql.Constructor) => Effect.Effect<Sql.Fragment>,
+) => Effect.map(build(sql), (fragment) => (fragment as Sql.Statement<unknown>).compile());
+
+/** A bulk write as a statement: it gives how many rows it changed. */
+const counted = <Db>(
+	model: ModelLike,
+	build: (sql: Sql.Constructor) => Effect.Effect<Sql.Fragment>,
+): Statement<number, Db> =>
+	makeStatement(dbKey(model), (connection) =>
+		Effect.map(compiled(connection.sql, build), ([sql, params]) => ({
+			statement: { sql, params },
+			read: (result) => Effect.succeed(typeof result === "number" ? result : result.length),
+		})),
+	);
+
+/**
+ * `query().update(changes)` as a statement: it sets `changes` on every row the
+ * query matches, and the fields that set themselves, such as `updatedAt`. It gives
+ * how many rows changed. An order, limit or offset on the query is a defect.
+ *
+ * ```ts
+ * const [, moved] = yield* ShopDb.atomic([
+ * 	Statement.insert(Shelf, { name: "Sale" }),
+ * 	Statement.update(Product.query().where(Product.onSale.eq(true)), { shelf: "Sale" }),
+ * ]);
+ * ```
+ */
+export const update = <C extends ModelLike>(
+	query: Query<C, any, any>,
+	changes: ChangesOf<C>,
+): Statement<number, DbService<C["db"]>> => {
+	const writes = writesOf(query);
+	return counted(writes.ctor, writes.update(changes as Record<string, unknown>));
+};
+
+/**
+ * `query().delete()` as a statement: it deletes every row the query matches, or on a
+ * soft-deleting Model sets `deletedAt` on those not Trashed already. It gives how many.
+ * An order, limit or offset on the query is a defect.
+ */
+const delete_ = <C extends ModelLike>(
+	query: Query<C, any, any>,
+): Statement<number, DbService<C["db"]>> => {
+	const writes = writesOf(query);
+	return counted(writes.ctor, writes.delete);
+};
+export { delete_ as delete };
+
+type UpsertableModel = InsertableModel & {
+	readonly upsert: (input: any, options: UpsertOptions<any>) => unknown;
+};
+
+/**
+ * `Model.upsert(input, { on })` as a statement: it inserts the row, or updates the
+ * one whose `on` columns clash, and gives the row as stored. The `on` columns need
+ * a unique index.
+ *
+ * ```ts
+ * const [product] = yield* ShopDb.atomic([
+ * 	Statement.upsert(Product, { sku, name, price }, { on: [Product.sku] }),
+ * ]);
+ * ```
+ */
+export const upsert = <C extends UpsertableModel>(
+	model: C,
+	input: Parameters<C["upsert"]>[0],
+	options: UpsertOptions<InstanceType<C>>,
+): Statement<InstanceType<C>, DbService<C["db"]>> =>
+	makeStatement(dbKey(model), (connection) =>
+		Effect.map(
+			compiled(connection.sql, (sql) =>
+				(
+					model as unknown as {
+						"~spacefn/upsert": (
+							sql: Sql.Constructor,
+							input: unknown,
+							options: UpsertOptions<unknown>,
+						) => Effect.Effect<Sql.Fragment>;
+					}
+				)["~spacefn/upsert"](sql, input, options as UpsertOptions<unknown>),
+			),
+			([sql, params]) => ({
+				statement: { sql, params },
+				read: (result: AtomicResult) =>
+					Effect.map(
+						decodeRows(model, result as readonly Record<string, unknown>[]),
+						(rows) => rows[0] as InstanceType<C>,
+					),
+			}),
+		),
 	);
