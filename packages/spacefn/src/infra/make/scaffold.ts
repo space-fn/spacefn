@@ -1,7 +1,7 @@
 // space make:scaffold <Model> <name:type...>: the Scaffold for one new Model, a
 // starting point the App then owns. Its module (the Model, its migration, the
-// Queries and Commands, the logic), its Policy and a test, built on make:module,
-// make:model and make:policy. It refuses before writing anything when a file is
+// Queries and Commands, the logic), its Policy, its Pages (or Endpoints with
+// --api) and a test, built on make:module, make:model and make:policy. It refuses before writing anything when a file is
 // there already, and lists every one, unless --force.
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
@@ -204,10 +204,14 @@ const modelField = (field: Field) =>
 		? `${keyOf(field)}: ${nullOr("Schema.Number", field.nullable)}`
 		: `${field.name}: ${nullOr(MAPPINGS[field.type].model, field.nullable)}`;
 
-const viewField = (field: Field) =>
-	field.kind === "belongsTo"
-		? `${keyOf(field)}: ${nullOr("Schema.Number", field.nullable)}`
-		: `${field.name}: ${nullOr(MAPPINGS[field.type].view, field.nullable)}`;
+const viewSchema = (field: Field) =>
+	nullOr(field.kind === "belongsTo" ? "Schema.Number" : MAPPINGS[field.type].view, field.nullable);
+
+const viewField = (field: Field) => `${keyOf(field)}: ${viewSchema(field)}`;
+
+/** A form's field: a nullable one may be left out. */
+const formField = (field: Field) =>
+	field.nullable ? `${keyOf(field)}: Schema.optionalKey(${viewSchema(field)})` : viewField(field);
 
 const migrationColumn = (field: Field, related: ReadonlyMap<string, Related>, db: string) => {
 	const nullable = field.nullable ? ".nullable()" : "";
@@ -371,35 +375,34 @@ export const apiSource = (names: Names, fields: readonly Field[]) => {
 		[
 			{ from: "effect", names: ["Schema"] },
 			{ from: "spacefn/ui", names: ["Command", "NotFound", "Query"] },
+			{ from: "spacefn/ui/kit", names: ["Ui"] },
 			{ from: "./models.ts", names: [Name] },
 			{ from: "./policies.ts", names: [`${Name}Policy`] },
 		],
 		[
-			`/** What a ${Name}'s form sends. */`,
+			`/** What a ${Name}'s form sends: a nullable field may be left out. */`,
 			`export const ${Name}Fields = {`,
-			...fields.map((field) => `\t${viewField(field)},`),
+			...fields.map((field) => `\t${formField(field)},`),
 			"};",
 			"",
 			`/** A ${Name} as the pages see it. */`,
-			`export const ${Name}View = Schema.Struct({ id: Schema.Number, ...${Name}Fields });`,
+			`export const ${Name}View = Schema.Struct({`,
+			"\tid: Schema.Number,",
+			...fields.map((field) => `\t${viewField(field)},`),
+			"});",
 			`export type ${Name}View = typeof ${Name}View.Type;`,
 			"",
-			`/** A page of ${names.module}, newest first. */`,
+			`/** A page of ${names.module}, newest first, as the Kit's table asks for it. */`,
 			`export const ${q.list} = Query.make("${q.list}", {`,
-			"\tpayload: { page: Schema.Int },",
-			"\tsuccess: Schema.Struct({",
-			`\t\trows: Schema.Array(${Name}View),`,
-			"\t\ttotal: Schema.Number,",
-			"\t\tpage: Schema.Number,",
-			"\t\tperPage: Schema.Number,",
-			"\t\tpages: Schema.Number,",
-			"\t}),",
+			"\tpayload: Ui.Table.payload,",
+			`\tsuccess: Ui.Table.page(${Name}View),`,
 			'\taccess: "authenticated",',
 			'\tstaleTime: "1 minute",',
 			"});",
 			"",
+			`// Its id decodes from a string too, so a Page's path can bind it: Page.params({ ${names.name}: ${q.show} }).`,
 			`export const ${q.show} = Query.make("${q.show}", {`,
-			"\tpayload: { id: Schema.Number },",
+			"\tpayload: { id: Schema.FiniteFromString },",
 			`\tsuccess: ${Name}View,`,
 			"\terrors: [NotFound],",
 			'\taccess: "authenticated",',
@@ -444,7 +447,7 @@ export const apiServerSource = (names: Names) => {
 		],
 		[
 			"export default Api.handle({",
-			`\t${q.list}: ({ page }) => ${names.Plural}.list(page),`,
+			`\t${q.list}: ({ page }) => ${names.Plural}.list(page ?? 1),`,
 			`\t${q.show}: ({ id }) => ${names.Plural}.show(id),`,
 			`\t${q.create}: (fields) => ${names.Plural}.create(fields),`,
 			`\t${q.update}: ({ id, ...changes }) => ${names.Plural}.update(id, changes),`,
@@ -456,17 +459,18 @@ export const apiServerSource = (names: Names) => {
 	);
 };
 
-export const logicSource = (names: Names) => {
+export const logicSource = (names: Names, fields: readonly Field[]) => {
 	const { Name, name } = names;
+	const nulls = fields.filter((field) => field.nullable).map((field) => `${keyOf(field)}: null, `);
 	return source(
 		[
-			{ from: "effect", names: ["Effect"] },
+			{ from: "effect", names: ["Effect", "Schema"] },
 			{ from: "./api.ts", names: [`${Name}Fields`] },
 			{ from: "./models.ts", names: [Name] },
 		],
 		[
 			`/** What a ${Name}'s form sends, decoded. */`,
-			`type Fields = { readonly [K in keyof typeof ${Name}Fields]: (typeof ${Name}Fields)[K]["Type"] };`,
+			`type Fields = Schema.Struct.Type<typeof ${Name}Fields>;`,
 			"",
 			"/** How many rows a page of the list has. */",
 			"export const PER_PAGE = 20;",
@@ -475,12 +479,13 @@ export const logicSource = (names: Names) => {
 			"export const list = (page: number) =>",
 			`\t${Name}.query()`,
 			`\t\t.orderBy(${Name}.columns.id.desc())`,
-			"\t\t.paginate({ page: Math.max(1, page), perPage: PER_PAGE });",
+			"\t\t.paginate({ page: Math.max(1, page), perPage: PER_PAGE })",
+			"\t\t.pipe(Effect.map(({ rows, total }) => ({ rows, total })));",
 			"",
 			`export const show = (id: number) => ${Name}.findOrFail(id);`,
 			"",
 			"export const create = (fields: Fields) =>",
-			`\t${Name}.create(fields).pipe(Effect.map(({ id }) => ({ id })));`,
+			`\t${Name}.create({ ${nulls.join("")}...fields }).pipe(Effect.map(({ id }) => ({ id })));`,
 			"",
 			"export const update = (id: number, changes: Fields) =>",
 			`\t${Name}.findOrFail(id).pipe(`,
@@ -592,6 +597,343 @@ export const testSource = (names: Names, fields: readonly Field[], App: string) 
 	);
 };
 
+// The Pages, or the Endpoints
+
+/** A name as a header or a title: `dueOn` is "Due on". */
+const sentence = (name: string) => {
+	const text = words(name).join(" ");
+	return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+/** What a new one's form starts with: empty, as the form holds it, encoded. */
+const blank = (field: Field) => {
+	if (field.nullable) return "null";
+	if (field.kind === "belongsTo") return "0";
+	switch (field.type) {
+		case "int":
+		case "number":
+			return "0";
+		case "boolean":
+			return "false";
+		case "json":
+			return "{}";
+		default:
+			return '""';
+	}
+};
+
+/** How `Ui.form` draws a field, over what its schema gives: `false` leaves it out. */
+const formOption = (field: Field) => {
+	if (field.kind === "belongsTo") return undefined;
+	switch (field.type) {
+		case "text":
+			return "{ rows: 4 }";
+		case "date":
+			return '{ type: "date" }';
+		case "datetime":
+			return '{ type: "datetime-local" }';
+		// TODO in the Page: a control for it. The form keeps its value as it is.
+		case "json":
+			return "false";
+		default:
+			return undefined;
+	}
+};
+
+const formFields = (fields: readonly Field[], extra: readonly string[] = []) => {
+	const options = [
+		...extra,
+		...fields.flatMap((field) => {
+			const option = formOption(field);
+			return option === undefined ? [] : [`${keyOf(field)}: ${option}`];
+		}),
+	];
+	return options.length > 0 ? [`fields: { ${options.join(", ")} },`] : [];
+};
+
+const refused = (Message: string) => [
+	"Command.match({",
+	`\tonSuccess: () => ${Message},`,
+	"\tonFailure: (error) =>",
+	"\t\tMessage.Refused({",
+	'\t\t\tmessage: error._tag === "FieldErrors" ? "Check the fields above." : error.message,',
+	"\t\t}),",
+	"})",
+];
+
+const indent = (lines: readonly string[], tabs: number) =>
+	lines.map((line) => "\t".repeat(tabs) + line);
+
+/** The form's messages and their handling, the same on both Pages. */
+const formUpdate = (Form: string, Command: string, done: string) => [
+	"Edited: ($, { form }) => $.evolve({ form: () => form }),",
+	"Submitted: ($) => {",
+	`\tconst form = ${Form}.submit($.model.form);`,
+	`\treturn Option.match(${Form}.check(form).value, {`,
+	"\t\tonNone: () => $.set({ ...$.model, form }),",
+	"\t\tonSome: (payload) =>",
+	"\t\t\t$.model.sending",
+	"\t\t\t\t? $.model",
+	'\t\t\t\t: $.set({ ...$.model, form, sending: true, alert: "" }).run(',
+	// The form holds what the browser sends; the Command takes it decoded.
+	`\t\t\t\t\t\t${Command}.make(Schema.decodeSync(Schema.Struct(${Form}.fields))(payload)).pipe(`,
+	...indent(refused(done), 7),
+	"\t\t\t\t\t\t),",
+	"\t\t\t\t\t),",
+	"\t});",
+	"},",
+	"Refused: ($, { message }) => $.set({ ...$.model, sending: false, alert: message }),",
+];
+
+const formView = (Form: string, key: string, submit: string, fields: readonly string[]) => [
+	`Ui.form(h, ${Form}, {`,
+	`\tkey: "${key}",`,
+	"\tstate: form,",
+	"\tsending,",
+	"\terror: alert || undefined,",
+	`\tsubmit: "${submit}",`,
+	`\tonChange: (field, value) => Message.Edited({ form: ${Form}.change(form, field, value) }),`,
+	`\tonBlur: (field) => Message.Edited({ form: ${Form}.blur(form, field) }),`,
+	"\tonSubmit: Message.Submitted(),",
+	...indent(fields, 1),
+	"}),",
+];
+
+const header = (what: string) => [
+	`// ${what} The Scaffold wrote it as a starting point: the App owns it now.`,
+];
+
+/** `<module>/index.ts`: a page of them in the Kit's table, and a form for a new one. */
+export const indexPageSource = (names: Names, fields: readonly Field[]) => {
+	const { Name, name, module } = names;
+	const q = api(names);
+	const Form = `${Name}Form`;
+	const rows = camel(module);
+	const columns = fields
+		.filter((field) => field.kind === "belongsTo" || field.type !== "json")
+		.map((field) => `\t${keyOf(field)}: "${sentence(field.name)}",`);
+	return source(
+		[
+			{ from: "effect", names: ["Option", "Schema"] },
+			{ from: "effect/ui", names: ["Command", "UiSchema"] },
+			{ from: "spacefn/ui", names: ["Form", "Page"] },
+			{ from: "spacefn/ui/kit", names: ["Ui"] },
+			{ from: `#modules/${module}/api.ts`, names: [q.create, q.delete, q.list] },
+		],
+		[
+			`const ${Form} = Form.of(${q.create});`,
+			"",
+			`const empty = ${Form}.init({ ${fields.map((field) => `${keyOf(field)}: ${blank(field)}`).join(", ")} });`,
+			"",
+			"const Message = UiSchema.TaggedEnum({",
+			"\tTable: { table: Ui.TableArgs },",
+			`\tEdited: { form: ${Form}.State },`,
+			"\tSubmitted: {},",
+			"\tCreated: {},",
+			"\tClickedDelete: { id: Schema.Number },",
+			"\tDeleted: {},",
+			"\tRefused: { message: Schema.String },",
+			"});",
+			"",
+			'export default Page.access("authenticated")',
+			"\t.model(",
+			"\t\tSchema.Struct({",
+			"\t\t\ttable: Ui.TableArgs,",
+			`\t\t\tform: ${Form}.State,`,
+			"\t\t\tsending: Schema.Boolean,",
+			"\t\t\talert: Schema.String,",
+			"\t\t}),",
+			"\t)",
+			"\t.message(Message)",
+			`\t.queries({ ${rows}: { query: ${q.list}, args: ({ model }) => model.table } })`,
+			"\t.make({",
+			'\t\tinit: () => ({ table: {}, form: empty, sending: false, alert: "" }),',
+			"\t\tupdate: {",
+			"\t\t\tTable: ($, { table }) => $.evolve({ table: () => table }),",
+			...indent(formUpdate(Form, q.create, "Message.Created()"), 3),
+			'\t\t\tCreated: ($) => $.set({ ...$.model, form: empty, sending: false, alert: "" }),',
+			"\t\t\tClickedDelete: ($, { id }) =>",
+			`\t\t\t\t$.run(${q.delete}.make({ id }).pipe(`,
+			...indent(refused("Message.Deleted()"), 5),
+			"\t\t\t\t)),",
+			'\t\t\tDeleted: ($) => $.set({ ...$.model, alert: "" }),',
+			"\t\t},",
+			"\t\tview: (h, { table, form, sending, alert }) =>",
+			"\t\t\th.main.children(",
+			`\t\t\t\tUi.pageHeader(h, { title: "${sentence(module)}" }),`,
+			`\t\t\t\tUi.table(h, h.queries.${rows}, {`,
+			`\t\t\t\t\tempty: "No ${words(module).join(" ")} yet: add the first one below.",`,
+			`\t\t\t\t\tkey: (${name}) => String(${name}.id),`,
+			"\t\t\t\t\tcolumns: {",
+			...indent(
+				[
+					"id: {",
+					'\theader: "#",',
+					`\tcell: (${name}) => h.a.attr("href", \`/${module}/\${${name}.id}\`).children(String(${name}.id)),`,
+					"},",
+					...columns.map((line) => line.slice(1)),
+				],
+				6,
+			),
+			"\t\t\t\t\t},",
+			"\t\t\t\t\tstate: table,",
+			"\t\t\t\t\tonChange: (next) => Message.Table({ table: next }),",
+			`\t\t\t\t\trowActions: (${name}) => [`,
+			"\t\t\t\t\t\t{",
+			'\t\t\t\t\t\t\tlabel: "Delete",',
+			'\t\t\t\t\t\t\tvariant: "destructive",',
+			`\t\t\t\t\t\t\tonSelect: Message.ClickedDelete({ id: ${name}.id }),`,
+			"\t\t\t\t\t\t},",
+			"\t\t\t\t\t],",
+			"\t\t\t\t}),",
+			"\t\t\t\tUi.card(h).children(",
+			`\t\t\t\t\tUi.cardHeader(h).children(Ui.cardTitle(h).children("New ${words(Name).join(" ")}")),`,
+			"\t\t\t\t\tUi.cardContent(h).children(",
+			...indent(formView(Form, name, "Create", formFields(fields)), 6),
+			"\t\t\t\t\t),",
+			"\t\t\t\t),",
+			"\t\t\t),",
+			"\t});",
+			"",
+		],
+		header(`/${module}: a page of ${words(module).join(" ")}, and a form for a new one.`),
+	);
+};
+
+/** `<module>/[id].ts`: one of them, bound by its show Query, in a form that saves it. */
+export const showPageSource = (names: Names, fields: readonly Field[]) => {
+	const { Name, name, module } = names;
+	const q = api(names);
+	const Form = `${Name}Form`;
+	return source(
+		[
+			{ from: "effect", names: ["Option", "Schema"] },
+			{ from: "effect/ui", names: ["Command", "UiSchema"] },
+			{ from: "spacefn/ui", names: ["Form", "Page"] },
+			{ from: "spacefn/ui/kit", names: ["Ui"] },
+			{ from: `#modules/${module}/api.ts`, names: [`${Name}View`, q.show, q.update].sort() },
+		],
+		[
+			`const ${Form} = Form.of(${q.update});`,
+			"",
+			`/** The form for a ${Name}: its fields as the server sends them. */`,
+			`const formOf = (${name}: ${Name}View) => ${Form}.init(Schema.encodeSync(${Name}View)(${name}));`,
+			"",
+			"const Message = UiSchema.TaggedEnum({",
+			`\tEdited: { form: ${Form}.State },`,
+			"\tSubmitted: {},",
+			"\tSaved: {},",
+			"\tRefused: { message: Schema.String },",
+			"});",
+			"",
+			`// ${q.show} loads it from the path's id: one that isn't there is a 404.`,
+			`export default Page.params({ ${name}: ${q.show} })`,
+			'\t.access("authenticated")',
+			"\t.model(",
+			"\t\tSchema.Struct({",
+			`\t\t\tform: ${Form}.State,`,
+			"\t\t\tsending: Schema.Boolean,",
+			"\t\t\talert: Schema.String,",
+			"\t\t\tsaved: Schema.Boolean,",
+			"\t\t}),",
+			"\t)",
+			"\t.message(Message)",
+			"\t.make({",
+			"\t\tinit: ($) => ({",
+			`\t\t\tform: formOf($.props.params.${name}),`,
+			"\t\t\tsending: false,",
+			'\t\t\talert: "",',
+			"\t\t\tsaved: false,",
+			"\t\t}),",
+			"\t\tupdate: {",
+			...indent(formUpdate(Form, q.update, "Message.Saved()"), 3),
+			"\t\t\tSaved: ($) => $.set({ ...$.model, sending: false, saved: true }),",
+			"\t\t},",
+			"\t\tview: (h, { form, sending, alert, saved }) =>",
+			"\t\t\th.main.children(",
+			`\t\t\t\tUi.pageHeader(h, { title: \`${words(Name).join(" ")} \${h.props.params.${name}.id}\` }),`,
+			`\t\t\t\th.p.children(h.a.attr("href", "/${module}").children("All ${words(module).join(" ")}")),`,
+			'\t\t\t\tsaved ? h.p.attr("role", "status").children("Saved.") : null,',
+			"\t\t\t\tUi.card(h).children(",
+			"\t\t\t\t\tUi.cardContent(h).children(",
+			...indent(formView(Form, name, "Save", formFields(fields, ["id: false"])), 6),
+			"\t\t\t\t\t),",
+			"\t\t\t\t),",
+			"\t\t\t),",
+			"\t});",
+			"",
+		],
+		header(`/${module}/:id: one ${words(Name).join(" ")}, in a form that saves it.`),
+	);
+};
+
+/** `api/<module>.ts`: a page of them as JSON, and POST for a new one. */
+export const listEndpointSource = (names: Names) => {
+	const { Name, module, Plural } = names;
+	return source(
+		[
+			{ from: "effect", names: ["Schema"] },
+			{ from: "spacefn", names: ["Endpoint"] },
+			{ from: `#modules/${module}/api.ts`, names: [`${Name}Fields`] },
+			{ from: `#modules/${module}/${module}.ts`, default: `* as ${Plural}` },
+		],
+		[
+			"export default [",
+			"\tEndpoint.get({",
+			"\t\tquery: Schema.Struct({ page: Schema.optional(Schema.FiniteFromString) }),",
+			'\t\taccess: "authenticated",',
+			`\t}).handle(({ query }) => ${Plural}.list(query.page ?? 1)),`,
+			`\tEndpoint.post({ body: Schema.Struct(${Name}Fields), access: "authenticated" }).handle(({ body }) =>`,
+			`\t\t${Plural}.create(body),`,
+			"\t),",
+			"];",
+			"",
+		],
+		header(
+			`/api/${module}: a page of ${words(module).join(" ")} as JSON (?page=2), and POST for a new one.`,
+		),
+	);
+};
+
+/** `api/<module>/[id].ts`: one of them, PATCH to change it and DELETE, each as its Policy says. */
+export const itemEndpointSource = (names: Names) => {
+	const { Name, module, Plural } = names;
+	const can = (action: string) =>
+		`{ authenticated: ${Name}Policy.can("${action}", ({ params }) => ${Name}.find(params.id)) }`;
+	return source(
+		[
+			{ from: "effect", names: ["Schema"] },
+			{ from: "spacefn", names: ["Endpoint"] },
+			{ from: `#modules/${module}/api.ts`, names: [`${Name}Fields`] },
+			{ from: `#modules/${module}/models.ts`, names: [Name] },
+			{ from: `#modules/${module}/policies.ts`, names: [`${Name}Policy`] },
+			{ from: `#modules/${module}/${module}.ts`, default: `* as ${Plural}` },
+		],
+		[
+			"const params = { id: Schema.FiniteFromString };",
+			"",
+			"export default [",
+			'\tEndpoint.get({ params, access: "authenticated" }).handle(({ params }) =>',
+			`\t\t${Plural}.show(params.id),`,
+			"\t),",
+			"\tEndpoint.patch({",
+			"\t\tparams,",
+			`\t\tbody: Schema.Struct(${Name}Fields),`,
+			`\t\taccess: ${can("update")},`,
+			`\t}).handle(({ params, body }) => ${Plural}.update(params.id, body)),`,
+			"\tEndpoint.delete({",
+			"\t\tparams,",
+			`\t\taccess: ${can("delete")},`,
+			`\t}).handle(({ params }) => ${Plural}.remove(params.id)),`,
+			"];",
+			"",
+		],
+		header(
+			`/api/${module}/:id: one ${words(Name).join(" ")} as JSON, PATCH to change it, and DELETE.`,
+		),
+	);
+};
+
 // Writing
 
 /** A file the scaffold writes, from the app root. */
@@ -654,6 +996,10 @@ export default generator({
 			Flag.withDescription("Its App, when there are several: app/<app>/routes/"),
 			Flag.optional,
 		),
+		api: Flag.Boolean("api").pipe(
+			Flag.withDescription("Endpoints in place of Pages: api/<module>.ts and api/<module>/[id].ts"),
+			Flag.withDefault(false),
+		),
 		force: Flag.Boolean("force").pipe(
 			Flag.withDescription("Overwrite the files that are there already"),
 			Flag.withDefault(false),
@@ -682,9 +1028,20 @@ export default generator({
 				{ file: `${dir}/policies.ts`, content: policiesSource(names) },
 				{ file: `${dir}/api.ts`, content: apiSource(names, fields) },
 				{ file: `${dir}/api.server.ts`, content: apiServerSource(names) },
-				{ file: `${dir}/${names.module}.ts`, content: logicSource(names) },
+				{ file: `${dir}/${names.module}.ts`, content: logicSource(names, fields) },
 				{ file: `${dir}/${names.module}.test.ts`, content: testSource(names, fields, App) },
 			];
+			const routes = folder === undefined ? "app/routes" : `app/${folder}/routes`;
+			if (input.api)
+				files.push(
+					{ file: `${routes}/api/${names.module}.ts`, content: listEndpointSource(names) },
+					{ file: `${routes}/api/${names.module}/[id].ts`, content: itemEndpointSource(names) },
+				);
+			else
+				files.push(
+					{ file: `${routes}/${names.module}/index.ts`, content: indexPageSource(names, fields) },
+					{ file: `${routes}/${names.module}/[id].ts`, content: showPageSource(names, fields) },
+				);
 			return yield* writeAll(root, files, input.force);
 		}),
 });
