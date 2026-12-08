@@ -53,7 +53,7 @@ export interface UniqueOptions<P> {
 	/** The key two dispatches share when they are the same work: a shop's id, say. */
 	readonly key: (payload: P) => string;
 	/** How long the Lock is held at most, so a crashed worker can't keep it. Required. */
-	readonly for: Duration.Input;
+	readonly ttl: Duration.Input;
 	/**
 	 * When the Lock is freed: once the Job is done, whether it succeeded or
 	 * was given up (the default), or once it starts.
@@ -268,9 +268,9 @@ const checkTries = (tag: string, tries: number) => {
 
 const checkUnique = (tag: string, unique: UniqueOptions<any> | undefined): JobInfo["unique"] => {
 	if (unique === undefined) return undefined;
-	const millis = Duration.toMillis(Duration.fromInputUnsafe(unique.for));
+	const millis = Duration.toMillis(Duration.fromInputUnsafe(unique.ttl));
 	if (!Number.isFinite(millis) || millis <= 0)
-		throw new Error(`Job ${tag}: unique.for must be a time above zero`);
+		throw new Error(`Job ${tag}: unique.ttl must be a time above zero`);
 	return { key: unique.key, millis, until: unique.until ?? "done" };
 };
 

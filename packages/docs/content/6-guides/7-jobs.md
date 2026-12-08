@@ -111,7 +111,7 @@ A Unique job drops a second dispatch with the same key while the first is queued
 ```ts [modules/shops/jobs.ts]
 export class SyncShop extends Job.Class<SyncShop>("SyncShop")(
 	{ shopId: Schema.String },
-	{ queue: Sync, unique: { key: ({ shopId }) => shopId, for: "10 minutes" } },
+	{ queue: Sync, unique: { key: ({ shopId }) => shopId, ttl: "10 minutes" } },
 	({ shopId }) => syncShop(shopId),
 ) {}
 
@@ -122,7 +122,7 @@ const sent = yield* SyncShop.dispatch({ shopId }); // false: a duplicate, droppe
 
 - when the Job is done, whether it succeeded or was given up (the default, `until: "done"`). Not between tries: a retry still holds it.
 - when the Job starts, with `until: "started"`, so a dispatch while it runs is queued again.
-- always once `for` passes, so a worker that died can't keep it. `for` is required: make it longer than the Job takes, retries included.
+- always once `ttl` passes, so a worker that died can't keep it. `ttl` is required: make it longer than the Job takes, retries included.
 
 There is no "last one wins": the second dispatch is dropped, not the first. Dispatched inside `Db.transaction`, the Lock is taken at once and the Job sent after the commit; a rollback leaves the Lock until `for` passes.
 

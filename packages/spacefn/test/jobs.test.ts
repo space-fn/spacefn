@@ -79,7 +79,7 @@ const shops: string[] = [];
 let shopFails = false;
 class SyncShop extends Job.Class<SyncShop>("SyncShop")(
 	{ shopId: Schema.String },
-	{ queue: Sync, tries: 2, unique: { key: ({ shopId }) => shopId, for: "10 minutes" } },
+	{ queue: Sync, tries: 2, unique: { key: ({ shopId }) => shopId, ttl: "10 minutes" } },
 	({ shopId }) =>
 		shopFails ? Effect.fail("shop down") : Effect.sync(() => void shops.push(shopId)),
 ) {}
@@ -87,7 +87,7 @@ class SyncShop extends Job.Class<SyncShop>("SyncShop")(
 let duringLate: Effect.Effect<boolean, unknown, any> = Effect.succeed(false);
 class SyncLate extends Job.Class<SyncLate>("SyncLate")(
 	{ shopId: Schema.String },
-	{ queue: Sync, unique: { key: ({ shopId }) => shopId, for: "1 minute", until: "started" } },
+	{ queue: Sync, unique: { key: ({ shopId }) => shopId, ttl: "1 minute", until: "started" } },
 	({ shopId }) =>
 		Effect.gen(function* () {
 			// Freed as it starts: a dispatch from inside the run is sent.
@@ -155,10 +155,10 @@ describe("Unique jobs", () => {
 		expect(() =>
 			Job.Class("Bad")(
 				{},
-				{ queue: Sync, unique: { key: () => "k", for: "0 seconds" } },
+				{ queue: Sync, unique: { key: () => "k", ttl: "0 seconds" } },
 				() => Effect.void,
 			),
-		).toThrow(/unique.for/);
+		).toThrow(/unique.ttl/);
 	});
 });
 
