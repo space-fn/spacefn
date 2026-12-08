@@ -274,6 +274,8 @@ export const testApp = <R = never>(
 						if (id !== undefined && users.has(id)) return Option.some(users.get(id));
 						return Option.isSome(own) ? yield* own.value.current : Option.none();
 					}),
+					keyOf: (user) =>
+						Option.isSome(own) ? own.value.keyOf(user) : String((user as { id?: unknown }).id),
 					login: (user) => app((auth) => auth.login(user)),
 					logout: app((auth) => auth.logout),
 					logoutAll: (user, options) => app((auth) => auth.logoutAll(user, options)),

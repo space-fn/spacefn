@@ -90,6 +90,7 @@ const users = Layer.succeed(
 				Option.map((name) => ({ name })),
 			),
 		),
+		keyOf: (user) => (user as { name: string }).name,
 		login: () => Effect.void,
 		logout: Effect.void,
 		logoutAll: () => Effect.void,

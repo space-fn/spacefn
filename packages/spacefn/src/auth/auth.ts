@@ -83,6 +83,8 @@ export interface LogoutAllOptions {
 export interface AuthService {
 	/** The request's signed-in user, if any. Outside a request nobody is. */
 	readonly current: Effect.Effect<Option.Option<unknown>>;
+	/** A user's primary key, encoded: what counts a signed-in user's rate limits. */
+	readonly keyOf: (user: unknown) => string;
 	/** Signs `user` in: a new session, and its cookie on the response. */
 	readonly login: (user: unknown) => Effect.Effect<void>;
 	/** Ends the request's session and expires its cookie. */
@@ -459,6 +461,10 @@ const makeSession = <M extends UserModel>(
 
 		return {
 			current,
+			keyOf: (user) => {
+				const key = encodeKey((user as Record<string, unknown>)[Users.primaryKey]);
+				return typeof key === "string" ? key : JSON.stringify(key);
+			},
 			login,
 			logout,
 			logoutAll,
