@@ -1,4 +1,4 @@
-// The web App's frame around each Page: Ui.shell with the user's workspaces in the
+// The web App's frame around each Page: Ui.Shell.view with the user's workspaces in the
 // sidebar and the ⌘K palette, the open workspace's own pages, and the account menu.
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -32,7 +32,7 @@ export const frame = <M>(
 		(): ReadonlyArray<WorkspaceView> => [],
 	);
 	const signedIn = Option.getOrElse(AsyncResult.value(user), (): User => null);
-	return Ui.shell(h, {
+	return Ui.Shell.view(h, {
 		...o,
 		app: "Mini SaaS",
 		nav: [

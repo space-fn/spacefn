@@ -5,7 +5,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { describe, expect, it } from "vitest";
 
-import { Table, TableArgs, table } from "../../src/kit/blocks/table.ts";
+import { Table } from "../../src/kit/blocks/table.ts";
 
 interface Shop {
 	readonly id: string;
@@ -30,10 +30,10 @@ const render = async (view: (h: EffectHtml.H<string>) => unknown) => {
 	return (await Effect.runPromise(HtmlServer.renderToHtml(C, {}))).html;
 };
 
-describe("Ui.table", () => {
+describe("Ui.Table.view", () => {
 	it("draws a Query's rows in its typed columns", async () => {
 		const out = await render((h) =>
-			table(h, AsyncResult.success(shops), {
+			Table.view(h, AsyncResult.success(shops), {
 				columns: {
 					name: "Name",
 					plan: (shop) => h.strong.children(shop.plan),
@@ -49,7 +49,7 @@ describe("Ui.table", () => {
 
 	it("asks the Page for a sort, a filter and a page", async () => {
 		const out = await render((h) =>
-			table(h, AsyncResult.success({ rows: shops, total: 45 }), {
+			Table.view(h, AsyncResult.success({ rows: shops, total: 45 }), {
 				columns: { name: { header: "Name", sortable: true } },
 				state: { sort: "name", page: 2 },
 				onChange: (state) => JSON.stringify(state),
@@ -65,11 +65,11 @@ describe("Ui.table", () => {
 
 	it("shows skeleton rows while loading, and an empty state", async () => {
 		const loading = await render((h) =>
-			table(h, AsyncResult.initial<ReadonlyArray<Shop>>(true), { columns: { name: "Name" } }),
+			Table.view(h, AsyncResult.initial<ReadonlyArray<Shop>>(true), { columns: { name: "Name" } }),
 		);
 		expect(loading).toContain("ui-skeleton");
 		const none = await render((h) =>
-			table(h, AsyncResult.success<ReadonlyArray<Shop>>([]), { columns: { name: "Name" } }),
+			Table.view(h, AsyncResult.success<ReadonlyArray<Shop>>([]), { columns: { name: "Name" } }),
 		);
 		expect(none).toContain("Nothing here yet");
 	});
@@ -91,7 +91,7 @@ const Orders = EffectHtml.component({
 	name: "Orders",
 	model: Schema.Struct({
 		last: Schema.String,
-		table: TableArgs,
+		table: Table.state,
 		selected: Schema.Array(Schema.String),
 		hidden: Schema.Array(Schema.String),
 	}),
@@ -102,7 +102,7 @@ const Orders = EffectHtml.component({
 	view: (h, model) =>
 		h.div.children(
 			h.output.children(model.last),
-			table(h, AsyncResult.success(shops), {
+			Table.view(h, AsyncResult.success(shops), {
 				columns: { name: "Name", plan: { header: "Plan", hideable: false } },
 				state: model.table,
 				onChange: (table) => JSON.stringify({ table }),
@@ -136,10 +136,10 @@ const scene = (f: (s: HtmlScene.Steps<typeof Orders>) => unknown) =>
 		f(yield* HtmlScene.make(Orders, {}));
 	}).pipe(Effect.scoped, Effect.runSync);
 
-describe("Ui.table actions", () => {
+describe("Ui.Table.view actions", () => {
 	it("draws a row's buttons in a last column that isn't a row key", async () => {
 		const out = await render((h) =>
-			table(h, AsyncResult.success(shops), {
+			Table.view(h, AsyncResult.success(shops), {
 				columns: { name: "Name" },
 				actions: (shop) => (shop.plan === "pro" ? h.button.children(`Remove ${shop.name}`) : null),
 			}),
@@ -152,7 +152,7 @@ describe("Ui.table actions", () => {
 	});
 });
 
-describe("Ui.table selection, menus and columns", () => {
+describe("Ui.Table.view selection, menus and columns", () => {
 	it("selects rows one by one and all at once, and clears them from the bulk bar", () =>
 		scene((s) =>
 			s
@@ -230,10 +230,10 @@ describe("Ui.table selection, menus and columns", () => {
 		));
 
 	it("decodes facet filters in the Query's args", () => {
-		expect(Schema.decodeUnknownSync(TableArgs)({ filters: { plan: ["pro"] }, page: 1 })).toEqual({
+		expect(Schema.decodeUnknownSync(Table.state)({ filters: { plan: ["pro"] }, page: 1 })).toEqual({
 			filters: { plan: ["pro"] },
 			page: 1,
 		});
-		expect(() => Schema.decodeUnknownSync(TableArgs)({ filters: { plan: "pro" } })).toThrow();
+		expect(() => Schema.decodeUnknownSync(Table.state)({ filters: { plan: "pro" } })).toThrow();
 	});
 });

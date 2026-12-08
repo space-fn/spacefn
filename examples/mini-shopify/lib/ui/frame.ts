@@ -1,4 +1,4 @@
-// The dashboard's frame around each Page: Ui.shell with every shop in the sidebar and
+// The dashboard's frame around each Page: Ui.Shell.view with every shop in the sidebar and
 // the ⌘K palette, who is signed in, and the account menu that signs out.
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -24,7 +24,7 @@ export const shopHref = (slug: string) => AppRoute.SShop.href({ params: { shop: 
 export const frame = <M>(h: H<M>, { shops, user, onSignOut, ...o }: FrameOptions<M>) => {
 	const all = Option.getOrElse(AsyncResult.value(shops), (): ReadonlyArray<Shop> => []);
 	const signedIn = Option.getOrElse(AsyncResult.value(user), (): User => null);
-	return Ui.shell(h, {
+	return Ui.Shell.view(h, {
 		...o,
 		app: "Mini Shopify",
 		nav: [

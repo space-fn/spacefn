@@ -6,6 +6,7 @@
 import { Predicate, Schema, SchemaIssue, type Duration } from "effect";
 import { Command as UiCommand, Query as UiQuery, type Component } from "effect/ui";
 
+import { isKitCommandName, type KitCommandName } from "../kit/commands.ts";
 import { eventTopic, isLiveTopic, topicOf, type LiveTopic } from "../services/bus.ts";
 import type { Access, UserFor } from "./access.ts";
 
@@ -300,6 +301,8 @@ const makePrecheck = (name: string, payload: Schema.Struct.Fields, access: Acces
  *   errors: [Conflict],
  * });
  * ```
+ *
+ * The Kit's own Command names are reserved: naming one is a type error.
  */
 export const makeCommand = <
 	const Name extends string,
@@ -309,7 +312,7 @@ export const makeCommand = <
 	const A extends Access<Payload<In>> = Access<Payload<In>>,
 	const Pre extends boolean = false,
 >(
-	name: Name,
+	name: Name & (Name extends KitCommandName ? never : unknown),
 	options: CommandOptions<In, Success, Es, A, Pre>,
 ): UiCommand.Service<
 	CommandId<Name>,
@@ -324,6 +327,7 @@ export const makeCommand = <
 	/** The fields the payload has, for `Form.of`. */
 	readonly fields: In;
 } & (Pre extends true ? { readonly precheck: Precheck<Name, In> } : {}) => {
+	if (isKitCommandName(name)) throw new Error(`Command ${name} is the Kit's: give it another name`);
 	const payload = options.payload ?? ({} as In);
 	const declared = unionOf(options.errors ?? []);
 	const errors = Schema.Union([...(options.errors ?? []), FieldErrors]);

@@ -27,7 +27,7 @@ import { ListWorkspaces } from "#modules/workspaces/api.ts";
 const Secret = Schema.Struct({ secret: Schema.String, uri: Schema.String });
 
 const Message = UiSchema.TaggedEnum({
-	Shell: { shell: Ui.ShellState },
+	Shell: { shell: Ui.Shell.state },
 	ClickedSignOut: {},
 	SignedOut: {},
 	Started: {},
@@ -58,7 +58,7 @@ const ABILITIES = [
 export default Page.access("authenticated")
 	.model(
 		Schema.Struct({
-			shell: Ui.ShellState,
+			shell: Ui.Shell.state,
 			toast: Schema.NullOr(Toast),
 			setup: Schema.NullOr(Secret),
 			code: Schema.String,
@@ -268,7 +268,7 @@ export default Page.access("authenticated")
 											),
 									),
 								),
-						Ui.table(h, h.queries.tokens, {
+						Ui.Table.view(h, h.queries.tokens, {
 							empty: "No tokens yet.",
 							rowActions: (token) => [
 								{
