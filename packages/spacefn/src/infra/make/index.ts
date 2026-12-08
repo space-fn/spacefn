@@ -15,6 +15,7 @@ import module from "./module.ts";
 import notification from "./notification.ts";
 import page from "./page.ts";
 import policy from "./policy.ts";
+import scaffold from "./scaffold.ts";
 import theme from "./theme.ts";
 
 export const generators: readonly Generator[] = [
@@ -27,6 +28,7 @@ export const generators: readonly Generator[] = [
 	mail,
 	notification,
 	page,
+	scaffold,
 	consoleCommand,
 	auth,
 	theme,
