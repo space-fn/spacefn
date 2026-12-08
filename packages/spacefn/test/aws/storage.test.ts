@@ -28,6 +28,24 @@ describe("S3 buckets", () => {
 			expect(url.searchParams.get("X-Amz-Signature")).toMatch(/^[0-9a-f]{64}$/);
 		}).pipe(Effect.provide(buckets)),
 	);
+
+	it.effect("presign a PUT with its type and size signed in", () =>
+		Effect.gen(function* () {
+			const blob = (yield* Bucket).open("uploads");
+			const upload = yield* blob.presignPut!("clips/1.mp4", {
+				contentType: "video/mp4",
+				size: 1234,
+				expiresIn: 900,
+			});
+			const url = new URL(upload.url);
+			expect(url.origin + url.pathname).toBe(
+				"https://app-uploads.s3.us-east-1.amazonaws.com/clips/1.mp4",
+			);
+			expect(url.searchParams.get("X-Amz-Expires")).toBe("900");
+			expect(url.searchParams.get("X-Amz-SignedHeaders")).toBe("content-length;content-type;host");
+			expect(upload.headers).toEqual({ "content-type": "video/mp4", "content-length": "1234" });
+		}).pipe(Effect.provide(buckets)),
+	);
 });
 
 /** S3 answering a multipart upload, recording what it was sent. */

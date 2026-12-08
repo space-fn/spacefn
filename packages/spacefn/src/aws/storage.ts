@@ -330,6 +330,19 @@ const blobAt = (bucket: string, context: Context.Context<Clients>): BlobShape =>
 				Effect.mapError(fail("get", key)),
 				Effect.provide(context),
 			),
+		presignPut: (key, { contentType, size, expiresIn }) =>
+			Presign.presignRequest(
+				S3.putObject,
+				{ Bucket: bucket, Key: key, ContentType: contentType, ContentLength: size },
+				{ expiresIn },
+			).pipe(
+				Effect.map(({ url }) => ({
+					url,
+					headers: { "content-type": contentType, "content-length": String(size) },
+				})),
+				Effect.mapError(fail("put", key)),
+				Effect.provide(context),
+			),
 	};
 };
 
