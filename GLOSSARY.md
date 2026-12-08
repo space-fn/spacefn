@@ -1,6 +1,6 @@
 # spacefn
 
-An Effect-first full-stack TypeScript framework with Laravel's conventions, that deploys anywhere Alchemy does.
+The full-stack TypeScript framework on Effect: you write the app in folders of conventions, spacefn writes the wiring, and Alchemy deploys it.
 
 ## Language
 

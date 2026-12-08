@@ -1,7 +1,7 @@
 {
 	"name": "spacefn",
 	"version": "0.13.0",
-	"description": "Folder-convention framework on Effect, portable across Cloudflare and Node, with its CLI and deploys",
+	"description": "Write the app, spacefn writes the wiring: the full-stack TypeScript framework on Effect, for Cloudflare Workers and Bun",
 	"keywords": [
 		"bun",
 		"cloudflare-workers",

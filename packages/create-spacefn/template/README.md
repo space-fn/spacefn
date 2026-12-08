@@ -1,6 +1,6 @@
 # spacefn app
 
-A [spacefn](https://github.com/space-fn/spacefn) app: folders of convention files on [Effect](https://effect.website), served on Cloudflare Workers or Bun (Docker).
+A [spacefn](https://github.com/space-fn/spacefn) app. You write the app, spacefn writes the wiring: typed on [Effect](https://effect.website), deployed to Cloudflare Workers or Bun (Docker).
 
 ## Commands
 

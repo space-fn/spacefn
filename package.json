@@ -1,7 +1,7 @@
 {
 	"name": "space-root",
 	"private": true,
-	"description": "",
+	"description": "Write the app, spacefn writes the wiring: the full-stack TypeScript framework on Effect, for Cloudflare Workers and Bun",
 	"keywords": [],
 	"license": "Apache-2.0",
 	"author": "wai-lin",
