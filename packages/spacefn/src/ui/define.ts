@@ -8,7 +8,7 @@ import { Command as UiCommand, Query as UiQuery, type Component } from "effect/u
 
 import { isKitCommandName, type KitCommandName } from "../kit/commands.ts";
 import { eventTopic, isLiveTopic, topicOf, type LiveTopic } from "../services/bus.ts";
-import type { Access, UserFor } from "./access.ts";
+import type { Access, EventTag, UserFor } from "./access.ts";
 
 /**
  * A payload that failed its schema: the first messages per field, the 422 of a
@@ -97,8 +97,12 @@ export interface QueryOptions<
 	readonly persist?: boolean;
 }
 
-/** An Event class, or its tag: `ProductSold` or `"ProductSold"`. */
-export type RefreshOn = { readonly tag: string } | string;
+/**
+ * An Event class, or its tag: `ProductSold` or `"ProductSold"`. The tag keeps
+ * the Event's code out of the browser, and is checked against the Event tags
+ * codegen finds.
+ */
+export type RefreshOn = { readonly tag: string } | EventTag;
 
 /** What a per-call `refreshOn` gets: the caller, once `access` let them in, and the payload. */
 export interface RefreshContext<U, P> {

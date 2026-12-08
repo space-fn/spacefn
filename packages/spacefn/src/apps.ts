@@ -5,6 +5,7 @@ import type { ApiHandlers } from "./http/api.ts";
 import type { Endpoint } from "./http/route.ts";
 import type { LocaleSource } from "./lang/locale.ts";
 import { INFRA, type Resource, type ResourceId, type ResourceInfo } from "./resource.ts";
+import type { ModuleName } from "./ui/access.ts";
 
 /** The Platforms spacefn ships. Each is a module: `spacefn/cloudflare`, `spacefn/node`, `spacefn/aws`. */
 export type PlatformName = "cloudflare" | "node" | "aws";
@@ -83,9 +84,9 @@ export interface AppDefinition<U extends readonly Resource[] = readonly Resource
 	/**
 	 * The folders of `modules/` whose `*.server.ts` files this App serves, such as
 	 * `["workspaces"]`. Default every module. `lib/` and the other code folders
-	 * are served either way.
+	 * are served either way. Checked against the folders codegen finds.
 	 */
-	readonly modules?: readonly string[];
+	readonly modules?: readonly ModuleName[];
 	/**
 	 * Raw Alchemy resources for the App, by binding name, for what spacefn has
 	 * no Resource for: on Cloudflare each is a binding of the Worker

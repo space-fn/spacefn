@@ -126,7 +126,7 @@ describe("testApp", () => {
 			success: Schema.Number,
 			errors: [FieldErrors],
 			access: "anyone",
-			refreshOn: ["NoteAdded"],
+			refreshOn: [NoteAdded],
 		});
 		expectTypeOf<ExitOf<typeof Live>>().toEqualTypeOf<Exit.Exit<number, FieldErrors>>();
 	});
