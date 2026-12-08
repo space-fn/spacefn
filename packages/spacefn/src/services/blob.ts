@@ -35,6 +35,12 @@ export interface BlobShape {
 	readonly get: (key: string) => Effect.Effect<Option.Option<BlobObject>, BlobError>;
 	readonly delete: (key: string) => Effect.Effect<void, BlobError>;
 	readonly list: (options?: BlobListOptions) => Effect.Effect<ReadonlyArray<string>, BlobError>;
+	/**
+	 * For drivers whose store serves objects itself (S3): a URL that reads
+	 * `key` for `expiresIn` seconds. The App's blob route redirects to it
+	 * instead of streaming the object through the App.
+	 */
+	readonly presignGet?: (key: string, expiresIn: number) => Effect.Effect<string, BlobError>;
 }
 
 export interface BlobDownloadOptions {

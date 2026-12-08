@@ -24,9 +24,11 @@ import type {
 } from "../manifest.ts";
 import { CLIENT_ERRORS_PATH, clientErrors } from "../observe/client.ts";
 import type { Resource } from "../resource.ts";
+import { BLOB_PATH } from "../services/blob-url.ts";
 import { RPC_PATH } from "../ui/api.ts";
 import { langLayer } from "../ui/lang.ts";
 import { buildApi, serveRpc } from "./api.ts";
+import { blobRoute } from "./blob-route.ts";
 import { csrf } from "./csrf.ts";
 import { healthRoute, pingsOf } from "./health.ts";
 import {
@@ -72,6 +74,7 @@ export const REDACTED_PARAMS: readonly string[] = [
 	"code",
 	"state",
 	"signature",
+	"sig",
 	"password",
 	"secret",
 	"key",
@@ -128,6 +131,7 @@ export const requestSpanName = (manifest: {
 		if (path === RPC_PATH) return "RPC";
 		const method = METHODS.has(request.method) ? request.method : "OTHER";
 		if (path === CLIENT_ERRORS_PATH) return `Endpoint ${method} ${CLIENT_ERRORS_PATH}`;
+		if (path.startsWith(`${BLOB_PATH}/`)) return `Endpoint ${method} ${BLOB_PATH}/:bucket/*`;
 		const page = request.method === "GET" ? pages.find((p) => p.pattern.test(path)) : undefined;
 		if (page) return page.name;
 		const endpoint = endpoints.find((e) => e.pattern.test(path));
@@ -246,6 +250,7 @@ export const httpLayer = <E = never>(
 					healthRoute(pingsOf(manifest, built), { names: manifest.dev === true }),
 				),
 				...(lang && manifest.ui ? [Layer.effectDiscard(overridesRoute(lang)).pipe(provided)] : []),
+				Layer.effectDiscard(blobRoute(manifest.resources ?? [])).pipe(provided),
 				middlewareLayer(root, context, [
 					...(lang ? [localeMiddleware(lang)] : []),
 					...(extra.before ?? []),
