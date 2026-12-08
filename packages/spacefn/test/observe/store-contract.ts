@@ -289,6 +289,21 @@ export const storeContract = (
 			expect(logs.map((l) => l.message)).toEqual(["it's 50%_OFF today"]);
 		}));
 
+	test("stores a batch sent again once, as an exporter's retry sends it", (store, app) =>
+		Effect.gen(function* () {
+			const batch = {
+				spans: [spanRow(app, { spanId: "a" }), spanRow(app, { spanId: "b", start: T - 1 })],
+				logs: [logRow(app), logRow(app)],
+				metrics: [metricRow(app)],
+			};
+			yield* store.write(batch);
+			yield* store.write(batch);
+			expect(yield* store.spans({ since: 0, app })).toEqual(batch.spans);
+			// The same line logged twice is two lines: only the batch sent again is one.
+			expect(yield* store.logs({ since: 0, app })).toEqual(batch.logs);
+			expect(yield* store.metrics({ since: 0, app })).toEqual(batch.metrics);
+		}));
+
 	test("writes nothing for an empty batch", (store, app) =>
 		Effect.gen(function* () {
 			yield* store.write(none);

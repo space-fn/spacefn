@@ -78,6 +78,11 @@ CREATE TABLE rollups (
 		id: "0002_exception_page",
 		sql: `ALTER TABLE exception_groups ADD COLUMN last_url TEXT;`,
 	},
+	{
+		id: "0003_batch_keys",
+		sql: `CREATE TABLE written_batches (key TEXT PRIMARY KEY, time REAL NOT NULL);
+CREATE TABLE counted_batches (key TEXT PRIMARY KEY, time REAL NOT NULL);`,
+	},
 ] as const;
 
 /** Observe's Database, `observe`: binding `DB_OBSERVE`, D1 on Cloudflare, libSQL elsewhere. */

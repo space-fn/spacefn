@@ -58,6 +58,19 @@ export class TelemetryStore extends Context.Service<TelemetryStore, Store>()(
 
 const DEFAULT_LIMIT = 500;
 
+/** How long a batch's key is kept: far longer than an exporter goes on retrying. */
+export const KEY_MS = 86_400_000;
+
+/** A batch's identity, a SHA-256 of its rows: what is sent again has the same one. */
+export const batchKey = (batch: unknown) =>
+	Effect.promise(async () => {
+		const digest = await crypto.subtle.digest(
+			"SHA-256",
+			new TextEncoder().encode(JSON.stringify(batch)),
+		);
+		return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+	});
+
 /** `where` clauses for a filter, with `?` parameters; `time` is the column the window is on. */
 export const whereOf = (
 	time: string,
@@ -242,14 +255,26 @@ export const sqliteStore = (connection: DbConnection): Store => {
 	};
 	return {
 		name: "sqlite",
-		write: ({ spans, logs, metrics }) => {
-			const statements = [
-				...inserts("spans", SPAN_COLUMNS, spans.map(spanValues)),
-				...inserts("logs", LOG_COLUMNS, logs.map(logValues)),
-				...inserts("metrics", METRIC_COLUMNS, metrics.map(metricValues)),
-			];
-			return statements.length ? connection.atomic(statements) : Effect.void;
-		},
+		// A batch sent again, as an exporter retries one whose answer it lost, is written once.
+		write: (batch) =>
+			Effect.gen(function* () {
+				const statements = [
+					...inserts("spans", SPAN_COLUMNS, batch.spans.map(spanValues)),
+					...inserts("logs", LOG_COLUMNS, batch.logs.map(logValues)),
+					...inserts("metrics", METRIC_COLUMNS, batch.metrics.map(metricValues)),
+				];
+				if (statements.length === 0) return;
+				const key = yield* batchKey(batch);
+				const seen = yield* query(connection, "SELECT 1 FROM written_batches WHERE key = ?", [key]);
+				if (seen.length) return;
+				yield* connection.atomic([
+					{
+						sql: "INSERT INTO written_batches (key, time) VALUES (?, ?)",
+						params: [key, Date.now()],
+					},
+					...statements,
+				]);
+			}),
 		spans: (filter) => select("spans", "start", filter, spanOf, "name"),
 		logs: (filter) => select("logs", "time", filter, logOf, "message"),
 		metrics: (filter) => select("metrics", "time", filter, metricOf),
@@ -258,6 +283,7 @@ export const sqliteStore = (connection: DbConnection): Store => {
 				{ sql: "DELETE FROM spans WHERE start < ?", params: [before] },
 				{ sql: "DELETE FROM logs WHERE time < ?", params: [before] },
 				{ sql: "DELETE FROM metrics WHERE time < ?", params: [before] },
+				{ sql: "DELETE FROM written_batches WHERE time < ?", params: [Date.now() - KEY_MS] },
 			]),
 	};
 };
