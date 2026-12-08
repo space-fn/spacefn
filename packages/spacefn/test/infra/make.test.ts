@@ -16,6 +16,7 @@ import migration, { migrationSource, timestamp } from "../../src/infra/make/migr
 import model from "../../src/infra/make/model.ts";
 import module from "../../src/infra/make/module.ts";
 import page from "../../src/infra/make/page.ts";
+import policy from "../../src/infra/make/policy.ts";
 import { fixtureApp } from "./fixture.ts";
 
 const none = Option.none<string>();
@@ -74,6 +75,7 @@ describe("space make:*", () => {
 						migration: true,
 						factory: true,
 					})),
+					...(yield* policy.run(root, { name: "Order", module: none })),
 					...(yield* migration.run(root, { name: "add_note_to_orders", db: Option.some("shop") })),
 					...(yield* job.run(root, { name: "SendReceipt", module: shops, queue: none })),
 					...(yield* event.run(root, { name: "ShopClosed", module: shops })),
@@ -89,6 +91,7 @@ describe("space make:*", () => {
 					expect.stringMatching(
 						/^created database\/shop\/migrations\/\d{4}_\d\d_\d\d_\d{6}_create_orders\.ts$/,
 					),
+					"created modules/orders/policies.ts",
 					expect.stringMatching(
 						/^created database\/shop\/migrations\/\d{4}_\d\d_\d\d_\d{6}_add_note_to_orders\.ts$/,
 					),
@@ -113,6 +116,11 @@ describe("space make:*", () => {
 				);
 				expect(models).toContain('{ table: "orders", db: ShopDb }');
 				expect(models).toContain("OrderFactory = Model.factory(Order");
+				const policies = yield* Effect.promise(() =>
+					readFile(join(root, "modules/orders/policies.ts"), "utf8"),
+				);
+				expect(policies).toContain('import { Order } from "./models.ts";');
+				expect(policies).toContain("OrderPolicy = Policy.for(Order, {");
 
 				yield* gen(root, "dev", yield* loadInfra(root));
 				const tsrs = spawnSync(
