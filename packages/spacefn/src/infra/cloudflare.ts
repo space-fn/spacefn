@@ -266,6 +266,8 @@ const deployApp = (
 			if (directUploads)
 				bindings[bucketUploadsBinding(binding)] = CF.R2.S3Credentials(bucket, { access: "write" });
 		}
+		// What resizes an Attachment's Variants.
+		if (app.buckets.length > 0) bindings.IMAGES = CF.Images.Images("IMAGES");
 
 		// A Mailer is a `send_email` binding, from a sending subdomain set up in its zone.
 		for (const { name: domain, binding } of app.mailers) {
