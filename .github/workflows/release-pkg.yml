@@ -6,6 +6,8 @@ name: Release
 #   npmjs.com for this repository, workflow release-pkg.yml and environment npm.
 # - vscode: the wai-lin publisher needs a trusted publishing policy on the
 #   Marketplace for this repository, workflow release-pkg.yml and environment production.
+# - site: Cloudflare has no OIDC for deploys, so it reads a scoped token from the
+#   cloudflare environment, which `pnpm --filter spacefn-site deploy:ci` (site/infra/ci.ts) sets.
 
 on:
   pull_request:
@@ -91,3 +93,42 @@ jobs:
         # The workspace's own vsce, which pnpm-lock.yaml pins.
         run: |
           "$GITHUB_WORKSPACE/packages/vscode-spacefn/node_modules/.bin/vsce" publish --oidc
+
+  site:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    environment: cloudflare
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # A merged PR deploys only when it changed what the site is built from; a manual run always does.
+      - name: Check for site changes
+        id: check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] ||
+            ! git diff --quiet "$BASE" HEAD -- site packages/docs packages/spacefn/src packages/spacefn/package.json pnpm-lock.yaml; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The site's sources haven't changed since the last release"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.check.outputs.deploy == 'true'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.check.outputs.deploy == 'true'
+        with:
+          node-version: 26.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.check.outputs.deploy == 'true'
+      - name: Deploy the site
+        if: steps.check.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --filter spacefn-site run deploy --yes
