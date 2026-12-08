@@ -34,6 +34,7 @@ import {
 	type RequestHeaders,
 	type Unchecked,
 } from "spacefn/internal/runtime";
+import { sharpImages } from "spacefn/internal/sharp";
 
 import { lockLayer } from "./lock.ts";
 import {
@@ -93,6 +94,7 @@ export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 	Layer.mergeAll(kvLayer, rateLimiterLayer, lockLayer, blobLayer, bucketLayer, queueLayer).pipe(
 		Layer.provideMerge(clients),
 		Layer.merge(onceBus),
+		Layer.merge(sharpImages),
 		Layer.merge(Mail.platform(manifest)),
 		Layer.merge(Layer.succeed(DbConnector, connect)),
 	);
