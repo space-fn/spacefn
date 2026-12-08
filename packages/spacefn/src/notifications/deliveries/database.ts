@@ -1,7 +1,8 @@
-import { Clock, Duration, Effect, Option } from "effect";
+import { Clock, Duration, Effect, Option, Schema } from "effect";
 import type { SqlError } from "effect/sql";
 
-import { sqlFor } from "../../db/model/query.ts";
+import { Class } from "../../db/model/model.ts";
+import { makeQuery, sqlFor, type Paginated } from "../../db/model/query.ts";
 import type { ModelLike } from "../../db/model/relation.ts";
 import { Bus, topicOf } from "../../services/bus.ts";
 import type { RecipientModel, RowDb, StoredData } from "../notification.ts";
@@ -81,6 +82,66 @@ const toStored = (row: Row): StoredNotification => {
 		read: row.read_at !== null,
 	};
 };
+
+/** The notifications table as a Model, one per database class, so `list` can `paginate`. */
+const rowModels = new WeakMap<object, ModelLike>();
+const rowModel = (db: object): ModelLike => {
+	const known = rowModels.get(db);
+	if (known) return known;
+	const made = (Class as (identifier: string) => (fields: object, options: object) => ModelLike)(
+		"Notification",
+	)(
+		{
+			id: Schema.String,
+			recipientType: Schema.String,
+			recipientId: Schema.String,
+			type: Schema.String,
+			data: Schema.String,
+			// A big integer: a number, a bigint or a string, by driver.
+			readAt: Schema.Unknown,
+			createdAt: Schema.Unknown,
+		},
+		{ table: TABLE, db },
+	);
+	rowModels.set(db, made);
+	return made;
+};
+
+export interface ListOptions {
+	/** The page, from 1. */
+	readonly page: number;
+	readonly perPage: number;
+}
+
+/**
+ * One page of all of `to`'s notifications, read or not, newest first, with the
+ * count of them all: the bell's "see all" page.
+ */
+export const list = <T extends object>(
+	to: T,
+	options: ListOptions,
+): Effect.Effect<Paginated<StoredNotification>, SqlError.SqlError, RowDb<T>> =>
+	Effect.gen(function* () {
+		const model = rowModel((to.constructor as unknown as ModelLike).db);
+		const { type, id } = recipientOf(to);
+		const columns = (model as unknown as { columns: Record<string, any> }).columns;
+		const page = yield* makeQuery<ModelLike, Record<string, unknown>, never>(model)
+			.where(columns.recipientType.eq(type), columns.recipientId.eq(id))
+			.orderBy(columns.createdAt.desc(), columns.id.desc())
+			.paginate(options);
+		return {
+			...page,
+			rows: page.rows.map((row) =>
+				toStored({
+					id: row.id,
+					type: row.type,
+					data: row.data,
+					read_at: row.readAt,
+					created_at: row.createdAt,
+				} as Row),
+			),
+		};
+	}) as never;
 
 /** `to`'s unread notifications, newest first. */
 export const unread = <T extends object>(

@@ -67,6 +67,7 @@ export {
 	NotifyOutbox,
 	type AnyNotification,
 	type DeliveryName,
+	type ListOptions,
 	type NotificationClass,
 	type NotifyJobOptions,
 	type PruneOptions,

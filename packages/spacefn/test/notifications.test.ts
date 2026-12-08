@@ -182,6 +182,33 @@ describe("Notifications", () => {
 		}).pipe(Effect.provide(services)),
 	);
 
+	it.effect("lists a Recipient's notifications a page at a time, newest first, read or not", () =>
+		Effect.gen(function* () {
+			const ada = yield* User.create({ email: "ada@example.com", wantsMail: false });
+			const bob = yield* User.create({ email: "bob@example.com", wantsMail: false });
+			for (const name of ["one", "two", "three"]) {
+				yield* Notify.send(ada, new Welcome({ name }));
+				yield* TestClock.adjust("1 minute");
+			}
+			yield* Notify.send(bob, new Welcome({ name: "Bob" }));
+			yield* Notifications.markAllRead(ada);
+
+			const first = yield* Notifications.list(ada, { page: 1, perPage: 2 });
+			expect(first).toMatchObject({ total: 3, page: 1, perPage: 2, pages: 2 });
+			expect(first.rows.map((n) => [n.title, n.read])).toEqual([
+				["Welcome, three", true],
+				["Welcome, two", true],
+			]);
+			expect(first.rows[0]).toMatchObject({ type: "Welcome", at: 120_000 });
+			const second = yield* Notifications.list(ada, { page: 2, perPage: 2 });
+			expect(second.rows.map((n) => n.title)).toEqual(["Welcome, one"]);
+			expect(yield* Notifications.list(ada, { page: 3, perPage: 2 })).toMatchObject({
+				rows: [],
+				total: 3,
+			});
+		}).pipe(Effect.provide(services)),
+	);
+
 	it.effect("prunes read notifications older than olderThan, and keeps unread ones", () =>
 		Effect.gen(function* () {
 			const ada = yield* User.create({ email: "ada@example.com", wantsMail: false });
