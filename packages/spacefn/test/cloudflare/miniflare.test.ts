@@ -89,6 +89,32 @@ describe("worker in workerd", () => {
 		expect(statuses).toEqual([200, 200, 429]);
 	});
 
+	it("upgrades a websocket Channel, its broadcasts through the topic's Durable Object", async () => {
+		const open = async () => {
+			const response = await mf.dispatchFetch(
+				"https://app.test/_space/channels/echo/:room?room=1",
+				{
+					headers: { upgrade: "websocket" },
+				},
+			);
+			expect(response.status).toBe(101);
+			const ws = response.webSocket!;
+			ws.accept();
+			const messages: unknown[] = [];
+			ws.addEventListener("message", (event) => messages.push(JSON.parse(event.data as string)));
+			return { ws, messages };
+		};
+		const ann = await open();
+		const bob = await open();
+		// Both subscribed on the Durable Object before the 101.
+		ann.ws.send(JSON.stringify({ _tag: "Say", text: "hi" }));
+		for (let i = 0; i < 300 && bob.messages.length === 0; i++)
+			await new Promise((wake) => setTimeout(wake, 10));
+		expect(bob.messages).toEqual([{ _tag: "Said", text: "hi" }]);
+		ann.ws.close();
+		bob.ws.close();
+	});
+
 	it("delivers Bus messages through the topic's Durable Object", async () => {
 		expect((await call("/bus")).body).toEqual(["first", "second"]);
 	});
