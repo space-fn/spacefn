@@ -22,7 +22,7 @@ export class SendVerification extends Job.Class<SendVerification>("SendVerificat
 			const subject = yield* verifySubject(user);
 			const token = yield* VerifyEmail.issue(subject, yield* AuthSecret);
 			const link = `${yield* AppUrl}/verify-email/${token}`;
-			yield* Mail.send(new VerifyEmailMail({ to: user.email, name: user.name, link }));
+			yield* Mail.send(new VerifyEmailMail({ name: user.name, link }), { to: user.email });
 		}),
 ) {}
 
@@ -42,6 +42,6 @@ export class SendPasswordReset extends Job.Class<SendPasswordReset>("SendPasswor
 			const subject = yield* resetSubject(user);
 			const token = yield* PasswordReset.issue(subject, yield* AuthSecret);
 			const link = `${yield* AppUrl}/reset-password/${token}`;
-			yield* Mail.send(new ResetPasswordMail({ to: user.email, name: user.name, link }));
+			yield* Mail.send(new ResetPasswordMail({ name: user.name, link }), { to: user.email });
 		}),
 ) {}

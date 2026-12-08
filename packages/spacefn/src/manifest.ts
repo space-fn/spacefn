@@ -121,6 +121,8 @@ export interface SpaceManifest {
 	readonly errorPages?: readonly ManifestErrorPage[];
 	/** The Resources the App lists in `uses`, imported from `infra/`. */
 	readonly resources: readonly Resource[];
+	/** The modules that declare a Mailable or a Notification naming a queue: imported, so their classes are known. */
+	readonly queued?: readonly unknown[];
 	/** The databases it lists, with their generated service classes. */
 	readonly db: readonly ManifestDb[];
 	/** Set when `app/lang/` has Lang files. */

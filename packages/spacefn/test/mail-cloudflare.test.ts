@@ -3,15 +3,13 @@ import { Effect, Layer, Schema } from "effect";
 
 import { binding } from "../src/cloudflare/bindings.ts";
 import { SendEmailBindings } from "../src/services/mail/cloudflare.ts";
-import { Mail, Mailable } from "../src/services/mail/index.ts";
+import { Mail, Mailable, MailDriver, Mailer } from "../src/services/mail/index.ts";
 
-const Mailer = Mail.sender({ domain: "mail.example.com" });
+const Outgoing = Mailer.make("outgoing", { domain: "mail.example.com" });
 
 class Invoice extends Mailable.Class<Invoice>("Invoice")(
-	{ to: Schema.String, replyTo: Schema.Array(Schema.String) },
+	{ replyTo: Schema.Array(Schema.String) },
 	{
-		cc: () => "books@example.com",
-		bcc: () => "audit@example.com",
 		replyTo: (mail) => mail.replyTo,
 		subject: () => "Your invoice",
 		view: (h) => h.p("Attached."),
@@ -22,9 +20,9 @@ class Invoice extends Mailable.Class<Invoice>("Invoice")(
 
 const sent: unknown[] = [];
 const cloudflare = (env: Record<string, unknown>) =>
-	Mail.cloudflare(Mailer).pipe(
+	MailDriver.cloudflare(Outgoing).pipe(
 		Layer.provide([
-			Mailer.layer,
+			Outgoing.layer,
 			Layer.succeed(SendEmailBindings, (name: string) => binding(env, name, "send_email")),
 		]),
 	);
@@ -32,11 +30,15 @@ const worker = cloudflare({
 	MAILER_MAIL_EXAMPLE_COM: { send: async (message: unknown) => void sent.push(message) },
 });
 
-describe("Mail.cloudflare", () => {
+describe("MailDriver.cloudflare", () => {
 	it.effect("sends through the Mailer's send_email binding", () =>
 		Effect.gen(function* () {
 			sent.length = 0;
-			yield* Mail.send(new Invoice({ to: "Ada <ada@example.com>", replyTo: ["help@example.com"] }));
+			yield* Mail.send(new Invoice({ replyTo: ["help@example.com"] }), {
+				to: "Ada <ada@example.com>",
+				cc: "books@example.com",
+				bcc: "audit@example.com",
+			});
 			expect(sent).toEqual([
 				{
 					from: "no-reply@mail.example.com",
@@ -63,9 +65,11 @@ describe("Mail.cloudflare", () => {
 	it.effect("takes one Reply-To address", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
-				Mail.send(
-					new Invoice({ to: "ada@example.com", replyTo: ["a@example.com", "b@example.com"] }),
-				),
+				Mail.send(new Invoice({ replyTo: ["a@example.com", "b@example.com"] }), {
+					to: "ada@example.com",
+					cc: "books@example.com",
+					bcc: "audit@example.com",
+				}),
 			);
 			expect(error.message).toContain("Invoice has more than one Reply-To address");
 		}).pipe(Effect.provide(worker)),
@@ -74,7 +78,11 @@ describe("Mail.cloudflare", () => {
 	it.effect("fails with a MailError when Cloudflare refuses", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(
-				Mail.send(new Invoice({ to: "ada@example.com", replyTo: [] })),
+				Mail.send(new Invoice({ replyTo: [] }), {
+					to: "ada@example.com",
+					cc: "books@example.com",
+					bcc: "audit@example.com",
+				}),
 			);
 			expect(error._tag).toBe("MailError");
 			expect(error.message).toBe("Cloudflare refused the mail");

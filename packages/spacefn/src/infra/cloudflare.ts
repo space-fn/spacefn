@@ -167,7 +167,7 @@ const inboxRouting = (app: DeployApp, workerName: Output.Output<string>) =>
 					code: "DEPLOY_INBOX_APEX",
 					message: `Inbox ${name} would take every mail of ${domain}: it is the zone itself`,
 					file: "infra/",
-					hint: `Receive on a subdomain such as in.${domain}, or pass apex: true to Mail.inbox if no one else gets mail at ${domain}.`,
+					hint: `Receive on a subdomain such as in.${domain}, or pass apex: true to Inbox.make if no one else gets mail at ${domain}.`,
 				});
 			yield* app.shared(
 				`EMAIL_ROUTING_${zone.id}`,

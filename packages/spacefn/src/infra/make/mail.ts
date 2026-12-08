@@ -1,5 +1,5 @@
-// space make:mail <Name>: a Mailable in modules/<module>/mail.ts, and with
-// --queued the Mail.job that sends it later.
+// space make:mailable <Name>: a Mailable in modules/<module>/mail.ts, and with
+// --queued (or --queue) the Queue its class names, so Mail.queue sends it later.
 import { Effect, Option } from "effect";
 import { Argument, Flag } from "effect/cli";
 
@@ -13,21 +13,35 @@ import {
 } from "./generator.ts";
 import { pickQueue } from "./job.ts";
 
-export default generator({
-	name: "mail",
+/** `--queued` and `--queue`, shared with make:notification. */
+export const queueOptions = {
+	queued: Flag.Boolean("queued").pipe(
+		Flag.withDescription("Name a Queue in its class, so it can be sent later with .queue"),
+		Flag.withDefault(false),
+	),
+	queue: Flag.String("queue").pipe(
+		Flag.withDescription("The Queue from infra/queue.ts. Implies --queued. Default: the only one"),
+		Flag.optional,
+	),
+};
+
+/** The Queue the class names, if any. */
+export const queueOf = (
+	root: string,
+	input: { readonly queued: boolean; readonly queue: Option.Option<string> },
+) =>
+	input.queued || Option.isSome(input.queue)
+		? pickQueue(root, Option.getOrUndefined(input.queue)).pipe(Effect.map(Option.some))
+		: Effect.succeed(Option.none<string>());
+
+const mailable = generator({
+	name: "mailable",
 	description:
-		"A Mailable in modules/<module>/mail.ts: send it with Mail.send, or later with --queued",
+		"A Mailable in modules/<module>/mail.ts: send it with Mail.send, or later with --queued and Mail.queue",
 	config: {
 		name: Argument.String("name").pipe(Argument.withDescription("e.g. InvoicePaidMail")),
 		module: moduleOption,
-		queued: Flag.Boolean("queued").pipe(
-			Flag.withDescription("Also make the Mail.job that sends it later, from a Queue"),
-			Flag.withDefault(false),
-		),
-		queue: Flag.String("queue").pipe(
-			Flag.withDescription("With --queued, the Queue from infra/queue.ts. Default: the only one"),
-			Flag.optional,
-		),
+		...queueOptions,
 	},
 	run: (root, input) =>
 		Effect.gen(function* () {
@@ -35,43 +49,39 @@ export default generator({
 			const module = yield* pickModule(root, Option.getOrUndefined(input.module));
 			const title = words(Name.replace(/Mail$/, "")).join(" ");
 			const subject = title.charAt(0).toUpperCase() + title.slice(1);
-			const queue = input.queued
-				? yield* pickQueue(root, Option.getOrUndefined(input.queue))
-				: undefined;
-			const mailable = yield* appendToFile(root, `modules/${module}/mail.ts`, {
-				name: Name,
-				imports: [
-					{ from: "effect", names: ["Schema"] },
-					{ from: "spacefn", names: ["Mailable"] },
-				],
-				code: [
-					`/** Send it with Mail.send(new ${Name}({ to })). */`,
-					`export class ${Name} extends Mailable.Class<${Name}>("${Name}")(`,
-					"\t{ to: Schema.String },",
-					"\t{",
-					`\t\tsubject: () => "${subject}",`,
-					`\t\tview: (h) => h.p("${subject}"),`,
-					`\t\ttext: () => "${subject}",`,
-					"\t},",
-					") {}",
-					"",
-				].join("\n"),
-			});
-			if (queue === undefined) return [mailable];
+			const queue = Option.getOrUndefined(yield* queueOf(root, input));
 			return [
-				mailable,
 				yield* appendToFile(root, `modules/${module}/mail.ts`, {
-					name: `Send${Name}`,
+					name: Name,
 					imports: [
-						{ from: "spacefn", names: ["Mail"] },
-						{ from: "#infra/queue.ts", names: [queue] },
+						{ from: "spacefn", names: ["Mailable"] },
+						...(queue === undefined ? [] : [{ from: "#infra/queue.ts", names: [queue] }]),
 					],
 					code: [
-						`/** Sends ${Name} later: Send${Name}.send(new ${Name}({ to })). List it in the \`jobs\` of the entry.ts of the App that runs ${queue}. */`,
-						`export const Send${Name} = Mail.job({ queue: ${queue}, mailables: [${Name}] });`,
+						queue === undefined
+							? `/** Send it with Mail.send(new ${Name}({}), { to }). */`
+							: `/** Send it with Mail.queue(new ${Name}({}), { to }), by the App that runs ${queue}, or now with Mail.send. */`,
+						`export class ${Name} extends Mailable.Class<${Name}>("${Name}")(`,
+						"\t{},",
+						"\t{",
+						...(queue === undefined ? [] : [`\t\tqueue: ${queue},`]),
+						`\t\tsubject: () => "${subject}",`,
+						`\t\tview: (h) => h.p("${subject}"),`,
+						`\t\ttext: () => "${subject}",`,
+						"\t},",
+						") {}",
 						"",
 					].join("\n"),
 				}),
 			];
 		}),
 });
+
+export default mailable;
+
+/** @deprecated `space make:mail`, the old name of make:mailable. */
+export const mailAlias = {
+	...mailable,
+	name: "mail",
+	description: "Deprecated: use make:mailable",
+};

@@ -25,12 +25,12 @@ export class NotifyAssignee extends Job.Class<NotifyAssignee>("NotifyAssignee")(
 			const ref = refOf(project, issue);
 			yield* Mail.send(
 				new AssignedMail({
-					to: assignee.email,
 					ref,
 					title: issue.title,
 					link: `${yield* AppUrl}/w/${workspace.slug}/issues/${ref}`,
 				}),
 				{
+					to: assignee.email,
 					idempotencyKey: `assigned/${issue.id}/${assignee.id}/${DateTime.toEpochMillis(issue.updatedAt)}`,
 				},
 			);
@@ -78,7 +78,8 @@ export class SendDigests extends Job.Class<SendDigests>("SendDigests")(
 			for (const [userId, lines] of byUser) {
 				const user = yield* User.find(userId);
 				if (Option.isNone(user)) continue;
-				yield* Mail.send(new DigestMail({ to: user.value.email, lines }), {
+				yield* Mail.send(new DigestMail({ lines }), {
+					to: user.value.email,
 					idempotencyKey: `digest/${userId}/${run.id}`,
 				});
 			}

@@ -3,6 +3,8 @@ import type { View } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 
 import { escapeHtml } from "../../html.ts";
+import { INFRA } from "../../resource.ts";
+import type { QueueResource } from "../queue.ts";
 import { type Attachment, MailError, type MailMessage, MiB } from "./message.ts";
 
 const MailableTypeId = "~spacefn/Mailable";
@@ -11,12 +13,17 @@ type HtmlHelper = View.HelperBase<never, unknown> & Record<string, any>;
 
 type Addresses = string | readonly string[];
 
-export interface MailableOptions<Self, R = never> {
-	/** Who gets it. Default: the Mailable's `to` field. */
-	readonly to?: (mail: Self) => Addresses;
-	readonly cc?: (mail: Self) => Addresses;
+/** Who gets a mail: the option of `Mail.send` and `Mail.queue`. */
+export interface Recipients {
+	readonly to: Addresses;
+	readonly cc?: Addresses | undefined;
 	/** Who gets it unseen: no header names them. */
-	readonly bcc?: (mail: Self) => Addresses;
+	readonly bcc?: Addresses | undefined;
+}
+
+export interface MailableOptions<Self, R = never, Name extends string = never> {
+	/** The queue `Mail.queue` sends it from. Without one, `Mail.queue` is a type error. */
+	readonly queue?: QueueResource<Name>;
 	/** Where replies go. Default: the sender. */
 	readonly replyTo?: (mail: Self) => Addresses;
 	/** Default: the Mail driver's `from`. */
@@ -46,10 +53,15 @@ export interface MailableNeeds<R> {
 /** What sending `M` needs beyond `Mail`: nothing for a plain `object`. */
 export type NeedsOf<M> = M extends MailableNeeds<infer R> ? (unknown extends R ? never : R) : never;
 
+/** The queue a Mailable's class names: a phantom on its instances, so `Mail.queue` takes only those. */
+export interface MailableQueue<Name extends string> {
+	readonly "~spacefn/mailQueue": Name;
+}
+
 /** What spacefn reads of a Mailable class. */
 interface MailableInfo {
 	readonly tag: string;
-	readonly options: MailableOptions<any, any>;
+	readonly options: MailableOptions<any, any, string>;
 }
 
 /** A Mailable class, from `Mailable.Class`: a Schema class with a subject and a view. */
@@ -64,7 +76,7 @@ export const isMailable = (value: unknown): boolean =>
 export const infoOf = (mail: object): MailableInfo =>
 	(mail.constructor as unknown as { readonly [MailableTypeId]: MailableInfo })[MailableTypeId];
 
-/** Any Mailable class, as `Mail.job` lists them. */
+/** Any Mailable class. */
 export type AnyMailableClass = Schema.Top & { readonly [MailableTypeId]: MailableInfo };
 
 /** The tag of a Mailable class, or undefined for a class that isn't one. */
@@ -103,23 +115,19 @@ export interface RenderOptions {
  */
 export const renderMail = <M extends object>(
 	mail: M,
+	to: Recipients,
 	render?: RenderOptions,
 ): Effect.Effect<MailMessage, MailError, NeedsOf<M>> =>
 	Effect.gen(function* () {
 		const { tag, options } = infoOf(mail);
-		const recipients =
-			list(options.to ? options.to(mail) : (mail as { readonly to?: unknown }).to) ?? [];
+		const recipients = list(to?.to) ?? [];
 		if (recipients.length === 0 || recipients.some((r) => typeof r !== "string"))
 			return yield* new MailError({
-				message: `${tag} has no recipient: give it a to field or a to option`,
+				message: `${tag} has no recipient: send it with { to }`,
 			});
-		const addresses = (field: "cc" | "bcc" | "replyTo") => {
-			const option = options[field];
-			return option ? list(option(mail)) : undefined;
-		};
-		const cc = addresses("cc");
-		const bcc = addresses("bcc");
-		const replyTo = addresses("replyTo");
+		const cc = list(to.cc);
+		const bcc = list(to.bcc);
+		const replyTo = options.replyTo ? list(options.replyTo(mail)) : undefined;
 		const invalid = [...recipients, ...(cc ?? []), ...(bcc ?? []), ...(replyTo ?? [])].find(
 			(recipient) => !isAddress(recipient),
 		);
@@ -192,31 +200,49 @@ export const renderMail = <M extends object>(
 		),
 	);
 
+/** The Mailable classes that name each queue, by queue name, then by tag: what its Job decodes. */
+const queued = new Map<string, Map<string, AnyMailableClass>>();
+
+/** @internal The queues Mailables name, each with its classes by tag. */
+export const queuedMailables = (): ReadonlyMap<string, ReadonlyMap<string, AnyMailableClass>> =>
+	queued;
+
 /**
  * An email, as a Schema class: its fields, a subject and an Effect UI view.
- * Send it with `Mail.send`; to send it later, send it from a Job.
+ * Send it now with `Mail.send`, or later with `Mail.queue` when the class
+ * names a `queue`.
  *
  * ```ts
  * export class WelcomeMail extends Mailable.Class<WelcomeMail>("WelcomeMail")(
- *   { to: Schema.String, name: Schema.String },
+ *   { name: Schema.String },
  *   {
+ *     queue: Emails,
  *     subject: (mail) => `Welcome, ${mail.name}`,
  *     view: (h, mail) => h.div([h.h1(`Hi ${mail.name}`), h.p("Your shop is ready.")]),
  *   },
  * ) {}
+ *
+ * yield* Mail.queue(new WelcomeMail({ name }), { to: user.email });
  * ```
  */
 export const Mailable = {
 	Class:
 		<Self = never>(tag: string) =>
-		<const Fields extends Schema.Struct.Fields, R = never>(
+		<const Fields extends Schema.Struct.Fields, R = never, const Name extends string = never>(
 			fields: Fields,
-			options: MailableOptions<Schema.Struct.Type<Fields>, R>,
+			options: MailableOptions<Schema.Struct.Type<Fields>, R, Name>,
 		) => {
 			const Base = Schema.Class<Self>(tag)(fields);
 			Object.defineProperty(Base, MailableTypeId, { value: { tag, options } });
+			if (options.queue) {
+				const name = options.queue[INFRA].name;
+				const byTag = queued.get(name) ?? new Map<string, AnyMailableClass>();
+				// The same class made again (a module reloaded in dev) takes its place.
+				byTag.set(tag, Base as unknown as AnyMailableClass);
+				queued.set(name, byTag);
+			}
 			return Base as typeof Base & { readonly [MailableTypeId]: MailableInfo } & (new (
 					...args: any[]
-				) => MailableNeeds<R>);
+				) => MailableNeeds<R> & ([Name] extends [never] ? {} : MailableQueue<Name>));
 		},
 } as const;

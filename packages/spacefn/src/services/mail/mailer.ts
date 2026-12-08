@@ -10,9 +10,9 @@ import {
 import { MailError } from "./message.ts";
 import { bareAddress } from "./mime.ts";
 
-export interface MailerInfo<Domain extends string = string> extends ResourceInfo<"mailer", Domain> {
+export interface MailerInfo<Name extends string = string> extends ResourceInfo<"mailer", Name> {
 	/** The domain it sends from, e.g. `mail.example.com`. */
-	readonly domain: Domain;
+	readonly domain: string;
 	/** Its binding, e.g. `MAILER_MAIL_EXAMPLE_COM`: the `send_email` binding on Cloudflare. */
 	readonly binding: string;
 }
@@ -23,29 +23,27 @@ export interface MailerShape {
 	readonly binding: string;
 }
 
-type Id<Domain extends string> = ResourceId<`mailer:${Domain}`>;
+type Id<Name extends string> = ResourceId<`mailer:${Name}`>;
 
 /**
- * A **Mailer**, the Resource `Mail.sender` declares in `infra/`: sending from
- * the App's own domain. `Mail.cloudflare(Mailer)` and `Mail.ses(Mailer)` send
- * through it.
+ * A **Mailer**, the Resource `Mailer.make` declares in `infra/`: sending from
+ * the App's own domain. `MailDriver.cloudflare(Mailer)` and
+ * `MailDriver.ses(Mailer)` send through it.
  */
-export type MailerResource<Domain extends string = string> = Context.Service<
-	Id<Domain>,
-	MailerShape
-> &
-	Resource<MailerInfo<Domain>> & {
-		readonly domain: Domain;
-		readonly layer: Layer.Layer<Id<Domain>>;
+export type MailerResource<Name extends string = string> = Context.Service<Id<Name>, MailerShape> &
+	Resource<MailerInfo<Name>> & {
+		readonly domain: string;
+		readonly layer: Layer.Layer<Id<Name>>;
 	};
 
-/** The Mailer's key, `mailer:<domain>`, as the Resource the drivers need. */
+/** The Mailer's key, `mailer:<name>`, as the Resource the drivers need. */
 export type MailerId<M extends MailerResource> = M extends MailerResource<infer D> ? Id<D> : never;
 
 /** `mail.example.com` gives `MAILER_MAIL_EXAMPLE_COM`. */
 export const mailerBinding = (domain: string) =>
 	`MAILER_${domain.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
 
+const NAME = /^[a-z][a-z0-9-]*$/;
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 /**
@@ -55,21 +53,34 @@ const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2
  * domain is in; on AWS add the identity's DKIM records to the domain's DNS.
  *
  * ```ts
- * export const Mailer = Mail.sender({ domain: "mail.example.com" });
+ * export const Outgoing = Mailer.make("outgoing", { domain: "mail.example.com" });
  * ```
  */
+export const make = <const Name extends string>(
+	name: Name,
+	options: { readonly domain: string },
+): MailerResource<Name> => {
+	if (!NAME.test(name))
+		throw new Error(
+			`Mailer ${JSON.stringify(name)}: name it in lowercase letters, digits and dashes, such as outgoing`,
+		);
+	return declare(name, options.domain);
+};
+
+/** @deprecated Use `Mailer.make(name, { domain })`. This one is named after its domain. */
 export const sender = <const Domain extends string>(options: {
 	readonly domain: Domain;
-}): MailerResource<Domain> => {
-	const { domain } = options;
+}): MailerResource<Domain> => declare(options.domain, options.domain);
+
+const declare = <Name extends string>(name: Name, domain: string): MailerResource<Name> => {
 	if (!DOMAIN.test(domain))
 		throw new Error(
 			`Mailer domain ${JSON.stringify(domain)}: use a lowercase domain name, such as mail.example.com`,
 		);
 	const binding = mailerBinding(domain);
-	const service = Context.Service<Id<Domain>, MailerShape>(`spacefn/mailer/${domain}`);
+	const service = Context.Service<Id<Name>, MailerShape>(`spacefn/mailer/${name}`);
 	return Object.assign(service, {
-		[INFRA]: resourceInfo("mailer", domain, { domain, binding }),
+		[INFRA]: resourceInfo("mailer", name, { domain, binding }),
 		domain,
 		layer: Layer.succeed(service, { domain, binding }),
 	});

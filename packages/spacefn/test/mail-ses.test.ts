@@ -2,17 +2,15 @@ import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Layer, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
-import { Mail, Mailable, mailerBinding } from "../src/services/mail/index.ts";
+import { Mail, Mailable, mailerBinding, MailDriver, Mailer } from "../src/services/mail/index.ts";
 import { signRequest } from "../src/services/mail/sigv4.ts";
 
-const Mailer = Mail.sender({ domain: "mail.example.com" });
+const Outgoing = Mailer.make("outgoing", { domain: "mail.example.com" });
 
 class Invoice extends Mailable.Class<Invoice>("Invoice")(
-	{ to: Schema.String, from: Schema.optional(Schema.String) },
+	{ from: Schema.optional(Schema.String) },
 	{
 		from: (mail) => mail.from ?? "Shop <no-reply@mail.example.com>",
-		cc: () => "books@example.com",
-		bcc: () => ["audit@example.com"],
 		subject: () => "Your invoice",
 		view: (h) => h.p("Attached."),
 		attachments: () => [Mail.attach({ filename: "invoice.txt", content: "Total: 10" })],
@@ -37,19 +35,35 @@ const client = Layer.succeed(
 );
 
 const credentials = { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "secret" };
-const ses = (options: Parameters<typeof Mail.ses>[1] = { region: "eu-west-1", credentials }) =>
-	Mail.ses(Mailer, options).pipe(Layer.provide([Mailer.layer, client]));
+const ses = (
+	options: Parameters<typeof MailDriver.ses>[1] = { region: "eu-west-1", credentials },
+) => MailDriver.ses(Outgoing, options).pipe(Layer.provide([Outgoing.layer, client]));
 
-describe("Mail.sender", () => {
+describe("Mailer.make", () => {
 	it("declares a Mailer for a domain, with its binding", () => {
-		expect(Mailer.domain).toBe("mail.example.com");
+		expect(Outgoing.domain).toBe("mail.example.com");
 		expect(mailerBinding("mail.example.com")).toBe("MAILER_MAIL_EXAMPLE_COM");
 	});
 
 	it("refuses anything that isn't a lowercase domain", () => {
-		expect(() => Mail.sender({ domain: "Mail.Example.com" })).toThrow("lowercase domain name");
-		expect(() => Mail.sender({ domain: "hello@example.com" })).toThrow("lowercase domain name");
-		expect(() => Mail.sender({ domain: "localhost" })).toThrow("lowercase domain name");
+		expect(() => Mailer.make("outgoing", { domain: "Mail.Example.com" })).toThrow(
+			"lowercase domain name",
+		);
+		expect(() => Mailer.make("outgoing", { domain: "hello@example.com" })).toThrow(
+			"lowercase domain name",
+		);
+		expect(() => Mailer.make("outgoing", { domain: "localhost" })).toThrow("lowercase domain name");
+	});
+
+	it("refuses a name that isn't lowercase letters, digits and dashes", () => {
+		expect(() => Mailer.make("Outgoing", { domain: "mail.example.com" })).toThrow(
+			"name it in lowercase",
+		);
+	});
+
+	it("keeps Mail.sender as an alias named after its domain", () => {
+		// oxlint-disable-next-line typescript/no-deprecated
+		expect(Mail.sender({ domain: "mail.example.com" }).domain).toBe("mail.example.com");
 	});
 });
 
@@ -74,11 +88,15 @@ describe("sigv4", () => {
 	});
 });
 
-describe("Mail.ses", () => {
+describe("MailDriver.ses", () => {
 	it.effect("posts a signed raw message to SES, with every recipient", () =>
 		Effect.gen(function* () {
 			requests.length = 0;
-			yield* Mail.send(new Invoice({ to: "Ada <ada@example.com>" }));
+			yield* Mail.send(new Invoice({}), {
+				to: "Ada <ada@example.com>",
+				cc: "books@example.com",
+				bcc: ["audit@example.com"],
+			});
 			expect(requests).toHaveLength(1);
 			const [request] = requests;
 			expect(request!.url).toBe("https://email.eu-west-1.amazonaws.com/v2/email/outbound-emails");
@@ -105,7 +123,11 @@ describe("Mail.ses", () => {
 		Effect.gen(function* () {
 			requests.length = 0;
 			const error = yield* Effect.flip(
-				Mail.send(new Invoice({ to: "ada@example.com", from: "billing@example.com" })),
+				Mail.send(new Invoice({ from: "billing@example.com" }), {
+					to: "ada@example.com",
+					cc: "books@example.com",
+					bcc: ["audit@example.com"],
+				}),
 			);
 			expect(error.message).toContain("not on the Mailer's domain, mail.example.com");
 			expect(requests).toHaveLength(0);
@@ -114,7 +136,13 @@ describe("Mail.ses", () => {
 
 	it.effect("says which variables it needs when it has no credentials", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(Mail.send(new Invoice({ to: "ada@example.com" })));
+			const error = yield* Effect.flip(
+				Mail.send(new Invoice({}), {
+					to: "ada@example.com",
+					cc: "books@example.com",
+					bcc: ["audit@example.com"],
+				}),
+			);
 			expect(error.message).toContain("AWS_ACCESS_KEY_ID");
 		}).pipe(
 			Effect.provide(ses({})),
@@ -125,7 +153,11 @@ describe("Mail.ses", () => {
 	it.effect("reads the role's credentials and region from the environment", () =>
 		Effect.gen(function* () {
 			requests.length = 0;
-			yield* Mail.send(new Invoice({ to: "ada@example.com" }));
+			yield* Mail.send(new Invoice({}), {
+				to: "ada@example.com",
+				cc: "books@example.com",
+				bcc: ["audit@example.com"],
+			});
 			expect(requests[0]!.url).toContain("email.us-east-2.amazonaws.com");
 			expect(requests[0]!.headers["x-amz-security-token"]).toBe("token");
 		}).pipe(

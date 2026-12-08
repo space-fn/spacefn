@@ -102,6 +102,8 @@ export interface AppPlan {
 	readonly folders: readonly string[];
 	/** The Resources it lists in `uses`, and where `infra/` exports them. */
 	readonly resources: readonly UsedResource[];
+	/** The files of its modules that declare a Mailable or a Notification naming a queue. */
+	readonly queued: readonly string[];
 	/** Files in `<dir>/routes/` served on the server (routes and Datastar pages), most specific first. */
 	readonly routes: readonly PlannedRoute[];
 	/** Effect UI pages in `app/routes/`, most specific first: one app, rendered on the server and hydrated. */
@@ -596,6 +598,10 @@ export const planApp = Effect.fnUntraced(function* (
 		mode,
 		folders: stack.folders,
 		resources: app.uses,
+		queued: tree.queuedFiles.filter((file) => {
+			const module = MODULE_FILE.exec(file)?.[1];
+			return !app.modules || module === undefined || app.modules.includes(module);
+		}),
 		routes,
 		ui,
 		head: tree.head,

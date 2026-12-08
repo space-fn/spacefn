@@ -49,6 +49,7 @@ export const renderManifest = (plan: AppPlan): string => {
 		([file, names]) => `import { ${[...new Set(names)].join(", ")} } from ${str(from(file))};`,
 	);
 	const resources = plan.resources.map(({ exportName }) => `\t\t${exportName},`);
+	const queued = plan.queued.map((file, i) => `\t\t${use(`queued${i}`, from(file))},`);
 	const db = plan.db.map(
 		(d, i) =>
 			`\t\t{ name: ${str(d.name)}, driver: ${str(d.driver)}, binding: ${str(d.binding)}, ${d.open === "manual" ? 'open: "manual", ' : ""}module: ${use(`db${i}`, `./db/${d.name}.ts`)} },`,
@@ -99,6 +100,7 @@ export const renderManifest = (plan: AppPlan): string => {
 		...list("middleware", middleware),
 		...(errorPages.length === 0 ? [] : list("errorPages", errorPages)),
 		...list("resources", resources),
+		...(queued.length === 0 ? [] : list("queued", queued)),
 		...list("db", db),
 		...lang,
 		"} as const satisfies SpaceManifest;",

@@ -95,6 +95,19 @@ describe("renderManifest", () => {
 		`);
 	});
 
+	it("imports the files that declare queued Mailables and Notifications, of the App's modules", () => {
+		const queuedFiles = ["modules/shops/mail.ts", "modules/blog/notifications.ts"];
+		const all = render({ queuedFiles });
+		expect(all).toContain('import * as queued0 from "../modules/shops/mail.ts";');
+		expect(all).toContain('import * as queued1 from "../modules/blog/notifications.ts";');
+		const shops = render(
+			{ queuedFiles, codeFiles: queuedFiles },
+			appConfig({ modules: ["shops"] }),
+		);
+		expect(shops).toContain("../modules/shops/mail.ts");
+		expect(shops).not.toContain("../modules/blog/notifications.ts");
+	});
+
 	it("lists error pages only when the App has some", () => {
 		const out = render({ routes: ["_404.ts"] });
 		expect(out).toContain('import * as errorPage0 from "../app/routes/_404.ts";');

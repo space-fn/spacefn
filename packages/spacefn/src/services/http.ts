@@ -242,7 +242,7 @@ export interface BreakerOptions {
 	readonly reset: Duration.Input;
 }
 
-/** How long `Http.client` and `Mail.resend` wait for a response's headers, unless told otherwise. */
+/** How long `Http.client` and `MailDriver.resend` wait for a response's headers, unless told otherwise. */
 export const DEFAULT_TIMEOUT: Duration.Input = "30 seconds";
 
 export interface ClientOptions {

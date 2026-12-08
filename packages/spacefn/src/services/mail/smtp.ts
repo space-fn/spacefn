@@ -144,7 +144,7 @@ export const open = async (host: string, port: number, implicit: boolean): Promi
 	]).catch((cause) => {
 		throw new MailError({
 			message:
-				"Mail.smtp needs node:net, which this Platform lacks: send with Mail.cloudflare, Mail.ses or Mail.resend",
+				"MailDriver.smtp needs node:net, which this Platform lacks: send with MailDriver.cloudflare, MailDriver.ses or MailDriver.resend",
 			cause,
 		});
 	});
@@ -248,7 +248,7 @@ export const smtp = <E, R>(options: SmtpOptions<E, R>): Effect.Effect<MailShape,
 				Effect.gen(function* () {
 					if (auth && tls === "none")
 						return yield* new MailError({
-							message: `Mail.smtp won't send a password to ${host} without TLS: set tls to "starttls" or "implicit"`,
+							message: `MailDriver.smtp won't send a password to ${host} without TLS: set tls to "starttls" or "implicit"`,
 						});
 					const failed = (cause: unknown) =>
 						cause instanceof MailError

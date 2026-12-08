@@ -106,8 +106,10 @@ describe("space make:*", () => {
 					})),
 					...(yield* notification.run(root, {
 						name: "ShopClosedNotice",
-						for: "User",
+						recipient: "User",
 						module: shops,
+						queued: false,
+						queue: Option.some("Emails"),
 						table: true,
 						db: Option.some("platform"),
 					})),
@@ -128,7 +130,6 @@ describe("space make:*", () => {
 					),
 					"updated modules/shops/jobs.ts",
 					"updated modules/shops/events.ts",
-					"updated modules/shops/mail.ts",
 					"updated modules/shops/mail.ts",
 					"created modules/shops/notifications.ts",
 					expect.stringMatching(
@@ -155,8 +156,10 @@ describe("space make:*", () => {
 				const nobody = yield* Effect.flip(
 					notification.run(root, {
 						name: "X",
-						for: "Nobody",
+						recipient: "Nobody",
 						module: shops,
+						queued: false,
+						queue: none,
 						table: false,
 						db: none,
 					}),
@@ -179,9 +182,12 @@ describe("space make:*", () => {
 				const mails = yield* Effect.promise(() =>
 					readFile(join(root, "modules/shops/mail.ts"), "utf8"),
 				);
-				expect(mails).toContain(
-					"SendShopClosedMail = Mail.job({ queue: Emails, mailables: [ShopClosedMail] })",
+				expect(mails).toContain("Mail.queue(new ShopClosedMail({}), { to })");
+				expect(mails).toContain("\t\tqueue: Emails,");
+				const notices = yield* Effect.promise(() =>
+					readFile(join(root, "modules/shops/notifications.ts"), "utf8"),
 				);
+				expect(notices).toContain("\t\trecipient: User,\n\t\tqueue: Emails,");
 
 				yield* gen(root, "dev", yield* loadInfra(root));
 				const tsrs = spawnSync(

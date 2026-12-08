@@ -59,7 +59,7 @@ const count = Effect.gen(function* () {
 });
 
 class NoteMail extends Mailable.Class<NoteMail>("NoteMail")(
-	{ to: Schema.String, body: Schema.String },
+	{ body: Schema.String },
 	{ subject: (mail) => `New note: ${mail.body}`, view: (h, mail) => h.p(mail.body) },
 ) {}
 
@@ -71,7 +71,7 @@ class Notify extends Job.Class<Notify>("Notify")(
 	({ body }) =>
 		Effect.gen(function* () {
 			const from = yield* From;
-			yield* Mail.send(new NoteMail({ to: from, body }));
+			yield* Mail.send(new NoteMail({ body }), { to: from });
 		}),
 ) {}
 

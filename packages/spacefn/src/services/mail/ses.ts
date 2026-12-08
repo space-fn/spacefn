@@ -89,7 +89,7 @@ export const ses = (
 							(cause) =>
 								new MailError({
 									message:
-										"SES needs AWS credentials and a region: set AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_REGION, or pass them to Mail.ses",
+										"SES needs AWS credentials and a region: set AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_REGION, or pass them to MailDriver.ses",
 									cause,
 								}),
 						),
