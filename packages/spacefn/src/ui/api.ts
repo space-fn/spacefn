@@ -10,7 +10,13 @@ import { Rpc, RpcClient, RpcGroup, RpcSerialization } from "effect/rpc";
 import { Component } from "effect/ui";
 
 import { Forbidden, NotFound, Unauthorized } from "../errors.ts";
-import { ChannelOpened, channelRpc, channelsOf, type ChannelInfo } from "../realtime/channel.ts";
+import {
+	ChannelOpened,
+	channelRpc,
+	channelsOf,
+	wireMessages,
+	type ChannelInfo,
+} from "../realtime/channel.ts";
 import { ChannelClient, rpcChannelClient } from "../realtime/client.ts";
 import { apiInfo, fieldErrorsOf, type ApiInfo } from "./define.ts";
 
@@ -99,7 +105,7 @@ export const apiGroup = (
 		...rpcChannels(channels).map((info) =>
 			Rpc.make(channelRpc(info.path), {
 				payload: info.params,
-				success: Schema.Union([ChannelOpened, info.messages]),
+				success: Schema.Union([ChannelOpened, wireMessages(info)]),
 				error: ChannelRefused,
 				stream: true,
 			}),

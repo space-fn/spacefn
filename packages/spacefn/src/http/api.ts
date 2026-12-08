@@ -15,6 +15,7 @@ import {
 	channelRpc,
 	channelsOf,
 	messageCodec,
+	wireMessages,
 	type ChannelInfo,
 } from "../realtime/channel.ts";
 import { openChannel } from "../realtime/subscribe.ts";
@@ -164,7 +165,7 @@ export interface BuiltChannel {
 }
 
 const builtChannel = (info: ChannelInfo, services: Context.Context<never>): BuiltChannel => {
-	const decode = Schema.decodeEffect(messageCodec(info.messages));
+	const decode = Schema.decodeEffect(messageCodec(wireMessages(info)));
 	return {
 		info,
 		open: (params) =>

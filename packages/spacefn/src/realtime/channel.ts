@@ -15,7 +15,7 @@
 import { Effect, Predicate, Schema } from "effect";
 
 import { Bus, type BusError } from "../services/bus.ts";
-import type { Access } from "../ui/access.ts";
+import type { Access, User } from "../ui/access.ts";
 
 export const ChannelTypeId = "~spacefn/Channel";
 
@@ -48,6 +48,40 @@ export const Reconnected = Schema.TaggedStruct("Reconnected", {
 });
 export type Reconnected = typeof Reconnected.Type;
 
+/** Who is in a Presence Channel: what reaches a Page when it subscribes, and again after `Reconnected`. */
+export const Here = Schema.TaggedStruct("Here", {
+	channel: Schema.String,
+	members: Schema.Array(Schema.Unknown),
+});
+/** A member joined a Presence Channel: the first tab of a user who wasn't there. */
+export const Joining = Schema.TaggedStruct("Joining", {
+	channel: Schema.String,
+	member: Schema.Unknown,
+});
+/** A member left a Presence Channel: the last tab of that user closed, or its server stopped. */
+export const Leaving = Schema.TaggedStruct("Leaving", {
+	channel: Schema.String,
+	member: Schema.Unknown,
+});
+
+export interface Here<Member> {
+	readonly _tag: "Here";
+	readonly channel: string;
+	readonly members: ReadonlyArray<Member>;
+}
+export interface Joining<Member> {
+	readonly _tag: "Joining";
+	readonly channel: string;
+	readonly member: Member;
+}
+export interface Leaving<Member> {
+	readonly _tag: "Leaving";
+	readonly channel: string;
+	readonly member: Member;
+}
+/** What a Presence Channel tells its subscribers about its members. */
+export type PresenceMessage<Member> = Here<Member> | Joining<Member> | Leaving<Member>;
+
 /**
  * @internal The first element of an `"rpc"` Channel's stream: the
  * subscription is open, and every later broadcast arrives. The client drops it.
@@ -62,7 +96,13 @@ export interface ChannelInfo {
 	readonly params: Schema.Top;
 	readonly messages: Schema.Top;
 	readonly access: Access<any, any>;
+	/** A Presence Channel's: what a signed-in user is shown as. */
+	readonly member?: (user: User) => unknown;
 }
+
+/** @internal Everything a Channel sends: its messages, and a Presence Channel's members. */
+export const wireMessages = (info: ChannelInfo): Schema.Top =>
+	info.member ? Schema.Union([info.messages, Here, Joining, Leaving]) : info.messages;
 
 export interface Channel<
 	Path extends string = string,
@@ -157,6 +197,13 @@ export const make = <
 >(
 	path: Path,
 	options: ChannelOptions<Path, Messages, T>,
+): Channel<Path, Messages, T> => build(path, options);
+
+/** @internal A Channel, a Presence Channel when it has a `member`. */
+export const build = <Path extends string, Messages extends Schema.Top, T extends Transport>(
+	path: Path,
+	options: ChannelOptions<Path, Messages, T>,
+	member?: (user: User) => unknown,
 ): Channel<Path, Messages, T> => {
 	const names = paramsOfPath(path);
 	const transport = (options.transport ?? "rpc") as T;
@@ -167,6 +214,7 @@ export const make = <
 		params: Schema.Struct(Object.fromEntries(names.map((name) => [name, Schema.String]))),
 		messages: options.messages,
 		access: options.access as Access<any, any>,
+		...(member ? { member } : {}),
 	};
 	const fields = (params: ParamsOf<Path>) => params as Readonly<Record<string, string>>;
 	return {

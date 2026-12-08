@@ -1,34 +1,55 @@
 /** A subscriber's side of a Channel on the server: `access` once, then the Bus topic of its params. */
 import { Effect, type Scope, Stream } from "effect";
 
-import type { Forbidden, NotFound, Unauthorized } from "../errors.ts";
+import { Unauthorized, type Forbidden, type NotFound } from "../errors.ts";
 import { checkSignedIn, runCheck } from "../http/access.ts";
 import { Bus } from "../services/bus.ts";
 import type { User } from "../ui/access.ts";
 import { channelTopic, type ChannelInfo } from "./channel.ts";
+import { presenceMessages } from "./presence.ts";
 
-/** The user `access` let in, checked once: a user refused later keeps the stream until it closes. */
+/**
+ * The user `access` let in, checked once: a user refused later keeps the
+ * stream until it closes. A Presence Channel's members are signed in.
+ */
 export const admit = (
 	info: ChannelInfo,
 	params: Readonly<Record<string, string>>,
 ): Effect.Effect<User | undefined, Unauthorized | Forbidden | NotFound> =>
 	Effect.gen(function* () {
 		const user = yield* checkSignedIn(info.access);
+		if (info.member && user === undefined)
+			return yield* new Unauthorized({ message: "Sign in first" });
 		yield* runCheck(info.access, { user, payload: params, params });
 		return user;
 	});
 
 /**
- * The messages broadcast to a Channel's params from now on, as the Bus
- * carries them (encoded JSON), once `access` lets the caller in. The
- * subscription is open before the first message is read.
+ * What a subscriber `admit` let in gets from now on, each as its JSON: what
+ * is broadcast to the Channel's params and, on a Presence Channel, `Here`,
+ * `Joining` and `Leaving` as it joins as `user`'s member. Open once this
+ * returns, so nothing sent after is missed.
  */
+export const channelMessages = (
+	info: ChannelInfo,
+	params: Readonly<Record<string, string>>,
+	user: User | undefined,
+): Effect.Effect<Stream.Stream<string>, never, Bus | Scope.Scope> =>
+	Effect.gen(function* () {
+		const bus = yield* Bus;
+		const topic = channelTopic(info.path, params);
+		const broadcasts = Stream.orDie(yield* Effect.orDie(bus.subscribe(topic)));
+		if (!info.member || user === undefined) return broadcasts;
+		const signals = yield* Effect.orDie(bus.join(topic, JSON.stringify(info.member(user))));
+		const members = presenceMessages(info.path, Stream.orDie(signals)).pipe(
+			Stream.map((message) => JSON.stringify(message)),
+		);
+		return Stream.merge(members, broadcasts);
+	});
+
+/** {@link admit}, then {@link channelMessages}. */
 export const openChannel = (
 	info: ChannelInfo,
 	params: Readonly<Record<string, string>>,
 ): Effect.Effect<Stream.Stream<string>, Unauthorized | Forbidden | NotFound, Bus | Scope.Scope> =>
-	Effect.gen(function* () {
-		yield* admit(info, params);
-		const messages = yield* Bus.subscribe(channelTopic(info.path, params)).pipe(Effect.orDie);
-		return Stream.orDie(messages);
-	});
+	Effect.flatMap(admit(info, params), (user) => channelMessages(info, params, user));

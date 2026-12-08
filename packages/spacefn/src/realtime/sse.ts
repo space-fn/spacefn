@@ -8,8 +8,8 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { BadRequest, NotFound } from "../errors.ts";
 import { handleErrors } from "../http/respond.ts";
 import { Bus } from "../services/bus.ts";
-import { CHANNELS_PATH, channelTopic, type ChannelInfo } from "./channel.ts";
-import { admit } from "./subscribe.ts";
+import { CHANNELS_PATH, type ChannelInfo } from "./channel.ts";
+import { admit, channelMessages } from "./subscribe.ts";
 
 /** The first thing sent: the subscription is open, and every later broadcast arrives. */
 export const SSE_OPEN = ": open\n\n";
@@ -47,14 +47,14 @@ export const sseChannels = (channels: readonly ChannelInfo[]) =>
 							() => new BadRequest({ message: `Channel ${path} needs its params in the query` }),
 						),
 					)) as Readonly<Record<string, string>>;
-					yield* admit(info, params);
+					const user = yield* admit(info, params);
 					const bus = yield* Bus;
 					const events = Stream.unwrap(
-						Effect.map(bus.subscribe(channelTopic(info.path, params)), (messages) =>
+						Effect.map(channelMessages(info, params, user), (messages) =>
 							Stream.concat(Stream.make(SSE_OPEN), Stream.map(messages, sseEvent)),
 						),
 					).pipe(
-						Stream.orDie,
+						Stream.provideService(Bus, bus),
 						// A comment every 15 seconds, so proxies don't close an idle connection.
 						Stream.merge(Stream.as(Stream.tick("15 seconds"), KEEPALIVE).pipe(Stream.drop(1)), {
 							haltStrategy: "left",
