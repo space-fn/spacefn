@@ -23,10 +23,13 @@ export default Alchemy.Stack(
 			policies: [
 				{
 					effect: "allow",
-					// The Worker, the account's workers.dev subdomain, and Alchemy's state store,
-					// which keeps its own token in the Secrets Store.
+					// The Worker with the KV namespace and R2 bucket every spacefn App gets, the
+					// account's workers.dev subdomain, and Alchemy's state store, which keeps its
+					// own token in the Secrets Store.
 					permissionGroups: [
 						"Workers Scripts Write",
+						"Workers KV Storage Write",
+						"Workers R2 Storage Write",
 						"Account Settings Read",
 						"Secrets Store Write",
 					],
