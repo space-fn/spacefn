@@ -1,7 +1,7 @@
 // The dashboard's reports: each row read once, into the series it belongs to.
 import { describe, expect, it } from "@effect/vitest";
 
-import { seriesOf } from "../../src/observe/dashboard.ts";
+import { coversFrom, seriesOf } from "../../src/observe/dashboard.ts";
 import { metricRow } from "./store-contract.ts";
 
 describe("metric series", () => {
@@ -25,5 +25,17 @@ describe("metric series", () => {
 	it("reads a histogram as its mean", () => {
 		const [series] = seriesOf([metricRow("shops", { kind: "histogram", value: 30, count: 3 })]);
 		expect(series!.last).toBe(10);
+	});
+});
+
+describe("a report's reach", () => {
+	const times = (...list: number[]) => list.map((time) => ({ time }));
+
+	it("covers the whole window when the rows came in under the limit", () => {
+		expect(coversFrom(times(3, 2, 1), 4, (r) => r.time)).toBeNull();
+	});
+
+	it("covers only from its oldest row when the limit cut the rest", () => {
+		expect(coversFrom(times(3, 2, 1), 3, (r) => r.time)).toBe(1);
 	});
 });

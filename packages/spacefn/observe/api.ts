@@ -148,11 +148,18 @@ export const Repeated = Schema.Struct({
 	times: Schema.Number,
 });
 
+/**
+ * Where a report read from the newest rows up to its limit begins: `null` when
+ * it covers the whole window, else the time of the oldest row it read.
+ */
+export const CoversFrom = Schema.NullOr(Schema.Number);
+
 export const SqlQueries = Query.make("SqlQueries", {
 	payload: Window,
 	success: Schema.Struct({
 		slowest: Schema.Array(SqlStatement),
 		repeated: Schema.Array(Repeated),
+		coversFrom: CoversFrom,
 	}),
 	access: "anyone",
 	staleTime: "2 seconds",
@@ -217,7 +224,7 @@ export const Metric = Schema.Struct({
 
 export const Metrics = Query.make("Metrics", {
 	payload: Window,
-	success: Schema.Array(Metric),
+	success: Schema.Struct({ series: Schema.Array(Metric), coversFrom: CoversFrom }),
 	access: "anyone",
 	staleTime: "5 seconds",
 	refetchInterval: Refresh,

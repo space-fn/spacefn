@@ -6,7 +6,7 @@ import { Head, UiSchema } from "effect/ui";
 import { Page } from "spacefn/ui";
 
 import { About, SqlQueries, Trace } from "../api.ts";
-import { count, ms } from "../lib/format.ts";
+import { clock, count, ms } from "../lib/format.ts";
 import { keys } from "../lib/keys.ts";
 import { frame, heading, table } from "../lib/layout.ts";
 import { traceArgs, tracePanel } from "../lib/trace.ts";
@@ -56,6 +56,14 @@ export default Page.access("anyone")
 						onFailure: () => h.p.attr("role", "alert").children("Couldn't load the queries."),
 						onSuccess: ({ value }) =>
 							h.div.children(
+								value.coversFrom === null
+									? null
+									: h.p
+											.attr("class", "note")
+											.attr("role", "status")
+											.children(
+												`Too many rows to read them all: this covers only from ${clock(value.coversFrom)}.`,
+											),
 								h.h2.children("N+1"),
 								table(
 									h,
