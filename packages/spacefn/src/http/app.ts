@@ -31,6 +31,7 @@ import { buildApi, serveRpc } from "./api.ts";
 import { csrf } from "./csrf.ts";
 import { errorPagesOf, htmlErrorPages } from "./error-pages.ts";
 import { healthRoute, pingsOf } from "./health.ts";
+import { maintenance } from "./maintenance.ts";
 import {
 	middleware,
 	middlewareLayer,
@@ -256,6 +257,7 @@ export const httpLayer = <E = never>(
 				),
 				...(lang && manifest.ui ? [Layer.effectDiscard(overridesRoute(lang)).pipe(provided)] : []),
 				middlewareLayer(root, context, [
+					maintenance,
 					...(lang ? [localeMiddleware(lang)] : []),
 					...(extra.before ?? []),
 				]),
