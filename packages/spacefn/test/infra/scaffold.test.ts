@@ -12,12 +12,19 @@ import { fixtureApp } from "./fixture.ts";
 
 const none = Option.none<string>();
 
-const run = (root: string, name: string, fields: readonly string[], db: string, force = false) =>
+const run = (
+	root: string,
+	name: string,
+	fields: readonly string[],
+	db: string,
+	{ force = false, api = false } = {},
+) =>
 	scaffold.run(root, {
 		name,
 		fields: fields as [string, ...string[]],
 		db: Option.some(db),
 		app: none,
+		api,
 		force,
 	});
 
@@ -96,9 +103,22 @@ describe("space make:scaffold", () => {
 					"created modules/notes/api.server.ts",
 					"created modules/notes/notes.ts",
 					"created modules/notes/notes.test.ts",
+					"created app/routes/notes/index.ts",
+					"created app/routes/notes/[id].ts",
 				]);
 				// A relation to a Model of another database: a key without a foreign key.
-				yield* run(root, "Review", ["rating:int", "author:belongsTo:User"], "shop");
+				// --api: Endpoints in place of the Pages.
+				const reviewFiles = yield* run(
+					root,
+					"Review",
+					["rating:int", "author:belongsTo:User"],
+					"shop",
+					{ api: true },
+				);
+				expect(reviewFiles.slice(-2).map(({ file }) => file)).toEqual([
+					"app/routes/api/reviews.ts",
+					"app/routes/api/reviews/[id].ts",
+				]);
 
 				const read = (file: string) => Effect.promise(() => readFile(join(root, file), "utf8"));
 				const migration = yield* read(written[1]!.file);
@@ -124,6 +144,12 @@ describe("space make:scaffold", () => {
 				expect(api).toContain(
 					'access: { authenticated: NotePolicy.can("update", ({ payload }) => Note.find(payload.id)) },',
 				);
+				expect(yield* read("app/routes/notes/index.ts")).toContain(
+					"Ui.table(h, h.queries.notes, {",
+				);
+				expect(yield* read("app/routes/api/reviews/[id].ts")).toContain(
+					'access: { authenticated: ReviewPolicy.can("delete", ({ params }) => Review.find(params.id)) },',
+				);
 				expect(yield* read("modules/notes/policies.ts")).toContain(
 					"before: () => true, // TODO: who may?",
 				);
@@ -131,11 +157,11 @@ describe("space make:scaffold", () => {
 				// Again: nothing is written, and every clash is listed.
 				const clash = yield* Effect.flip(run(root, "Note", ["title:string"], "platform"));
 				expect(clash.message).toContain(
-					"The Scaffold would overwrite 7 files: modules/notes/models.ts,",
+					"The Scaffold would overwrite 9 files: modules/notes/models.ts,",
 				);
 				expect(clash.message).toContain(written[1]!.file);
-				const forced = yield* run(root, "Note", fields, "platform", true);
-				expect(forced.map(({ action }) => action)).toEqual(Array(7).fill("updated"));
+				const forced = yield* run(root, "Note", fields, "platform", { force: true });
+				expect(forced.map(({ action }) => action)).toEqual(Array(9).fill("updated"));
 				expect(forced[1]!.file).toBe(written[1]!.file);
 
 				// The App's env, which the scaffolded test leaves to the App.
