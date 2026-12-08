@@ -15,7 +15,7 @@ export { BasinPipelines, pipelinesOf } from "./observe/basin.ts";
 export { bucketBinding, bucketUploadsBinding } from "./services/bucket.ts";
 export { Images, ImagesError, type Image, type ImageTransform } from "./services/images.ts";
 export { httpLayer, routerConfig, webHandler } from "./http/app.ts";
-export { DbConnector, StartupMigrations } from "./app-layer.ts";
+export { databases, DbConnector, StartupMigrations } from "./app-layer.ts";
 export { appServices } from "./app.ts";
 export { HSTS, SECURITY_HEADERS } from "./http/middleware.ts";
 export { OnError } from "./http/respond.ts";
@@ -119,3 +119,9 @@ export { joinOver, presenceTopic, type PresenceStore } from "./services/bus.ts";
 export { claimSocket, type ChannelSocket, type SocketSession } from "./realtime/websocket.ts";
 export { CHANNELS_PATH } from "./realtime/channel.ts";
 export { toSeconds } from "./duration.ts";
+export {
+	MAX_ITERATIONS,
+	MAX_PASSWORD_LENGTH,
+	MIN_PASSWORD_LENGTH,
+	RECOMMENDED_ITERATIONS,
+} from "./auth/password.ts";

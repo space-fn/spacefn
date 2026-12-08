@@ -3,7 +3,6 @@ import {
 	Blob,
 	BlobError,
 	Bucket,
-	bucketBinding,
 	Kv,
 	KvError,
 	Queue,
@@ -12,6 +11,7 @@ import {
 	type OpenedBlob,
 } from "spacefn";
 import {
+	bucketBinding,
 	bucketUploadsBinding,
 	delayMillis,
 	encodeBody,
