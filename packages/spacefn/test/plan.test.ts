@@ -159,6 +159,18 @@ describe("planApp units", () => {
 		expect(result.routes.map((r) => r.file)).toEqual(["app/routes/admin/index.ts"]);
 	});
 
+	it("finds _404, _500 and _503 in app/routes/ only, and keeps them out of the routes", () => {
+		const result = plan(
+			tree({ routes: ["_503.ts", "_404.tsx", "admin/_404.ts", "_500.ts", "_418.ts", "index.ts"] }),
+		);
+		expect(result.errorPages).toEqual([
+			{ status: 404, file: "app/routes/_404.tsx" },
+			{ status: 500, file: "app/routes/_500.ts" },
+			{ status: 503, file: "app/routes/_503.ts" },
+		]);
+		expect(result.routes.map((r) => r.file)).toEqual(["app/routes/index.ts"]);
+	});
+
 	it("names Durable Objects and workflows from their files", () => {
 		const result = plan(tree({ durableObjects: ["chat-room.ts"], workflows: ["order-flow.ts"] }));
 		expect(result.durableObjects).toEqual([

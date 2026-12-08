@@ -1,3 +1,5 @@
+import type { LocaleName } from "./lang.ts";
+
 /**
  * Where a request's Locale comes from. `App.make({ lang: { from: [...] } })`
  * lists sources in order; the first that names a supported Locale wins, else
@@ -5,6 +7,8 @@
  */
 
 export type LocaleSource =
+	/** The URL's first segment, `/fr/about`. The default Locale has none. */
+	| { readonly kind: "path" }
 	| { readonly kind: "query"; readonly name: string }
 	| { readonly kind: "cookie"; readonly name: string }
 	/** Without `name`, `Accept-Language`, by its weights. */
@@ -13,7 +17,46 @@ export type LocaleSource =
 /** The cookie `Lang.switch` sets. */
 export const LANG_COOKIE = "lang";
 
+/** The App's Locales, for `Locale.url`: set where the App's Lang module loads. */
+const app = {
+	defaultLocale: undefined as string | undefined,
+	locales: [] as readonly string[],
+	pathPrefix: false,
+};
+
+/** Tells `Locale.url` and `Lang.switch` the App's Locales. The server and the browser entry call it. */
+export const setAppLocales = (module: {
+	readonly defaultLocale: string;
+	readonly locales: readonly string[];
+	/** Whether the App lists `Locale.path()`. */
+	readonly pathPrefix?: boolean;
+}): void => {
+	app.defaultLocale = module.defaultLocale;
+	app.locales = module.locales;
+	app.pathPrefix = module.pathPrefix ?? false;
+};
+
+/** Whether the App lists `Locale.path()`, as `setAppLocales` was told. */
+export const usesPathPrefix = (): boolean => app.pathPrefix;
+
+/** `/fr/about?x` as `{ locale: "fr", rest: "/about?x" }`, when `fr` is one of `locales`. */
+export const splitLocalePath = (
+	url: string,
+	locales: readonly string[],
+): { readonly locale: string; readonly rest: string } | undefined => {
+	const match = /^\/([^/?#]+)(.*)$/.exec(url);
+	const locale = match && locales.find((tag) => tag === match[1]);
+	if (!match || !locale) return undefined;
+	const rest = match[2]!;
+	return { locale, rest: rest.startsWith("/") ? rest : `/${rest}` };
+};
+
 export const Locale = {
+	/**
+	 * The URL's first segment: `/fr/about` is `fr`, served as `/about`. The
+	 * default Locale has no prefix; `/en/about` redirects to `/about`.
+	 */
+	path: (): LocaleSource => ({ kind: "path" }),
 	/** `?lang=fr`, or the param named. */
 	query: (name = "lang"): LocaleSource => ({ kind: "query", name }),
 	/** The cookie `Lang.switch` sets, `lang`, or the one named. */
@@ -21,6 +64,15 @@ export const Locale = {
 	/** `Accept-Language`, or the header named, e.g. one a proxy sets. */
 	header: (name?: string): LocaleSource =>
 		name === undefined ? { kind: "header" } : { kind: "header", name: name.toLowerCase() },
+	/**
+	 * `route` in `locale`, for `Locale.path()`: `Locale.url("/about", "fr")` is
+	 * `/fr/about`, and the default Locale's is `/about`.
+	 */
+	url: (route: `/${string}`, locale: LocaleName): string => {
+		const bare = splitLocalePath(route, app.locales)?.rest ?? route;
+		if (locale === app.defaultLocale) return bare;
+		return bare === "/" ? `/${locale as string}` : `/${locale as string}${bare}`;
+	},
 } as const;
 
 /** When `App.make` lists none: what `Lang.switch` chose, else the browser's languages. */
@@ -74,8 +126,16 @@ export const matchLocale = (tag: string, supported: readonly string[]): string |
 	return related.find((locale) => scriptOf(locale) === script) ?? related[0];
 };
 
-const candidates = (source: LocaleSource, request: LocaleRequest): string[] => {
+const candidates = (
+	source: LocaleSource,
+	request: LocaleRequest,
+	supported: readonly string[],
+): string[] => {
 	switch (source.kind) {
+		case "path": {
+			const split = splitLocalePath(new URL(request.url, "http://app").pathname, supported);
+			return split ? [split.locale] : [];
+		}
 		case "query": {
 			const value = new URL(request.url, "http://app").searchParams.get(source.name);
 			return value ? [value] : [];
@@ -102,7 +162,7 @@ export const resolveLocale = (
 	fallback: string,
 ): string => {
 	for (const source of sources)
-		for (const tag of candidates(source, request)) {
+		for (const tag of candidates(source, request, supported)) {
 			const locale = matchLocale(tag, supported);
 			if (locale) return locale;
 		}

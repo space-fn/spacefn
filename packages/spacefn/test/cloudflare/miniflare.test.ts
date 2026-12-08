@@ -40,6 +40,7 @@ beforeAll(async () => {
 		durableObjects: {
 			SPACE_BUS: "SpaceBus",
 			SPACE_RATE_LIMITER: { className: "SpaceRateLimiter", useSQLite: true },
+			SPACE_LOCK: { className: "SpaceLock", useSQLite: true },
 			COUNTER: { className: "Counter", useSQLite: true },
 		},
 		queueProducers: { QUEUE_EMAILS: "emails" },
@@ -90,6 +91,14 @@ describe("worker in workerd", () => {
 
 	it("delivers Bus messages through the topic's Durable Object", async () => {
 		expect((await call("/bus")).body).toEqual(["first", "second"]);
+	});
+
+	it("holds a Lock in its Durable Object, freed only by its holder", async () => {
+		expect((await call("/lock")).body).toEqual({
+			second: false,
+			afterStranger: false,
+			afterHolder: true,
+		});
 	});
 
 	it("runs an app Durable Object on its own migrated SQLite", async () => {

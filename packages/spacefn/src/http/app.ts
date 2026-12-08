@@ -10,12 +10,13 @@ import {
 
 import type { SpaceApp } from "../app.ts";
 import type { SpaceError } from "../errors.ts";
-import { chainOverrides, CurrentLocale, LangModules } from "../lang/lang.ts";
-import { DEFAULT_SOURCES, resolveLocale } from "../lang/locale.ts";
+import { chainOverrides, CurrentLocale, CurrentLocalePath, LangModules } from "../lang/lang.ts";
+import { DEFAULT_SOURCES, resolveLocale, setAppLocales, splitLocalePath } from "../lang/locale.ts";
 import { OVERRIDES_PATH, overridesOf } from "../lang/overrides.ts";
 import type {
 	ManifestApi,
 	ManifestDb,
+	ManifestErrorPage,
 	ManifestLang,
 	ManifestMiddleware,
 	ManifestRoute,
@@ -30,7 +31,9 @@ import { langLayer } from "../ui/lang.ts";
 import { buildApi, serveRpc } from "./api.ts";
 import { blobRoute } from "./blob-route.ts";
 import { csrf } from "./csrf.ts";
+import { errorPagesOf, htmlErrorPages } from "./error-pages.ts";
 import { healthRoute, pingsOf } from "./health.ts";
+import { maintenance } from "./maintenance.ts";
 import {
 	middleware,
 	middlewareLayer,
@@ -38,6 +41,7 @@ import {
 	scopedMiddleware,
 	type Middleware,
 } from "./middleware.ts";
+import { HtmlErrorPage } from "./respond.ts";
 import { routesLayer } from "./route.ts";
 import { uiLayer } from "./ui.ts";
 
@@ -139,22 +143,44 @@ export const requestSpanName = (manifest: {
 	};
 };
 
-/** Chooses each request's Locale from the App's sources and provides it as `CurrentLocale`. */
-export const localeMiddleware = (lang: ManifestLang): Middleware =>
-	middleware((next) =>
-		Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
-			Effect.provideService(
-				next,
-				CurrentLocale,
-				resolveLocale(
-					{ url: request.url, headers: request.headers, cookies: request.cookies },
-					lang.from ?? DEFAULT_SOURCES,
-					lang.module.locales,
-					lang.module.defaultLocale,
+/**
+ * Chooses each request's Locale from the App's sources and provides it as
+ * `CurrentLocale`. With `Locale.path()`, a URL's Locale prefix is taken off
+ * before routing, `/fr/about` is served as `/about`, and the default Locale's
+ * prefixed URL redirects to the bare one.
+ */
+export const localeMiddleware = (lang: ManifestLang): Middleware => {
+	const sources = lang.from ?? DEFAULT_SOURCES;
+	const { locales, defaultLocale } = lang.module;
+	const pathPrefix = sources.some((source) => source.kind === "path");
+	setAppLocales({ locales, defaultLocale, pathPrefix });
+	return middleware((next) =>
+		Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
+			const locale = resolveLocale(
+				{ url: request.url, headers: request.headers, cookies: request.cookies },
+				sources,
+				locales,
+				defaultLocale,
+			);
+			if (!pathPrefix) return Effect.provideService(next, CurrentLocale, locale);
+			const split = splitLocalePath(request.url, locales);
+			if (split?.locale === defaultLocale)
+				return Effect.succeed(HttpServerResponse.redirect(split.rest, { status: 301 }));
+			return next.pipe(
+				Effect.provideService(CurrentLocale, locale),
+				Effect.provideService(CurrentLocalePath, {
+					prefix: split ? `/${split.locale}` : "",
+					locales,
+					defaultLocale,
+				}),
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					split ? request.modify({ url: split.rest }) : request,
 				),
-			),
-		),
+			);
+		}),
 	);
+};
 
 /** `GET /__space/lang/<locale>`: a Locale's Overrides, which the browser merges in when it loads a Page's Namespaces. */
 const overridesRoute = (lang: ManifestLang) =>
@@ -193,6 +219,7 @@ export const httpLayer = <E = never>(
 		readonly ui?: Unchecked<ManifestUi> | undefined;
 		readonly api?: readonly ManifestApi[] | undefined;
 		readonly middleware: readonly Unchecked<ManifestMiddleware>[];
+		readonly errorPages?: readonly Unchecked<ManifestErrorPage>[] | undefined;
 		readonly db?: readonly Unchecked<ManifestDb>[] | undefined;
 		readonly name?: string;
 		readonly resources?: readonly Resource[] | undefined;
@@ -232,10 +259,15 @@ export const httpLayer = <E = never>(
 							),
 						)
 					: (Context.empty() as Context.Context<any>);
-			const context = Context.mergeAll(
-				lang ? Context.add(built, LangModules, lang.module) : built,
-				api.context,
-				translations,
+			const pages = htmlErrorPages(yield* errorPagesOf(manifest.errorPages), manifest.dev === true);
+			const context = Context.add(
+				Context.mergeAll(
+					lang ? Context.add(built, LangModules, lang.module) : built,
+					api.context,
+					translations,
+				),
+				HtmlErrorPage,
+				pages,
 			) as Context.Context<any>;
 			const provided = HttpRouter.provideRequest(Layer.succeedContext(context));
 			const root = manifest.middleware.filter(isRoot);
@@ -252,6 +284,7 @@ export const httpLayer = <E = never>(
 				...(lang && manifest.ui ? [Layer.effectDiscard(overridesRoute(lang)).pipe(provided)] : []),
 				Layer.effectDiscard(blobRoute(manifest.resources ?? [])).pipe(provided),
 				middlewareLayer(root, context, [
+					maintenance,
 					...(lang ? [localeMiddleware(lang)] : []),
 					...(extra.before ?? []),
 				]),

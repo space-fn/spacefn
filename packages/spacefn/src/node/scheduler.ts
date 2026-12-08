@@ -2,7 +2,7 @@ import { Clock, Effect, FiberSet } from "effect";
 import type { Scheduled } from "spacefn";
 import { cronMatches, runSchedule, scheduleCrons } from "spacefn/internal/runtime";
 
-import { SpaceState, throttled } from "./state.ts";
+import { SpaceState, atMostEvery } from "./state.ts";
 
 /** How long a minute's claims are kept: far longer than two servers' clocks differ. */
 const CLAIMS_KEPT = 24 * 60 * 60_000;
@@ -31,7 +31,7 @@ export const runScheduler = (
 	Effect.gen(function* () {
 		const sql = yield* SpaceState;
 		const crons = scheduleCrons(tasks);
-		const sweep = throttled(60 * 60_000);
+		const sweep = atMostEvery(60 * 60_000);
 		/** True for the one server whose row went in. One that can't tell leaves the minute to the others. */
 		const claim = (cron: string, minute: number) =>
 			sql<{ cron: string }>`

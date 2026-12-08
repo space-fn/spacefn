@@ -15,6 +15,7 @@ Call them through their class, such as `yield* Kv.get(key)`. What backs them dep
 | `Queue`       | background jobs                         | Cloudflare Queues          | the state database              | SQS                   |
 | `Bus`         | change notices to live pages            | a Durable Object per topic | the state database, plus memory | none: nothing is sent |
 | `RateLimiter` | counting hits per key                   | a Durable Object per key   | the state database              | DynamoDB              |
+| `Lock`        | one holder at a time per key            | a Durable Object per key   | the state database              | DynamoDB              |
 
 More are built on them: a [`Bucket`](#buckets) of your own, typed [`Cache`](#cache) entries and [Features](#features) on `Kv`, an [`Http`](#http) client and [encryption](#encryption). Email has its own service, `Mail`; see [Mail](7-jobs.md#mail).
 
@@ -308,20 +309,59 @@ Every subscriber to the topic gets the message; nothing is stored, so only those
 
 ## RateLimiter
 
-It stops someone guessing passwords, or one user flooding the app. Use it through `rateLimit`, which fails with `TooManyRequests` (a 429 with `Retry-After`) past the limit:
+It stops someone guessing passwords, or one user flooding the app. Declare a rate limit once with `RateLimit.make`, by name, and count through the value. `hit` fails with `TooManyRequests` (a 429 with `Retry-After`) past the limit:
 
 ```ts
-yield* rateLimit(`sign-in:${email}`, { limit: 5, window: "15 minutes" });
-yield* rateLimit(`sign-in:${yield* clientNetwork}`, { limit: 20, window: "15 minutes" });
+export const SignIn = RateLimit.make("sign-in", { key: Schema.String, limit: 5, window: "15 minutes" });
+
+yield* SignIn.hit(email);
 ```
+
+With `key`, there is one count per value; any Schema works, so `Schema.Struct({ email: Schema.String, network: Schema.String })` counts the two together. Without `key`, `hit()` counts the client: the signed-in user's id, else their `clientNetwork`, plus the route's path, so each route counts apart.
+
+To limit every route in a folder, export `rateLimited` from its `_middleware.ts`:
+
+```ts [app/routes/api/_middleware.ts]
+import { RateLimit, rateLimited } from "spacefn";
+
+export const Api = RateLimit.make("api", { limit: 60, window: "1 minute" });
+export default rateLimited(Api);
+```
+
+Each client gets 60 requests a minute on each route under `app/routes/api/`. In `app/routes/_middleware.ts`, which runs before a route is matched, the path is the URL's: `/users/1` and `/users/2` count apart. Queries and Commands share one path, so a limit for one of them goes in its handler.
 
 Counts are fixed windows, and every process and instance agrees on them.
 
-On Cloudflare each key is a Durable Object: a hit is a request to it with a storage read and write, and an alarm clears it when its window ends. That is what makes the count exact everywhere, and it is billed per hit, so a flood from many addresses costs as many objects. Put a Cloudflare WAF rate limiting rule in front for floods, and keep `rateLimit` for the limits that have to be exact (a login, a password reset). A window ends and the count starts again, so a burst across the boundary can pass up to twice the limit: set limits with that in mind. On AWS a window starts on the clock (every 15 minutes from the hour, say); on Cloudflare and Node it starts at the first hit, so `Retry-After` differs between them. A `window` has to be above zero and finite, or `rateLimit` dies.
+On Cloudflare each key is a Durable Object: a hit is a request to it with a storage read and write, and an alarm clears it when its window ends. That is what makes the count exact everywhere, and it is billed per hit, so a flood from many addresses costs as many objects. Put a Cloudflare WAF rate limiting rule in front for floods, and keep `RateLimit` for the limits that have to be exact (a login, a password reset). A window ends and the count starts again, so a burst across the boundary can pass up to twice the limit: set limits with that in mind. On AWS a window starts on the clock (every 15 minutes from the hour, say); on Cloudflare and Node it starts at the first hit, so `Retry-After` differs between them. A `window` has to be above zero and finite, or `hit` dies.
 
 `clientNetwork` is the key to count a client by: `clientAddress`, with an IPv6 address as its /64 (`2001:db8:1:2::/64`), since one IPv6 connection has that many addresses to send from. `clientAddress` is Cloudflare's `cf-connecting-ip`, else the connection's address. When the server doesn't know the address, both are `"unknown"`, so those requests share one count.
 
 Behind your own reverse proxy that is the proxy's address, so every visitor would share one limit: set `trustProxy` in the entry to the number of proxies in front (`app(manifest, { trustProxy: 1 })`) and the address comes from that many entries from the end of `X-Forwarded-For`. Never set it higher than the proxies you run, or a client can pick its own address.
+
+## Lock
+
+A Lock lets one caller at a time do something: sync a shop, run a migration, send a digest. Declare it once with a name and how long a holder keeps it at most, and use it through the value:
+
+```ts
+export const ShopSync = Lock.make("shop-sync", { key: Schema.String, ttl: "10 minutes" });
+
+yield* ShopSync.with(shopId)(syncShop(shopId)); // LockTaken if a sync of this shop runs
+yield* ShopSync.with(shopId, { wait: "30 seconds" })(syncShop(shopId)); // or wait for it
+```
+
+`with` takes the Lock, runs the effect and frees it, however the effect ends. Without `wait` it fails at once with `LockTaken` when someone holds it; with `wait` it tries again, backing off from 25 ms to a second, until that much time has passed. Without `key` there is one Lock for the name; with it, one per value, typed by the Schema.
+
+`acquire` and `release` do the same by hand. `acquire` gives `Some({ token })` to the new holder and `None` when it is held; `release` frees it only for that token, and does nothing for any other, so a caller whose Lock expired can't free the next holder's:
+
+```ts
+const lock = yield* ShopSync.acquire(shopId);
+if (Option.isSome(lock)) {
+	yield* syncShop(shopId);
+	yield* ShopSync.release(shopId, lock.value.token);
+}
+```
+
+`ttl` is required: a holder that crashes keeps the Lock until it passes, and then it is free. Pick one longer than the work takes; nothing extends it. The Lock is on one source of truth, never on `Kv`, which can lag: a Durable Object per key on Cloudflare, the `space_lock` table in the state database on Node, a conditional write on the Kv table (under `lock:`) on AWS, and memory in tests.
 
 ## Your own services
 

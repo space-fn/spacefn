@@ -2,7 +2,7 @@ import { el, iconNode, slot, type Node } from "../../core/node.ts";
 import { kitText } from "../../lang.ts";
 
 export interface ErrorPageOptions {
-	/** The HTTP status: 404, 403 and 500 have their own words and icon. */
+	/** The HTTP status: 403, 404, 500 and 503 have their own words and icon. */
 	readonly status: number;
 	/** The heading; the status's own by default, such as `Page not found`. */
 	readonly title?: string;
@@ -11,10 +11,14 @@ export interface ErrorPageOptions {
 	readonly actions?: unknown;
 }
 
-const STATUS: Record<number, { key: "forbidden" | "notFound" | "server"; icon: string }> = {
+const STATUS: Record<
+	number,
+	{ key: "forbidden" | "notFound" | "server" | "unavailable"; icon: string }
+> = {
 	403: { key: "forbidden", icon: "lock" },
 	404: { key: "notFound", icon: "file-question-mark" },
 	500: { key: "server", icon: "server-crash" },
+	503: { key: "unavailable", icon: "construction" },
 };
 
 /** The words a status shows, a server error's for any 5xx without its own. */

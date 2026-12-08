@@ -122,8 +122,8 @@ describe("error pages", () => {
 			expect(page.status).toBe(404);
 			expect(page.type).toContain("text/html");
 			expect(page.body).toContain("<title>404 Not Found</title>");
-			expect(page.body).toContain("<p>No &lt;todo&gt; 7</p>");
-			expect(page.body).toContain('<a href="/">Back to the home page</a>');
+			expect(page.body).toContain('ui-error-page-message">No &lt;todo&gt; 7</p>');
+			expect(page.body).toContain('href="/">Go home</a>');
 			const others: Record<string, string>[] = [
 				{ accept: "*/*" },
 				{ ...browser, "datastar-request": "true" },

@@ -260,13 +260,22 @@ update: ({ user, model }) =>
 Sign-in is where an attacker guesses passwords, so limit how often it can be tried:
 
 ```ts
-const address = yield* clientNetwork;
-yield* rateLimit(`sign-in:${email}:${address}`, { limit: 5, window: "15 minutes" });
-yield* rateLimit(`sign-in:${email}`, { limit: 50, window: "15 minutes" });
-yield* rateLimit(`sign-in:${address}`, { limit: 20, window: "15 minutes" });
+const window = "15 minutes";
+const SignIn = RateLimit.make("sign-in", {
+  key: Schema.Struct({ email: Schema.String, network: Schema.String }),
+  limit: 5,
+  window,
+});
+const SignInByEmail = RateLimit.make("sign-in-by-email", { key: Schema.String, limit: 50, window });
+const SignInByNetwork = RateLimit.make("sign-in-by-network", { key: Schema.String, limit: 20, window });
+
+const network = yield* clientNetwork;
+yield* SignIn.hit({ email, network });
+yield* SignInByEmail.hit(email);
+yield* SignInByNetwork.hit(network);
 ```
 
-Past the limit it fails with `TooManyRequests`, a `429` with `Retry-After`. Limit by what you protect: the account and the address. Keep the small count on the two together: a small count on the email alone lets anyone lock its owner out with wrong guesses. See [Services](6-services.md).
+Past the limit it fails with `TooManyRequests`, a `429` with `Retry-After`. Limit by what you protect: the account and the address. Keep the small count on the two together: a small count on the email alone lets anyone lock its owner out with wrong guesses. Key these by `clientNetwork` yourself rather than leaving out `key`: without it, a signed-in user counts by their id, and signing up signs a new user in each time. See [Services](6-services.md).
 
 ## Two-factor codes (TOTP)
 

@@ -29,9 +29,9 @@ export const clients = Layer.mergeAll(
 	FetchHttpClient.layer,
 );
 
-type Clients = Credentials.Credentials | Region.Region | HttpClient.HttpClient;
+export type Clients = Credentials.Credentials | Region.Region | HttpClient.HttpClient;
 
-/** The DynamoDB table behind Kv and RateLimiter. */
+/** The DynamoDB table behind Kv, RateLimiter and Lock. */
 export const KV_TABLE_VAR = "SPACE_KV_TABLE";
 /** The S3 bucket behind Blob. */
 export const BLOB_BUCKET_VAR = "SPACE_BLOB_BUCKET";
@@ -43,14 +43,17 @@ const number = (attribute: Attribute) =>
 	attribute && "N" in attribute ? Number(attribute.N) : undefined;
 
 const RATE = "rate:";
+/** Where Locks live in the table; their keys come with it, `lock:<name>[:<key>]`. */
+export const LOCK = "lock:";
 const ESCAPED = "kv:";
 /**
- * The item of a Kv key. The rate limiter's counters live in the same table
- * under `rate:`, so a Kv key that starts like one (or like an escaped key) is
- * stored behind `kv:`, and no Kv key can read or overwrite a counter.
+ * The item of a Kv key. The rate limiter's counters and the Locks live in the
+ * same table under `rate:` and `lock:`, so a Kv key that starts like one (or
+ * like an escaped key) is stored behind `kv:`, and no Kv key can read or
+ * overwrite them.
  */
 const kvItem = (key: string) =>
-	key.startsWith(RATE) || key.startsWith(ESCAPED) ? ESCAPED + key : key;
+	key.startsWith(RATE) || key.startsWith(LOCK) || key.startsWith(ESCAPED) ? ESCAPED + key : key;
 
 /**
  * Kv on a DynamoDB table keyed by `k`: the value is `v`, its expiry `exp` in

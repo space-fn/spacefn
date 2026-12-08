@@ -53,6 +53,16 @@ export class TooManyRequests extends Schema.TaggedError<TooManyRequests>()("TooM
 	}
 }
 
+/** The App is down for maintenance (`space down`): try again after `retryAfterSeconds`. */
+export class ServiceUnavailable extends Schema.TaggedError<ServiceUnavailable>()(
+	"ServiceUnavailable",
+	{ retryAfterSeconds: Schema.optional(Schema.Number) },
+) {
+	override get message() {
+		return "Down for maintenance. Try again soon.";
+	}
+}
+
 export type HttpError =
 	| BadRequest
 	| Unauthorized
@@ -61,7 +71,8 @@ export type HttpError =
 	| Conflict
 	| PayloadTooLarge
 	| UnsupportedMediaType
-	| TooManyRequests;
+	| TooManyRequests
+	| ServiceUnavailable;
 
 const STATUS: Record<HttpError["_tag"], number> = {
 	BadRequest: 400,
@@ -72,6 +83,7 @@ const STATUS: Record<HttpError["_tag"], number> = {
 	PayloadTooLarge: 413,
 	UnsupportedMediaType: 415,
 	TooManyRequests: 429,
+	ServiceUnavailable: 503,
 };
 
 export const isHttpError = (error: unknown): error is HttpError =>

@@ -79,6 +79,7 @@ export {
 	jobsFailedCommand,
 	jobsRetryCommand,
 	langSetCommand,
+	maintenanceCommand,
 	runConsoleCommand,
 	type ConsoleExit,
 	type ConsoleFlag,

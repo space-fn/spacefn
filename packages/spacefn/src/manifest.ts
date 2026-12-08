@@ -75,6 +75,16 @@ export interface ManifestMiddleware {
 	readonly module: { readonly default: Middleware | readonly Middleware[] };
 }
 
+/** The statuses an App can give its own Error page for. */
+export type ErrorPageStatus = 404 | 500 | 503;
+
+/** An Error page: `app/routes/_404.ts`, `_500.ts` or `_503.ts`, whose default export is a GET Endpoint. */
+export interface ManifestErrorPage {
+	readonly status: ErrorPageStatus;
+	readonly file: string;
+	readonly module: { readonly default: Endpoint };
+}
+
 export interface ManifestDb {
 	readonly name: string;
 	readonly driver: DbDriver;
@@ -107,6 +117,8 @@ export interface SpaceManifest {
 	readonly api?: readonly ManifestApi[];
 	/** Outer folders first. */
 	readonly middleware: readonly ManifestMiddleware[];
+	/** `_404.ts`, `_500.ts` and `_503.ts` in `app/routes/`, shown for HTML requests that end in that status. */
+	readonly errorPages?: readonly ManifestErrorPage[];
 	/** The Resources the App lists in `uses`, imported from `infra/`. */
 	readonly resources: readonly Resource[];
 	/** The databases it lists, with their generated service classes. */

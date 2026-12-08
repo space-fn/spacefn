@@ -8,7 +8,7 @@ import { Effect, Schema } from "effect";
 import { Query as UiQuery } from "effect/ui";
 
 import { loadMessages, type LangModule } from "../lang/lang.ts";
-import { fallbackChain } from "../lang/locale.ts";
+import { fallbackChain, setAppLocales } from "../lang/locale.ts";
 import { OVERRIDES_PATH, type Overrides } from "../lang/overrides.ts";
 
 export const LangQuery = UiQuery.Service()("spacefn/Lang", {
@@ -48,8 +48,9 @@ const fetchOverrides: LoadOverrides = (module, locale) =>
 	);
 
 /** {@link LangQuery}, loading from the App's generated Lang module, with its Overrides. */
-export const langLayer = (module: LangModule, overrides: LoadOverrides = fetchOverrides) =>
-	LangQuery.toLayer(({ locale, namespaces }) =>
+export const langLayer = (module: LangModule, overrides: LoadOverrides = fetchOverrides) => {
+	setAppLocales(module);
+	return LangQuery.toLayer(({ locale, namespaces }) =>
 		overrides(module, locale).pipe(
 			Effect.flatMap((byLocale) =>
 				Effect.promise(() => loadMessages(module, locale, namespaces, byLocale)),
@@ -57,3 +58,4 @@ export const langLayer = (module: LangModule, overrides: LoadOverrides = fetchOv
 			Effect.map((messages) => ({ locale, messages })),
 		),
 	);
+};

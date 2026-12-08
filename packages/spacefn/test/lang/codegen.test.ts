@@ -52,6 +52,20 @@ describe("Lang codegen", () => {
 		);
 	});
 
+	it("routes the browser under the Locale prefix with Locale.path()", () => {
+		const pages = { "index.ts": page("1") };
+		const prefixed = renderApp([
+			plan(files, appConfig({ lang: { from: [{ kind: "path" }] } }), pages),
+		]);
+		expect(prefixed["lang/index.ts"]).toContain("export const pathPrefix = true;");
+		expect(prefixed["ui/client.ts"]).toContain(
+			"BrowserRouter.layer({ routes: AppRoute, base: (segment) => lang.locales.some((locale) => locale === segment) })",
+		);
+		const bare = renderApp([plan(files, appConfig(), pages)]);
+		expect(bare["lang/index.ts"]).not.toContain("pathPrefix");
+		expect(bare["ui/client.ts"]).toContain("BrowserRouter.layer({ routes: AppRoute })");
+	});
+
 	it("writes nothing for an App without Lang files", () => {
 		const out = renderApp([plan({})]);
 		expect(Object.keys(out).some((file) => file.startsWith("lang/"))).toBe(false);

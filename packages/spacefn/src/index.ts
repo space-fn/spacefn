@@ -9,6 +9,7 @@ export {
 	NotFound,
 	PayloadTooLarge,
 	SpaceError,
+	ServiceUnavailable,
 	TooManyRequests,
 	Unauthorized,
 	UnsupportedMediaType,
@@ -195,13 +196,24 @@ export {
 export {
 	clientAddress,
 	clientNetwork,
-	rateLimit,
+	RateLimit,
+	rateLimited,
 	RateLimiter,
 	RateLimiterError,
 	type RateHit,
+	type RateLimitDeclaration,
 	type RateLimiterShape,
 	type RateLimitOptions,
 } from "./services/rate-limiter.ts";
+export {
+	Lock,
+	LockError,
+	LockTaken,
+	type LockDeclaration,
+	type LockOptions,
+	type LockShape,
+	type WithOptions,
+} from "./services/lock.ts";
 export {
 	Policy,
 	type Before,

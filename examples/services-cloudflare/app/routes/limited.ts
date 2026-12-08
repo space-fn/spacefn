@@ -1,7 +1,7 @@
 import { Effect } from "effect";
-import { Endpoint, rateLimit } from "spacefn";
+import { Endpoint, RateLimit } from "spacefn";
 
-// Two requests a minute, then 429.
-export default Endpoint.get({ access: "anyone" }).handle(() =>
-	Effect.as(rateLimit("limited", { limit: 2, window: "1 minute" }), "ok"),
-);
+const Limited = RateLimit.make("limited", { limit: 2, window: "1 minute" });
+
+// Two requests a minute per client, then 429.
+export default Endpoint.get({ access: "anyone" }).handle(() => Effect.as(Limited.hit(), "ok"));

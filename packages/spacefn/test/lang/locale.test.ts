@@ -11,6 +11,8 @@ import {
 	Locale,
 	matchLocale,
 	resolveLocale,
+	setAppLocales,
+	splitLocalePath,
 	type LocaleRequest,
 } from "../../src/lang/locale.ts";
 
@@ -58,6 +60,41 @@ describe("resolveLocale", () => {
 			"fr",
 		);
 		expect(resolve(request({ cookies: { lang: "xx" } }))).toBe("en");
+	});
+});
+
+describe("Locale.path", () => {
+	it("reads a supported Locale from the URL's first segment", () => {
+		expect(resolve(request({ url: "/fr/about?x=1" }), [Locale.path()])).toBe("fr");
+		expect(resolve(request({ url: "/pt-BR" }), [Locale.path()])).toBe("pt-BR");
+		expect(
+			resolve(request({ url: "/about", cookies: { lang: "fr" } }), [
+				Locale.path(),
+				Locale.cookie(),
+			]),
+		).toBe("fr");
+		expect(resolve(request({ url: "/de/about" }), [Locale.path()])).toBe("en");
+	});
+
+	it("splits the prefix off the rest of the URL", () => {
+		expect(splitLocalePath("/fr/about?x=1", supported)).toEqual({
+			locale: "fr",
+			rest: "/about?x=1",
+		});
+		expect(splitLocalePath("/fr?x=1", supported)).toEqual({ locale: "fr", rest: "/?x=1" });
+		expect(splitLocalePath("/french/about", supported)).toBeUndefined();
+	});
+});
+
+describe("Locale.url", () => {
+	it("prefixes a route with its Locale, except the default", () => {
+		setAppLocales({ locales: supported, defaultLocale: "en" });
+		expect(Locale.url("/about", "fr")).toBe("/fr/about");
+		expect(Locale.url("/", "pt-BR")).toBe("/pt-BR");
+		expect(Locale.url("/about?tab=1", "en")).toBe("/about?tab=1");
+		// A route already in a Locale moves to the other.
+		expect(Locale.url("/fr/about", "pt-BR")).toBe("/pt-BR/about");
+		expect(Locale.url("/fr/about", "en")).toBe("/about");
 	});
 });
 

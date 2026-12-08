@@ -18,6 +18,7 @@ import type { SpaceApp } from "./app.ts";
 import { appServices } from "./app.ts";
 import { APP, type App, type UnlistedResources } from "./apps.ts";
 import { SpaceError, formatSpaceError } from "./errors.ts";
+import { setDown } from "./http/maintenance.ts";
 import { FailedJobs } from "./jobs/failed.ts";
 import { LangModules, loadMessages } from "./lang/lang.ts";
 import { setOverride } from "./lang/overrides.ts";
@@ -78,6 +79,21 @@ export const featureCommand = command({
 		active: Schema.Boolean,
 	}),
 	run: ({ name, for: scope, active }) => setByName(name, scope, active),
+});
+
+/** `space down` and `space up`: takes the App down for maintenance, or brings it back, on its Kv. */
+export const maintenanceCommand = command({
+	args: Schema.Struct({
+		down: Schema.Boolean,
+		retry: Schema.optional(Schema.Number),
+		secret: Schema.optional(Schema.String),
+	}),
+	run: ({ down, retry, secret }) =>
+		setDown(
+			down
+				? { ...(retry === undefined ? {} : { retry }), ...(secret === undefined ? {} : { secret }) }
+				: undefined,
+		),
 });
 
 const failedJobs = Effect.flatMap(Effect.serviceOption(FailedJobs), (service) =>

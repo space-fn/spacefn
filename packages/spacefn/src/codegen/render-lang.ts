@@ -35,7 +35,7 @@ const renderIndex = (lang: PlannedLang) => {
 export const locales = ${str(lang.locales)} as const;
 export type Locale = (typeof locales)[number];
 export const defaultLocale = ${str(lang.default)};
-
+${lang.from?.some((source) => source.kind === "path") ? "/** The App lists `Locale.path()`: Locales are URL prefixes. */\nexport const pathPrefix = true;\n" : ""}
 /** Each Locale's Namespaces, each a module loaded when first needed. */
 export const namespaces: Record<Locale, Record<string, () => Promise<{ default: Record<string, string> }>>> = {
 ${loaders.join("\n")}

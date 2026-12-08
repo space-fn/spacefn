@@ -6,6 +6,7 @@ import { RESERVED_QUERY_NAMES, type DbOpen, type MigrateOn } from "../db/databas
 import type { MigrationScript } from "../db/migrate.ts";
 import type { DatabaseInfo, DbDialect, DbDriver } from "../db/resource.ts";
 import { SpaceError } from "../errors.ts";
+import type { ErrorPageStatus } from "../manifest.ts";
 import type { AnalyzedQuery } from "../sql/index.ts";
 import { compileScript, replay, type SchemaSnapshot } from "../sql/schema/index.ts";
 import { bindingName, pascalName, stackName, unitName } from "./names.ts";
@@ -46,6 +47,12 @@ export interface PlannedApi {
 export interface PlannedMiddleware {
 	/** The folder it covers, e.g. `app/routes/admin`. */
 	readonly folder: string;
+	readonly file: string;
+}
+
+/** An Error page: `_404.ts`, `_500.ts` or `_503.ts` directly in `app/routes/`. */
+export interface PlannedErrorPage {
+	readonly status: ErrorPageStatus;
 	readonly file: string;
 }
 
@@ -105,6 +112,8 @@ export interface AppPlan {
 	readonly api: readonly PlannedApi[];
 	/** `_middleware.ts` files in `app/routes/`, outer folders first. */
 	readonly middleware: readonly PlannedMiddleware[];
+	/** The Error pages directly in `app/routes/`. */
+	readonly errorPages: readonly PlannedErrorPage[];
 	readonly durableObjects: readonly PlannedClass[];
 	readonly workflows: readonly PlannedClass[];
 	/** Entry files in `<dir>/assets/` (scripts and stylesheets). */
@@ -292,6 +301,19 @@ const planMiddleware = (dir: string, files: readonly string[]): PlannedMiddlewar
 			folder: [`${dir}/routes`, ...segments.slice(0, -1)].join("/"),
 			file: `${dir}/routes/${file}`,
 		}));
+
+const ERROR_PAGE_FILE = /^_(404|500|503)\.(?:[cm]?[jt]s|[jt]sx)$/;
+
+/** `_404.ts`, `_500.ts` and `_503.ts` directly in `<dir>/routes/`; in a subfolder they are private files. */
+const planErrorPages = (dir: string, files: readonly string[]): PlannedErrorPage[] =>
+	files
+		.flatMap((file) => {
+			const match = ERROR_PAGE_FILE.exec(file);
+			return match
+				? [{ status: Number(match[1]) as ErrorPageStatus, file: `${dir}/routes/${file}` }]
+				: [];
+		})
+		.sort((a, b) => a.status - b.status);
 
 const planUnits = (dir: string, folder: string, files: readonly string[], prefix: string) =>
 	Effect.forEach(unitFiles(files), (file) =>
@@ -565,6 +587,7 @@ export const planApp = Effect.fnUntraced(function* (
 		head: tree.head,
 		api: yield* planApi(tree.codeFiles, app.modules),
 		middleware: planMiddleware(dir, tree.routes),
+		errorPages: planErrorPages(dir, tree.routes),
 		durableObjects,
 		workflows,
 		assets: yield* planAssets(dir, tree.assets),

@@ -12,6 +12,7 @@ export {
 	type ScheduleEvent,
 	type SqsRecord,
 } from "./lambda.ts";
+export { lockLayer } from "./lock.ts";
 export {
 	BLOB_BUCKET_VAR,
 	blobLayer,

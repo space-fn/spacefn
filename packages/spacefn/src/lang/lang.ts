@@ -12,13 +12,15 @@ import type { SpaceError } from "../errors.ts";
 import type { Kv, KvError } from "../services/kv.ts";
 import { activeLang, type LoadedLang, type Messages } from "./active.ts";
 import { format, type Values } from "./format.ts";
-import { fallbackChain, LANG_COOKIE } from "./locale.ts";
+import { fallbackChain, LANG_COOKIE, Locale, usesPathPrefix } from "./locale.ts";
 import { overridesOf, setOverride, type Overrides } from "./overrides.ts";
 
 /** `.space/lang/index.ts`: the App's Locales and a loader per Locale and Namespace. */
 export interface LangModule {
 	readonly locales: readonly string[];
 	readonly defaultLocale: string;
+	/** Set when the App lists `Locale.path()`: Locales are URL prefixes. */
+	readonly pathPrefix?: boolean;
 	readonly namespaces: Readonly<
 		Record<
 			string,
@@ -145,6 +147,16 @@ export class LangModules extends Context.Service<LangModules, LangModule>()(
 export class CurrentLocale extends Context.Service<CurrentLocale, string>()(
 	"spacefn/CurrentLocale",
 ) {}
+
+/** With `Locale.path()`: the request's Locale prefix (`/fr`, `""` for the default Locale) and the App's Locales. */
+export const CurrentLocalePath = Context.Reference<
+	| {
+			readonly prefix: string;
+			readonly locales: readonly string[];
+			readonly defaultLocale: string;
+	  }
+	| undefined
+>("spacefn/CurrentLocalePath", { defaultValue: () => undefined });
 
 const noLang = () =>
 	Effect.die(
@@ -282,10 +294,20 @@ export const Lang = {
 			sameSite: "lax",
 			maxAge: "365 days",
 		}),
-	/** In the browser: makes `locale` stick, in the `lang` cookie, and reloads the page in it. */
+	/**
+	 * In the browser: makes `locale` stick, in the `lang` cookie, and reloads the
+	 * page in it. With `Locale.path()`, it goes to the page's URL in `locale`.
+	 */
 	switch: (locale: LocaleName): void => {
 		const secure = location.protocol === "https:" ? "; secure" : "";
 		document.cookie = `${LANG_COOKIE}=${encodeURIComponent(locale as string)}; path=/; max-age=31536000; samesite=lax${secure}`;
-		location.reload();
+		if (usesPathPrefix())
+			location.assign(
+				Locale.url(
+					`${location.pathname}${location.search}${location.hash}` as `/${string}`,
+					locale,
+				),
+			);
+		else location.reload();
 	},
 } as const;
