@@ -6,7 +6,7 @@ icon: building-factory-2
 
 `infra/app.ts` says what a deploy creates. You list your Apps, what each uses and the Platform; spacefn works out the cloud resources from that, so you never write a Worker, a queue or a bucket by hand.
 
-Its default export, `Stack.make(...)`, is an [Alchemy](https://alchemy.run) stack. `space deploy` generates `.space/`, builds first on AWS, then runs `alchemy deploy infra/app.ts`. The file stays in your app on purpose: when you need a resource spacefn doesn't make, you can see where it goes.
+Its default export, `Stack.make(...)`, is an [Alchemy](https://alchemy.run) stack. `space deploy` generates `.space/`, then runs `alchemy deploy infra/app.ts`. The file stays in your app on purpose: when you need a resource spacefn doesn't make, you can see where it goes.
 
 ```ts [infra/app.ts]
 import { App } from "spacefn";
@@ -25,19 +25,17 @@ export default Stack.make("todo", { platform: Cloudflare, apps: [Web] });
 
 The Platform turns each App's `uses` into Alchemy resources:
 
-| Resource        | Cloudflare                                            | Node                                                   | AWS                                    |
-| --------------- | ----------------------------------------------------- | ------------------------------------------------------ | -------------------------------------- |
-| the App         | a Worker, with the client build as assets             | a Docker image and a container                         | a Lambda Function with a Function URL  |
-| `Database.make` | a D1 database (`d1`); nothing for `libsql`            | a file in the data volume, or `DB_<NAME>_URL`          | `DB_<NAME>_URL`                        |
-| `neon` driver   | a Neon project behind Hyperdrive                      | a Neon project                                         | a Neon project                         |
-| `Bucket.make`   | an R2 bucket                                          | a folder in the data volume                            | an S3 bucket                           |
-| `Queue.make`    | a Cloudflare Queue; a consumer for the entry's `jobs` | a table in the state database, run by the jobs process | an SQS queue, consumed by the Function |
-| `schedule`      | a Cron Trigger on the Worker                          | the schedule process                                   | an EventBridge rule                    |
-| `Env.*`         | a var, or a Worker secret for `Env.secret`            | a container variable                                   | a Function variable                    |
+| Resource        | Cloudflare                                            | Node                                                   |
+| --------------- | ----------------------------------------------------- | ------------------------------------------------------ |
+| the App         | a Worker, with the client build as assets             | a Docker image and a container                         |
+| `Database.make` | a D1 database (`d1`); nothing for `libsql`            | a file in the data volume, or `DB_<NAME>_URL`          |
+| `neon` driver   | a Neon project behind Hyperdrive                      | a Neon project                                         |
+| `Bucket.make`   | an R2 bucket                                          | a folder in the data volume                            |
+| `Queue.make`    | a Cloudflare Queue; a consumer for the entry's `jobs` | a table in the state database, run by the jobs process |
+| `schedule`      | a Cron Trigger on the Worker                          | the schedule process                                   |
+| `Env.*`         | a var, or a Worker secret for `Env.secret`            | a container variable                                   |
 
-`Kv`, `Blob`, `Bus` and `RateLimiter` are Capabilities every App has: on Cloudflare a KV namespace, an R2 bucket and Durable Objects; on Node the state database and a local folder; on AWS a DynamoDB table and an S3 bucket. `app/durable-objects/` and `app/workflows/` are bound to the Worker on Cloudflare.
-
-A Lambda Function answers in one piece, so AWS has no live updates: the `Bus` delivers nothing to subscribers there, and `Datastar.watch` does not update after its first draw. An event stream that ends is sent whole. One that doesn't end is ended 2 seconds before the Function's time runs out, with what it had sent, and a warning in the log. Let the page ask again on a timer there.
+`Kv`, `Blob`, `Bus` and `RateLimiter` are Capabilities every App has: on Cloudflare a KV namespace, an R2 bucket and Durable Objects; on Node the state database and a local folder. `app/durable-objects/` and `app/workflows/` are bound to the Worker on Cloudflare.
 
 A Resource two Apps list, such as one database, is created once and shared.
 
@@ -56,13 +54,7 @@ export const Web = App.make("web", {
 
 On Cloudflare each becomes a binding of the Worker, read in Cloudflare-only code with `const { AUDIT } = yield* CloudflareEnv`. A name spacefn's own bindings use, such as `KV`, stops the deploy.
 
-AWS and Node have no bindings: each value must be a string, which the App gets as an env variable. Bind what the App needs of the resource, such as its URL:
-
-```ts [infra/app.ts]
-bind: { AUDIT_QUEUE_URL: Effect.map(AWS.SQS.Queue("AUDIT"), (queue) => queue.queueUrl) },
-```
-
-On AWS the Function gets no permissions for a bound resource: grant them in the stack yourself. A resource bound to several Apps is made once.
+Node has no bindings: each value must be a string, or an Alchemy Output of one, which the App gets as an env variable. Bind what the App needs of the resource, such as its URL. A resource bound to several Apps is made once.
 
 ## Variables
 
@@ -70,7 +62,7 @@ Each App gets only the variables it lists in `uses`, read from `.env.<stage>` an
 
 ## Data
 
-In the `prod` stage, what holds data is kept: `space destroy`, or taking a database, bucket or Kv out of `infra/`, leaves the D1 database, R2 bucket, KV namespace, DynamoDB table, S3 bucket, Neon project or Docker volume in the account, and the plan lists it as orphaned. Delete it by hand once you are sure. Other stages delete their data with the Stack. `retain` names the stages that keep theirs:
+In the `prod` stage, what holds data is kept: `space destroy`, or taking a database, bucket or Kv out of `infra/`, leaves the D1 database, R2 bucket, KV namespace, Neon project or Docker volume in the account, and the plan lists it as orphaned. Delete it by hand once you are sure. Other stages delete their data with the Stack. `retain` names the stages that keep theirs:
 
 ```ts [infra/app.ts]
 export default Stack.make("todo", { platform: Node, apps: [Web], retain: ["prod", "staging"] });
@@ -87,9 +79,9 @@ Alchemy records what each stage deployed, so the next deploy changes only what c
 | Platform   | Where the state is                                                                  |
 | ---------- | ----------------------------------------------------------------------------------- |
 | Cloudflare | in your account, with `Cloudflare.state()`; `space dev` uses `Alchemy.localState()` |
-| Node, AWS  | `Alchemy.localState()`, in `.alchemy/` at the app root                              |
+| Node       | `Alchemy.localState()`, in `.alchemy/` at the app root                              |
 
-`.alchemy/` is in `.gitignore`. Deploy a Node or AWS stage from one machine, or pass `Stack.make` a shared store as `state`:
+`.alchemy/` is in `.gitignore`. Deploy a Node stage from one machine, or pass `Stack.make` a shared store as `state`:
 
 ```ts [infra/app.ts]
 import * as CF from "@alchemy.run/cloudflare";

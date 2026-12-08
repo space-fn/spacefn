@@ -182,11 +182,9 @@ For a whole app, `examples/mini-saas` shows how many people have an issue open, 
 
 ## Platforms
 
-|               | Cloudflare                       | Node and Bun                      | AWS  |
-| ------------- | -------------------------------- | --------------------------------- | ---- |
-| `"rpc"`       | Yes                              | Yes                               | None |
-| `"sse"`       | Yes                              | Yes                               | None |
-| `"websocket"` | Yes, on the Worker               | Yes, an upgrade on the same port  | None |
-| Presence      | The Durable Object keeps members | Member rows on the state database | None |
-
-AWS has no Channels: Lambda buffers a response, so it can't stream one. `space check` and deploy fail on an AWS App that declares a Channel. A live Query still works there, answered once per request.
+|               | Cloudflare                       | Node and Bun                      |
+| ------------- | -------------------------------- | --------------------------------- |
+| `"rpc"`       | Yes                              | Yes                               |
+| `"sse"`       | Yes                              | Yes                               |
+| `"websocket"` | Yes, on the Worker               | Yes, an upgrade on the same port  |
+| Presence      | The Durable Object keeps members | Member rows on the state database |

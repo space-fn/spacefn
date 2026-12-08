@@ -330,7 +330,7 @@ yield* user.update({ avatar: yield* Model.Attachment.fromUpload(token) });
 
 The token is signed for that field and lasts a day, so a request can't claim another row's file. `fromUpload` reads the first bytes back and checks them like `store` does; an object that fails is deleted.
 
-**Public Attachments.** `visibility: "public"` gives stable URLs with no signature, cached for a year: use it for files anyone may see, such as product photos. On AWS the App answers with a redirect to an S3 link that lasts an hour, and the redirect is cached a minute less than that.
+**Public Attachments.** `visibility: "public"` gives stable URLs with no signature, cached for a year: use it for files anyone may see, such as product photos.
 
 **Variants.** A Variant is a smaller copy of an image Attachment, such as a thumbnail. Declare each on the field, with a width, a height or both, in pixels:
 
@@ -349,7 +349,7 @@ const src = yield* user.avatar!.url("thumb"); // only a declared name type-check
 - `fit` is how the image fills the box: `cover` (the default) crops it to fill, `contain` fits it inside, `scale-down` fits it inside but never enlarges it. A Variant keeps the original's format.
 - The App makes a Variant on its first request and keeps it at `variants/<name>/<key>` in the same bucket, so later requests are served like any object. It's deleted with the original. A Variant of a file that isn't a PNG, JPEG, WebP, AVIF or GIF is a 404.
 - On Cloudflare the deploy binds the Images service, `IMAGES`, to an App that uses a bucket. If `space dev`'s local binding can't resize, the App serves the original instead and logs one warning.
-- On Node, Bun and AWS the App resizes with `sharp`: add it to the App's dependencies with `pnpm add sharp`. Without it, a Variant request fails and says so. On AWS, `sharp`'s native module must be built for Lambda's Linux and shipped with the Function.
+- On Node and Bun the App resizes with `sharp`: add it to the App's dependencies with `pnpm add sharp`. Without it, a Variant request fails and says so.
 
 ### Factories
 
@@ -503,7 +503,7 @@ Each database names its driver in `Database.make`, so one app can mix them: `mai
 | ---------------- | -------- | ---------- | --------------------------------------------------------------------------------------------- |
 | `d1`             | SQLite   | Cloudflare | A D1 database, created on deploy.                                                             |
 | `durable-object` | SQLite   | Cloudflare | Inside each Durable Object: `MainDb.layer(durableObjectSql(ctx.storage))` in its constructor. |
-| `libsql`         | SQLite   | all        | `DB_<NAME>_URL` (and `DB_<NAME>_AUTH_TOKEN`): Turso, `sqld`, or a `file:` (not on AWS).       |
+| `libsql`         | SQLite   | all        | `DB_<NAME>_URL` (and `DB_<NAME>_AUTH_TOKEN`): Turso, `sqld`, or a `file:`.                    |
 | `postgres`       | Postgres | all        | `DB_<NAME>_URL`: Supabase, RDS, Neon, a container, any Postgres server.                       |
 | `neon`           | Postgres | all        | A Neon project the deploy creates; behind Hyperdrive on Cloudflare.                           |
 
@@ -518,12 +518,10 @@ export const Main = Database.make("main", { dialect: "postgres", migrateOn: "sta
 ```
 
 - **`postgres`** reads `DB_MAIN_URL`, `postgres://user:password@host:5432/db`, from `.env` locally and from `.env.<stage>` or the environment on deploy. Supabase, RDS and any other server work the same; on Cloudflare the Worker connects over TCP sockets and keeps no connection between requests: each statement or transaction opens its own, so use the provider's pooled URL.
-- **`neon`** has the deploy create a Neon project, with `NEON_API_KEY` set. On Cloudflare the Worker reaches it through Hyperdrive, which pools and caches connections; on Node and AWS the App gets its URL as `DB_MAIN_URL`. Locally, set `DB_MAIN_URL` yourself, to a branch of it or a local Postgres.
+- **`neon`** has the deploy create a Neon project, with `NEON_API_KEY` set. On Cloudflare the Worker reaches it through Hyperdrive, which pools and caches connections; on Node the App gets its URL as `DB_MAIN_URL`. Locally, set `DB_MAIN_URL` yourself, to a branch of it or a local Postgres.
 - **Values** come back in SQLite's shapes, so the same code reads either: timestamps as ISO strings (`infinity` and `-infinity` as those words), `json` and `jsonb` as JSON text, `bigint` and `numeric` as numbers. A `bigint` past 2^53 or a `numeric` of more than 15 digits stays exact as a string, which a `number` field refuses: type that column `string`. SQLite has no exact integer past 2^53 (libSQL fails on one, D1 rounds it), so store such a value as text there.
 - **Tests** run on pglite, Postgres compiled to WebAssembly, in memory: `testApp` gives each test a fresh database with the migrations applied, so no server is needed. Add `@effect/sql-pglite` as a dev dependency.
 - **`space migrate`** and its commands work on Postgres too; `migrate:fresh` drops the tables of the connection's schema.
-
-`examples/services-aws` uses a Postgres database.
 
 ## Databases the app opens
 

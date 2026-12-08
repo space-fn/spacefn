@@ -49,7 +49,7 @@ A `public/` at the app root, where it used to be, stops `space gen` with `PUBLIC
 
 ## Served before the app
 
-A public file is answered before any route runs: by Cloudflare's assets on Cloudflare, and by `staticFiles()` in the entry's `before` on Node and AWS. So a public file at a route's URL would hide the route, and `space gen` stops with `PUBLIC_SHADOWS_ROUTE` instead. An HTML file counts at its clean URL too: `app/public/about.html` is also `/about`, so it clashes with `app/routes/about.ts`.
+A public file is answered before any route runs: by Cloudflare's assets on Cloudflare, and by `staticFiles()` in the entry's `before` on Node. So a public file at a route's URL would hide the route, and `space gen` stops with `PUBLIC_SHADOWS_ROUTE` instead. An HTML file counts at its clean URL too: `app/public/about.html` is also `/about`, so it clashes with `app/routes/about.ts`.
 
 A file whose name starts with `.`, such as `.env`, is never served. Only `.well-known/` is.
 

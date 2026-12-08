@@ -7,7 +7,7 @@ icon: file-type-ts
 
 `entry.ts` is the app itself: which services run, which Jobs and scheduled tasks it has, what wraps every request, and how a failure is answered. Every App has one, and it's yours to change.
 
-Why is it in your project and not hidden in the framework? So you can see everything that runs. spacefn never adds a service or a middleware you didn't list here. And the same file runs on Cloudflare, Node and AWS.
+Why is it in your project and not hidden in the framework? So you can see everything that runs. spacefn never adds a service or a middleware you didn't list here. And the same file runs on Cloudflare and Node.
 
 Here is the todo app's entry, once it sends mail and clears finished todos every night:
 

@@ -107,7 +107,7 @@ A Resource the two then share must work on both Platforms: a `d1` database is Cl
 
 ## Shared Resources
 
-A Resource two Apps list is declared once, in any file in `infra/`, and imported where it's listed. On Cloudflare and AWS it is also created once: above, `Main` is one D1 database that both Apps read and write, and `Todos` is one queue, so `Web` can dispatch `CompleteTodo` to it and `Admin` can run it, as long as both list it in `uses` and `Admin`'s entry lists the Job in `jobs`.
+A Resource two Apps list is declared once, in any file in `infra/`, and imported where it's listed. On Cloudflare it is also created once: above, `Main` is one D1 database that both Apps read and write, and `Todos` is one queue, so `Web` can dispatch `CompleteTodo` to it and `Admin` can run it, as long as both list it in `uses` and `Admin`'s entry lists the Job in `jobs`.
 
 On Node, each App's container has a data volume of its own, holding its file databases, its state database (queues, Kv) and its blobs. Two Node Apps share a database only through `DB_<NAME>_URL`, and a queue is read only by the App that writes to it, so the App that dispatches a Job must also list it in its entry's `jobs`.
 
@@ -181,7 +181,7 @@ Plain `vite` and `vitest` read the App from `SPACE_APP`, as `space dev` sets it.
 
 When every App is on Cloudflare, `space dev` runs the whole Stack in workerd through Alchemy. The first App serves on the port, and each next App on the port after it, in the Stack's order.
 
-When an App runs on Node or AWS, `space dev` serves one App in Vite: the Stack's first, or the one named with `space dev --app admin`. It says which it serves, and how to pick another:
+When an App runs on Node, `space dev` serves one App in Vite: the Stack's first, or the one named with `space dev --app admin`. It says which it serves, and how to pick another:
 
 ```sh
 $ space dev
@@ -196,6 +196,5 @@ space dev: serving web; pass --app admin for another
 | ---------- | -------------------------------------------------------------- |
 | Cloudflare | a Worker of its own                                            |
 | Node       | a Docker image and a container, on the next host port in order |
-| AWS        | a Lambda Function with a Function URL                          |
 
-With several Apps, each one's resources are named after it (`web-Worker`, `admin-App`), and the deploy prints one URL per App, by name. On Cloudflare and AWS, a shared database, bucket or queue is created with the first App that lists it. See [Infrastructure](../5-deployment/4-infrastructure.md).
+With several Apps, each one's resources are named after it (`web-Worker`, `admin-App`), and the deploy prints one URL per App, by name. On Cloudflare, a shared database, bucket or queue is created with the first App that lists it. See [Infrastructure](../5-deployment/4-infrastructure.md).
