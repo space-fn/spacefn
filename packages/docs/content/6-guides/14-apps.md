@@ -61,7 +61,7 @@ import { Todos } from "./queues.ts";
 
 export const Web = App.make("web", {
 	uses: [Main, Todos, ResendKey],
-	lang: { default: "en", from: [Locale.query(), Locale.cookie(), Locale.header()] },
+	locale: { default: "en", from: [Locale.query(), Locale.cookie(), Locale.header()] },
 });
 
 export const Admin = App.make("admin", {
@@ -135,10 +135,10 @@ An App's static files are `app/<name>/public/`, served at `/`: each App has its 
 
 ## Lang files
 
-Each App's Lang files are in `app/<name>/lang/<locale>/<namespace>.json`, and `space lang:add` copies into the folder of the App it's given:
+Each App's Lang files are in `app/<name>/lang/<locale>/<namespace>.json`, and `space locale:add` copies into the folder of the App it's given:
 
 ```sh
-space lang:add fr --app web
+space locale:add fr --app web
 ```
 
 ## Generated types
@@ -165,7 +165,7 @@ A command that works on one App takes `--app <name>`. With one App it can be lef
 | `space dev --app <name>`                     | The App to serve, with Observe if it reports |
 | `space build --app <name>`                   | The App to build into `dist/`                |
 | `space route:list --app <name>`              | Whose Pages and Endpoints to list            |
-| `space lang:add`, `lang:set`                 | Whose `lang/` and Overrides                  |
+| `space locale:add`, `locale:set`             | Whose `lang/` and Overrides                  |
 | `space feature:activate`, `:deactivate`      | Whose entry to run in                        |
 | `space jobs:failed`, `jobs:retry`            | Whose entry to run in                        |
 | `space make:page <path> --app <name>`        | Writes to `app/<name>/routes/`               |
