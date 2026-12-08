@@ -12,6 +12,7 @@
  */
 import * as CF from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
+import type * as Output from "alchemy/Output";
 import { Effect } from "effect";
 import { SpaceError } from "spacefn";
 import {
@@ -151,6 +152,43 @@ export const oneWafPerZone = (zone: string, first: string, app: string) =>
 					hint: "Set waf on one of them: a zone's custom firewall rules are one list, and each deploy replaces it.",
 				}),
 			);
+
+/**
+ * Email Routing for each Inbox: on in its zone, on its subdomain, and a rule
+ * per address that hands the mail to `workerName`. The zone itself only with
+ * `apex`, since its MX records then take all of the domain's mail.
+ */
+const inboxRouting = (app: DeployApp, workerName: Output.Output<string>) =>
+	Effect.forEach(app.inboxes, ({ name, domain, addresses, apex }) =>
+		Effect.gen(function* () {
+			const zone = yield* zoneOf(domain);
+			if (zone.name === domain && !apex)
+				return yield* new SpaceError({
+					code: "DEPLOY_INBOX_APEX",
+					message: `Inbox ${name} would take every mail of ${domain}: it is the zone itself`,
+					file: "infra/",
+					hint: `Receive on a subdomain such as in.${domain}, or pass apex: true to Mail.inbox if no one else gets mail at ${domain}.`,
+				});
+			yield* app.shared(
+				`EMAIL_ROUTING_${zone.id}`,
+				CF.Email.Routing(`EMAIL_ROUTING_${zone.id}`, { zone: { zoneId: zone.id } }),
+			);
+			if (zone.name !== domain)
+				yield* app.shared(
+					`EMAIL_ROUTING_${domain}`,
+					CF.Email.RoutingSubdomain(`EMAIL_ROUTING_${domain}`, { zoneId: zone.id, name: domain }),
+				);
+			for (const address of addresses)
+				yield* app.own(`Inbox-${name}-${address.replace(/[^a-z0-9]/g, "-")}`, (id) =>
+					CF.Email.Rule(id, {
+						zone: { zoneId: zone.id },
+						name: `${app.stack} ${name}: ${address}`,
+						matchers: [{ type: "literal", field: "to", value: address }],
+						actions: [{ type: "worker", value: [workerName] }],
+					}),
+				);
+		}),
+	);
 
 /** The zone `domain` is in: the domain itself or its closest parent in the account. */
 const zoneOf = (domain: string) =>
@@ -361,6 +399,8 @@ const deployApp = (
 					},
 				}),
 			);
+
+		if (!process.env.ALCHEMY_DEV) yield* inboxRouting(app, worker.workerName);
 
 		if (rules.length > 0) {
 			const zone = yield* zoneOf(options.domain!);

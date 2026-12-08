@@ -15,6 +15,7 @@ import {
 	type BucketInfo,
 	type DatabaseInfo,
 	type EnvInfo,
+	type InboxInfo,
 	type MailerInfo,
 	type ObserveInfo,
 	type QueueInfo,
@@ -40,6 +41,17 @@ export interface DeployBinding {
 export interface DeployBucket extends DeployBinding {
 	/** Browsers upload to it directly: the store needs a CORS rule, and R2 an S3 API token. */
 	readonly directUploads: boolean;
+}
+
+/** An Inbox an App receives mail at. */
+export interface DeployInbox {
+	readonly name: string;
+	readonly domain: string;
+	readonly addresses: readonly string[];
+	/** It may take over the zone's own MX records. */
+	readonly apex: boolean;
+	/** The bucket that keeps each mail's bytes. */
+	readonly bucket: string;
 }
 
 /** A queue an App's Jobs run on. */
@@ -72,6 +84,8 @@ export interface DeployApp {
 	readonly buckets: readonly DeployBucket[];
 	/** The Mailers it lists: `name` is the domain each sends from. */
 	readonly mailers: readonly DeployBinding[];
+	/** The Inboxes it lists; each one's bucket is among `buckets`. */
+	readonly inboxes: readonly DeployInbox[];
 	/** The queues its entry's `jobs` run on. */
 	readonly consumes: readonly DeployConsumer[];
 	/** Its entry's `schedule`: five-field cron expressions in UTC. */
@@ -288,13 +302,27 @@ const deployOf = (
 					.map((info) => [info.name, queue(info)]),
 			).values(),
 		];
-		const buckets = used
-			.filter((info): info is BucketInfo => info.kind === "bucket")
-			.map((info) => ({
-				name: info.name,
-				binding: info.binding,
-				directUploads: info.directUploads,
+		const inboxes = used
+			.filter((info): info is InboxInfo => info.kind === "inbox")
+			.map(({ name, domain, addresses, apex, bucket }) => ({
+				name,
+				domain,
+				addresses,
+				apex,
+				bucket,
 			}));
+		const buckets = [
+			...used
+				.filter((info): info is BucketInfo => info.kind === "bucket")
+				.map((info) => ({
+					name: info.name,
+					binding: info.binding,
+					directUploads: info.directUploads,
+				})),
+			...used
+				.filter((info): info is InboxInfo => info.kind === "inbox")
+				.map((info) => ({ name: info.bucket, binding: info.bucketBinding, directUploads: false })),
+		];
 		const mailers = used
 			.filter((info): info is MailerInfo => info.kind === "mailer")
 			.map((info) => ({ name: info.domain, binding: info.binding }));
@@ -328,6 +356,7 @@ const deployOf = (
 			queues,
 			buckets,
 			mailers,
+			inboxes,
 			consumes,
 			crons,
 			durableObjects: generated.durableObjects,
