@@ -43,6 +43,6 @@ Constraints the code can't show:
 
 ## Wave 6
 
-13. **Final check**: `pnpm check`, `pnpm test`, every example type-checks and builds, the docs build, and a grep finds none of the old names outside aliases and ADRs. Gather the renames from the step commits into the release notes. Status: running (here)
+13. **Final check**: `pnpm check`, `pnpm test`, every example type-checks and builds, the docs build, and a grep finds none of the old names outside aliases and ADRs. Gather the renames from the step commits into the release notes. Status: done (5021c31d)
 
-Landing: merge
+Landing: merge (2ae488c7 on main, not pushed). Left open: `pnpm --filter spacefn build` fails with TS2883 in `src/infra/cloudflare-pull.ts` and `src/infra/failed-aws.ts`, files this plan did not touch.
