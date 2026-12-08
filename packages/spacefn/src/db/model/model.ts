@@ -2,8 +2,25 @@ import { DateTime, Effect, Option, Schema, type Context } from "effect";
 import { Model as EffectModel, type VariantSchema } from "effect/schema";
 import type { SqlError, Statement } from "effect/sql";
 
-import { NotFound } from "../../errors.ts";
+import { NotFound, type PayloadTooLarge, type UnsupportedMediaType } from "../../errors.ts";
 import { defaultLocale } from "../../lang/lang.ts";
+import type { BlobError, PresignedUpload } from "../../services/blob.ts";
+import { AfterCommit } from "../after-commit.ts";
+import {
+	attachmentConfig,
+	deleteLater,
+	isPending,
+	objectKeys,
+	presignUpload,
+	register,
+	resolve,
+	type AttachmentConfig,
+	type AttachmentErrors,
+	type AttachmentField,
+	type AttachmentInput,
+	type AttachmentNeeds,
+	type StoredAttachment,
+} from "./attachment.ts";
 import {
 	makeColumn,
 	makeTranslatedColumn,
@@ -35,15 +52,31 @@ type MissingColumns<F, Columns> = {
 	[K in keyof F & string]: Snake<K> extends keyof Columns ? never : K;
 }[keyof F & string];
 
+/** Attachment fields whose column isn't a nullable JSON one. */
+type NotAttachmentColumns<F, Columns> = {
+	[K in keyof F & string]: F[K] extends AttachmentField<any, any>
+		? Snake<K> extends keyof Columns
+			? Columns[Snake<K>] extends "json?"
+				? never
+				: K
+			: never
+		: never;
+}[keyof F & string];
+
 /**
  * A type error when the Model doesn't match the schema its migrations leave, as
- * `space gen` writes it into the database class: an unknown table, or a field with no column.
+ * `space gen` writes it into the database class: an unknown table, a field with
+ * no column, or an Attachment whose column isn't `t.attachment(…)`.
  */
 type Drift<F, D, T extends string> = [TablesOf<D>] extends [never]
 	? unknown
 	: T extends keyof TablesOf<D>
 		? [MissingColumns<F, TablesOf<D>[T]>] extends [never]
-			? unknown
+			? [NotAttachmentColumns<F, TablesOf<D>[T]>] extends [never]
+				? unknown
+				: {
+						readonly "~drift": `${NotAttachmentColumns<F, TablesOf<D>[T]>} needs a nullable json column: t.attachment(…)`;
+					}
 			: { readonly "~drift": `${MissingColumns<F, TablesOf<D>[T]>} has no column in ${T}` }
 		: { readonly "~drift": `no migration creates table ${T}` };
 
@@ -73,11 +106,34 @@ export interface ModelOptions<
 	readonly softDeletes?: S;
 }
 
+/** What a bucket made with `directUploads` adds to an Attachment column. */
+type AttachmentUploads<B> = B extends {
+	readonly presignUpload: (...args: any) => Effect.Effect<any, any, infer R>;
+}
+	? {
+			/**
+			 * A URL for the browser to send one file to, under a key of this
+			 * field, and the `token` to give `Attachment.fromUpload` once it has.
+			 */
+			readonly presignUpload: (upload: {
+				readonly filename: string;
+				readonly contentType: string;
+				readonly size: number;
+			}) => Effect.Effect<
+				PresignedUpload & { readonly key: string; readonly token: string },
+				PayloadTooLarge | UnsupportedMediaType | BlobError,
+				R
+			>;
+		}
+	: {};
+
 /** Every column of a Model, including ones whose names a static already has (`Shop.columns.name`). */
 export type Columns<Self, F extends Fields> = {
 	readonly [K in keyof Select<F> & string]: F[K] extends TranslatedField<infer A>
 		? TranslatedColumn<Self, A>
-		: Column<Self, TypeOf<Select<F>[K]>>;
+		: F[K] extends AttachmentField<infer B, any>
+			? Column<Self, TypeOf<Select<F>[K]>> & AttachmentUploads<B>
+			: Column<Self, TypeOf<Select<F>[K]>>;
 };
 
 /** What only a soft-deleting Model has: `never` on any other. */
@@ -87,13 +143,23 @@ export interface ModelMethods<Self, F extends Fields, R, S extends boolean = fal
 	/** Saves `changes` and gives the row as stored. Fails with `NotFound` when the row is gone. */
 	update(
 		changes: Partial<Variant<"update", F>["Type"]>,
-	): Effect.Effect<Self, NotFound | SqlError.SqlError, R>;
-	/** Removes the row, or on a soft-deleting Model sets its `deletedAt`. */
-	delete(): Effect.Effect<void, SqlError.SqlError, R>;
+	): Effect.Effect<
+		Self,
+		NotFound | SqlError.SqlError | AttachmentErrors<F>,
+		R | AttachmentNeeds<F>
+	>;
+	/**
+	 * Removes the row, or on a soft-deleting Model sets its `deletedAt`. A row
+	 * removed for good takes its Attachments' files with it; a Trashed one keeps them.
+	 */
+	delete(): Effect.Effect<void, SqlError.SqlError, R | AttachmentNeeds<F>>;
 	/** Clears `deletedAt` and gives the row as stored. Fails with `NotFound` when the row is gone. */
 	readonly restore: IfSoft<S, () => Effect.Effect<Self, NotFound | SqlError.SqlError, R>>;
-	/** Removes the row for good, Trashed or not. */
-	readonly forceDelete: IfSoft<S, () => Effect.Effect<void, SqlError.SqlError, R>>;
+	/** Removes the row for good, Trashed or not, and its Attachments' files. */
+	readonly forceDelete: IfSoft<
+		S,
+		() => Effect.Effect<void, SqlError.SqlError, R | AttachmentNeeds<F>>
+	>;
 }
 
 export interface ModelStatics<Self, F extends Fields, D, P extends string, S extends boolean> {
@@ -113,7 +179,11 @@ export interface ModelStatics<Self, F extends Fields, D, P extends string, S ext
 	/** Inserts a row from the insert fields (generated ones are left out) and gives it as stored. */
 	create(
 		input: Variant<"insert", F>["~type.make.in"],
-	): Effect.Effect<Self, SqlError.SqlError, DbService<D>>;
+	): Effect.Effect<
+		Self,
+		SqlError.SqlError | AttachmentErrors<F>,
+		DbService<D> | AttachmentNeeds<F>
+	>;
 	/**
 	 * Inserts a row, or updates the row that has its values in the `on` columns, and gives
 	 * it as stored: one statement. The update sets `update`, by default every column the
@@ -127,7 +197,11 @@ export interface ModelStatics<Self, F extends Fields, D, P extends string, S ext
 	upsert(
 		input: Variant<"insert", F>["~type.make.in"],
 		options: UpsertOptions<Self>,
-	): Effect.Effect<Self, SqlError.SqlError, DbService<D>>;
+	): Effect.Effect<
+		Self,
+		SqlError.SqlError | AttachmentErrors<F>,
+		DbService<D> | AttachmentNeeds<F>
+	>;
 }
 
 export interface UpsertOptions<Self> {
@@ -235,13 +309,67 @@ export const Class =
 		const columns: Record<string, Column<unknown, unknown> | TranslatedColumn<unknown, unknown>> =
 			{};
 		const translated = new Set<string>();
+		/** The Attachment fields, with their config and the prefix of their keys. */
+		const attachments = new Map<string, { config: AttachmentConfig; prefix: string }>();
 		for (const [field, schema] of Object.entries(Base.fields as Record<string, Schema.Top>)) {
 			const value = translatedValue((fields as Record<string, unknown>)[field]);
+			const config = attachmentConfig((fields as Record<string, unknown>)[field]);
 			if (value) translated.add(field);
 			columns[field] = value
 				? makeTranslatedColumn(table, field, value)
 				: makeColumn(table, field, schema);
+			if (config) {
+				const prefix = `${table}/${snake(field)}/`;
+				attachments.set(field, { config, prefix });
+				register(prefix, config);
+				Object.assign(columns[field], {
+					presignUpload: (upload: { filename: string; contentType: string; size: number }) =>
+						presignUpload(config, prefix, upload),
+				});
+			}
 		}
+		/**
+		 * `values` with each Attachment still to write checked and written, and the
+		 * keys written, to delete when the row isn't saved after all.
+		 */
+		const writeAttachments = (values: unknown) =>
+			Effect.gen(function* () {
+				const out = { ...(values as Record<string, unknown>) };
+				const written: { config: AttachmentConfig; key: string }[] = [];
+				for (const [field, { config, prefix }] of attachments) {
+					if (!isPending(out[field])) continue;
+					const result = yield* resolve(config, prefix, out[field] as AttachmentInput);
+					out[field] = result.value;
+					if (result.written) written.push({ config, key: result.written });
+				}
+				return { values: out, written };
+			});
+		/** Deletes what `writeAttachments` wrote, when `effect` fails. */
+		const undoWrites = <A, E, R>(
+			written: readonly { config: AttachmentConfig; key: string }[],
+			effect: Effect.Effect<A, E, R>,
+		) =>
+			written.length === 0
+				? effect
+				: effect.pipe(
+						Effect.onError(() =>
+							Effect.forEach(written, ({ config, key }) => deleteLater(config, [key], undefined), {
+								discard: true,
+							}),
+						),
+					);
+		/** Deletes the files `row`'s Attachments held, with their Variants, once the transaction commits. */
+		const dropAttachments = (row: Record<string, unknown>, only?: ReadonlySet<string>) =>
+			Effect.gen(function* () {
+				const later = yield* AfterCommit;
+				for (const [field, { config }] of attachments) {
+					if (only && !only.has(field)) continue;
+					const text = row[snake(field)];
+					if (typeof text !== "string") continue;
+					const { key } = JSON.parse(text) as StoredAttachment;
+					yield* deleteLater(config, objectKeys(config, key), later);
+				}
+			});
 		/** Dies when a Translated field would be left without the default Locale's value. */
 		const requireDefault = (what: string, values: Record<string, unknown>) =>
 			Effect.gen(function* () {
@@ -298,6 +426,13 @@ export const Class =
 		const insertRow = (ctor: Insertable, input: unknown, what: string) =>
 			Effect.gen(function* () {
 				const made = yield* ctor.insert.makeEffect(input as never).pipe(Effect.catch(fail(what)));
+				const pending = Object.keys(made as object).filter((field) =>
+					isPending((made as Record<string, unknown>)[field]),
+				);
+				if (pending.length)
+					return yield* Effect.die(
+						new Error(`${identifier}.${what}: ${pending.join(", ")} wasn't written first`),
+					);
 				yield* requireDefault(what, made as Record<string, unknown>);
 				const row = yield* Schema.encodeEffect(
 					ctor.insert as Schema.Codec<unknown, Record<string, unknown>>,
@@ -307,13 +442,19 @@ export const Class =
 		const create = (ctor: Insertable, input: unknown) =>
 			Effect.gen(function* () {
 				const { sql, run } = yield* dbFor(ctor);
-				const values = toColumns(yield* insertRow(ctor, input, "create"));
-				// A row of only generated columns has nothing to list.
-				const insert = Object.keys(values).length
-					? sql.insert(values)
-					: sql.literal("DEFAULT VALUES");
-				const rows = yield* run(sql`INSERT INTO ${sql(table)} ${insert} RETURNING *`);
-				return one(yield* decodeRows(ctor, rows));
+				const { values: written, written: keys } = yield* writeAttachments(input);
+				return yield* undoWrites(
+					keys,
+					Effect.gen(function* () {
+						const values = toColumns(yield* insertRow(ctor, written, "create"));
+						// A row of only generated columns has nothing to list.
+						const insert = Object.keys(values).length
+							? sql.insert(values)
+							: sql.literal("DEFAULT VALUES");
+						const rows = yield* run(sql`INSERT INTO ${sql(table)} ${insert} RETURNING *`);
+						return one(yield* decodeRows(ctor, rows));
+					}),
+				);
 			});
 		/** `INSERT … ON CONFLICT … DO UPDATE … RETURNING *`: one upsert, as SQL. */
 		const upsertSql = (
@@ -344,8 +485,14 @@ export const Class =
 		const upsert = (ctor: Insertable, input: unknown, options: UpsertOptions<unknown>) =>
 			Effect.gen(function* () {
 				const { sql, run } = yield* dbFor(ctor);
-				const rows = yield* run(yield* upsertSql(ctor, sql, input, options));
-				return one(yield* decodeRows(ctor, rows));
+				const { values, written } = yield* writeAttachments(input);
+				return yield* undoWrites(
+					written,
+					Effect.gen(function* () {
+						const rows = yield* run(yield* upsertSql(ctor, sql, values, options));
+						return one(yield* decodeRows(ctor, rows));
+					}),
+				);
 			});
 		Object.defineProperty(Base, "~spacefn/upsert", {
 			value: function (
@@ -363,6 +510,13 @@ export const Class =
 		 */
 		const sets = (sql: Statement.Constructor, changes: Record<string, unknown>) =>
 			Effect.gen(function* () {
+				for (const field of attachments.keys())
+					if (field in changes)
+						return yield* Effect.die(
+							new Error(
+								`${identifier}.query().update: set ${field}, an Attachment, on each row with update()`,
+							),
+						);
 				const fields = (Base.update as Schema.Struct<Schema.Struct.Fields>).fields;
 				const picked = Object.fromEntries(
 					Object.entries(fields).filter(
@@ -424,7 +578,21 @@ export const Class =
 				},
 			}),
 		});
-		const update = (self: Record<string, unknown>, changes: Record<string, unknown>) => {
+		const update = (self: Record<string, unknown>, changes: Record<string, unknown>) =>
+			Effect.gen(function* () {
+				const { sql, run } = yield* dbFor(self.constructor as ModelLike);
+				const replaced = new Set([...attachments.keys()].filter((field) => field in changes));
+				if (replaced.size === 0) return yield* updateRow(self, changes);
+				// What the row holds now, not what the instance read: its files go once the new ones are in.
+				const old = yield* run(
+					sql`SELECT ${sql.csv([...replaced].map((field) => sql`${sql(snake(field))}`))} FROM ${sql(table)} WHERE ${keyOf(sql, self)}`,
+				);
+				const { values, written } = yield* writeAttachments(changes);
+				const updated = yield* undoWrites(written, updateRow(self, values));
+				if (old[0]) yield* dropAttachments(old[0] as Record<string, unknown>, replaced);
+				return updated;
+			});
+		const updateRow = (self: Record<string, unknown>, changes: Record<string, unknown>) => {
 			const ctor = self.constructor as ModelLike & {
 				update: Schema.Struct<Schema.Struct.Fields>;
 			};
@@ -485,7 +653,16 @@ export const Class =
 		const remove = (self: Record<string, unknown>) =>
 			Effect.gen(function* () {
 				const { sql, run } = yield* dbFor(self.constructor as ModelLike);
-				yield* run(sql`DELETE FROM ${sql(table)} WHERE ${keyOf(sql, self)}`);
+				if (attachments.size === 0) {
+					yield* run(sql`DELETE FROM ${sql(table)} WHERE ${keyOf(sql, self)}`);
+					return;
+				}
+				const rows = yield* run(
+					sql`DELETE FROM ${sql(table)} WHERE ${keyOf(sql, self)} RETURNING ${sql.csv(
+						[...attachments.keys()].map((field) => sql`${sql(snake(field))}`),
+					)}`,
+				);
+				for (const row of rows) yield* dropAttachments(row as Record<string, unknown>);
 			});
 		/** Sets `deletedAt`, unless the row is Trashed already. */
 		const trash = (self: Record<string, unknown>) =>
