@@ -418,11 +418,18 @@ The `database` Delivery stores rows in the `notifications` table of the Recipien
 | Call                                                  | Does                                                                                |
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `Notifications.unread(user)`                          | the unread ones, newest first: `{ id, type, title, body?, href?, icon?, at, read }` |
+| `Notifications.list(user, { page, perPage })`         | one page of all of them, read or not, newest first, as a Paginated result           |
 | `Notifications.markRead(user, id)`                    | marks one read; an id of another Recipient's does nothing                           |
 | `Notifications.markAllRead(user)`                     | marks all of them read                                                              |
 | `Notifications.prune(User, { olderThan: "30 days" })` | deletes read ones older than that; schedule it yourself                             |
 | `Notifications.topic(user)`                           | the user's live topic, for a Query's `refreshOn`                                    |
 
-Storing or marking one tells the Recipient's topic on the [Bus](6-services.md#bus), so a live Query that watches it updates the open bells at once; see [Pages](3-pages.md#live-queries). A paged list of all of a Recipient's notifications is not there yet.
+Storing or marking one tells the Recipient's topic on the [Bus](6-services.md#bus), so a live Query that watches it updates the open bells at once; see [Pages](3-pages.md#live-queries).
+
+`list` is for the bell's "see all" page. It reads through the ORM's [`paginate`](5-database.md#pagination), so it gives `{ rows, total, page, perPage, pages }`, which a pager needs:
+
+```ts
+const page = yield* Notifications.list(user, { page: 2, perPage: 20 });
+```
 
 In tests, `Notify.memory` records each Notification sent instead of queueing it: `(yield* NotifyOutbox).of(TodoDue)` lists each, with its `to` and the Deliveries `via` picked.
