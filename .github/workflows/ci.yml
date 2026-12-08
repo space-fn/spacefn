@@ -7,7 +7,29 @@ permissions:
   contents: read
 
 jobs:
+  # A code tree that passed once is skipped: re-runs, a reopened PR, or a push that
+  # changes nothing. The release workflow reads the same mark to skip its checks.
+  passed:
+    runs-on: ubuntu-latest
+    outputs:
+      tree: ${{ steps.tree.outputs.tree }}
+      hit: ${{ steps.mark.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - id: mark
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-passed
+          key: ci-passed-${{ steps.tree.outputs.tree }}
+          lookup-only: true
+      - if: steps.mark.outputs.cache-hit == 'true'
+        run: echo "This code passed already, so check is skipped"
+
   check:
+    needs: passed
+    if: needs.passed.outputs.hit != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,3 +48,8 @@ jobs:
       # What a release packs: a type that can't be named fails here, not in pnpm check.
       - run: pnpm --filter './packages/*' --filter '!vscode-spacefn' build
       - run: pnpm test
+      - run: touch .ci-passed
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-passed
+          key: ci-passed-${{ needs.passed.outputs.tree }}
