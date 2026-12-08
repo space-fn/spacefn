@@ -6,7 +6,7 @@ import { INBOX_PATH } from "../http/inbox-route.ts";
 import { buildMime } from "../services/mail/mime.ts";
 import { query } from "./db.ts";
 import { BOUNDS, HOUR, isRequest, isRoot } from "./ingest.ts";
-import type { SpanRow } from "./otlp.ts";
+import type { MetricRow, SpanRow } from "./otlp.ts";
 import { ObserveRuntime } from "./service.ts";
 
 export type ExceptionStatus = "open" | "resolved" | "ignored";
@@ -407,24 +407,56 @@ export const logs = (input: {
 export const metrics = ({ hours }: { readonly hours: number }) =>
 	Effect.gen(function* () {
 		const { store } = yield* ObserveRuntime;
-		const rows = yield* store.metrics({ since: sinceHours(hours), limit: 5000 });
-		const series = new Map<
-			string,
-			{ name: string; app: string; kind: string; points: { time: number; value: number }[] }
-		>();
-		for (const row of rows) {
-			const key = `${row.app}\n${row.name}`;
-			const s = series.get(key) ?? { name: row.name, app: row.app, kind: row.kind, points: [] };
-			s.points.push({
-				time: row.time,
-				value: row.kind === "histogram" && row.count ? row.value / row.count : row.value,
-			});
-			series.set(key, s);
-		}
-		return [...series.values()]
-			.map((s) => {
-				const points = s.points.toSorted((a, b) => a.time - b.time);
-				return { ...s, points, last: points.at(-1)?.value ?? 0 };
-			})
-			.toSorted((a, b) => a.name.localeCompare(b.name, "en"));
+		return seriesOf(yield* store.metrics({ since: sinceHours(hours), limit: 5000 }));
 	});
+
+/** A metric's attributes as one label, its keys in order: `route=/, status=200`. */
+const labelsOf = (attributes: MetricRow["attributes"]) =>
+	Object.keys(attributes)
+		.toSorted()
+		.map((key) => {
+			const value = attributes[key];
+			return `${key}=${typeof value === "string" ? value : JSON.stringify(value)}`;
+		})
+		.join(", ");
+
+/**
+ * Metric rows as series, one per App, name and attributes: a counter per route
+ * is a series per route, never one line that jumps between them.
+ */
+export const seriesOf = (rows: readonly MetricRow[]) => {
+	const series = new Map<
+		string,
+		{
+			name: string;
+			app: string;
+			labels: string;
+			kind: string;
+			points: { time: number; value: number }[];
+		}
+	>();
+	for (const row of rows) {
+		const labels = labelsOf(row.attributes);
+		const key = JSON.stringify([row.app, row.name, labels]);
+		const s = series.get(key) ?? {
+			name: row.name,
+			app: row.app,
+			labels,
+			kind: row.kind,
+			points: [],
+		};
+		s.points.push({
+			time: row.time,
+			value: row.kind === "histogram" && row.count ? row.value / row.count : row.value,
+		});
+		series.set(key, s);
+	}
+	return [...series.values()]
+		.map((s) => {
+			const points = s.points.toSorted((a, b) => a.time - b.time);
+			return { ...s, points, last: points.at(-1)?.value ?? 0 };
+		})
+		.toSorted(
+			(a, b) => a.name.localeCompare(b.name, "en") || a.labels.localeCompare(b.labels, "en"),
+		);
+};
