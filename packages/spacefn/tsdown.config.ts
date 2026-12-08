@@ -25,6 +25,7 @@ export default defineConfig([
 			index: "src/index.ts",
 			datastar: "src/datastar.ts",
 			ui: "src/ui.ts",
+			"ui-internal": "src/ui-internal.ts",
 			"kit/index": "src/kit/index.ts",
 			"kit/html": "src/kit/html.ts",
 			"kit/client": "src/kit/client.ts",

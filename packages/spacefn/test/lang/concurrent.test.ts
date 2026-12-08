@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html";
 
 import { kitText } from "../../src/kit/lang.ts";
 import { Translation, type LangModule } from "../../src/lang/lang.ts";
-import { pageView } from "../../src/ui.ts";
+import { pageView } from "../../src/ui-internal.ts";
 import { Page } from "../../src/ui/page.ts";
 import { serve } from "../serve.ts";
 

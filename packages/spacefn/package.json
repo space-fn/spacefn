@@ -44,6 +44,7 @@
 		"./internal/kit": "./src/kit/internal.ts",
 		"./internal/runtime": "./src/runtime.ts",
 		"./internal/sharp": "./src/services/images-sharp.ts",
+		"./internal/ui": "./src/ui-internal.ts",
 		"./internal/sql": "./src/sql/index.ts",
 		"./internal/sql/node": "./src/sql/node/index.ts",
 		"./cloudflare": "./src/infra/cloudflare.ts",
@@ -126,6 +127,10 @@
 			"./internal/sharp": {
 				"types": "./dist/sharp.d.mts",
 				"import": "./dist/sharp.mjs"
+			},
+			"./internal/ui": {
+				"types": "./dist/ui-internal.d.mts",
+				"import": "./dist/ui-internal.mjs"
 			},
 			"./internal/sql": {
 				"types": "./dist/sql/index.d.mts",

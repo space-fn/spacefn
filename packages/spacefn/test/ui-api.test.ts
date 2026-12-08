@@ -9,7 +9,7 @@ import { Conflict, NotFound } from "../src/errors.ts";
 import { Api, RPC_MAX_BYTES } from "../src/http/api.ts";
 import { Endpoint } from "../src/http/route.ts";
 import { clientAddress } from "../src/services/rate-limiter.ts";
-import { pageView } from "../src/ui.ts";
+import { pageView } from "../src/ui-internal.ts";
 import { apiServices, RPC_PATH } from "../src/ui/api.ts";
 import { Command, FieldErrors, Query } from "../src/ui/define.ts";
 import { decodeSearch, Page } from "../src/ui/page.ts";
