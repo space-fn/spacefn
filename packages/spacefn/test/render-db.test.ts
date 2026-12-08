@@ -165,7 +165,11 @@ describe("renderDb", () => {
 				todos: { id: "bigInteger"; done_at: "dateTime?" };
 			}
 
-			export class MainDb extends database<MainDb, Queries>()({ name, migrations, queries, migrateOn }) {
+			/**
+			 * On D1, which has no transactions: write what must apply together with
+			 * \`MainDb.atomic([...])\`, one batch that applies whole or not at all.
+			 */
+			export class MainDb extends database<MainDb, Queries, typeof driver>()({ name, migrations, queries, migrateOn }) {
 				// The database Resource it is, so App.make can tell an App that uses it from its uses.
 				declare readonly "~spacefn/resource": "database:main";
 				// The schema its migrations leave, so a Model that drifts from it is a type error.

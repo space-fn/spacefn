@@ -36,9 +36,12 @@ export type { BucketInfo } from "./services/bucket.ts";
 export type { QueueInfo } from "./services/queue.ts";
 export type { Unchecked } from "./manifest.ts";
 export {
+	CHANGES,
+	changesOf,
 	placeholders,
 	transactional,
 	unsafe,
+	type AtomicResult,
 	type DbConnection,
 	type DbDialect,
 	type SqlStatement,

@@ -369,6 +369,51 @@ const open = yield* MainDb.countOpen({ userId: 1 }); // Option<{ n: number }>
 
 `yield* MainDb` gives every query at once, as a service to pass around. Queries and Models fail with Effect's `SqlError`, which says why (a constraint, for example), so you can handle it. A row that doesn't match the generated types or the Model is a defect. For SQL that doesn't fit a query file, get Effect's `SqlClient` with `` sql`...` `` templates; the VS Code extension checks those too.
 
+## Writes that must be atomic
+
+`ShopDb.atomic([...])` runs a list of statements so that all of them apply or none do. It is one transaction on SQLite and Postgres, and one batch on D1, which has no transactions:
+
+```ts
+import { Statement } from "spacefn";
+
+import ShopDb from "#space/db/shop.ts";
+import { Order } from "#modules/orders/models.ts";
+
+const [order, taken] = yield* ShopDb.atomic([
+	Statement.insert(Order, { productId, quantity }),
+	ShopDb.takeStock.statement({ productId, quantity }),
+]);
+```
+
+A statement is a plain value that doesn't run until `atomic` does:
+
+- **`Statement.insert(Model, input)`** writes one row as `Model.create` does: the fields that set themselves are set, and it gives the row as stored.
+- **`.statement(params)`** on any query, `ShopDb.orders.cancel.statement({ id })` for one in a folder, takes the same params as the query.
+
+The result is a tuple typed per statement: the row from `Statement.insert`, the rows (or an `Option` for a `-- :one` query) from a query that returns rows, and the count of rows changed from one that returns nothing. All the statements must belong to the database you call `atomic` on.
+
+**A statement can't read the result of the one before it**, since a D1 batch sends them all at once. Make the database refuse a bad write with a `CHECK` constraint instead of a `WHERE` that matches nothing. The schema builder has no word for one yet, so create that table with `schema.raw`:
+
+```ts
+schema.raw(
+	"CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT NOT NULL, stock INTEGER NOT NULL CHECK (stock >= 0))",
+);
+```
+
+```sql [database/shop/queries/take-stock.sql]
+-- @param productId number
+-- @param quantity number
+UPDATE products SET stock = stock - :quantity WHERE id = :productId;
+```
+
+An `UPDATE … WHERE stock >= :quantity` that matches no row is not an error, so the order would be kept with no stock taken. With the `CHECK`, an over-sell fails with a `SqlError` whose reason is a `ConstraintError`, and the whole `atomic` rolls back on every driver.
+
+Dispatch Jobs after `atomic` succeeds, so a worker finds the rows.
+
+On D1, `space gen` leaves `transaction` off the database's class: calling it is a type error, and `atomic` is how to write there. On SQLite and Postgres `ShopDb.transaction(effect)` stays, for work that reads between its writes. When a D1 database needs that too, the `durable-object` driver has transactions: its data lives inside each Durable Object, so it suits data split per room, tenant or user, not one shared table.
+
+`Statement.update` and `Statement.delete`, from a Model query, and `Statement.upsert` are not here yet; until then write those as query files and use `.statement(params)`.
+
 ## Seeds
 
 `database/<name>/seed.ts` fills a database with rows to try the app with. Its default export is an Effect that uses the database, usually through factories:
@@ -400,7 +445,7 @@ Each database names its driver in `Database.make`, so one app can mix them: `mai
 | `postgres`       | Postgres | all        | `DB_<NAME>_URL`: Supabase, RDS, Neon, a container, any Postgres server.                       |
 | `neon`           | Postgres | all        | A Neon project the deploy creates; behind Hyperdrive on Cloudflare.                           |
 
-On Node, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, jobs and schedule processes share it. A Worker has no file to fall back on: on Cloudflare a libSQL database needs its URL even in dev, and `space check` warns when it isn't set (use `d1` for a local one). D1 has no transactions, so spacefn runs atomic work there as one batch.
+On Node, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, jobs and schedule processes share it. A Worker has no file to fall back on: on Cloudflare a libSQL database needs its URL even in dev, and `space check` warns when it isn't set (use `d1` for a local one). D1 has no transactions: write there with [`atomic`](#writes-that-must-be-atomic), which runs as one batch.
 
 ## Postgres
 

@@ -10,7 +10,12 @@ export type DbDialect = "sqlite" | "postgres";
 export interface SqlStatement {
 	readonly sql: string;
 	readonly params?: readonly unknown[];
+	/** Give the count of rows it changed in place of its rows. */
+	readonly count?: boolean;
 }
+
+/** What one statement of `atomic` gave: its rows, or the count of rows it changed. */
+export type AtomicResult = readonly Record<string, unknown>[] | number;
 
 /**
  * A database as spacefn uses it: Effect's `SqlClient` for queries, plus a way
@@ -20,8 +25,10 @@ export interface SqlStatement {
 export interface DbConnection {
 	readonly dialect: DbDialect;
 	readonly sql: SqlClient.SqlClient;
-	/** Runs every statement, or none of them. */
-	readonly atomic: (statements: readonly SqlStatement[]) => Effect.Effect<void, SqlError.SqlError>;
+	/** Runs every statement, or none of them, and gives what each one gave, in order. */
+	readonly atomic: (
+		statements: readonly SqlStatement[],
+	) => Effect.Effect<readonly AtomicResult[], SqlError.SqlError>;
 	/**
 	 * Runs `effect` in one transaction: its statements all apply, or none when it
 	 * fails or is interrupted. Not there on D1, which has no transactions.
@@ -122,18 +129,40 @@ export const unsafe = <A extends object = Record<string, unknown>>(
 		(statement.params ?? []) as unknown[],
 	);
 
+/** SQLite's count of rows the statement before it changed, on the same connection. */
+export const CHANGES: SqlStatement = { sql: "SELECT changes() AS n" };
+
+/** The count in a `CHANGES` row. */
+export const changesOf = (rows: readonly Record<string, unknown>[]): number =>
+	Number(rows[0]?.n ?? 0);
+
+/** The rows changed, from a Postgres driver's raw result: `rowCount` (pg) or `affectedRows` (pglite). */
+const rawCount = (raw: unknown): number => {
+	const { rowCount, affectedRows } = (raw ?? {}) as { rowCount?: unknown; affectedRows?: unknown };
+	return Number(rowCount ?? affectedRows ?? 0);
+};
+
 /** A connection whose atomic unit is a transaction: libSQL, SQLite, DO SQLite with `storage`, Postgres. */
 export const transactional = (
 	sql: SqlClient.SqlClient,
 	dialect: DbDialect = "sqlite",
 	options: Pick<DbConnection, "timeout"> = {},
-): DbConnection => ({
-	dialect,
-	sql,
-	transaction: sql.withTransaction,
-	timeout: options.timeout,
-	atomic: (statements) =>
-		sql.withTransaction(
-			Effect.forEach(statements, (s) => unsafe({ dialect, sql }, s), { discard: true }),
-		),
-});
+): DbConnection => {
+	const connection = { dialect, sql };
+	const run = (statement: SqlStatement): Effect.Effect<AtomicResult, SqlError.SqlError> =>
+		!statement.count
+			? unsafe(connection, statement)
+			: dialect === "postgres"
+				? Effect.map(unsafe(connection, statement).raw, rawCount)
+				: Effect.andThen(
+						unsafe(connection, statement),
+						Effect.map(unsafe(connection, CHANGES), changesOf),
+					);
+	return {
+		dialect,
+		sql,
+		transaction: sql.withTransaction,
+		timeout: options.timeout,
+		atomic: (statements) => sql.withTransaction(Effect.forEach(statements, run)),
+	};
+};
