@@ -96,6 +96,17 @@ const millis = (nanos: unknown) => {
 		: Number(text) / 1e6;
 };
 
+/** The milliseconds from one OTLP time to a later one, exact to the nanosecond. */
+const elapsed = (from: unknown, to: unknown) => {
+	try {
+		const nanos = (time: unknown) =>
+			BigInt(typeof time === "string" || typeof time === "number" ? time : 0);
+		return Math.max(0, Number(nanos(to) - nanos(from)) / 1e6);
+	} catch {
+		return Math.max(0, millis(to) - millis(from));
+	}
+};
+
 /** OTLP JSON ids are hex; some SDKs send base64. Either way, lowercase hex. */
 const id = (input: unknown): string | null => {
 	if (typeof input !== "string" || input === "") return null;
@@ -138,7 +149,6 @@ export const decodeTraces = (body: Json): SpanRow[] => {
 		for (const scope of resourceSpans.scopeSpans ?? [])
 			for (const span of scope.spans ?? []) {
 				const start = millis(span.startTimeUnixNano);
-				const end = millis(span.endTimeUnixNano);
 				const exception = (span.events ?? []).find((e: Json) => e.name === "exception");
 				const thrown = exception ? attributes(exception.attributes) : {};
 				const error = span.status?.code === 2 || span.status?.code === "STATUS_CODE_ERROR";
@@ -151,7 +161,7 @@ export const decodeTraces = (body: Json): SpanRow[] => {
 					name: String(span.name ?? ""),
 					kind: typeof span.kind === "number" ? span.kind : 1,
 					start,
-					duration: Math.max(0, end - start),
+					duration: elapsed(span.startTimeUnixNano, span.endTimeUnixNano),
 					error,
 					errorType: error ? (str(thrown["exception.type"]) ?? "Error") : null,
 					errorMessage: error
@@ -183,7 +193,8 @@ export const decodeLogs = (body: Json): LogRow[] => {
 				const message = value(record.body);
 				const severity = Number(record.severityNumber ?? 9);
 				rows.push({
-					time: millis(record.timeUnixNano ?? record.observedTimeUnixNano),
+					// A time of 0 means unset: then when it was observed, or else when it arrived.
+					time: millis(record.timeUnixNano) || millis(record.observedTimeUnixNano) || Date.now(),
 					app,
 					platform,
 					level: (
