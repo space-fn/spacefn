@@ -47,7 +47,6 @@ export default defineConfig([
 	},
 	area({ "cloudflare/index": "src/cloudflare/index.ts" }, "tsconfig.cloudflare.json"),
 	area({ "node/index": "src/node/index.ts" }, "tsconfig.node.json"),
-	area({ "aws/index": "src/aws/index.ts" }),
 	area({
 		vite: "src/infra/vite.ts",
 		"infra/index": "src/infra/index.ts",
@@ -55,6 +54,5 @@ export default defineConfig([
 		"infra/dev-bun": "src/infra/dev-bun.ts",
 		cloudflare: "src/infra/cloudflare.ts",
 		node: "src/infra/node.ts",
-		aws: "src/infra/aws.ts",
 	}),
 ]);

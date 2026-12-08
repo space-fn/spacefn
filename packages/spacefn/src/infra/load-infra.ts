@@ -212,11 +212,11 @@ export const pickApp = (
 			);
 };
 
-/** Node and AWS Apps run in Vite on Node in dev; Cloudflare's in workerd through Alchemy. */
+/** Node Apps run in Vite in dev; Cloudflare's in workerd through Alchemy. */
 const onNode = (app: AppConfig) => app.platform !== "cloudflare";
 
 /**
- * The App `space dev` serves on its own, with Vite: one on Node or AWS, the
+ * The App `space dev` serves on its own, with Vite: one on Node, the
  * first of the Stack's without `--app`. Undefined when Alchemy runs the
  * Stack, as it does when every App is on Cloudflare.
  */

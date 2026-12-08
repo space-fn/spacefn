@@ -28,7 +28,7 @@ const EFFECT = rule("effect", /^(effect|@effect\/.*)(\/.*)?$/);
 const SELF = rule("spacefn", /^spacefn(\/.*)?$/);
 const NODE = rule("node builtins", /^node:.*$/);
 
-type Area = "sql" | "core" | "cloudflare" | "node" | "aws" | "infra";
+type Area = "sql" | "core" | "cloudflare" | "node" | "infra";
 
 interface Boundary {
 	/** Imports the area never makes. */
@@ -57,12 +57,10 @@ const BOUNDARIES: Record<Area, Boundary> = {
 	},
 	cloudflare: { forbid: [ALCHEMY, NODE_PLATFORM, INFRA, PLATFORM_NODE] },
 	node: { forbid: [ALCHEMY, CLOUDFLARE, INFRA, PLATFORM_NODE] },
-	// Lambda runs Node, without Bun.
-	aws: { forbid: [ALCHEMY, CLOUDFLARE, NODE_PLATFORM, INFRA, PLATFORM_NODE] },
 	infra: { forbid: [] },
 };
 
-const AREAS = ["sql", "cloudflare", "node", "aws", "infra"] as const;
+const AREAS = ["sql", "cloudflare", "node", "infra"] as const;
 
 /** The area of a path relative to src/. */
 const areaOf = (rel: string): Area => {

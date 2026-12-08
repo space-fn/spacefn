@@ -1,6 +1,6 @@
 // `space jobs:failed`, `jobs:retry` and `jobs:forget`: the given-up Jobs on the
 // state database of the App's entry as `space` runs it, the way console commands
-// run. With --stage on Cloudflare or AWS, those on the deployed stage's failed queues.
+// run. With --stage on Cloudflare, those on the deployed stage's failed queues.
 import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { SpaceError } from "spacefn";
@@ -8,7 +8,6 @@ import { gen } from "spacefn/internal/codegen";
 import { forgetFailedJobs, listFailedJobs, retryFailedJobs } from "spacefn/internal/runtime";
 
 import { runInApp } from "../console.ts";
-import { awsFailedJobs } from "../failed-aws.ts";
 import { cloudflareFailedJobs } from "../failed-cloudflare.ts";
 import { loadInfra, pickApp } from "../load-infra.ts";
 import { appFlag, envStageFlag, exitWith, loadEnvOf, report } from "./kit.ts";
@@ -40,10 +39,9 @@ const inApp = (
 			const queue = Option.getOrUndefined(input.queue);
 			const id = input.id && Option.getOrUndefined(input.id);
 			const prefix = `${stack.name}-${stage.value}-`.toLowerCase();
-			const run = cloud[command]({ id, queue });
-			return yield* app.platform === "aws"
-				? run.pipe(Effect.provide(awsFailedJobs(prefix)))
-				: run.pipe(Effect.provide(cloudflareFailedJobs(prefix)));
+			return yield* cloud[command]({ id, queue }).pipe(
+				Effect.provide(cloudflareFailedJobs(prefix)),
+			);
 		}
 		yield* gen(root, "dev", stack);
 		const load = `import { ${command} as command } from "spacefn/internal/runtime";`;

@@ -152,11 +152,9 @@ const buildCommand = Command.make("build", { app: appFlag }, ({ app: name }) =>
 		if (app.platform === "cloudflare")
 			return yield* Console.log("space build: the Worker is built and uploaded by space deploy");
 		yield* build(root, app);
+		// The bundle leaves the native packages out: dist/server/package.json names them.
 		yield* Console.log(
-			app.platform === "aws"
-				? "space build: wrote dist/ (space deploy uploads the Function)"
-				: // The bundle leaves the native packages out: dist/server/package.json names them.
-					"space build: wrote dist/ (run bun install --cwd dist/server once, then bun or node dist/server/index.js)",
+			"space build: wrote dist/ (run bun install --cwd dist/server once, then bun or node dist/server/index.js)",
 		);
 	}).pipe(Effect.catch(report)),
 ).pipe(Command.withDescription("vite build with configs/vite.ts, into dist/ (one App on Node)"));
@@ -165,9 +163,7 @@ const deployCommand = Command.make("deploy", { stage: stageFlag, yes: yesFlag },
 	Effect.gen(function* () {
 		const root = process.cwd();
 		// The Stack reads .space/[<app>/]infra.json; the build happens in it (Vite, or the Dockerfile).
-		const { stack } = yield* generate(root, "prod");
-		// Except on AWS: the Function's code is uploaded as built, so build it first.
-		for (const app of stack.apps) if (app.platform === "aws") yield* build(root, app);
+		yield* generate(root, "prod");
 		yield* exitCode(
 			yield* runAlchemy(root, "deploy", { stage: Option.getOrUndefined(stage), yes }),
 		);
