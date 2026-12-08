@@ -7,8 +7,8 @@
  * export default Stack.make("shop", { platform: Cloudflare, apps: [Web] });
  * ```
  *
- * `Cloudflare.with({ domain, workersDev, compatibilityDate })` is the same
- * Platform on your own domain.
+ * `Cloudflare.with({ domain, workersDev, compatibilityDate, waf })` is the
+ * same Platform on your own domain.
  */
 import * as CF from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
@@ -40,7 +40,45 @@ export interface CloudflareDeployOptions {
 	 * tooling never changes how a deployed app behaves.
 	 */
 	readonly compatibilityDate?: string;
+	/**
+	 * Block bot probes on `domain` with a WAF custom rule: `true` for
+	 * {@link BOT_PROBES}, or {@link CloudflareWaf} to add your own. Needs
+	 * `domain`. It owns the zone's custom firewall rules: a deploy replaces
+	 * those made in the dashboard or by another Stack.
+	 */
+	readonly waf?: boolean | CloudflareWaf;
 }
+
+/** The WAF rules `Cloudflare.with({ waf })` blocks, all on the App's `domain` only. */
+export interface CloudflareWaf {
+	/** `false` leaves out {@link BOT_PROBES}. On by default. */
+	readonly probes?: boolean;
+	/** More URI wildcards to block, case-insensitive, such as `"/admin*"` or `"*.asp"`. */
+	readonly paths?: readonly string[];
+	/** Rule expressions in Cloudflare's Rules language, such as `ip.src.country eq "XX"`, each blocked. */
+	readonly rules?: readonly string[];
+}
+
+/**
+ * The paths bots probe for (PHP, WordPress, leaked secrets and configs), as
+ * URI wildcards. No bare `*config*`, which would block pages like `/reference/config`.
+ */
+export const BOT_PROBES = [
+	"*.php*",
+	"*.env",
+	"*.aws*",
+	"/wp*",
+	"/vendor*",
+	"/function*",
+	"/.git*",
+	"/.svn*",
+	"/cgi-bin*",
+	"/phpmyadmin*",
+	"*/.config*",
+	"*/config.json",
+	"*/config.yml",
+	"*/config.yaml",
+] as const;
 
 /** The compatibility date spacefn is tested on. Raised with spacefn's own releases. */
 export const COMPATIBILITY_DATE = "2026-11-17";
@@ -51,6 +89,75 @@ export const workerSettings = (options: CloudflareDeployOptions, dev: boolean) =
 	...(options.domain !== undefined && !dev ? { domain: options.domain } : {}),
 	...(options.workersDev !== undefined && !dev ? { workersDev: options.workersDev } : {}),
 });
+
+/** The WAF custom rules from the options, each scoped to `domain`. None without `waf`, or in `space dev`. */
+export const wafRules = (options: CloudflareDeployOptions, dev: boolean) => {
+	const waf = options.waf === true ? {} : options.waf;
+	if (!waf || dev) return Effect.succeed([]);
+	if (options.domain === undefined)
+		return Effect.fail(
+			new SpaceError({
+				code: "DEPLOY_WAF_DOMAIN",
+				message: "Cloudflare.with({ waf }) has no domain to protect",
+				file: "infra/app.ts",
+				hint: 'Set the App\'s domain too: Cloudflare.with({ domain: "example.com", waf: true }).',
+			}),
+		);
+	const paths = [...(waf.probes === false ? [] : BOT_PROBES), ...(waf.paths ?? [])];
+	const rules = [
+		...(paths.length === 0
+			? []
+			: [
+					{
+						description: "Block bot probes",
+						expression: paths.map((path) => `(http.request.uri wildcard r"${path}")`).join(" or "),
+					},
+				]),
+		...(waf.rules ?? []).map((expression, index) => ({
+			description: `Block rule ${index + 1}`,
+			expression,
+		})),
+	];
+	return Effect.succeed(
+		rules.map(({ description, expression }) => ({
+			description,
+			expression: `http.host eq "${options.domain}" and (${expression})`,
+			action: "block" as const,
+		})),
+	);
+};
+
+/**
+ * A zone has one list of custom firewall rules, and each App's WAF replaces it:
+ * a second App of the Stack with a WAF on the same zone stops the deploy.
+ */
+export const oneWafPerZone = (zone: string, first: string, app: string) =>
+	first === app
+		? Effect.void
+		: Effect.fail(
+				new SpaceError({
+					code: "DEPLOY_WAF_SHARED",
+					message: `Apps ${first} and ${app} would both own the WAF rules of zone ${zone}`,
+					file: "infra/app.ts",
+					hint: "Set waf on one of them: a zone's custom firewall rules are one list, and each deploy replaces it.",
+				}),
+			);
+
+/** The zone `domain` is in: the domain itself or its closest parent in the account. */
+const zoneOf = (domain: string) =>
+	Effect.gen(function* () {
+		const { accountId } = yield* yield* CF.CloudflareEnvironment;
+		for (const name of CF.Zone.zoneNameCandidates(domain)) {
+			const zone = yield* CF.Zone.findZoneByName({ accountId, name });
+			if (zone) return zone;
+		}
+		return yield* new SpaceError({
+			code: "DEPLOY_ZONE_MISSING",
+			message: `No zone in the Cloudflare account holds ${domain}`,
+			file: "infra/app.ts",
+			hint: "Add the domain's zone to the account in the Cloudflare dashboard first.",
+		});
+	});
 
 /** A variable named as a binding would take its place in the Worker's env: the deploy stops. */
 export const shadowedBindings = (
@@ -102,6 +209,7 @@ const deployApp = (
 ) =>
 	Effect.gen(function* () {
 		yield* claim(app.name);
+		const rules = yield* wafRules(options, Boolean(process.env.ALCHEMY_DEV));
 		const stage = yield* Alchemy.Stage;
 		const bindings: Record<string, any> = {
 			// Kv and Blob. R2 must be enabled on the account.
@@ -196,6 +304,19 @@ const deployApp = (
 				}),
 			);
 
+		if (rules.length > 0) {
+			const zone = yield* zoneOf(options.domain!);
+			const first = yield* app.shared(`WAF_${zone.id}`, Effect.succeed(app.name));
+			yield* oneWafPerZone(zone.name, first, app.name);
+			yield* app.own("Waf", (id) =>
+				CF.Ruleset.Ruleset(id, {
+					zone: CF.Zone.Zone.lookup({ zoneId: zone.id }),
+					phase: "http_request_firewall_custom",
+					rules,
+				}),
+			);
+		}
+
 		return { url: worker.url };
 	});
 
@@ -209,11 +330,11 @@ const platform = (options: CloudflareDeployOptions): Platform => ({
 
 export const Cloudflare: Platform & {
 	/**
-	 * The Platform with a domain, without `workers.dev`, or on another
-	 * compatibility date:
+	 * The Platform with a domain, without `workers.dev`, on another
+	 * compatibility date, or behind a WAF rule that blocks bot probes:
 	 *
 	 * ```ts
-	 * platform: Cloudflare.with({ domain: "shop.example.com", workersDev: false })
+	 * platform: Cloudflare.with({ domain: "shop.example.com", workersDev: false, waf: true })
 	 * ```
 	 */
 	readonly with: (options: CloudflareDeployOptions) => Platform;
