@@ -12,6 +12,7 @@ export default Api.handle({
 	SqlQueries: Dashboard.sqlQueries,
 	Runs: Dashboard.runs,
 	Mails: () => Dashboard.mails,
+	SendTestMail: Dashboard.sendTestMail,
 	Logs: Dashboard.logs,
 	Metrics: Dashboard.metrics,
 });

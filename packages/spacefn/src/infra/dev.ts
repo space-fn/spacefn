@@ -45,7 +45,8 @@ export const devNodeWithObserve = (
 		const url = `http://localhost:${at}`;
 		yield* Console.log(`  ➜  Observe: ${url}/`);
 		return yield* Effect.raceFirst(
-			devNode(root, observe, at),
+			// Observe's test mail goes to the App's Inboxes.
+			devNode(root, observe, at, { SPACE_DEV_APP_URL: `http://localhost:${port ?? 5173}` }),
 			devNode(root, app, port, { SPACE_OBSERVE_URL: url }),
 		);
 	});
