@@ -204,7 +204,7 @@ import { Notifications, Query } from "spacefn/ui";
 export const Bell = Query.make("Bell", {
 	success: BellItems,
 	access: "authenticated",
-	refreshOn: ({ user }) => [Notifications.topic(user)],
+	refreshOn: ({ user }) => [Notification.topic(user)],
 });
 ```
 

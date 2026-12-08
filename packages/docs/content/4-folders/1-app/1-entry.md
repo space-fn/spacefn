@@ -12,7 +12,7 @@ Why is it in your project and not hidden in the framework? So you can see everyt
 Here is the todo app's entry, once it sends mail and clears finished todos every night:
 
 ```ts [app/entry.ts]
-import { app, errorPage, Mail, resources, Schedule, staticFiles, telemetry } from "spacefn";
+import { app, errorPage, MailDriver, resources, Schedule, staticFiles, telemetry } from "spacefn";
 import { platform } from "spacefn/platform";
 
 import { ResendKey } from "#infra/env.ts";
@@ -27,7 +27,7 @@ export default app(manifest, {
 		resources(manifest),
 		telemetry(manifest),
 		// Sends mail for real; without it, mail is only logged in development.
-		Mail.resend({ apiKey: ResendKey, from: "Todos <hello@example.com>" }),
+		MailDriver.resend({ apiKey: ResendKey, from: "Todos <hello@example.com>" }),
 	],
 	// The Jobs this App runs. Their queue is in the App's uses.
 	jobs: [CompleteTodo],
