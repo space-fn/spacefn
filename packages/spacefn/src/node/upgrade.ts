@@ -2,7 +2,7 @@
 import { STATUS_CODES, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 
-import { WebSocketServer, type WebSocket } from "@effect/platform-node/NodeWS";
+import type { WebSocket, WebSocketServer } from "@effect/platform-node/NodeWS";
 import { claimSocket, type ChannelSocket, type SocketSession } from "spacefn/internal/runtime";
 
 /** An answer that isn't an upgrade, written to the bare socket of an upgrade request. */
@@ -37,7 +37,12 @@ const plugIn = (session: SocketSession) => (ws: WebSocket) => {
  * app's other answers are written to the bare socket and it is closed.
  */
 export const channelUpgrades = () => {
-	const sockets = new WebSocketServer({ noServer: true });
+	// Loaded on the first upgrade: Vite's module runner can't run `ws`, a CommonJS package.
+	let sockets: WebSocketServer | undefined;
+	const server = async () =>
+		(sockets ??= new (await import("@effect/platform-node/NodeWS")).WebSocketServer({
+			noServer: true,
+		}));
 	return {
 		upgrade: async (
 			incoming: IncomingMessage,
@@ -52,15 +57,16 @@ export const channelUpgrades = () => {
 				const response = await fetch(request);
 				const session = claimSocket(response);
 				if (!session) return await refuseUpgrade(response, socket);
+				const upgrades = await server();
 				if (socket.destroyed) return session.close();
-				sockets.handleUpgrade(incoming, socket, head, plugIn(session));
+				upgrades.handleUpgrade(incoming, socket, head, plugIn(session));
 			} catch {
 				socket.destroy();
 			}
 		},
 		/** Closes every Channel's socket now. */
 		terminate: () => {
-			for (const ws of sockets.clients) ws.terminate();
+			for (const ws of sockets?.clients ?? []) ws.terminate();
 		},
 	};
 };
