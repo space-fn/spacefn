@@ -550,7 +550,9 @@ describe("stores", () => {
 						result: {
 							rows: [
 								{ ...rowOf(span()), name: "Page /" },
-								{ ...rowOf(span()), name: "Job X" },
+								{ ...rowOf(span({ spanId: "s2" })), name: "Job X" },
+								// A batch Pipelines delivered again.
+								{ ...rowOf(span()), name: "Page /" },
 							],
 						},
 					});
@@ -561,6 +563,8 @@ describe("stores", () => {
 			expect(sent.spans?.[0]).toMatchObject({ trace_id: "t1", name: "Page /", error: 0 });
 			const found = yield* store.spans({ since: 5, app: "o'neil", search: "page" });
 			expect(found.map((s) => s.name)).toEqual(["Page /"]);
+			const all = yield* store.spans({ since: 0 });
+			expect(all.map((s) => s.spanId)).toEqual(["s1", "s2"]);
 			expect(queries[0]).toBe(
 				"SELECT * FROM observe.spans WHERE start >= 5 AND app = 'o''neil' ORDER BY start DESC LIMIT 5000",
 			);
