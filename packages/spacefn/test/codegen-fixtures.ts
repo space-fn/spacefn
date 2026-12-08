@@ -13,6 +13,7 @@ export const tree = (parts: Partial<AppTree> = {}): AppTree => ({
 	codeFiles: [],
 	channelFiles: [],
 	queuedFiles: [],
+	eventTags: [],
 	durableObjects: [],
 	workflows: [],
 	assets: [],

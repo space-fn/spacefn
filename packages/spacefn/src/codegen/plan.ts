@@ -124,6 +124,10 @@ export interface AppPlan {
 	readonly db: readonly PlannedDb[];
 	/** Its Lang files, when it has any. */
 	readonly lang?: PlannedLang;
+	/** The Event tags the project declares, sorted: `Register["events"]`. */
+	readonly events: readonly string[];
+	/** The folders of `modules/`, sorted: `Register["modules"]`, which `App.make({ modules })` picks from. */
+	readonly modules: readonly string[];
 }
 
 const fail = (code: string, message: string, hint: string, file?: string) =>
@@ -249,6 +253,10 @@ const SERVER_FILE = /^(.*)\.server\.(tsx?)$/;
 
 const MODULE_FILE = /^modules\/([^/]+)\//;
 
+/** The folders of `modules/` that hold code, sorted. */
+const moduleNames = (files: readonly string[]) =>
+	[...new Set(files.flatMap((file) => MODULE_FILE.exec(file)?.[1] ?? []))].sort();
+
 /**
  * Pairs each `*.server.ts` file with the shared file beside it: `api.server.ts` with `api.ts`.
  * With `modules`, those in other folders of `modules/` are left out.
@@ -259,13 +267,13 @@ const planApi = Effect.fnUntraced(function* (
 ) {
 	const present = new Set(files);
 	if (modules) {
-		const found = new Set(files.flatMap((file) => MODULE_FILE.exec(file)?.[1] ?? []));
-		const missing = modules.find((name) => !found.has(name));
+		const found = moduleNames(files);
+		const missing = modules.find((name) => !found.includes(name));
 		if (missing !== undefined)
 			return yield* fail(
 				"APP_MODULE_MISSING",
 				`App.make's modules lists ${missing}, which has no modules/${missing}/ folder`,
-				`Pick from the folders of modules/: ${[...found].sort().join(", ") || "(none)"}.`,
+				`Pick from the folders of modules/: ${found.join(", ") || "(none)"}.`,
 			);
 	}
 	const api: PlannedApi[] = [];
@@ -613,5 +621,7 @@ export const planApp = Effect.fnUntraced(function* (
 		assets: yield* planAssets(dir, tree.assets),
 		db: yield* planDb(tree, app),
 		...(lang ? { lang } : {}),
+		events: tree.eventTags,
+		modules: moduleNames(tree.codeFiles),
 	};
 });

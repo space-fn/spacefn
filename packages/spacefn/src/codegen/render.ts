@@ -9,7 +9,7 @@ import {
 	renderViteConfig,
 } from "./render-entries.ts";
 import { renderLang, renderLangRegistry } from "./render-lang.ts";
-import { renderApiRegistry, renderManifest } from "./render-manifest.ts";
+import { renderApiRegistry, renderManifest, renderRegister } from "./render-manifest.ts";
 import { renderUi } from "./render-ui.ts";
 
 /** One App's generated files, keyed by their path inside its `.space/` folder. */
@@ -62,4 +62,5 @@ export const renderApp = (plans: readonly AppPlan[]): Record<string, string> => 
 	"apps.d.ts": renderAppRequirements(plans),
 	"api.d.ts": renderApiRegistry(plans),
 	"lang.d.ts": renderLangRegistry(plans),
+	"register.d.ts": renderRegister(plans),
 });

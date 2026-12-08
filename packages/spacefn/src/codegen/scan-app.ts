@@ -61,6 +61,8 @@ export interface AppTree {
 	 * framework builds for each queue knows its classes.
 	 */
 	readonly queuedFiles: readonly string[];
+	/** The tags of the Events the code files declare, sorted: `Register["events"]`. */
+	readonly eventTags: readonly string[];
 	/** Each file under `<dir>/lang/` (`<locale>/<namespace>.json`), with its source. */
 	readonly lang: Readonly<Record<string, string>>;
 	/** The root `.gitignore`, for the check that generated folders are ignored. */
@@ -132,17 +134,26 @@ const SERVER_FILE = /^(.*)\.server\.tsx?$/;
 const DECLARES_CLASS = /\b(?:Mailable|Notification)\.Class\b/;
 const NAMES_QUEUE = /\bqueue\s*:/;
 
-/** The code files, not tests, that declare a Mailable or a Notification naming a queue. */
-const queuedFilesOf = (root: string, codeFiles: readonly string[]) =>
+const DECLARES_EVENT = /\bEvent\.Class<[^>]*>\(\s*(["'])([^"']+)\1/g;
+
+/**
+ * Reads the code files, not tests, once: those that declare a Mailable or a
+ * Notification naming a queue, and the tags of the Events they declare.
+ */
+const sourcesOf = (root: string, codeFiles: readonly string[]) =>
 	Effect.map(
 		Effect.forEach(
 			codeFiles.filter((file) => !/\.test\.tsx?$/.test(file)),
 			(file) =>
-				Effect.map(readText(join(root, file)), (text) =>
-					DECLARES_CLASS.test(text) && NAMES_QUEUE.test(text) ? [file] : [],
-				),
+				Effect.map(readText(join(root, file)), (text) => ({
+					queued: DECLARES_CLASS.test(text) && NAMES_QUEUE.test(text) ? [file] : [],
+					events: [...text.matchAll(DECLARES_EVENT)].map((match) => match[2]!),
+				})),
 		),
-		(lists) => lists.flat(),
+		(found) => ({
+			queuedFiles: found.flatMap((one) => one.queued),
+			eventTags: [...new Set(found.flatMap((one) => one.events))].sort(),
+		}),
 	);
 const DECLARES_CHANNEL = /\bChannel\.(?:make|presence)\s*\(/;
 
@@ -220,7 +231,7 @@ export const scanApp = Effect.fnUntraced(function* (
 		lang,
 		codeFiles,
 		channelFiles: yield* channelFilesOf(root, codeFiles),
-		queuedFiles: yield* queuedFilesOf(root, codeFiles),
+		...(yield* sourcesOf(root, codeFiles)),
 		gitignore: yield* Effect.tryPromise({
 			try: () => readFile(join(root, ".gitignore"), "utf8").catch(missingIsEmpty(undefined)),
 			catch: io(".gitignore"),

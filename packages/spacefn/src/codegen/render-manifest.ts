@@ -116,11 +116,37 @@ export const renderManifest = (plan: AppPlan): string => {
 		`/// <reference path="${plan.out ? "../" : "./"}api.d.ts" />`,
 		// Every Translation key, so t checks keys and their arguments.
 		`/// <reference path="${plan.out ? "../" : "./"}lang.d.ts" />`,
+		`/// <reference path="${plan.out ? "../" : "./"}register.d.ts" />`,
 		'import type { SpaceManifest } from "spacefn";',
 		...resourceImports,
 		...imports,
 		"",
 		...body,
+		"",
+	].join("\n");
+};
+
+const union = (names: readonly string[]) =>
+	names.length === 0 ? "never" : names.map((name) => str(name)).join(" | ");
+
+/**
+ * The names the project declares, as `Register` unions: Event tags, which a
+ * Live Query's `refreshOn` may name, and the folders of `modules/`, which
+ * `App.make({ modules })` may list.
+ */
+export const renderRegister = (plans: readonly AppPlan[]): string => {
+	const events = [...new Set(plans.flatMap((plan) => plan.events ?? []))].sort();
+	const modules = [...new Set(plans.flatMap((plan) => plan.modules ?? []))].sort();
+	return [
+		GENERATED,
+		"export {};",
+		"",
+		'declare module "spacefn/ui" {',
+		"\tinterface Register {",
+		`\t\tevents: ${union(events)};`,
+		`\t\tmodules: ${union(modules)};`,
+		"\t}",
+		"}",
 		"",
 	].join("\n");
 };

@@ -34,6 +34,7 @@ describe("scanApp", () => {
 				codeFiles: [],
 				channelFiles: [],
 				queuedFiles: [],
+				eventTags: [],
 				durableObjects: [],
 				workflows: [],
 				assets: [],
@@ -54,6 +55,21 @@ describe("scanApp", () => {
 			});
 			expect((yield* scanApp(root, "app", ["modules"])).queuedFiles).toEqual([
 				"modules/shops/mail.ts",
+			]);
+		}),
+	);
+
+	it.effect("lists the tags of the Events the code declares, not the tests", () =>
+		Effect.gen(function* () {
+			yield* write({
+				"modules/issues/events.ts":
+					'class B extends Event.Class<B>("IssueChanged")({}) {}\nclass A extends Event.Class<A>(\n\t"CommentAdded",\n)({}) {}',
+				"lib/again.ts": "Event.Class<C>('IssueChanged')({})",
+				"modules/issues/events.test.ts": 'Event.Class<D>("TestOnly")({})',
+			});
+			expect((yield* scanApp(root, "app", ["modules", "lib"])).eventTags).toEqual([
+				"CommentAdded",
+				"IssueChanged",
 			]);
 		}),
 	);
