@@ -1,5 +1,6 @@
 import * as Credentials from "@distilled.cloud/aws/Credentials";
 import * as DynamoDB from "@distilled.cloud/aws/dynamodb";
+import * as Presign from "@distilled.cloud/aws/Presign";
 import * as Region from "@distilled.cloud/aws/Region";
 import * as S3 from "@distilled.cloud/aws/s3";
 import * as SQS from "@distilled.cloud/aws/sqs";
@@ -210,6 +211,11 @@ const blobAt = (bucket: string, context: Context.Context<Clients>): BlobShape =>
 				} while (token && keys.length < limit);
 				return keys.slice(0, limit);
 			}).pipe(Effect.mapError(fail("list", options?.prefix ?? "")), Effect.provide(context)),
+		presignGet: (key, expiresIn) =>
+			Presign.presignS3Url({ method: "GET", bucket, key, expiresIn }).pipe(
+				Effect.mapError(fail("get", key)),
+				Effect.provide(context),
+			),
 	};
 };
 
