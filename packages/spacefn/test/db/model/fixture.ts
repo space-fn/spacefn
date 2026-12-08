@@ -18,7 +18,15 @@ const schema = Migration.make((schema) => {
 	});
 	schema.create("tags", (t) => {
 		t.id();
-		t.string("name");
+		t.string("name").unique();
+		t.dateTime("deleted_at").nullable();
+	});
+	schema.create("reviews", (t) => {
+		t.id();
+		t.foreignId("product_id").constrained();
+		t.string("body");
+		t.dateTime("deleted_at").nullable();
+		t.timestamps();
 	});
 	schema.create("product_tags", (t) => {
 		t.foreignId("product_id").constrained();
@@ -40,7 +48,15 @@ interface Tables {
 		created_at: "dateTime?";
 		updated_at: "dateTime?";
 	};
-	tags: { id: "bigInteger"; name: "string" };
+	tags: { id: "bigInteger"; name: "string"; deleted_at: "dateTime?" };
+	reviews: {
+		id: "bigInteger";
+		product_id: "bigInteger";
+		body: "string";
+		deleted_at: "dateTime?";
+		created_at: "dateTime?";
+		updated_at: "dateTime?";
+	};
 	product_tags: { product_id: "bigInteger"; tag_id: "bigInteger" };
 }
 
@@ -65,6 +81,7 @@ export class Product extends Model.Class<Product>("Product")(
 	{ table: "products", db: CatalogDb },
 ) {
 	static readonly tags = Model.belongsToMany(() => Tag, { pivot: "product_tags" });
+	static readonly reviews = Model.hasMany(() => Review);
 	static readonly published: Model.Scope<typeof Product> = (q) =>
 		q.where(Product.publishedAt.isNotNull());
 	static readonly cheaperThan =
@@ -74,10 +91,24 @@ export class Product extends Model.Class<Product>("Product")(
 }
 
 export class Tag extends Model.Class<Tag>("Tag")(
-	{ id: Model.Id, name: Schema.String },
-	{ table: "tags", db: CatalogDb },
+	{ id: Model.Id, name: Schema.String, deletedAt: Model.DeletedAt },
+	{ table: "tags", db: CatalogDb, softDeletes: true },
 ) {
 	static readonly products = Model.belongsToMany(() => Product, { pivot: "product_tags" });
+}
+
+export class Review extends Model.Class<Review>("Review")(
+	{
+		id: Model.Id,
+		productId: Schema.Number,
+		body: Schema.String,
+		deletedAt: Model.DeletedAt,
+		createdAt: Model.CreatedAt,
+		updatedAt: Model.UpdatedAt,
+	},
+	{ table: "reviews", db: CatalogDb, softDeletes: true },
+) {
+	static readonly product = Model.belongsTo(() => Product);
 }
 
 export const ProductFactory = Model.factory(Product, {
