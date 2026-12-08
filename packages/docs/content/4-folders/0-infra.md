@@ -55,7 +55,7 @@ import { Database } from "spacefn";
 export const Main = Database.make("main");
 ```
 
-With no options, it's SQLite: D1 on Cloudflare, libSQL (a local file, or a server) on Node. For Postgres, say so:
+With no options, it's SQLite: D1 on Cloudflare, libSQL (a local file, or a server) on Bun. For Postgres, say so:
 
 ```ts [infra/db.ts]
 export const Analytics = Database.make("analytics", { dialect: "postgres", driver: "neon" });
@@ -94,7 +94,7 @@ import { Bucket } from "spacefn";
 export const Attachments = Bucket.make("attachments");
 ```
 
-Your code reads and writes it with `yield* Attachments.put(key, bytes)` and friends. It's R2 on Cloudflare and a folder on Node. See [Services](../6-guides/6-services.md).
+Your code reads and writes it with `yield* Attachments.put(key, bytes)` and friends. It's R2 on Cloudflare and a folder on Bun. See [Services](../6-guides/6-services.md).
 
 ## `observe.ts`
 
@@ -161,7 +161,7 @@ Property '"uses is missing"' is missing in type '{ uses: [...] }' but required i
 The Platform is one of:
 
 - **`Cloudflare`** from `spacefn/cloudflare`: Workers, D1, KV, R2, Queues.
-- **`Node`** from `spacefn/node`: a Docker container per App. `Node.make({ port: 8080 })` picks another port.
+- **`Bun`** from `spacefn/bun`: a Docker container per App. `Bun.make({ port: 8080 })` picks another port.
 
 The Stack is an [Alchemy](https://alchemy.run) stack, so `space deploy` runs `alchemy deploy infra/app.ts`. See [Infrastructure](../5-deployment/4-infrastructure.md).
 
@@ -173,7 +173,7 @@ A Stack can hold several Apps, such as a site and a separate admin. Each keeps i
 export const Web = App.make("web", { uses: [Main, Reminders] });
 export const Admin = App.make("admin", { uses: [Main] });
 
-export default Stack.make("todo", { platform: Node, apps: [Web, Admin] });
+export default Stack.make("todo", { platform: Bun, apps: [Web, Admin] });
 ```
 
 A Resource two Apps list, such as `Main`, is created once and shared. See [Several Apps](../6-guides/14-apps.md).

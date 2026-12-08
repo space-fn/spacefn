@@ -31,7 +31,7 @@ icon: package
 ```
 
 - **`name`** is the package's own. The Stack's name in `infra/app.ts` is what names the Worker, the container and everything a deploy creates.
-- **`imports`** are Node's [subpath imports](https://nodejs.org/api/packages.html#subpath-imports). Node, TypeScript, Vite, Vitest and Bun all read them, so no other file needs a path alias. Add one for a folder of your own, such as `"#ui/*": "./src/ui/*"`. `space gen` also looks in each of these folders for `*.server.ts` files.
+- **`imports`** are Bun's [subpath imports](https://nodejs.org/api/packages.html#subpath-imports). Bun, TypeScript, Vite, Vitest and Bun all read them, so no other file needs a path alias. Add one for a folder of your own, such as `"#ui/*": "./src/ui/*"`. `space gen` also looks in each of these folders for `*.server.ts` files.
 - **`postinstall`** runs `space gen`, so `.space/` exists as soon as dependencies are installed, in CI too.
 - **`test`** runs Vitest with [`configs/vitest.ts`](6-configs.md), and **`typecheck`** checks the types with `tsrs`, a fast TypeScript checker.
 

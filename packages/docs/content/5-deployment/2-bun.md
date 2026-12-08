@@ -2,22 +2,22 @@
 icon: brand-docker
 ---
 
-# Node
+# Bun
 
-Pick the Node Platform to run your app on a server you control, such as a VPS, instead of a cloud's own runtime. Each App becomes a Docker image built from its source, run as a container with a volume for its data. The image runs the server with Bun, which serves it about three times as fast; the built server runs under plain `node` too.
+Pick the Bun Platform to run your app on a server you control, such as a VPS, instead of a cloud's own runtime. Each App becomes a Docker image built from its source, run as a container with a volume for its data. The image runs the server with Bun, its only runtime.
 
-`Node` from `spacefn/node`, in `infra/app.ts`, builds and runs it in the Docker on the machine that deploys:
+`Bun` from `spacefn/bun`, in `infra/app.ts`, builds and runs it in the Docker on the machine that deploys:
 
 ```ts [infra/app.ts]
 import { App } from "spacefn";
 import { Stack } from "spacefn/infra";
-import { Node } from "spacefn/node";
+import { Bun } from "spacefn/bun";
 
 import { Main } from "./db.ts";
 
 export const Web = App.make("web", { uses: [Main] });
 
-export default Stack.make("todo", { platform: Node, apps: [Web] });
+export default Stack.make("todo", { platform: Bun, apps: [Web] });
 ```
 
 ```bash
@@ -28,11 +28,11 @@ The app is then on `http://localhost:3000`, ready for a reverse proxy in front o
 
 ## Options
 
-`Node.make` changes where the container listens and what it may do:
+`Bun.make` changes where the container listens and what it may do:
 
 ```ts [infra/app.ts]
 export default Stack.make("todo", {
-	platform: Node.make({ port: 8080, memory: "512 MB" }),
+	platform: Bun.make({ port: 8080, memory: "512 MB" }),
 	apps: [Web],
 });
 ```
@@ -81,7 +81,7 @@ A deploy replaces the container, then waits up to 90 seconds for the new one to 
 
 ## On a server
 
-The Node Platform deploys to the Docker that `space deploy` runs beside, so run it on the server itself. A Docker context over SSH isn't an option of `Node.make` yet. Put a reverse proxy, such as Caddy, in front of it for HTTPS.
+The Bun Platform deploys to the Docker that `space deploy` runs beside, so run it on the server itself. A Docker context over SSH isn't an option of `Bun.make` yet. Put a reverse proxy, such as Caddy, in front of it for HTTPS.
 
 The Stack keeps its deploy state in `.alchemy/`, on the machine that deployed. To deploy from CI or from more than one machine, pass `Stack.make` a shared store as `state`, such as `state()` from `@alchemy.run/cloudflare`; see [Infrastructure](4-infrastructure.md#state).
 
@@ -119,7 +119,7 @@ bun dist/server/index.js
 
 runs the same thing, with the data in `.space/data` unless `SPACE_DATA_DIR` says otherwise. The install is for the packages with native code (`@libsql/client`), which the bundle leaves out and `dist/server/package.json` names; the image does the same.
 
-Node runs it too, on `node:http` in place of `Bun.serve`, with the same security headers, static files, body limits, streaming and draining. It doesn't load `.env` by itself as Bun does, so name it:
+Bun runs it too, on `node:http` in place of `Bun.serve`, with the same security headers, static files, body limits, streaming and draining. It doesn't load `.env` by itself as Bun does, so name it:
 
 ```bash
 npm install --prefix dist/server

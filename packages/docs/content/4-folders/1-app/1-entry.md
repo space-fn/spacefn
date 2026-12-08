@@ -7,7 +7,7 @@ icon: file-type-ts
 
 `entry.ts` is the app itself: which services run, which Jobs and scheduled tasks it has, what wraps every request, and how a failure is answered. Every App has one, and it's yours to change.
 
-Why is it in your project and not hidden in the framework? So you can see everything that runs. spacefn never adds a service or a middleware you didn't list here. And the same file runs on Cloudflare and Node.
+Why is it in your project and not hidden in the framework? So you can see everything that runs. spacefn never adds a service or a middleware you didn't list here. And the same file runs on Cloudflare and Bun.
 
 Here is the todo app's entry, once it sends mail and clears finished todos every night:
 
@@ -67,7 +67,7 @@ After them come your own, such as a mail driver. Write a service of your own in 
 | `csrf`       | Options of the cross-site check every App runs (`cookie`, `origins`), or `false` to turn it off                  |
 | `trustProxy` | How many reverse proxies are in front, so the client's address is read from `X-Forwarded-For`. Default 0         |
 | `requestLog` | Whether each request writes a log line. Default `true`                                                           |
-| `node`       | Node only: `port`, `hostname`, `idleTimeout`, `drainTimeout`                                                     |
+| `bun`        | Bun only: `port`, `hostname`, `idleTimeout`, `drainTimeout`                                                      |
 | `cloudflare` | Cloudflare only: more Worker `handlers`, such as `email`                                                         |
 
 Read more in [The entry](../../6-guides/1-entry.md), and about `jobs`, `listen` and `schedule` in [Jobs, Events and the schedule](../../6-guides/7-jobs.md).

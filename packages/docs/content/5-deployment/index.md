@@ -46,7 +46,7 @@ Each stage reads its variables from `.env.<stage>` and from the environment, nev
 | Platform                      | What a deploy creates                                                         |
 | ----------------------------- | ----------------------------------------------------------------------------- |
 | [Cloudflare](1-cloudflare.md) | A Worker per App, with D1, KV, R2, Queues, Durable Objects and Cron Triggers  |
-| [Node](2-node.md)             | A Docker image per App, and a container running it with a volume for its data |
+| [Bun](2-bun.md)               | A Docker image per App, and a container running it with a volume for its data |
 
 What the Stack creates from each App's Resources is in [Infrastructure](4-infrastructure.md). Deploying from GitHub, GitLab or Cloudflare's own builds is in [CI/CD](5-ci-cd.md).
 
@@ -58,7 +58,7 @@ Every App answers `GET /up` with 200 while it serves requests, for a load balanc
 { "status": "down", "checks": { "database:main": "up", "bucket:uploads": "down" } }
 ```
 
-No middleware runs around `/up`, so it needs no session. The pings run at most once every 5 seconds; requests in between get the last answer, so asking often doesn't load the databases. On Node, the Dockerfile's `HEALTHCHECK` asks `/up`, and Docker marks the container unhealthy while it doesn't answer; `space deploy` waits for that check, and fails when the new container doesn't pass it. Cloudflare and Lambda have no health checks of their own; point an uptime check at `/up?deep`.
+No middleware runs around `/up`, so it needs no session. The pings run at most once every 5 seconds; requests in between get the last answer, so asking often doesn't load the databases. On Bun, the Dockerfile's `HEALTHCHECK` asks `/up`, and Docker marks the container unhealthy while it doesn't answer; `space deploy` waits for that check, and fails when the new container doesn't pass it. Cloudflare and Lambda have no health checks of their own; point an uptime check at `/up?deep`.
 
 ## Telemetry
 

@@ -79,7 +79,7 @@ The Platform has a limit of its own before these, which raising `limits` can't p
 | Platform   | Largest request                                                   |
 | ---------- | ----------------------------------------------------------------- |
 | Cloudflare | 100 MB on the Free and Pro plans, more on Business and Enterprise |
-| Node       | 128 MiB under Bun, its default; none of its own under `node`      |
+| Bun        | 128 MiB under Bun, its default; none of its own under `node`      |
 
 A file larger than the Platform's limit can't go through the App.
 

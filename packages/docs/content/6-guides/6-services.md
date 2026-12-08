@@ -8,7 +8,7 @@ spacefn gives every app five services for the things most apps need: small value
 
 Call them through their class, such as `yield* Kv.get(key)`. What backs them depends on where the app runs. `yield* Kv` gives the whole service, to pass around.
 
-| Service     | What it's for                           | Cloudflare                 | Node                            |
+| Service     | What it's for                           | Cloudflare                 | Bun                             |
 | ----------- | --------------------------------------- | -------------------------- | ------------------------------- |
 | `Kv`        | strings by key, with an optional expiry | Workers KV                 | the state database              |
 | `Blob`      | files and uploads                       | R2                         | a folder, `.space/data/blob`    |
@@ -21,7 +21,7 @@ More are built on them: a [`Bucket`](#buckets) of your own, typed [`Cache`](#cac
 
 On Cloudflare, the Platform creates the KV namespace and the R2 bucket behind `Kv` and `Blob` for every App (R2 must be enabled on the account).
 
-On Node, the web server, the Jobs and the schedule run in separate processes, so these services keep their data in a shared libSQL **state database**: `.space/data/state.db` locally, or `SPACE_STATE_URL` (and `SPACE_STATE_AUTH_TOKEN`) for a remote one. See [Deploying](../5-deployment/2-node.md).
+On Bun, the web server, the Jobs and the schedule run in separate processes, so these services keep their data in a shared libSQL **state database**: `.space/data/state.db` locally, or `SPACE_STATE_URL` (and `SPACE_STATE_AUTH_TOKEN`) for a remote one. See [Deploying](../5-deployment/2-bun.md).
 
 ## Kv
 
@@ -42,7 +42,7 @@ The stores have their own limits, so keep keys and values small enough for the t
 | Platform   | Key                                   | Value    |
 | ---------- | ------------------------------------- | -------- |
 | Cloudflare | 512 bytes, not empty, not `.` or `..` | 25 MB    |
-| Node       | no limit                              | no limit |
+| Bun        | no limit                              | no limit |
 
 ## Blob
 
@@ -68,7 +68,7 @@ const keys = yield* Blob.list({ prefix: `attachments/${todoId}/`, limit: 100 });
 yield* Blob.delete(key);
 ```
 
-`Blob.list` returns keys in key order, and without a `limit` it returns every key under the prefix, so give one when the prefix can grow. An empty key is refused. Keep keys apart by more than their case: on Node the objects are files, and a file system that ignores case (macOS by default) holds `A.png` and `a.png` as one.
+`Blob.list` returns keys in key order, and without a `limit` it returns every key under the prefix, so give one when the prefix can grow. An empty key is refused. Keep keys apart by more than their case: on Bun the objects are files, and a file system that ignores case (macOS by default) holds `A.png` and `a.png` as one.
 
 To send a stored object to a browser, return `Blob.download(object)` from the handler. A file a user uploaded is theirs, not the App's, so it is a download by default, and it is never served as a page: HTML, SVG, XML and scripts go out as `application/octet-stream`, with `nosniff` and a sandbox policy.
 
@@ -112,7 +112,7 @@ yield* Attachments.put(key, bytes, { contentType: "application/pdf" });
 const file = yield* Attachments.get(key); // Option<{ body, size, contentType, uploadedAt }>
 ```
 
-It has `Blob`'s methods. A deploy makes it an R2 bucket on Cloudflare; on Node it's a folder, `.space/data/buckets/attachments`. In tests it's in memory.
+It has `Blob`'s methods. A deploy makes it an R2 bucket on Cloudflare; on Bun it's a folder, `.space/data/buckets/attachments`. In tests it's in memory.
 
 ### Signed URLs
 
@@ -151,7 +151,7 @@ The type and the size are signed into the URL, so the store refuses any other fi
 | Platform   | Where the PUT goes                                            | What the deploy adds                                     |
 | ---------- | ------------------------------------------------------------- | -------------------------------------------------------- |
 | Cloudflare | R2's S3 endpoint                                              | a CORS rule for PUT, and an R2 API token for this bucket |
-| Node       | the App, `/_space/blob/<bucket>/<key>`, signed with `APP_KEY` | nothing: the App writes the stream to disk               |
+| Bun        | the App, `/_space/blob/<bucket>/<key>`, signed with `APP_KEY` | nothing: the App writes the stream to disk               |
 
 The CORS rule lets a PUT come from any origin: each URL is signed for one key, type and size, so the origin adds nothing to check. On Cloudflare the token reaches the Worker as `BUCKET_<NAME>_S3`, so don't give a variable that name.
 
@@ -196,7 +196,7 @@ export const complete = (todo: Todo) =>
 
 Requests that miss the same entry together share one run of `effect`: the others wait for it (up to 10 seconds) and read its result. That holds inside one isolate or process, so an expired entry costs one run per instance, not one per request.
 
-Every Platform keeps Kv across restarts, so a cache entry does too: Workers KV on Cloudflare, the state database on Node.
+Every Platform keeps Kv across restarts, so a cache entry does too: Workers KV on Cloudflare, the state database on Bun.
 
 For effect's `PersistedCache`, with an in-memory cache in front and concurrent lookups of a key run once, add `Cache.persistence` to the entry's `services`: it backs `effect/persistence` with the same Kv.
 
@@ -311,7 +311,7 @@ A queue is a Resource, `export const Todos = Queue.make("todos")` in `infra/queu
 yield* Bus.publish("todos", "changed");
 ```
 
-Every subscriber to the topic gets the message; nothing is stored, so only those subscribed right now see it. `Bus.watch(topics, effect)` is a Stream of `effect`'s result, then again after each message on `topics`; it subscribes before the first run, so no change in between is missed. Datastar pages use it through `Datastar.watch` (see [Pages](3-pages.md#live-updates)), and Queries through `refreshOn` (see [Pages](3-pages.md#live-queries)); a dispatched Event is published on the topic `event:<Tag>`. On Node, subscribers in the same process get it at once and those in other processes within about a quarter of a second; a subscriber more than 1,024 messages behind on a topic loses the oldest.
+Every subscriber to the topic gets the message; nothing is stored, so only those subscribed right now see it. `Bus.watch(topics, effect)` is a Stream of `effect`'s result, then again after each message on `topics`; it subscribes before the first run, so no change in between is missed. Datastar pages use it through `Datastar.watch` (see [Pages](3-pages.md#live-updates)), and Queries through `refreshOn` (see [Pages](3-pages.md#live-queries)); a dispatched Event is published on the topic `event:<Tag>`. On Bun, subscribers in the same process get it at once and those in other processes within about a quarter of a second; a subscriber more than 1,024 messages behind on a topic loses the oldest.
 
 ## Rate limits
 
@@ -367,7 +367,7 @@ if (Option.isSome(lock)) {
 }
 ```
 
-`ttl` is required: a holder that crashes keeps the Lock until it passes, and then it is free. Pick one longer than the work takes; nothing extends it. The Lock is on one source of truth, never on `Kv`, which can lag: a Durable Object per key on Cloudflare, the `space_lock` table in the state database on Node, and memory in tests.
+`ttl` is required: a holder that crashes keeps the Lock until it passes, and then it is free. Pick one longer than the work takes; nothing extends it. The Lock is on one source of truth, never on `Kv`, which can lag: a Durable Object per key on Cloudflare, the `space_lock` table in the state database on Bun, and memory in tests.
 
 ## Your own services
 

@@ -88,7 +88,7 @@ Rules worth knowing:
 - The handler gets the run as a second argument: `run.attempts` is 1 on the first, `run.id` identifies the message in logs.
 - Several Jobs can share a queue. Delivery is at least once on every Platform, so a Job may run twice: make its handler safe for that. The same Job dispatched twice is queued twice, unless it is a Unique job (below). Where a second run would do harm (a charge, an email), have the handler check first, with a row or a `Kv` key it writes when done, or pass an `idempotencyKey` as `SendDueMail` does.
 
-On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Node it is a table in the state database, and the jobs process runs it, one Job of a queue at a time unless the queue sets `concurrency`: a slow Job holds back the ones behind it on its queue, and another jobs process on the same state database adds a second at a time. A message whose process died is delivered again about a minute later.
+On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Bun it is a table in the state database, and the jobs process runs it, one Job of a queue at a time unless the queue sets `concurrency`: a slow Job holds back the ones behind it on its queue, and another jobs process on the same state database adds a second at a time. A message whose process died is delivered again about a minute later.
 
 ### Concurrency
 
@@ -100,7 +100,7 @@ export const Thumbnails = Queue.make("thumbnails", { concurrency: 5 });
 
 Without it, each Platform runs as many as it likes. With it:
 
-- **Node** runs up to 5 of a batch side by side, and claims at least 5 messages at a time. Each jobs process has its own 5.
+- **Bun** runs up to 5 of a batch side by side, and claims at least 5 messages at a time. Each jobs process has its own 5.
 - **Cloudflare** runs up to 5 batches at once, each batch one message after another (the consumer's `maxConcurrency`).
 
 ### Unique jobs
@@ -148,8 +148,8 @@ A Job that is given up is kept on a queue of its own, which nothing consumes: `t
 
 Where they are read and retried depends on the Platform. On each, `space jobs:forget <id>` deletes one for good, once it isn't worth running, and `space jobs:forget --queue todos` all of one queue.
 
-- **Node**, and `space dev`: `space jobs:failed` lists them, with each one's id, queue, Job and error. `space jobs:retry --id <id>` sends one back to its queue to run from its first try; `--queue todos` sends back all of one queue, `--all` every one. Both read the state database that `space` finds from where it runs, so on a server run them there, with the App's `.env`.
-- **Cloudflare**: the queue `<stack>-<stage>-todos-failed`, kept 14 days, the longest Cloudflare keeps a message. `space jobs:failed --stage prod` lists them and `space jobs:retry --stage prod` sends them back, with the same flags as on Node. They use your `alchemy login`, not the App: the deployed Worker has no token or route for its failed Jobs. Reading leaves each message on the queue, hidden from other reads for a few seconds. Cloudflare counts each read as a try, though, and drops a message read 100 times, so don't list them in a loop. A retry sends the Job to `todos` first, then takes it off the failed queue: if the command stops between the two, the Job can run twice.
+- **Bun**, and `space dev`: `space jobs:failed` lists them, with each one's id, queue, Job and error. `space jobs:retry --id <id>` sends one back to its queue to run from its first try; `--queue todos` sends back all of one queue, `--all` every one. Both read the state database that `space` finds from where it runs, so on a server run them there, with the App's `.env`.
+- **Cloudflare**: the queue `<stack>-<stage>-todos-failed`, kept 14 days, the longest Cloudflare keeps a message. `space jobs:failed --stage prod` lists them and `space jobs:retry --stage prod` sends them back, with the same flags as on Bun. They use your `alchemy login`, not the App: the deployed Worker has no token or route for its failed Jobs. Reading leaves each message on the queue, hidden from other reads for a few seconds. Cloudflare counts each read as a try, though, and drops a message read 100 times, so don't list them in a loop. A retry sends the Job to `todos` first, then takes it off the failed queue: if the command stops between the two, the Job can run twice.
 
 ## Events
 
@@ -248,11 +248,11 @@ export default app(manifest, {
 - In a cron expression the days of the week count from 0 for Sunday (7 is Sunday too), on every Platform. Cloudflare counts from 1, so the deploy writes the days as names.
 - Tasks at the same time run at once, and one failing doesn't stop the others; a failure is logged.
 
-On Cloudflare these are Cron Triggers on the Worker. On Node the schedule process runs them at the start of each matching minute; a minute it was down for is skipped, not caught up.
+On Cloudflare these are Cron Triggers on the Worker. On Bun the schedule process runs them at the start of each matching minute; a minute it was down for is skipped, not caught up.
 
 What keeps a task from running twice differs by Platform:
 
-- **Node** claims each minute in the state database, so processes that share it run a task once between them, and a task still running when it is due again skips that run, with a warning.
+- **Bun** claims each minute in the state database, so processes that share it run a task once between them, and a task still running when it is due again skips that run, with a warning.
 - **Cloudflare** runs a trigger that is delivered twice once: the first delivery claims it in the RateLimiter. A task slower than its interval does run beside itself.
 
 So keep a task shorter than its interval and safe to run twice, or have it only dispatch a Job.
@@ -306,7 +306,7 @@ export default app(manifest, {
 | `MailDriver.resend({...})`            | through [Resend](https://resend.com)'s HTTP API          | any        | 28 MiB            |
 | `MailDriver.cloudflare(Outgoing)`     | through Cloudflare Email Service, from a Mailer          | Cloudflare | 18 MiB            |
 | `MailDriver.ses(Outgoing)`            | through Amazon SES, from a Mailer                        | any        | 28 MiB            |
-| `MailDriver.smtp({ host, from, ...})` | through an SMTP server                                   | Node       | 18 MiB, or yours  |
+| `MailDriver.smtp({ host, from, ...})` | through an SMTP server                                   | Bun        | 18 MiB, or yours  |
 
 The drivers were `Mail.log`, `Mail.resend` and so on; those names still work, deprecated, for one minor version.
 

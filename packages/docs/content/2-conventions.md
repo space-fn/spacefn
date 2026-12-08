@@ -28,7 +28,7 @@ my-app/
 ├── lib/                     code features share: UI pieces, helpers, services
 ├── console/                 the app's own commands: console/a/b.ts is `space a:b`
 ├── docs/                    the app's own docs
-├── configs/                 Vite, Vitest, TypeScript (and Dockerfile on Node)
+├── configs/                 Vite, Vitest, TypeScript (and Dockerfile on Bun)
 └── .space/                  generated: never edit or commit it
 ```
 
@@ -220,7 +220,7 @@ See [Jobs, Events and the schedule](6-guides/7-jobs.md).
 
 ## Imports
 
-Imports from the app's root use [subpath imports](https://nodejs.org/api/packages.html#subpath-imports), declared in `package.json`. Node, TypeScript, Vite, Vitest and Bun all read them, so there is no path alias to configure anywhere else:
+Imports from the app's root use [subpath imports](https://nodejs.org/api/packages.html#subpath-imports), declared in `package.json`. Bun, TypeScript, Vite, Vitest and Bun all read them, so there is no path alias to configure anywhere else:
 
 ```json [package.json]
 {

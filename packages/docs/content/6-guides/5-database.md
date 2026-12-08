@@ -349,7 +349,7 @@ const src = yield* user.avatar!.url("thumb"); // only a declared name type-check
 - `fit` is how the image fills the box: `cover` (the default) crops it to fill, `contain` fits it inside, `scale-down` fits it inside but never enlarges it. A Variant keeps the original's format.
 - The App makes a Variant on its first request and keeps it at `variants/<name>/<key>` in the same bucket, so later requests are served like any object. It's deleted with the original. A Variant of a file that isn't a PNG, JPEG, WebP, AVIF or GIF is a 404.
 - On Cloudflare the deploy binds the Images service, `IMAGES`, to an App that uses a bucket. If `space dev`'s local binding can't resize, the App serves the original instead and logs one warning.
-- On Node and Bun the App resizes with `sharp`: add it to the App's dependencies with `pnpm add sharp`. Without it, a Variant request fails and says so.
+- On Bun the App resizes with `sharp`: add it to the App's dependencies with `pnpm add sharp`. Without it, a Variant request fails and says so.
 
 ### Factories
 
@@ -507,7 +507,7 @@ Each database names its driver in `Database.make`, so one app can mix them: `mai
 | `postgres`       | Postgres | all        | `DB_<NAME>_URL`: Supabase, RDS, Neon, a container, any Postgres server.                       |
 | `neon`           | Postgres | all        | A Neon project the deploy creates; behind Hyperdrive on Cloudflare.                           |
 
-On Node, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, jobs and schedule processes share it. A Worker has no file to fall back on: on Cloudflare a libSQL database needs its URL even in dev, and `space check` warns when it isn't set (use `d1` for a local one). D1 has no transactions: write there with [`atomic`](#writes-that-must-be-atomic), which runs as one batch.
+On Bun, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, jobs and schedule processes share it. A Worker has no file to fall back on: on Cloudflare a libSQL database needs its URL even in dev, and `space check` warns when it isn't set (use `d1` for a local one). D1 has no transactions: write there with [`atomic`](#writes-that-must-be-atomic), which runs as one batch.
 
 ## Postgres
 
@@ -518,7 +518,7 @@ export const Main = Database.make("main", { dialect: "postgres", migrateOn: "sta
 ```
 
 - **`postgres`** reads `DB_MAIN_URL`, `postgres://user:password@host:5432/db`, from `.env` locally and from `.env.<stage>` or the environment on deploy. Supabase, RDS and any other server work the same; on Cloudflare the Worker connects over TCP sockets and keeps no connection between requests: each statement or transaction opens its own, so use the provider's pooled URL.
-- **`neon`** has the deploy create a Neon project, with `NEON_API_KEY` set. On Cloudflare the Worker reaches it through Hyperdrive, which pools and caches connections; on Node the App gets its URL as `DB_MAIN_URL`. Locally, set `DB_MAIN_URL` yourself, to a branch of it or a local Postgres.
+- **`neon`** has the deploy create a Neon project, with `NEON_API_KEY` set. On Cloudflare the Worker reaches it through Hyperdrive, which pools and caches connections; on Bun the App gets its URL as `DB_MAIN_URL`. Locally, set `DB_MAIN_URL` yourself, to a branch of it or a local Postgres.
 - **Values** come back in SQLite's shapes, so the same code reads either: timestamps as ISO strings (`infinity` and `-infinity` as those words), `json` and `jsonb` as JSON text, `bigint` and `numeric` as numbers. A `bigint` past 2^53 or a `numeric` of more than 15 digits stays exact as a string, which a `number` field refuses: type that column `string`. SQLite has no exact integer past 2^53 (libSQL fails on one, D1 rounds it), so store such a value as text there.
 - **Tests** run on pglite, Postgres compiled to WebAssembly, in memory: `testApp` gives each test a fresh database with the migrations applied, so no server is needed. Add `@effect/sql-pglite` as a dev dependency.
 - **`space migrate`** and its commands work on Postgres too; `migrate:fresh` drops the tables of the connection's schema.
@@ -544,7 +544,7 @@ const acme = TeamDb.layer(libsql({ url: "libsql://team-acme.turso.io", authToken
 yield* Todo.query().get().pipe(Effect.provide(acme));
 ```
 
-`libsql` from `spacefn/libsql` talks to libSQL over HTTP (Turso, `sqld`, `turso dev`) with the fetch-only client, so it runs on every Platform, in Workers and Durable Objects too. A local `file:` database needs the native client, `libsqlDatabase` from `spacefn/node/runtime`. A Postgres database per tenant opens the same way, with `postgres({ url })` from `spacefn/postgres`.
+`libsql` from `spacefn/libsql` talks to libSQL over HTTP (Turso, `sqld`, `turso dev`) with the fetch-only client, so it runs on every Platform, in Workers and Durable Objects too. A local `file:` database needs the native client, `libsqlDatabase` from `spacefn/bun/runtime`. A Postgres database per tenant opens the same way, with `postgres({ url })` from `spacefn/postgres`.
 
 To keep one connection per tenant across requests, an Effect `LayerMap` from the tenant's key to its layer opens each on first use and closes it when idle. A query or command that names the tenant in its args runs on that tenant's layer, with `Effect.provide(effect, Tenants.get(key))`; a `_middleware.ts` does the same for a route. `examples/mini-shopify` does this, creating each shop's database with Turso's Platform API.
 

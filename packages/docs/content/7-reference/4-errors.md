@@ -32,7 +32,7 @@ Found when `space gen`, `space dev`, `space build` or `space deploy` reads `infr
 | `APP_PICK`             | The Stack has several Apps and the command needs one (`--app <name>`), or no App has the name given. |
 | `APP_MODULE_MISSING`   | `App.make`'s `modules` lists a name with no `modules/<name>/` folder.                                |
 | `NAME_INVALID`         | A Stack, Database, Queue or other Resource has a name that isn't lowercase letters, digits and `-`.  |
-| `PLATFORM_UNSUPPORTED` | The App uses something its Platform doesn't run, such as a D1 database on Node.                      |
+| `PLATFORM_UNSUPPORTED` | The App uses something its Platform doesn't run, such as a D1 database on Bun.                       |
 | `GITIGNORE_SPACE`      | `.space/` is not in `.gitignore`.                                                                    |
 | `ENTRY_MISSING`        | The App has no `entry.ts`.                                                                           |
 | `ENTRY_LOAD`           | The App's `entry.ts` threw while a deploy read its Jobs and schedule.                                |
@@ -142,13 +142,13 @@ Raised when the App starts or while it runs.
 | `DEPLOY_ENV_INVALID`   | A deploy was stopped because the App can't start with the stage's variables.                                                    |
 | `DEPLOY_ENV_RESERVED`  | On Cloudflare, a variable has the name of one of the Worker's bindings (`KV`, `BLOB`, a database's or a queue's).               |
 | `DEPLOY_BIND_RESERVED` | On Cloudflare, an App's `bind` names a binding spacefn makes (`KV`, `BLOB`, a database's or a queue's).                         |
-| `DEPLOY_BIND_VALUE`    | On Node, an App's `bind` gives something other than a string: bind its URL.                                                     |
+| `DEPLOY_BIND_VALUE`    | On Bun, an App's `bind` gives something other than a string: bind its URL.                                                      |
 | `DEPLOY_DOMAIN_SHARED` | On Cloudflare, two Apps would deploy to the `domain` of one Platform: give each App its own.                                    |
 | `DEPLOY_WAF_DOMAIN`    | On Cloudflare, `waf` is set on a Platform with no `domain` to protect.                                                          |
 | `DEPLOY_WAF_SHARED`    | On Cloudflare, two Apps of the Stack would set the WAF rules of one zone: set `waf` on one of them.                             |
 | `DEPLOY_ZONE_MISSING`  | On Cloudflare, no zone in the account holds the `domain` that `waf` protects.                                                   |
 | `DEPLOY_INBOX_APEX`    | On Cloudflare, an Inbox's domain is the zone itself: receive on a subdomain, or pass `apex: true`.                              |
-| `DEPLOY_UNHEALTHY`     | On Node, the new container didn't pass its health check: `docker logs <container>` says why.                                    |
+| `DEPLOY_UNHEALTHY`     | On Bun, the new container didn't pass its health check: `docker logs <container>` says why.                                     |
 | `UPGRADE_NO_APP`       | `space upgrade` can't read `package.json`: run it from the app's root.                                                          |
 | `UPGRADE_NO_SPACEFN`   | `spacefn` isn't in `package.json`.                                                                                              |
 | `UPGRADE_LOOKUP`       | `space upgrade` can't read spacefn's latest release from the registry.                                                          |

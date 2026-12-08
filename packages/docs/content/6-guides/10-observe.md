@@ -88,9 +88,9 @@ Exception groups live in Observe's own Database. Spans, logs and metrics go to a
 | ----------- | -------------------------------------------------------------------------- |
 | `space dev` | SQLite, in `.space/`, every trace kept                                     |
 | Cloudflare  | Basin: Pipelines into Iceberg tables on R2, read with R2 SQL               |
-| Node        | ClickHouse: a container the deploy runs, on a network only Observe reaches |
+| Bun         | ClickHouse: a container the deploy runs, on a network only Observe reaches |
 
-To use a ClickHouse server of your own, on Node, give its URL as a secret:
+To use a ClickHouse server of your own, on Bun, give its URL as a secret:
 
 ```ts [infra/observe.ts]
 import { Env } from "spacefn";

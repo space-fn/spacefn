@@ -52,7 +52,7 @@ export const complete = (user: User, todo: Todo) =>
 	});
 ```
 
-`broadcast` goes through the [Bus](6-services.md#bus), so it reaches subscribers on every instance: the Bus's Durable Object on Cloudflare, and the state database on Node, where several processes fan out without Redis. Nothing is stored. Whoever isn't connected at that moment misses the message, and a client that reconnects gets `Reconnected` (below) and fetches again what it shows.
+`broadcast` goes through the [Bus](6-services.md#bus), so it reaches subscribers on every instance: the Bus's Durable Object on Cloudflare, and the state database on Bun, where several processes fan out without Redis. Nothing is stored. Whoever isn't connected at that moment misses the message, and a client that reconnects gets `Reconnected` (below) and fetches again what it shows.
 
 ## Transports
 
@@ -139,7 +139,7 @@ socket.send(JSON.stringify({ _tag: "Moved", x: 10, y: 20 }));
 - Each message, both ways, is its JSON in a text frame. A frame that doesn't decode closes the socket with code 1007.
 - `receive` runs with the request's services. A failure is logged and the socket stays open.
 - A `receive` that broadcasts on its own Channel, as above, needs its return type written out: TypeScript can't infer a value from itself.
-- The server upgrades on the same port: Bun's and Node's server, `space dev`, and the Worker on Cloudflare. A GET without `Upgrade: websocket` gets 426.
+- The server upgrades on the same port: Bun's and Bun's server, `space dev`, and the Worker on Cloudflare. A GET without `Upgrade: websocket` gets 426.
 
 Use WebSockets only when clients send often. For a form or a button, a Command is simpler, and goes through the same access, CSRF and rate limits as the rest of the app.
 
@@ -176,13 +176,13 @@ export default Page.params({ list: FindList })
 
 The Page updates `members` before `update` sees the message, so `update` only does what else should happen, say a toast when someone joins. A Model without `members` is a type error, and a Page subscribes to one Presence Channel.
 
-How quickly a member leaves depends on the Platform. On Cloudflare the Channel's Durable Object sees a connection close at once. On Node each instance refreshes its members' rows on the state database every 15 seconds, and a member whose instance stopped counts as gone after 30.
+How quickly a member leaves depends on the Platform. On Cloudflare the Channel's Durable Object sees a connection close at once. On Bun each instance refreshes its members' rows on the state database every 15 seconds, and a member whose instance stopped counts as gone after 30.
 
 For a whole app, `examples/mini-saas` shows how many people have an issue open, in `modules/issues/api.ts` and the issue page.
 
 ## Platforms
 
-|               | Cloudflare                       | Node and Bun                      |
+|               | Cloudflare                       | Bun                               |
 | ------------- | -------------------------------- | --------------------------------- |
 | `"rpc"`       | Yes                              | Yes                               |
 | `"sse"`       | Yes                              | Yes                               |

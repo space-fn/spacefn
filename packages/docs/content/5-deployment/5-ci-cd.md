@@ -72,7 +72,7 @@ Alchemy keeps the deploy state in the account too, so CI and your machine see th
 
 For another stage, such as `staging`, do the same with that stage's Worker, its branch and `--stage staging`. For a stage per pull request, use [GitHub Actions](#a-stage-per-pull-request): Workers Builds has no step to destroy a stage when the pull request closes.
 
-Workers Builds has its own default versions of Node and the package managers. If installing fails there but works on your machine, pin yours with `packageManager` in `package.json` and a `.node-version` file.
+Workers Builds has its own default versions of Bun and the package managers. If installing fails there but works on your machine, pin yours with `packageManager` in `package.json` and a `.node-version` file.
 
 ## GitHub
 
@@ -171,8 +171,8 @@ deploy:
 
 Set `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and the app's variables in **Settings → CI/CD → Variables**, masked and protected for the secrets. `resource_group` keeps two deploys of the stage from running at once.
 
-## A Node app from CI
+## A Bun app from CI
 
-A Node deploy builds a Docker image and runs it in the Docker it runs beside, so run the job on the server, such as on a self-hosted runner there (see [Node](2-node.md#on-a-server)). Keep the deploy state off the runner's workspace with a shared store, passed to `Stack.make` as `state` (see [Infrastructure](4-infrastructure.md#state)).
+A Bun deploy builds a Docker image and runs it in the Docker it runs beside, so run the job on the server, such as on a self-hosted runner there (see [Bun](2-bun.md#on-a-server)). Keep the deploy state off the runner's workspace with a shared store, passed to `Stack.make` as `state` (see [Infrastructure](4-infrastructure.md#state)).
 
 Then the same `npx space deploy --stage prod --yes` runs from the job.

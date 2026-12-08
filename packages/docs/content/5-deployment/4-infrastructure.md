@@ -25,7 +25,7 @@ export default Stack.make("todo", { platform: Cloudflare, apps: [Web] });
 
 The Platform turns each App's `uses` into Alchemy resources:
 
-| Resource        | Cloudflare                                            | Node                                                   |
+| Resource        | Cloudflare                                            | Bun                                                    |
 | --------------- | ----------------------------------------------------- | ------------------------------------------------------ |
 | the App         | a Worker, with the client build as assets             | a Docker image and a container                         |
 | `Database.make` | a D1 database (`d1`); nothing for `libsql`            | a file in the data volume, or `DB_<NAME>_URL`          |
@@ -35,7 +35,7 @@ The Platform turns each App's `uses` into Alchemy resources:
 | `schedule`      | a Cron Trigger on the Worker                          | the schedule process                                   |
 | `Env.*`         | a var, or a Worker secret for `Env.secret`            | a container variable                                   |
 
-`Kv`, `Blob`, `Bus` and `RateLimiter` are Capabilities every App has: on Cloudflare a KV namespace, an R2 bucket and Durable Objects; on Node the state database and a local folder. `app/durable-objects/` and `app/workflows/` are bound to the Worker on Cloudflare.
+`Kv`, `Blob`, `Bus` and `RateLimiter` are Capabilities every App has: on Cloudflare a KV namespace, an R2 bucket and Durable Objects; on Bun the state database and a local folder. `app/durable-objects/` and `app/workflows/` are bound to the Worker on Cloudflare.
 
 A Resource two Apps list, such as one database, is created once and shared.
 
@@ -54,18 +54,18 @@ export const Web = App.make("web", {
 
 On Cloudflare each becomes a binding of the Worker, read in Cloudflare-only code with `const { AUDIT } = yield* CloudflareEnv`. A name spacefn's own bindings use, such as `KV`, stops the deploy.
 
-Node has no bindings: each value must be a string, or an Alchemy Output of one, which the App gets as an env variable. Bind what the App needs of the resource, such as its URL. A resource bound to several Apps is made once.
+Bun has no bindings: each value must be a string, or an Alchemy Output of one, which the App gets as an env variable. Bind what the App needs of the resource, such as its URL. A resource bound to several Apps is made once.
 
 ## Variables
 
-Each App gets only the variables it lists in `uses`, read from `.env.<stage>` and the environment. Secrets become Worker secrets on Cloudflare. A variable an App needs (one with no default that isn't optional) must be set at deploy: `space deploy` fails before it changes anything and names the ones that are missing. libSQL databases add `DB_<NAME>_URL` and `DB_<NAME>_AUTH_TOKEN`, Postgres ones `DB_<NAME>_URL`, and every App gets `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`. An App that uses Observe gets `SPACE_OBSERVE_URL` and Observe's token. On Node, Observe gets a ClickHouse container on a network of its own, unless its `store` names a ClickHouse URL, which it then gets as a secret.
+Each App gets only the variables it lists in `uses`, read from `.env.<stage>` and the environment. Secrets become Worker secrets on Cloudflare. A variable an App needs (one with no default that isn't optional) must be set at deploy: `space deploy` fails before it changes anything and names the ones that are missing. libSQL databases add `DB_<NAME>_URL` and `DB_<NAME>_AUTH_TOKEN`, Postgres ones `DB_<NAME>_URL`, and every App gets `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`. An App that uses Observe gets `SPACE_OBSERVE_URL` and Observe's token. On Bun, Observe gets a ClickHouse container on a network of its own, unless its `store` names a ClickHouse URL, which it then gets as a secret.
 
 ## Data
 
 In the `prod` stage, what holds data is kept: `space destroy`, or taking a database, bucket or Kv out of `infra/`, leaves the D1 database, R2 bucket, KV namespace, Neon project or Docker volume in the account, and the plan lists it as orphaned. Delete it by hand once you are sure. Other stages delete their data with the Stack. `retain` names the stages that keep theirs:
 
 ```ts [infra/app.ts]
-export default Stack.make("todo", { platform: Node, apps: [Web], retain: ["prod", "staging"] });
+export default Stack.make("todo", { platform: Bun, apps: [Web], retain: ["prod", "staging"] });
 ```
 
 `retain: []` deletes data with the Stack in every stage.
@@ -79,14 +79,14 @@ Alchemy records what each stage deployed, so the next deploy changes only what c
 | Platform   | Where the state is                                                                  |
 | ---------- | ----------------------------------------------------------------------------------- |
 | Cloudflare | in your account, with `Cloudflare.state()`; `space dev` uses `Alchemy.localState()` |
-| Node       | `Alchemy.localState()`, in `.alchemy/` at the app root                              |
+| Bun        | `Alchemy.localState()`, in `.alchemy/` at the app root                              |
 
-`.alchemy/` is in `.gitignore`. Deploy a Node stage from one machine, or pass `Stack.make` a shared store as `state`:
+`.alchemy/` is in `.gitignore`. Deploy a Bun stage from one machine, or pass `Stack.make` a shared store as `state`:
 
 ```ts [infra/app.ts]
 import * as CF from "@alchemy.run/cloudflare";
 
-export default Stack.make("todo", { platform: Node, apps: [Web], state: CF.state() });
+export default Stack.make("todo", { platform: Bun, apps: [Web], state: CF.state() });
 ```
 
 State holds every secret the Stack deployed, readable by whoever can read the store. Set `ALCHEMY_STATE_PASSPHRASE` (in `.env.<stage>`, or as a CI secret) and they are encrypted in it, with AES-256-GCM under a key made from the passphrase. Turn it on at any time: the next deploy encrypts what is there. From then on every deploy and destroy of that stage needs the same passphrase, and without it the secrets can't be read back, so keep it in a password manager. A deploy with a wrong or missing passphrase stops before it changes anything.
