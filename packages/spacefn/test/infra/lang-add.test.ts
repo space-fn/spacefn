@@ -14,7 +14,7 @@ const langDir = () => {
 	return dir;
 };
 
-describe("space lang:add", () => {
+describe("space locale:add", () => {
 	it("copies the default Locale's files, and the Kit's words to translate", () => {
 		const dir = langDir();
 		expect(addLocale(dir, "en", "fr", KIT_MESSAGES)).toEqual(["common.json", "kit.json"]);

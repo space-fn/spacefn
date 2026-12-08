@@ -105,7 +105,7 @@ Found by `space gen` and the `migrate` commands, or when a database opens.
 | `LANG_SYNTAX`    | A Translation's placeholders or plural rules don't parse.                                 |
 | `LANG_DEFAULT`   | The default Locale has no Lang files.                                                     |
 | `LANG_NAMESPACE` | A page loads a Namespace the default Locale lacks.                                        |
-| `LANG_ADD`       | `space lang:add` found no Lang files to copy from.                                        |
+| `LANG_ADD`       | `space locale:add` found no Lang files to copy from.                                      |
 | `LANG_OVERRIDE`  | An override names a Locale or key the App doesn't have, or its text is not a Translation. |
 
 ## Configuration and services
