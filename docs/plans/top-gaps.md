@@ -803,6 +803,8 @@ Page.make(...).channel(OrderChannel, ({ params }) => ({ id: params.id }));
 4. WebSocket Channels on Cloudflare and Node/Bun
 5. The guide and an example
 
+**Status.** Done in wave 4: `Channel.make` and `broadcast` over RPC and SSE, the Page builder's `.channel`, Presence, WebSocket Channels on Cloudflare and Node/Bun, the Realtime guide and a mini-saas example. Not yet tried in a real Cloudflare deploy.
+
 ---
 
 ## What can run in parallel
@@ -828,11 +830,11 @@ Page.make(...).channel(OrderChannel, ({ params }) => ({ id: params.id }));
 
 **Proposed waves.** Each item in a wave runs as its own session in its own worktree. Merge locally to main as each lands.
 
-| Wave  | In parallel                                                                        | Why together                                                                                                                                                                                                      | Status      |
-| ----- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| **1** | 1 ORM · 2 Mail (sending) · 3 Notifications · 4 Atomic writes · 5 Policies          | Disjoint files: `db/model`, `services/mail`, `notifications/` with Live Queries, `db/database.ts` with codegen, and `auth/policy`. Only Mail touches infra. Notifications' `list` waits for the ORM's `paginate`. | Merged      |
-| **2** | 6a Storage (signed URLs, streaming) · 9 Small items (the lock first)               | Storage owns infra in this wave.                                                                                                                                                                                  | Merged      |
-| **3** | 7 Jobs · 6b Attachment column with variants · 8 REPL and Scaffold · 2 Mail (Inbox) | The ORM, Policies and the lock are in. Jobs and the Inbox share infra in this wave: the Inbox lands after Jobs.                                                                                                   | Merged      |
-| **4** | 10 Realtime                                                                        | It needs Policies and a settled transport.                                                                                                                                                                        | In progress |
+| Wave  | In parallel                                                                        | Why together                                                                                                                                                                                                      | Status |
+| ----- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| **1** | 1 ORM · 2 Mail (sending) · 3 Notifications · 4 Atomic writes · 5 Policies          | Disjoint files: `db/model`, `services/mail`, `notifications/` with Live Queries, `db/database.ts` with codegen, and `auth/policy`. Only Mail touches infra. Notifications' `list` waits for the ORM's `paginate`. | Merged |
+| **2** | 6a Storage (signed URLs, streaming) · 9 Small items (the lock first)               | Storage owns infra in this wave.                                                                                                                                                                                  | Merged |
+| **3** | 7 Jobs · 6b Attachment column with variants · 8 REPL and Scaffold · 2 Mail (Inbox) | The ORM, Policies and the lock are in. Jobs and the Inbox share infra in this wave: the Inbox lands after Jobs.                                                                                                   | Merged |
+| **4** | 10 Realtime                                                                        | It needs Policies and a settled transport.                                                                                                                                                                        | Merged |
 
 Four sessions at once is the most I'd run. Beyond that, the merges and reviews become the bottleneck, not the coding.
