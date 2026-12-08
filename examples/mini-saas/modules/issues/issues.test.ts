@@ -157,7 +157,7 @@ describe("issues", () => {
 			);
 
 			const found = yield* ada.rpc(SearchIssues, { workspace: "acme", q: "50%", page: 1 });
-			expect(value(found).issues.map((row) => row.ref)).toEqual(["WEB-1"]);
+			expect(value(found).rows.map((row) => row.ref)).toEqual(["WEB-1"]);
 			expect(value(found).total).toBe(1);
 
 			expect(value(yield* ada.rpc(IssueCounts, { workspace: "acme" }))).toEqual({
@@ -320,8 +320,8 @@ describe("issues", () => {
 			);
 			const listed = yield* call(reader);
 			expect(listed.status).toBe(200);
-			const body = (yield* Effect.promise(() => listed.json())) as { issues: { ref: string }[] };
-			expect(body.issues.map((issue) => issue.ref)).toEqual(["WEB-1"]);
+			const body = (yield* Effect.promise(() => listed.json())) as { rows: { ref: string }[] };
+			expect(body.rows.map((issue) => issue.ref)).toEqual(["WEB-1"]);
 		}),
 	);
 });

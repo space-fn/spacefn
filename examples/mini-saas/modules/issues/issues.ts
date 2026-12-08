@@ -98,7 +98,7 @@ export const search = (
 		const { workspace } = yield* membership(user, input.workspace);
 		const all = yield* projectsOf(workspace);
 		const shown = input.project ? all.filter((project) => project.key === input.project) : all;
-		const empty = { issues: [], total: 0, pageSize: PAGE_SIZE };
+		const empty = { rows: [], total: 0, page: input.page, perPage: PAGE_SIZE, pages: 0 };
 		if (shown.length === 0) return empty;
 		const conditions = [
 			Issue.projectId.in(shown.map((project) => project.id)),
@@ -107,17 +107,12 @@ export const search = (
 				? [Model.or(Issue.title.contains(input.q.trim()), Issue.body.contains(input.q.trim()))]
 				: []),
 		];
-		const total = yield* Issue.query()
-			.where(...conditions)
-			.count();
 		const page = yield* Issue.query()
 			.where(...conditions)
 			.orderBy(Issue.id.desc())
-			.limit(PAGE_SIZE)
-			.offset(Math.max(0, input.page - 1) * PAGE_SIZE)
-			.get();
+			.paginate({ page: Math.max(1, input.page), perPage: PAGE_SIZE });
 		const byId = new Map(all.map((project) => [project.id, project]));
-		return { issues: yield* rows(page, byId), total, pageSize: PAGE_SIZE };
+		return { ...page, rows: yield* rows(page.rows, byId) };
 	});
 
 /** Counts by status, from the status-counts.sql query, through the cache. */

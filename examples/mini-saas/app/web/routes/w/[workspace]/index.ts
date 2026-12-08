@@ -222,7 +222,7 @@ export default Page.params({ workspace: FindWorkspace })
 			const page = Math.max(1, Number(search.page ?? 1) || 1);
 			const pages = Option.match(found, {
 				onNone: () => 1,
-				onSome: ({ total, pageSize }) => Math.max(1, Math.ceil(total / pageSize)),
+				onSome: (result) => Math.max(1, result.pages),
 			});
 			const href = (next: number) => {
 				const params = new URLSearchParams();
@@ -292,7 +292,7 @@ export default Page.params({ workspace: FindWorkspace })
 						}),
 						Ui.button(h, { type: "submit", variant: "outline" }).children(t("issues.find")),
 					),
-				issueTable(AsyncResult.map(h.queries.issues, (result) => result.issues)),
+				issueTable(AsyncResult.map(h.queries.issues, (result) => result.rows)),
 				pages > 1 ? Ui.pagination(h, { page, pages, href }) : null,
 			);
 			const board =

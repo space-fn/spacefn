@@ -47,6 +47,9 @@ export {
 	Unauthorized,
 } from "./errors.ts";
 
+/** The Schema of a page of rows, for a Query's `success`: `Paginated.schema(IssueRow)`. */
+export { Paginated } from "./db/model/paginated.ts";
+
 /** A page: any component; its requirements surface in the app's. */
 export type UiPage<R = any> = Component.Mountable<any, any, R>;
 

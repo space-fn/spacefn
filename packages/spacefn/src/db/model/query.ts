@@ -15,6 +15,7 @@ import {
 	type Order,
 } from "./column.ts";
 import { trashedNow, type DbService } from "./model.ts";
+import type { Paginated } from "./paginated.ts";
 import type { BelongsToMany, Loaded, ModelLike, Relation, RelationOf } from "./relation.ts";
 
 /** The static that holds relation `R` on Model class `C`: `"products"` for `Shop.products`. */
@@ -32,19 +33,9 @@ export type WithLoaded<C, R> = { readonly [K in RelationKey<C, R>]: Loaded<C[K]>
  * static byAuthor = (id: number): Model.Scope<typeof Post> => (q) => q.where(Post.authorId.eq(id));
  * ```
  */
-export type Scope<C extends ModelLike> = (query: Query<C>) => Query<C>;
+export type { Paginated };
 
-/** A page of rows from `paginate`, with what a pager needs. */
-export interface Paginated<A> {
-	readonly rows: readonly A[];
-	/** The rows on every page. */
-	readonly total: number;
-	/** This page, from 1. */
-	readonly page: number;
-	readonly perPage: number;
-	/** How many pages there are: 0 when there are no rows. */
-	readonly pages: number;
-}
+export type Scope<C extends ModelLike> = (query: Query<C>) => Query<C>;
 
 /** What only a query of a soft-deleting Model has: `never` on any other. */
 type IfSoft<C, A> = C extends { readonly softDeletes: true } ? A : never;
