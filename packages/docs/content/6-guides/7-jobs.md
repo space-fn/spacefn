@@ -447,6 +447,10 @@ Each mail's original bytes are kept first, in a bucket the Inbox brings along (`
 Deploying an Inbox:
 
 - On Cloudflare, it turns on Email Routing for the zone, and for the subdomain when the Inbox has one, and routes each address to the App's Worker. The Worker's `email` handler runs the Inbox's handler.
+- On AWS, it adds an SES receipt rule per Inbox. The rule stores each mail in the Inbox's bucket under `incoming/` and invokes the App's Function, which runs the handler and then deletes that copy. The deploy also verifies the domain as an SES identity and makes the stage's rule set the active one. Add the identity's DKIM records yourself, plus an MX record pointing the domain at `inbound-smtp.<region>.amazonaws.com`. Some limits:
+  - SES receives mail only in some regions. Deploying an Inbox anywhere else stops with `DEPLOY_INBOX_REGION`.
+  - An account has one active rule set per region, so give one stage per region the Inboxes.
+  - SES has already accepted the mail when the handler runs. `mail.forward` fails with an `InboxError`, and `mail.reject` (or mail to an unknown address) is only logged, not bounced.
 
 In `space dev` the App takes test mail at `POST /_space/inbox?to=<address>&from=<address>`, whose body is a raw message, and answers with what the handler did. Observe's Mail screen has a form that sends one:
 
