@@ -15,7 +15,7 @@
 import { Effect, Predicate, Schema } from "effect";
 
 import { Bus, type BusError } from "../services/bus.ts";
-import type { Access, User } from "../ui/access.ts";
+import type { Access, User, UserFor } from "../ui/access.ts";
 
 export const ChannelTypeId = "~spacefn/Channel";
 
@@ -23,11 +23,12 @@ export const ChannelTypeId = "~spacefn/Channel";
  * How a Channel reaches its clients:
  *
  * - `"rpc"`: the Effect RPC stream that live Queries use, for Effect UI Pages;
- * - `"sse"`: a `text/event-stream` GET at {@link CHANNELS_PATH}, for `EventSource`, Datastar and clients that aren't Effect.
+ * - `"sse"`: a `text/event-stream` GET at {@link CHANNELS_PATH}, for `EventSource`, Datastar and clients that aren't Effect;
+ * - `"websocket"`: a WebSocket at {@link CHANNELS_PATH}, both ways: its clients also send `incoming` messages, which `receive` handles.
  */
-export type Transport = "rpc" | "sse";
+export type Transport = "rpc" | "sse" | "websocket";
 
-/** Where an `"sse"` Channel is served: `/_space/channels/<path>?<params>`. */
+/** Where `"sse"` and `"websocket"` Channels are served: `/_space/channels/<path>?<params>`. */
 export const CHANNELS_PATH = "/_space/channels";
 
 type Segment<P extends string> = P extends `${infer Head}/${infer Rest}` ? Head | Segment<Rest> : P;
@@ -98,6 +99,13 @@ export interface ChannelInfo {
 	readonly access: Access<any, any>;
 	/** A Presence Channel's: what a signed-in user is shown as. */
 	readonly member?: (user: User) => unknown;
+	/** A `"websocket"` Channel's: what its clients send. */
+	readonly incoming?: Schema.Top;
+	/** A `"websocket"` Channel's: handles each message a client sends, in order. */
+	readonly receive?: (
+		message: unknown,
+		context: { readonly user: User | undefined; readonly params: Readonly<Record<string, string>> },
+	) => Effect.Effect<unknown, unknown, any>;
 }
 
 /** @internal Everything a Channel sends: its messages, and a Presence Channel's members. */
@@ -122,7 +130,10 @@ export interface Channel<
 		params: ParamsOf<Path>,
 		message: Messages["Type"],
 	) => Effect.Effect<void, BusError, Bus>;
-	/** The URL an `"sse"` Channel is served at for these params, for `EventSource` or Datastar's `@get`. */
+	/**
+	 * The URL an `"sse"` or `"websocket"` Channel is served at for these params, for
+	 * `EventSource`, Datastar's `@get` or `new WebSocket(new URL(url, location.href))`.
+	 */
 	readonly url: (params: ParamsOf<Path>) => string;
 }
 
@@ -144,6 +155,28 @@ export interface ChannelOptions<
 	readonly access: Access<ParamsOf<Path>, ParamsOf<Path>>;
 	/** `"rpc"` (the default) or `"sse"`. */
 	readonly transport?: T;
+}
+
+/** A `"websocket"` Channel's options: also what its clients send, and what to do with it. */
+export interface WebSocketChannelOptions<
+	Path extends string,
+	Messages extends Schema.Top,
+	Incoming extends Schema.Top,
+	A extends Access<ParamsOf<Path>, ParamsOf<Path>>,
+> {
+	readonly messages: Messages;
+	readonly access: A;
+	readonly transport: "websocket";
+	/** What a client sends, each a text frame of its JSON. One that isn't closes the socket. */
+	readonly incoming: Incoming;
+	/**
+	 * Runs for each message a client sends, one at a time in the order they
+	 * came, with the request's services. A failure is logged; the socket stays open.
+	 */
+	readonly receive: (
+		message: Incoming["Type"],
+		context: { readonly user: UserFor<A>; readonly params: ParamsOf<Path> },
+	) => Effect.Effect<unknown, unknown, any>;
 }
 
 const PARAM = /^:[A-Za-z_][A-Za-z0-9_]*$/;
@@ -190,14 +223,22 @@ export const messageCodec = (messages: Schema.Top) =>
  * A Channel at `path`, whose `:params` pick who hears a broadcast: a page
  * subscribed to `orders/42` gets what's broadcast to `{ id: "42" }`.
  */
-export const make = <
-	const Path extends string,
-	Messages extends Schema.Top,
-	T extends Transport = "rpc",
->(
-	path: Path,
-	options: ChannelOptions<Path, Messages, T>,
-): Channel<Path, Messages, T> => build(path, options);
+export const make: {
+	<
+		const Path extends string,
+		Messages extends Schema.Top,
+		Incoming extends Schema.Top,
+		A extends Access<ParamsOf<Path>, ParamsOf<Path>>,
+	>(
+		path: Path,
+		options: WebSocketChannelOptions<Path, Messages, Incoming, A>,
+	): Channel<Path, Messages, "websocket">;
+	<const Path extends string, Messages extends Schema.Top, T extends "rpc" | "sse" = "rpc">(
+		path: Path,
+		options: ChannelOptions<Path, Messages, T>,
+	): Channel<Path, Messages, T>;
+} = (path: string, options: ChannelOptions<string, Schema.Top, Transport>) =>
+	build(path, options) as never;
 
 /** @internal A Channel, a Presence Channel when it has a `member`. */
 export const build = <Path extends string, Messages extends Schema.Top, T extends Transport>(
@@ -215,6 +256,7 @@ export const build = <Path extends string, Messages extends Schema.Top, T extend
 		messages: options.messages,
 		access: options.access as Access<any, any>,
 		...(member ? { member } : {}),
+		...socketOptions(options),
 	};
 	const fields = (params: ParamsOf<Path>) => params as Readonly<Record<string, string>>;
 	return {
@@ -232,6 +274,15 @@ export const build = <Path extends string, Messages extends Schema.Top, T extend
 			return `${CHANNELS_PATH}/${path}${query ? `?${query}` : ""}`;
 		},
 	};
+};
+
+const socketOptions = (options: object): Pick<ChannelInfo, "incoming" | "receive"> => {
+	const { incoming, receive } = options as Partial<
+		WebSocketChannelOptions<string, Schema.Top, Schema.Top, "anyone">
+	>;
+	if ((options as { readonly transport?: Transport }).transport !== "websocket") return {};
+	if (!incoming || !receive) throw new Error('A "websocket" Channel needs incoming and receive');
+	return { incoming, receive: receive as NonNullable<ChannelInfo["receive"]> };
 };
 
 /** The Channel `value` is, if it is one. */
