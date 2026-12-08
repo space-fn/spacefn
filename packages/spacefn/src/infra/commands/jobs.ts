@@ -8,6 +8,7 @@ import { gen } from "spacefn/internal/codegen";
 import { forgetFailedJobs, listFailedJobs, retryFailedJobs } from "spacefn/internal/runtime";
 
 import { runInApp } from "../console.ts";
+import { awsFailedJobs } from "../failed-aws.ts";
 import { cloudflareFailedJobs } from "../failed-cloudflare.ts";
 import { loadInfra, pickApp } from "../load-infra.ts";
 import { appFlag, envStageFlag, exitWith, loadEnvOf, report } from "./kit.ts";
@@ -34,12 +35,15 @@ const inApp = (
 		yield* loadEnvOf("jobs", root, stage);
 		const stack = yield* loadInfra(root);
 		const app = yield* pickApp(stack, Option.getOrUndefined(appName));
-		if (Option.isSome(stage) && app.platform === "cloudflare") {
+		// A deployed stage's failed queues, read with the developer's own login.
+		if (Option.isSome(stage) && app.platform !== "node") {
 			const queue = Option.getOrUndefined(input.queue);
 			const id = input.id && Option.getOrUndefined(input.id);
-			return yield* cloud[command]({ id, queue }).pipe(
-				Effect.provide(cloudflareFailedJobs(`${stack.name}-${stage.value}-`.toLowerCase())),
-			);
+			const prefix = `${stack.name}-${stage.value}-`.toLowerCase();
+			const run = cloud[command]({ id, queue });
+			return yield* app.platform === "aws"
+				? run.pipe(Effect.provide(awsFailedJobs(prefix)))
+				: run.pipe(Effect.provide(cloudflareFailedJobs(prefix)));
 		}
 		yield* gen(root, "dev", stack);
 		const load = `import { ${command} as command } from "spacefn/internal/runtime";`;
