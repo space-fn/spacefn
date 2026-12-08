@@ -35,11 +35,11 @@ Constraints the code can't show:
 
 ## Wave 4
 
-11. **Locale** (decision 24): `Locale` and `Translation` replace `Lang`; `space locale:` and `locale:add` replace `lang:`. Files: `src/lang/**`, `src/ui/lang.ts`, `src/kit/lang.ts`, `src/infra/{commands/lang,lang-files}.ts`, `src/codegen/{plan-lang,render-lang}.ts`, docs `6-guides/13-i18n.md`. Done when no public `Lang` name is left. Status: running (here)
+11. **Locale** (decision 24): `Locale` and `Translation` replace `Lang`; `space locale:` and `locale:add` replace `lang:`. Files: `src/lang/**`, `src/ui/lang.ts`, `src/kit/lang.ts`, `src/infra/{commands/lang,lang-files}.ts`, `src/codegen/{plan-lang,render-lang}.ts`, docs `6-guides/13-i18n.md`. Done when no public `Lang` name is left. Status: done (800faeff)
 
 ## Wave 5
 
-12. **Durations and internals** (decisions 4, 22): every duration option takes `` `${number} ${Unit}` `` or a `Duration` per ADR 0031; `runEnvelope`, `JobDispatcher`, `JobEnvelope`, `RunOutcome`, `mailerBinding`, `bucketBinding`, the password constants, `RateLimiter`, one of `databases`/`resources`, and from `spacefn/ui` `pageView`, `apiClient`, `RPC_PATH` move to `spacefn/internal/*`. Files: every options type with a duration, `src/index.ts`, `src/ui.ts`, `package.json` `exports`, the generated entries that import internals. Done when a bare number or `"Infinity"` is a type error in a test and the root and `ui` exports list none of the internals. Status: todo
+12. **Durations and internals** (decisions 4, 22): every duration option takes `` `${number} ${Unit}` `` or a `Duration` per ADR 0031; `runEnvelope`, `JobDispatcher`, `JobEnvelope`, `RunOutcome`, `mailerBinding`, `bucketBinding`, the password constants, `RateLimiter`, one of `databases`/`resources`, and from `spacefn/ui` `pageView`, `apiClient`, `RPC_PATH` move to `spacefn/internal/*`. Files: every options type with a duration, `src/index.ts`, `src/ui.ts`, `package.json` `exports`, the generated entries that import internals. Done when a bare number or `"Infinity"` is a type error in a test and the root and `ui` exports list none of the internals. Status: running (here)
 
 ## Wave 6
 
