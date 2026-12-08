@@ -26,9 +26,11 @@ export {
 export { type Query } from "./query.ts";
 export {
 	belongsTo,
+	belongsToMany,
 	hasMany,
 	hasOne,
 	type BelongsTo,
+	type BelongsToMany,
 	type HasMany,
 	type HasOne,
 	type Loaded,

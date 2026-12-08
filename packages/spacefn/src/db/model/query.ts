@@ -5,7 +5,8 @@ import { NotFound } from "../../errors.ts";
 import { guarded } from "../connection.ts";
 import { connectionOf } from "../database.ts";
 import { camel, makeColumn, snake, type Condition, type Order } from "./column.ts";
-import type { Loaded, ModelLike, Relation } from "./relation.ts";
+import type { DbService } from "./model.ts";
+import type { BelongsToMany, Loaded, ModelLike, Relation, RelationOf } from "./relation.ts";
 
 /** The static that holds relation `R` on Model class `C`: `"products"` for `Shop.products`. */
 export type RelationKey<C, R> = { [K in keyof C]: C[K] extends R ? K : never }[keyof C] & string;
@@ -17,14 +18,14 @@ export type WithLoaded<C, R> = { readonly [K in RelationKey<C, R>]: Loaded<C[K]>
  * A query over one Model's table, built from its static `query()`. Nothing runs until
  * `first`, `firstOrFail`, `get` or `count`, which need the Model's database service.
  */
-export interface Query<C extends ModelLike, M, R> {
+export interface Query<C extends ModelLike, M = InstanceType<C>, R = DbService<C["db"]>> {
 	/** Rows where every condition holds; call it again to add more. */
 	readonly where: (...conditions: readonly Condition<InstanceType<C>>[]) => Query<C, M, R>;
 	readonly orderBy: (...orders: readonly Order<InstanceType<C>>[]) => Query<C, M, R>;
 	readonly limit: (count: number) => Query<C, M, R>;
 	readonly offset: (count: number) => Query<C, M, R>;
 	/** Eager-loads relations onto each row with one more query each. There is no lazy loading. */
-	readonly with: <const Rs extends readonly Relation[]>(
+	readonly with: <const Rs extends readonly RelationOf<C>[]>(
 		...relations: Rs
 	) => Query<C, M & WithLoaded<C, Rs[number]>, R>;
 	readonly first: () => Effect.Effect<Option.Option<M>, SqlError.SqlError, R>;
@@ -126,6 +127,45 @@ const rowsWhere = (ctor: ModelLike, field: string, values: readonly unknown[]) =
 				withs: [],
 			});
 
+/** The Pivot's two columns: the one holding `owner`'s key, and the one holding the related row's. */
+export const pivotKeys = (owner: ModelLike, relation: BelongsToMany<ModelLike>) => ({
+	foreign: snake(relation.foreignKey ?? `${camel(owner.identifier)}Id`),
+	related: snake(relation.relatedKey ?? `${camel(relation.related().identifier)}Id`),
+});
+
+/** The column a Pivot query gives each related row's owner key in. */
+const PIVOT_KEY = "~pivot";
+
+/** The rows of `related` linked to `keys` of `owner`, in one join query, each with its owner's key. */
+const pivotRows = (
+	owner: ModelLike,
+	relation: BelongsToMany<ModelLike>,
+	keys: readonly unknown[],
+) =>
+	Effect.gen(function* () {
+		const related = relation.related();
+		const { sql, run } = yield* dbFor(related);
+		const { foreign, related: relatedKey } = pivotKeys(owner, relation);
+		const pivot = relation.pivot;
+		const ownerSchema = owner.fields[owner.primaryKey] as Schema.Top;
+		const within = makeColumn(pivot, foreign, ownerSchema).in(keys).render(sql);
+		const relatedId = `${related.table}.${snake(related.primaryKey)}`;
+		const raw = yield* run(
+			sql<Row>`SELECT ${sql(related.table)}.*, ${sql(`${pivot}.${foreign}`)} AS ${sql(PIVOT_KEY)} FROM ${sql(related.table)} INNER JOIN ${sql(pivot)} ON ${sql(`${pivot}.${relatedKey}`)} = ${sql(relatedId)} WHERE ${within} ORDER BY ${sql(relatedId)}`,
+		);
+		const decodeKey = Schema.decodeUnknownSync(ownerSchema as Schema.Codec<unknown, unknown>);
+		const owners = raw.map((row) => decodeKey(row[PIVOT_KEY]));
+		const rows = yield* decodeRows(
+			related,
+			raw.map((row) => {
+				const copy = { ...row };
+				delete copy[PIVOT_KEY];
+				return copy;
+			}),
+		);
+		return rows.map((row, i) => [owners[i], row] as const);
+	});
+
 const load = (ctor: ModelLike, rows: readonly Row[], relation: Relation) =>
 	Effect.gen(function* () {
 		const key = relationKey(ctor, relation);
@@ -134,6 +174,18 @@ const load = (ctor: ModelLike, rows: readonly Row[], relation: Relation) =>
 			return yield* Effect.die(
 				new Error(`${ctor.identifier}.${key}: a relationship can't cross databases`),
 			);
+		if (relation.kind === "belongsToMany") {
+			const keys = [...new Set(rows.map((r) => r[ctor.primaryKey]).filter((k) => k != null))];
+			const groups = new Map<unknown, Row[]>();
+			if (keys.length)
+				for (const [owner, child] of yield* pivotRows(ctor, relation, keys)) {
+					const group = groups.get(owner);
+					if (group) group.push(child);
+					else groups.set(owner, [child]);
+				}
+			for (const row of rows) row[key] = groups.get(row[ctor.primaryKey]) ?? [];
+			return;
+		}
 		if (relation.kind === "belongsTo") {
 			const foreignKey = relation.foreignKey ?? `${camel(related.identifier)}Id`;
 			const ownerKey = relation.ownerKey ?? related.primaryKey;
