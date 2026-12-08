@@ -61,7 +61,7 @@ export interface AppOptions {
 	readonly jobs?: readonly AnyJob[];
 	/** What runs on a schedule: `Schedule.dailyAt("03:00").run(...)`. */
 	readonly schedule?: readonly Scheduled[];
-	/** Each Event's listeners: `Listen.to(ShopCreated, [SendWelcome])`. */
+	/** Each Event's listeners: `ShopCreated.listen([SendWelcome])`. */
 	readonly listen?: readonly Listening[];
 	/** What runs on each mail an Inbox receives: `Support.handle(mail => ...)`. */
 	readonly inboxes?: readonly InboxHandler[];
@@ -129,7 +129,7 @@ export interface SpaceApp<R = any> {
  *   services: [platform(manifest), resources(manifest), telemetry(manifest)],
  *   jobs: [SendWelcome],
  *   schedule: [Schedule.dailyAt("03:00").run(Sessions.deleteExpired)],
- *   listen: [Listen.to(ShopCreated, [SendWelcome])],
+ *   listen: [ShopCreated.listen([SendWelcome])],
  *   before: [staticFiles()],
  * });
  * ```

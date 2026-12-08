@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { app, Auth, errorPage, Listen, resources, Schedule, staticFiles, telemetry } from "spacefn";
+import { app, Auth, errorPage, resources, Schedule, staticFiles, telemetry } from "spacefn";
 import { platform } from "spacefn/platform";
 
 import { ShopCreated } from "#modules/shops/events.ts";
@@ -31,9 +31,7 @@ export default app(manifest, {
 	// Sessions past their timeouts would otherwise stay in the table.
 	schedule: [Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)],
 	// A Job listener is queued; an Effect runs in the request that dispatched the Event.
-	listen: [
-		Listen.to(ShopCreated, [NotifyAdmin, ({ shop }) => Effect.log(`Shop ${shop.slug} opened`)]),
-	],
+	listen: [ShopCreated.listen([NotifyAdmin, ({ shop }) => Effect.log(`Shop ${shop.slug} opened`)])],
 	before: [staticFiles()],
 	onError: errorPage,
 });

@@ -193,7 +193,6 @@ The listeners are in the entry's `listen`:
 
 ```ts [app/entry.ts]
 import { Effect } from "effect";
-import { Listen } from "spacefn";
 
 import { TodoCompleted } from "#modules/todos/events.ts";
 import { PostToSlack } from "#modules/todos/notify.ts";
@@ -202,7 +201,7 @@ export default app(manifest, {
 	// ...
 	jobs: [PostToSlack],
 	listen: [
-		Listen.to(TodoCompleted, [PostToSlack, ({ todo }) => Effect.log(`Todo ${todo.id} done`)]),
+		TodoCompleted.listen([PostToSlack, ({ todo }) => Effect.log(`Todo ${todo.id} done`)]),
 	],
 });
 ```

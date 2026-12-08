@@ -529,8 +529,8 @@ describe("Job", () => {
 class Signup extends Event.Class<Signup>("Signup")({ user: ref(User) }) {}
 
 describe("Event", () => {
-	const listening = (listeners: Parameters<typeof Event.to<typeof Signup, any>>[1]) =>
-		Layer.succeed(EventListeners, listenersByEvent([Event.to(Signup, listeners)]));
+	const listening = (listeners: Parameters<typeof Signup.listen>[0]) =>
+		Layer.succeed(EventListeners, listenersByEvent([Signup.listen(listeners)]));
 
 	it.effect("runs inline listeners in order and queues Job listeners", () =>
 		Effect.gen(function* () {
@@ -576,7 +576,7 @@ describe("Event", () => {
 			const Counted = Event.Class("Counted")({ count: Schema.Number });
 			const heard = Layer.succeed(
 				EventListeners,
-				listenersByEvent([Event.to(Counted, [note("heard")])]),
+				listenersByEvent([Counted.listen([note("heard")])]),
 			);
 			const exit = yield* Effect.exit(
 				Counted.dispatch({ count: "three" } as never).pipe(Effect.provide(heard)),

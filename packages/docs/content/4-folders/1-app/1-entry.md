@@ -59,7 +59,7 @@ After them come your own, such as a mail driver. Write a service of your own in 
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `services`   | Layers, in order: each can use the ones before it, and every page, route, Job and scheduled task uses them all   |
 | `jobs`       | The Job classes this App runs; their queues must be in its `uses`                                                |
-| `listen`     | `Listen.to(Event, [listeners])`: what reacts to each Event                                                       |
+| `listen`     | `ShopCreated.listen([listeners])`: what reacts to each Event                                                     |
 | `schedule`   | `Schedule.dailyAt("03:00").run(effect)`: what runs when                                                          |
 | `before`     | Middleware around every request, outside `app/routes/_middleware.ts`                                             |
 | `routes`     | Effect `HttpRouter` layers beside the file routes, such as an `HttpApi`                                          |
