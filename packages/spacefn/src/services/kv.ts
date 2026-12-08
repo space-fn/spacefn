@@ -1,6 +1,8 @@
 import { Clock, Context, Duration, Effect, Layer, Option, Schema } from "effect";
 import { Persistence } from "effect/persistence";
 
+import type { DurationInput } from "../duration.ts";
+
 export class KvError extends Schema.TaggedError<KvError>()("KvError", {
 	operation: Schema.Literals(["get", "set", "delete"]),
 	key: Schema.String,
@@ -12,7 +14,7 @@ export interface KvSetOptions {
 	 * Drop the value after this long. It has to be above zero and finite: for a
 	 * value that never expires leave it out, and `delete` one that should go now.
 	 */
-	readonly ttl?: Duration.Input;
+	readonly ttl?: DurationInput;
 }
 
 export interface KvShape {

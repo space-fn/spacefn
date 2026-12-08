@@ -1,5 +1,6 @@
-import { type Duration, Effect, Exit, Option, Schema } from "effect";
+import { Effect, Exit, Option, Schema } from "effect";
 
+import type { DurationInput } from "../duration.ts";
 import { Kv, kvPersistence, type KvError } from "./kv.ts";
 
 export interface CacheOptions<V extends Schema.Top, K extends Schema.Top | undefined = undefined> {
@@ -8,7 +9,7 @@ export interface CacheOptions<V extends Schema.Top, K extends Schema.Top | undef
 	/** The Schema of the cached value. It is stored as JSON through it. */
 	readonly value: V;
 	/** How long an entry is kept. Without it, until `forget`. */
-	readonly ttl?: Duration.Input;
+	readonly ttl?: DurationInput;
 }
 
 /** The arguments that name one entry of a declaration: its key, or none. */

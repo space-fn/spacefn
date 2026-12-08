@@ -1,6 +1,7 @@
 import { Clock, Duration, Effect, Redacted, Schema } from "effect";
 import { Mac } from "effect/crypto";
 
+import type { DurationInput } from "../duration.ts";
 import { keyBytes } from "../services/crypt.ts";
 import { hmacSign, hmacVerify } from "./crypto.ts";
 import { fromBase64Url, randomBytes, toBase64Url } from "./encoding.ts";
@@ -131,7 +132,7 @@ export interface SignedToken<Purpose extends string, Subject> {
  */
 const make = <const Purpose extends string, S extends Schema.Codec<any, any>>(
 	purpose: Purpose,
-	options: { readonly subject: S; readonly ttl: Duration.Input },
+	options: { readonly subject: S; readonly ttl: DurationInput },
 ): SignedToken<Purpose, S["Type"]> => {
 	const ttl = Duration.fromInputUnsafe(options.ttl);
 	const encode = Schema.encodeSync(options.subject);
@@ -167,7 +168,7 @@ const secretKey = (secret: Secret) => {
  */
 export const secretToken = <const Purpose extends string>(
 	purpose: Purpose,
-	options: { readonly ttl: Duration.Input },
+	options: { readonly ttl: DurationInput },
 ) => {
 	const ttl = Duration.fromInputUnsafe(options.ttl);
 	return {

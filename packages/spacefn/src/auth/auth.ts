@@ -11,6 +11,7 @@ import type { SqlError } from "effect/sql";
 import type { DbService } from "../db/model/model.ts";
 import { sqlFor } from "../db/model/query.ts";
 import type { ModelLike } from "../db/model/relation.ts";
+import type { DurationInput } from "../duration.ts";
 import { Forbidden, SpaceError, Unauthorized } from "../errors.ts";
 import type { Ability, User } from "../ui/access.ts";
 import { fromBase64Url, randomBytes, toBase64Url } from "./encoding.ts";
@@ -21,9 +22,9 @@ const TOUCH_AFTER = Duration.toMillis(Duration.hours(1));
 
 export interface SessionPolicy {
 	/** Longest a session lasts from sign-in. Default 30 days. */
-	readonly absolute?: Duration.Input;
+	readonly absolute?: DurationInput;
 	/** Longest a session may sit unused. Default 7 days. */
-	readonly idle?: Duration.Input;
+	readonly idle?: DurationInput;
 }
 
 /** A Model whose rows are the users: `Auth.session` finds them by primary key. */
@@ -60,7 +61,7 @@ export interface TokenOptions {
 	/** What it is for, e.g. the device or integration. Default `"api"`. */
 	readonly name?: string;
 	/** How long it lasts. Default: until it is revoked. */
-	readonly expiresIn?: Duration.Input;
+	readonly expiresIn?: DurationInput;
 }
 
 /** One API token of a user, as `ApiToken.list` lists it. The token itself is not kept. */
@@ -115,7 +116,7 @@ export interface AuthService {
 	readonly revokeToken: (user: User, id: string) => Effect.Effect<void>;
 }
 
-const millis = (input: Duration.Input | undefined, fallback: Duration.Duration) =>
+const millis = (input: DurationInput | undefined, fallback: Duration.Duration) =>
 	Duration.toMillis(input === undefined ? fallback : Duration.fromInputUnsafe(input));
 
 /** SHA-256 of a token, base64url. `undefined` when the token isn't one of ours. */

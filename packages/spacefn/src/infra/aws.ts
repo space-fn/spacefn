@@ -15,7 +15,7 @@ import * as AWS from "@alchemy.run/aws";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import { Duration, Effect } from "effect";
-import { SpaceError } from "spacefn";
+import { SpaceError, type DurationInput } from "spacefn";
 import { failedQueue, queueBinding } from "spacefn/internal/runtime";
 
 import { awsCron } from "./aws-cron.ts";
@@ -40,7 +40,7 @@ export interface AwsOptions {
 	 * How long CloudWatch keeps each Function's logs, such as `"90 days"`;
 	 * `"forever"` never expires them. Default `"30 days"`.
 	 */
-	readonly logRetention?: Duration.Input | "forever";
+	readonly logRetention?: DurationInput | "forever";
 }
 
 const allow = (actions: readonly string[], resources: readonly unknown[]) => ({

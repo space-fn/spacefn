@@ -1,6 +1,7 @@
-import { type Duration, Effect, Redacted, Schedule } from "effect";
+import { Effect, Redacted, Schedule } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
+import type { DurationInput } from "../../duration.ts";
 import { MailError, type MailShape, MiB, threadHeaders } from "./message.ts";
 import { base64 } from "./mime.ts";
 
@@ -13,7 +14,7 @@ export interface ResendOptions<E, R> {
 	/** The sender when a Mailable doesn't name one: `"Shop <hello@example.com>"`. */
 	readonly from: string;
 	/** How long a send may take, with its retries: 30 seconds by default. */
-	readonly timeout?: Duration.Input;
+	readonly timeout?: DurationInput;
 	/** How often a send is tried again after a 429, a 5xx or a network error: 2 by default. */
 	readonly retries?: number;
 }

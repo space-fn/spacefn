@@ -4,6 +4,7 @@ import type { Socket } from "node:net";
 
 import { Duration, Effect, Redacted } from "effect";
 
+import type { DurationInput } from "../../duration.ts";
 import { MailError, type MailMessage, type MailShape, MiB } from "./message.ts";
 import { bareAddress, base64, buildMime } from "./mime.ts";
 
@@ -30,7 +31,7 @@ export interface SmtpOptions<E = never, R = never> {
 	/** The name it greets the server with. Default: `localhost`. */
 	readonly name?: string;
 	/** How long a send may take: 30 seconds by default. */
-	readonly timeout?: Duration.Input;
+	readonly timeout?: DurationInput;
 	/**
 	 * The most a mail's attachments may weigh. Default: 18 MiB, which base64
 	 * makes about the 25 MB most servers take.

@@ -4,18 +4,11 @@
  * the file against the field's `types` and `maxBytes`, and deletes the object
  * once nothing holds it.
  */
-import {
-	Duration,
-	Effect,
-	Option,
-	Schema,
-	SchemaTransformation,
-	Stream,
-	type Context,
-} from "effect";
+import { Effect, Option, Schema, SchemaTransformation, Stream, type Context } from "effect";
 import { Model as EffectModel, type VariantSchema } from "effect/schema";
 
 import { fromBase64Url } from "../../auth/encoding.ts";
+import type { DurationInput } from "../../duration.ts";
 import { BadRequest, PayloadTooLarge, UnsupportedMediaType } from "../../errors.ts";
 import { safeName, trustedType } from "../../http/multipart.ts";
 import { INFRA } from "../../resource.ts";
@@ -57,7 +50,7 @@ export interface StoredAttachment {
 
 export interface AttachmentUrlOptions {
 	/** How long a private link works. Default 1 hour; a public link never expires. */
-	readonly expiresIn?: Duration.Input;
+	readonly expiresIn?: DurationInput;
 }
 
 /** An Attachment as a row holds it. `V` names its Variants. */
@@ -131,7 +124,7 @@ export const objectKeys = (config: AttachmentConfig, key: string): string[] => [
 	...Object.keys(config.variants).map((name) => variantKey(name, key)),
 ];
 
-const DEFAULT_EXPIRES_IN: Duration.Input = "1 hour";
+const DEFAULT_EXPIRES_IN: DurationInput = "1 hour";
 
 class AttachmentValue implements StoredAttachment {
 	readonly key: string;
@@ -297,7 +290,7 @@ const unsupported = (name: string, type: string, types: readonly string[]) =>
 const randomId = () => crypto.randomUUID().replaceAll("-", "");
 
 /** How long a claim token from `presignUpload` lasts. */
-const CLAIM_EXPIRES_IN: Duration.Input = "1 day";
+const CLAIM_EXPIRES_IN: DurationInput = "1 day";
 
 /**
  * A URL for the browser to PUT one file to, under a key of this field, and

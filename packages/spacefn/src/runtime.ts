@@ -118,3 +118,4 @@ export {
 export { joinOver, presenceTopic, type PresenceStore } from "./services/bus.ts";
 export { claimSocket, type ChannelSocket, type SocketSession } from "./realtime/websocket.ts";
 export { CHANNELS_PATH } from "./realtime/channel.ts";
+export { toSeconds } from "./duration.ts";

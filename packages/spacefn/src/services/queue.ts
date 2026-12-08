@@ -1,5 +1,6 @@
 import { Context, Duration, Effect, Layer, Schema } from "effect";
 
+import type { DurationInput } from "../duration.ts";
 import {
 	INFRA,
 	resourceInfo,
@@ -16,7 +17,7 @@ export class QueueError extends Schema.TaggedError<QueueError>()("QueueError", {
 
 export interface QueueSendOptions {
 	/** Deliver no sooner than this. */
-	readonly delay?: Duration.Input;
+	readonly delay?: DurationInput;
 }
 
 export interface QueueShape {
@@ -234,7 +235,7 @@ export class Queue extends Context.Service<Queue, QueueShape>()("spacefn/Queue")
 export interface SentMessage {
 	readonly queue: string;
 	readonly body: unknown;
-	readonly delay: Duration.Input | undefined;
+	readonly delay: DurationInput | undefined;
 }
 
 export interface QueueInboxShape {

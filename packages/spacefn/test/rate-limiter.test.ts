@@ -97,7 +97,11 @@ describe("RateLimit", () => {
 	it.effect("refuses a window that isn't above zero and finite", () =>
 		Effect.gen(function* () {
 			for (const window of [0, -1, Number.NaN, Infinity]) {
-				const Bad = RateLimit.make("bad", { key: Schema.String, limit: 1, window });
+				const Bad = RateLimit.make("bad", {
+					key: Schema.String,
+					limit: 1,
+					window: window as never,
+				});
 				const exit = yield* Effect.exit(Bad.hit("k"));
 				expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
 				expect(String(Cause.squash((exit as Exit.Failure<never, never>).cause))).toContain(

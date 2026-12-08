@@ -3,6 +3,7 @@
 import { Duration } from "effect";
 
 import { APP, type App } from "../apps.ts";
+import type { DurationInput } from "../duration.ts";
 import type { EnvInfo } from "../env.ts";
 import { SpaceError } from "../errors.ts";
 import { INFRA, resourceInfo, type Resource, type ResourceInfo } from "../resource.ts";
@@ -71,13 +72,13 @@ export interface ObserveOptions<U extends readonly Resource[] = readonly []> {
 	/** The share of traces kept, 0 to 1. Errors and slow traces are kept at any rate. Default 1. */
 	readonly sample?: number;
 	/** A trace whose root span takes this long is slow, so it is kept. Default 1 second. */
-	readonly slow?: Duration.Input;
+	readonly slow?: DurationInput;
 	/**
 	 * How long raw spans, logs and metrics are kept, and the hourly rollups.
 	 * Default 30 days and 1 year. On Cloudflare's Basin store `raw` is not
 	 * applied yet: raw rows stay until you remove them from its R2 bucket.
 	 */
-	readonly retain?: { readonly raw?: Duration.Input; readonly rollups?: Duration.Input };
+	readonly retain?: { readonly raw?: DurationInput; readonly rollups?: DurationInput };
 	/** Where spans, logs and metrics go outside `space dev`. Default: Basin on Cloudflare, a ClickHouse container on Node. */
 	readonly store?: ClickHouseResource;
 	/** Resources Observe's own code needs, with `access`: what your `Auth` reads. */
@@ -107,7 +108,7 @@ export interface Observe<U extends readonly Resource[] = readonly Resource[]>
 /** Observe's App name, its folder in `.space/` and its Database's name. */
 export const OBSERVE = "observe";
 
-const millis = (input: Duration.Input, what: string) => {
+const millis = (input: DurationInput, what: string) => {
 	try {
 		return Duration.toMillis(Duration.fromInputUnsafe(input));
 	} catch {

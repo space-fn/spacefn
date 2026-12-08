@@ -520,9 +520,9 @@ describe("Job", () => {
 		expect(() => Job.Class("Bad")({}, { queue: Emails, tries: 0 }, () => Effect.void)).toThrow(
 			/tries/,
 		);
-		expect(() => Job.Class("Bad")({}, { queue: Emails, timeout: 0 }, () => Effect.void)).toThrow(
-			/timeout/,
-		);
+		expect(() =>
+			Job.Class("Bad")({}, { queue: Emails, timeout: "0 millis" }, () => Effect.void),
+		).toThrow(/timeout/);
 	});
 });
 

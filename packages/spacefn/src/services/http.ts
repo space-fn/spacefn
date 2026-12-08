@@ -3,17 +3,7 @@
  * circuit breaker per host, and `Http.fake` stands in for the network in
  * `testApp`, recording what the App sent.
  */
-import {
-	Context,
-	Duration,
-	Effect,
-	Exit,
-	Layer,
-	Metric,
-	Option,
-	Schedule,
-	type Scope,
-} from "effect";
+import { Context, Effect, Exit, Layer, Metric, Option, Schedule, type Scope } from "effect";
 import {
 	FetchHttpClient,
 	HttpClient,
@@ -23,6 +13,7 @@ import {
 } from "effect/http";
 import { CircuitBreaker } from "effect/persistence";
 
+import type { DurationInput } from "../duration.ts";
 import { SpaceError } from "../errors.ts";
 
 /** What a fake answers: a Response, or a function of the request. */
@@ -239,11 +230,11 @@ export interface BreakerOptions {
 	/** Consecutive failed calls to one host that open its circuit. */
 	readonly failures: number;
 	/** How long the circuit stays open before a call may probe the host again. */
-	readonly reset: Duration.Input;
+	readonly reset: DurationInput;
 }
 
 /** How long `Http.client` and `MailDriver.resend` wait for a response's headers, unless told otherwise. */
-export const DEFAULT_TIMEOUT: Duration.Input = "30 seconds";
+export const DEFAULT_TIMEOUT: DurationInput = "30 seconds";
 
 export interface ClientOptions {
 	/**
@@ -251,7 +242,7 @@ export interface ClientOptions {
 	 * with a `TransportError`: 30 seconds by default, `false` for no limit.
 	 * Reading a streamed body afterwards is not timed.
 	 */
-	readonly timeout?: Duration.Input | false;
+	readonly timeout?: DurationInput | false;
 	/**
 	 * How often a request is sent again after a 408, 429 or 5xx answer, a
 	 * timeout or a network error, waiting 250 ms, then twice as long each time.

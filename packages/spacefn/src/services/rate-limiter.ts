@@ -2,6 +2,7 @@ import { Clock, Context, Duration, Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest } from "effect/http";
 
 import { Auth } from "../auth/auth.ts";
+import type { DurationInput } from "../duration.ts";
 import { TooManyRequests } from "../errors.ts";
 import { middleware, type Middleware } from "../http/middleware.ts";
 
@@ -84,7 +85,7 @@ export interface RateLimitOptions<K extends Schema.Top | undefined = undefined> 
 	readonly key?: K;
 	/** Hits allowed per window. */
 	readonly limit: number;
-	readonly window: Duration.Input;
+	readonly window: DurationInput;
 }
 
 /** The arguments that name one count of a declaration: its key, or none for the client's. */
@@ -261,7 +262,7 @@ let local: RateLimiterShape | undefined;
 
 export const addressOverLimit = (
 	action: string,
-	options: { readonly limit: number; readonly window: Duration.Input },
+	options: { readonly limit: number; readonly window: DurationInput },
 ): Effect.Effect<boolean, never, HttpServerRequest.HttpServerRequest> =>
 	Effect.gen(function* () {
 		const limiter = yield* Effect.serviceOption(RateLimiter);
