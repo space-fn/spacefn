@@ -245,25 +245,48 @@ export const bounded = (o: Occurrence, now = Date.now()): Occurrence => ({
 
 /**
  * Adds occurrences to their Exception groups; a resolved group that recurs opens again.
- * The trace the group last saw counts once: its spans can come in more than one batch.
+ * A trace counts once in a group: its spans can come in more than one batch, with
+ * other traces' between them, so the traces a group saw in the last day are kept.
  */
 export const recordExceptions = (connection: DbConnection, list: readonly Occurrence[]) =>
 	list.length === 0 ? Effect.void : connection.atomic(exceptionStatements(list));
 
-const exceptionStatements = (list: readonly Occurrence[]): SqlStatement[] =>
-	list.map((o) => ({
-		sql: `INSERT INTO exception_groups (fingerprint, app, type, message, frame, stack, count, first_seen, last_seen, last_trace_id, status)
+const exceptionStatements = (list: readonly Occurrence[], now = Date.now()): SqlStatement[] =>
+	list.flatMap((o) => [
+		{
+			sql: `INSERT INTO exception_groups (fingerprint, app, type, message, frame, stack, count, first_seen, last_seen, last_trace_id, status)
 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 'open')
 ON CONFLICT (fingerprint) DO UPDATE SET
-	count = count + CASE WHEN last_trace_id = excluded.last_trace_id THEN 0 ELSE 1 END,
+	count = count + CASE WHEN last_trace_id = excluded.last_trace_id OR EXISTS (
+		SELECT 1 FROM exception_traces WHERE fingerprint = excluded.fingerprint AND trace_id = excluded.last_trace_id
+	) THEN 0 ELSE 1 END,
 	message = excluded.message,
 	stack = COALESCE(excluded.stack, stack),
 	first_seen = MIN(first_seen, excluded.first_seen),
 	last_seen = MAX(last_seen, excluded.last_seen),
 	last_trace_id = COALESCE(excluded.last_trace_id, last_trace_id),
 	status = CASE WHEN status = 'resolved' THEN 'open' ELSE status END`,
-		params: [o.fingerprint, o.app, o.type, o.message, o.frame, o.stack, o.time, o.time, o.traceId],
-	}));
+			params: [
+				o.fingerprint,
+				o.app,
+				o.type,
+				o.message,
+				o.frame,
+				o.stack,
+				o.time,
+				o.time,
+				o.traceId,
+			],
+		},
+		...(o.traceId === null
+			? []
+			: [
+					{
+						sql: "INSERT OR IGNORE INTO exception_traces (fingerprint, trace_id, time) VALUES (?, ?, ?)",
+						params: [o.fingerprint, o.traceId, now],
+					},
+				]),
+	]);
 
 /** Whether a span is rolled up: a request (a root span), or a Job, Schedule, Query, Command or Event. */
 export const rolledUp = (span: SpanRow) =>
@@ -397,5 +420,6 @@ export const expire = (
 				params: [now - retain.rawMs],
 			},
 			{ sql: "DELETE FROM counted_batches WHERE time < ?", params: [now - KEY_MS] },
+			{ sql: "DELETE FROM exception_traces WHERE time < ?", params: [now - KEY_MS] },
 		]),
 	);

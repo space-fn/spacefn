@@ -31,12 +31,23 @@ describe("recordExceptions", () => {
 		),
 	);
 
+	it.effect("counts one trace's failure once when other traces come between its batches", () =>
+		withObserveDb((db) =>
+			Effect.gen(function* () {
+				yield* recordExceptions(db, occurrences([failed("t1", "a")]));
+				yield* recordExceptions(db, occurrences([failed("t2", "a")]));
+				yield* recordExceptions(db, occurrences([failed("t1", "b")]));
+				expect(yield* counts(db)).toEqual([{ count: 2 }]);
+			}),
+		),
+	);
+
 	it.effect("counts each failing trace, in one batch or many", () =>
 		withObserveDb((db) =>
 			Effect.gen(function* () {
 				yield* recordExceptions(db, occurrences([failed("t1", "a"), failed("t2", "a")]));
 				yield* recordExceptions(db, occurrences([failed("t3", "a")]));
-				yield* recordExceptions(db, occurrences([failed("t1", "c")]));
+				yield* recordExceptions(db, occurrences([failed("t4", "c")]));
 				expect(yield* counts(db)).toEqual([{ count: 4 }]);
 			}),
 		),
