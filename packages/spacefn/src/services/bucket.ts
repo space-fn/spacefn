@@ -104,6 +104,12 @@ export interface BucketSignedUrlOptions {
 	readonly inline?: boolean;
 }
 
+/**
+ * `BUCKET_UPLOADS` gives `BUCKET_UPLOADS_S3`: on Cloudflare, the R2 S3 API
+ * token a bucket with `directUploads` signs its upload URLs with.
+ */
+export const bucketUploadsBinding = (binding: string) => `${binding}_S3`;
+
 /** How long an upload URL works when `presignUpload` isn't told. */
 const UPLOAD_EXPIRES_IN: Duration.Input = "15 minutes";
 

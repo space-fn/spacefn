@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Stream } from "effect";
+import { Effect, Layer, Option, Schema, Stream } from "effect";
 import {
 	Blob,
 	BlobError,
@@ -11,9 +11,15 @@ import {
 	type BlobShape,
 	type OpenedBlob,
 } from "spacefn";
-import { delayMillis, encodeBody, queueBinding } from "spacefn/internal/runtime";
+import {
+	bucketUploadsBinding,
+	delayMillis,
+	encodeBody,
+	queueBinding,
+} from "spacefn/internal/runtime";
 
 import { binding, type WorkerEnv } from "./bindings.ts";
+import { presignR2Put, R2S3Credentials } from "./r2-presign.ts";
 
 /** The Workers KV namespace `Kv` uses. */
 export const KV_BINDING = "KV";
@@ -150,10 +156,38 @@ const r2 = (bucket: () => R2Bucket): BlobShape => {
 export const blobLayer = (env: WorkerEnv): Layer.Layer<Blob> =>
 	Layer.sync(Blob, () => r2(() => binding<R2Bucket>(env, BLOB_BINDING, "R2")));
 
-/** `Bucket` on R2: each bucket Resource has a binding `BUCKET_<NAME>`. */
+const decodeCredentials = Schema.decodeUnknownEffect(R2S3Credentials);
+
+/**
+ * R2's own upload URLs, when the deploy gave the bucket an S3 API token
+ * (`directUploads`): `BUCKET_<NAME>_S3`, the JSON `R2.S3Credentials` makes.
+ */
+const withUploads = (blob: BlobShape, env: WorkerEnv, name: string): BlobShape => {
+	const token = env[bucketUploadsBinding(bucketBinding(name))];
+	if (token === undefined) return blob;
+	return {
+		...blob,
+		presignPut: (key, upload) =>
+			Effect.try(() => (typeof token === "string" ? JSON.parse(token) : token)).pipe(
+				Effect.flatMap(decodeCredentials),
+				Effect.flatMap((credentials) => presignR2Put(credentials, key, upload)),
+				Effect.mapError((cause) => new BlobError({ operation: "put", key, cause })),
+			),
+	};
+};
+
+/**
+ * `Bucket` on R2: each bucket Resource has a binding `BUCKET_<NAME>`, and
+ * one with `directUploads` its S3 API token too.
+ */
 export const bucketLayer = (env: WorkerEnv): Layer.Layer<Bucket> =>
 	Layer.succeed(Bucket, {
-		open: (name) => r2(() => binding<R2Bucket>(env, bucketBinding(name), "R2")),
+		open: (name) =>
+			withUploads(
+				r2(() => binding<R2Bucket>(env, bucketBinding(name), "R2")),
+				env,
+				name,
+			),
 	});
 
 /** Cloudflare Queues holds a message for at most 12 hours before delivering it. */
