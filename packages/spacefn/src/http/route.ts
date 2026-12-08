@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Predicate, Schema } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 
-import { SpaceError } from "../errors.ts";
+import { isHttpError, SpaceError, statusOf } from "../errors.ts";
 import type { ManifestRoute, Unchecked } from "../manifest.ts";
 import type { Access, UserFor } from "../ui/access.ts";
 import type { RawParams } from "../ui/page.ts";
@@ -20,6 +20,9 @@ const EndpointTypeId = "~spacefn/Endpoint";
 
 type Codec = Schema.Codec<any, any, any>;
 
+/** What the handler may return: anything, or what `success` declares. */
+type Success<S> = [S] extends [never] ? unknown : S extends Schema.Top ? S["Type"] : unknown;
+
 /** A decoded part of the request: `undefined` when the Endpoint declares no schema for it. */
 type Decoded<S> = [S] extends [never] ? undefined : S extends Schema.Top ? S["Type"] : undefined;
 
@@ -28,6 +31,7 @@ export interface EndpointOptions<
 	Q extends Codec,
 	B extends Codec,
 	A extends Access<RawParams, BoundParams<P>> = Access<RawParams, BoundParams<P>>,
+	S extends Codec = Codec,
 > {
 	/** The path's params, as a Page's: a Query loads the record, a Schema decodes the segment; either failing is a 404. */
 	readonly params?: P;
@@ -42,6 +46,14 @@ export interface EndpointOptions<
 	 * with them as `params`, is a 403, before the search params and body are read.
 	 */
 	readonly access: A;
+	/** The handler's value, encoded with this Schema and sent as JSON. Without it, see `toResponse`. */
+	readonly success?: S;
+	/**
+	 * The error classes the handler may fail with, each answered with its class's
+	 * `httpApiStatus` and its fields as JSON. spacefn's HTTP errors need no
+	 * declaring; any other failure is a 500.
+	 */
+	readonly errors?: readonly Codec[];
 }
 
 /** What an Endpoint's handler gets. */
@@ -72,11 +84,12 @@ const verb =
 		Q extends Codec = never,
 		B extends Codec = never,
 		const Ac extends Access<RawParams, BoundParams<P>> = Access<RawParams, BoundParams<P>>,
+		S extends Codec = never,
 	>(
-		options: EndpointOptions<P, Q, B, Ac>,
+		options: EndpointOptions<P, Q, B, Ac, S>,
 	) => ({
 		/** The handler: any Effect, its value the response. */
-		handle: <A, E, R>(
+		handle: <A extends Success<S>, E, R>(
 			handler: (input: EndpointInput<P, Q, B, Ac>) => Effect.Effect<A, E, R>,
 		): Endpoint<R> => ({
 			[EndpointTypeId]: EndpointTypeId,
@@ -139,15 +152,31 @@ const endpointsOf = (
 	return Effect.succeed(list);
 };
 
+/** A declared error as JSON, `{ error: "Tag", ...fields }`, with its class's status. */
+const declaredError = (schema: Codec, error: unknown) =>
+	Effect.map(Effect.orDie(Schema.encodeUnknownEffect(schema)(error)), (encoded) => {
+		const { _tag, ...fields } = encoded as { readonly _tag?: string };
+		return HttpServerResponse.jsonUnsafe({ error: _tag, ...fields }, { status: statusOf(schema) });
+	});
+
+/** The handler's failures: spacefn's HTTP errors pass on, declared ones are answered, the rest die as a 500. */
+const answerFailure =
+	(errors: readonly Codec[]) =>
+	(error: unknown): Effect.Effect<HttpServerResponse.HttpServerResponse, unknown> => {
+		if (isHttpError(error)) return Effect.fail(error);
+		const declared = errors.find((schema) => Schema.is(schema)(error));
+		return declared ? declaredError(declared, error) : Effect.die(error);
+	};
+
 const decodeOr = <S extends Codec | undefined>(
 	schema: S,
 	read: (schema: Codec) => Effect.Effect<unknown, unknown, any>,
 ) => (schema === undefined ? Effect.succeed(undefined) : read(schema));
 
-/** Runs one Endpoint: the sign-in, the params, the Check, the search params and body, then the handler. */
+/** Runs one Endpoint: the sign-in, the params, the Check, the search params and body, then the handler, as a response. */
 const serve = (endpoint: Endpoint) =>
 	Effect.gen(function* () {
-		const { query, body, limits, params = {} } = endpoint.options;
+		const { query, body, limits, params = {}, success, errors = [] } = endpoint.options;
 		const access = endpoint.options.access as Access<unknown, unknown>;
 		const raw = (yield* rawParams) as RawParams;
 		const user = yield* checkSignedIn(access);
@@ -155,12 +184,20 @@ const serve = (endpoint: Endpoint) =>
 		yield* runCheck(access, { user, payload: raw, params: bound });
 		const decodedQuery = yield* decodeOr(query, (schema) => Input.query(schema));
 		const decodedBody = yield* decodeOr(body, (schema) => Input.body(schema, limits));
-		return yield* endpoint.handler({
-			params: bound as never,
-			query: decodedQuery as never,
-			body: decodedBody as never,
-			user,
-		});
+		return yield* endpoint
+			.handler({
+				params: bound as never,
+				query: decodedQuery as never,
+				body: decodedBody as never,
+				user,
+			})
+			.pipe(
+				Effect.flatMap((value) =>
+					success === undefined ? Effect.succeed(value) : Schema.encodeEffect(success)(value),
+				),
+				Effect.flatMap(toResponse),
+				Effect.catch(answerFailure(errors)),
+			);
 	});
 
 const methodNotAllowed = (allowed: readonly Method[]) =>
@@ -193,9 +230,7 @@ export const routesLayer = (
 						endpoint.method,
 						entry.path,
 						// The folders' middleware wraps the Endpoint; their failures are answered too.
-						handleErrors(
-							around(entry.file, handleErrors(Effect.flatMap(serve(endpoint), toResponse))),
-						).pipe(
+						handleErrors(around(entry.file, handleErrors(serve(endpoint)))).pipe(
 							Effect.provideService(CurrentRoute, current),
 						) as Effect.Effect<HttpServerResponse.HttpServerResponse>, // see the note above
 					);
