@@ -46,8 +46,8 @@ describe("renderApp", () => {
 			import entry from "../app/entry.ts";
 
 			export default worker(entry);
-			// The Durable Objects behind Bus and RateLimiter.
-			export { SpaceBus, SpaceRateLimiter } from "spacefn/cloudflare/runtime";
+			// The Durable Objects behind Bus, RateLimiter and Lock.
+			export { SpaceBus, SpaceLock, SpaceRateLimiter } from "spacefn/cloudflare/runtime";
 			export { default as ChatRoom } from "../app/durable-objects/chat-room.ts";
 			export { default as OrderFlow } from "../app/workflows/order-flow.ts";
 			"

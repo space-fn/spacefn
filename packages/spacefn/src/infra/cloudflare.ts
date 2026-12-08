@@ -218,6 +218,8 @@ const deployApp = (
 			// The Durable Objects behind Bus and RateLimiter.
 			SPACE_BUS: CF.DurableObject("SpaceBus"),
 			SPACE_RATE_LIMITER: CF.DurableObject("SpaceRateLimiter"),
+			// One object per Lock key.
+			SPACE_LOCK: CF.DurableObject("SpaceLock"),
 		};
 
 		for (const db of app.databases)

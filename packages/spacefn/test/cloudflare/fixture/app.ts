@@ -7,6 +7,7 @@ import {
 	Input,
 	Job,
 	Kv,
+	Lock,
 	Queue,
 	rateLimit,
 	Schedule,
@@ -24,6 +25,7 @@ import {
 } from "../../../src/cloudflare/index.ts";
 
 const Emails = Queue.make("emails");
+const Sync = Lock.make("sync", { key: Schema.String, ttl: "1 minute" });
 
 class SendEmail extends Job.Class<SendEmail>("SendEmail")(
 	{ to: Schema.String },
@@ -96,7 +98,7 @@ export class Counter {
 	}
 }
 
-export { SpaceBus, SpaceRateLimiter } from "../../../src/cloudflare/index.ts";
+export { SpaceBus, SpaceLock, SpaceRateLimiter } from "../../../src/cloudflare/index.ts";
 
 const at = (path: `/${string}`) => ({ path, params: [], file: `app/routes${path}.ts` }) as const;
 
@@ -147,6 +149,22 @@ const manifest = {
 			module: {
 				default: Endpoint.get({ access: "anyone" }).handle(() =>
 					Effect.as(rateLimit("test", { limit: 2, window: "1 minute" }), "ok"),
+				),
+			},
+		},
+		{
+			...at("/lock"),
+			module: {
+				default: Endpoint.get({ access: "anyone" }).handle(() =>
+					Effect.gen(function* () {
+						const first = Option.getOrThrow(yield* Sync.acquire("a"));
+						const second = Option.isSome(yield* Sync.acquire("a"));
+						yield* Sync.release("a", "not-the-holder");
+						const afterStranger = Option.isSome(yield* Sync.acquire("a"));
+						yield* Sync.release("a", first.token);
+						const afterHolder = Option.isSome(yield* Sync.acquire("a"));
+						return { second, afterStranger, afterHolder };
+					}),
 				),
 			},
 		},
