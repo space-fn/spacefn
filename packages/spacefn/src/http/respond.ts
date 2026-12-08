@@ -114,10 +114,18 @@ export const errorResponse = (error: HttpError): HttpServerResponse.HttpServerRe
 		{ error: error._tag, ...body(error) },
 		{ status: httpStatus(error) },
 	);
-	return error._tag === "TooManyRequests" && error.retryAfterSeconds !== undefined
+	return withRetryAfter(response, error);
+};
+
+/** `Retry-After` on the answer to an error that says when to try again. */
+const withRetryAfter = (
+	response: HttpServerResponse.HttpServerResponse,
+	error: HttpError,
+): HttpServerResponse.HttpServerResponse =>
+	(error._tag === "TooManyRequests" || error._tag === "ServiceUnavailable") &&
+	error.retryAfterSeconds !== undefined
 		? HttpServerResponse.setHeader(response, "retry-after", String(error.retryAfterSeconds))
 		: response;
-};
 
 /** The opaque 500, as JSON. */
 export const INTERNAL = HttpServerResponse.jsonUnsafe(
@@ -256,11 +264,13 @@ export const errorPage: ErrorHandler = (cause) => {
 		if (error) {
 			if (!html) return errorResponse(error);
 			const page = yield* pages.render(httpStatus(error), {
-				message: "message" in error ? (error.message as string | undefined) : undefined,
+				// A 503's page keeps the Kit's words, in the request's Locale.
+				message:
+					error._tag === "ServiceUnavailable" || !("message" in error)
+						? undefined
+						: (error.message as string | undefined),
 			});
-			return error._tag === "TooManyRequests" && error.retryAfterSeconds !== undefined
-				? HttpServerResponse.setHeader(page, "retry-after", String(error.retryAfterSeconds))
-				: page;
+			return withRetryAfter(page, error);
 		}
 		yield* Effect.logError("Unhandled error in a request", cause);
 		return html ? yield* pages.render(500, { cause }) : INTERNAL;

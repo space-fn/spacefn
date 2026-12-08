@@ -9,6 +9,7 @@ export {
 	NotFound,
 	PayloadTooLarge,
 	SpaceError,
+	ServiceUnavailable,
 	TooManyRequests,
 	Unauthorized,
 	UnsupportedMediaType,
