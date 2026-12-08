@@ -33,6 +33,10 @@ export const renderManifest = (plan: AppPlan): string => {
 		({ folder, file }, i) =>
 			`\t\t{ folder: ${str(folder)}, file: ${str(file)}, ${folder === `${plan.dir}/routes` ? "root: true, " : ""}module: ${use(`middleware${i}`, from(file))} },`,
 	);
+	const errorPages = plan.errorPages.map(
+		({ status, file }, i) =>
+			`\t\t{ status: ${status}, file: ${str(file)}, module: ${use(`errorPage${i}`, from(file))} },`,
+	);
 	const api = plan.api.map(
 		({ shared, server }, i) =>
 			`\t\t{ file: ${str(server)}, shared: ${use(`apiShared${i}`, from(shared))}, server: ${use(`apiServer${i}`, from(server))} },`,
@@ -93,6 +97,7 @@ export const renderManifest = (plan: AppPlan): string => {
 		...ui,
 		...list("api", api),
 		...list("middleware", middleware),
+		...(errorPages.length === 0 ? [] : list("errorPages", errorPages)),
 		...list("resources", resources),
 		...list("db", db),
 		...lang,

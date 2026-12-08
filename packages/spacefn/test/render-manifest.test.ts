@@ -95,6 +95,15 @@ describe("renderManifest", () => {
 		`);
 	});
 
+	it("lists error pages only when the App has some", () => {
+		const out = render({ routes: ["_404.ts"] });
+		expect(out).toContain('import * as errorPage0 from "../app/routes/_404.ts";');
+		expect(out).toContain(
+			'errorPages: [\n\t\t{ status: 404, file: "app/routes/_404.ts", module: errorPage0 },\n\t],',
+		);
+		expect(render({ routes: ["index.ts"] })).not.toContain("errorPages");
+	});
+
 	it("imports from two folders up for an App among several", () => {
 		const out = render(
 			{ routes: ["index.ts"] },
