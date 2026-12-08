@@ -1,4 +1,0 @@
-{
-	"//": "Editors and tsrs look for this file here; the settings are in configs/tsconfig.json.",
-	"extends": "./configs/tsconfig.json"
-}
