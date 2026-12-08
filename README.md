@@ -7,7 +7,9 @@
 
 # spacefn
 
-Full-stack TypeScript apps from folders of convention files, on [Effect](https://effect.website). Write pages, routes, SQL and jobs in `app/`; spacefn generates the wiring, and the `space` CLI runs, builds and deploys it, to **Cloudflare Workers** or to **Bun** in Docker.
+**Write the app. spacefn writes the wiring.**
+
+The full-stack TypeScript framework on [Effect](https://effect.website). Put pages, routes, SQL and jobs in folders with fixed names, and get an app that's typed from the SQL to the browser, with auth, queues, mail and an observability dashboard built in. One command deploys it to **Cloudflare Workers**, or to your own server on **Bun** in Docker.
 
 ```sh
 npm create spacefn@latest my-app
