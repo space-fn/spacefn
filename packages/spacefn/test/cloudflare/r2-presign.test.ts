@@ -80,6 +80,14 @@ describe("bucketLayer", () => {
 			expect(upload.url).toMatch(
 				/^https:\/\/acc\.r2\.cloudflarestorage\.com\/bucket-media\/a\.png\?X-Amz-Algorithm=/,
 			);
+			const dev = yield* presignR2Put(
+				{ ...credentials, endpoint: "http://localhost:1337/cdn-cgi/local/r2/s3" },
+				"a.png",
+				{ contentType: "image/png", size: 3, expiresIn: 60 },
+			);
+			expect(dev.url).toMatch(
+				/^http:\/\/localhost:1337\/cdn-cgi\/local\/r2\/s3\/bucket-media\/a\.png\?/,
+			);
 			const broken = bucketLayer({ BUCKET_MEDIA: {}, BUCKET_MEDIA_S3: "{" });
 			const error = yield* Effect.flip(
 				Effect.flatMap(Effect.provide(Bucket.use(Effect.succeed), broken), (b) =>

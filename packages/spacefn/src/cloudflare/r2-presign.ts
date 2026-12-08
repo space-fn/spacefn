@@ -50,7 +50,9 @@ export const presignR2Put = (
 		const date = amzDate.slice(0, 8);
 		const scope = `${date}/auto/s3/aws4_request`;
 		const endpoint = new URL(credentials.endpoint);
-		const path = `/${uriEncode(credentials.bucketName)}/${key.split("/").map(uriEncode).join("/")}`;
+		// Under `alchemy dev` the endpoint has a path of its own, `/cdn-cgi/local/r2/s3`.
+		const base = endpoint.pathname.replace(/\/$/, "");
+		const path = `${base}/${uriEncode(credentials.bucketName)}/${key.split("/").map(uriEncode).join("/")}`;
 		const signedHeaders = "content-length;content-type;host";
 		const query = [
 			["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
