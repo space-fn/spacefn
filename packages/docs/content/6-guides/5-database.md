@@ -262,6 +262,31 @@ yield* Todo.query().pipe(Todo.open).chunk(500).pipe(
 );
 ```
 
+### Soft deletes
+
+A soft-deleting Model keeps deleted rows, marked Trashed by the time in their `deletedAt`. Give it a `deletedAt: Model.DeletedAt` field and `softDeletes: true`; its migration needs `t.dateTime("deleted_at").nullable()`. Both are checked for Drift, and `space make:model Todo --migration --soft-deletes` writes them.
+
+```ts
+export class Todo extends Model.Class<Todo>("Todo")(
+	{ id: Model.Id, title: Schema.String, deletedAt: Model.DeletedAt },
+	{ table: "todos", db: AppDb, softDeletes: true },
+) {}
+
+yield* todo.delete(); // sets deletedAt
+yield* Todo.query().get(); // leaves Trashed rows out
+yield* Todo.query().withTrashed().get(); // every row
+yield* Todo.query().onlyTrashed().get(); // only Trashed rows
+const back = yield* todo.restore(); // clears deletedAt, gives the Todo
+yield* todo.forceDelete(); // removes the row for good
+```
+
+- Leaving Trashed rows out is the only Default scope, and an app can't add its own: filter by tenant with a Scope you can see, `.pipe(forTeam(id))`. A query file's raw SQL skips it, so filter `deleted_at` there yourself.
+- `find`, `count`, the aggregates, `chunk`, `paginate` and a bulk `update` leave Trashed rows out too, unless the query says `withTrashed()` or `onlyTrashed()`.
+- A bulk `delete()` trashes the rows it matches. `onlyTrashed().restore()` and `onlyTrashed().forceDelete()` bring back or remove Trashed rows in bulk, and give how many.
+- Relations loaded with `.with` leave the related Model's Trashed rows out, through a Pivot too. Deleting a parent never cascades to its children.
+- `upsert` on a Trashed row updates it and leaves it Trashed.
+- `withTrashed`, `onlyTrashed`, `restore` and `forceDelete` exist only on a soft-deleting Model: on any other they are a type error.
+
 ### Factories
 
 `Model.factory` makes rows for tests and seeds:
