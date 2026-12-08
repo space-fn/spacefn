@@ -5,9 +5,10 @@ import type { CloudflareEnv } from "../../cloudflare/bindings.ts";
 import type { ResourceId } from "../../resource.ts";
 import { attach, attachFrom } from "./attachment.ts";
 import { cloudflare, type CloudflareMailOptions } from "./cloudflare.ts";
+import { mailJob, type MailJob, type MailJobOptions } from "./job.ts";
 import { type MailerResource, sender } from "./mailer.ts";
 import { MailError, type MailMessage, type MailShape } from "./message.ts";
-import { infoOf, type NeedsOf, renderMail } from "./render.ts";
+import { type AnyMailableClass, infoOf, type NeedsOf, renderMail } from "./render.ts";
 import { resend, type ResendOptions } from "./resend.ts";
 import { ses, type SesOptions } from "./ses.ts";
 import { smtp, type SmtpOptions } from "./smtp.ts";
@@ -28,6 +29,7 @@ export type { ResendOptions } from "./resend.ts";
 export type { CloudflareMailOptions } from "./cloudflare.ts";
 export type { SesOptions } from "./ses.ts";
 export type { SmtpOptions } from "./smtp.ts";
+export type { MailJob, MailJobOptions } from "./job.ts";
 export { mailerBinding, type MailerInfo, type MailerResource, type MailerShape } from "./mailer.ts";
 
 export interface SendOptions {
@@ -142,6 +144,22 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 				attributes: { "mail.mailable": infoOf(mail).tag },
 			}),
 		);
+
+	/**
+	 * A Job that sends Mailables later, from `queue`: list it in the `jobs` of
+	 * the entry.ts of the App that runs the queue. Each send's idempotency key
+	 * is the queue message's id, so a driver that takes one (Resend) doesn't
+	 * mail twice when the Job is tried again.
+	 *
+	 * ```ts
+	 * export const SendMail = Mail.job({ queue: Emails, mailables: [WelcomeMail, InvoiceMail] });
+	 * yield* SendMail.send(new WelcomeMail({ to }));
+	 * ```
+	 */
+	static readonly job = <const Name extends string, const M extends readonly AnyMailableClass[]>(
+		options: MailJobOptions<Name, M>,
+	): MailJob<Name, M, Mail> =>
+		mailJob(options, (mail, run) => Mail.send(mail, { idempotencyKey: run.id }));
 
 	/** A file to send with a Mailable, from its `attachments` option. */
 	static readonly attach = attach;

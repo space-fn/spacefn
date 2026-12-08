@@ -56,6 +56,8 @@ export {
 	type SentMail,
 	type SesOptions,
 	type SmtpOptions,
+	type MailJob,
+	type MailJobOptions,
 } from "./services/mail/index.ts";
 export {
 	Database,

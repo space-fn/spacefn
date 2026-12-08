@@ -64,6 +64,15 @@ export const isMailable = (value: unknown): boolean =>
 export const infoOf = (mail: object): MailableInfo =>
 	(mail.constructor as unknown as { readonly [MailableTypeId]: MailableInfo })[MailableTypeId];
 
+/** Any Mailable class, as `Mail.job` lists them. */
+export type AnyMailableClass = Schema.Top & { readonly [MailableTypeId]: MailableInfo };
+
+/** The tag of a Mailable class, or undefined for a class that isn't one. */
+export const mailableTag = (value: unknown): string | undefined =>
+	Predicate.hasProperty(value, MailableTypeId)
+		? (value as unknown as AnyMailableClass)[MailableTypeId].tag
+		: undefined;
+
 const document = (subject: string, body: string) =>
 	`<!doctype html>\n<html><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head><body>${body}</body></html>`;
 
