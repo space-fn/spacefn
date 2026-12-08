@@ -11,9 +11,11 @@ import { database } from "../src/db/database.ts";
 import * as Model from "../src/db/model/index.ts";
 import { sqlFor } from "../src/db/model/query.ts";
 import { JobDispatcher, runEnvelope, type AnyJob } from "../src/jobs/job.ts";
-import { Notification, Notifications, Notify, NotifyOutbox } from "../src/notifications/index.ts";
+import { Notification } from "../src/notifications/index.ts";
+import { NotificationRecorder, type SentNotification } from "../src/notifications/recorder.ts";
+import { queuedNotificationJobs } from "../src/notifications/send.ts";
 import { Bus, topicOf } from "../src/services/bus.ts";
-import { Mail, Mailable, MailOutbox } from "../src/services/mail/index.ts";
+import { Mailable, MailOutbox, MailDriver } from "../src/services/mail/index.ts";
 import { Queue } from "../src/services/queue.ts";
 
 const migrations = [
@@ -37,17 +39,20 @@ class Invoice extends Model.Class<Invoice>("Invoice")(
 	{ table: "invoices", db: AppDb },
 ) {}
 
+const Notices = Queue.make("notices");
+
 class InvoicePaidMail extends Mailable.Class<InvoicePaidMail>("InvoicePaidMail")(
-	{ to: Schema.String, number: Schema.String },
+	{ number: Schema.String },
 	{ subject: (mail) => `Invoice ${mail.number} paid`, view: (h, mail) => h.p(mail.number) },
 ) {}
 
 class InvoicePaid extends Notification.Class<InvoicePaid>("InvoicePaid")(
 	{ invoice: Model.ref(Invoice) },
 	{
-		for: User,
-		via: (_, to) => (to.wantsMail ? ["mail", "database"] : ["database"]),
-		mail: (n, to) => new InvoicePaidMail({ to: to.email, number: n.invoice.number }),
+		recipient: User,
+		queue: Notices,
+		deliveries: (_, to) => (to.wantsMail ? ["mail", "database"] : ["database"]),
+		mail: (n) => new InvoicePaidMail({ number: n.invoice.number }),
 		database: (n) => ({
 			title: `Invoice ${n.invoice.number} paid`,
 			href: `/invoices/${n.invoice.id}`,
@@ -57,13 +62,14 @@ class InvoicePaid extends Notification.Class<InvoicePaid>("InvoicePaid")(
 
 class Welcome extends Notification.Class<Welcome>("Welcome")(
 	{ name: Schema.String },
-	{ for: User, database: (n) => ({ title: `Welcome, ${n.name}` }) },
+	{ recipient: User, queue: Notices, database: (n) => ({ title: `Welcome, ${n.name}` }) },
 ) {}
 
 class Deployed extends Notification.Class<Deployed>("Deployed")(
 	{ version: Schema.String },
 	{
-		for: User,
+		recipient: User,
+		queue: Notices,
 		webhook: (n, to) => ({
 			url: Config.Redacted("HOOK_URL"),
 			body: { text: `${n.version} is out`, to: to.email },
@@ -71,12 +77,6 @@ class Deployed extends Notification.Class<Deployed>("Deployed")(
 		}),
 	},
 ) {}
-
-const Notices = Queue.make("notices");
-const SendNotifications = Notify.job({
-	queue: Notices,
-	notifications: [InvoicePaid, Welcome, Deployed],
-});
 
 /** An HttpClient that keeps what was posted, and answers each with the next status. */
 const hooks = (...statuses: number[]) => {
@@ -129,9 +129,10 @@ const Db = AppDb.layer(Effect.map(SqlClient.SqlClient, transactional)).pipe(
 	Layer.provide(Sqlite),
 	Layer.fresh,
 );
-const services = Layer.mergeAll(Db, Mail.memory, Bus.memory, inline);
+const notices = Notices.layer.pipe(Layer.provide(Queue.memory));
+const services = Layer.mergeAll(Db, MailDriver.memory, Bus.memory, inline, notices);
 
-describe("Notifications", () => {
+describe("Notification", () => {
 	it.effect("queues one run per Delivery via picks, and each delivers once", () =>
 		Effect.gen(function* () {
 			ran.length = 0;
@@ -139,8 +140,8 @@ describe("Notifications", () => {
 			const bob = yield* User.create({ email: "bob@example.com", wantsMail: false });
 			const invoice = yield* Invoice.create({ number: "INV-1" });
 
-			yield* Notify.send(ada, new InvoicePaid({ invoice }));
-			yield* Notify.send(bob, new InvoicePaid({ invoice }));
+			yield* Notification.queue(new InvoicePaid({ invoice }), { to: ada });
+			yield* Notification.queue(new InvoicePaid({ invoice }), { to: bob });
 			expect(ran).toEqual(["mail", "database", "database"]);
 
 			const sent = yield* (yield* MailOutbox).sent;
@@ -149,7 +150,7 @@ describe("Notifications", () => {
 			]);
 			expect(sent[0]!.idempotencyKey).toMatch(/\/mail$/);
 
-			const bell = yield* Notifications.unread(ada);
+			const bell = yield* Notification.unread(ada);
 			expect(bell).toMatchObject([
 				{
 					type: "InvoicePaid",
@@ -159,7 +160,7 @@ describe("Notifications", () => {
 				},
 			]);
 			expect(typeof bell[0]!.at).toBe("number");
-			expect(yield* Notifications.unread(bob)).toHaveLength(1);
+			expect(yield* Notification.unread(bob)).toHaveLength(1);
 		}).pipe(Effect.provide(services)),
 	);
 
@@ -167,18 +168,18 @@ describe("Notifications", () => {
 		Effect.gen(function* () {
 			const ada = yield* User.create({ email: "ada@example.com", wantsMail: false });
 			const bob = yield* User.create({ email: "bob@example.com", wantsMail: false });
-			yield* Notify.send(ada, new Welcome({ name: "Ada" }));
-			yield* Notify.send(ada, new Welcome({ name: "again" }));
-			yield* Notify.send(bob, new Welcome({ name: "Bob" }));
-			const [first] = yield* Notifications.unread(ada);
+			yield* Notification.queue(new Welcome({ name: "Ada" }), { to: ada });
+			yield* Notification.queue(new Welcome({ name: "again" }), { to: ada });
+			yield* Notification.queue(new Welcome({ name: "Bob" }), { to: bob });
+			const [first] = yield* Notification.unread(ada);
 
-			yield* Notifications.markRead(bob, first!.id);
-			expect(yield* Notifications.unread(ada)).toHaveLength(2);
-			yield* Notifications.markRead(ada, first!.id);
-			expect(yield* Notifications.unread(ada)).toHaveLength(1);
-			yield* Notifications.markAllRead(ada);
-			expect(yield* Notifications.unread(ada)).toEqual([]);
-			expect(yield* Notifications.unread(bob)).toHaveLength(1);
+			yield* Notification.markRead(bob, first!.id);
+			expect(yield* Notification.unread(ada)).toHaveLength(2);
+			yield* Notification.markRead(ada, first!.id);
+			expect(yield* Notification.unread(ada)).toHaveLength(1);
+			yield* Notification.markAllRead(ada);
+			expect(yield* Notification.unread(ada)).toEqual([]);
+			expect(yield* Notification.unread(bob)).toHaveLength(1);
 		}).pipe(Effect.provide(services)),
 	);
 
@@ -187,22 +188,22 @@ describe("Notifications", () => {
 			const ada = yield* User.create({ email: "ada@example.com", wantsMail: false });
 			const bob = yield* User.create({ email: "bob@example.com", wantsMail: false });
 			for (const name of ["one", "two", "three"]) {
-				yield* Notify.send(ada, new Welcome({ name }));
+				yield* Notification.queue(new Welcome({ name }), { to: ada });
 				yield* TestClock.adjust("1 minute");
 			}
-			yield* Notify.send(bob, new Welcome({ name: "Bob" }));
-			yield* Notifications.markAllRead(ada);
+			yield* Notification.queue(new Welcome({ name: "Bob" }), { to: bob });
+			yield* Notification.markAllRead(ada);
 
-			const first = yield* Notifications.list(ada, { page: 1, perPage: 2 });
+			const first = yield* Notification.list(ada, { page: 1, perPage: 2 });
 			expect(first).toMatchObject({ total: 3, page: 1, perPage: 2, pages: 2 });
 			expect(first.rows.map((n) => [n.title, n.read])).toEqual([
 				["Welcome, three", true],
 				["Welcome, two", true],
 			]);
 			expect(first.rows[0]).toMatchObject({ type: "Welcome", at: 120_000 });
-			const second = yield* Notifications.list(ada, { page: 2, perPage: 2 });
+			const second = yield* Notification.list(ada, { page: 2, perPage: 2 });
 			expect(second.rows.map((n) => n.title)).toEqual(["Welcome, one"]);
-			expect(yield* Notifications.list(ada, { page: 3, perPage: 2 })).toMatchObject({
+			expect(yield* Notification.list(ada, { page: 3, perPage: 2 })).toMatchObject({
 				rows: [],
 				total: 3,
 			});
@@ -212,23 +213,23 @@ describe("Notifications", () => {
 	it.effect("prunes read notifications older than olderThan, and keeps unread ones", () =>
 		Effect.gen(function* () {
 			const ada = yield* User.create({ email: "ada@example.com", wantsMail: false });
-			yield* Notify.send(ada, new Welcome({ name: "old, read" }));
-			yield* Notify.send(ada, new Welcome({ name: "old, unread" }));
+			yield* Notification.queue(new Welcome({ name: "old, read" }), { to: ada });
+			yield* Notification.queue(new Welcome({ name: "old, unread" }), { to: ada });
 			// Both are stored at the same instant: find the one to read by its title.
-			const oldRead = (yield* Notifications.unread(ada)).find(
+			const oldRead = (yield* Notification.unread(ada)).find(
 				(n) => n.title === "Welcome, old, read",
 			);
-			yield* Notifications.markRead(ada, oldRead!.id);
+			yield* Notification.markRead(ada, oldRead!.id);
 			yield* TestClock.adjust("40 days");
-			yield* Notify.send(ada, new Welcome({ name: "new" }));
+			yield* Notification.queue(new Welcome({ name: "new" }), { to: ada });
 			const sql = yield* sqlFor(User);
 			const count = () =>
 				Effect.map(sql<{ n: number }>`SELECT count(*) AS n FROM notifications`, ([row]) => row!.n);
 			expect(yield* count()).toBe(3);
 
-			yield* Notifications.prune(User, { olderThan: "30 days" });
+			yield* Notification.prune(User, { olderThan: "30 days" });
 			expect(yield* count()).toBe(2);
-			expect((yield* Notifications.unread(ada)).map((n) => n.title)).toEqual([
+			expect((yield* Notification.unread(ada)).map((n) => n.title)).toEqual([
 				"Welcome, new",
 				"Welcome, old, unread",
 			]);
@@ -240,12 +241,12 @@ describe("Notifications", () => {
 			const ada = yield* User.create({ email: "ada@example.com", wantsMail: false });
 			const bob = yield* User.create({ email: "bob@example.com", wantsMail: false });
 			const told = yield* Stream.runCollect(
-				Stream.take(yield* Bus.subscribe(topicOf(Notifications.topic(ada))), 1),
+				Stream.take(yield* Bus.subscribe(topicOf(Notification.topic(ada))), 1),
 			).pipe(Effect.forkScoped);
-			yield* Notify.send(bob, new Welcome({ name: "Bob" }));
-			yield* Notify.send(ada, new Welcome({ name: "Ada" }));
+			yield* Notification.queue(new Welcome({ name: "Bob" }), { to: bob });
+			yield* Notification.queue(new Welcome({ name: "Ada" }), { to: ada });
 			expect(yield* Fiber.join(told)).toEqual([""]);
-			expect(topicOf(Notifications.topic(ada))).toBe(`notifications:User:${ada.id}`);
+			expect(topicOf(Notification.topic(ada))).toBe(`notifications:User:${ada.id}`);
 		}).pipe(Effect.scoped, Effect.provide(services)),
 	);
 
@@ -254,7 +255,7 @@ describe("Notifications", () => {
 			const ada = yield* User.create({ email: "ada@example.com", wantsMail: true });
 			const invoice = yield* Invoice.create({ number: "INV-2" });
 			const queued: Array<Effect.Effect<unknown, never, any>> = [];
-			yield* Notify.send(ada, new InvoicePaid({ invoice })).pipe(
+			yield* Notification.queue(new InvoicePaid({ invoice }), { to: ada }).pipe(
 				Effect.provideService(JobDispatcher, {
 					dispatch: (job, envelope) =>
 						Effect.sync(
@@ -266,7 +267,7 @@ describe("Notifications", () => {
 			yield* invoice.delete();
 			// Dropped with a warning: the run is done, and nothing is delivered.
 			expect(yield* Effect.all(queued)).toEqual(["done", "done"]);
-			expect(yield* Notifications.unread(ada)).toEqual([]);
+			expect(yield* Notification.unread(ada)).toEqual([]);
 			expect(yield* (yield* MailOutbox).sent).toEqual([]);
 		}).pipe(Effect.provide(services)),
 	);
@@ -276,7 +277,7 @@ describe("Notifications", () => {
 			const ada = yield* User.create({ email: "ada@example.com", wantsMail: true });
 			const invoice = yield* Invoice.create({ number: "INV-4" });
 			const runs: Array<Effect.Effect<unknown, never, any>> = [];
-			yield* Notify.send(ada, new InvoicePaid({ invoice })).pipe(
+			yield* Notification.queue(new InvoicePaid({ invoice }), { to: ada }).pipe(
 				Effect.provideService(JobDispatcher, {
 					dispatch: (job, envelope) =>
 						Effect.sync(
@@ -286,7 +287,7 @@ describe("Notifications", () => {
 				}),
 			);
 			yield* Effect.all([...runs, ...runs]);
-			expect(yield* Notifications.unread(ada)).toHaveLength(1);
+			expect(yield* Notification.unread(ada)).toHaveLength(1);
 			const keys = (yield* (yield* MailOutbox).sent).map((m) => m.idempotencyKey);
 			expect(keys).toHaveLength(2);
 			expect(keys[0]).toBe(keys[1]);
@@ -297,10 +298,10 @@ describe("Notifications", () => {
 		Effect.gen(function* () {
 			const ada = yield* User.create({ email: "ada@example.com", wantsMail: true });
 			const invoice = yield* Invoice.create({ number: "INV-3" });
-			yield* Notify.sendNow(ada, new InvoicePaid({ invoice }));
+			yield* Notification.send(new InvoicePaid({ invoice }), { to: ada });
 			expect(yield* (yield* MailOutbox).sent).toHaveLength(1);
-			expect(yield* Notifications.unread(ada)).toHaveLength(1);
-		}).pipe(Effect.provide(Layer.mergeAll(Db, Mail.memory))),
+			expect(yield* Notification.unread(ada)).toHaveLength(1);
+		}).pipe(Effect.provide(Layer.mergeAll(Db, MailDriver.memory))),
 	);
 
 	it.effect("posts the webhook, and a run that fails is tried again under one key", () => {
@@ -308,7 +309,7 @@ describe("Notifications", () => {
 		return Effect.gen(function* () {
 			const ada = yield* User.create({ email: "ada@example.com", wantsMail: false });
 			const runs: Array<Effect.Effect<unknown, never, any>> = [];
-			yield* Notify.send(ada, new Deployed({ version: "v2" })).pipe(
+			yield* Notification.queue(new Deployed({ version: "v2" }), { to: ada }).pipe(
 				Effect.provideService(JobDispatcher, {
 					dispatch: (job, envelope) =>
 						Effect.sync(
@@ -331,38 +332,54 @@ describe("Notifications", () => {
 		}).pipe(Effect.provide(Layer.mergeAll(services, layer)));
 	});
 
-	it.effect("records what is sent in NotifyOutbox, typed by its class, under Notify.memory", () =>
-		Effect.gen(function* () {
+	it.effect("tells the recorder what is sent and queued, with the Deliveries picked", () => {
+		const recorded: SentNotification[] = [];
+		return Effect.gen(function* () {
 			const ada = yield* User.create({ email: "ada@example.com", wantsMail: true });
 			const bob = yield* User.create({ email: "bob@example.com", wantsMail: false });
 			const invoice = yield* Invoice.create({ number: "INV-5" });
-			yield* Notify.send(ada, new InvoicePaid({ invoice }));
-			yield* Notify.sendNow(bob, new InvoicePaid({ invoice }));
-			yield* Notify.send(bob, new Welcome({ name: "Bob" }));
-
-			const outbox = yield* NotifyOutbox;
-			expect(yield* outbox.sent).toHaveLength(3);
-			const paid = yield* outbox.of(InvoicePaid);
-			expect(paid.map((one) => [one.to.email, one.via, one.notification.invoice.number])).toEqual([
-				["ada@example.com", ["mail", "database"], "INV-5"],
-				["bob@example.com", ["database"], "INV-5"],
+			yield* Notification.queue(new InvoicePaid({ invoice }), { to: ada });
+			yield* Notification.send(new InvoicePaid({ invoice }), { to: bob });
+			yield* Notification.queue(new Welcome({ name: "Bob" }), { to: bob });
+			expect(recorded.map((one) => [one.notification.constructor.name, one.deliveries])).toEqual([
+				["InvoicePaid", ["mail", "database"]],
+				["InvoicePaid", ["database"]],
+				["Welcome", ["database"]],
 			]);
-			expect(yield* Notifications.unread(ada)).toEqual([]);
-			expect(yield* (yield* MailOutbox).sent).toEqual([]);
-		}).pipe(Effect.provide(Layer.mergeAll(Db, Mail.memory, Notify.memory))),
-	);
-
-	it("says when a Notification is in no Notify.job, or in two", () => {
-		class Lonely extends Notification.Class<Lonely>("Lonely")(
-			{},
-			{ for: User, database: () => ({ title: "Hi" }) },
-		) {}
-		const exit = Effect.runSyncExit(
-			Notify.send(new User({ id: 1, email: "", wantsMail: false }), new Lonely({})),
+		}).pipe(
+			Effect.provide(services),
+			Effect.provideService(NotificationRecorder, (sent) => void recorded.push(sent)),
 		);
-		expect(Exit.isFailure(exit) && String(exit.cause)).toMatch(/in no Notify.job/);
-		const Other = Queue.make("other");
-		expect(() => Notify.job({ queue: Other, notifications: [Welcome] })).toThrow(/two Notify.jobs/);
-		expect(SendNotifications.tag).toBe("Notify.notices");
 	});
+
+	it.effect(
+		"queues through the queue's built Job, and a class without { queue } can't be queued",
+		() =>
+			Effect.gen(function* () {
+				class Lonely extends Notification.Class<Lonely>("Lonely")(
+					{},
+					{ recipient: User, database: () => ({ title: "Hi" }) },
+				) {}
+				const ada = yield* User.create({ email: "ada@example.com", wantsMail: false });
+				// @ts-expect-error -- Lonely's class has no { queue }.
+				expect(() => Notification.queue(new Lonely({}), { to: ada })).toBeTypeOf("function");
+				const lonely = new Lonely({}) as unknown as Welcome;
+				const exit = yield* Effect.exit(Notification.queue(lonely, { to: ada }));
+				expect(Exit.isFailure(exit) && String(exit.cause)).toMatch(/Lonely names no queue/);
+
+				const jobs = queuedNotificationJobs();
+				expect(jobs.map((job) => job.tag)).toContain("Notification:notices");
+				const queued: unknown[] = [];
+				yield* Notification.queue(new Welcome({ name: "Ada" }), { to: ada }).pipe(
+					Effect.provideService(JobDispatcher, {
+						dispatch: (_job, envelope) => Effect.sync(() => void queued.push(envelope)),
+					}),
+				);
+				expect(queued).toHaveLength(1);
+				expect(yield* runEnvelope("notices", jobs, queued[0], { id: "1", attempts: 1 })).toBe(
+					"done",
+				);
+				expect((yield* Notification.unread(ada)).map((n) => n.title)).toEqual(["Welcome, Ada"]);
+			}).pipe(Effect.provide(services)),
+	);
 });

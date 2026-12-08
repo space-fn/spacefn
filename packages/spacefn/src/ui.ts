@@ -30,9 +30,9 @@ export type { Ability, Access, Check, Register, User } from "./ui/access.ts";
 export { Role } from "./auth/role.ts";
 export { Command, FieldErrors, Query } from "./ui/define.ts";
 export * as Channel from "./realtime/channel-ns.ts";
-import { topic as notificationsTopic } from "./notifications/topic.ts";
-/** For a live Query's `refreshOn`: `({ user }) => [Notifications.topic(user)]`. */
-export const Notifications = { topic: notificationsTopic } as const;
+import { topic as notificationTopic } from "./notifications/topic.ts";
+/** For a live Query's `refreshOn`: `({ user }) => [Notification.topic(user)]`. */
+export const Notification = { topic: notificationTopic } as const;
 export { Form, type FormOptions } from "./ui/form.ts";
 export { Page, type PageBuilder, type PageLang } from "./ui/page.ts";
 export { Lang, type Translate } from "./lang/lang.ts";
