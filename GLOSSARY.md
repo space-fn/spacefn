@@ -105,3 +105,159 @@ _Avoid_: custom translation, patch
 **Translated column**:
 A **Model** field declared with `Model.Translated`, stored as one JSON column that maps each **Locale** to its value, where the default **Locale**'s value is required.
 _Avoid_: translatable attribute, i18n field
+
+### Data
+
+**Column ref**:
+A **Model**'s typed handle on one of its columns, such as `Product.sku`, which conditions, orders, aggregates and upsert keys take instead of a column name as a string.
+_Avoid_: column name, field string
+
+**Drift**:
+A mismatch between a **Model** and the schema its migrations leave, such as a missing table or column, which is a type error.
+_Avoid_: schema mismatch
+
+**Scope**:
+A plain function from a **Model**'s query to a narrower one, kept as a static on the **Model** and applied with `.pipe(...)`.
+_Avoid_: named scope, query macro
+
+**Default scope**:
+A filter every query of a **Model** gets without asking; the only one is the filter that hides **Trashed** rows, and Apps can't declare their own.
+_Avoid_: global scope
+
+**Pivot**:
+The table that links two **Models** in a many-to-many relation, holding only the two keys; a link that carries data is a **Model** of its own.
+_Avoid_: join table, through table
+
+**Trashed**:
+A row of a soft-deleting **Model** whose `deletedAt` is set, hidden from queries unless they ask with `.withTrashed()` or `.onlyTrashed()`.
+_Avoid_: archived, deleted (for a row that still exists)
+
+**Paginated result**:
+One page of a query's rows plus the counts a pager needs: `{ rows, total, page, perPage, pages }`.
+_Avoid_: page (a **Page** is a route)
+
+**Atomic write**:
+Statements given to a database's `atomic([...])` that all apply or none do, on every driver: one transaction on SQLite and Postgres, one batch on D1, where no transaction exists.
+_Avoid_: batch (a Job batch is something else), bulk write, transaction (on D1)
+
+### Mail
+
+**Mailable**:
+A Schema class for one kind of email, carrying its fields, subject, view and attachments, rendered when it is sent, now or from a queued Job.
+_Avoid_: email template, message
+
+**Mailer**:
+The **Resource** an **App** sends mail through from its own domain: a sending subdomain and `send_email` binding on Cloudflare, an SES identity on AWS.
+_Avoid_: sender, mail domain, transport
+
+**Inbox**:
+The **Resource** that receives mail sent to some addresses on the **App**'s domain (one address, several, or `*@` for all) and hands each message to the handler the entry lists.
+_Avoid_: mailbox, email route, inbound address
+
+**Received mail**:
+One message an **Inbox**'s handler gets, parsed into its sender, recipients, subject, bodies and attachments, with the original bytes beside them, which the handler can reply to, forward or reject.
+_Avoid_: inbound message, incoming email, email event
+
+### Notifications
+
+**Notification**:
+A Schema class for something a **Recipient** is told, sent through one or more **Deliveries**, queued by default.
+_Avoid_: alert, message, event (an **Event** is something that happened)
+
+**Delivery**:
+One way a **Notification** reaches its **Recipient**: `mail`, `database` or `webhook`, each run and retried on its own.
+_Avoid_: channel (a realtime channel is something else), driver, via
+
+**Recipient**:
+The **Model** row a **Notification** is for, usually a user, typed by the **Notification**'s `for`.
+_Avoid_: notifiable, target, user (when it may be a team)
+
+### Authorization
+
+**Check**:
+A function an `access` takes that decides from the user, the payload and the loaded params whether a request may go on; `false` is a 403.
+_Avoid_: policy (a **Policy** is per **Model**), guard, gate
+
+**Policy**:
+The rules for one **Model**, declared with `Policy.for`, one per **Action**, plus an optional `before` that decides first for every **Action**.
+_Avoid_: gate, permission set, check
+
+**Action**:
+One named thing a **Policy** decides, such as `view` or `update`, typed from the **Policy**'s keys.
+_Avoid_: ability (an **API token**'s word), permission, verb
+
+**Role**:
+A name such as `admin` kept in a user's `roles` column, typed through `Register`, that **Policy** rules may check; it grants nothing by itself.
+_Avoid_: group, permission, team role (a team member's role lives on the App's own membership **Model**)
+
+### Storage
+
+**Attachment**:
+A **Model** field that points at one object in a Bucket, stored as one JSON column with its key, filename, size and content type.
+_Avoid_: file, upload, blob (the **Capability**)
+
+**Variant**:
+An image made from an **Attachment** under a name its field declares, such as `thumb`, made on its first request and kept beside the original.
+_Avoid_: thumbnail, conversion, rendition
+
+**Signed URL**:
+A link to an object on the **App**'s own blob route that expires, signed with `APP_KEY`.
+_Avoid_: presigned URL (that is the store's own), temporary URL
+
+**Direct upload**:
+An upload the browser sends straight to the store through a URL the **App** presigned, so the bytes never pass through the **App**.
+_Avoid_: presigned upload, client upload
+
+### Jobs
+
+**Failed job**:
+A **Job** given up after its tries, kept on its queue's failed queue (for 14 days on Cloudflare and AWS) until it is retried or forgotten.
+_Avoid_: dead letter, dead job, errored job
+
+**Chain**:
+**Jobs** that run one after another, each dispatched only when the one before it succeeds; one given up stops the rest.
+_Avoid_: pipeline, workflow, batch (a batch runs **Jobs** side by side)
+
+**Unique job**:
+A **Job** whose second dispatch with the same key is dropped while the first holds its **Lock**, until the first is done or started, or its time passes.
+_Avoid_: deduplicated job, debounced job, singleton
+
+### Coordination
+
+**Lock**:
+A **Capability** that lets one holder at a time own a key until it releases it or its time passes, with one source of truth on every **Platform**.
+_Avoid_: mutex, cache lock (a Lock isn't on Kv), semaphore
+
+### Requests
+
+**Error page**:
+A **Page** at `app/routes/_404.ts`, `_500.ts` or `_503.ts` that an **App** shows for HTML requests that end in that status, in place of the **Kit**'s own.
+_Avoid_: error view, fallback page, catch-all route
+
+**Maintenance mode**:
+The state of an **App** that `space down` takes down, where it answers 503 to everyone without the bypass cookie until `space up`.
+_Avoid_: downtime, offline mode
+
+**Rate limit**:
+A cap on how many hits a key may make in a window, declared with `RateLimit.make` and enforced by its `hit` in code or `rateLimited` in a `_middleware.ts`, over which a request gets a 429.
+_Avoid_: throttle, quota
+
+### Realtime
+
+**Live Query**:
+A **Query** declared with `refreshOn`, whose result streams to the **Page** again each time one of its **Events** fires.
+_Avoid_: subscription, reactive query
+
+**Channel**:
+A named, typed stream of messages that clients subscribe to behind an `access`, which server code broadcasts to, over Effect RPC by default or SSE or WebSocket when it asks.
+_Avoid_: topic (the Bus's word), room, socket
+
+**Presence**:
+Who is subscribed to a presence **Channel** right now, each shown as what its `member` returns.
+_Avoid_: online users, roster
+
+### CLI
+
+**Scaffold**:
+The module, **Policy**, **Pages** (or **Endpoints**) and test that `space make:scaffold` writes for one new **Model** from a list of typed fields, as a starting point the App then owns.
+_Avoid_: resource (a **Resource** is an infra thing), CRUD generator, boilerplate
