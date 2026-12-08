@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { Mailable } from "spacefn";
 
-const Link = { to: Schema.String, name: Schema.String, link: Schema.String };
+const Link = { name: Schema.String, link: Schema.String };
 
 /** The link that proves a new account's email is theirs. */
 export class VerifyEmailMail extends Mailable.Class<VerifyEmailMail>("VerifyEmailMail")(Link, {

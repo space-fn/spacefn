@@ -3,7 +3,7 @@ import { Mailable } from "spacefn";
 
 /** Tells a user they were given an issue. */
 export class AssignedMail extends Mailable.Class<AssignedMail>("AssignedMail")(
-	{ to: Schema.String, ref: Schema.String, title: Schema.String, link: Schema.String },
+	{ ref: Schema.String, title: Schema.String, link: Schema.String },
 	{
 		subject: (mail) => `${mail.ref}: ${mail.title}`,
 		view: (h, mail) =>
@@ -17,7 +17,7 @@ export class AssignedMail extends Mailable.Class<AssignedMail>("AssignedMail")(
 
 /** The morning list of a user's open issues. */
 export class DigestMail extends Mailable.Class<DigestMail>("DigestMail")(
-	{ to: Schema.String, lines: Schema.Array(Schema.String) },
+	{ lines: Schema.Array(Schema.String) },
 	{
 		subject: (mail) => `${mail.lines.length} open issues are yours`,
 		view: (h, mail) => h.ul(mail.lines.map((line) => h.li(line))),

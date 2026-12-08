@@ -31,12 +31,11 @@ export class SendInvite extends Job.Class<SendInvite>("SendInvite")(
 			const token = yield* InviteLink.issue(inviteSubject(invite), yield* AuthSecret);
 			yield* Mail.send(
 				new InviteMail({
-					to: invite.email,
 					workspace: workspace.name,
 					link: `${yield* AppUrl}/invite/${token}`,
 				}),
 				// A retry after a send that got through doesn't mail it twice.
-				{ idempotencyKey: `invite/${invite.id}` },
+				{ to: invite.email, idempotencyKey: `invite/${invite.id}` },
 			);
 		}),
 ) {}
@@ -52,7 +51,8 @@ export class SendReceipt extends Job.Class<SendReceipt>("SendReceipt")(
 				.first();
 			if (Option.isNone(owner)) return;
 			const user = yield* User.findOrFail(owner.value.userId);
-			yield* Mail.send(new ReceiptMail({ to: user.email, workspace: workspace.name, plan }), {
+			yield* Mail.send(new ReceiptMail({ workspace: workspace.name, plan }), {
+				to: user.email,
 				idempotencyKey: `receipt/${workspace.id}/${plan}/${run.id}`,
 			});
 		}),
