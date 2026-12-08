@@ -245,12 +245,106 @@ export default app(manifest, {
 });
 ```
 
-| Driver               | Sends                                                    |
-| -------------------- | -------------------------------------------------------- |
-| `Mail.log`           | nothing: logs the recipients and subject                 |
-| none, in `space dev` | nothing: logs it, and Observe shows a preview            |
-| none, deployed       | nothing: the send fails with a `MailError`               |
-| `Mail.memory`        | nothing: records each message in `MailOutbox`, for tests |
-| `Mail.resend({...})` | through [Resend](https://resend.com)'s HTTP API          |
+| Driver                          | Sends                                                    | Runs on               | Attachments up to |
+| ------------------------------- | -------------------------------------------------------- | --------------------- | ----------------- |
+| `Mail.log`                      | nothing: logs the recipients and subject                 | any                   | any size          |
+| none, in `space dev`            | nothing: logs it, and Observe shows a preview            | any                   | any size          |
+| none, deployed                  | nothing: the send fails with a `MailError`               | any                   |                   |
+| `Mail.memory`                   | nothing: records each message in `MailOutbox`, for tests | any                   | any size          |
+| `Mail.resend({...})`            | through [Resend](https://resend.com)'s HTTP API          | any                   | 28 MiB            |
+| `Mail.cloudflare(Mailer)`       | through Cloudflare Email Service, from a Mailer          | Cloudflare            | 18 MiB            |
+| `Mail.ses(Mailer)`              | through Amazon SES, from a Mailer                        | any; AWS needs no key | 28 MiB            |
+| `Mail.smtp({ host, from, ...})` | through an SMTP server                                   | Node, AWS             | 18 MiB, or yours  |
 
 After a 429, a 5xx or a network error `Mail.resend` tries twice more (`retries` changes it), then fails with a `MailError`. A send has 30 seconds in all (`timeout` changes it). Each send carries an `Idempotency-Key`, so Resend mails it once however often it is tried. The key is new for each `Mail.send`: in a Job, which can run again after a failure, pass your own, as `SendDueMail` does with ``idempotencyKey: `due/${todo.id}/${todo.dueOn}` ``, and Resend drops a repeat for 24 hours.
+
+The limit counts a mail's attachments before base64 grows them by a third. A mail over its driver's fails at render with a `MailError` that names the file that takes it over, and the limit, before anything is sent.
+
+### Recipients and attachments
+
+Beside `to`, a Mailable's options take `cc`, `bcc` and `replyTo`, each one address or a list. Every address gets the same check as `to`. A Bcc recipient gets the mail, but no header names them. Cloudflare takes one Reply-To address, so `Mail.cloudflare` fails a mail with more.
+
+`attachments` lists the files to send with it, read when it is rendered:
+
+```ts [modules/todos/mail.ts]
+import { Schema } from "effect";
+import { Mail, Mailable } from "spacefn";
+
+import { Exports } from "#infra/bucket.ts";
+
+export class ExportMail extends Mailable.Class<ExportMail>("ExportMail")(
+	{ to: Schema.String, key: Schema.String },
+	{
+		cc: () => "archive@example.com",
+		replyTo: () => "help@example.com",
+		subject: () => "Your todos",
+		view: (h) => h.p("Your todos are attached."),
+		attachments: (mail) => [
+			Mail.attach({ filename: "readme.txt", content: "Open todos.csv in any spreadsheet." }),
+			Mail.attachFrom(Exports, mail.key, { filename: "todos.csv", contentType: "text/csv" }),
+		],
+	},
+) {}
+```
+
+`Mail.attach` takes bytes, or a string sent as UTF-8. `Mail.attachFrom` reads the object from a Bucket, so `Mail.send` then needs the Bucket too, and a missing object fails the send. Observe's Mail screen lists each mail's Cc and attachments.
+
+### Mailers
+
+`Mail.cloudflare` and `Mail.ses` send from your own domain, which a **Mailer** declares, in `infra/`. List it in the App's `uses`:
+
+```ts [infra/mail.ts]
+import { Mail } from "spacefn";
+
+export const Mailer = Mail.sender({ domain: "mail.example.com" });
+```
+
+```ts [app/entry.ts]
+import { Mailer } from "#infra/mail.ts";
+
+export default app(manifest, {
+	services: [
+		platform(manifest),
+		resources(manifest),
+		// On Cloudflare:
+		Mail.cloudflare(Mailer),
+		// On AWS, or anywhere with the AWS_* variables:
+		// Mail.ses(Mailer),
+	],
+});
+```
+
+The sender is `no-reply@<domain>` unless the driver's `from` or the Mailable's names another, which must be on the Mailer's domain. Deploying a Mailer:
+
+- On Cloudflare, it turns on Email Service sending for the domain, in the zone it belongs to, and gives the App a `send_email` binding.
+- On AWS, it creates an SES email identity for the domain and lets the Function's role send from it. Add the identity's DKIM records to your DNS yourself, and ask AWS to move the account out of the SES sandbox to mail anyone.
+
+`Mail.ses` signs its requests with the `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` variables, and sends in `AWS_REGION`. Lambda sets them from the Function's role. Anywhere else, pass `region` and `credentials`.
+
+`Mail.smtp` needs no Mailer: it signs in to any SMTP server, such as your provider's or a local Mailpit. It speaks TLS from the start on port 465, upgrades with STARTTLS elsewhere and fails when the server can't, and won't send a password without TLS. It needs `node:net`, so it doesn't run on Cloudflare.
+
+```ts [app/entry.ts]
+Mail.smtp({
+	host: "smtp.example.com",
+	auth: { user: "todos", password: SmtpPassword },
+	from: "Todos <hello@example.com>",
+});
+```
+
+Resend takes an idempotency key; Cloudflare, SES and SMTP don't. With them, a send that is tried again after its answer was lost may mail twice.
+
+### Sending later
+
+`Mail.job` makes a Job that sends the Mailables it lists, from a queue:
+
+```ts [modules/todos/mail.ts]
+import { Mail } from "spacefn";
+
+import { Todos } from "#infra/queue.ts";
+
+export const SendMail = Mail.job({ queue: Todos, mailables: [DueMail, ExportMail] });
+```
+
+`yield* SendMail.send(new DueMail({ ... }))` encodes the mail's fields and queues them; the Job renders and sends it when it runs. List `SendMail` in the entry's `jobs` like any Job. It takes `tries`, `backoff` and `timeout` like `Job.Class`, and `send` takes `delay`. Each send's idempotency key is the queue message's id, so Resend mails it once however often the Job runs. Queueing a Mailable it doesn't list is a type error.
+
+`space make:mail <Name> --queued` writes a Mailable and the `Mail.job` that sends it.
