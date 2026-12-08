@@ -172,8 +172,12 @@ export const Mail = Schema.Struct({
 	time: Schema.Number,
 	app: Schema.String,
 	to: Schema.String,
+	cc: Schema.String,
 	subject: Schema.String,
 	html: Schema.String,
+	attachments: Schema.Array(
+		Schema.Struct({ filename: Schema.String, contentType: Schema.String, size: Schema.Number }),
+	),
 	traceId: Schema.NullOr(Schema.String),
 });
 

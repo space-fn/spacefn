@@ -302,6 +302,30 @@ export const runs = ({
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
+interface MailAttachment {
+	readonly filename: string;
+	readonly contentType: string;
+	readonly size: number;
+}
+
+/** The `mail.attachments` attribute: a JSON list of names, types and sizes. */
+const attachmentsOf = (value: unknown): ReadonlyArray<MailAttachment> => {
+	if (typeof value !== "string") return [];
+	try {
+		const parsed: unknown = JSON.parse(value);
+		return Array.isArray(parsed)
+			? parsed.filter(
+					(a): a is MailAttachment =>
+						typeof a?.filename === "string" &&
+						typeof a.contentType === "string" &&
+						typeof a.size === "number",
+				)
+			: [];
+	} catch {
+		return [];
+	}
+};
+
 /** The Mail spans the Platform's Mail left its message on: `space dev`'s Mail previews. */
 export const mails = Effect.gen(function* () {
 	const { store, dev } = yield* ObserveRuntime;
@@ -313,8 +337,10 @@ export const mails = Effect.gen(function* () {
 			time: s.start,
 			app: s.app,
 			to: text(s.attributes["mail.to"]),
+			cc: text(s.attributes["mail.cc"]),
 			subject: text(s.attributes["mail.subject"]),
 			html: text(s.attributes["mail.html"]),
+			attachments: attachmentsOf(s.attributes["mail.attachments"]),
 			traceId: s.traceId,
 		}));
 });

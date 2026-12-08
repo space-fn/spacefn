@@ -22,7 +22,7 @@ import type { Blob } from "./services/blob.ts";
 import type { Bucket } from "./services/bucket.ts";
 import type { Bus } from "./services/bus.ts";
 import type { Kv } from "./services/kv.ts";
-import type { Mail } from "./services/mail.ts";
+import type { Mail } from "./services/mail/index.ts";
 import type { Queue } from "./services/queue.ts";
 import type { RateLimiter } from "./services/rate-limiter.ts";
 

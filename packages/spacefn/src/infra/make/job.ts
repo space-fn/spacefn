@@ -16,7 +16,7 @@ import {
 } from "./generator.ts";
 
 /** The Queue a Job runs on: `--queue`, or the only one `infra/queue.ts` exports. */
-const pickQueue = (root: string, name: string | undefined) =>
+export const pickQueue = (root: string, name: string | undefined) =>
 	Effect.gen(function* () {
 		const file = join(root, "infra", "queue.ts");
 		const source = existsSync(file) ? yield* Effect.promise(() => readFile(file, "utf8")) : "";

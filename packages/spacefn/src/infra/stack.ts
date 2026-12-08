@@ -15,6 +15,7 @@ import {
 	type BucketInfo,
 	type DatabaseInfo,
 	type EnvInfo,
+	type MailerInfo,
 	type ObserveInfo,
 	type QueueInfo,
 	type StackInfo,
@@ -58,6 +59,8 @@ export interface DeployApp {
 	readonly queues: readonly DeployBinding[];
 	/** The buckets it lists. */
 	readonly buckets: readonly DeployBinding[];
+	/** The Mailers it lists: `name` is the domain each sends from. */
+	readonly mailers: readonly DeployBinding[];
 	/** The queues its entry's `jobs` run on. */
 	readonly consumes: readonly DeployBinding[];
 	/** Its entry's `schedule`: five-field cron expressions in UTC. */
@@ -277,6 +280,9 @@ const deployOf = (
 		const buckets = used
 			.filter((info): info is BucketInfo => info.kind === "bucket")
 			.map((info) => ({ name: info.name, binding: info.binding }));
+		const mailers = used
+			.filter((info): info is MailerInfo => info.kind === "mailer")
+			.map((info) => ({ name: info.domain, binding: info.binding }));
 		const background = yield* loadBackground(process.cwd(), generated.entry);
 		const consumes = background.queues.map(queue);
 		const crons = [...new Set(background.schedule.flatMap((task) => task.crons))];
@@ -303,6 +309,7 @@ const deployOf = (
 			databases,
 			queues,
 			buckets,
+			mailers,
 			consumes,
 			crons,
 			durableObjects: generated.durableObjects,

@@ -97,7 +97,12 @@ describe("space make:*", () => {
 					})),
 					...(yield* job.run(root, { name: "SendReceipt", module: shops, queue: none })),
 					...(yield* event.run(root, { name: "ShopClosed", module: shops })),
-					...(yield* mail.run(root, { name: "ShopClosedMail", module: shops })),
+					...(yield* mail.run(root, {
+						name: "ShopClosedMail",
+						module: shops,
+						queued: true,
+						queue: none,
+					})),
 					...(yield* page.run(root, { path: "orders/[id]", app: none })),
 					...(yield* consoleCommand.run(root, { name: "orders:prune" })),
 				];
@@ -115,6 +120,7 @@ describe("space make:*", () => {
 					),
 					"updated modules/shops/jobs.ts",
 					"updated modules/shops/events.ts",
+					"updated modules/shops/mail.ts",
 					"updated modules/shops/mail.ts",
 					"created app/routes/orders/[id].ts",
 					"created console/orders/prune.ts",
@@ -148,6 +154,12 @@ describe("space make:*", () => {
 				);
 				expect(policies).toContain('import { Order } from "./models.ts";');
 				expect(policies).toContain("OrderPolicy = Policy.for(Order, {");
+				const mails = yield* Effect.promise(() =>
+					readFile(join(root, "modules/shops/mail.ts"), "utf8"),
+				);
+				expect(mails).toContain(
+					"SendShopClosedMail = Mail.job({ queue: Emails, mailables: [ShopClosedMail] })",
+				);
 
 				yield* gen(root, "dev", yield* loadInfra(root));
 				const tsrs = spawnSync(

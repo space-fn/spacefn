@@ -18,7 +18,7 @@ import { Bucket } from "../services/bucket.ts";
 import { Bus } from "../services/bus.ts";
 import { testClientLayer } from "../services/http.ts";
 import { Kv } from "../services/kv.ts";
-import { Mail } from "../services/mail.ts";
+import { Mail } from "../services/mail/index.ts";
 import { Queue } from "../services/queue.ts";
 import { RateLimiter } from "../services/rate-limiter.ts";
 

@@ -7,7 +7,7 @@ import { HtmlSubscription } from "effect/ui/html";
 import { Page } from "spacefn/ui";
 
 import { About, Mails } from "../api.ts";
-import { ago } from "../lib/format.ts";
+import { ago, bytes } from "../lib/format.ts";
 import { frame, heading, table } from "../lib/layout.ts";
 
 const Message = UiSchema.TaggedEnum({ Picked: { index: Schema.Number }, Closed: {} });
@@ -85,7 +85,19 @@ export default Page.access("anyone")
 														.on("click", Message.Closed())
 														.children("Close"),
 												),
-											h.p.attr("class", "note").children(`To ${mail.to}`),
+											h.p
+												.attr("class", "note")
+												.children(mail.cc ? `To ${mail.to}, cc ${mail.cc}` : `To ${mail.to}`),
+											mail.attachments.length > 0
+												? h.ul
+														.attr("class", "note")
+														.attr("aria-label", "Attachments")
+														.children(
+															mail.attachments.map((a) =>
+																h.li.children(`${a.filename} (${a.contentType}, ${bytes(a.size)})`),
+															),
+														)
+												: null,
 											h.iframe
 												.attr("class", "preview")
 												.attr("title", "Mail preview")

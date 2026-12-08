@@ -3,7 +3,7 @@ import { ConfigProvider, Effect, Fiber, Layer, Logger, Redacted, Schema } from "
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 
-import { Mail, Mailable, MailError, MailOutbox, renderMail } from "../src/services/mail.ts";
+import { Mail, Mailable, MailError, MailOutbox, renderMail } from "../src/services/mail/index.ts";
 
 /** The log lines of the Effects it is provided to. */
 const logged: string[] = [];
