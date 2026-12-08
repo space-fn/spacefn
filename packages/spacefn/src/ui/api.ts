@@ -9,6 +9,8 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { Rpc, RpcClient, RpcGroup, RpcSerialization } from "effect/rpc";
 import { Component } from "effect/ui";
 
+import { Forbidden, NotFound, Unauthorized } from "../errors.ts";
+import type { ChannelInfo } from "../realtime/channel.ts";
 import { apiInfo, fieldErrorsOf, type ApiInfo } from "./define.ts";
 
 /** Where the browser calls the server's Queries and Commands. */
@@ -72,12 +74,21 @@ export const apiServices = (modules: readonly ApiModule[]): readonly ApiService[
 	return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key, "en"));
 };
 
+/** The RPC of an `"rpc"` Channel: its path, which no Query or Command name can be. */
+export const channelRpc = (path: string) => `channel:${path}`;
+
+/** What subscribing to a Channel can fail with: its `access`. */
+export const ChannelRefused = Schema.Union([Unauthorized, Forbidden, NotFound]);
+
 /**
- * One RPC per service, named by its key. A Command's payload travels as the
- * encoded JSON its schema made, so the server decodes it itself and answers a
- * bad one with `FieldErrors`.
+ * One RPC per service, named by its key, and a stream per `"rpc"` Channel. A
+ * Command's payload travels as the encoded JSON its schema made, so the
+ * server decodes it itself and answers a bad one with `FieldErrors`.
  */
-export const apiGroup = (services: readonly ApiService[]): RpcGroup.RpcGroup<Rpc.Any> =>
+export const apiGroup = (
+	services: readonly ApiService[],
+	channels: readonly ChannelInfo[] = [],
+): RpcGroup.RpcGroup<Rpc.Any> =>
 	RpcGroup.make(
 		...services.map((service) =>
 			Rpc.make(service.key, {
@@ -87,7 +98,19 @@ export const apiGroup = (services: readonly ApiService[]): RpcGroup.RpcGroup<Rpc
 				...(service.live ? { stream: true } : {}),
 			}),
 		),
+		...rpcChannels(channels).map((info) =>
+			Rpc.make(channelRpc(info.path), {
+				payload: info.params,
+				success: info.messages,
+				error: ChannelRefused,
+				stream: true,
+			}),
+		),
 	) as unknown as RpcGroup.RpcGroup<Rpc.Any>;
+
+/** The Channels served over RPC. */
+export const rpcChannels = (channels: readonly ChannelInfo[]) =>
+	channels.filter((info) => info.transport === "rpc");
 
 const isClientError = (error: unknown) => Predicate.isTagged(error, "RpcClientError");
 

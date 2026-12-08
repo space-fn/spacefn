@@ -24,6 +24,8 @@ import type {
 	Unchecked,
 } from "../manifest.ts";
 import { CLIENT_ERRORS_PATH, clientErrors } from "../observe/client.ts";
+import { CHANNELS_PATH } from "../realtime/channel.ts";
+import { sseChannels } from "../realtime/sse.ts";
 import type { Resource } from "../resource.ts";
 import { BLOB_PATH } from "../services/blob-url.ts";
 import { RPC_PATH } from "../ui/api.ts";
@@ -137,6 +139,7 @@ export const requestSpanName = (manifest: {
 		const method = METHODS.has(request.method) ? request.method : "OTHER";
 		if (path === CLIENT_ERRORS_PATH) return `Endpoint ${method} ${CLIENT_ERRORS_PATH}`;
 		if (path.startsWith(`${BLOB_PATH}/`)) return `Endpoint ${method} ${BLOB_PATH}/:bucket/*`;
+		if (path.startsWith(`${CHANNELS_PATH}/`)) return `Endpoint ${method} ${CHANNELS_PATH}/*`;
 		const page = request.method === "GET" ? pages.find((p) => p.pattern.test(path)) : undefined;
 		if (page) return page.name;
 		const endpoint = endpoints.find((e) => e.pattern.test(path));
@@ -279,6 +282,9 @@ export const httpLayer = <E = never>(
 				uiLayer(manifest.ui, around, errors?.script, lang !== undefined).pipe(provided),
 				...(errors ? [errors.routes.pipe(provided)] : []),
 				Layer.effectDiscard(serveRpc(api)).pipe(provided),
+				Layer.effectDiscard(sseChannels(api.channels.map((channel) => channel.info))).pipe(
+					provided,
+				),
 				Layer.effectDiscard(
 					healthRoute(pingsOf(manifest, built), { names: manifest.dev === true }),
 				),
