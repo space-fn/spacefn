@@ -12,7 +12,8 @@ import { loadInfra } from "../../src/infra/load-infra.ts";
 
 const spacefn = fileURLToPath(new URL("../..", import.meta.url));
 
-const SKIP = new Set(["node_modules", ".space", ".alchemy", "dist"]);
+// `.env` is the developer's own, so each copy starts without keys.
+const SKIP = new Set(["node_modules", ".space", ".alchemy", "dist", ".env"]);
 
 /**
  * A fresh copy of an app in the repo's `examples/`, freshly generated. Each test
