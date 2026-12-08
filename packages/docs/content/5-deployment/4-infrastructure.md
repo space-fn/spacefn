@@ -28,8 +28,7 @@ The Platform turns each App's `uses` into Alchemy resources:
 | Resource        | Cloudflare                                            | Bun                                                    |
 | --------------- | ----------------------------------------------------- | ------------------------------------------------------ |
 | the App         | a Worker, with the client build as assets             | a Docker image and a container                         |
-| `Database.make` | a D1 database (`d1`); nothing for `libsql`            | a file in the data volume, or `DB_<NAME>_URL`          |
-| `neon` driver   | a Neon project behind Hyperdrive                      | a Neon project                                         |
+| `Database.make` | a D1 database (`d1`); Hyperdrive for `postgres`       | a file in the data volume, or `DB_<NAME>_URL`          |
 | `Bucket.make`   | an R2 bucket                                          | a folder in the data volume                            |
 | `Queue.make`    | a Cloudflare Queue; a consumer for the entry's `jobs` | a table in the state database, run by the jobs process |
 | `schedule`      | a Cron Trigger on the Worker                          | the schedule process                                   |
@@ -62,7 +61,7 @@ Each App gets only the variables it lists in `uses`, read from `.env.<stage>` an
 
 ## Data
 
-In the `prod` stage, what holds data is kept: `space destroy`, or taking a database, bucket or Kv out of `infra/`, leaves the D1 database, R2 bucket, KV namespace, Neon project or Docker volume in the account, and the plan lists it as orphaned. Delete it by hand once you are sure. Other stages delete their data with the Stack. `retain` names the stages that keep theirs:
+In the `prod` stage, what holds data is kept: `space destroy`, or taking a database, bucket or Kv out of `infra/`, leaves the D1 database, R2 bucket, KV namespace or Docker volume in the account, and the plan lists it as orphaned. Delete it by hand once you are sure. Other stages delete their data with the Stack. `retain` names the stages that keep theirs:
 
 ```ts [infra/app.ts]
 export default Stack.make("todo", { platform: Bun, apps: [Web], retain: ["prod", "staging"] });

@@ -38,8 +38,7 @@ The first deploy asks you to sign in to Cloudflare in the browser. In CI, set `C
 | `Database.make` (D1, the default)     | a D1 database, migrated when the Worker starts                                               |
 | `Database.make` with `durable-object` | nothing of its own: it lives in the Durable Object that opens it                             |
 | `Database.make` with `libsql`         | nothing: it reads `DB_<NAME>_URL` and `DB_<NAME>_AUTH_TOKEN`                                 |
-| `Database.make` with `neon`           | a Neon project, reached through a Hyperdrive connection that pools the Worker's connections  |
-| `Database.make` with `postgres`       | nothing: it reads `DB_<NAME>_URL`                                                            |
+| `Database.make` with `postgres`       | a Hyperdrive connection to `DB_<NAME>_URL`, which pools the Worker's connections             |
 | `Bucket.make`                         | an R2 bucket, bound only to the Apps that list it                                            |
 | `Queue.make`                          | a queue named `<stack>-<stage>-<name>`; the Worker consumes the queues of its entry's `jobs` |
 | each consumed queue                   | a `<name>-failed` queue, where Jobs go once they've used up their tries                      |

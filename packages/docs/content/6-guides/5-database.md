@@ -37,7 +37,7 @@ export const Main = Database.make("main", { driver: "d1", migrateOn: "startup" }
 ```
 
 - `dialect`: `sqlite`, the default, or `postgres`; see [Postgres](#postgres).
-- `driver`: `d1`, `durable-object` or `libsql` for SQLite, `postgres` or `neon` for Postgres; see [Drivers](#drivers). Left out, it's `d1` on Cloudflare, `libsql` elsewhere, and `postgres` for a Postgres database. A driver the Platform doesn't have stops `space gen`.
+- `driver`: `d1`, `durable-object` or `libsql` for SQLite, `postgres` for Postgres; see [Drivers](#drivers). Left out, it's `d1` on Cloudflare, `libsql` elsewhere, and `postgres` for a Postgres database. A driver the Platform doesn't have stops `space gen`.
 - `migrateOn`: `startup` applies pending migrations as the app starts. `call` never migrates by itself: your code calls `MainDb.migrate()`, or you run `space migrate`.
 - `open` (optional): `startup`, the default, has `resources(manifest)` in `app/entry.ts` open the database once. `manual` leaves it to your code, for a database per tenant; see [Databases the app opens](#databases-the-app-opens).
 
@@ -499,13 +499,12 @@ export default Effect.gen(function* () {
 
 Each database names its driver in `Database.make`, so one app can mix them: `main` on D1 and `rooms` inside Durable Objects, say, or `main` on Postgres and the per-tenant ones on libSQL.
 
-| Driver           | Dialect  | Platform   | Where the data is                                                                             |
-| ---------------- | -------- | ---------- | --------------------------------------------------------------------------------------------- |
-| `d1`             | SQLite   | Cloudflare | A D1 database, created on deploy.                                                             |
-| `durable-object` | SQLite   | Cloudflare | Inside each Durable Object: `MainDb.layer(durableObjectSql(ctx.storage))` in its constructor. |
-| `libsql`         | SQLite   | all        | `DB_<NAME>_URL` (and `DB_<NAME>_AUTH_TOKEN`): Turso, `sqld`, or a `file:`.                    |
-| `postgres`       | Postgres | all        | `DB_<NAME>_URL`: Supabase, RDS, Neon, a container, any Postgres server.                       |
-| `neon`           | Postgres | all        | A Neon project the deploy creates; behind Hyperdrive on Cloudflare.                           |
+| Driver           | Dialect  | Platform   | Where the data is                                                                                 |
+| ---------------- | -------- | ---------- | ------------------------------------------------------------------------------------------------- |
+| `d1`             | SQLite   | Cloudflare | A D1 database, created on deploy.                                                                 |
+| `durable-object` | SQLite   | Cloudflare | Inside each Durable Object: `MainDb.layer(durableObjectSql(ctx.storage))` in its constructor.     |
+| `libsql`         | SQLite   | all        | `DB_<NAME>_URL` (and `DB_<NAME>_AUTH_TOKEN`): Turso, `sqld`, or a `file:`.                        |
+| `postgres`       | Postgres | all        | `DB_<NAME>_URL`: Neon, Supabase, RDS, a container, any Postgres server; Hyperdrive on Cloudflare. |
 
 On Bun, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, jobs and schedule processes share it. A Worker has no file to fall back on: on Cloudflare a libSQL database needs its URL even in dev, and `space check` warns when it isn't set (use `d1` for a local one). D1 has no transactions: write there with [`atomic`](#writes-that-must-be-atomic), which runs as one batch.
 
@@ -517,11 +516,35 @@ A database with `dialect: "postgres"` is Postgres everywhere: in development, in
 export const Main = Database.make("main", { dialect: "postgres", migrateOn: "startup" });
 ```
 
-- **`postgres`** reads `DB_MAIN_URL`, `postgres://user:password@host:5432/db`, from `.env` locally and from `.env.<stage>` or the environment on deploy. Supabase, RDS and any other server work the same; on Cloudflare the Worker connects over TCP sockets and keeps no connection between requests: each statement or transaction opens its own, so use the provider's pooled URL.
-- **`neon`** has the deploy create a Neon project, with `NEON_API_KEY` set. On Cloudflare the Worker reaches it through Hyperdrive, which pools and caches connections; on Bun the App gets its URL as `DB_MAIN_URL`. Locally, set `DB_MAIN_URL` yourself, to a branch of it or a local Postgres.
+- **`DB_MAIN_URL`**, `postgres://user:password@host:5432/db`, is read from `.env` locally and from `.env.<stage>` or the environment on deploy. Neon, Supabase, RDS and any other server work the same. A Worker can't keep a pool, so on Cloudflare the deploy puts a Hyperdrive connection in front of that URL: it pools and caches the Worker's connections, and the password stays out of the Worker's env.
 - **Values** come back in SQLite's shapes, so the same code reads either: timestamps as ISO strings (`infinity` and `-infinity` as those words), `json` and `jsonb` as JSON text, `bigint` and `numeric` as numbers. A `bigint` past 2^53 or a `numeric` of more than 15 digits stays exact as a string, which a `number` field refuses: type that column `string`. SQLite has no exact integer past 2^53 (libSQL fails on one, D1 rounds it), so store such a value as text there.
 - **Tests** run on pglite, Postgres compiled to WebAssembly, in memory: `testApp` gives each test a fresh database with the migrations applied, so no server is needed. Add `@effect/sql-pglite` as a dev dependency.
 - **`space migrate`** and its commands work on Postgres too; `migrate:fresh` drops the tables of the connection's schema.
+
+### A Neon project from the deploy
+
+spacefn doesn't create Postgres servers, but Alchemy can: add `@alchemy.run/neon`, set `NEON_API_KEY`, and [bind](../5-deployment/4-infrastructure.md#raw-alchemy-resources) the project to the App under the database's name. On Cloudflare, bind a Hyperdrive in front of it as `DB_MAIN`; on Bun, bind its URL as `DB_MAIN_URL`:
+
+```ts [infra/app.ts]
+import * as CF from "@alchemy.run/cloudflare";
+import * as Neon from "@alchemy.run/neon";
+
+const project = Neon.Project("MAIN");
+
+// Cloudflare
+export const Web = App.make("web", {
+	uses: [Main],
+	bind: { DB_MAIN: CF.Hyperdrive.Connection("MAIN", { origin: project.origin }) },
+});
+
+// Bun
+export const Web = App.make("web", {
+	uses: [Main],
+	bind: { DB_MAIN_URL: project.connectionUri },
+});
+```
+
+Locally, set `DB_MAIN_URL` to a branch of it or a local Postgres.
 
 ## Databases the app opens
 

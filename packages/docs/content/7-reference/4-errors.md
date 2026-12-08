@@ -133,7 +133,7 @@ Raised when the App starts or while it runs.
 | `CONSOLE_ARGS`         | A console command got arguments that don't fit its flags.                                                                       |
 | `JOBS_FAILED`          | `space jobs:failed` or `jobs:retry` has no state database to read, wasn't told which Jobs, or found no failed Job with that id. |
 | `REPL_LOCAL_DB`        | `space repl` found no local file for a D1 or Durable Object database: run `space dev` once.                                     |
-| `REPL_STAGE`           | `space repl --stage` reaches Postgres, Neon and libSQL only, and a database of the App uses another driver.                     |
+| `REPL_STAGE`           | `space repl --stage` reaches Postgres and libSQL only, and a database of the App uses another driver.                           |
 | `REPL_STAGE_URL`       | `space repl --stage` found no `<BINDING>_URL` for a database in the stage's env file.                                           |
 | `REPL_READ_ONLY`       | A `space repl --stage` session ran a write: start it with `--write` to change data.                                             |
 | `DEV_PORT_INVALID`     | `--port` is not a number from 0 to 65535.                                                                                       |

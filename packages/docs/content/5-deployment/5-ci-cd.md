@@ -27,7 +27,7 @@ On your machine, the first deploy signs you in through the browser. CI can't, so
    | Account → **Secrets Store: Edit** | every app: the key to Alchemy's deploy state |
    | Account → **D1: Edit**            | D1 databases, as the scaffolded app has      |
    | Account → **Queues: Edit**        | `Queue.make` queues                          |
-   | Account → **Hyperdrive: Edit**    | `neon` databases                             |
+   | Account → **Hyperdrive: Edit**    | Postgres databases                           |
    | Zone → **Zone WAF: Edit**         | `waf` in `Cloudflare.make`                   |
 
    Secrets Store needs **Edit** even to read the key: Alchemy reads it through a temporary Worker bound to it.

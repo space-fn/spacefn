@@ -58,15 +58,15 @@ export const Main = Database.make("main");
 With no options, it's SQLite: D1 on Cloudflare, libSQL (a local file, or a server) on Bun. For Postgres, say so:
 
 ```ts [infra/db.ts]
-export const Analytics = Database.make("analytics", { dialect: "postgres", driver: "neon" });
+export const Analytics = Database.make("analytics", { dialect: "postgres" });
 ```
 
-| Option      | Values                                                                                                                                    |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `dialect`   | `sqlite` (the default) or `postgres`                                                                                                      |
-| `driver`    | SQLite: `d1`, `durable-object` (Cloudflare only) or `libsql`. Postgres: `postgres` (any server at `<BINDING>_URL`, the default) or `neon` |
-| `migrateOn` | `startup` (the default): pending migrations run as the App starts. `call`: only when you run `MainDb.migrate()`                           |
-| `open`      | `startup` (the default): the entry opens it. `manual`: your code opens it, as for one database per tenant                                 |
+| Option      | Values                                                                                                            |
+| ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| `dialect`   | `sqlite` (the default) or `postgres`                                                                              |
+| `driver`    | SQLite: `d1`, `durable-object` (Cloudflare only) or `libsql`. Postgres: `postgres`, any server at `<BINDING>_URL` |
+| `migrateOn` | `startup` (the default): pending migrations run as the App starts. `call`: only when you run `MainDb.migrate()`   |
+| `open`      | `startup` (the default): the entry opens it. `manual`: your code opens it, as for one database per tenant         |
 
 A name is lowercase letters, digits and `-`, starting with a letter. The runtime binding is `DB_` and the name in capitals: `DB_MAIN`.
 

@@ -65,7 +65,7 @@ space> post.title
 
 In dev it opens the databases `space dev` uses: libSQL and Postgres at their `.env` URLs, and for D1 and Durable Object SQLite the local file `space dev` keeps (run `space dev` once first; with several Durable Objects, the newest). Kv, Blob and Queues are the Bun Platform's local ones in `.space/data`. It never migrates.
 
-`--stage S` reads `.env.S` and opens that stage's Postgres, Neon or libSQL databases at `<BINDING>_URL`; D1 and Durable Object SQLite aren't reachable from the CLI. The session is read-only: a write fails with `REPL_READ_ONLY` on libSQL, and Postgres refuses it. `--write` lets it change data. On `prod` or `production` it asks before it starts.
+`--stage S` reads `.env.S` and opens that stage's Postgres or libSQL databases at `<BINDING>_URL`; D1 and Durable Object SQLite aren't reachable from the CLI. The session is read-only: a write fails with `REPL_READ_ONLY` on libSQL, and Postgres refuses it. `--write` lets it change data. On `prod` or `production` it asks before it starts.
 
 ## Database
 
