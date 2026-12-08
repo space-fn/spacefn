@@ -35,7 +35,33 @@ export interface BunOptions {
 	 * read-only: the App writes to `/data` (the volume) and `/tmp` (in memory).
 	 */
 	readonly writable?: boolean;
+	/**
+	 * The Docker the Apps are built and run in. Default: the active Docker
+	 * context of the machine that deploys. A Docker host URL, such as
+	 * `"ssh://pi@raspberrypi.local"`, deploys to another machine over SSH;
+	 * any other value names a context from `docker context ls`.
+	 */
+	readonly context?: string;
+	/** The CPU the images are built for, such as `"linux/arm64"` for a Raspberry Pi. Default: the Docker host's own. */
+	readonly platform?: ImagePlatform;
 }
+
+/** The CPUs an App's image can be built for. */
+export type ImagePlatform = "linux/amd64" | "linux/arm64";
+
+/** The environment that points the Docker CLI at `context`: a host URL or a context name. */
+export const dockerEnvironment = (context: string | undefined): Record<string, string> => {
+	if (!context) return {};
+	return /^[a-z]+:\/\//.test(context) ? { DOCKER_HOST: context } : { DOCKER_CONTEXT: context };
+};
+
+/** Where a deployed App answers: the remote machine's name for a published port, else the server itself. */
+export const appUrl = (options: BunOptions, port: number) => {
+	const host = options.host ?? "127.0.0.1";
+	const remote = options.context?.includes("://") ? new URL(options.context).hostname : undefined;
+	const loopback = host === "127.0.0.1" || host === "localhost";
+	return `http://${remote && !loopback ? remote : "localhost"}:${port}`;
+};
 
 /** How long a deploy waits for a new container to answer its health check. */
 const HEALTH_WAIT = Duration.seconds(90);
@@ -143,6 +169,7 @@ const deploy = (options: BunOptions) => (app: DeployApp) =>
 				build: {
 					context: ".",
 					dockerfile: "configs/Dockerfile",
+					...(options.platform ? { platform: options.platform } : {}),
 					...(app.out ? { args: { SPACE_APP: app.name } } : {}),
 				},
 			}),
@@ -172,7 +199,7 @@ const deploy = (options: BunOptions) => (app: DeployApp) =>
 		);
 		// Runs again for each new container, whose id is new.
 		yield* app.own("Serving", (id) => Serving(id, { name: container.name, id: container.id }));
-		return { url: `http://localhost:${port}` };
+		return { url: appUrl(options, port) };
 	});
 
 /** Where an App's container is published, and what it may do: no capability, and read-only files unless `writable`. */
@@ -191,12 +218,16 @@ const make = (options: BunOptions = {}): Platform => {
 	if (options.memory) megabytes(options.memory);
 	return {
 		name: "bun",
-		providers: () => Docker.providers(),
+		providers: () => {
+			// Every Docker CLI call of the deploy, the health check's included, reads these.
+			Object.assign(process.env, dockerEnvironment(options.context));
+			return Docker.providers();
+		},
 		// Deploy state on this machine, in .alchemy/. Pass Stack.make a shared `state` to deploy from CI.
 		state: () => Alchemy.localState(),
 		deploy: deploy(options),
 	};
 };
 
-/** The Bun Platform on 127.0.0.1:3000; `Bun.make({ port, host, memory })` picks another. */
+/** The Bun Platform on 127.0.0.1:3000; `Bun.make({ port, host, memory, context, platform })` changes it. */
 export const Bun: Platform & { readonly make: typeof make } = { ...make(), make };

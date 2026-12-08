@@ -2,7 +2,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { Layer } from "effect";
 
 import { Env } from "../../src/env.ts";
-import { containerHealth, containerLimits, runsClickHouse } from "../../src/infra/bun.ts";
+import {
+	appUrl,
+	containerHealth,
+	containerLimits,
+	dockerEnvironment,
+	runsClickHouse,
+} from "../../src/infra/bun.ts";
 import { encrypted, STATE_PASSPHRASE } from "../../src/infra/stack.ts";
 import { ClickHouse } from "../../src/observe.ts";
 import { INFRA } from "../../src/resource.ts";
@@ -60,5 +66,24 @@ describe("Observe's Telemetry store on Bun", () => {
 		expect(runsClickHouse(ClickHouse.make("telemetry")[INFRA])).toBe(true);
 		const own = ClickHouse.make("telemetry", { url: Env.secret("CLICKHOUSE_URL") });
 		expect(runsClickHouse(own[INFRA])).toBe(false);
+	});
+});
+
+describe("Deploying to another Docker", () => {
+	it("points the Docker CLI at a host URL or a named context", () => {
+		expect(dockerEnvironment(undefined)).toEqual({});
+		expect(dockerEnvironment("ssh://pi@raspberrypi.local")).toEqual({
+			DOCKER_HOST: "ssh://pi@raspberrypi.local",
+		});
+		expect(dockerEnvironment("homelab")).toEqual({ DOCKER_CONTEXT: "homelab" });
+	});
+
+	it("reports the remote machine's URL only when its port is published past loopback", () => {
+		expect(appUrl({}, 3000)).toBe("http://localhost:3000");
+		expect(appUrl({ context: "ssh://pi@raspberrypi.local" }, 3000)).toBe("http://localhost:3000");
+		expect(appUrl({ context: "ssh://pi@raspberrypi.local", host: "0.0.0.0" }, 3001)).toBe(
+			"http://raspberrypi.local:3001",
+		);
+		expect(appUrl({ context: "homelab", host: "0.0.0.0" }, 3000)).toBe("http://localhost:3000");
 	});
 });
