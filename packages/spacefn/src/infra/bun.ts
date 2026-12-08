@@ -44,6 +44,14 @@ export interface BunOptions {
 	readonly context?: string;
 	/** The CPU the images are built for, such as `"linux/arm64"` for a Raspberry Pi. Default: the Docker host's own. */
 	readonly platform?: ImagePlatform;
+	/**
+	 * Serves the Apps over HTTPS, in Stack order: the first App on the first
+	 * domain, and so on. A Caddy container on the host's network takes ports
+	 * 80 and 443, gets each domain a certificate from Let's Encrypt, and
+	 * proxies it to the App's port on `127.0.0.1`. Each domain's DNS has to
+	 * point at the machine. None by default: bring your own proxy.
+	 */
+	readonly domains?: ReadonlyArray<string>;
 }
 
 /** The CPUs an App's image can be built for. */
@@ -62,6 +70,41 @@ export const appUrl = (options: BunOptions, port: number) => {
 	const loopback = host === "127.0.0.1" || host === "localhost";
 	return `http://${remote && !loopback ? remote : "localhost"}:${port}`;
 };
+
+/** The reverse proxy `domains` runs. */
+export const CADDY_IMAGE = "caddy:2.10-alpine";
+
+/** The Caddyfile that serves each of `domains` from the port of the App at its index. */
+export const caddyfile = (options: BunOptions) =>
+	(options.domains ?? [])
+		.map(
+			(domain, index) =>
+				`${domain} {\n\treverse_proxy 127.0.0.1:${(options.port ?? PORT) + index}\n}\n`,
+		)
+		.join("\n");
+
+/** The Stack's one Caddy container, for `domains`: replaced when the Caddyfile changes; its certificates stay in a volume. */
+const caddy = (app: DeployApp, options: BunOptions) =>
+	app.shared(
+		"Caddy",
+		Effect.gen(function* () {
+			const data = yield* app.keep(Docker.Volume("CaddyData"));
+			return yield* Docker.Container("Caddy", {
+				image: CADDY_IMAGE,
+				start: true,
+				restart: "unless-stopped",
+				// The host's network: Caddy takes 80 and 443, and reaches the Apps on 127.0.0.1.
+				networkMode: "host",
+				volumes: [{ hostPath: data.name, containerPath: "/data" }],
+				environment: { CADDYFILE: caddyfile(options) },
+				command: [
+					"sh",
+					"-c",
+					'printf "%s" "$CADDYFILE" > /etc/caddy/Caddyfile && exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile',
+				],
+			});
+		}),
+	);
 
 /** How long a deploy waits for a new container to answer its health check. */
 const HEALTH_WAIT = Duration.seconds(90);
@@ -199,7 +242,9 @@ const deploy = (options: BunOptions) => (app: DeployApp) =>
 		);
 		// Runs again for each new container, whose id is new.
 		yield* app.own("Serving", (id) => Serving(id, { name: container.name, id: container.id }));
-		return { url: appUrl(options, port) };
+		const domain = options.domains?.[app.index];
+		if (options.domains?.length) yield* caddy(app, options);
+		return { url: domain ? `https://${domain}` : appUrl(options, port) };
 	});
 
 /** Where an App's container is published, and what it may do: no capability, and read-only files unless `writable`. */

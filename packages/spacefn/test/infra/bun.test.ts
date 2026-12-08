@@ -4,6 +4,7 @@ import { Layer } from "effect";
 import { Env } from "../../src/env.ts";
 import {
 	appUrl,
+	caddyfile,
 	containerHealth,
 	containerLimits,
 	dockerEnvironment,
@@ -85,5 +86,15 @@ describe("Deploying to another Docker", () => {
 			"http://raspberrypi.local:3001",
 		);
 		expect(appUrl({ context: "homelab", host: "0.0.0.0" }, 3000)).toBe("http://localhost:3000");
+	});
+});
+
+describe("HTTPS through Caddy", () => {
+	it("serves each domain from the port of the App at its index", () => {
+		expect(caddyfile({})).toBe("");
+		expect(caddyfile({ port: 8080, domains: ["shop.example.com", "admin.example.com"] })).toBe(
+			"shop.example.com {\n\treverse_proxy 127.0.0.1:8080\n}\n\n" +
+				"admin.example.com {\n\treverse_proxy 127.0.0.1:8081\n}\n",
+		);
 	});
 });
