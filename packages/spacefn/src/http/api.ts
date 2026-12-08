@@ -10,14 +10,19 @@ import {
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { PayloadTooLarge, SpaceError } from "../errors.ts";
-import { channelsOf, messageCodec, type ChannelInfo } from "../realtime/channel.ts";
+import {
+	ChannelOpened,
+	channelRpc,
+	channelsOf,
+	messageCodec,
+	type ChannelInfo,
+} from "../realtime/channel.ts";
 import { openChannel } from "../realtime/subscribe.ts";
 import { Bus } from "../services/bus.ts";
 import type { UserFor } from "../ui/access.ts";
 import {
 	apiGroup,
 	apiServices,
-	channelRpc,
 	RPC_PATH,
 	rpcChannels,
 	type ApiModule,
@@ -163,11 +168,18 @@ const builtChannel = (info: ChannelInfo, services: Context.Context<never>): Buil
 	return {
 		info,
 		open: (params) =>
-			Stream.unwrap(openChannel(info, params)).pipe(
-				// A message that no longer decodes was broadcast by another version: skipped.
-				Stream.mapEffect((json) => Effect.option(decode(json))),
-				Stream.filter(Option.isSome),
-				Stream.map((message) => message.value),
+			Stream.unwrap(
+				Effect.map(openChannel(info, params), (messages) =>
+					messages.pipe(
+						// A message that no longer decodes was broadcast by another version: skipped.
+						Stream.mapEffect((json) => Effect.option(decode(json))),
+						Stream.filter(Option.isSome),
+						Stream.map((message): unknown => message.value),
+						// Admitted and subscribed by now: every later broadcast arrives.
+						Stream.prepend([ChannelOpened.make({})]),
+					),
+				),
+			).pipe(
 				Stream.updateContext((context: Context.Context<any>) => Context.merge(services, context)),
 			) as unknown as Stream.Stream<unknown, unknown, HttpServerRequest.HttpServerRequest>,
 	};

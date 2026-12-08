@@ -48,6 +48,12 @@ export const Reconnected = Schema.TaggedStruct("Reconnected", {
 });
 export type Reconnected = typeof Reconnected.Type;
 
+/**
+ * @internal The first element of an `"rpc"` Channel's stream: the
+ * subscription is open, and every later broadcast arrives. The client drops it.
+ */
+export const ChannelOpened = Schema.TaggedStruct("~spacefn/ChannelOpened", {});
+
 /** What the server needs to serve a Channel. */
 export interface ChannelInfo {
 	readonly path: string;
@@ -104,7 +110,7 @@ const PARAM = /^:[A-Za-z_][A-Za-z0-9_]*$/;
 const SEGMENT = /^[A-Za-z0-9_.~-]+$/;
 
 /** The param names of `path`, or an error naming what's wrong with it. */
-const paramsOfPath = (path: string): readonly string[] => {
+export const paramsOfPath = (path: string): readonly string[] => {
 	const segments = path.split("/");
 	const names: string[] = [];
 	for (const segment of segments) {
@@ -132,6 +138,9 @@ export const fillPath = (path: string, params: Readonly<Record<string, string>>)
 /** @internal The Bus topic of a Channel's params. */
 export const channelTopic = (path: string, params: Readonly<Record<string, string>>): string =>
 	`channel:${fillPath(path, params)}`;
+
+/** @internal The RPC of an `"rpc"` Channel. */
+export const channelRpc = (path: string) => `channel:${path}`;
 
 /** @internal A message as the Bus carries it: its encoded JSON. */
 export const messageCodec = (messages: Schema.Top) =>
