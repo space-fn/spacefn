@@ -364,6 +364,8 @@ export const ingest = (
 	store: Store,
 	settings: Settings,
 	batch: {
+		/** The request's {@link batchKey}, which a retry repeats though rows read from it may not. */
+		readonly key?: string;
 		readonly spans?: readonly SpanRow[];
 		readonly logs?: readonly LogRow[];
 		readonly metrics?: readonly MetricRow[];
@@ -378,7 +380,7 @@ export const ingest = (
 		if (counts.length) {
 			// A batch sent again, as an exporter retries one whose answer it lost, counts once.
 			// The key goes in with the counts, so a copy arriving at once fails on it instead.
-			const key = yield* batchKey(spans);
+			const key = batch.key ?? (yield* batchKey(spans));
 			const seen = yield* query(connection, "SELECT 1 FROM counted_batches WHERE key = ?", [key]);
 			if (seen.length === 0)
 				yield* connection.atomic([
@@ -392,6 +394,7 @@ export const ingest = (
 		const kept = sample(spans, settings);
 		const traces = new Set(kept.map((s) => s.traceId));
 		yield* store.write({
+			...(batch.key === undefined ? {} : { key: batch.key }),
 			spans: kept,
 			logs: sampleLogs(batch.logs ?? [], traces, settings),
 			metrics: batch.metrics ?? [],

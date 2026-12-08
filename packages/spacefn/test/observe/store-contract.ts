@@ -304,6 +304,15 @@ export const storeContract = (
 			expect(yield* store.metrics({ since: 0, app })).toEqual(batch.metrics);
 		}));
 
+	test("stores a batch sent again under its key once, though its rows read differently", (store, app) =>
+		Effect.gen(function* () {
+			// A log sent with no time is given the time it arrives: the retry's differs.
+			const first = { key: `${app}-request`, spans: [], logs: [logRow(app)], metrics: [] };
+			yield* store.write(first);
+			yield* store.write({ ...first, logs: [logRow(app, { time: T + 1 })] });
+			expect(yield* store.logs({ since: 0, app })).toEqual(first.logs);
+		}));
+
 	test("writes nothing for an empty batch", (store, app) =>
 		Effect.gen(function* () {
 			yield* store.write(none);

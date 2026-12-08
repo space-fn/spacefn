@@ -92,10 +92,10 @@ export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 					message: `ClickHouse: ${cause instanceof Error ? cause.message : String(cause)}`,
 					hint: "Check the ClickHouse URL and that the server is up.",
 				});
-	const call = (sql: string, body?: string) =>
+	const call = (sql: string, body?: string, settings: Record<string, string> = {}) =>
 		Effect.tryPromise({
 			try: async () => {
-				const params = new URLSearchParams({ database, query: sql });
+				const params = new URLSearchParams({ database, query: sql, ...settings });
 				const response = await fetch(`${base}/?${params}`, {
 					method: "POST",
 					headers: auth ? { authorization: auth } : {},
@@ -140,7 +140,13 @@ export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 			catch: failure,
 		}),
 	);
-	const insert = (table: string, columns: readonly string[], rows: readonly unknown[][]) =>
+	// A batch with a key is known by it: a retry whose rows read differently is still dropped.
+	const insert = (
+		key: string | undefined,
+		table: string,
+		columns: readonly string[],
+		rows: readonly unknown[][],
+	) =>
 		rows.length === 0
 			? Effect.void
 			: call(
@@ -148,6 +154,7 @@ export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 					rows
 						.map((row) => JSON.stringify(Object.fromEntries(columns.map((c, i) => [c, row[i]]))))
 						.join("\n"),
+					key === undefined ? {} : { insert_deduplication_token: `${key}:${table}` },
 				);
 	const select = <A>(
 		table: string,
@@ -180,14 +187,14 @@ export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 	};
 	return {
 		name: "clickhouse",
-		write: ({ spans, logs, metrics }) =>
+		write: ({ key, spans, logs, metrics }) =>
 			init.pipe(
 				Effect.andThen(
 					Effect.all(
 						[
-							insert("spans", SPAN_COLUMNS, spans.map(spanValues)),
-							insert("logs", LOG_COLUMNS, logs.map(logValues)),
-							insert("metrics", METRIC_COLUMNS, metrics.map(metricValues)),
+							insert(key, "spans", SPAN_COLUMNS, spans.map(spanValues)),
+							insert(key, "logs", LOG_COLUMNS, logs.map(logValues)),
+							insert(key, "metrics", METRIC_COLUMNS, metrics.map(metricValues)),
 						],
 						{ discard: true },
 					),

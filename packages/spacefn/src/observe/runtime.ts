@@ -20,7 +20,7 @@ import { expire, ingest, recordClientException } from "./ingest.ts";
 import { tryDecode, type ClientException } from "./otlp.ts";
 import type { Observe, ObserveInfo } from "./resource.ts";
 import { ObserveRuntime } from "./service.ts";
-import { sqliteStore, TelemetryStore } from "./store.ts";
+import { batchKey, sqliteStore, TelemetryStore } from "./store.ts";
 
 export { ObserveDb } from "./db.ts";
 export { TelemetryStore } from "./store.ts";
@@ -216,7 +216,12 @@ export const receive = <A>(
 		if (rows === undefined)
 			return HttpServerResponse.jsonUnsafe({ error: "BadRequest" }, { status: 400 });
 		const runtime = yield* ObserveRuntime;
-		yield* ingest(runtime.connection, runtime.store, settingsOf(runtime), into(rows)).pipe(
+		// Known by the request, not the rows read from it: a retry repeats the one, not the other.
+		const key = yield* batchKey(body);
+		yield* ingest(runtime.connection, runtime.store, settingsOf(runtime), {
+			...into(rows),
+			key,
+		}).pipe(
 			Effect.catchCause((cause) =>
 				Effect.andThen(
 					Metric.update(droppedBatches, 1),
