@@ -7,7 +7,10 @@ import { Effect, Option } from "effect";
 import { gen } from "spacefn/internal/codegen";
 
 import { loadInfra } from "../../src/infra/load-infra.ts";
+import channel from "../../src/infra/make/channel.ts";
+import command from "../../src/infra/make/command.ts";
 import consoleCommand from "../../src/infra/make/console.ts";
+import endpoint from "../../src/infra/make/endpoint.ts";
 import event from "../../src/infra/make/event.ts";
 import { addImports, kebab, pascal, tableName } from "../../src/infra/make/generator.ts";
 import job from "../../src/infra/make/job.ts";
@@ -22,6 +25,7 @@ import module from "../../src/infra/make/module.ts";
 import notification from "../../src/infra/make/notification.ts";
 import page from "../../src/infra/make/page.ts";
 import policy from "../../src/infra/make/policy.ts";
+import query from "../../src/infra/make/query.ts";
 import { fixtureApp } from "./fixture.ts";
 
 const none = Option.none<string>();
@@ -188,6 +192,58 @@ describe("space make:*", () => {
 					readFile(join(root, "modules/shops/notifications.ts"), "utf8"),
 				);
 				expect(notices).toContain("\t\trecipient: User,\n\t\tqueue: Emails,");
+
+				yield* gen(root, "dev", yield* loadInfra(root));
+				const tsrs = spawnSync(
+					join(root, "node_modules", ".bin", "tsrs"),
+					["--noEmit", "-p", root],
+					{
+						encoding: "utf8",
+					},
+				);
+				expect(tsrs.stdout + tsrs.stderr).toBe("");
+			}).pipe(Effect.scoped),
+		120_000,
+	);
+
+	it.live(
+		"adds Queries, Commands, Endpoints and Channels to a fresh starter",
+		() =>
+			Effect.gen(function* () {
+				const app = yield* Effect.acquireRelease(
+					Effect.promise(() => fixtureApp("starter-bun")),
+					(fixture) => Effect.promise(fixture.cleanup),
+				);
+				const { root } = app;
+				const written = [
+					...(yield* query.run(root, { name: "FindTodo", module: none })),
+					...(yield* command.run(root, { name: "ArchiveTodo", module: none })),
+					...(yield* endpoint.run(root, { path: "webhooks/[id]", method: "post", app: none })),
+					...(yield* endpoint.run(root, { path: "status", method: "get", app: none })),
+					...(yield* channel.run(root, { name: "TodoUpdates", module: none })),
+				];
+				expect(written.map(({ file, action }) => `${action} ${file}`)).toEqual([
+					"updated modules/todos/api.ts",
+					"updated modules/todos/api.server.ts",
+					"updated modules/todos/api.ts",
+					"updated modules/todos/api.server.ts",
+					"created app/routes/webhooks/[id].ts",
+					"created app/routes/status.ts",
+					"updated modules/todos/api.ts",
+				]);
+
+				const handled = yield* Effect.flip(query.run(root, { name: "ListTodos", module: none }));
+				expect(handled.message).toBe("modules/todos/api.ts already declares ListTodos");
+				const server = yield* Effect.promise(() =>
+					readFile(join(root, "modules/todos/api.server.ts"), "utf8"),
+				);
+				expect(server).toContain("\tFindTodo: ({ id }) => Effect.succeed(");
+				expect(server).toContain("\tArchiveTodo: ({ id }) => Effect.log(");
+				const webhook = yield* Effect.promise(() =>
+					readFile(join(root, "app/routes/webhooks/[id].ts"), "utf8"),
+				);
+				expect(webhook).toContain("// POST /webhooks/:id:");
+				expect(webhook).toContain('Endpoint.post({ params, access: "authenticated" })');
 
 				yield* gen(root, "dev", yield* loadInfra(root));
 				const tsrs = spawnSync(

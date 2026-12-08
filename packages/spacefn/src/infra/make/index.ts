@@ -4,7 +4,10 @@ import { Command } from "effect/cli";
 
 import { report } from "../commands/kit.ts";
 import auth from "./auth.ts";
+import channel from "./channel.ts";
+import command from "./command.ts";
 import consoleCommand from "./console.ts";
+import endpoint from "./endpoint.ts";
 import event from "./event.ts";
 import type { Generator } from "./generator.ts";
 import job from "./job.ts";
@@ -15,6 +18,7 @@ import module from "./module.ts";
 import notification from "./notification.ts";
 import page from "./page.ts";
 import policy from "./policy.ts";
+import query from "./query.ts";
 import scaffold from "./scaffold.ts";
 import theme from "./theme.ts";
 
@@ -22,6 +26,10 @@ export const generators: readonly Generator[] = [
 	module,
 	model,
 	policy,
+	query,
+	command,
+	endpoint,
+	channel,
 	migration,
 	job,
 	event,
