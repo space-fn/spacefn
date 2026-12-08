@@ -1,17 +1,22 @@
 import { Config, Context, Effect, Layer } from "effect";
 import type { HttpClient } from "effect/http";
 
+import { attach, attachFrom } from "./attachment.ts";
 import { MailError, type MailMessage, type MailShape } from "./message.ts";
-import { infoOf, renderMail } from "./render.ts";
+import { infoOf, type NeedsOf, renderMail } from "./render.ts";
 import { resend, type ResendOptions } from "./resend.ts";
 
-export { MailError, type MailMessage, type MailShape } from "./message.ts";
+export type { AttachFromOptions, AttachOptions } from "./attachment.ts";
+export { type Attachment, MailError, type MailMessage, type MailShape } from "./message.ts";
+export { buildMime, type MimeOptions } from "./mime.ts";
 export {
 	isMailable,
 	Mailable,
 	renderMail,
 	type MailableClass,
+	type MailableNeeds,
 	type MailableOptions,
+	type NeedsOf,
 } from "./render.ts";
 export type { ResendOptions } from "./resend.ts";
 
@@ -55,8 +60,16 @@ const logged = (options: { readonly preview: boolean }): MailShape => ({
 					options.preview
 						? {
 								"mail.to": message.to.join(", "),
+								"mail.cc": (message.cc ?? []).join(", "),
 								"mail.subject": message.subject,
 								"mail.html": message.html,
+								"mail.attachments": JSON.stringify(
+									(message.attachments ?? []).map((a) => ({
+										filename: a.filename,
+										contentType: a.contentType,
+										size: a.content.length,
+									})),
+								),
 							}
 						: { "mail.recipients": message.to.length },
 				),
@@ -93,14 +106,22 @@ const missing: MailShape = {
  * `services` to send for real.
  */
 export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
-	/** Renders `mail` and sends it now. To send it later, send it from a Job. */
-	static readonly send = (
-		mail: object,
+	/**
+	 * Renders `mail` and sends it now. It fails if its attachments weigh more
+	 * than the driver takes. To send it later, use `Mail.job`.
+	 */
+	static readonly send = <M extends object>(
+		mail: M,
 		options?: SendOptions,
-	): Effect.Effect<void, MailError, Mail> =>
+	): Effect.Effect<void, MailError, Mail | NeedsOf<M>> =>
 		Effect.gen(function* () {
-			const message = yield* renderMail(mail);
 			const driver = yield* Mail;
+			const message = yield* renderMail(
+				mail,
+				driver.maxAttachmentBytes === undefined
+					? undefined
+					: { maxAttachmentBytes: driver.maxAttachmentBytes },
+			);
 			yield* driver.send(
 				options?.idempotencyKey === undefined
 					? message
@@ -111,6 +132,12 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 				attributes: { "mail.mailable": infoOf(mail).tag },
 			}),
 		);
+
+	/** A file to send with a Mailable, from its `attachments` option. */
+	static readonly attach = attach;
+
+	/** A file read from a Bucket when the Mailable is rendered: `Mail.attachFrom(Invoices, key)`. */
+	static readonly attachFrom = attachFrom;
 
 	/** Logs each message's recipients and subject instead of sending it. */
 	static readonly log: Layer.Layer<Mail> = Layer.succeed(Mail, logged({ preview: false }));

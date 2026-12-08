@@ -1,7 +1,8 @@
 import { type Duration, Effect, Redacted, Schedule } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { MailError, type MailShape } from "./message.ts";
+import { MailError, type MailShape, MiB } from "./message.ts";
+import { base64 } from "./mime.ts";
 
 export interface ResendOptions<E, R> {
 	/** The API key, e.g. an `Env.secret("RESEND_API_KEY")`. */
@@ -40,6 +41,8 @@ export const resend = <E, R>(
 			HttpClient.timeout(options.timeout ?? "30 seconds"),
 		);
 		return {
+			// Resend takes 40 MB once encoded; base64 grows a file by a third.
+			maxAttachmentBytes: 28 * MiB,
 			send: (message) =>
 				HttpClientRequest.post("https://api.resend.com/emails").pipe(
 					HttpClientRequest.bearerToken(token),
@@ -50,9 +53,21 @@ export const resend = <E, R>(
 					HttpClientRequest.bodyJsonUnsafe({
 						from: message.from ?? options.from,
 						to: message.to,
+						...(message.cc ? { cc: message.cc } : {}),
+						...(message.bcc ? { bcc: message.bcc } : {}),
+						...(message.replyTo ? { reply_to: message.replyTo } : {}),
 						subject: message.subject,
 						html: message.html,
 						...(message.text === undefined ? {} : { text: message.text }),
+						...(message.attachments
+							? {
+									attachments: message.attachments.map((a) => ({
+										filename: a.filename,
+										content: base64(a.content),
+										content_type: a.contentType,
+									})),
+								}
+							: {}),
 					}),
 					client.execute,
 					Effect.asVoid,
