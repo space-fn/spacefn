@@ -71,6 +71,7 @@ export default Stack.make("todo", {
 | `workersDev`        | `false` turns off the `workers.dev` address and preview URLs. On by default.                                    |
 | `compatibilityDate` | The Workers runtime's compatibility date. Pinned by spacefn, and raised with its releases.                      |
 | `waf`               | Blocks bot probes on `domain` with a WAF rule. Off by default; see [Blocking bot probes](#blocking-bot-probes). |
+| `memory`            | A Worker has `"128 MB"`, which can't be raised: more stops the deploy.                                          |
 
 A hostname goes to one Worker. In a Stack of several Apps, give each its own with `App.make("web", { uses, platform: Cloudflare.make({ domain }) })`. `space dev` ignores `domain`, `workersDev` and `waf`.
 

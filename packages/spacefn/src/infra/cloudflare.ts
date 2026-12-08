@@ -24,6 +24,7 @@ import {
 
 import { cloudflareProviders, PullConsumer } from "./cloudflare-pull.ts";
 import { neonProject } from "./neon.ts";
+import { megabytes, type Size } from "./size.ts";
 import type { DeployApp, Platform } from "./stack.ts";
 
 /** 14 days, the longest Cloudflare keeps a message: a failed Job is gone after that. */
@@ -57,7 +58,16 @@ export interface CloudflareDeployOptions {
 	 * those made in the dashboard or by another Stack.
 	 */
 	readonly waf?: boolean | CloudflareWaf;
+	/**
+	 * The memory each Worker needs. A Worker has 128 MB, which can't be
+	 * raised: more than `"128 MB"` is an error rather than a Worker that runs
+	 * out of memory.
+	 */
+	readonly memory?: Size;
 }
+
+/** The memory of a Worker, in MB. */
+export const WORKER_MEMORY = 128;
 
 /** The WAF rules `Cloudflare.make({ waf })` blocks, all on the App's `domain` only. */
 export interface CloudflareWaf {
@@ -420,13 +430,19 @@ const deployApp = (
 		return { url: worker.url };
 	});
 
-const make = (options: CloudflareDeployOptions = {}): Platform => ({
-	name: "cloudflare",
-	providers: cloudflareProviders,
-	// Deploy state in the Cloudflare account, so CI and other machines share it. Local under `space dev`.
-	state: () => (process.env.ALCHEMY_DEV ? Alchemy.localState() : CF.state()),
-	deploy: deploy(options),
-});
+const make = (options: CloudflareDeployOptions = {}): Platform => {
+	if (options.memory && megabytes(options.memory) > WORKER_MEMORY)
+		throw new Error(
+			`Cloudflare.make({ memory: "${options.memory}" }): a Worker has ${WORKER_MEMORY} MB, which can't be raised.`,
+		);
+	return {
+		name: "cloudflare",
+		providers: cloudflareProviders,
+		// Deploy state in the Cloudflare account, so CI and other machines share it. Local under `space dev`.
+		state: () => (process.env.ALCHEMY_DEV ? Alchemy.localState() : CF.state()),
+		deploy: deploy(options),
+	};
+};
 
 export const Cloudflare: Platform & {
 	/**
