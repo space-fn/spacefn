@@ -130,6 +130,7 @@ const source = (resource: Json | undefined) => {
 	return {
 		app: str(attrs.app) ?? str(attrs["service.name"]) ?? "unknown",
 		platform: str(attrs.platform) ?? "unknown",
+		instance: str(attrs["service.instance.id"]),
 	};
 };
 
@@ -219,7 +220,10 @@ export const decodeLogs = (body: Json): LogRow[] => {
 export const decodeMetrics = (body: Json): MetricRow[] => {
 	const rows: MetricRow[] = [];
 	for (const resourceMetrics of body.resourceMetrics ?? []) {
-		const { app, platform } = source(resourceMetrics.resource);
+		const { app, platform, instance } = source(resourceMetrics.resource);
+		// Each instance sends its own cumulative totals: mixed into one series, they would
+		// read as a counter that jumps up and down.
+		const own = instance === undefined ? {} : { "service.instance.id": instance };
 		for (const scope of resourceMetrics.scopeMetrics ?? [])
 			for (const metric of scope.metrics ?? []) {
 				const kind = metric.sum
@@ -242,7 +246,7 @@ export const decodeMetrics = (body: Json): MetricRow[] => {
 						kind,
 						value,
 						count: kind === "histogram" ? Number(point.count ?? 0) : 1,
-						attributes: attributes(point.attributes),
+						attributes: { ...attributes(point.attributes), ...own },
 					});
 				}
 			}

@@ -112,4 +112,19 @@ describe("OTLP metric points", () => {
 		];
 		expect(rows).toEqual([]);
 	});
+
+	it("keeps each instance of an App a series of its own", () => {
+		const of = (id: string) => ({
+			attributes: [
+				...resource.attributes,
+				{ key: "service.instance.id", value: { stringValue: id } },
+			],
+		});
+		const point = { gauge: { dataPoints: [{ timeUnixNano: "1000000", asInt: "1" }] } };
+		const rows = [...metric(of("one"), point), ...metric(of("two"), point)];
+		expect(rows.map((r) => r.attributes)).toEqual([
+			{ "service.instance.id": "one" },
+			{ "service.instance.id": "two" },
+		]);
+	});
 });

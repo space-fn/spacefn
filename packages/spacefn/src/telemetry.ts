@@ -111,6 +111,13 @@ const withConceptMetrics = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
 	);
 
 /**
+ * This process's (or Worker isolate's) instance of the App, made when first asked
+ * for: a Worker can't make random values at the top of a module.
+ */
+let instance: string | undefined;
+const instanceId = () => (instance ??= crypto.randomUUID());
+
+/**
  * Traces, logs and metrics over OTLP. When the App's `uses` lists Observe,
  * they go to it (`SPACE_OBSERVE_URL`, set by the Platform), and also to
  * `OTEL_EXPORTER_OTLP_ENDPOINT` when that is set. Otherwise the standard
@@ -137,7 +144,12 @@ export const telemetry = (
 			);
 			const resource = {
 				serviceName: name,
-				attributes: { app: manifest.name, platform: manifest.platform ?? "bun" },
+				attributes: {
+					app: manifest.name,
+					platform: manifest.platform ?? "bun",
+					// Each instance sends its own cumulative metrics: Observe keeps them apart.
+					"service.instance.id": instanceId(),
+				},
 			};
 			const observe = manifest.resources
 				.map((r) => r[INFRA] as { kind: string; token?: { name: string } })
