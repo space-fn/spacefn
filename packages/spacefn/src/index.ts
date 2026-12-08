@@ -185,10 +185,12 @@ export {
 export {
 	clientAddress,
 	clientNetwork,
-	rateLimit,
+	RateLimit,
+	rateLimited,
 	RateLimiter,
 	RateLimiterError,
 	type RateHit,
+	type RateLimitDeclaration,
 	type RateLimiterShape,
 	type RateLimitOptions,
 } from "./services/rate-limiter.ts";

@@ -9,7 +9,7 @@ import {
 	Kv,
 	Lock,
 	Queue,
-	rateLimit,
+	RateLimit,
 	Schedule,
 	resources,
 	Endpoint,
@@ -26,6 +26,7 @@ import {
 
 const Emails = Queue.make("emails");
 const Sync = Lock.make("sync", { key: Schema.String, ttl: "1 minute" });
+const Limited = RateLimit.make("test", { limit: 2, window: "1 minute" });
 
 class SendEmail extends Job.Class<SendEmail>("SendEmail")(
 	{ to: Schema.String },
@@ -147,9 +148,7 @@ const manifest = {
 		{
 			...at("/limited"),
 			module: {
-				default: Endpoint.get({ access: "anyone" }).handle(() =>
-					Effect.as(rateLimit("test", { limit: 2, window: "1 minute" }), "ok"),
-				),
+				default: Endpoint.get({ access: "anyone" }).handle(() => Effect.as(Limited.hit(), "ok")),
 			},
 		},
 		{
