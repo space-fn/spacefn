@@ -130,7 +130,15 @@ export const renderDb = (db: PlannedDb): string => {
 		"",
 		...renderTables(db),
 		"",
-		`export class ${className} extends database<${className}, Queries>()({ name, migrations, queries, migrateOn }) {`,
+		...(db.driver === "d1"
+			? [
+					"/**",
+					" * On D1, which has no transactions: write what must apply together with",
+					` * \`${className}.atomic([...])\`, one batch that applies whole or not at all.`,
+					" */",
+				]
+			: []),
+		`export class ${className} extends database<${className}, Queries, typeof driver>()({ name, migrations, queries, migrateOn }) {`,
 		"\t// The database Resource it is, so App.make can tell an App that uses it from its uses.",
 		`\tdeclare readonly "~spacefn/resource": ${str(`database:${db.name}`)};`,
 		"\t// The schema its migrations leave, so a Model that drifts from it is a type error.",
