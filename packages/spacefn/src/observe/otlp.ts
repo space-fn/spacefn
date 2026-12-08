@@ -250,15 +250,11 @@ export const decodeMetrics = (body: Json): MetricRow[] => {
 	return rows;
 };
 
-/** A data point's value; a histogram's is its sum. `null`, as JSON writes NaN, is NaN. */
+/**
+ * A data point's value; a histogram's is its sum. One it doesn't have, as a histogram
+ * of negative values may not, or `null`, as JSON writes NaN, is NaN: no reading.
+ */
 const pointValue = (kind: MetricRow["kind"], point: Json) => {
-	const raw =
-		kind === "histogram"
-			? (point.sum ?? 0)
-			: "asDouble" in point
-				? point.asDouble
-				: "asInt" in point
-					? point.asInt
-					: 0;
-	return raw === null ? Number.NaN : Number(raw);
+	const raw = kind === "histogram" ? point.sum : "asDouble" in point ? point.asDouble : point.asInt;
+	return raw === null || raw === undefined ? Number.NaN : Number(raw);
 };
