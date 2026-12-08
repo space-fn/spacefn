@@ -1,11 +1,23 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Fiber, Layer, Schema, Stream } from "effect";
+import { TestClock } from "effect/testing";
+import { Route } from "effect/ui";
+import { Html } from "effect/ui/html";
 
 import { Api } from "../src/http/api.ts";
-import { channelsOf, channelTopic, make, type ParamsOf } from "../src/realtime/channel.ts";
+import {
+	channelInfo,
+	channelsOf,
+	channelTopic,
+	make,
+	type ParamsOf,
+} from "../src/realtime/channel.ts";
+import { ChannelClient, channelSubscription, rpcChannelClient } from "../src/realtime/client.ts";
 import { sseEvent } from "../src/realtime/sse.ts";
 import { Bus } from "../src/services/bus.ts";
+import { pageView } from "../src/ui.ts";
 import { Command } from "../src/ui/define.ts";
+import { Page } from "../src/ui/page.ts";
 import { serve } from "./serve.ts";
 
 const Shipped = Schema.TaggedStruct("Shipped", { at: Schema.String });
@@ -136,13 +148,14 @@ describe("an sse Channel", () => {
 describe("an rpc Channel", () => {
 	it("streams what's broadcast to its params, once access lets the caller in", async () => {
 		await using app = serve({ api }, Bus.memory);
-		// The answer starts with its first message: subscribe, let it open, then broadcast.
-		const answer = app.rpc({ key: "channel:orders/:id" }, { id: "42" });
-		await new Promise((resolve) => setTimeout(resolve, 20));
+		const next = reader(await app.rpc({ key: "channel:orders/:id" }, { id: "42" }));
+		// The first message says the subscription is open.
+		expect(JSON.parse(await next("\n"))).toMatchObject({
+			_tag: "Chunk",
+			values: [{ _tag: "~spacefn/ChannelOpened" }],
+		});
 		await app.rpc(Ship, { id: "42" });
-		const next = reader(await answer);
-		const line = await next("\n");
-		expect(JSON.parse(line)).toMatchObject({
+		expect(JSON.parse(await next("\n"))).toMatchObject({
 			_tag: "Chunk",
 			values: [{ _tag: "Shipped", at: "noon" }],
 		});
@@ -154,5 +167,124 @@ describe("an rpc Channel", () => {
 		const response = await app.rpc({ key: "channel:orders/:id" }, { id: "secret" });
 		const line = await reader(response)("\n");
 		expect(line).toMatch(/"_tag":"Exit".*Forbidden/);
+	});
+});
+
+describe("the browser's ChannelClient", () => {
+	const info = channelInfo(OrderChannel)!;
+	const opened = { _tag: "~spacefn/ChannelOpened" };
+
+	it.effect("drops the open marker, and reconnects after a break with Reconnected", () =>
+		Effect.gen(function* () {
+			const calls: unknown[] = [];
+			const answers = [
+				Stream.make(opened, { _tag: "Shipped", at: "1" }),
+				Stream.fail({ _tag: "RpcClientError" }),
+				Stream.make(opened, { _tag: "Cancelled" }),
+			];
+			const client = rpcChannelClient((tag, payload) => {
+				calls.push([tag, payload]);
+				return answers.shift() ?? Stream.never;
+			});
+			const fiber = yield* client
+				.subscribe(info, { id: "42" })
+				.pipe(Stream.take(3), Stream.runCollect, Effect.forkChild);
+			yield* TestClock.adjust("1 minute");
+			expect(yield* Fiber.join(fiber)).toEqual([
+				{ _tag: "Shipped", at: "1" },
+				{ _tag: "Reconnected", channel: "orders/:id" },
+				{ _tag: "Cancelled" },
+			]);
+			expect(calls[0]).toEqual(["channel:orders/:id", { id: "42" }]);
+			expect(calls).toHaveLength(3);
+		}),
+	);
+
+	it.effect("stops when access refuses the subscription", () =>
+		Effect.gen(function* () {
+			let calls = 0;
+			const client = rpcChannelClient(() => {
+				calls++;
+				return Stream.fail({ _tag: "Forbidden" });
+			});
+			const fiber = yield* client
+				.subscribe(info, { id: "42" })
+				.pipe(Stream.runCollect, Effect.forkChild);
+			yield* TestClock.adjust("1 minute");
+			expect(yield* Fiber.join(fiber)).toEqual([]);
+			expect(calls).toBe(1);
+		}),
+	);
+
+	it.effect("subscribes a Page's Subscription with its params, keyed on them", () =>
+		Effect.gen(function* () {
+			const subscription = channelSubscription(info, { id: "42" });
+			expect(subscription.key).toBe('channel orders/::id:"42"');
+			const seen = yield* Stream.runCollect(subscription.stream).pipe(
+				Effect.provide(
+					Layer.succeed(ChannelClient, {
+						subscribe: (_, params) => Stream.make(params),
+					}),
+				),
+			);
+			expect(seen).toEqual([{ id: "42" }]);
+			// The server has no ChannelClient: nothing.
+			expect(yield* Stream.runCollect(subscription.stream)).toEqual([]);
+		}),
+	);
+});
+
+describe("Page.channel", () => {
+	const Model = Schema.Struct({ status: Schema.String });
+	const OrderPage = Page.params({ id: Schema.String })
+		.model(Model)
+		.channel(OrderChannel, ({ params }) => ({ id: params.id }))
+		.make({
+			init: () => ({ status: "placed" }),
+			update: ($, message) => {
+				switch (message._tag) {
+					case "Shipped":
+						return { status: `shipped at ${message.at}` };
+					case "Cancelled":
+						return { status: "cancelled" };
+					case "Reconnected":
+						return $.model;
+				}
+			},
+			view: (h, model) => h.p(`Order ${h.props.params.id}: ${model.status}`),
+		});
+	const AppRoute = Route.union({
+		OrdersId: Route.make("/orders/:id", { params: { id: Schema.String } }),
+	});
+	const App = Html.component({
+		name: "App",
+		props: Schema.Struct({ route: AppRoute }),
+		model: Schema.Struct({}),
+		message: Schema.Never,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			AppRoute.match(h.props.route, {
+				OrdersId: (route) => pageView(h, OrderPage, route, "orders"),
+			}),
+	});
+	const ui = {
+		pages: [
+			{
+				path: "/orders/:id" as const,
+				params: ["id"],
+				file: "app/routes/orders/[id].ts",
+				tag: "OrdersId",
+			},
+		],
+		module: { App, AppRoute, tags: () => "", pages: { OrdersId: OrderPage } },
+	};
+
+	it("renders on the server, where nothing subscribes", async () => {
+		await using app = serve({ ui, api }, Bus.memory);
+		const response = await app.fetch("/orders/42");
+		expect(response.status).toBe(200);
+		expect(await response.text()).toContain("<p>Order 42: placed</p>");
 	});
 });
