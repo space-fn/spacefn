@@ -4,16 +4,16 @@ import { fileURLToPath } from "node:url";
 
 const own = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const template = resolve(own, "template");
-/** What differs by Platform: `infra/app.ts` and `infra/db.ts`, and on Node `configs/Dockerfile`. */
+/** What differs by Platform: `infra/app.ts` and `infra/db.ts`, and on Bun `configs/Dockerfile`. */
 const platforms = resolve(own, "platforms");
 
-/** Where the app runs. The Node Platform's server runs on Bun, in Docker. */
-export type Platform = "cloudflare" | "node";
-export const PLATFORMS: readonly Platform[] = ["cloudflare", "node"];
+/** Where the app runs. The Bun Platform runs each App on Bun, in Docker. */
+export type Platform = "cloudflare" | "bun";
+export const PLATFORMS: readonly Platform[] = ["cloudflare", "bun"];
 
-/** A Platform as the CLI takes it: `bun` is the old name for `node`. */
+/** A Platform as the CLI takes it: `node` is the old name for `bun`, kept for one release. */
 export const toPlatform = (value: string): Platform | undefined =>
-	value === "bun" ? "node" : PLATFORMS.find((platform) => platform === value);
+	value === "node" ? "bun" : PLATFORMS.find((platform) => platform === value);
 
 /** The spacefn release this scaffolder ships with: they're released together, at one version. */
 export const SPACEFN_VERSION = `^${(JSON.parse(readFileSync(resolve(own, "package.json"), "utf8")) as { version: string }).version}`;
@@ -167,10 +167,10 @@ const withLint = (dir: string) => {
 	);
 	replace(
 		"README.md",
-		"| `npm test`        | Runs the tests                                                 |\n",
-		"| `npm test`        | Runs the tests                                                 |\n" +
-			"| `npm run check`   | Checks formatting (oxfmt), lint (oxlint) and types             |\n" +
-			"| `npm run fmt`     | Formats the code with oxfmt                                    |\n",
+		"| `npm test`        | Runs the tests                                                |\n",
+		"| `npm test`        | Runs the tests                                                |\n" +
+			"| `npm run check`   | Checks formatting (oxfmt), lint (oxlint) and types            |\n" +
+			"| `npm run fmt`     | Formats the code with oxfmt                                   |\n",
 	);
 };
 
