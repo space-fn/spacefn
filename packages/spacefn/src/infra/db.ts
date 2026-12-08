@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 
 import { createClient } from "@libsql/client";
@@ -9,6 +10,7 @@ import type { PlatformName } from "spacefn";
 import { dbClassName, type PlannedDb } from "spacefn/internal/codegen";
 import {
 	applyMigrations,
+	LEDGER,
 	libsqlConnection,
 	migrationStatus,
 	postgres,
@@ -356,4 +358,52 @@ export const formatReport = (report: DbReport): string => {
 			return [`${report.db}:`, ...(lines.length ? lines : ["  no migrations"])].join("\n");
 		}
 	}
+};
+
+/** Where `space dev` keeps a Cloudflare App's local data: D1 and DO SQLite are `.sqlite` files under it. */
+export const LOCAL_DATA = join(".alchemy", "local");
+
+const sqliteFiles = async (dir: string): Promise<string[]> => {
+	if (!existsSync(dir)) return [];
+	const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+	return entries
+		.filter((entry) => entry.isFile() && entry.name.endsWith(".sqlite"))
+		.map((entry) => join(entry.parentPath, entry.name));
+};
+
+/** The migration ids a SQLite file's ledger lists, or none when it has no ledger. */
+const ledgerIds = (file: string): readonly string[] => {
+	let db: DatabaseSync | undefined;
+	try {
+		db = new DatabaseSync(file, { readOnly: true });
+		return db
+			.prepare(`SELECT id FROM ${LEDGER}`)
+			.all()
+			.map((row) => String(row.id));
+	} catch {
+		return [];
+	} finally {
+		db?.close();
+	}
+};
+
+/**
+ * The local SQLite file of a D1 or DO SQLite database: the one under
+ * `.alchemy/local` whose migration ledger lists only that database's
+ * migrations, the most recently written when several do (one per Durable
+ * Object). The files are named by hashes, so the ledger is what tells them apart.
+ */
+export const localSqliteFile = async (
+	root: string,
+	db: { readonly migrations: readonly { readonly id: string }[] },
+): Promise<{ readonly file: string; readonly of: number } | undefined> => {
+	const ids = new Set(db.migrations.map((migration) => migration.id));
+	const matches: { file: string; at: number }[] = [];
+	for (const file of await sqliteFiles(join(root, LOCAL_DATA))) {
+		const applied = ledgerIds(file);
+		if (applied.length > 0 && applied.every((id) => ids.has(id)))
+			matches.push({ file, at: (await stat(file)).mtimeMs });
+	}
+	const newest = matches.sort((a, b) => b.at - a.at)[0];
+	return newest && { file: newest.file, of: matches.length };
 };

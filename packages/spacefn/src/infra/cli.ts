@@ -31,6 +31,7 @@ import {
 	migrateStatusCommand,
 } from "./commands/migrate.ts";
 import { newCommand } from "./commands/new.ts";
+import { replCommand } from "./commands/repl.ts";
 import { routeListCommand } from "./commands/route-list.ts";
 import { consoleCommands, consoleFiles, formatList } from "./console.ts";
 import { devNode, devNodeWithObserve, observePort } from "./dev.ts";
@@ -296,6 +297,7 @@ const builtins = [
 	upCommand,
 	jobsFailedCommand,
 	jobsRetryCommand,
+	replCommand,
 	langAddCommand,
 	langSetCommand,
 	keyGenerateCommand,
