@@ -166,6 +166,7 @@ export const basics = (userId: number) =>
 ```
 
 - `find(key)` gives an `Option`; `findOrFail(key)` and `firstOrFail()` fail with `NotFound`, which a route answers with a 404. `count()` counts.
+- `upsert(input, { on: [Product.sku] })` inserts a row, or updates the one with the same `sku`, in one statement, and gives it as stored. The `on` columns need a unique index. The update sets every column the insert has that an update may set, less the `on` ones; `update: [Product.price]` narrows it. `createdAt` stays, and `updatedAt` sets itself.
 - Each column is a static with `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `contains`, `startsWith`, `endsWith`, `in`, `isNull`, `asc` and `desc`; `Model.and` and `Model.or` combine conditions. Every column is also in `User.columns`, which is the only way to a field named like a class's own static: `User.name` is the class's name (`Function.name`), a string, so `User.name.asc()` doesn't type-check; write `User.columns.name.asc()`. The same goes for `length`.
 - `like` takes its pattern as it is, so a `%` or `_` in it is a wildcard. For text a user typed, use `contains`, `startsWith` or `endsWith`: they escape it, so a search for `%` doesn't match every row. In a query file, pass `Model.escapeLike(q)` and end the pattern with `ESCAPE '\'`.
 - **Relations** load onto each row with `.with(Todo.attachments, Todo.user)`; see [Relationships](#relationships).
