@@ -8,6 +8,7 @@ import { MailError, type MailMessage, type MailShape } from "./message.ts";
 import { infoOf, type NeedsOf, renderMail } from "./render.ts";
 import { resend, type ResendOptions } from "./resend.ts";
 import { ses, type SesOptions } from "./ses.ts";
+import { smtp, type SmtpOptions } from "./smtp.ts";
 
 export type { AttachFromOptions, AttachOptions } from "./attachment.ts";
 export { type Attachment, MailError, type MailMessage, type MailShape } from "./message.ts";
@@ -23,6 +24,7 @@ export {
 } from "./render.ts";
 export type { ResendOptions } from "./resend.ts";
 export type { SesOptions } from "./ses.ts";
+export type { SmtpOptions } from "./smtp.ts";
 export { mailerBinding, type MailerInfo, type MailerResource, type MailerShape } from "./mailer.ts";
 
 export interface SendOptions {
@@ -192,6 +194,18 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 				return yield* ses(yield* mailer, options);
 			}),
 		);
+
+	/**
+	 * Sends through an SMTP server, on Node, AWS and in `space dev`: not on
+	 * Workers, which have no node:net.
+	 *
+	 * ```ts
+	 * Mail.smtp({ host: "smtp.example.com", auth: { user: "shop", password: Env.secret("SMTP_PASSWORD") }, from: "hello@example.com" })
+	 * ```
+	 */
+	static readonly smtp = <E = never, R = never>(
+		options: SmtpOptions<E, R>,
+	): Layer.Layer<Mail, E, R> => Layer.effect(Mail, smtp(options));
 
 	/**
 	 * Sends through Resend's HTTP API. A send that fails for a while (a 429, a
