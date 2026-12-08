@@ -28,14 +28,14 @@ Constraints the code can't show:
 
 ## Wave 3 (parallel)
 
-7. **Typed names through codegen** (decisions 1, 3): `refreshOn` takes Event classes or tags checked against `Register["events"]`; `Page.search` takes a Schema record; `App.make({ modules })` checks a `Register["modules"]` union; codegen writes both unions. Files: `src/ui/{define,page}.ts`, `src/codegen/**`, `src/app.ts`, docs `6-guides/{3-pages,15-realtime}.md`. Done when a misspelt event tag, search key or module name is a `@ts-expect-error` test. Status: running (here)
-8. **Events, Jobs, Channels, Observe** (decisions 14, 16, 21): `Listen.to(Event, ...)` → `Event.listen([...])`; `unique.for` → `unique.ttl`; `Channel.Here`, `Joining`, `Leaving`, `Reconnected`; `Observe.make("observe", { access: Role.has(...) })`. Files: `src/jobs/**`, `src/realtime/**`, `src/observe/resource.ts`, `src/infra/make/event.ts`, docs `6-guides/{7-jobs,10-observe,15-realtime}.md`. Done when the examples use the new names and the old ones are gone. Status: running (events)
-9. **Kit** (decision 23): `Table.view`, `Table.page`, `Shell.view`; the Kit's Command names are reserved, so an App declaring one is an error. Files: `src/kit/**`, docs `6-guides/11-kit.md`. Done when the Kit's tests and the examples use one casing per block. Status: running (kit)
-10. **Generators** (decision 27): `make:query`, `make:command`, `make:endpoint`, `make:channel`. Files: `src/infra/make/**` (new files plus `index.ts`), `src/infra/cli.ts`, docs `7-reference/2-cli.md`. Done when each generator writes files that type-check in a fresh starter. Status: running (generators)
+7. **Typed names through codegen** (decisions 1, 3): `refreshOn` takes Event classes or tags checked against `Register["events"]`; `Page.search` takes a Schema record; `App.make({ modules })` checks a `Register["modules"]` union; codegen writes both unions. Files: `src/ui/{define,page}.ts`, `src/codegen/**`, `src/app.ts`, docs `6-guides/{3-pages,15-realtime}.md`. Done when a misspelt event tag, search key or module name is a `@ts-expect-error` test. Status: done (a2fe9a1c)
+8. **Events, Jobs, Channels, Observe** (decisions 14, 16, 21): `Listen.to(Event, ...)` → `Event.listen([...])`; `unique.for` → `unique.ttl`; `Channel.Here`, `Joining`, `Leaving`, `Reconnected`; `Observe.make("observe", { access: Role.has(...) })`. Files: `src/jobs/**`, `src/realtime/**`, `src/observe/resource.ts`, `src/infra/make/event.ts`, docs `6-guides/{7-jobs,10-observe,15-realtime}.md`. Done when the examples use the new names and the old ones are gone. Status: done (d61706c0)
+9. **Kit** (decision 23): `Table.view`, `Table.page`, `Shell.view`; the Kit's Command names are reserved, so an App declaring one is an error. Files: `src/kit/**`, docs `6-guides/11-kit.md`. Done when the Kit's tests and the examples use one casing per block. Status: done (a0b487ae)
+10. **Generators** (decision 27): `make:query`, `make:command`, `make:endpoint`, `make:channel`. Files: `src/infra/make/**` (new files plus `index.ts`), `src/infra/cli.ts`, docs `7-reference/2-cli.md`. Done when each generator writes files that type-check in a fresh starter. Status: done (1b4a853a)
 
 ## Wave 4
 
-11. **Locale** (decision 24): `Locale` and `Translation` replace `Lang`; `space locale:` and `locale:add` replace `lang:`. Files: `src/lang/**`, `src/ui/lang.ts`, `src/kit/lang.ts`, `src/infra/{commands/lang,lang-files}.ts`, `src/codegen/{plan-lang,render-lang}.ts`, docs `6-guides/13-i18n.md`. Done when no public `Lang` name is left. Status: todo
+11. **Locale** (decision 24): `Locale` and `Translation` replace `Lang`; `space locale:` and `locale:add` replace `lang:`. Files: `src/lang/**`, `src/ui/lang.ts`, `src/kit/lang.ts`, `src/infra/{commands/lang,lang-files}.ts`, `src/codegen/{plan-lang,render-lang}.ts`, docs `6-guides/13-i18n.md`. Done when no public `Lang` name is left. Status: running (here)
 
 ## Wave 5
 
