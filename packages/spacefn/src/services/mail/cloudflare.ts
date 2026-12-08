@@ -31,7 +31,7 @@ export interface SendEmail {
 
 /**
  * The Worker's `send_email` bindings by name, which the Cloudflare Platform's
- * `platform(manifest)` gives: `Mail.cloudflare` runs nowhere else.
+ * `platform(manifest)` gives: `MailDriver.cloudflare` runs nowhere else.
  */
 export class SendEmailBindings extends Context.Service<
 	SendEmailBindings,

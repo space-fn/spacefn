@@ -8,7 +8,7 @@ import { OtlpExporter } from "effect/observability";
 import {
 	Bus,
 	formatSpaceError,
-	Mail,
+	MailDriver,
 	SpaceError,
 	type ManifestDb,
 	type SpaceApp,
@@ -98,7 +98,7 @@ export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 		Layer.provideMerge(clients),
 		Layer.merge(onceBus),
 		Layer.merge(sharpImages),
-		Layer.merge(Mail.platform(manifest)),
+		Layer.merge(MailDriver.platform(manifest)),
 		Layer.merge(Layer.succeed(DbConnector, connect)),
 	);
 
