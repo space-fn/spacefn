@@ -42,6 +42,12 @@ export interface DeployBucket extends DeployBinding {
 	readonly directUploads: boolean;
 }
 
+/** A queue an App's Jobs run on. */
+export interface DeployConsumer extends DeployBinding {
+	/** At most this many of its Jobs at once; `undefined` is the Platform's default. */
+	readonly concurrency: number | undefined;
+}
+
 export interface DeployClass {
 	readonly className: string;
 	readonly binding: string;
@@ -67,7 +73,7 @@ export interface DeployApp {
 	/** The Mailers it lists: `name` is the domain each sends from. */
 	readonly mailers: readonly DeployBinding[];
 	/** The queues its entry's `jobs` run on. */
-	readonly consumes: readonly DeployBinding[];
+	readonly consumes: readonly DeployConsumer[];
 	/** Its entry's `schedule`: five-field cron expressions in UTC. */
 	readonly crons: readonly string[];
 	readonly durableObjects: readonly DeployClass[];
@@ -293,7 +299,10 @@ const deployOf = (
 			.filter((info): info is MailerInfo => info.kind === "mailer")
 			.map((info) => ({ name: info.domain, binding: info.binding }));
 		const background = yield* loadBackground(process.cwd(), generated.entry);
-		const consumes = background.queues.map(queue);
+		const consumes = background.queues.map((info): DeployConsumer => ({
+			...queue(info),
+			concurrency: info.concurrency,
+		}));
 		const crons = [...new Set(background.schedule.flatMap((task) => task.crons))];
 		const devPort = process.env.SPACE_DEV_PORT;
 		return {

@@ -86,7 +86,21 @@ Rules worth knowing:
 - The handler gets the run as a second argument: `run.attempts` is 1 on the first, `run.id` identifies the message in logs.
 - Several Jobs can share a queue. Delivery is at least once on every Platform, so a Job may run twice: make its handler safe for that. There are no unique Jobs either: the same Job dispatched twice is queued twice. Where a second run would do harm (a charge, an email), have the handler check first, with a row or a `Kv` key it writes when done, or pass an `idempotencyKey` as `SendDueMail` does.
 
-On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Node it is a table in the state database, and the jobs process runs it, one Job of a queue at a time: a slow Job holds back the ones behind it on its queue, and another jobs process on the same state database adds a second at a time. A message whose process died is delivered again about a minute later.
+On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Node it is a table in the state database, and the jobs process runs it, one Job of a queue at a time unless the queue sets `concurrency`: a slow Job holds back the ones behind it on its queue, and another jobs process on the same state database adds a second at a time. A message whose process died is delivered again about a minute later.
+
+### Concurrency
+
+A queue can cap how many of its Jobs run at once, for an API with a rate limit or a database that takes so many connections:
+
+```ts [infra/queues.ts]
+export const Thumbnails = Queue.make("thumbnails", { concurrency: 5 });
+```
+
+Without it, each Platform runs as many as it likes. With it:
+
+- **Node** runs up to 5 of a batch side by side, and claims at least 5 messages at a time. Each jobs process has its own 5.
+- **Cloudflare** runs up to 5 batches at once, each batch one message after another (the consumer's `maxConcurrency`).
+- **AWS** runs up to 5 batches at once, each one message after another (the event source's maximum concurrency). Lambda can't go below 2, so `concurrency: 1` stops the deploy: to run one Job per key at a time, make it a Unique job instead.
 
 ### Failed Jobs
 

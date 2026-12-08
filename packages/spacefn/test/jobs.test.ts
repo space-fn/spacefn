@@ -10,6 +10,7 @@ import {
 	consumeBatch,
 	JobDispatcher,
 	jobsByQueue,
+	queueConcurrency,
 	runEnvelope,
 	type Delivery,
 } from "../src/jobs/job.ts";
@@ -292,6 +293,41 @@ describe("Job", () => {
 			expect(settled).toEqual(["ack 1", "retry 2 30s", "ack 3"]);
 		}).pipe(Effect.provide(withLog)),
 	);
+
+	it.effect("runs up to the queue's concurrency of a batch at once", () =>
+		Effect.gen(function* () {
+			let running = 0;
+			let most = 0;
+			const Resize = Queue.make("resize", { concurrency: 2 });
+			class Thumb extends Job.Class<Thumb>("Thumb")({}, { queue: Resize }, () =>
+				Effect.gen(function* () {
+					most = Math.max(most, ++running);
+					yield* Effect.yieldNow;
+					yield* Effect.yieldNow;
+					running--;
+				}),
+			) {}
+			const delivery = (id: string): Delivery => ({
+				id,
+				body: { job: "Thumb", payload: {}, tries: 1, backoff: [] },
+				attempts: 1,
+				ack: Effect.void,
+				retry: () => Effect.void,
+			});
+			const batch = ["1", "2", "3", "4", "5"].map(delivery);
+			expect(queueConcurrency([Thumb])).toBe(2);
+			yield* consumeBatch("resize", [Thumb], batch, undefined, undefined, 2);
+			expect(most).toBe(2);
+			most = 0;
+			yield* consumeBatch("resize", [Thumb], batch);
+			expect(most).toBe(1);
+		}),
+	);
+
+	it("takes a concurrency of at least 1", () => {
+		expect(() => Queue.make("zero", { concurrency: 0 })).toThrow(/at least 1, got 0/);
+		expect(() => Queue.make("half", { concurrency: 1.5 })).toThrow(/whole number/);
+	});
 
 	it("refuses a queue named as another queue's failed queue", () => {
 		expect(() => Queue.make("emails-failed")).toThrow(/given-up Jobs of the queue "emails"/);

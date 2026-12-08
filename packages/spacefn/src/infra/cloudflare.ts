@@ -332,7 +332,7 @@ const deployApp = (
 		};
 		const worker = yield* app.own("Worker", (id) => CF.Website.Vite(id, settings));
 
-		for (const { name, binding } of app.consumes)
+		for (const { name, binding, concurrency } of app.consumes)
 			yield* app.own(`${binding}_CONSUMER`, (id) =>
 				CF.Queues.Consumer(id, {
 					queueId: queues.get(binding)!.queueId,
@@ -340,7 +340,11 @@ const deployApp = (
 					// Each Job's tries and backoff decide its retries; this only stops a runaway,
 					// which ends in the failed queue too.
 					deadLetterQueue: prefix + failedQueue(name),
-					settings: { maxRetries: 100 },
+					// Batches of it at once; each batch runs its messages one after another.
+					settings: {
+						maxRetries: 100,
+						...(concurrency === undefined ? {} : { maxConcurrency: concurrency }),
+					},
 				}),
 			);
 

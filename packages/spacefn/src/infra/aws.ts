@@ -15,12 +15,13 @@ import * as AWS from "@alchemy.run/aws";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import { Duration, Effect } from "effect";
+import { SpaceError } from "spacefn";
 import { failedQueue, queueBinding } from "spacefn/internal/runtime";
 
 import { awsCron } from "./aws-cron.ts";
 import { lambdaDir } from "./lambda-dir.ts";
 import { neonProject } from "./neon.ts";
-import type { DeployApp, Platform } from "./stack.ts";
+import type { DeployApp, DeployConsumer, Platform } from "./stack.ts";
 
 /** How long a request, a queue batch or a scheduled task may run. */
 const TIMEOUT = Duration.seconds(30);
@@ -55,6 +56,23 @@ const S3_UPLOAD_CORS = [
 		MaxAgeSeconds: 3600,
 	},
 ];
+
+/**
+ * The event source's `scalingConfig` for a queue's concurrency. Lambda runs at
+ * least 2 batches of a queue at once, so `concurrency: 1` stops the deploy.
+ */
+export const awsScaling = ({ name, concurrency }: DeployConsumer) =>
+	concurrency === undefined
+		? Effect.succeed({})
+		: concurrency < 2
+			? Effect.fail(
+					new SpaceError({
+						code: "DEPLOY_QUEUE_CONCURRENCY",
+						message: `Queue "${name}" has concurrency 1, and Lambda runs at least 2 of a queue's batches at once`,
+						hint: "To run one Job per key at a time, make it a Unique job (`unique: { key, for }`); else set concurrency to 2 or more.",
+					}),
+				)
+			: Effect.succeed({ scalingConfig: { MaximumConcurrency: concurrency } });
 
 const deploy = (options: AwsOptions) => (app: DeployApp) =>
 	Effect.gen(function* () {
@@ -202,16 +220,19 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 		);
 		yield* fn.bind("SpaceResources", { policyStatements: statements });
 
-		for (const { binding } of app.consumes)
-			yield* app.own(`${binding}_CONSUMER`, (id) =>
+		for (const consumer of app.consumes) {
+			const scaling = yield* awsScaling(consumer);
+			yield* app.own(`${consumer.binding}_CONSUMER`, (id) =>
 				AWS.Lambda.EventSourceMapping(id, {
 					functionName: fn.functionName,
-					eventSourceArn: queues.get(binding)!.queueArn,
+					eventSourceArn: queues.get(consumer.binding)!.queueArn,
 					batchSize: 10,
+					...scaling,
 					// A message its Job retries comes back on its own, not with the whole batch.
 					functionResponseTypes: ["ReportBatchItemFailures"],
 				}),
 			);
+		}
 
 		for (const [index, cron] of app.crons.entries()) {
 			const rule = yield* app.own(`Schedule${index}`, (id) =>

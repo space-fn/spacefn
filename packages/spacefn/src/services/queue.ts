@@ -113,6 +113,20 @@ export const delayMillis = (
 export interface QueueInfo<Name extends string = string> extends ResourceInfo<"queue", Name> {
 	/** The producer binding, e.g. `QUEUE_EMAILS`. */
 	readonly binding: string;
+	/** At most this many of the queue's Jobs at once; unset, the Platform's own default. */
+	readonly concurrency: number | undefined;
+}
+
+/** What `Queue.make` takes besides the name. */
+export interface QueueOptions {
+	/**
+	 * At most this many of the queue's Jobs run at once. Node runs a batch in
+	 * parallel up to it; Cloudflare (`max_concurrency`) and AWS
+	 * (`maximumConcurrency`, at least 2) cap their consumer and run each batch
+	 * one by one. Unset, each Platform keeps its own default. For one at a
+	 * time, use a Unique job.
+	 */
+	readonly concurrency?: number;
 }
 
 /** One queue, as an App that lists it sends to it. */
@@ -153,21 +167,29 @@ export class Queue extends Context.Service<Queue, QueueShape>()("spacefn/Queue")
 	 * given-up Jobs are kept.
 	 *
 	 * ```ts
-	 * export const Emails = Queue.make("emails");
+	 * export const Emails = Queue.make("emails", { concurrency: 5 });
 	 * ```
 	 */
-	static readonly make = <const Name extends string>(name: Name): QueueResource<Name> => {
+	static readonly make = <const Name extends string>(
+		name: Name,
+		options: QueueOptions = {},
+	): QueueResource<Name> => {
 		if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
 			throw new Error(`Queue name ${JSON.stringify(name)}: use lowercase letters, digits and -`);
 		if (name.endsWith("-failed"))
 			throw new Error(
 				`Queue name ${JSON.stringify(name)}: a name ending in -failed is where the given-up Jobs of the queue ${JSON.stringify(name.slice(0, -"-failed".length))} are kept`,
 			);
+		const { concurrency } = options;
+		if (concurrency !== undefined && (!Number.isInteger(concurrency) || concurrency < 1))
+			throw new Error(
+				`Queue ${JSON.stringify(name)}: concurrency must be a whole number of at least 1, got ${concurrency}`,
+			);
 		const service = Context.Service<ResourceId<`queue:${Name}`>, QueueHandle>(
 			`spacefn/queue/${name}`,
 		);
 		return Object.assign(service, {
-			[INFRA]: resourceInfo("queue", name, { binding: queueBinding(name) }),
+			[INFRA]: resourceInfo("queue", name, { binding: queueBinding(name), concurrency }),
 			send: (body: unknown, options?: QueueSendOptions) =>
 				service.use((queue) => queue.send(body, options)),
 			layer: Layer.effect(

@@ -471,7 +471,15 @@ export interface Delivery {
 	readonly retry: (delay: Duration.Duration | undefined) => Effect.Effect<void>;
 }
 
-/** Runs a batch of one queue's messages, one by one, settling each. Never fails. */
+/** The most of `jobs`' queue that run at once, from `Queue.make(name, { concurrency })`. */
+export const queueConcurrency = (jobs: readonly AnyJob[]): number | undefined =>
+	jobs.length === 0 ? undefined : jobInfo(jobs[0]!).queueResource[INFRA].concurrency;
+
+/**
+ * Runs a batch of one queue's messages, settling each: one by one, or up to
+ * `concurrency` at once where the Platform leaves the cap to the consumer
+ * (Node). Never fails.
+ */
 export const consumeBatch = (
 	queue: string,
 	jobs: readonly AnyJob[],
@@ -480,6 +488,7 @@ export const consumeBatch = (
 	stopping: () => boolean = () => false,
 	/** The milliseconds the Platform leaves the next Job, where it ends a run itself. */
 	limit: () => number = () => Infinity,
+	concurrency: number = 1,
 ): Effect.Effect<void, never, any> =>
 	Effect.forEach(
 		deliveries,
@@ -495,7 +504,7 @@ export const consumeBatch = (
 									),
 						),
 					),
-		{ discard: true },
+		{ discard: true, concurrency },
 	).pipe(
 		Effect.withSpan("queue.process", {
 			kind: "consumer",

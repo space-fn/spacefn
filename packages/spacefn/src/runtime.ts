@@ -25,6 +25,7 @@ export {
 	failedQueue,
 	jobsByQueue,
 	noConsumer,
+	queueConcurrency,
 	type Delivery,
 } from "./jobs/job.ts";
 export type { SpaceApp } from "./app.ts";

@@ -133,6 +133,7 @@ export {
 	QueueError,
 	type QueueHandle,
 	type QueueInfo,
+	type QueueOptions,
 	type QueueResource,
 	type QueueSendOptions,
 	type QueueShape,
