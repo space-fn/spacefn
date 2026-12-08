@@ -58,6 +58,8 @@ export const QUEUE_PREFIX_VAR = "SPACE_QUEUE_PREFIX";
 const onceBus = Layer.succeed(Bus, {
 	publish: () => Effect.void,
 	subscribe: () => Effect.succeed(Stream.empty),
+	// No Channels on AWS: `space check` refuses them.
+	join: () => Effect.succeed(Stream.empty),
 });
 
 /**

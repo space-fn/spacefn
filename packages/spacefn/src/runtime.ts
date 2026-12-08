@@ -114,3 +114,4 @@ export {
 	type Observe,
 	type ObserveInfo,
 } from "./observe/resource.ts";
+export { joinOver, presenceTopic, type PresenceStore } from "./services/bus.ts";
