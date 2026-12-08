@@ -250,16 +250,30 @@ Every subscriber to the topic gets the message; nothing is stored, so only those
 
 ## RateLimiter
 
-It stops someone guessing passwords, or one user flooding the app. Use it through `rateLimit`, which fails with `TooManyRequests` (a 429 with `Retry-After`) past the limit:
+It stops someone guessing passwords, or one user flooding the app. Declare a rate limit once with `RateLimit.make`, by name, and count through the value. `hit` fails with `TooManyRequests` (a 429 with `Retry-After`) past the limit:
 
 ```ts
-yield* rateLimit(`sign-in:${email}`, { limit: 5, window: "15 minutes" });
-yield* rateLimit(`sign-in:${yield* clientNetwork}`, { limit: 20, window: "15 minutes" });
+export const SignIn = RateLimit.make("sign-in", { key: Schema.String, limit: 5, window: "15 minutes" });
+
+yield* SignIn.hit(email);
 ```
+
+With `key`, there is one count per value; any Schema works, so `Schema.Struct({ email: Schema.String, network: Schema.String })` counts the two together. Without `key`, `hit()` counts the client: the signed-in user's id, else their `clientNetwork`, plus the route's path, so each route counts apart.
+
+To limit every route in a folder, export `rateLimited` from its `_middleware.ts`:
+
+```ts [app/routes/api/_middleware.ts]
+import { RateLimit, rateLimited } from "spacefn";
+
+export const Api = RateLimit.make("api", { limit: 60, window: "1 minute" });
+export default rateLimited(Api);
+```
+
+Each client gets 60 requests a minute on each route under `app/routes/api/`. In `app/routes/_middleware.ts`, which runs before a route is matched, the path is the URL's: `/users/1` and `/users/2` count apart. Queries and Commands share one path, so a limit for one of them goes in its handler.
 
 Counts are fixed windows, and every process and instance agrees on them.
 
-On Cloudflare each key is a Durable Object: a hit is a request to it with a storage read and write, and an alarm clears it when its window ends. That is what makes the count exact everywhere, and it is billed per hit, so a flood from many addresses costs as many objects. Put a Cloudflare WAF rate limiting rule in front for floods, and keep `rateLimit` for the limits that have to be exact (a login, a password reset). A window ends and the count starts again, so a burst across the boundary can pass up to twice the limit: set limits with that in mind. On AWS a window starts on the clock (every 15 minutes from the hour, say); on Cloudflare and Node it starts at the first hit, so `Retry-After` differs between them. A `window` has to be above zero and finite, or `rateLimit` dies.
+On Cloudflare each key is a Durable Object: a hit is a request to it with a storage read and write, and an alarm clears it when its window ends. That is what makes the count exact everywhere, and it is billed per hit, so a flood from many addresses costs as many objects. Put a Cloudflare WAF rate limiting rule in front for floods, and keep `RateLimit` for the limits that have to be exact (a login, a password reset). A window ends and the count starts again, so a burst across the boundary can pass up to twice the limit: set limits with that in mind. On AWS a window starts on the clock (every 15 minutes from the hour, say); on Cloudflare and Node it starts at the first hit, so `Retry-After` differs between them. A `window` has to be above zero and finite, or `hit` dies.
 
 `clientNetwork` is the key to count a client by: `clientAddress`, with an IPv6 address as its /64 (`2001:db8:1:2::/64`), since one IPv6 connection has that many addresses to send from. `clientAddress` is Cloudflare's `cf-connecting-ip`, else the connection's address. When the server doesn't know the address, both are `"unknown"`, so those requests share one count.
 
