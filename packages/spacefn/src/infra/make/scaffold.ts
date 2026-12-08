@@ -70,7 +70,7 @@ const MAPPINGS: Readonly<Record<FieldType, Mapping>> = {
 		samples: () => ["1.5", "2.5"],
 	},
 	boolean: {
-		model: "Model.Boolean",
+		model: "Model.Bool",
 		view: "Schema.Boolean",
 		column: "boolean",
 		samples: () => ["true", "false"],

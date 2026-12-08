@@ -115,7 +115,7 @@ type AttachmentUploads<B> = B extends {
 	? {
 			/**
 			 * A URL for the browser to send one file to, under a key of this
-			 * field, and the `token` to give `Attachment.fromUpload` once it has.
+			 * field, and the `token` to give `Model.Attachment.fromUpload` once it has.
 			 */
 			readonly presignUpload: (upload: {
 				readonly filename: string;

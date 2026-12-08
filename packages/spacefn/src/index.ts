@@ -43,7 +43,6 @@ export {
 	mailerBinding,
 	MailOutbox,
 	type AttachFromOptions,
-	type Attachment as MailAttachment,
 	type AttachOptions,
 	type CloudflareMailOptions,
 	type MailableOptions,
@@ -95,7 +94,8 @@ export {
 	type DbDriver,
 } from "./db/resource.ts";
 export * as Model from "./db/model/index.ts";
-export * as Attachment from "./db/model/attachment-ns.ts";
+/** The Schema of a page of rows, for a Query's `success`: `Paginated.schema(Row)`. */
+export { Paginated } from "./db/model/paginated.ts";
 export * as Statement from "./db/statement.ts";
 export {
 	Migration,

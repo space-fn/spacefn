@@ -38,7 +38,7 @@ class Shop extends Model.Class<Shop>("Shop")(
 		id: Model.Id,
 		slug: Schema.String,
 		name: Schema.String,
-		open: Model.Boolean,
+		open: Model.Bool,
 		createdAt: Model.CreatedAt,
 		updatedAt: Model.UpdatedAt,
 	},

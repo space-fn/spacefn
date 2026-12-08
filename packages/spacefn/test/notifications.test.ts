@@ -28,7 +28,7 @@ CREATE TABLE notifications (id TEXT PRIMARY KEY, recipient_type TEXT NOT NULL, r
 class AppDb extends database<AppDb, {}>()({ name: "app", migrations, queries: {} }) {}
 
 class User extends Model.Class<User>("User")(
-	{ id: Model.Id, email: Schema.String, wantsMail: Model.Boolean },
+	{ id: Model.Id, email: Schema.String, wantsMail: Model.Bool },
 	{ table: "users", db: AppDb },
 ) {}
 
