@@ -159,7 +159,7 @@ The CORS rule lets a PUT come from any origin: each URL is signed for one key, t
 
 ### Attachments
 
-To keep a file on a Model, make it an **Attachment**: a column that holds its key, name, size and type, written, checked and deleted with the row. See [Attachments](5-database.md#attachments) in the database guide.
+To keep a file on a Model, make it an **Attachment**: a column that holds its key, name, size and type, written, checked and deleted with the row, with smaller Variants of an image made on first request. See [Attachments](5-database.md#attachments) in the database guide.
 
 ## Cache
 
