@@ -37,7 +37,7 @@ import {
 } from "../jobs/job.ts";
 import { generateKey } from "../services/crypt.ts";
 import { fake as fakeHttp, TestHttp, type HttpFake, type SentRequest } from "../services/http.ts";
-import { Mail, MailOutbox, type SentMail } from "../services/mail.ts";
+import { Mail, MailOutbox, type SentMail } from "../services/mail/index.ts";
 import { apiGroup, apiServices, RPC_PATH, rpcProtocol, type ApiService } from "../ui/api.ts";
 import { fieldErrorsOf } from "../ui/define.ts";
 
@@ -47,7 +47,7 @@ export {
 	memoryPostgres,
 	platform as memoryPlatform,
 } from "./platform.ts";
-export type { SentMail } from "../services/mail.ts";
+export type { SentMail } from "../services/mail/index.ts";
 
 const ORIGIN = "http://app.test";
 

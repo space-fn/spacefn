@@ -46,7 +46,7 @@ export {
 	type MailShape,
 	type ResendOptions,
 	type SentMail,
-} from "./services/mail.ts";
+} from "./services/mail/index.ts";
 export {
 	Database,
 	type DatabaseInfo,
