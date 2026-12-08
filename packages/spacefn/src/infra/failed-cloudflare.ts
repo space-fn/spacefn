@@ -1,4 +1,4 @@
-// `space jobs:failed` and `jobs:retry` on a deployed Cloudflare stage: each
+// `space jobs:failed`, `jobs:retry` and `jobs:forget` on a deployed Cloudflare stage: each
 // failed queue is read through its `http_pull` consumer, with the
 // developer's `alchemy login`. The deployed App has no token or route for it.
 import * as CF from "@alchemy.run/cloudflare";
@@ -11,6 +11,7 @@ import { QueueError } from "spacefn";
 import {
 	describeFailed,
 	FailedJobs,
+	type FailedJobsWhich,
 	failedOf,
 	retriedJob,
 	storedJob,
@@ -18,8 +19,8 @@ import {
 
 /** How long a listed message stays hidden from other reads: it is left unacked, to stay. */
 const LIST_LEASE_MS = 5_000;
-/** How long a message to retry is held while it is sent back, then acked. */
-const RETRY_LEASE_MS = 60_000;
+/** How long a message to retry or forget is held, until it is acked. */
+const TAKE_LEASE_MS = 60_000;
 /** The most messages one pull gives, and how many pulls one command makes. */
 const BATCH = 100;
 const MAX_PULLS = 10;
@@ -103,6 +104,32 @@ export const cloudflareFailedJobs = (prefix: string) =>
 			const { accountId } = yield* yield* CF.CloudflareEnvironment;
 			const found = (queue: string | undefined) =>
 				Effect.map(stageQueues(accountId), (all) => failedQueuesOf(prefix, all, queue));
+			/** Acks the messages `which` names that `each` takes, so they are gone for good. */
+			const take = <R>(
+				{ id, queue }: FailedJobsWhich,
+				failure: string,
+				each: (
+					ref: FailedQueueRef,
+					message: queues.MessagesPullResponseMessagesItem,
+				) => Effect.Effect<boolean, QueueError, R>,
+			) =>
+				Effect.gen(function* () {
+					let taken = 0;
+					for (const ref of yield* found(queue)) {
+						const acks: { leaseId: string }[] = [];
+						for (const message of yield* pullAll(accountId, ref, TAKE_LEASE_MS)) {
+							if (id !== undefined && message.id !== id) continue;
+							if (message.leaseId && (yield* each(ref, message)))
+								acks.push({ leaseId: message.leaseId });
+						}
+						if (acks.length > 0)
+							yield* queues
+								.ackMessage({ accountId, queueId: ref.failedId, acks })
+								.pipe(Effect.mapError(queueError(ref.queue, failure)));
+						taken += acks.length;
+					}
+					return taken;
+				});
 			return {
 				list: (queue) =>
 					Effect.gen(function* () {
@@ -112,42 +139,27 @@ export const cloudflareFailedJobs = (prefix: string) =>
 								jobs.push(describeFailed(message.id!, ref.queue, message.body));
 						return jobs.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
 					}).pipe(Effect.provideContext(context)),
-				retry: ({ id, queue }) =>
-					Effect.gen(function* () {
-						let sent = 0;
-						for (const ref of yield* found(queue)) {
-							const pulled = yield* pullAll(accountId, ref, RETRY_LEASE_MS);
-							const acks: { leaseId: string }[] = [];
-							for (const message of pulled) {
-								if (id !== undefined && message.id !== id) continue;
-								const kept = storedJob(message.body);
-								// Not a Job, or its queue is gone: it stays to be read.
-								if (!kept || !message.leaseId || ref.queueId === undefined) continue;
-								yield* queues
-									.pushMessage({
-										accountId,
-										queueId: ref.queueId,
-										body: retriedJob(kept),
-										contentType: "json",
-									})
-									.pipe(Effect.mapError(queueError(ref.queue, "The Job wasn't sent back")));
-								acks.push({ leaseId: message.leaseId });
-							}
-							if (acks.length > 0)
-								yield* queues
-									.ackMessage({ accountId, queueId: ref.failedId, acks })
-									.pipe(
-										Effect.mapError(
-											queueError(
-												ref.queue,
-												"The Jobs sent back weren't taken off the failed queue",
-											),
-										),
-									);
-							sent += acks.length;
-						}
-						return sent;
-					}).pipe(Effect.provideContext(context)),
+				retry: (which) =>
+					take(which, "The Jobs sent back weren't taken off the failed queue", (ref, message) =>
+						Effect.gen(function* () {
+							const kept = storedJob(message.body);
+							// Not a Job, or its queue is gone: it stays to be read.
+							if (!kept || ref.queueId === undefined) return false;
+							yield* queues
+								.pushMessage({
+									accountId,
+									queueId: ref.queueId,
+									body: retriedJob(kept),
+									contentType: "json",
+								})
+								.pipe(Effect.mapError(queueError(ref.queue, "The Job wasn't sent back")));
+							return true;
+						}),
+					).pipe(Effect.provideContext(context)),
+				forget: (which) =>
+					take(which, "The Jobs weren't deleted", () => Effect.succeed(true)).pipe(
+						Effect.provideContext(context),
+					),
 			};
 		}),
 	).pipe(

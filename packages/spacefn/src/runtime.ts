@@ -8,6 +8,7 @@ export {
 	storedJob,
 	type FailedJob,
 	type FailedJobsShape,
+	type FailedJobsWhich,
 } from "./jobs/failed.ts";
 export { BasinPipelines, pipelinesOf } from "./observe/basin.ts";
 export { bucketBinding, bucketUploadsBinding } from "./services/bucket.ts";
@@ -86,6 +87,8 @@ export {
 	describeConsoleCommand,
 	featureCommand,
 	jobsFailedCommand,
+	jobsForgetCommand,
+	forgetFailedJobs,
 	listFailedJobs,
 	retryFailedJobs,
 	jobsRetryCommand,

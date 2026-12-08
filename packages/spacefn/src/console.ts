@@ -174,6 +174,40 @@ export const jobsRetryCommand = command({
 	run: retryFailedJobs,
 });
 
+/** Deletes given-up Jobs for good: the one with `id`, or all of `queue`. */
+export const forgetFailedJobs = ({
+	id,
+	queue,
+}: {
+	readonly id?: string | undefined;
+	readonly queue?: string | undefined;
+}) =>
+	Effect.gen(function* () {
+		if (id === undefined && queue === undefined)
+			return yield* new SpaceError({
+				code: "JOBS_FAILED",
+				message: "space jobs:forget needs to know which failed Jobs to delete",
+				hint: "Pass an id, or --queue <name> for all of one queue. space jobs:failed lists them.",
+			});
+		const gone = yield* (yield* failedJobs).forget({ id, queue });
+		if (id !== undefined && gone === 0)
+			return yield* new SpaceError({
+				code: "JOBS_FAILED",
+				message: `No failed Job has the id ${id}`,
+				hint: "Run space jobs:failed for the ids.",
+			});
+		yield* Effect.sync(() => console.log(`space jobs:forget: deleted ${gone} failed Job(s)`));
+	});
+
+/** `space jobs:forget`: deletes given-up Jobs for good. */
+export const jobsForgetCommand = command({
+	args: Schema.Struct({
+		id: Schema.optional(Schema.String),
+		queue: Schema.optional(Schema.String),
+	}),
+	run: forgetFailedJobs,
+});
+
 /** `space lang:set`: sets or drops an Override on the App's Kv, for a Locale and key its Lang files have. */
 export const langSetCommand = command({
 	args: Schema.Struct({

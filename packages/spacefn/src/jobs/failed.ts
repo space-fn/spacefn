@@ -24,16 +24,21 @@ export interface FailedJobsShape {
 	 * Sends given-up Jobs back to their queue, to run from their first try
 	 * again: the one with `id`, or all of `queue`, or all. Gives how many.
 	 */
-	readonly retry: (which: {
-		readonly id?: string | undefined;
-		readonly queue?: string | undefined;
-	}) => Effect.Effect<number, QueueError>;
+	readonly retry: (which: FailedJobsWhich) => Effect.Effect<number, QueueError>;
+	/** Deletes given-up Jobs for good: the one with `id`, or all of `queue`. Gives how many. */
+	readonly forget: (which: FailedJobsWhich) => Effect.Effect<number, QueueError>;
+}
+
+/** Which given-up Jobs `retry` and `forget` take: the one with `id`, or all of `queue`, or all. */
+export interface FailedJobsWhich {
+	readonly id?: string | undefined;
+	readonly queue?: string | undefined;
 }
 
 /**
- * Reads and retries the given-up Jobs, for `space jobs:failed` and
- * `jobs:retry`. Only the Node Platform has it: its failed queues are rows of
- * the state database. On Cloudflare and AWS they are queues of the Platform.
+ * Reads, retries and forgets the given-up Jobs, for `space jobs:failed`,
+ * `jobs:retry` and `jobs:forget`. The Node Platform has it on its state
+ * database; the CLI has its own for a deployed Cloudflare or AWS stage.
  */
 export class FailedJobs extends Context.Service<FailedJobs, FailedJobsShape>()(
 	"spacefn/FailedJobs",

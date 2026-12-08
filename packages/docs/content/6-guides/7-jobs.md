@@ -145,7 +145,7 @@ Only the first Job is queued by `Job.chain`; the rest of the Chain rides along i
 
 A Job that is given up is kept on a queue of its own, which nothing consumes: `todos-failed` for the queue `todos`. Why keep it? So you can read the error, fix the bug, and run it again. Its message is the Job as it was queued, plus `failed`: when, after how many tries, and the error. So `Queue.make` refuses a name ending in `-failed`.
 
-Where they are read and retried depends on the Platform:
+Where they are read and retried depends on the Platform. On each, `space jobs:forget <id>` deletes one for good, once it isn't worth running, and `space jobs:forget --queue todos` all of one queue.
 
 - **Node**, and `space dev`: `space jobs:failed` lists them, with each one's id, queue, Job and error. `space jobs:retry --id <id>` sends one back to its queue to run from its first try; `--queue todos` sends back all of one queue, `--all` every one. Both read the state database that `space` finds from where it runs, so on a server run them there, with the App's `.env`.
 - **Cloudflare**: the queue `<stack>-<stage>-todos-failed`, kept 14 days, the longest Cloudflare keeps a message. `space jobs:failed --stage prod` lists them and `space jobs:retry --stage prod` sends them back, with the same flags as on Node. They use your `alchemy login`, not the App: the deployed Worker has no token or route for its failed Jobs. Reading leaves each message on the queue, hidden from other reads for a few seconds. Cloudflare counts each read as a try, though, and drops a message read 100 times, so don't list them in a loop. A retry sends the Job to `todos` first, then takes it off the failed queue: if the command stops between the two, the Job can run twice.

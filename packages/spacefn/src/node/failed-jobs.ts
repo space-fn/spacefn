@@ -63,6 +63,17 @@ export const failedJobsLayer: Layer.Layer<FailedJobs, never, SpaceState> = Layer
 					}
 					return sent;
 				}),
+			forget: (which) =>
+				Effect.gen(function* () {
+					let gone = 0;
+					for (const row of yield* rows(which)) {
+						const deleted = yield* sql<{ id: string }>`
+							DELETE FROM space_queue WHERE id = ${row.id} AND queue = ${row.queue}
+							RETURNING id`.pipe(Effect.mapError(stored("The Job wasn't deleted", row.queue)));
+						gone += deleted.length;
+					}
+					return gone;
+				}),
 		};
 	}),
 );
