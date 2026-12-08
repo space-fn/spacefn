@@ -127,6 +127,7 @@ Fail with spacefn's errors and they become their status:
 | `PayloadTooLarge`      | 413                     |
 | `UnsupportedMediaType` | 415                     |
 | `TooManyRequests`      | 429, with `Retry-After` |
+| `ServiceUnavailable`   | 503, with `Retry-After` |
 
 The body is JSON, `{ "error": "NotFound", "message": "No todo 7" }`. A browser navigating to a page gets an HTML [error page](#error-pages) with the same status instead. Any other failure or defect is logged with its full cause and answered with an opaque `500`, so internals never reach the client. They're schema-backed tagged errors, so `Effect.catchTag("NotFound", ...)` works.
 
