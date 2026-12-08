@@ -26,11 +26,21 @@ export interface MailMessage {
 	readonly html: string;
 	readonly text?: string;
 	readonly attachments?: readonly Attachment[];
+	/** The Message-ID of the mail this one answers, e.g. `<abc@example.com>`. */
+	readonly inReplyTo?: string;
+	/** The Message-IDs of the thread so far, oldest first. */
+	readonly references?: readonly string[];
 	/** The Mailable it was rendered from, e.g. `WelcomeMail`. */
 	readonly mailable?: string;
 	/** Names this send, so a driver that can sends it once however often it is asked. */
 	readonly idempotencyKey?: string;
 }
+
+/** The threading headers of `message`, for a driver that takes them as a record. */
+export const threadHeaders = (message: MailMessage): Record<string, string> => ({
+	...(message.inReplyTo === undefined ? {} : { "In-Reply-To": message.inReplyTo }),
+	...(message.references?.length ? { References: message.references.join(" ") } : {}),
+});
 
 export interface MailShape {
 	readonly send: (message: MailMessage) => Effect.Effect<void, MailError>;

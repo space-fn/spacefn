@@ -1,7 +1,7 @@
 import { Context, Effect } from "effect";
 
 import { senderOn, type MailerShape } from "./mailer.ts";
-import { MailError, type MailShape, MiB } from "./message.ts";
+import { MailError, type MailShape, MiB, threadHeaders } from "./message.ts";
 
 export interface CloudflareMailOptions {
 	/** The sender when a Mailable doesn't name one. Default: `no-reply@<the Mailer's domain>`. */
@@ -16,6 +16,7 @@ export interface SendEmail {
 		cc?: string[];
 		bcc?: string[];
 		replyTo?: string;
+		headers?: Record<string, string>;
 		subject: string;
 		html: string;
 		text?: string;
@@ -67,6 +68,9 @@ export const cloudflare = (
 								...(message.cc ? { cc: [...message.cc] } : {}),
 								...(message.bcc ? { bcc: [...message.bcc] } : {}),
 								...(message.replyTo?.[0] ? { replyTo: message.replyTo[0] } : {}),
+								...(Object.keys(threadHeaders(message)).length
+									? { headers: threadHeaders(message) }
+									: {}),
 								subject: message.subject,
 								html: message.html,
 								...(message.text === undefined ? {} : { text: message.text }),

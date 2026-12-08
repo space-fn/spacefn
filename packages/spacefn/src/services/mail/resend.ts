@@ -1,7 +1,7 @@
 import { type Duration, Effect, Redacted, Schedule } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { MailError, type MailShape, MiB } from "./message.ts";
+import { MailError, type MailShape, MiB, threadHeaders } from "./message.ts";
 import { base64 } from "./mime.ts";
 
 export interface ResendOptions<E, R> {
@@ -56,6 +56,9 @@ export const resend = <E, R>(
 						...(message.cc ? { cc: message.cc } : {}),
 						...(message.bcc ? { bcc: message.bcc } : {}),
 						...(message.replyTo ? { reply_to: message.replyTo } : {}),
+						...(Object.keys(threadHeaders(message)).length
+							? { headers: threadHeaders(message) }
+							: {}),
 						subject: message.subject,
 						html: message.html,
 						...(message.text === undefined ? {} : { text: message.text }),
