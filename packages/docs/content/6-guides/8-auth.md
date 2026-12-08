@@ -21,7 +21,7 @@ const { valid, needsRehash } = yield* Password.verify(password, user.password);
 
 PBKDF2-SHA256 at 100,000 iterations, the most Workers allow, on every Platform, so a hash made on one verifies on the others. That is below OWASP's advice, so rate-limit sign-in (below).
 
-On Node and AWS pass `{ iterations: 600_000 }` to both `hash` and `verify`; a Worker can't verify such a hash, so keep the default if the App may move to Cloudflare. The stored hash records its parameters, so they can change later without breaking old hashes; `needsRehash` says when to store a new one. Both take a `pepper`, a secret from your env mixed in so a stolen database alone can't be brute-forced.
+On Bun pass `{ iterations: 600_000 }` to both `hash` and `verify`; a Worker can't verify such a hash, so keep the default if the App may move to Cloudflare. The stored hash records its parameters, so they can change later without breaking old hashes; `needsRehash` says when to store a new one. Both take a `pepper`, a secret from your env mixed in so a stolen database alone can't be brute-forced.
 
 A password is NFKC-normalized before it is hashed or checked, so the same password typed on two devices matches, and its 12 are characters as the user counts them (an emoji is one). `verify` treats a stored value that isn't its own hash as a defect, not as a wrong password. If you imported users with another library's hashes, ask `Password.isHash(user.password)` first: when it is `false`, check the password with that library and store `Password.hash` of it once it passes.
 

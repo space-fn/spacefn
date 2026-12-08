@@ -12,7 +12,7 @@ configs/
 ├── vite.ts                    Vite, with spacefn's plugin
 ├── vitest.ts                  Vitest, merging vite.ts
 ├── tsconfig.json              TypeScript; the root tsconfig.json extends it
-├── Dockerfile                 the image a Node deploy builds (Node only)
+├── Dockerfile                 the image a Bun deploy builds (Bun only)
 └── Dockerfile.dockerignore    what stays out of that image
 ```
 

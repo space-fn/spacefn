@@ -1,7 +1,7 @@
 // The Stack: the product (web), the staff back office (admin) and Observe, on Bun.
 import { App, Locale } from "spacefn";
+import { Bun } from "spacefn/bun";
 import { Stack } from "spacefn/infra";
-import { Node } from "spacefn/node";
 
 import { AppUrl, AuthMail } from "./auth.ts";
 import { Main } from "./db.ts";
@@ -33,4 +33,4 @@ export const Admin = App.make("admin", {
 	modules: ["workspaces"],
 });
 
-export default Stack.make("mini-saas", { platform: Node, apps: [Web, Admin, Dashboard] });
+export default Stack.make("mini-saas", { platform: Bun, apps: [Web, Admin, Dashboard] });

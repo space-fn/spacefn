@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { cp, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
@@ -20,7 +20,6 @@ import {
 } from "vite";
 
 import { DOCS_BASE, docsMismatch, loadDocs } from "./docs.ts";
-import { lambdaDir } from "./lambda-dir.ts";
 import { loadInfra, pickApp } from "./load-infra.ts";
 import { kit } from "./vite-kit.ts";
 
@@ -125,8 +124,8 @@ export const entriesModule = (entries: Readonly<Record<string, string>>): string
  * What a Cloudflare client build carries beside its files. Workers Assets
  * answers a file before the Worker runs, so the app's own headers never reach
  * it: `_headers` gives every file the ones responses get. `.assetsignore`
- * keeps every dotfile but `.well-known/` out of the upload, as Bun and Lambda
- * refuse them: a `.env` in `app/public/`, and Vite's manifest, which lists the
+ * keeps every dotfile but `.well-known/` out of the upload, as Bun
+ * refuses them: a `.env` in `app/public/`, and Vite's manifest, which lists the
  * source files. Its patterns are gitignore's: `.*` at any depth, and nothing
  * below an ignored folder comes back, so `.well-known/.x` stays out too.
  * Neither file is itself served.
@@ -149,11 +148,11 @@ const RESOLVED_PLATFORM_ID = "\0space:platform";
 export const ENTRIES_ID = "spacefn/internal/entries";
 const RESOLVED_ENTRIES_ID = "\0space:entries";
 
-/** Packages with native code: left out of the Node server bundle and installed beside it. */
+/** Packages with native code: left out of the Bun server bundle and installed beside it. */
 const NATIVE = ["@libsql/client"];
 
 /**
- * `channelUpgrades` of `spacefn/node/runtime`, typed here: importing its types
+ * `channelUpgrades` of `spacefn/bun/runtime`, typed here: importing its types
  * would bring the node runtime's Bun types into every config that loads this file.
  */
 interface ChannelUpgrades {
@@ -468,9 +467,8 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			// The App's Platform, so entry.ts is the same file on every Platform; in Vitest, the memory Platform.
 			if (id === RESOLVED_PLATFORM_ID && config.mode === "test")
 				return 'export { memoryPlatform as platform } from "spacefn/testing";\n';
-			// AWS serves dev on Node, as the Node Platform does: no Lambda runs locally.
 			if (id === RESOLVED_PLATFORM_ID)
-				return `export { platform } from ${JSON.stringify(`spacefn/${app.platform === "aws" && config.command !== "build" ? "node" : app.platform}/runtime`)};\n`;
+				return `export { platform } from ${JSON.stringify(`spacefn/${app.platform}/runtime`)};\n`;
 			if (id === RESOLVED_ENTRIES_ID) return entriesModule(app.entries);
 			if (id === RESOLVED_DEV_HEAD_ID) return server ? (await headOf(server)).code : "";
 			if (id !== RESOLVED_ASSETS_ID) return undefined;
@@ -508,7 +506,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 };
 
 // ---------------------------------------------------------------------------
-// Node
+// Bun
 
 interface DevApp {
 	readonly fetch: (request: Request, clientIp?: string) => Promise<Response>;
@@ -559,38 +557,26 @@ declare module "node:http" {
 }
 
 /**
- * Node: the dev server answers with `.space/[<app>/]app.ts`, loaded through
+ * Bun: the dev server answers with `.space/[<app>/]app.ts`, loaded through
  * the `ssr` environment so server edits apply on the next request, and runs its
  * Jobs and schedule in-process (production gives them their own processes). A
  * build bundles `.space/[<app>/]server.ts` into `dist/server/index.js`.
  */
-const node = (app: App): Plugin => {
-	const isAws = () => app.platform === "aws";
-	const isNode = () => app.platform === "node" || isAws();
-	// AWS: one self-contained Function per App, its client files beside it.
-	const serverOut = () =>
-		isAws() ? join(app.root, lambdaDir(app.out)) : join(app.root, "dist", "server");
-	const external = () => (isAws() ? [] : NATIVE);
+const bun = (app: App): Plugin => {
+	const isBun = () => app.platform === "bun";
+	const serverOut = () => join(app.root, "dist", "server");
 	const require = createRequire(import.meta.url);
 	return {
-		name: "spacefn:node",
+		name: "spacefn:bun",
 		// After core's config hook, which finds the root and the App's Platform.
-		config: (_, env) =>
-			isNode()
+		config: () =>
+			isBun()
 				? {
 						// Otherwise Vite's SPA fallback rewrites / to /index.html before the app sees it.
 						appType: "custom",
-						// A Function ships no native modules; libsql there is remote, over HTTP.
-						...(isAws() && env.command === "build"
-							? {
-									resolve: {
-										alias: [{ find: /^@libsql\/client$/, replacement: "@libsql/client/web" }],
-									},
-								}
-							: {}),
 						environments: {
 							ssr: {
-								resolve: { noExternal: true, external: external() },
+								resolve: { noExternal: true, external: NATIVE },
 								build: {
 									outDir: serverOut(),
 									emptyOutDir: true,
@@ -598,9 +584,9 @@ const node = (app: App): Plugin => {
 									target: "esnext",
 									rolldownOptions: {
 										input: {
-											index: join(app.root, ".space", app.out, isAws() ? "lambda.ts" : "server.ts"),
+											index: join(app.root, ".space", app.out, "server.ts"),
 										},
-										external: external(),
+										external: NATIVE,
 									},
 								},
 							},
@@ -612,20 +598,14 @@ const node = (app: App): Plugin => {
 			// A `pre` buildApp hook makes Vite skip the rest; build whatever is left.
 			order: "post",
 			handler: async (builder) => {
-				if (!isNode()) return;
+				if (!isBun()) return;
 				// The client went first, in core's hook, if the App has one.
 				for (const [name, environment] of Object.entries(builder.environments))
 					if (name !== "client" && !environment.isBuilt) await builder.build(environment);
-				// The Function serves its own static files: Lambda has no other place for them.
-				if (isAws() && existsSync(join(app.root, "dist", "client")))
-					await cp(join(app.root, "dist", "client"), join(serverOut(), "client"), {
-						recursive: true,
-					});
 			},
 		},
 		async writeBundle() {
-			if (!isNode() || this.environment.name !== "ssr") return;
-			if (isAws()) return writeFile(join(serverOut(), "package.json"), '{ "type": "module" }\n');
+			if (!isBun() || this.environment.name !== "ssr") return;
 			// The native packages the bundle leaves out, for `bun install` in the image.
 			const dependencies: Record<string, string> = {};
 			for (const name of NATIVE) dependencies[name] = await installedVersion(require.resolve, name);
@@ -636,7 +616,7 @@ const node = (app: App): Plugin => {
 		},
 		configureServer(server) {
 			// Vitest runs Vite in test mode; the app's tests serve it themselves.
-			if (!isNode() || server.config.mode === "test") return;
+			if (!isBun() || server.config.mode === "test") return;
 			const environment = server.environments.ssr;
 			if (!environment || !isRunnableDevEnvironment(environment))
 				throw new Error("spacefn: the ssr environment can't run modules in this process");
@@ -673,7 +653,7 @@ const node = (app: App): Plugin => {
 			server.httpServer?.on("upgrade", async (req: IncomingMessage, socket, head: Buffer) => {
 				if (!(req.url ?? "").startsWith(`${CHANNELS_PATH}/`)) return;
 				const request = toRequest(req, `http://${req.headers.host ?? "localhost"}`);
-				sockets ??= import("spacefn/node/runtime" as string).then(
+				sockets ??= import("spacefn/bun/runtime" as string).then(
 					(node: { channelUpgrades: () => ChannelUpgrades }) => node.channelUpgrades(),
 				);
 				void (await sockets).upgrade(req, socket, head, request, (request) =>
@@ -721,5 +701,5 @@ export const space = (options: SpaceViteOptions = {}): Plugin[] => {
 		ui: false,
 		entries: {},
 	};
-	return [core(options, app), kit(app), node(app)];
+	return [core(options, app), kit(app), bun(app)];
 };

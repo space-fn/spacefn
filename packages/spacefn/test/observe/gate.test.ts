@@ -28,7 +28,7 @@ const run = <A, E>(
 			store: undefined as never,
 			token: options.token === undefined ? undefined : Redacted.make(options.token),
 			dev: options.dev ?? false,
-			platform: "node",
+			platform: "bun",
 		}),
 		Effect.provideService(
 			HttpServerRequest.HttpServerRequest,

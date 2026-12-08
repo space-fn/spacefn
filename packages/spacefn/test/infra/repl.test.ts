@@ -5,9 +5,9 @@ import { DatabaseSync } from "node:sqlite";
 
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 
+import { readsOnly, replInput, replScope } from "../../src/bun/repl.ts";
 import { isProduction, stageError } from "../../src/infra/commands/repl.ts";
 import { localSqliteFile } from "../../src/infra/db.ts";
-import { readsOnly, replInput, replScope } from "../../src/node/repl.ts";
 import { fixtureApp, space } from "./fixture.ts";
 
 describe("replInput", () => {

@@ -26,8 +26,8 @@ export const newCommand = Command.make(
 			Argument.withDescription("The app's folder. Default: spacefn-app"),
 			Argument.withDefault("spacefn-app"),
 		),
-		platform: Flag.Literals("platform", ["cloudflare", "node"]).pipe(
-			Flag.withDescription("Cloudflare Workers or Node (Bun in Docker). Default: it asks"),
+		platform: Flag.Literals("platform", ["cloudflare", "bun"]).pipe(
+			Flag.withDescription("Cloudflare Workers or Bun (in Docker). Default: it asks"),
 			Flag.optional,
 		),
 	},

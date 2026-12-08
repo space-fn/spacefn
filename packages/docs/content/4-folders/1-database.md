@@ -36,12 +36,12 @@ import { Database } from "spacefn";
 export const Main = Database.make("main");
 ```
 
-| Option      | Values                                                                                                        |
-| ----------- | ------------------------------------------------------------------------------------------------------------- |
-| `dialect`   | `sqlite` (the default) or `postgres`                                                                          |
-| `driver`    | SQLite: `d1` or `durable-object` (Cloudflare only), `libsql` (every Platform). Postgres: `postgres` or `neon` |
-| `migrateOn` | `startup` (the default): pending migrations run as the App starts. `call`: only when you run them             |
-| `open`      | `startup` (the default): the entry opens it. `manual`: your code does, as for one database per tenant         |
+| Option      | Values                                                                                                |
+| ----------- | ----------------------------------------------------------------------------------------------------- |
+| `dialect`   | `sqlite` (the default) or `postgres`                                                                  |
+| `driver`    | SQLite: `d1` or `durable-object` (Cloudflare only), `libsql` (every Platform). Postgres: `postgres`   |
+| `migrateOn` | `startup` (the default): pending migrations run as the App starts. `call`: only when you run them     |
+| `open`      | `startup` (the default): the entry opens it. `manual`: your code does, as for one database per tenant |
 
 The App that reads it lists it in its `uses`, in `infra/app.ts`. See [Database](../6-guides/5-database.md#drivers) for each driver.
 

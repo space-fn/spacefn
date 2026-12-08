@@ -1,6 +1,6 @@
 # services-bun
 
-spacefn's services on the Node Platform, run by Bun: KV, a queue with its consumer, a cron, `app/public/` and the client build, deployed to a Docker container. spacefn's tests run it with `space dev`, build it, and deploy it to local Docker on port 4890.
+spacefn's services on the Bun Platform: KV, a queue with its consumer, a cron, `app/public/` and the client build, deployed to a Docker container. spacefn's tests run it with `space dev`, build it, and deploy it to local Docker on port 4890.
 
 ```sh
 pnpm dev                    # Vite, with the queue and cron in-process

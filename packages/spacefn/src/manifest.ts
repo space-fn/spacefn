@@ -1,7 +1,7 @@
 /**
  * The contract between generated code and the Platforms. `space gen` writes
  * `.space/manifest.ts` (`.space/<app>/manifest.ts` with several Apps) as a
- * value of this type; `spacefn/cloudflare/runtime` and `spacefn/node/runtime`
+ * value of this type; `spacefn/cloudflare/runtime` and `spacefn/bun/runtime`
  * turn it into a running App. Module types make a wrong export a type error
  * in the generated file, so the editor flags it.
  */

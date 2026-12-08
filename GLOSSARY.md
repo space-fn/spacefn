@@ -9,16 +9,24 @@ Something the app uses without caring where it runs, such as Kv, Blob, Queue, Db
 _Avoid_: feature, driver, adapter
 
 **Platform**:
-Where the app runs (Cloudflare Workers, a long-running Bun or Node server, AWS Lambda), as a package that provides every **Capability** and the Alchemy resources behind them.
-_Avoid_: target, runtime, provider
+Where the app runs, Cloudflare Workers or a Bun server in Docker, as a package that provides every **Capability** and the Alchemy resources behind them.
+_Avoid_: target, runtime, provider, deployment target
+
+**State database**:
+The libSQL database where the Bun **Platform** keeps Kv, Queue, Lock, RateLimiter, Bus and Presence, shared by an **App**'s web, queue and cron processes.
+_Avoid_: state store, internal db
 
 **App**:
-One deployable unit of a project (one Worker, container or Lambda), declared in `infra/app.ts` with its routes, its entry and the **Resources** it may use; a project can have several.
+One deployable unit of a project (one Worker or container), declared in `infra/app.ts` with its routes, its entry and the **Resources** it may use; a project can have several.
 _Avoid_: service, worker, deployment
 
 **Resource**:
 A thing an **App** uses that exists outside its code, such as a database, queue or bucket, declared as a typed value in `infra/` and backed by whatever the **Platform** provides.
 _Avoid_: binding, infrastructure item
+
+**Database set**:
+A **Resource** holding many SQLite databases that share one schema and its migrations, each opened by a typed key and created the first time it is opened.
+_Avoid_: tenant database, namespace, shard, database pool
 
 **Query**:
 A named read a **Page** asks the server for, declared in a module's `api.ts` with its payload, result, `errors` and `access`.
@@ -53,7 +61,7 @@ The built-in observability dashboard: an **App** that `Observe.make()` in `infra
 _Avoid_: telescope, monitor, APM
 
 **Telemetry store**:
-The **Capability** where **Observe** keeps traces, logs and metrics: Basin on Cloudflare, ClickHouse on Node, Bun and AWS, and SQLite in `space dev`.
+The **Capability** where **Observe** keeps traces, logs and metrics: Basin on Cloudflare, SQLite on Bun and in `space dev`, or ClickHouse on Bun when the Stack opts in.
 _Avoid_: analytics database, warehouse, sink
 
 **Exception group**:

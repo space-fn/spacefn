@@ -248,7 +248,7 @@ const DAY_NAMES = {
 
 /**
  * When the App's scheduled tasks run, for the `schedule` of its `entry.ts`.
- * Cloudflare triggers them with cron triggers; Node runs them in-process.
+ * Cloudflare triggers them with cron triggers; Bun runs them in-process.
  *
  * ```ts
  * schedule: [

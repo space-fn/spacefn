@@ -36,7 +36,7 @@ it.effect("serves the first App of a Stack in space dev without --app", () =>
 			({ name, platform, observe, dir: `app/${name}`, out: name, uses: [] }) as never;
 		const stack = (apps: never[]) =>
 			({ name: "s", apps, databases: [], folders: [] }) as StackConfig;
-		const node = stack([app("observe", "node", true), app("web", "node"), app("admin", "node")]);
+		const node = stack([app("observe", "bun", true), app("web", "bun"), app("admin", "bun")]);
 		expect((yield* devApp(node, Option.none()))?.name).toBe("web");
 		expect((yield* devApp(node, Option.some("admin")))?.name).toBe("admin");
 		// Every App on Cloudflare: Alchemy runs the Stack.

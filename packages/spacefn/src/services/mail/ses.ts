@@ -10,11 +10,11 @@ import { type AwsCredentials, signRequest } from "./sigv4.ts";
 export interface SesOptions {
 	/** The sender when a Mailable doesn't name one. Default: `no-reply@<the Mailer's domain>`. */
 	readonly from?: string;
-	/** Default: the `AWS_REGION` variable, which Lambda sets. */
+	/** Default: the `AWS_REGION` variable. */
 	readonly region?: string;
 	/**
 	 * Default: the `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
-	 * `AWS_SESSION_TOKEN` variables, which Lambda sets from the Function's role.
+	 * `AWS_SESSION_TOKEN` variables.
 	 */
 	readonly credentials?: {
 		readonly accessKeyId: string | Redacted.Redacted<string>;

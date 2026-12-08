@@ -214,21 +214,12 @@ describe("planApp units", () => {
 
 describe("planApp Platform and database checks", () => {
 	it("allows Durable Objects and workflows only on Cloudflare", () => {
-		const node = appConfig({ platform: "node" });
+		const node = appConfig({ platform: "bun" });
 		expect(planError(tree({ durableObjects: ["room.ts"] }), node)).toMatchObject({
 			code: "PLATFORM_UNSUPPORTED",
 			file: "app/durable-objects/room.ts",
 		});
 		expect(planError(tree({ workflows: ["flow.ts"] }), node).code).toBe("PLATFORM_UNSUPPORTED");
-	});
-
-	it("refuses a Channel on AWS, whose Lambdas can't hold a stream open", () => {
-		const channels = tree({ channelFiles: ["app/api.ts"] });
-		expect(planError(channels, appConfig({ platform: "aws" }))).toMatchObject({
-			code: "CHANNEL_UNSUPPORTED",
-			file: "app/api.ts",
-		});
-		expect(plan(channels).api).toBeDefined();
 	});
 
 	it("plans the databases the App uses, with their folder of app/db/", () => {
@@ -245,19 +236,19 @@ describe("planApp Platform and database checks", () => {
 			["rooms", "durable-object", "call", "startup", "DB_ROOMS"],
 			["tenant", "libsql", "startup", "manual", "DB_TENANT"],
 		]);
-		expect(
-			plan(tree(), appConfig({ platform: "node", uses: [usedDb("main")] })).db[0]?.driver,
-		).toBe("libsql");
+		expect(plan(tree(), appConfig({ platform: "bun", uses: [usedDb("main")] })).db[0]?.driver).toBe(
+			"libsql",
+		);
 	});
 
 	it("plans a Postgres database on its own driver, with a Postgres snapshot", () => {
 		const shop = usedDb("shop", { dialect: "postgres" });
-		const neon = usedDb("main", { dialect: "postgres", driver: "neon" });
-		for (const platform of ["cloudflare", "node"] as const) {
-			const result = plan(tree(), appConfig({ platform, uses: [shop, neon] }));
+		const main = usedDb("main", { dialect: "postgres", driver: "postgres" });
+		for (const platform of ["cloudflare", "bun"] as const) {
+			const result = plan(tree(), appConfig({ platform, uses: [shop, main] }));
 			expect(result.db.map((d) => [d.driver, d.snapshot.dialect])).toEqual([
 				["postgres", "postgres"],
-				["neon", "postgres"],
+				["postgres", "postgres"],
 			]);
 		}
 	});
@@ -277,7 +268,7 @@ describe("planApp Platform and database checks", () => {
 			file: "database/main",
 		});
 		expect(
-			planError(tree(), appConfig({ platform: "node", uses: [usedDb("main", { driver: "d1" })] })),
+			planError(tree(), appConfig({ platform: "bun", uses: [usedDb("main", { driver: "d1" })] })),
 		).toMatchObject({ code: "PLATFORM_UNSUPPORTED", file: "infra/db.ts" });
 	});
 

@@ -49,12 +49,10 @@
 		"./internal/sql/node": "./src/sql/node/index.ts",
 		"./cloudflare": "./src/infra/cloudflare.ts",
 		"./cloudflare/runtime": "./src/cloudflare/index.ts",
-		"./aws": "./src/infra/aws.ts",
-		"./aws/runtime": "./src/aws/index.ts",
-		"./node": "./src/infra/node.ts",
+		"./bun": "./src/infra/bun.ts",
 		"./observe": "./src/observe.ts",
 		"./observe/runtime": "./src/observe/runtime.ts",
-		"./node/runtime": "./src/node/index.ts",
+		"./bun/runtime": "./src/bun/index.ts",
 		"./vite": "./src/infra/vite.ts",
 		"./infra": "./src/infra/index.ts"
 	},
@@ -148,14 +146,6 @@
 				"types": "./dist/cloudflare/index.d.mts",
 				"import": "./dist/cloudflare/index.mjs"
 			},
-			"./aws": {
-				"types": "./dist/aws.d.mts",
-				"import": "./dist/aws.mjs"
-			},
-			"./aws/runtime": {
-				"types": "./dist/aws/index.d.mts",
-				"import": "./dist/aws/index.mjs"
-			},
 			"./observe": {
 				"types": "./dist/observe.d.mts",
 				"import": "./dist/observe.mjs"
@@ -164,13 +154,13 @@
 				"types": "./dist/observe/runtime.d.mts",
 				"import": "./dist/observe/runtime.mjs"
 			},
-			"./node": {
-				"types": "./dist/node.d.mts",
-				"import": "./dist/node.mjs"
+			"./bun": {
+				"types": "./dist/bun.d.mts",
+				"import": "./dist/bun.mjs"
 			},
-			"./node/runtime": {
-				"types": "./dist/node/index.d.mts",
-				"import": "./dist/node/index.mjs"
+			"./bun/runtime": {
+				"types": "./dist/bun/index.d.mts",
+				"import": "./dist/bun/index.mjs"
 			},
 			"./vite": {
 				"types": "./dist/vite.d.mts",
@@ -184,7 +174,7 @@
 	},
 	"scripts": {
 		"build": "rm -rf dist && tsdown --concurrency 1",
-		"typecheck": "tsrs --noEmit && tsrs --noEmit -p tsconfig.cloudflare.json && tsrs --noEmit -p tsconfig.node.json && tsrs --noEmit -p tsconfig.workers-dom.json",
+		"typecheck": "tsrs --noEmit && tsrs --noEmit -p tsconfig.cloudflare.json && tsrs --noEmit -p tsconfig.bun.json && tsrs --noEmit -p tsconfig.workers-dom.json",
 		"test": "vitest run",
 		"icons": "node src/infra/icons/generate.ts"
 	},
@@ -204,10 +194,8 @@
 		"postal-mime": "^4.2.1"
 	},
 	"devDependencies": {
-		"@alchemy.run/aws": "catalog:",
 		"@alchemy.run/cloudflare": "catalog:",
 		"@alchemy.run/docker": "catalog:",
-		"@alchemy.run/neon": "catalog:",
 		"@cloudflare/workers-types": "^5.20261030.1",
 		"@distilled.cloud/aws": "1.0.0-rc.23",
 		"@distilled.cloud/cloudflare": "1.0.0-rc.23",
@@ -227,11 +215,8 @@
 		"vitest": "catalog:"
 	},
 	"peerDependencies": {
-		"@alchemy.run/aws": "2.0.0-beta.88",
 		"@alchemy.run/cloudflare": "2.0.0-beta.88",
 		"@alchemy.run/docker": "2.0.0-beta.88",
-		"@alchemy.run/neon": "2.0.0-beta.88",
-		"@distilled.cloud/aws": "1.0.0-rc.23",
 		"@distilled.cloud/cloudflare": "1.0.0-rc.23",
 		"@effect/sql-pglite": "^4.2.0",
 		"effect": "^4.2.0",
@@ -239,19 +224,10 @@
 		"vite": "^8.3.8"
 	},
 	"peerDependenciesMeta": {
-		"@alchemy.run/aws": {
-			"optional": true
-		},
 		"@alchemy.run/cloudflare": {
 			"optional": true
 		},
 		"@alchemy.run/docker": {
-			"optional": true
-		},
-		"@alchemy.run/neon": {
-			"optional": true
-		},
-		"@distilled.cloud/aws": {
 			"optional": true
 		},
 		"@distilled.cloud/cloudflare": {

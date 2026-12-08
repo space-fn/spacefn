@@ -45,7 +45,7 @@ const make = <const Name extends string, A>(
 						code: "ENV_INVALID",
 						message: `Invalid environment variable ${name}: ${cause.message}`,
 						file: "infra/env.ts",
-						hint: "Set it in .env.<stage> (Worker vars/secrets on Cloudflare, process env on Node) or give it a default.",
+						hint: "Set it in .env.<stage> (Worker vars/secrets on Cloudflare, process env on Bun) or give it a default.",
 					}),
 			),
 		),
@@ -75,7 +75,7 @@ const field =
 
 /**
  * Env variables, each a Resource of its own. Values come from the Platform's
- * ConfigProvider: Worker vars and secrets on Cloudflare, process env on Node,
+ * ConfigProvider: Worker vars and secrets on Cloudflare, process env on Bun,
  * `testApp`'s `env` in tests. A missing or invalid value fails at boot with a
  * SpaceError naming the variable.
  *

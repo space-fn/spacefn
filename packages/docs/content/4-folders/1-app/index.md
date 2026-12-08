@@ -35,7 +35,7 @@ app/
 | [`durable-objects/`](7-durable-objects.md) | Durable Objects                                   |
 | [`workflows/`](8-workflows.md)             | Workflows                                         |
 
-A folder the Platform can't run, such as `durable-objects/` on Node, stops `space gen` with `PLATFORM_UNSUPPORTED`.
+A folder the Platform can't run, such as `durable-objects/` on Bun, stops `space gen` with `PLATFORM_UNSUPPORTED`.
 
 With [several Apps](../../6-guides/14-apps.md) in one Stack, each App has this layout in `app/<name>/` instead.
 

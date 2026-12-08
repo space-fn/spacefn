@@ -164,9 +164,6 @@ settings:
 
 catalogs:
   default:
-    '@alchemy.run/aws':
-      specifier: 2.0.0-beta.88
-      version: 2.0.0-beta.88
     '@alchemy.run/cloudflare':
       specifier: 2.0.0-beta.88
       version: 2.0.0-beta.88
@@ -174,9 +171,6 @@ catalogs:
       specifier: 2.0.0-beta.88
       version: 2.0.0-beta.88
     '@alchemy.run/github':
-      specifier: 2.0.0-beta.88
-      version: 2.0.0-beta.88
-    '@alchemy.run/neon':
       specifier: 2.0.0-beta.88
       version: 2.0.0-beta.88
     '@effect/sql-pg':
@@ -351,46 +345,6 @@ importers:
       '@types/bun':
         specifier: ^1.4.4
         version: 1.4.4
-      alchemy:
-        specifier: 'catalog:'
-        version: 2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0)
-      spacefn-docs:
-        specifier: workspace:*
-        version: link:../../packages/docs
-      tsrs:
-        specifier: 'catalog:'
-        version: 7.1.0-beta.tsrs9
-      vite:
-        specifier: 'catalog:'
-        version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.1(@types/node@26.6.6)(@vitest/coverage-v8@5.1.1)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  examples/services-aws:
-    dependencies:
-      effect:
-        specifier: 'catalog:'
-        version: 4.2.0
-      spacefn:
-        specifier: workspace:*
-        version: link:../../packages/spacefn
-    devDependencies:
-      '@alchemy.run/aws':
-        specifier: 'catalog:'
-        version: 2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@effect/sql-libsql@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)
-      '@distilled.cloud/aws':
-        specifier: 1.0.0-rc.23
-        version: 1.0.0-rc.23(effect@4.2.0)
-      '@effect/sql-pg':
-        specifier: 'catalog:'
-        version: 4.2.0(effect@4.2.0)
-      '@effect/sql-pglite':
-        specifier: 'catalog:'
-        version: 4.2.0(effect@4.2.0)
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.2.0(effect@4.2.0)(vitest@5.1.1)
       alchemy:
         specifier: 'catalog:'
         version: 2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0)
@@ -659,18 +613,12 @@ importers:
         specifier: ^4.2.1
         version: 4.2.1
     devDependencies:
-      '@alchemy.run/aws':
-        specifier: 'catalog:'
-        version: 2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@effect/sql-libsql@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)
       '@alchemy.run/cloudflare':
         specifier: 'catalog:'
         version: 2.0.0-beta.88(@cloudflare/workers-types@5.20261118.1)(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@effect/sql-libsql@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(@types/node@26.6.6)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)(typescript@7.0.2)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       '@alchemy.run/docker':
         specifier: 'catalog:'
         version: 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)
-      '@alchemy.run/neon':
-        specifier: 'catalog:'
-        version: 2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@effect/sql-libsql@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)
       '@cloudflare/workers-types':
         specifier: ^5.20261030.1
         version: 5.20261118.1
@@ -808,28 +756,6 @@ packages:
       alchemy: 2.0.0-beta.88
       effect: ~4.2.0
 
-  '@alchemy.run/aws@2.0.0-beta.88':
-    resolution: {integrity: sha512-aIKWsZQw/zq2efY+ghcSN15amb01JmGPRr/wRiZFo09SxITG42xS2KgMJEH3GbzeHx5YXWPlWP27DyRwQ17NHQ==}
-    peerDependencies:
-      '@alchemy.run/frontend-frameworks': 2.0.0-beta.88
-      '@effect/platform-bun': ~4.2.0
-      '@effect/platform-node': ~4.2.0
-      alchemy: 2.0.0-beta.88
-      effect: ~4.2.0
-      mongodb: ^6.10.0
-      pg: ^8.22.0
-    peerDependenciesMeta:
-      '@alchemy.run/frontend-frameworks':
-        optional: true
-      '@effect/platform-bun':
-        optional: true
-      '@effect/platform-node':
-        optional: true
-      mongodb:
-        optional: true
-      pg:
-        optional: true
-
   '@alchemy.run/cloudflare-runtime@2.0.0-beta.88':
     resolution: {integrity: sha512-R4Zffz20oIogCdOZoXFzW+svafhNSPnfV/LbfqK53Sp8QeRSGa+Mpxjp//nyv18fAQjrH1uM3FdMXxezBI/Prw==}
     peerDependencies:
@@ -884,32 +810,6 @@ packages:
     peerDependencies:
       alchemy: 2.0.0-beta.88
       effect: ~4.2.0
-
-  '@alchemy.run/kubernetes@2.0.0-beta.88':
-    resolution: {integrity: sha512-OJXrrnP3w7NI1artjH4Nv0E0wyO4KKjDiTyl4s5MurgtXnmf7zB3l/B5rmvF2lypwCGHeueIGig/faMkmk3Auw==}
-    peerDependencies:
-      '@effect/platform-bun': ~4.2.0
-      alchemy: 2.0.0-beta.88
-      effect: ~4.2.0
-    peerDependenciesMeta:
-      '@effect/platform-bun':
-        optional: true
-
-  '@alchemy.run/neon@2.0.0-beta.88':
-    resolution: {integrity: sha512-VBzWuRD0QLr6/kyJz2KfMz6hPiq/E2UZcm20Cn+PLqnUKJi3SCI4q+nm+gbqQUlS+bBByI/HjcmG0YrQmzbIhg==}
-    peerDependencies:
-      '@effect/platform-node': ~4.2.0
-      '@vercel/nft': ^1.10.2
-      alchemy: 2.0.0-beta.88
-      effect: ~4.2.0
-      pg: ^8.22.0
-    peerDependenciesMeta:
-      '@effect/platform-node':
-        optional: true
-      '@vercel/nft':
-        optional: true
-      pg:
-        optional: true
 
   '@alchemy.run/node-utils@2.0.0-beta.88':
     resolution: {integrity: sha512-0E47MUF4WMUVf7QFlTyGRXLnKcc6+dwQCmi11pyWnTX6nGwp+utWsoFJtzlrHWoiaqpsQZ9DaBsI3YyA1fvqwg==}
@@ -1133,11 +1033,6 @@ packages:
 
   '@distilled.cloud/iceberg@1.0.0-rc.23':
     resolution: {integrity: sha512-R69oW90+u7r7bw3tYJ1yKhpdugT7qQHLlOAE2JVI5IpJd+7RE7HF26AgBMTANUdo2ZTCS/Qzb1ztmwQUsub6rw==}
-    peerDependencies:
-      effect: ~4.1.7
-
-  '@distilled.cloud/neon@1.0.0-rc.23':
-    resolution: {integrity: sha512-rEwzRI2qMh5K3SG8ifqroYi00t5Bz5j0sqfnDw2yT5h+opw6CLvXvsaDftMYO20dlwE2n3rRwizNAxLRvOj33A==}
     peerDependencies:
       effect: ~4.1.7
 
@@ -1697,15 +1592,6 @@ packages:
 
   '@neon-rs/load@0.0.4':
     resolution: {integrity: sha512-kTPhdZyTQxB+2wpiRcFWrDcejc4JI6tkPuS7UZCG4l6Zvc5kU/gGQ/ozvHTh1XR5tS+UlfAfGuPajjzQjCiHCw==}
-
-  '@neon/functions@0.11.0':
-    resolution: {integrity: sha512-xyIEk9aULR2nBTzyTgxljkM8aS+Ppe9oVw/t5mdqYOlY/mLFppHSZHq8hiWVDWy6Ca8oLd3loTtfVz+cZQQjsA==}
-    engines: {node: '>=20.19.0'}
-    peerDependencies:
-      hono: ^4.7.8
-    peerDependenciesMeta:
-      hono:
-        optional: true
 
   '@oddbird/popover-polyfill@0.7.3':
     resolution: {integrity: sha512-uOY7RLqS1M12u+EzZHQ8vPSh3NjwDlb4qwJ1WDzQ0inZ14+47Vv0NNs+1Lh4PtX1nLiiCbfJyIxPRHsgBTvhvg==}
@@ -2577,9 +2463,6 @@ packages:
 
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
-
-  '@types/aws-lambda@8.10.164':
-    resolution: {integrity: sha512-XOnrazWcOd6yWPnR7DxqCBPPYciDjHq+NN8LPwwqBCJNXLyPJgKo47fZpJ113+oyAn9Zti0Cf6H4k6yPcE3WFg==}
 
   '@types/bun@1.4.4':
     resolution: {integrity: sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ==}
@@ -4090,26 +3973,6 @@ snapshots:
       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0)
       effect: 4.2.0
 
-  '@alchemy.run/aws@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@effect/sql-libsql@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)':
-    dependencies:
-      '@alchemy.run/docker': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)
-      '@alchemy.run/kubernetes': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)
-      '@alchemy.run/sql': 2.0.0-beta.88(@effect/sql-libsql@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)
-      '@distilled.cloud/aws': 1.0.0-rc.23(effect@4.2.0)
-      '@distilled.cloud/s3': 1.0.0-rc.23(effect@4.2.0)
-      '@types/aws-lambda': 8.10.164
-      alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0)
-      effect: 4.2.0
-      rolldown: 1.2.16
-    optionalDependencies:
-      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.3.1)
-    transitivePeerDependencies:
-      - '@effect/sql-libsql'
-      - '@effect/sql-mysql2'
-      - '@effect/sql-pg'
-      - '@types/pg'
-      - mysql2
-
   '@alchemy.run/cloudflare-runtime@2.0.0-beta.88(@distilled.cloud/cloudflare@1.0.0-rc.23(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/node@26.6.6)(effect@4.2.0)(rolldown@1.2.16)(typescript@7.0.2)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))':
     dependencies:
       '@alchemy.run/node-utils': 2.0.0-beta.88(effect@4.2.0)
@@ -4212,33 +4075,6 @@ snapshots:
       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0)
       effect: 4.2.0
       libsodium-wrappers: 0.8.4
-
-  '@alchemy.run/kubernetes@2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)':
-    dependencies:
-      '@alchemy.run/docker': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)
-      alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0)
-      effect: 4.2.0
-      yaml: 2.9.1
-
-  '@alchemy.run/neon@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@effect/sql-libsql@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)':
-    dependencies:
-      '@alchemy.run/sql': 2.0.0-beta.88(@effect/sql-libsql@4.2.0(effect@4.2.0))(@effect/sql-pg@4.2.0(effect@4.2.0))(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.2.0)
-      '@distilled.cloud/aws': 1.0.0-rc.23(effect@4.2.0)
-      '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.0)
-      '@distilled.cloud/neon': 1.0.0-rc.23(effect@4.2.0)
-      '@distilled.cloud/s3': 1.0.0-rc.23(effect@4.2.0)
-      '@neon/functions': 0.11.0
-      alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.3.1))(@types/react@19.3.0)(effect@4.2.0)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0)
-      effect: 4.2.0
-    optionalDependencies:
-      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.3.1)
-    transitivePeerDependencies:
-      - '@effect/sql-libsql'
-      - '@effect/sql-mysql2'
-      - '@effect/sql-pg'
-      - '@types/pg'
-      - hono
-      - mysql2
 
   '@alchemy.run/node-utils@2.0.0-beta.88(effect@4.2.0)':
     dependencies:
@@ -4439,11 +4275,6 @@ snapshots:
       effect: 4.2.0
 
   '@distilled.cloud/iceberg@1.0.0-rc.23(effect@4.2.0)':
-    dependencies:
-      '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.0)
-      effect: 4.2.0
-
-  '@distilled.cloud/neon@1.0.0-rc.23(effect@4.2.0)':
     dependencies:
       '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.0)
       effect: 4.2.0
@@ -4858,8 +4689,6 @@ snapshots:
     optional: true
 
   '@neon-rs/load@0.0.4': {}
-
-  '@neon/functions@0.11.0': {}
 
   '@oddbird/popover-polyfill@0.7.3': {}
 
@@ -5371,8 +5200,6 @@ snapshots:
     dependencies:
       tslib: 2.8.1
     optional: true
-
-  '@types/aws-lambda@8.10.164': {}
 
   '@types/bun@1.4.4':
     dependencies:

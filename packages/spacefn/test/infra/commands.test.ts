@@ -261,7 +261,7 @@ describe("space check", () => {
 		const db = { name: "main", driver: "libsql", open: "startup", binding: "DB_MAIN" };
 		const plan = (platform: string, driver = "libsql") =>
 			({ name: "web", platform, db: [{ ...db, driver }] }) as unknown as AppPlan;
-		expect(checkDatabaseUrls([plan("node")], {})).toBeUndefined();
+		expect(checkDatabaseUrls([plan("bun")], {})).toBeUndefined();
 		expect(checkDatabaseUrls([plan("cloudflare", "d1")], {})).toBeUndefined();
 		expect(checkDatabaseUrls([plan("cloudflare")], {})).toMatchObject({
 			level: "warn",

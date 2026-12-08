@@ -1,4 +1,4 @@
-import { Effect, Exit } from "effect";
+import { Effect, Exit, Redacted } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -7,6 +7,7 @@ import {
 	COMPATIBILITY_DATE,
 	oneAppPerDomain,
 	oneWafPerZone,
+	postgresOrigin,
 	shadowedBindings,
 	wafRules,
 	workerSettings,
@@ -125,5 +126,29 @@ describe("the Cloudflare Platform's WAF", () => {
 		expect(error.message).toBe(
 			"Apps web and admin would both own the WAF rules of zone example.com",
 		);
+	});
+});
+
+describe("a Postgres database's Hyperdrive origin", () => {
+	it("splits the URL, keeping the password redacted", () => {
+		const origin = postgresOrigin(
+			"postgres://app%40x:p%2Fss@db.example.com:6543/shop?sslmode=require",
+		);
+		expect({ ...origin, password: Redacted.value(origin.password) }).toEqual({
+			scheme: "postgres",
+			host: "db.example.com",
+			port: 6543,
+			database: "shop",
+			user: "app@x",
+			password: "p/ss",
+			sslmode: "require",
+		});
+	});
+
+	it("leaves the port and sslmode to Hyperdrive when the URL has none", () => {
+		const origin = postgresOrigin("postgresql://u:p@localhost/app");
+		expect(origin).toMatchObject({ scheme: "postgresql", host: "localhost", database: "app" });
+		expect(origin).not.toHaveProperty("port");
+		expect(origin).not.toHaveProperty("sslmode");
 	});
 });

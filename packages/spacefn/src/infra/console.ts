@@ -108,14 +108,14 @@ export const describeConsole = (root: string, file: string) =>
 		return module.info;
 	});
 
-/** The Node Platform for any App: the CLI runs on Node, so its Capabilities are the local ones. */
+/** The Bun Platform for any App: the CLI runs it locally, so its Capabilities are the local ones. */
 const nodePlatform: Plugin = {
 	name: "spacefn:console-platform",
 	enforce: "pre",
 	resolveId: (id) => (id === "spacefn/platform" ? "\0space:console-platform" : undefined),
 	load: (id) =>
 		id === "\0space:console-platform"
-			? 'export { platform } from "spacefn/node/runtime";\n'
+			? 'export { platform } from "spacefn/bun/runtime";\n'
 			: undefined,
 };
 

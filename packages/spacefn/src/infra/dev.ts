@@ -13,7 +13,7 @@ const devBunScript = () =>
 		: join(spacefnDir(), "dist", "infra", "dev-bun.mjs");
 
 /**
- * `space dev` for an App on Node: Vite inside Bun, so route code runs on Bun
+ * `space dev` for an App on Bun: Vite inside Bun, so route code runs on Bun
  * as in production. `SPACE_APP` tells the Vite plugin which App it serves.
  */
 export const devNode = (
@@ -31,7 +31,7 @@ export const devNode = (
 export const observePort = (asked: number | undefined) => (asked === undefined ? 4318 : asked + 1);
 
 /**
- * `space dev` for an App on Node that reports to Observe: Observe beside it,
+ * `space dev` for an App on Bun that reports to Observe: Observe beside it,
  * each in its own Vite, the App sending to Observe's URL. Either stopping stops both.
  */
 export const devNodeWithObserve = (

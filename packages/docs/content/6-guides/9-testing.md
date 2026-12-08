@@ -6,7 +6,7 @@ icon: test-pipe
 
 Tests let you change code without fear: they check that adding a todo still works after you refactor it. spacefn makes them fast and real at once, booting your actual App with in-memory services.
 
-Tests sit next to the code they test, as `*.test.ts`: a feature's in its `modules/<feature>/` folder, shared code's in `lib/`. `npm test` runs every one in `app/`, `modules/` and `lib/` with Vitest, through `configs/vitest.ts`, which merges `configs/vite.ts` so the spacefn plugin runs too. They run in Node, in memory: no Worker, no Docker, no database server.
+Tests sit next to the code they test, as `*.test.ts`: a feature's in its `modules/<feature>/` folder, shared code's in `lib/`. `npm test` runs every one in `app/`, `modules/` and `lib/` with Vitest, through `configs/vitest.ts`, which merges `configs/vite.ts` so the spacefn plugin runs too. They run in Bun, in memory: no Worker, no Docker, no database server.
 
 ```bash
 npm test

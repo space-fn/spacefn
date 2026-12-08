@@ -208,7 +208,7 @@ export const Bell = Query.make("Bell", {
 });
 ```
 
-A live Query takes no `staleTime`: it's fresh while the page is open. On AWS it answers once and doesn't update; see [AWS](../5-deployment/3-aws.md#things-to-know).
+A live Query takes no `staleTime`: it's fresh while the page is open.
 
 ## Head
 

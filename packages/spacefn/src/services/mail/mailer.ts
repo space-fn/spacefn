@@ -48,9 +48,8 @@ const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2
 
 /**
  * Declares a Mailer, in `infra/`. On Cloudflare it is a sending subdomain and
- * a `send_email` binding, on AWS an SES identity and `ses:SendRawEmail` on
- * the Function's role. On Cloudflare its DNS records are added to the zone the
- * domain is in; on AWS add the identity's DKIM records to the domain's DNS.
+ * a `send_email` binding, whose DNS records are added to the zone the domain
+ * is in.
  *
  * ```ts
  * export const Outgoing = Mailer.make("outgoing", { domain: "mail.example.com" });

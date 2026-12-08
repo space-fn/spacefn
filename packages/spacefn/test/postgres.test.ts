@@ -56,11 +56,11 @@ describe("withTls", () => {
 
 describe("Database.make", () => {
 	it("takes a Postgres dialect and its drivers", () => {
-		expect(() => Database.make("shop", { dialect: "postgres", driver: "neon" })).not.toThrow();
-		expect(() => Database.make("shop", { dialect: "postgres", driver: "d1" as "neon" })).toThrow(
-			/driver d1/,
-		);
-		expect(() => Database.make("shop", { driver: "neon" as "d1" })).toThrow(/driver neon/);
+		expect(() => Database.make("shop", { dialect: "postgres", driver: "postgres" })).not.toThrow();
+		expect(() =>
+			Database.make("shop", { dialect: "postgres", driver: "d1" as "postgres" }),
+		).toThrow(/driver d1/);
+		expect(() => Database.make("shop", { driver: "postgres" as "d1" })).toThrow(/driver postgres/);
 	});
 });
 

@@ -19,7 +19,7 @@ app/workflows/
 spacefn exports each class from the Worker, and the Cloudflare Platform creates the Workflow and binds it.
 
 - Only files directly in the folder count. Their names are lowercase letters, digits and `-`, starting with a letter; anything else is `NAME_INVALID`.
-- On Node or AWS, a file here stops `space gen` with `PLATFORM_UNSUPPORTED`.
+- On Bun, a file here stops `space gen` with `PLATFORM_UNSUPPORTED`.
 - Their types come from Cloudflare: add `@cloudflare/workers-types` to the app's dev dependencies, and to `types` in `configs/tsconfig.json`.
 
 ## A Workflow

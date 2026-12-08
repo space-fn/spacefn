@@ -2,13 +2,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { app, Endpoint, resources, type SpaceManifest } from "spacefn";
 
-import { nodeApp, platform } from "../../src/node/app.ts";
+import { bunApp, platform } from "../../src/bun/app.ts";
 import { Observe } from "../../src/observe/resource.ts";
 import { decodeMetrics, receive } from "../../src/observe/runtime.ts";
 import { ObserveRuntime } from "../../src/observe/service.ts";
 import { INFRA } from "../../src/resource.ts";
+import { dir } from "../bun/helpers.ts";
 import { captureLogs, REQUEST_LOG } from "../logs.ts";
-import { dir } from "../node/helpers.ts";
 
 const logged = captureLogs(REQUEST_LOG);
 process.env.SPACE_DATA_DIR = `${dir}/observe-request-log`;
@@ -21,7 +21,7 @@ const runtime = Layer.succeed(ObserveRuntime, {
 	store: { write: () => Effect.void } as never,
 	token: undefined,
 	dev: true,
-	platform: "node",
+	platform: "bun",
 });
 
 const route = (path: string, handler: unknown) => ({
@@ -59,7 +59,7 @@ const post = (body: string) =>
 
 describe("Observe's request log", () => {
 	it("leaves out the batches it takes, and keeps refused ones and other requests", async () => {
-		const handle = nodeApp(
+		const handle = bunApp(
 			app(manifest, { services: [platform(manifest), resources(manifest), runtime] as never }),
 		);
 		expect((await handle.fetch(post(JSON.stringify({ resourceMetrics: [] })))).status).toBe(200);

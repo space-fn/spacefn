@@ -77,7 +77,7 @@ export interface JobOptions<Name extends string> {
 	readonly backoff?: DurationInput | readonly DurationInput[];
 	/**
 	 * How long one run may take before it is interrupted and counts as failed.
-	 * Default 1 minute. On AWS a run also ends with the Function's own timeout.
+	 * Default 1 minute.
 	 */
 	readonly timeout?: DurationInput;
 }
@@ -746,7 +746,7 @@ export const queueConcurrency = (jobs: readonly AnyJob[]): number | undefined =>
 /**
  * Runs a batch of one queue's messages, settling each: one by one, or up to
  * `concurrency` at once where the Platform leaves the cap to the consumer
- * (Node). Never fails.
+ * (Bun). Never fails.
  */
 export const consumeBatch = (
 	queue: string,
