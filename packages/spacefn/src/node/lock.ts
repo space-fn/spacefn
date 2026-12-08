@@ -1,7 +1,7 @@
 import { Clock, Effect, Layer } from "effect";
 import { Lock, LockError } from "spacefn";
 
-import { SpaceState, throttled } from "./state.ts";
+import { SpaceState, atMostEvery } from "./state.ts";
 
 /**
  * Locks as rows of `space_lock` on the state database, which the schedule's
@@ -12,7 +12,7 @@ export const lockLayer: Layer.Layer<Lock, never, SpaceState> = Layer.effect(
 	Lock,
 	Effect.gen(function* () {
 		const sql = yield* SpaceState;
-		const sweep = throttled(60_000);
+		const sweep = atMostEvery(60_000);
 		return {
 			acquire: (key, token, ttlMillis) =>
 				Effect.gen(function* () {

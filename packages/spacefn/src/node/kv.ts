@@ -1,14 +1,14 @@
 import { Clock, Effect, Layer, Option } from "effect";
 import { Kv, KvError } from "spacefn";
 
-import { SpaceState, throttled } from "./state.ts";
+import { SpaceState, atMostEvery } from "./state.ts";
 
 /** Kv on the state database. Expired keys read as missing and are swept once a minute. */
 export const kvLayer: Layer.Layer<Kv, never, SpaceState> = Layer.effect(
 	Kv,
 	Effect.gen(function* () {
 		const sql = yield* SpaceState;
-		const sweep = throttled(60_000);
+		const sweep = atMostEvery(60_000);
 		const fail = (operation: "get" | "set" | "delete", key: string) => (cause: unknown) =>
 			new KvError({ operation, key, cause });
 		return {

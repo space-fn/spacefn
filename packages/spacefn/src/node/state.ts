@@ -46,7 +46,7 @@ export class SpaceState extends Context.Service<SpaceState, SqlClient.SqlClient>
 }
 
 /** Runs `effect` when at least `everyMillis` passed since it last ran in this process. */
-export const throttled = (everyMillis: number) => {
+export const atMostEvery = (everyMillis: number) => {
 	let last = Number.NEGATIVE_INFINITY;
 	return <E, R>(now: number, effect: Effect.Effect<void, E, R>): Effect.Effect<void, E, R> => {
 		if (now - last < everyMillis) return Effect.void;

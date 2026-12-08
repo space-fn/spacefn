@@ -1,7 +1,7 @@
 import { Clock, Duration, Effect, Layer, PubSub, Semaphore, Stream } from "effect";
 import { Bus, BusError } from "spacefn";
 
-import { SpaceState, throttled } from "./state.ts";
+import { SpaceState, atMostEvery } from "./state.ts";
 
 /** How often a process with subscribers reads what other processes published. */
 const POLL = Duration.millis(250);
@@ -27,7 +27,7 @@ export const busLayer: Layer.Layer<Bus, never, SpaceState> = Layer.effect(
 		const origin = crypto.randomUUID();
 		const topics = new Map<string, { pubsub: PubSub.PubSub<string>; subscribers: number }>();
 		const lock = yield* Semaphore.make(1);
-		const prune = throttled(30_000);
+		const prune = atMostEvery(30_000);
 		let subscribers = 0;
 		let cursor = 0;
 
