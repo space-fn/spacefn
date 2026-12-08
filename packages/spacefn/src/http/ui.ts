@@ -5,7 +5,7 @@ import { HtmlServer } from "effect/ui/html";
 
 import { NotFound, SpaceError } from "../errors.ts";
 import { endRender, enterRender, leaveRender, makeLangHolder } from "../lang/active.ts";
-import { Lang } from "../lang/lang.ts";
+import { CurrentLocalePath, Lang } from "../lang/lang.ts";
 import { directionOf } from "../lang/locale.ts";
 import type { ManifestUi, Unchecked } from "../manifest.ts";
 import { pageInfo, type RawParams } from "../ui/page.ts";
@@ -41,11 +41,26 @@ const RenderPhases = Context.Reference<((context: Context.Context<never>) => Pha
  * whenever their Queries answer, between other requests' views, so the render
  * enters its holder before each of its views and leaves it after. Kit drawn
  * outside a Page (a Datastar page) then never sees a Page's Locale either.
+ * With a Locale prefix, `routes` print under it while its views draw, as the
+ * browser's do once it hydrates.
  */
-const ownTranslations = <A, E, R>(render: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+const ownTranslations = <A, E, R>(
+	render: Effect.Effect<A, E, R>,
+	routes: Routes,
+	prefix = "",
+): Effect.Effect<A, E, R> =>
 	Effect.contextWith((context: Context.Context<never>) => {
 		const holder = makeLangHolder();
 		const timing = Context.get(context, RenderPhases);
+		let drawing = 0;
+		const enter = () => {
+			enterRender(holder);
+			if (prefix && drawing++ === 0) routes.setBase(prefix);
+		};
+		const leave = () => {
+			leaveRender();
+			if (prefix && --drawing === 0) routes.setBase("");
+		};
 		return render.pipe(
 			Effect.provideService(RenderPhases, (context) => {
 				// An App's own phase timing keeps working.
@@ -53,17 +68,23 @@ const ownTranslations = <A, E, R>(render: Effect.Effect<A, E, R>): Effect.Effect
 				return {
 					...inner,
 					now: () => {
-						enterRender(holder);
+						enter();
 						return inner?.now() ?? 0n;
 					},
 					view: (from, inst) => {
-						leaveRender();
+						leave();
 						inner?.view?.(from, inst);
 					},
 				};
 			}),
 			// A view that threw never left.
-			Effect.ensuring(Effect.sync(endRender)),
+			Effect.ensuring(
+				Effect.sync(() => {
+					endRender();
+					if (prefix && drawing > 0) routes.setBase("");
+					drawing = 0;
+				}),
+			),
 		);
 	});
 
@@ -81,6 +102,28 @@ export const localeAttributes = (htmlAttributes: string, locale: string | undefi
 	const lang = locale ?? "en";
 	const rest = locale === undefined ? htmlAttributes : htmlAttributes.replace(LANG_DIR, "");
 	return `lang="${lang}" dir="${directionOf(lang)}" ${rest.trim()}`.trim();
+};
+
+const escapeAttribute = (text: string) =>
+	text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+/**
+ * With `Locale.path()`: a `<link rel="alternate" hreflang>` per Locale for the
+ * page at `url`, its bare URL in the default Locale, and `x-default` for it.
+ */
+export const hreflangTags = (
+	url: URL,
+	paths: { readonly locales: readonly string[]; readonly defaultLocale: string },
+): string => {
+	const route = `${url.pathname}${url.search}`;
+	const link = (hreflang: string, locale: string) => {
+		const path = locale === paths.defaultLocale ? route : `/${locale}${route === "/" ? "" : route}`;
+		return `<link rel="alternate" hreflang="${escapeAttribute(hreflang)}" href="${escapeAttribute(new URL(path, url.origin).href)}">`;
+	};
+	return [
+		...paths.locales.map((locale) => link(locale, locale)),
+		link("x-default", paths.defaultLocale),
+	].join("\n");
 };
 
 /** The page around the rendered app: its head, the state the browser adopts and the browser entry. */
@@ -185,17 +228,18 @@ export const uiLayer = (
 				const { _tag, params } = route as { readonly _tag: string; readonly params?: RawParams };
 				const refused = yield* admit(pages[_tag], params ?? {});
 				if (refused) return refused;
-				const rendered = yield* ownTranslations(render).pipe(
+				const paths = yield* CurrentLocalePath;
+				const rendered = yield* ownTranslations(render, AppRoute, paths?.prefix).pipe(
 					Effect.provide(Router.static({ routes: AppRoute, url: request.url })),
 				);
 				const locale = lang ? ((yield* Lang.locale) as string) : undefined;
-				return HttpServerResponse.text(
-					uiDocument(rendered, extraTags ? `${extraTags}\n${tags()}` : tags(), locale),
-					{
-						contentType: "text/html; charset=utf-8",
-						status: notFound ? 404 : 200,
-					},
-				);
+				const url = HttpServerRequest.toURL(request);
+				const alternates = paths && Option.isSome(url) ? hreflangTags(url.value, paths) : undefined;
+				const pageTags = [extraTags, alternates, tags()].filter(Boolean).join("\n");
+				return HttpServerResponse.text(uiDocument(rendered, pageTags, locale), {
+					contentType: "text/html; charset=utf-8",
+					status: notFound ? 404 : 200,
+				});
 			});
 			for (const page of ui.pages)
 				yield* router.add(
