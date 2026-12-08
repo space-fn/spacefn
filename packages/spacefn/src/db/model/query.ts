@@ -2,6 +2,7 @@ import { Effect, Option, Schema, Stream } from "effect";
 import type { SqlError, Statement } from "effect/sql";
 
 import { NotFound } from "../../errors.ts";
+import { counted, withStatement, type Statement as AtomicStatement } from "../atomic.ts";
 import { guarded } from "../connection.ts";
 import { connectionOf } from "../database.ts";
 import {
@@ -102,15 +103,20 @@ export interface Query<C extends ModelLike, M = InstanceType<C>, R = DbService<C
 	/**
 	 * Sets `changes` on every row the query matches, in one statement, and gives how
 	 * many rows changed. The fields that set themselves, such as `updatedAt`, are set
-	 * too. An order, limit or offset on the query is a defect.
+	 * too. An order, limit or offset on the query is a defect. It is a statement too,
+	 * so `atomic([...])` takes it.
 	 */
-	readonly update: (changes: ChangesOf<C>) => Effect.Effect<number, SqlError.SqlError, R>;
+	readonly update: (
+		changes: ChangesOf<C>,
+	) => Effect.Effect<number, SqlError.SqlError, R> & AtomicStatement<number, DbService<C["db"]>>;
 	/**
 	 * Deletes every row the query matches, in one statement, and gives how many.
 	 * On a soft-deleting Model it sets `deletedAt` on those not Trashed already.
-	 * An order, limit or offset on the query is a defect.
+	 * An order, limit or offset on the query is a defect. It is a statement too,
+	 * so `atomic([...])` takes it.
 	 */
-	readonly delete: () => Effect.Effect<number, SqlError.SqlError, R>;
+	readonly delete: () => Effect.Effect<number, SqlError.SqlError, R> &
+		AtomicStatement<number, DbService<C["db"]>>;
 	/** Trashed rows as well as the others. Only on a soft-deleting Model. */
 	readonly withTrashed: IfSoft<C, () => Query<C, M, R>>;
 	/** Only Trashed rows. Only on a soft-deleting Model. */
@@ -134,6 +140,9 @@ export interface Query<C extends ModelLike, M = InstanceType<C>, R = DbService<C
 		readonly perPage: number;
 	}) => Effect.Effect<Paginated<M>, SqlError.SqlError, R>;
 }
+
+/** The key of the database class Model `ctor` lives in. */
+const dbKeyOf = (ctor: ModelLike) => (ctor.db as { key: string }).key;
 
 interface State {
 	readonly wheres: readonly Condition<unknown>[];
@@ -523,8 +532,11 @@ export const makeQuery = <C extends ModelLike, M, R>(
 				const decode = Schema.decodeUnknownSync(schema as Schema.Codec<unknown, unknown>);
 				return rows.map((row) => decode(row.v));
 			}) as Effect.Effect<any, SqlError.SqlError, R>,
-		update: (changes) => write(updateSql(changes as Record<string, unknown>)),
-		delete: () => write(deleteSql),
+		update: (changes) => {
+			const build = updateSql(changes as Record<string, unknown>);
+			return withStatement(write(build), counted(dbKeyOf(ctor), build));
+		},
+		delete: () => withStatement(write(deleteSql), counted(dbKeyOf(ctor), deleteSql)),
 		withTrashed: soft("withTrashed", () => next({ trashed: "with" })),
 		onlyTrashed: soft("onlyTrashed", () => next({ trashed: "only" })),
 		restore: soft("restore", () =>

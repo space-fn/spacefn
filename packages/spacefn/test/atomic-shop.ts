@@ -82,7 +82,7 @@ const scenario = Effect.gen(function* () {
 	expect(lamp).toMatchObject({ id: 1, name: "Lamp", stock: 3 });
 
 	const [order, taken, product, none] = yield* ShopDb.atomic([
-		Statement.insert(Order, { productId: lamp.id, quantity: 2 }),
+		Order.create({ productId: lamp.id, quantity: 2 }),
 		ShopDb.takeStock.statement({ quantity: 2, productId: lamp.id }),
 		ShopDb.findProduct.statement({ id: lamp.id }),
 		ShopDb.takeStock.statement({ quantity: 1, productId: 99 }),
@@ -96,7 +96,7 @@ const scenario = Effect.gen(function* () {
 	// Two more would take stock below zero: the CHECK fails, the order goes too.
 	const failed = yield* Effect.exit(
 		ShopDb.atomic([
-			Statement.insert(Order, { productId: lamp.id, quantity: 2 }),
+			Order.create({ productId: lamp.id, quantity: 2 }),
 			ShopDb.takeStock.statement({ quantity: 2, productId: lamp.id }),
 		]),
 	);
@@ -112,9 +112,9 @@ const scenario = Effect.gen(function* () {
 	// Upserts and bulk updates go in one atomic write too.
 	const byName = { on: [Product.columns.name] } as const;
 	const [desk, restocked, low] = yield* ShopDb.atomic([
-		Statement.upsert(Product, { name: "Desk", stock: 1 }, byName),
+		Product.upsert({ name: "Desk", stock: 1 }, byName),
 		Statement.upsert(Product, { name: "Lamp", stock: 5 }, byName),
-		Statement.update(Product.query().where(Product.stock.lt(2)), { stock: 4 }),
+		Product.query().where(Product.stock.lt(2)).update({ stock: 4 }),
 	]);
 	expect(desk).toBeInstanceOf(Product);
 	expect(desk).toMatchObject({ id: 2, name: "Desk", stock: 1 });
@@ -125,7 +125,7 @@ const scenario = Effect.gen(function* () {
 	// A bulk update rolls back with the rest.
 	const overSold = yield* Effect.exit(
 		ShopDb.atomic([
-			Statement.update(Product.query(), { stock: 9 }),
+			Product.query().update({ stock: 9 }),
 			ShopDb.takeStock.statement({ quantity: 10, productId: lamp.id }),
 		]),
 	);
@@ -134,10 +134,7 @@ const scenario = Effect.gen(function* () {
 
 	// A delete of a soft-deleting Model trashes rows, once.
 	const desks = () => Product.query().where(Product.columns.name.eq("Desk"));
-	const [trashed, again] = yield* ShopDb.atomic([
-		Statement.delete(desks()),
-		Statement.delete(desks()),
-	]);
+	const [trashed, again] = yield* ShopDb.atomic([desks().delete(), Statement.delete(desks())]);
 	expect([trashed, again]).toEqual([1, 0]);
 	expect(yield* Product.query().count()).toBe(1);
 	expect(yield* Product.query().withTrashed().count()).toBe(2);

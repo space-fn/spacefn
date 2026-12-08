@@ -1,4 +1,5 @@
-import type { Effect } from "effect";
+import { Effect } from "effect";
+import type { Statement as Sql } from "effect/sql";
 
 import type { AtomicResult, DbConnection, SqlStatement } from "./connection.ts";
 
@@ -33,3 +34,28 @@ export const makeStatement = <A, Db>(
 /** Whether `value` is a statement, so `atomic` can refuse anything else. */
 export const isStatement = (value: unknown): value is Statement<unknown, unknown> =>
 	typeof value === "object" && value !== null && TypeId in value;
+
+/**
+ * `value`, a write that `yield*` runs, made a statement as well, so `atomic([...])`
+ * collects it without running it: `Order.create(input)`, `query.update(changes)`.
+ */
+export const withStatement = <T extends object, A, Db>(
+	value: T,
+	statement: Statement<A, Db>,
+): T & Statement<A, Db> => Object.assign(value, statement);
+
+/** A bulk write as a statement on database `db`: it gives how many rows it changed. */
+export const counted = <Db>(
+	db: string,
+	build: (sql: Sql.Constructor) => Effect.Effect<Sql.Fragment>,
+): Statement<number, Db> =>
+	makeStatement(db, (connection) =>
+		Effect.map(build(connection.sql), (fragment) => {
+			const [sql, params] = (fragment as Sql.Statement<unknown>).compile();
+			return {
+				statement: { sql, params },
+				read: (result: AtomicResult) =>
+					Effect.succeed(typeof result === "number" ? result : result.length),
+			};
+		}),
+	);

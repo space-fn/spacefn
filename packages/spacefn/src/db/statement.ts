@@ -2,7 +2,7 @@ import { Effect, Schema, type Context } from "effect";
 import type { Statement as Sql } from "effect/sql";
 
 import { defaultLocale } from "../lang/lang.ts";
-import { makeStatement, type Prepared, type Statement } from "./atomic.ts";
+import { counted, makeStatement, type Prepared, type Statement } from "./atomic.ts";
 import type { AtomicResult } from "./connection.ts";
 import { snake } from "./model/column.ts";
 import type { DbService, UpsertOptions } from "./model/model.ts";
@@ -87,18 +87,6 @@ const compiled = (
 	build: (sql: Sql.Constructor) => Effect.Effect<Sql.Fragment>,
 ) => Effect.map(build(sql), (fragment) => (fragment as Sql.Statement<unknown>).compile());
 
-/** A bulk write as a statement: it gives how many rows it changed. */
-const counted = <Db>(
-	model: ModelLike,
-	build: (sql: Sql.Constructor) => Effect.Effect<Sql.Fragment>,
-): Statement<number, Db> =>
-	makeStatement(dbKey(model), (connection) =>
-		Effect.map(compiled(connection.sql, build), ([sql, params]) => ({
-			statement: { sql, params },
-			read: (result) => Effect.succeed(typeof result === "number" ? result : result.length),
-		})),
-	);
-
 /**
  * `query().update(changes)` as a statement: it sets `changes` on every row the
  * query matches, and the fields that set themselves, such as `updatedAt`. It gives
@@ -116,7 +104,7 @@ export const update = <C extends ModelLike>(
 	changes: ChangesOf<C>,
 ): Statement<number, DbService<C["db"]>> => {
 	const writes = writesOf(query);
-	return counted(writes.ctor, writes.update(changes as Record<string, unknown>));
+	return counted(dbKey(writes.ctor), writes.update(changes as Record<string, unknown>));
 };
 
 /**
@@ -128,7 +116,7 @@ const delete_ = <C extends ModelLike>(
 	query: Query<C, any, any>,
 ): Statement<number, DbService<C["db"]>> => {
 	const writes = writesOf(query);
-	return counted(writes.ctor, writes.delete);
+	return counted(dbKey(writes.ctor), writes.delete);
 };
 export { delete_ as delete };
 

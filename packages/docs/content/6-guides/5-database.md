@@ -437,25 +437,23 @@ const open = yield* MainDb.countOpen({ userId: 1 }); // Option<{ n: number }>
 `ShopDb.atomic([...])` runs a list of statements so that all of them apply or none do. It is one transaction on SQLite and Postgres, and one batch on D1, which has no transactions:
 
 ```ts
-import { Statement } from "spacefn";
-
 import ShopDb from "#space/db/shop.ts";
 import { Order } from "#modules/orders/models.ts";
 
 const [order, taken] = yield* ShopDb.atomic([
-	Statement.insert(Order, { productId, quantity }),
+	Order.create({ productId, quantity }),
 	ShopDb.takeStock.statement({ productId, quantity }),
 ]);
 ```
 
-A statement is a plain value that doesn't run until `atomic` does:
+A Model write is a statement as well as an Effect: `yield*` runs it alone, and `atomic` collects it without running it, so the same words cover both:
 
-- **`Statement.insert(Model, input)`** writes one row as `Model.create` does: the fields that set themselves are set, and it gives the row as stored.
-- **`Statement.upsert(Model, input, { on })`** inserts or updates one row as `Model.upsert` does, and gives the row as stored.
-- **`Statement.update(query, changes)`** and **`Statement.delete(query)`** are a Model query's bulk `update` and `delete`, `Statement.update(Product.query().where(Product.stock.eq(0)), { listed: false })`. Each gives the count of rows it changed. On a soft-deleting Model, `Statement.delete` sets `deletedAt`.
-- **`.statement(params)`** on any query, `ShopDb.orders.cancel.statement({ id })` for one in a folder, takes the same params as the query.
+- **`Model.create(input)`** writes one row, and gives it as stored. Inside `atomic`, an Attachment field takes a value already stored, not a file.
+- **`Model.upsert(input, { on })`** inserts or updates one row, and gives it as stored.
+- **`query.update(changes)`** and **`query.delete()`**, `Product.query().where(Product.stock.eq(0)).update({ listed: false })`, give the count of rows they changed. On a soft-deleting Model, `delete()` sets `deletedAt`.
+- **`.statement(params)`** on any query file, `ShopDb.orders.cancel.statement({ id })` for one in a folder, takes the same params as the query.
 
-The result is a tuple typed per statement: the row from `Statement.insert` or `Statement.upsert`, the count from `Statement.update` or `Statement.delete`, the rows (or an `Option` for a `-- :one` query) from a query that returns rows, and the count of rows changed from one that returns nothing. All the statements must belong to the database you call `atomic` on.
+The result is a tuple typed per statement: the row from `create` or `upsert`, the count from `update` or `delete`, the rows (or an `Option` for a `-- :one` query) from a query that returns rows, and the count of rows changed from one that returns nothing. All the statements must belong to the database you call `atomic` on. `Statement.insert`, `Statement.upsert`, `Statement.update` and `Statement.delete` from `spacefn` are the same statements under their older names.
 
 **A statement can't read the result of the one before it**, since a D1 batch sends them all at once. Make the database refuse a bad write with a `CHECK` constraint instead of a `WHERE` that matches nothing. The schema builder has no word for one yet, so create that table with `schema.raw`:
 
