@@ -13,13 +13,17 @@ export class User extends Model.Class<User>("User")(
 		password: Model.Sensitive(Schema.String),
 		// Epoch ms, once they followed the link in the verification mail.
 		email_verified_at: Schema.NullOr(Schema.Number),
+		// Their Roles, as Role.has checks them: a JSON array, `[]` for most users.
+		roles: Model.JsonFromString(Schema.Array(Schema.String)),
 	},
 	{ table: "users", db: Db },
 ) {}
 
-// `Auth.user` and the `user` of handlers and `access` policies are a User.
+// `Auth.user` and the `user` of handlers, `access` Checks and Policy rules are a User,
+// and `roles` are the Roles that Role.has may name.
 declare module "spacefn/ui" {
 	interface Register {
 		user: User;
+		roles: "admin";
 	}
 }
