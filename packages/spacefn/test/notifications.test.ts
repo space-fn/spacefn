@@ -1,6 +1,7 @@
 import { SqliteClient } from "@effect/sql-sqlite-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Exit, Fiber, Layer, Schema, Stream } from "effect";
+import { Config, ConfigProvider, Effect, Exit, Fiber, Layer, Schema, Stream } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 import { TestClock } from "effect/testing";
@@ -59,8 +60,59 @@ class Welcome extends Notification.Class<Welcome>("Welcome")(
 	{ for: User, database: (n) => ({ title: `Welcome, ${n.name}` }) },
 ) {}
 
+class Deployed extends Notification.Class<Deployed>("Deployed")(
+	{ version: Schema.String },
+	{
+		for: User,
+		webhook: (n, to) => ({
+			url: Config.Redacted("HOOK_URL"),
+			body: { text: `${n.version} is out`, to: to.email },
+			headers: { authorization: "Bearer hook" },
+		}),
+	},
+) {}
+
 const Notices = Queue.make("notices");
-const SendNotifications = Notify.job({ queue: Notices, notifications: [InvoicePaid, Welcome] });
+const SendNotifications = Notify.job({
+	queue: Notices,
+	notifications: [InvoicePaid, Welcome, Deployed],
+});
+
+/** An HttpClient that keeps what was posted, and answers each with the next status. */
+const hooks = (...statuses: number[]) => {
+	const posted: {
+		url: string;
+		key: string | undefined;
+		auth: string | undefined;
+		body: unknown;
+	}[] = [];
+	const layer = Layer.succeed(
+		HttpClient.HttpClient,
+		HttpClient.make((request, url) =>
+			Effect.sync(() => {
+				const body =
+					request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
+				posted.push({
+					url: url.toString(),
+					key: request.headers["idempotency-key"],
+					auth: request.headers.authorization,
+					body: JSON.parse(body),
+				});
+				return HttpClientResponse.fromWeb(
+					request,
+					new Response("{}", { status: statuses.shift() ?? 200 }),
+				);
+			}),
+		),
+	);
+	return {
+		posted,
+		layer: Layer.merge(
+			layer,
+			ConfigProvider.layer(ConfigProvider.fromUnknown({ HOOK_URL: "https://hooks.test/in" })),
+		),
+	};
+};
 
 /** Runs each dispatched Job at once, and keeps which Deliveries ran. */
 const ran: string[] = [];
@@ -223,6 +275,34 @@ describe("Notifications", () => {
 			expect(yield* Notifications.unread(ada)).toHaveLength(1);
 		}).pipe(Effect.provide(Layer.mergeAll(Db, Mail.memory))),
 	);
+
+	it.effect("posts the webhook, and a run that fails is tried again under one key", () => {
+		const { posted, layer } = hooks(500);
+		return Effect.gen(function* () {
+			const ada = yield* User.create({ email: "ada@example.com", wantsMail: false });
+			const runs: Array<Effect.Effect<unknown, never, any>> = [];
+			yield* Notify.send(ada, new Deployed({ version: "v2" })).pipe(
+				Effect.provideService(JobDispatcher, {
+					dispatch: (job, envelope) =>
+						Effect.sync(
+							() =>
+								void runs.push(runEnvelope(job.queue, [job], envelope, { id: "1", attempts: 1 })),
+						),
+				}),
+			);
+			expect(runs).toHaveLength(1);
+			expect(yield* runs[0]!).not.toBe("done");
+			expect(yield* runs[0]!).toBe("done");
+			expect(posted).toHaveLength(2);
+			expect(posted[0]).toEqual({
+				url: "https://hooks.test/in",
+				key: expect.stringMatching(/\/webhook$/),
+				auth: "Bearer hook",
+				body: { text: "v2 is out", to: "ada@example.com" },
+			});
+			expect(posted[1]!.key).toBe(posted[0]!.key);
+		}).pipe(Effect.provide(Layer.mergeAll(services, layer)));
+	});
 
 	it("says when a Notification is in no Notify.job, or in two", () => {
 		class Lonely extends Notification.Class<Lonely>("Lonely")(

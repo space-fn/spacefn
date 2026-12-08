@@ -1,4 +1,4 @@
-import { type Effect, Predicate } from "effect";
+import { type Config, type Effect, Predicate, type Redacted } from "effect";
 
 import type { RefModel } from "../db/model/ref.ts";
 import {
@@ -28,11 +28,18 @@ export interface StoredData {
 	readonly icon?: string | undefined;
 }
 
+/** A value, possibly secret, or a Config that reads it: `Config.Redacted("SLACK_WEBHOOK_URL")`. */
+export type Secret =
+	| string
+	| Redacted.Redacted<string>
+	| Config.Config<string>
+	| Config.Config<Redacted.Redacted<string>>;
+
 /** What the `webhook` Delivery posts: JSON `body` to `url`. */
 export interface WebhookRequest {
-	readonly url: string;
+	readonly url: Secret;
 	readonly body: unknown;
-	readonly headers?: Readonly<Record<string, string>> | undefined;
+	readonly headers?: Readonly<Record<string, Secret>> | undefined;
 }
 
 /** How each Delivery formats a Notification `N` for its Recipient `T`. */

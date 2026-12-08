@@ -6,6 +6,7 @@ import { INFRA } from "../resource.ts";
 import type { QueueError } from "../services/queue.ts";
 import * as Database from "./deliveries/database.ts";
 import { sendMail } from "./deliveries/mail.ts";
+import * as Webhook from "./deliveries/webhook.ts";
 import {
 	DELIVERIES,
 	infoOf,
@@ -16,6 +17,7 @@ import {
 	type NotificationRequirements,
 	type RecipientOf,
 	type RowDb,
+	type WebhookRequest,
 } from "./notification.ts";
 
 export class NotifyError extends Schema.TaggedError<NotifyError>()("NotifyError", {
@@ -46,7 +48,7 @@ const deliver = (
 			case "database":
 				return Database.store(to, id, info.tag, format(n, to) as Database.StoredNotification);
 			case "webhook":
-				return Effect.die(new Error("The webhook Delivery is not there yet"));
+				return Webhook.post(id, format(n, to) as WebhookRequest);
 		}
 	}).pipe(
 		Effect.withSpan(`Notification ${info.tag} ${delivery}`, {
