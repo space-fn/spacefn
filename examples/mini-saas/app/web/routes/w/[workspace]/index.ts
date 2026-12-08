@@ -71,7 +71,7 @@ const today = () => DateTime.startOf(DateTime.nowUnsafe(), "day");
 
 export default Page.params({ workspace: FindWorkspace })
 	.access("authenticated")
-	.search("q", "status", "page")
+	.search({ q: Schema.String, status: StatusName, page: Schema.FiniteFromString })
 	.model(
 		Schema.Struct({
 			shell: Ui.Shell.state,
@@ -93,8 +93,8 @@ export default Page.params({ workspace: FindWorkspace })
 			args: ($) => ({
 				workspace: $.props.params.workspace.slug,
 				q: $.props.search.q,
-				status: statusOf($.props.search.status),
-				page: Math.max(1, Number($.props.search.page ?? 1) || 1),
+				status: $.props.search.status,
+				page: Math.max(1, $.props.search.page ?? 1),
 			}),
 		},
 		board: {
@@ -219,7 +219,7 @@ export default Page.params({ workspace: FindWorkspace })
 			const counts = AsyncResult.value(h.queries.counts);
 			const projects = Option.getOrElse(AsyncResult.value(h.queries.projects), () => []);
 			const found = AsyncResult.value(h.queries.issues);
-			const page = Math.max(1, Number(search.page ?? 1) || 1);
+			const page = Math.max(1, search.page ?? 1);
 			const pages = Option.match(found, {
 				onNone: () => 1,
 				onSome: (result) => Math.max(1, result.pages),

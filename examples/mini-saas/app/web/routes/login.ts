@@ -22,7 +22,7 @@ const Message = UiSchema.TaggedEnum({
 	Refused: { message: Schema.String },
 });
 
-export default Page.search("to")
+export default Page.search({ to: Schema.String })
 	.model(
 		Schema.Struct({
 			email: Schema.String,

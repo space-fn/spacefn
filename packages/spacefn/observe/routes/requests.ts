@@ -32,7 +32,7 @@ const statusOf = (span: Span) => {
 
 // `?search=` starts the filter, as the editor's "Open in Observe" links it.
 export default Page.access("anyone")
-	.search("search")
+	.search({ search: Schema.String })
 	.model(
 		Schema.Struct({
 			hours: Schema.Number,

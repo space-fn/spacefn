@@ -1,6 +1,6 @@
 /**
  * `Page`: the default export of a page route file. `.params` binds the path's
- * segments, `.search` names the query string's params, `.access` says who may
+ * segments, `.search` decodes the query string's params, `.access` says who may
  * see it, and the rest is a plain Effect UI `Html.component` whose props are
  * `{ params, search }`, already loaded.
  *
@@ -52,8 +52,14 @@ export interface PageInfo {
 /** The path's segments as the URL has them. */
 export type RawParams = Readonly<Record<string, string | undefined>>;
 
-/** The query string's params a page names with `.search`, each there or not. */
+/** The query string's params as the URL has them. */
 export type SearchParams = Readonly<Record<string, string | undefined>>;
+
+/** What `.search` takes: a Schema per query string param, decoding its text. */
+export type SearchFields = Readonly<Record<string, Schema.Codec<any, string>>>;
+
+/** The decoded query string params: each one there only when the URL has it and it decodes. */
+export type SearchOf<Q extends SearchFields> = { readonly [K in keyof Q]?: Q[K]["Type"] };
 
 export const pageInfo = (value: unknown): PageInfo | undefined =>
 	Predicate.hasProperty(value, PageTypeId) ? (value[PageTypeId] as PageInfo) : undefined;
@@ -67,17 +73,24 @@ type QueryEntries<S, M> = {
 			: never;
 };
 
-type Props<P extends Bindings> = {
+type Props<P extends Bindings, Q extends SearchFields = {}> = {
 	readonly params: BoundParams<P>;
-	readonly search: SearchParams;
+	readonly search: SearchOf<Q>;
 };
 
 /** `queries` of `Html.component`, for a page's props, Model and messages. */
-export type PageQueries<P extends Bindings, Model, Msg, S, M> = Component.DefineOptions<
+export type PageQueries<
+	P extends Bindings,
+	Model,
+	Msg,
+	S,
+	M,
+	Q extends SearchFields = {},
+> = Component.DefineOptions<
 	"Page",
 	Model,
 	Msg,
-	Props<P>,
+	Props<P, Q>,
 	never,
 	S,
 	M,
@@ -91,8 +104,8 @@ export type PageQueries<P extends Bindings, Model, Msg, S, M> = Component.Define
 	never
 >["queries"];
 
-type Make<P extends Bindings, Model, Msg, S, M> = ReturnType<
-	typeof Html.component<"Page", Model, Msg, Props<P>, never, S, M>
+type Make<P extends Bindings, Model, Msg, S, M, Q extends SearchFields> = ReturnType<
+	typeof Html.component<"Page", Model, Msg, Props<P, Q>, never, S, M>
 >["make"];
 
 type AnyCodec = Schema.Codec<any, any>;
@@ -105,6 +118,7 @@ interface PageChannel {
 
 interface State {
 	readonly bindings: Bindings;
+	readonly search: SearchFields;
 	readonly access: Access<unknown, unknown>;
 	readonly queries?: unknown;
 	readonly model: AnyCodec;
@@ -121,7 +135,15 @@ type MembersIn<Model, Member> = Model extends { readonly members: ReadonlyArray<
  * A page being built; `make` ends it in an `Html.component`. `C` is the
  * messages its Channels send, which reach `update` beside its own.
  */
-export interface PageBuilder<P extends Bindings, Model, Msg, S, M, C = never> {
+export interface PageBuilder<
+	P extends Bindings,
+	Model,
+	Msg,
+	S,
+	M,
+	C = never,
+	Q extends SearchFields = {},
+> {
 	/**
 	 * Who may see the page; anyone by default. An `"authenticated"` page sends
 	 * visitors to `/login`. A Check runs after the params load, and gets them
@@ -129,23 +151,29 @@ export interface PageBuilder<P extends Bindings, Model, Msg, S, M, C = never> {
 	 */
 	readonly access: (
 		access: Access<RawParams, BoundParams<P>>,
-	) => PageBuilder<P, Model, Msg, S, M, C>;
+	) => PageBuilder<P, Model, Msg, S, M, C, Q>;
 	/**
-	 * The query string's params the page reads, as `$.props.search.<name>`: a
-	 * string, or undefined when the URL has none. Codegen reads the names from
-	 * this call, so give them as string literals.
+	 * The query string's params the page reads, each a Schema from its text,
+	 * as `$.props.search.<name>`: undefined when the URL has none or it doesn't
+	 * decode. Codegen reads the names from this call, so write the record here.
+	 *
+	 * ```ts
+	 * Page.search({ q: Schema.String, page: Schema.NumberFromString })
+	 * ```
 	 */
-	readonly search: (...names: readonly string[]) => PageBuilder<P, Model, Msg, S, M, C>;
+	readonly search: <const Q2 extends SearchFields>(
+		fields: Q2,
+	) => PageBuilder<P, Model, Msg, S, M, C, Q2>;
 	/** The page's own queries, as in `Html.component`; `$.props.params` has the bound params. */
 	readonly queries: <S2 = {}, M2 = {}>(
-		queries: PageQueries<P, Model, Msg, S2, M2>,
-	) => PageBuilder<P, Model, Msg, S2, M2, C>;
+		queries: PageQueries<P, Model, Msg, S2, M2, Q>,
+	) => PageBuilder<P, Model, Msg, S2, M2, C, Q>;
 	readonly model: <Model2 extends AnyCodec>(
 		model: Model2,
-	) => PageBuilder<P, Model2["Type"], Msg, S, M, C>;
+	) => PageBuilder<P, Model2["Type"], Msg, S, M, C, Q>;
 	readonly message: <Message extends AnyCodec>(
 		message: Message,
-	) => PageBuilder<P, Model, Message["Type"], S, M, C>;
+	) => PageBuilder<P, Model, Message["Type"], S, M, C, Q>;
 	/**
 	 * Subscribes to an `"rpc"` Channel while the page shows, with the params
 	 * `params` picks from the page's props: each message it sends reaches
@@ -160,21 +188,22 @@ export interface PageBuilder<P extends Bindings, Model, Msg, S, M, C = never> {
 		 */
 		<Path extends string, Member, Messages extends Schema.Top>(
 			channel: PresenceChannel<Path, Member, Messages, "rpc"> & MembersIn<Model, Member>,
-			params: (props: Props<P>) => ParamsOf<Path>,
+			params: (props: Props<P, Q>) => ParamsOf<Path>,
 		): PageBuilder<
 			P,
 			Model,
 			Msg,
 			S,
 			M,
-			C | Messages["Type"] | Reconnected | PresenceMessage<Member>
+			C | Messages["Type"] | Reconnected | PresenceMessage<Member>,
+			Q
 		>;
 		<Path extends string, Messages extends Schema.Top>(
 			channel: Channel<Path, Messages, "rpc"> & { readonly members?: never },
-			params: (props: Props<P>) => ParamsOf<Path>,
-		): PageBuilder<P, Model, Msg, S, M, C | Messages["Type"] | Reconnected>;
+			params: (props: Props<P, Q>) => ParamsOf<Path>,
+		): PageBuilder<P, Model, Msg, S, M, C | Messages["Type"] | Reconnected, Q>;
 	};
-	readonly make: Make<P, Model, Msg | C, S, M>;
+	readonly make: Make<P, Model, Msg | C, S, M, Q>;
 }
 
 const notFound = (h: { readonly p: (...children: never[]) => unknown }) =>
@@ -195,7 +224,7 @@ const LANG = "~lang";
  * has Lang files, then renders the page with `{ params }`. A param that names
  * nothing renders not found; the server answers 404 first.
  */
-const outer = (bindings: Bindings, page: unknown) => {
+const outer = (bindings: Bindings, search: SearchFields, page: unknown) => {
 	const queries: Record<string, unknown> = {};
 	for (const [name, binding] of Object.entries(bindings)) {
 		const query = queryBinding(name, binding);
@@ -250,10 +279,24 @@ const outer = (bindings: Bindings, page: unknown) => {
 			if (loading) return h.p("Loading…") as never;
 			return Page(h, {
 				key: "page",
-				props: { params, search: route.search ?? {}, ...(lang ? { lang } : {}) },
+				props: {
+					params,
+					search: decodeSearch(search, route.search ?? {}),
+					...(lang ? { lang } : {}),
+				},
 			}) as never;
 		},
 	});
+};
+
+/** Each query string param the page names, decoded; one missing or that doesn't decode is left out. */
+export const decodeSearch = (fields: SearchFields, raw: SearchParams): Record<string, unknown> => {
+	const search: Record<string, unknown> = {};
+	for (const [name, schema] of Object.entries(fields)) {
+		const value = raw[name] === undefined ? Option.none() : decodeSegment(schema, raw[name]);
+		if (Option.isSome(value)) search[name] = value.value;
+	}
+	return search;
 };
 
 /** An `update` function, as effect/ui calls it. */
@@ -294,12 +337,12 @@ export const keepMembers = (
 		isPresenceMessage(channel, message) ? $.combine(members, own) : own($, message);
 };
 
-const builder = <P extends Bindings, Model, Msg, S, M, C>(
+const builder = <P extends Bindings, Model, Msg, S, M, C, Q extends SearchFields>(
 	state: State,
-): PageBuilder<P, Model, Msg, S, M, C> => ({
+): PageBuilder<P, Model, Msg, S, M, C, Q> => ({
 	access: (access) => builder({ ...state, access: access as Access<unknown, unknown> }),
-	// The names are for codegen, which declares them on the page's route.
-	search: () => builder(state),
+	// Codegen also reads the names, and declares them on the page's route.
+	search: (search) => builder({ ...state, search }),
 	queries: (queries) => builder({ ...state, queries }),
 	model: (model) => builder({ ...state, model }),
 	message: (message) => builder({ ...state, message }),
@@ -308,7 +351,7 @@ const builder = <P extends Bindings, Model, Msg, S, M, C>(
 		if (info.member && state.channels.some((c) => c.info.member))
 			throw new Error(`A Page subscribes to one Presence Channel; ${info.path} is a second`);
 		return builder({ ...state, channels: [...state.channels, { info, params }] });
-	}) as unknown as PageBuilder<P, Model, Msg, S, M, C>["channel"],
+	}) as unknown as PageBuilder<P, Model, Msg, S, M, C, Q>["channel"],
 	make: ((implementation: {
 		readonly view: (h: never, ...rest: never[]) => unknown;
 		readonly update: AnyUpdate | Readonly<Record<string, AnyUpdate>>;
@@ -352,8 +395,8 @@ const builder = <P extends Bindings, Model, Msg, S, M, C>(
 			},
 		} as never);
 		const info: PageInfo = { bindings: state.bindings, access: state.access };
-		return Object.assign(outer(state.bindings, page), { [PageTypeId]: info });
-	}) as unknown as Make<P, Model, Msg | C, S, M>,
+		return Object.assign(outer(state.bindings, state.search, page), { [PageTypeId]: info });
+	}) as unknown as Make<P, Model, Msg | C, S, M, Q>,
 });
 
 /**
@@ -364,6 +407,7 @@ const builder = <P extends Bindings, Model, Msg, S, M, C>(
 const params = <const P extends Bindings>(bindings: P): PageBuilder<P, {}, never, {}, {}> =>
 	builder({
 		bindings,
+		search: {},
 		access: "anyone",
 		model: Schema.Struct({}),
 		message: Schema.Never,

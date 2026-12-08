@@ -174,13 +174,50 @@ const planRoutes = Effect.fnUntraced(function* (tree: AppTree, dir: string, mode
 	return routes.sort(compareRoutePaths);
 });
 
-/** `.search("q", "page")`: the string literals a page's `Page.search` call names. */
-const SEARCH_CALL = /\.search\(\s*((?:(["'])[A-Za-z_$][\w$]*\2\s*,?\s*)+)\)/;
+/** Where a page's `.search({ ... })` record starts: its `{`. */
+const SEARCH_CALL = /\.search\(\s*\{/;
 
-/** The search params a page's source names with `.search(...)`. */
+const CLOSING: Readonly<Record<string, string>> = { "{": "}", "(": ")", "[": "]" };
+
+/**
+ * The search params a page's source names with `.search({ q: ..., page: ... })`:
+ * the record's own keys, read by matching brackets, so a key's Schema may
+ * span lines or hold records of its own.
+ */
 export const searchNames = (source: string): string[] => {
-	const list = SEARCH_CALL.exec(source)?.[1] ?? "";
-	return [...new Set([...list.matchAll(/["']([\w$]+)["']/g)].map((m) => m[1]!))];
+	const call = SEARCH_CALL.exec(source);
+	if (!call) return [];
+	const names: string[] = [];
+	const open: string[] = [];
+	let expectKey = true;
+	for (let i = call.index + call[0].length - 1; i < source.length; i++) {
+		const char = source[i]!;
+		if (char === "/" && (source[i + 1] === "/" || source[i + 1] === "*")) {
+			const end = source[i + 1] === "/" ? source.indexOf("\n", i) : source.indexOf("*/", i) + 1;
+			if (end <= 0) break;
+			i = end;
+		} else if (char === '"' || char === "'" || char === "`") {
+			const end = source.indexOf(char, i + 1);
+			if (end < 0) break;
+			const text = source.slice(i + 1, end);
+			if (open.length === 1 && expectKey && /^\s*:/.test(source.slice(end + 1))) names.push(text);
+			expectKey = false;
+			i = end;
+		} else if (char in CLOSING) {
+			open.push(CLOSING[char]!);
+			expectKey = open.length === 1;
+		} else if (char === open.at(-1)) {
+			open.pop();
+			if (open.length === 0) break;
+		} else if (open.length === 1 && char === ",") expectKey = true;
+		else if (open.length === 1 && expectKey && /[A-Za-z_$]/.test(char)) {
+			const key = /^[A-Za-z_$][\w$]*/.exec(source.slice(i))![0];
+			if (/^\s*[:,}]/.test(source.slice(i + key.length))) names.push(key);
+			expectKey = false;
+			i += key.length - 1;
+		}
+	}
+	return [...new Set(names)];
 };
 
 /** `Lang.load("cart", "checkout")`: the string literals a page's `Lang.load` call names. */
