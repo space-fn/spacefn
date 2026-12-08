@@ -5,6 +5,7 @@ export {
 	Class,
 	type ModelClass,
 	type ModelOptions,
+	type UpsertOptions,
 	type Columns,
 	type DbService,
 } from "./model.ts";

@@ -87,6 +87,27 @@ export interface ModelStatics<Self, F extends Fields, D, P extends string> {
 	create(
 		input: Variant<"insert", F>["~type.make.in"],
 	): Effect.Effect<Self, SqlError.SqlError, DbService<D>>;
+	/**
+	 * Inserts a row, or updates the row that has its values in the `on` columns, and gives
+	 * it as stored: one statement. The update sets `update`, by default every column the
+	 * insert has that an update may set, less the `on` ones. The `on` columns need a
+	 * unique index.
+	 *
+	 * ```ts
+	 * yield* Product.upsert({ sku, name, price }, { on: [Product.sku] });
+	 * ```
+	 */
+	upsert(
+		input: Variant<"insert", F>["~type.make.in"],
+		options: UpsertOptions<Self>,
+	): Effect.Effect<Self, SqlError.SqlError, DbService<D>>;
+}
+
+export interface UpsertOptions<Self> {
+	/** The columns of the unique index whose clash makes it an update. */
+	readonly on: readonly [Column<Self, any>, ...Column<Self, any>[]];
+	/** The columns the update sets. Default: every one the insert has that an update may set. */
+	readonly update?: readonly Column<Self, any>[];
 }
 
 type Base<Self, F extends Fields, D, P extends string> = VariantSchema.Class<
@@ -217,27 +238,63 @@ export const Class =
 				},
 			},
 			create: {
-				value: function (this: ModelLike & { insert: Schema.Top }, input: unknown) {
+				value: function (this: Insertable, input: unknown) {
 					return create(this, input);
 				},
 			},
+			upsert: {
+				value: function (this: Insertable, input: unknown, options: UpsertOptions<unknown>) {
+					return upsert(this, input, options);
+				},
+			},
 		});
-		const create = (ctor: ModelLike & { insert: Schema.Top }, input: unknown) =>
+		type Insertable = ModelLike & {
+			insert: Schema.Top;
+			update: Schema.Struct<Schema.Struct.Fields>;
+		};
+		/** The insert fields made from `input`, as columns and values. */
+		const insertRow = (ctor: Insertable, input: unknown, what: string) =>
 			Effect.gen(function* () {
-				const { sql, run } = yield* dbFor(ctor);
-				const made = yield* ctor.insert
-					.makeEffect(input as never)
-					.pipe(Effect.catch(fail("create")));
-				yield* requireDefault("create", made as Record<string, unknown>);
+				const made = yield* ctor.insert.makeEffect(input as never).pipe(Effect.catch(fail(what)));
+				yield* requireDefault(what, made as Record<string, unknown>);
 				const row = yield* Schema.encodeEffect(
 					ctor.insert as Schema.Codec<unknown, Record<string, unknown>>,
-				)(made).pipe(Effect.catch(fail("create")));
-				const values = toColumns(row);
+				)(made).pipe(Effect.catch(fail(what)));
+				return row;
+			});
+		const create = (ctor: Insertable, input: unknown) =>
+			Effect.gen(function* () {
+				const { sql, run } = yield* dbFor(ctor);
+				const values = toColumns(yield* insertRow(ctor, input, "create"));
 				// A row of only generated columns has nothing to list.
 				const insert = Object.keys(values).length
 					? sql.insert(values)
 					: sql.literal("DEFAULT VALUES");
 				const rows = yield* run(sql`INSERT INTO ${sql(table)} ${insert} RETURNING *`);
+				return one(yield* decodeRows(ctor, rows));
+			});
+		const upsert = (ctor: Insertable, input: unknown, options: UpsertOptions<unknown>) =>
+			Effect.gen(function* () {
+				const { sql, run } = yield* dbFor(ctor);
+				const row = yield* insertRow(ctor, input, "upsert");
+				const on = options.on.map((column) => column.field);
+				const updates =
+					options.update?.map((column) => column.field) ??
+					Object.keys(row).filter((field) => field in ctor.update.fields && !on.includes(field));
+				for (const field of [...on, ...updates])
+					if (!(field in row))
+						return yield* Effect.die(
+							new Error(`${identifier}.upsert: ${field} isn't a value the insert has`),
+						);
+				// An update that sets nothing still sets a key, so RETURNING gives the row.
+				const sets = (updates.length ? updates : on.slice(0, 1)).map(
+					(field) => sql`${sql(snake(field))} = excluded.${sql(snake(field))}`,
+				);
+				const rows = yield* run(
+					sql`INSERT INTO ${sql(table)} ${sql.insert(toColumns(row))} ON CONFLICT (${sql.csv(
+						on.map((field) => sql`${sql(snake(field))}`),
+					)}) DO UPDATE SET ${sql.csv(sets)} RETURNING *`,
+				);
 				return one(yield* decodeRows(ctor, rows));
 			});
 		/**
