@@ -8,7 +8,7 @@ import consoleCommand from "./console.ts";
 import event from "./event.ts";
 import type { Generator } from "./generator.ts";
 import job from "./job.ts";
-import mail from "./mail.ts";
+import mail, { mailAlias } from "./mail.ts";
 import migration from "./migration.ts";
 import model from "./model.ts";
 import module from "./module.ts";
@@ -26,6 +26,8 @@ export const generators: readonly Generator[] = [
 	job,
 	event,
 	mail,
+	// oxlint-disable-next-line typescript/no-deprecated
+	mailAlias,
 	notification,
 	page,
 	scaffold,

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 // space make:notification <Name>: a Notification in modules/<module>/notifications.ts,
-// and with --table the notifications table its database Delivery writes.
+// with --queued the Queue its class names, and with --table the notifications
+// table its database Delivery writes.
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -18,6 +19,7 @@ import {
 	pickModule,
 	words,
 } from "./generator.ts";
+import { queueOf, queueOptions } from "./mail.ts";
 import { dbOption, nextStamp } from "./migration.ts";
 
 /** The notifications table, as the database Delivery reads and writes it. */
@@ -52,21 +54,22 @@ export const modelModule = (root: string, name: string) =>
 		}
 		return yield* makeError(
 			`No module declares the Model ${name}`,
-			"Pass --for with a Model in a modules/<module>/models.ts, or make one with space make:model.",
+			"Pass --recipient with a Model in a modules/<module>/models.ts, or make one with space make:model.",
 		);
 	});
 
 export default generator({
 	name: "notification",
 	description:
-		"A Notification in modules/<module>/notifications.ts: send it with Notify.send; --table makes the table it is stored in",
+		"A Notification in modules/<module>/notifications.ts: send it with Notification.send, or later with --queued and Notification.queue; --table makes the table it is stored in",
 	config: {
 		name: Argument.String("name").pipe(Argument.withDescription("e.g. InvoicePaid")),
-		for: Flag.String("for").pipe(
-			Flag.withDescription("The Model it is told to. Default: User"),
+		recipient: Flag.String("recipient").pipe(
+			Flag.withDescription("The Model it is sent to. Default: User"),
 			Flag.withDefault("User"),
 		),
 		module: moduleOption,
+		...queueOptions,
 		table: Flag.Boolean("table").pipe(
 			Flag.withDescription("Also write the migration of the notifications table"),
 		),
@@ -75,23 +78,28 @@ export default generator({
 	run: (root, input) =>
 		Effect.gen(function* () {
 			const Name = yield* className(input.name, "Notification");
-			const For = yield* className(input.for, "Model");
+			const Recipient = yield* className(input.recipient, "Model");
 			const module = yield* pickModule(root, Option.getOrUndefined(input.module));
-			const forModule = yield* modelModule(root, For);
+			const forModule = yield* modelModule(root, Recipient);
 			const title = words(Name).join(" ");
+			const queue = Option.getOrUndefined(yield* queueOf(root, input));
 			const written = [
 				yield* appendToFile(root, `modules/${module}/notifications.ts`, {
 					name: Name,
 					imports: [
 						{ from: "spacefn", names: ["Notification"] },
-						{ from: `#modules/${forModule}/models.ts`, names: [For] },
+						{ from: `#modules/${forModule}/models.ts`, names: [Recipient] },
+						...(queue === undefined ? [] : [{ from: "#infra/queue.ts", names: [queue] }]),
 					],
 					code: [
-						`/** Send it with Notify.send(to, new ${Name}({})), from a Notify.job's list. */`,
+						queue === undefined
+							? `/** Send it with Notification.send(new ${Name}({}), { to }). */`
+							: `/** Send it with Notification.queue(new ${Name}({}), { to }), by the App that runs ${queue}, or now with Notification.send. */`,
 						`export class ${Name} extends Notification.Class<${Name}>("${Name}")(`,
 						"\t{},",
 						"\t{",
-						`\t\tfor: ${For},`,
+						`\t\trecipient: ${Recipient},`,
+						...(queue === undefined ? [] : [`\t\tqueue: ${queue},`]),
 						`\t\tdatabase: () => ({ title: "${title.charAt(0).toUpperCase() + title.slice(1)}" }),`,
 						"\t},",
 						") {}",
