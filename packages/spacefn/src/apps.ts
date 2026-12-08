@@ -92,7 +92,7 @@ export interface AppDefinition<U extends readonly Resource[] = readonly Resource
 export interface LangDefinition {
 	/** The Locale whose Lang files give every key; `en` when not set. */
 	readonly default?: string;
-	/** Where a request's Locale comes from, first match wins: `[Locale.query(), Locale.cookie(), Locale.header()]`. The cookie, then `Accept-Language`, when not set. */
+	/** Where a request's Locale comes from, first match wins: `[Locale.path(), Locale.cookie(), Locale.header()]`. Locales are URL prefixes only where `Locale.path()` is listed. The cookie, then `Accept-Language`, when not set. */
 	readonly from?: readonly LocaleSource[];
 }
 
