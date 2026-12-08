@@ -493,6 +493,7 @@ describe("retention", () => {
 				`DELETE FROM rollups WHERE hour < ? [${70 * 24 * HOUR}]`,
 				`DELETE FROM exception_groups WHERE last_seen < ? [${70 * 24 * HOUR}]`,
 				`DELETE FROM exception_groups WHERE LENGTH(fingerprint) = 9 AND last_seen < ? [${100 * 24 * HOUR - 2 * HOUR}]`,
+				`DELETE FROM counted_batches WHERE time < ? [${99 * 24 * HOUR}]`,
 			]);
 		}),
 	);
