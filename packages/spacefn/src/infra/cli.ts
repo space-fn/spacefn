@@ -23,6 +23,7 @@ import {
 	yesFlag,
 } from "./commands/kit.ts";
 import { langAddCommand, langSetCommand } from "./commands/lang.ts";
+import { downCommand, upCommand } from "./commands/maintenance.ts";
 import {
 	dbSeedCommand,
 	migrateCommand,
@@ -291,6 +292,8 @@ const builtins = [
 	routeListCommand,
 	featureActivateCommand,
 	featureDeactivateCommand,
+	downCommand,
+	upCommand,
 	jobsFailedCommand,
 	jobsRetryCommand,
 	langAddCommand,
