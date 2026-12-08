@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, Layer, Option, Schema } from "effect";
+import { Clock, Context, Effect, Layer, Option, Schema, Stream } from "effect";
 import { HttpServerResponse } from "effect/http";
 
 export class BlobError extends Schema.TaggedError<BlobError>()("BlobError", {
@@ -15,8 +15,43 @@ export interface BlobObject {
 	readonly uploadedAt: Date;
 }
 
+/**
+ * An object opened for reading: its bytes come as a stream, read once, so a
+ * large object is never held in memory. `size` is known before it is read.
+ */
+export interface OpenedBlob {
+	readonly key: string;
+	readonly stream: Stream.Stream<Uint8Array, BlobError>;
+	readonly size: number;
+	readonly contentType: string | undefined;
+	readonly uploadedAt: Date;
+}
+
 export interface BlobPutOptions {
 	readonly contentType?: string;
+}
+
+/** Options for a `put` from a stream: its length, which every store needs up front. */
+export interface BlobStreamPutOptions extends BlobPutOptions {
+	/** The stream's length in bytes. A stream that ends short of it, or runs past it, fails the put. */
+	readonly size: number;
+}
+
+/** What a driver's `put` takes: bytes, text, or a stream with its `size` in the options. */
+export type BlobBody = Uint8Array | string | Stream.Stream<Uint8Array, unknown>;
+
+/** `put` for callers: a stream needs its `size`. */
+export interface BlobPut<R = never> {
+	(
+		key: string,
+		body: Uint8Array | string,
+		options?: BlobPutOptions,
+	): Effect.Effect<void, BlobError, R>;
+	(
+		key: string,
+		body: Stream.Stream<Uint8Array, unknown>,
+		options: BlobStreamPutOptions,
+	): Effect.Effect<void, BlobError, R>;
 }
 
 export interface BlobListOptions {
@@ -27,12 +62,16 @@ export interface BlobListOptions {
 }
 
 export interface BlobShape {
+	/** A stream body comes with its `size` in the options: {@link BlobPut} checks that for callers. */
 	readonly put: (
 		key: string,
-		body: Uint8Array | string,
-		options?: BlobPutOptions,
+		body: BlobBody,
+		options?: BlobPutOptions & { readonly size?: number },
 	) => Effect.Effect<void, BlobError>;
+	/** The whole object in memory. */
 	readonly get: (key: string) => Effect.Effect<Option.Option<BlobObject>, BlobError>;
+	/** The object as a stream, for large ones and for serving them. */
+	readonly open: (key: string) => Effect.Effect<Option.Option<OpenedBlob>, BlobError>;
 	readonly delete: (key: string) => Effect.Effect<void, BlobError>;
 	readonly list: (options?: BlobListOptions) => Effect.Effect<ReadonlyArray<string>, BlobError>;
 	/**
@@ -68,7 +107,7 @@ const ACTIVE_TYPES =
  * policy keeps whatever is shown from running script.
  */
 export const download = (
-	object: BlobObject,
+	object: BlobObject | OpenedBlob,
 	options: BlobDownloadOptions = {},
 ): HttpServerResponse.HttpServerResponse => {
 	const stored = (object.contentType ?? "").split(";")[0]!.trim().toLowerCase();
@@ -80,14 +119,62 @@ export const download = (
 		.trim();
 	const filename = name === "" ? "download" : name;
 	const ascii = filename.replace(/[^\x20-\x7e]/g, "_");
-	return HttpServerResponse.uint8Array(object.body, {
+	const response = {
 		contentType: active ? "application/octet-stream" : (object.contentType ?? stored),
 		headers: {
 			"content-disposition": `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
 			"content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
 			"x-content-type-options": "nosniff",
 		},
+	};
+	return "stream" in object
+		? HttpServerResponse.stream(object.stream, { ...response, contentLength: object.size })
+		: HttpServerResponse.uint8Array(object.body, response);
+};
+
+/** A stream body's chunks, failing the put when they don't add up to `size`. */
+const sized = (
+	key: string,
+	stream: Stream.Stream<Uint8Array, unknown>,
+	size: number,
+): Stream.Stream<Uint8Array, BlobError> => {
+	const wrong = (message: string) =>
+		new BlobError({ operation: "put", key, cause: new Error(message) });
+	return Stream.suspend(() => {
+		let read = 0;
+		return stream.pipe(
+			Stream.mapError((cause) =>
+				cause instanceof BlobError ? cause : new BlobError({ operation: "put", key, cause }),
+			),
+			Stream.mapEffect((chunk) => {
+				read += chunk.byteLength;
+				return read > size
+					? Effect.fail(wrong(`The stream ran past its size, ${size} bytes`))
+					: Effect.succeed(chunk);
+			}),
+			Stream.concat(
+				Stream.fromEffectDrain(
+					Effect.suspend(() =>
+						read === size
+							? Effect.void
+							: Effect.fail(wrong(`The stream ended at ${read} bytes, short of its size, ${size}`)),
+					),
+				),
+			),
+		);
 	});
+};
+
+/** `chunks` joined into one array. */
+const joined = (chunks: Iterable<Uint8Array>): Uint8Array => {
+	const list = [...chunks];
+	const out = new Uint8Array(list.reduce((total, chunk) => total + chunk.byteLength, 0));
+	let offset = 0;
+	for (const chunk of list) {
+		out.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return out;
 };
 
 const encoder = new TextEncoder();
@@ -97,9 +184,15 @@ export const memoryBlob = (): BlobShape => {
 	const objects = new Map<string, BlobObject>();
 	return {
 		put: (key, body, options) =>
-			Effect.map(Effect.andThen(Blob.checkKey(key), Clock.currentTimeMillis), (now) => {
-				// Copy, so later changes to the caller's buffer don't reach the store.
-				const bytes = typeof body === "string" ? encoder.encode(body) : body.slice();
+			Effect.gen(function* () {
+				yield* Blob.checkKey(key);
+				// A copy, so later changes to the caller's buffer don't reach the store.
+				const bytes = Stream.isStream(body)
+					? yield* Blob.bytesOf(key, body, options)
+					: typeof body === "string"
+						? encoder.encode(body)
+						: body.slice();
+				const now = yield* Clock.currentTimeMillis;
 				objects.set(key, {
 					key,
 					body: bytes,
@@ -109,6 +202,16 @@ export const memoryBlob = (): BlobShape => {
 				});
 			}),
 		get: (key) => Effect.sync(() => Option.fromNullishOr(objects.get(key))),
+		open: (key) =>
+			Effect.sync(() =>
+				Option.map(Option.fromNullishOr(objects.get(key)), (object) => ({
+					key,
+					stream: Stream.succeed(object.body),
+					size: object.size,
+					contentType: object.contentType,
+					uploadedAt: object.uploadedAt,
+				})),
+			),
 		delete: (key) => Effect.sync(() => void objects.delete(key)),
 		list: (options) =>
 			Effect.sync(() => {
@@ -140,13 +243,40 @@ export class Blob extends Context.Service<Blob, BlobShape>()("spacefn/Blob") {
 		if (options?.limit === undefined) return Number.POSITIVE_INFINITY;
 		return options.limit >= 1 ? Math.floor(options.limit) : 0;
 	};
-	static readonly put = (
+	/**
+	 * For drivers: a stream body's chunks, failing the put when they don't
+	 * add up to `options.size`, or when there is no size.
+	 */
+	static readonly sizedStream = (
 		key: string,
-		body: Uint8Array | string,
-		options?: BlobPutOptions,
-	): Effect.Effect<void, BlobError, Blob> => Blob.use((blob) => blob.put(key, body, options));
+		stream: Stream.Stream<Uint8Array, unknown>,
+		options: { readonly size?: number } | undefined,
+	): Stream.Stream<Uint8Array, BlobError> =>
+		options?.size === undefined || !Number.isSafeInteger(options.size) || options.size < 0
+			? Stream.fail(
+					new BlobError({
+						operation: "put",
+						key,
+						cause: new Error("A stream body needs its size, in bytes"),
+					}),
+				)
+			: sized(key, stream, options.size);
+	/** For drivers: a stream body read whole, checked against `options.size`. */
+	static readonly bytesOf = (
+		key: string,
+		stream: Stream.Stream<Uint8Array, unknown>,
+		options: { readonly size?: number } | undefined,
+	): Effect.Effect<Uint8Array, BlobError> =>
+		Effect.map(Stream.runCollect(Blob.sizedStream(key, stream, options)), joined);
+	static readonly put: BlobPut<Blob> = (
+		key: string,
+		body: BlobBody,
+		options?: BlobPutOptions & { readonly size?: number },
+	) => Blob.use((blob) => blob.put(key, body, options));
 	static readonly get = (key: string): Effect.Effect<Option.Option<BlobObject>, BlobError, Blob> =>
 		Blob.use((blob) => blob.get(key));
+	static readonly open = (key: string): Effect.Effect<Option.Option<OpenedBlob>, BlobError, Blob> =>
+		Blob.use((blob) => blob.open(key));
 	static readonly delete = (key: string): Effect.Effect<void, BlobError, Blob> =>
 		Blob.use((blob) => blob.delete(key));
 	static readonly list = (

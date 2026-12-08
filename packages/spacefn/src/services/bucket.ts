@@ -10,11 +10,14 @@ import {
 import { signedBlobUrl } from "./blob-url.ts";
 import {
 	memoryBlob,
+	type BlobBody,
 	type BlobError,
 	type BlobListOptions,
 	type BlobObject,
+	type BlobPut,
 	type BlobPutOptions,
 	type BlobShape,
+	type OpenedBlob,
 } from "./blob.ts";
 
 export interface BucketShape {
@@ -35,12 +38,12 @@ type Id<Name extends string> = ResourceId<`bucket:${Name}`>;
  */
 export type BucketResource<Name extends string> = Context.Service<Id<Name>, BlobShape> &
 	Resource<BucketInfo<Name>> & {
-		readonly put: (
-			key: string,
-			body: Uint8Array | string,
-			options?: BlobPutOptions,
-		) => Effect.Effect<void, BlobError, Id<Name>>;
+		/** Bytes, text, or a stream with its `size`: a large upload streams to the store. */
+		readonly put: BlobPut<Id<Name>>;
+		/** The whole object in memory. */
 		readonly get: (key: string) => Effect.Effect<Option.Option<BlobObject>, BlobError, Id<Name>>;
+		/** The object as a stream with its size, for large ones. */
+		readonly open: (key: string) => Effect.Effect<Option.Option<OpenedBlob>, BlobError, Id<Name>>;
 		readonly delete: (key: string) => Effect.Effect<void, BlobError, Id<Name>>;
 		readonly list: (
 			options?: BlobListOptions,
@@ -89,9 +92,10 @@ export class Bucket extends Context.Service<Bucket, BucketShape>()("spacefn/Buck
 		const service = Context.Service<Id<Name>, BlobShape>(`spacefn/bucket/${name}`);
 		return Object.assign(service, {
 			[INFRA]: resourceInfo("bucket", name, { binding: bucketBinding(name) }),
-			put: (key: string, body: Uint8Array | string, options?: BlobPutOptions) =>
+			put: (key: string, body: BlobBody, options?: BlobPutOptions & { readonly size?: number }) =>
 				service.use((bucket) => bucket.put(key, body, options)),
 			get: (key: string) => service.use((bucket) => bucket.get(key)),
+			open: (key: string) => service.use((bucket) => bucket.open(key)),
 			delete: (key: string) => service.use((bucket) => bucket.delete(key)),
 			list: (options?: BlobListOptions) => service.use((bucket) => bucket.list(options)),
 			signedUrl: (key: string, options: BucketSignedUrlOptions) =>

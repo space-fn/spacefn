@@ -48,7 +48,7 @@ export const serveBlob = (buckets: ReadonlySet<string>) =>
 				headers: { "cache-control": "no-store" },
 			});
 		}
-		const object = yield* blob.get(target.key);
+		const object = yield* blob.open(target.key);
 		if (Option.isNone(object)) return notFound;
 		return HttpServerResponse.setHeader(
 			download(object.value, { inline: url.searchParams.get("inline") === "1" }),

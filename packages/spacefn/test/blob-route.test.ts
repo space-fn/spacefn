@@ -58,6 +58,7 @@ describe("Bucket.signedUrl", () => {
 
 		const response = await app.fetch(url);
 		expect(response.status).toBe(200);
+		expect(response.headers.get("content-length")).toBe("4");
 		expect(await response.text()).toBe("png!");
 		expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="42.png"/);
 		expect(response.headers.get("cache-control")).toMatch(/^private, max-age=(29\d|300)$/);

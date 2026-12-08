@@ -97,11 +97,15 @@ export {
 export {
 	Blob,
 	BlobError,
+	type BlobBody,
 	type BlobDownloadOptions,
 	type BlobListOptions,
 	type BlobObject,
+	type BlobPut,
 	type BlobPutOptions,
 	type BlobShape,
+	type BlobStreamPutOptions,
+	type OpenedBlob,
 } from "./services/blob.ts";
 export {
 	Bucket,
