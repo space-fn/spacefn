@@ -57,7 +57,7 @@ Bun has no bindings: each value must be a string, or an Alchemy Output of one, w
 
 ## Variables
 
-Each App gets only the variables it lists in `uses`, read from `.env.<stage>` and the environment. Secrets become Worker secrets on Cloudflare. A variable an App needs (one with no default that isn't optional) must be set at deploy: `space deploy` fails before it changes anything and names the ones that are missing. libSQL databases add `DB_<NAME>_URL` and `DB_<NAME>_AUTH_TOKEN`, Postgres ones `DB_<NAME>_URL`, and every App gets `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`. An App that uses Observe gets `SPACE_OBSERVE_URL` and Observe's token. On Bun, Observe gets a ClickHouse container on a network of its own, unless its `store` names a ClickHouse URL, which it then gets as a secret.
+Each App gets only the variables it lists in `uses`, read from `.env.<stage>` and the environment. Secrets become Worker secrets on Cloudflare. A variable an App needs (one with no default that isn't optional) must be set at deploy: `space deploy` fails before it changes anything and names the ones that are missing. libSQL databases add `DB_<NAME>_URL` and `DB_<NAME>_AUTH_TOKEN`, Postgres ones `DB_<NAME>_URL`, and every App gets `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`. An App that uses Observe gets `SPACE_OBSERVE_URL` and Observe's token. On Bun, Observe keeps telemetry in SQLite, unless its `store` is ClickHouse: a container on a network of its own, or the URL it names, which Observe then gets as a secret.
 
 ## Data
 

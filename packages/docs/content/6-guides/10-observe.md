@@ -84,22 +84,23 @@ Observe answers an App's batch with success even when it cannot store it, so an 
 
 Exception groups live in Observe's own Database. Spans, logs and metrics go to a Telemetry store that depends on the Platform:
 
-| Platform    | Telemetry store                                                            |
-| ----------- | -------------------------------------------------------------------------- |
-| `space dev` | SQLite, in `.space/`, every trace kept                                     |
-| Cloudflare  | Basin: Pipelines into Iceberg tables on R2, read with R2 SQL               |
-| Bun         | ClickHouse: a container the deploy runs, on a network only Observe reaches |
+| Platform    | Telemetry store                                              |
+| ----------- | ------------------------------------------------------------ |
+| `space dev` | SQLite, in `.space/`, every trace kept                       |
+| Cloudflare  | Basin: Pipelines into Iceberg tables on R2, read with R2 SQL |
+| Bun         | SQLite, Observe's own Database on the data volume            |
 
-To use a ClickHouse server of your own, on Bun, give its URL as a secret:
+SQLite suits a small host, such as a Raspberry Pi. For more telemetry than it keeps up with, give Observe a ClickHouse `store`: with no URL, the deploy runs a ClickHouse container on a network only Observe reaches; with a URL, given as a secret, it is a server of your own:
 
 ```ts [infra/observe.ts]
 import { Env } from "spacefn";
 import { ClickHouse, Observe } from "spacefn/observe";
 
-export const Telemetry = ClickHouse.make("telemetry", { url: Env.secret("CLICKHOUSE_URL") });
+export const Telemetry = ClickHouse.make("telemetry"); // a container
+export const Telemetry = ClickHouse.make("telemetry", { url: Env.secret("CLICKHOUSE_URL") }); // your own
 export const Dashboard = Observe.make("observe", { token: Env.secret("OBSERVE_TOKEN"), store: Telemetry });
 ```
 
-The URL is `http://user:password@host:8123/database`. Observe creates its tables, and their TTL drops old rows.
+ClickHouse wants a few gigabytes of memory. The URL is `http://user:password@host:8123/database`. Observe creates its tables, and their TTL drops old rows.
 
 On Cloudflare, Observe writes through three Pipeline bindings, `OBSERVE_SPANS`, `OBSERVE_LOGS` and `OBSERVE_METRICS`, and reads with `CLOUDFLARE_ACCOUNT_ID`, `OBSERVE_BUCKET` and an R2 SQL token in `OBSERVE_R2_SQL_TOKEN` (`OBSERVE_NAMESPACE` if the tables aren't in `observe`). Until those are set, it keeps telemetry in its own D1 Database.
