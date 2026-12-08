@@ -9,6 +9,24 @@ export class BusError extends Schema.TaggedError<BusError>()("BusError", {
 /** The Bus topic an Event's dispatch publishes to, which a live Query's `refreshOn` watches. */
 export const eventTopic = (tag: string) => `event:${tag}`;
 
+/**
+ * A Bus topic made for a live Query's `refreshOn`, such as
+ * `Notifications.topic(user)`. Only spacefn makes them, so an App can't
+ * spell one by hand.
+ */
+export interface LiveTopic {
+	readonly "~spacefn/LiveTopic": string;
+}
+
+/** @internal Makes a Bus topic one a live Query may watch. */
+export const liveTopic = (topic: string): LiveTopic => ({ "~spacefn/LiveTopic": topic });
+
+export const isLiveTopic = (value: unknown): value is LiveTopic =>
+	typeof value === "object" && value !== null && "~spacefn/LiveTopic" in value;
+
+/** The Bus topic of a {@link LiveTopic}. */
+export const topicOf = (topic: LiveTopic): string => topic["~spacefn/LiveTopic"];
+
 export interface BusShape {
 	/** Sends `message` to everyone subscribed to `topic` right now. Nothing is stored. */
 	readonly publish: (topic: string, message: string) => Effect.Effect<void, BusError>;

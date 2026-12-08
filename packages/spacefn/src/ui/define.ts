@@ -6,8 +6,8 @@
 import { Predicate, Schema, SchemaIssue, type Duration } from "effect";
 import { Command as UiCommand, Query as UiQuery, type Component } from "effect/ui";
 
-import { eventTopic } from "../services/bus.ts";
-import type { Access } from "./access.ts";
+import { eventTopic, isLiveTopic, topicOf, type LiveTopic } from "../services/bus.ts";
+import type { Access, UserFor } from "./access.ts";
 
 /**
  * A payload that failed its schema: the first messages per field, the 422 of a
@@ -49,8 +49,11 @@ export interface ApiInfo {
 	readonly access: Access<any>;
 	/** The declared errors; anything else the handler fails with is a defect. */
 	readonly errors: Schema.Top;
-	/** A live Query's Bus topics: it runs again on each, for as long as a page watches it. */
-	readonly refreshOn?: readonly string[];
+	/**
+	 * A live Query's Bus topics: it runs again on each, for as long as a page
+	 * watches it. A function gives them per call, from its user and payload.
+	 */
+	readonly refreshOn?: readonly string[] | RefreshTopics;
 	/** A Command's precheck: the Command it checks the payload of, without running it. */
 	readonly precheckOf?: string;
 }
@@ -96,6 +99,15 @@ export interface QueryOptions<
 /** An Event class, or its tag: `ProductSold` or `"ProductSold"`. */
 export type RefreshOn = { readonly tag: string } | string;
 
+/** What a per-call `refreshOn` gets: the caller, once `access` let them in, and the payload. */
+export interface RefreshContext<U, P> {
+	readonly user: U;
+	readonly payload: P;
+}
+
+/** @internal A per-call `refreshOn` as the server runs it: the Bus topics to watch. */
+export type RefreshTopics = (context: RefreshContext<any, any>) => readonly string[];
+
 /** A live Query's options: `refreshOn` in place of `staleTime`. */
 export interface LiveQueryOptions<
 	In extends Schema.Struct.Fields,
@@ -106,8 +118,14 @@ export interface LiveQueryOptions<
 	/**
 	 * The Events that run it again, in every browser that has it open, over
 	 * the Bus Capability. Each run checks `access` again. Fresh while open.
+	 *
+	 * A function picks them for each caller, once `access` has let them in:
+	 * `({ user }) => [Notifications.topic(user)]` runs again only for the
+	 * user a notification was sent to.
 	 */
-	readonly refreshOn: ReadonlyArray<RefreshOn>;
+	readonly refreshOn:
+		| ReadonlyArray<RefreshOn>
+		| ((context: RefreshContext<UserFor<A>, Payload<In>>) => ReadonlyArray<RefreshOn | LiveTopic>);
 	readonly staleTime?: never;
 	readonly refetchInterval?: never;
 }
@@ -180,9 +198,16 @@ export function makeQuery(
 		...(tags === undefined ? {} : { tags }),
 		...(persist === undefined ? {} : { persist }),
 	};
-	const refreshOn = options.refreshOn?.map((event) =>
-		eventTopic(typeof event === "string" ? event : event.tag),
-	);
+	const topic = (event: RefreshOn | LiveTopic) =>
+		isLiveTopic(event) ? topicOf(event) : eventTopic(typeof event === "string" ? event : event.tag);
+	const declared = options.refreshOn;
+	const refreshOn: ApiInfo["refreshOn"] =
+		declared === undefined
+			? undefined
+			: typeof declared === "function"
+				? (context) =>
+						(declared as (c: unknown) => ReadonlyArray<RefreshOn | LiveTopic>)(context).map(topic)
+				: declared.map(topic);
 	const service = refreshOn
 		? UiQuery.StreamService()(name, shared as never)
 		: UiQuery.Service()(name, {
