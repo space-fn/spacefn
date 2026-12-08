@@ -114,7 +114,7 @@ attachments: (mail) => [Mail.attach({ filename: "invoice.pdf", content: bytes, c
 
 // Queued: a built-in Job that carries the encoded Mailable
 export const SendMail = Mail.job({ queue: Emails, mailables: [WelcomeMail, InvoiceMail] });
-yield* SendMail.queue(new WelcomeMail({ ... }));   // list SendMail in the entry's jobs
+yield* SendMail.send(new WelcomeMail({ ... }));   // list SendMail in the entry's jobs
 ```
 
 **Files.**
