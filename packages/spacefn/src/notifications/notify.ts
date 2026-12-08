@@ -7,6 +7,7 @@ import type { QueueError } from "../services/queue.ts";
 import * as Database from "./deliveries/database.ts";
 import { sendMail } from "./deliveries/mail.ts";
 import * as Webhook from "./deliveries/webhook.ts";
+import { NotifyRecorder } from "./memory.ts";
 import {
 	DELIVERIES,
 	infoOf,
@@ -154,8 +155,10 @@ export const send = <N extends AnyNotification>(
 ): Effect.Effect<void, QueueError> =>
 	Effect.gen(function* () {
 		const info = infoOf(n);
-		const NotifyJob = notifyJob(info);
 		const deliveries = deliveriesOf(info, n, to);
+		const record = yield* NotifyRecorder;
+		if (record) return record({ notification: n, to, via: deliveries });
+		const NotifyJob = notifyJob(info);
 		const id = crypto.randomUUID();
 		const keys = keyCodec(info);
 		const recipient = yield* keys.encode((to as Record<string, unknown>)[info.for.primaryKey]);
@@ -177,9 +180,12 @@ export const sendNow = <N extends AnyNotification>(
 ): Effect.Effect<void, NotifyError, NotificationRequirements<N> | RowDb<RecipientOf<N>>> =>
 	Effect.gen(function* () {
 		const info = infoOf(n);
+		const deliveries = deliveriesOf(info, n, to);
+		const record = yield* NotifyRecorder;
+		if (record) return record({ notification: n, to, via: deliveries });
 		const id = crypto.randomUUID();
 		const failures: NotifyError[] = [];
-		for (const delivery of deliveriesOf(info, n, to)) {
+		for (const delivery of deliveries) {
 			const exit = yield* Effect.exit(deliver(info, delivery, id, n, to));
 			if (Exit.isFailure(exit))
 				failures.push(

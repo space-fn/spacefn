@@ -11,7 +11,7 @@ import { database } from "../src/db/database.ts";
 import * as Model from "../src/db/model/index.ts";
 import { sqlFor } from "../src/db/model/query.ts";
 import { JobDispatcher, runEnvelope, type AnyJob } from "../src/jobs/job.ts";
-import { Notification, Notifications, Notify } from "../src/notifications/index.ts";
+import { Notification, Notifications, Notify, NotifyOutbox } from "../src/notifications/index.ts";
 import { Bus, topicOf } from "../src/services/bus.ts";
 import { Mail, Mailable, MailOutbox } from "../src/services/mail.ts";
 import { Queue } from "../src/services/queue.ts";
@@ -303,6 +303,27 @@ describe("Notifications", () => {
 			expect(posted[1]!.key).toBe(posted[0]!.key);
 		}).pipe(Effect.provide(Layer.mergeAll(services, layer)));
 	});
+
+	it.effect("records what is sent in NotifyOutbox, typed by its class, under Notify.memory", () =>
+		Effect.gen(function* () {
+			const ada = yield* User.create({ email: "ada@example.com", wantsMail: true });
+			const bob = yield* User.create({ email: "bob@example.com", wantsMail: false });
+			const invoice = yield* Invoice.create({ number: "INV-5" });
+			yield* Notify.send(ada, new InvoicePaid({ invoice }));
+			yield* Notify.sendNow(bob, new InvoicePaid({ invoice }));
+			yield* Notify.send(bob, new Welcome({ name: "Bob" }));
+
+			const outbox = yield* NotifyOutbox;
+			expect(yield* outbox.sent).toHaveLength(3);
+			const paid = yield* outbox.of(InvoicePaid);
+			expect(paid.map((one) => [one.to.email, one.via, one.notification.invoice.number])).toEqual([
+				["ada@example.com", ["mail", "database"], "INV-5"],
+				["bob@example.com", ["database"], "INV-5"],
+			]);
+			expect(yield* Notifications.unread(ada)).toEqual([]);
+			expect(yield* (yield* MailOutbox).sent).toEqual([]);
+		}).pipe(Effect.provide(Layer.mergeAll(Db, Mail.memory, Notify.memory))),
+	);
 
 	it("says when a Notification is in no Notify.job, or in two", () => {
 		class Lonely extends Notification.Class<Lonely>("Lonely")(
