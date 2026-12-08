@@ -26,6 +26,37 @@ describe("metric series", () => {
 		const [series] = seriesOf([metricRow("shops", { kind: "histogram", value: 30, count: 3 })]);
 		expect(series!.last).toBe(10);
 	});
+
+	it("adds up a counter's instances, each at its latest, under one label", () => {
+		const at = (time: number, id: string, value: number) =>
+			metricRow("shops", {
+				kind: "sum",
+				time,
+				value,
+				attributes: { route: "/", "service.instance.id": id },
+			});
+		const series = seriesOf([at(1, "a", 5), at(2, "b", 3), at(3, "a", 7), at(3, "b", 4)]);
+		expect(series.map((s) => [s.labels, s.points.map((p) => p.value)])).toEqual([
+			["route=/", [5, 8, 11]],
+		]);
+	});
+
+	it("reads instances' histograms as their mean together", () => {
+		const at = (id: string, value: number, count: number) =>
+			metricRow("shops", {
+				kind: "histogram",
+				value,
+				count,
+				attributes: { "service.instance.id": id },
+			});
+		expect(seriesOf([at("a", 30, 3), at("b", 10, 1)])[0]!.last).toBe(10);
+	});
+
+	it("keeps an instance's last reading when a point has none", () => {
+		const at = (time: number, value: number) =>
+			metricRow("shops", { kind: "sum", time, value, attributes: { "service.instance.id": "a" } });
+		expect(seriesOf([at(1, 5), at(2, Number.NaN)])[0]!.points.map((p) => p.value)).toEqual([5, 5]);
+	});
 });
 
 describe("a report's reach", () => {
