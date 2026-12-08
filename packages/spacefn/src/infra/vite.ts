@@ -3,14 +3,13 @@ import { cp, readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
-import { Readable } from "node:stream";
+import { Readable, type Duplex } from "node:stream";
 
 import { Cause, Effect, Exit } from "effect";
 import { formatSpaceError, SpaceError, type PlatformName } from "spacefn";
 import { assetEntryName, genPlan, uiClientEntry } from "spacefn/internal/codegen";
 import { SPACE_PATH } from "spacefn/internal/kit";
 import { CHANNELS_PATH, HSTS, SECURITY_HEADERS } from "spacefn/internal/runtime";
-import type { channelUpgrades } from "spacefn/node/runtime";
 import {
 	isRunnableDevEnvironment,
 	loadEnv,
@@ -152,6 +151,21 @@ const RESOLVED_ENTRIES_ID = "\0space:entries";
 
 /** Packages with native code: left out of the Node server bundle and installed beside it. */
 const NATIVE = ["@libsql/client"];
+
+/**
+ * `channelUpgrades` of `spacefn/node/runtime`, typed here: importing its types
+ * would bring the node runtime's Bun types into every config that loads this file.
+ */
+interface ChannelUpgrades {
+	readonly upgrade: (
+		incoming: IncomingMessage,
+		socket: Duplex,
+		head: Buffer,
+		request: Request | undefined,
+		fetch: (request: Request) => Promise<Response>,
+	) => Promise<void>;
+	readonly terminate: () => void;
+}
 
 /** The installed version of `name`, found from its entry since not every package exports package.json. */
 const installedVersion = async (resolve: (id: string) => string, name: string) => {
@@ -655,11 +669,13 @@ const node = (app: App): Plugin => {
 			);
 			// WebSocket Channels; Vite's own HMR socket answers only its own upgrades.
 			// Loaded on the first one, so a dev server without Channels never loads the node runtime.
-			let sockets: Promise<ReturnType<typeof channelUpgrades>> | undefined;
+			let sockets: Promise<ChannelUpgrades> | undefined;
 			server.httpServer?.on("upgrade", async (req: IncomingMessage, socket, head: Buffer) => {
 				if (!(req.url ?? "").startsWith(`${CHANNELS_PATH}/`)) return;
 				const request = toRequest(req, `http://${req.headers.host ?? "localhost"}`);
-				sockets ??= import("spacefn/node/runtime").then((node) => node.channelUpgrades());
+				sockets ??= import("spacefn/node/runtime" as string).then(
+					(node: { channelUpgrades: () => ChannelUpgrades }) => node.channelUpgrades(),
+				);
 				void (await sockets).upgrade(req, socket, head, request, (request) =>
 					load().then((app) => app.fetch(request, req.socket.remoteAddress)),
 				);
