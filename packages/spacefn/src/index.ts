@@ -192,6 +192,15 @@ export {
 	type RateLimitOptions,
 } from "./services/rate-limiter.ts";
 export {
+	Lock,
+	LockError,
+	LockTaken,
+	type LockDeclaration,
+	type LockOptions,
+	type LockShape,
+	type WithOptions,
+} from "./services/lock.ts";
+export {
 	Policy,
 	type Before,
 	type Loader,

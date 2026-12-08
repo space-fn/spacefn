@@ -1,6 +1,6 @@
 /**
  * The Platform's Capabilities, for an App's `entry.ts`: Kv, Blob, Queue, Bus,
- * RateLimiter, Mail (logged until a real driver follows it), an `HttpClient`
+ * RateLimiter, Lock, Mail (logged until a real driver follows it), an `HttpClient`
  * and how databases connect.
  *
  * ```ts
@@ -22,6 +22,7 @@ import type { Blob } from "./services/blob.ts";
 import type { Bucket } from "./services/bucket.ts";
 import type { Bus } from "./services/bus.ts";
 import type { Kv } from "./services/kv.ts";
+import type { Lock } from "./services/lock.ts";
 import type { Mail } from "./services/mail/index.ts";
 import type { Queue } from "./services/queue.ts";
 import type { RateLimiter } from "./services/rate-limiter.ts";
@@ -34,6 +35,7 @@ export type PlatformServices =
 	| Queue
 	| Bus
 	| RateLimiter
+	| Lock
 	| Mail
 	| HttpClient.HttpClient
 	| DbConnector;
