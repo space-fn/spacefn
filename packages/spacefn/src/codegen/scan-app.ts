@@ -55,6 +55,12 @@ export interface AppTree {
 	readonly codeFiles: readonly string[];
 	/** The `api.ts` files, from the app root, that declare a Channel: AWS runs none. */
 	readonly channelFiles: readonly string[];
+	/**
+	 * The code files, from the app root, that declare a Mailable or a
+	 * Notification with a `queue`: the manifest imports them, so the Job the
+	 * framework builds for each queue knows its classes.
+	 */
+	readonly queuedFiles: readonly string[];
 	/** Each file under `<dir>/lang/` (`<locale>/<namespace>.json`), with its source. */
 	readonly lang: Readonly<Record<string, string>>;
 	/** The root `.gitignore`, for the check that generated folders are ignored. */
@@ -123,6 +129,21 @@ const readText = (file: string) =>
 	Effect.tryPromise({ try: () => readFile(file, "utf8"), catch: io(file) });
 
 const SERVER_FILE = /^(.*)\.server\.tsx?$/;
+const DECLARES_CLASS = /\b(?:Mailable|Notification)\.Class\b/;
+const NAMES_QUEUE = /\bqueue\s*:/;
+
+/** The code files, not tests, that declare a Mailable or a Notification naming a queue. */
+const queuedFilesOf = (root: string, codeFiles: readonly string[]) =>
+	Effect.map(
+		Effect.forEach(
+			codeFiles.filter((file) => !/\.test\.tsx?$/.test(file)),
+			(file) =>
+				Effect.map(readText(join(root, file)), (text) =>
+					DECLARES_CLASS.test(text) && NAMES_QUEUE.test(text) ? [file] : [],
+				),
+		),
+		(lists) => lists.flat(),
+	);
 const DECLARES_CHANNEL = /\bChannel\.(?:make|presence)\s*\(/;
 
 /** The shared files beside an `*.server.ts`, where Channels are declared, that declare one. */
@@ -199,6 +220,7 @@ export const scanApp = Effect.fnUntraced(function* (
 		lang,
 		codeFiles,
 		channelFiles: yield* channelFilesOf(root, codeFiles),
+		queuedFiles: yield* queuedFilesOf(root, codeFiles),
 		gitignore: yield* Effect.tryPromise({
 			try: () => readFile(join(root, ".gitignore"), "utf8").catch(missingIsEmpty(undefined)),
 			catch: io(".gitignore"),

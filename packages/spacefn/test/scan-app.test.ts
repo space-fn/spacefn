@@ -33,6 +33,7 @@ describe("scanApp", () => {
 				lang: {},
 				codeFiles: [],
 				channelFiles: [],
+				queuedFiles: [],
 				durableObjects: [],
 				workflows: [],
 				assets: [],
@@ -41,6 +42,19 @@ describe("scanApp", () => {
 				db: [],
 				gitignore: undefined,
 			});
+		}),
+	);
+
+	it.effect("lists the files that declare a Mailable or Notification naming a queue", () =>
+		Effect.gen(function* () {
+			yield* write({
+				"modules/shops/mail.ts": 'Mailable.Class<A>("A")({}, { queue: Emails })',
+				"modules/shops/notifications.ts": 'Notification.Class<B>("B")({}, { recipient: User })',
+				"modules/shops/mail.test.ts": 'Mailable.Class<C>("C")({}, { queue: Emails })',
+			});
+			expect((yield* scanApp(root, "app", ["modules"])).queuedFiles).toEqual([
+				"modules/shops/mail.ts",
+			]);
 		}),
 	);
 

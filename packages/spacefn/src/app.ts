@@ -10,11 +10,14 @@ import {
 	type Listening,
 	type ListeningRequirements,
 } from "./jobs/event.ts";
-import type { AnyJob, JobRequirements } from "./jobs/job.ts";
+import { jobInfo, type AnyJob, type JobRequirements } from "./jobs/job.ts";
 import type { Scheduled, ScheduledRequirements } from "./jobs/schedule.ts";
 import { LangModules } from "./lang/lang.ts";
 import type { SpaceManifest } from "./manifest.ts";
+import { queuedNotificationJobs } from "./notifications/send.ts";
+import { INFRA } from "./resource.ts";
 import type { InboxHandler, InboxRequirements } from "./services/mail/inbox.ts";
+import { queuedMailJobs } from "./services/mail/index.ts";
 
 /** Options only the Node Platform reads. */
 export interface NodeOptions {
@@ -154,8 +157,25 @@ export const app = <
 	| InboxRequirements<I>
 > => ({
 	manifest,
-	options: options ?? {},
+	options: { ...options, jobs: [...(options?.jobs ?? []), ...queuedJobs(manifest)] },
 });
+
+/**
+ * The Jobs the framework builds, one per queue that a loaded Mailable or
+ * Notification class names, for the queues this App uses: `space gen` imports
+ * the classes in the manifest, so they are loaded.
+ */
+const queuedJobs = (manifest: SpaceManifest): AnyJob[] => {
+	const used = new Set(
+		manifest.resources.flatMap((resource) => {
+			const info = (resource as { readonly [INFRA]?: { kind: string; name: string } })[INFRA];
+			return info?.kind === "queue" ? [info.name] : [];
+		}),
+	);
+	return [...queuedMailJobs(), ...queuedNotificationJobs()].filter((job) =>
+		used.has(jobInfo(job).queue),
+	);
+};
 
 /** The app's services as one layer, each with the ones before it, its `onError` and its listeners. */
 /** SQL spans are named `SQL <database>`; the statement is their `db.query.text`. */
