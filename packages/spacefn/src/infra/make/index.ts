@@ -12,6 +12,7 @@ import mail from "./mail.ts";
 import migration from "./migration.ts";
 import model from "./model.ts";
 import module from "./module.ts";
+import notification from "./notification.ts";
 import page from "./page.ts";
 import theme from "./theme.ts";
 
@@ -22,6 +23,7 @@ export const generators: readonly Generator[] = [
 	job,
 	event,
 	mail,
+	notification,
 	page,
 	consoleCommand,
 	auth,

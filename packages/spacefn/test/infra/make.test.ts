@@ -15,6 +15,7 @@ import mail from "../../src/infra/make/mail.ts";
 import migration, { migrationSource, timestamp } from "../../src/infra/make/migration.ts";
 import model from "../../src/infra/make/model.ts";
 import module from "../../src/infra/make/module.ts";
+import notification from "../../src/infra/make/notification.ts";
 import page from "../../src/infra/make/page.ts";
 import { fixtureApp } from "./fixture.ts";
 
@@ -78,6 +79,13 @@ describe("space make:*", () => {
 					...(yield* job.run(root, { name: "SendReceipt", module: shops, queue: none })),
 					...(yield* event.run(root, { name: "ShopClosed", module: shops })),
 					...(yield* mail.run(root, { name: "ShopClosedMail", module: shops })),
+					...(yield* notification.run(root, {
+						name: "ShopClosedNotice",
+						for: "User",
+						module: shops,
+						table: true,
+						db: Option.some("platform"),
+					})),
 					...(yield* page.run(root, { path: "orders/[id]", app: none })),
 					...(yield* consoleCommand.run(root, { name: "orders:prune" })),
 				];
@@ -95,6 +103,10 @@ describe("space make:*", () => {
 					"updated modules/shops/jobs.ts",
 					"updated modules/shops/events.ts",
 					"updated modules/shops/mail.ts",
+					"created modules/shops/notifications.ts",
+					expect.stringMatching(
+						/^created database\/platform\/migrations\/\d{4}_\d\d_\d\d_\d{6}_create_notifications\.ts$/,
+					),
 					"created app/routes/orders/[id].ts",
 					"created console/orders/prune.ts",
 				]);
@@ -105,6 +117,16 @@ describe("space make:*", () => {
 					job.run(root, { name: "X", module: shops, queue: Option.some("Nope") }),
 				);
 				expect(queues.hint).toContain("Emails");
+				const nobody = yield* Effect.flip(
+					notification.run(root, {
+						name: "X",
+						for: "Nobody",
+						module: shops,
+						table: false,
+						db: none,
+					}),
+				);
+				expect(nobody.message).toBe("No module declares the Model Nobody");
 				const which = yield* Effect.flip(event.run(root, { name: "X", module: none }));
 				expect(which.hint).toContain("catalog, orders, shops");
 
