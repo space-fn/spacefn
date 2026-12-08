@@ -24,10 +24,13 @@ import {
 	channelInfo,
 	Reconnected,
 	type Channel,
+	wireMessages,
 	type ChannelInfo,
 	type ParamsOf,
+	type PresenceMessage,
 } from "../realtime/channel.ts";
 import { channelSubscription } from "../realtime/client.ts";
+import { applyPresence, type PresenceChannel } from "../realtime/presence.ts";
 import type { Access } from "./access.ts";
 import { LangQuery } from "./lang.ts";
 import {
@@ -109,6 +112,11 @@ interface State {
 	readonly channels: readonly PageChannel[];
 }
 
+/** What `.channel` asks of a Page's Model for a Presence Channel: its member list. */
+type MembersIn<Model, Member> = Model extends { readonly members: ReadonlyArray<Member> }
+	? unknown
+	: { readonly "~spacefn/Model needs": "members: Channel.members" };
+
 /**
  * A page being built; `make` ends it in an `Html.component`. `C` is the
  * messages its Channels send, which reach `update` beside its own.
@@ -144,10 +152,28 @@ export interface PageBuilder<P extends Bindings, Model, Msg, S, M, C = never> {
 	 * `update`, and `Reconnected` after the connection broke and came back, when
 	 * the page fetches again what it shows.
 	 */
-	readonly channel: <Path extends string, Messages extends Schema.Top>(
-		channel: Channel<Path, Messages, "rpc">,
-		params: (props: Props<P>) => ParamsOf<Path>,
-	) => PageBuilder<P, Model, Msg, S, M, C | Messages["Type"] | Reconnected>;
+	readonly channel: {
+		/**
+		 * A Presence Channel also keeps the Model's `members`, declared as
+		 * `members: RoomPresence.members`, up to date before `update` gets
+		 * `Here`, `Joining` or `Leaving`. A Page subscribes to one.
+		 */
+		<Path extends string, Member, Messages extends Schema.Top>(
+			channel: PresenceChannel<Path, Member, Messages, "rpc"> & MembersIn<Model, Member>,
+			params: (props: Props<P>) => ParamsOf<Path>,
+		): PageBuilder<
+			P,
+			Model,
+			Msg,
+			S,
+			M,
+			C | Messages["Type"] | Reconnected | PresenceMessage<Member>
+		>;
+		<Path extends string, Messages extends Schema.Top>(
+			channel: Channel<Path, Messages, "rpc"> & { readonly members?: never },
+			params: (props: Props<P>) => ParamsOf<Path>,
+		): PageBuilder<P, Model, Msg, S, M, C | Messages["Type"] | Reconnected>;
+	};
 	readonly make: Make<P, Model, Msg | C, S, M>;
 }
 
@@ -230,6 +256,44 @@ const outer = (bindings: Bindings, page: unknown) => {
 	});
 };
 
+/** An `update` function, as effect/ui calls it. */
+type AnyUpdate = (
+	$: { readonly model: unknown; readonly combine: (...updates: AnyUpdate[]) => unknown },
+	message: unknown,
+) => unknown;
+
+const isPresenceMessage = (channel: string, message: unknown) =>
+	(Predicate.isTagged(message, "Here") ||
+		Predicate.isTagged(message, "Joining") ||
+		Predicate.isTagged(message, "Leaving")) &&
+	(message as { readonly channel?: unknown }).channel === channel;
+
+/**
+ * @internal The Page's `update`, after the Presence Channel's messages update its
+ * Model's `members`. An update by tag with none for one of them keeps the Model.
+ */
+export const keepMembers = (
+	channel: string,
+	update: AnyUpdate | Readonly<Record<string, AnyUpdate>>,
+): AnyUpdate => {
+	const own: AnyUpdate =
+		typeof update === "function"
+			? update
+			: ($, message) => {
+					const slice = update[(message as { readonly _tag: string })._tag];
+					return slice ? slice($, message) : $.model;
+				};
+	const members: AnyUpdate = ($, message) => {
+		const model = $.model as { readonly members?: ReadonlyArray<unknown> };
+		return {
+			...model,
+			members: applyPresence(model.members ?? [], message as PresenceMessage<unknown>),
+		};
+	};
+	return ($, message) =>
+		isPresenceMessage(channel, message) ? $.combine(members, own) : own($, message);
+};
+
 const builder = <P extends Bindings, Model, Msg, S, M, C>(
 	state: State,
 ): PageBuilder<P, Model, Msg, S, M, C> => ({
@@ -239,19 +303,15 @@ const builder = <P extends Bindings, Model, Msg, S, M, C>(
 	queries: (queries) => builder({ ...state, queries }),
 	model: (model) => builder({ ...state, model }),
 	message: (message) => builder({ ...state, message }),
-	channel: (channel, params) =>
-		builder({
-			...state,
-			channels: [
-				...state.channels,
-				{
-					info: channelInfo(channel)!,
-					params: params as unknown as PageChannel["params"],
-				},
-			],
-		}),
+	channel: ((channel: unknown, params: PageChannel["params"]) => {
+		const info = channelInfo(channel)!;
+		if (info.member && state.channels.some((c) => c.info.member))
+			throw new Error(`A Page subscribes to one Presence Channel; ${info.path} is a second`);
+		return builder({ ...state, channels: [...state.channels, { info, params }] });
+	}) as unknown as PageBuilder<P, Model, Msg, S, M, C>["channel"],
 	make: ((implementation: {
 		readonly view: (h: never, ...rest: never[]) => unknown;
+		readonly update: AnyUpdate | Readonly<Record<string, AnyUpdate>>;
 		readonly subscriptions?: (context: never) => readonly unknown[];
 	}) => {
 		const { channels } = state;
@@ -261,8 +321,9 @@ const builder = <P extends Bindings, Model, Msg, S, M, C>(
 				: (Schema.Union([
 						state.message,
 						Reconnected,
-						...channels.map((c) => c.info.messages),
+						...channels.map((c) => wireMessages(c.info)),
 					]) as unknown as AnyCodec);
+		const presence = channels.find((c) => c.info.member)?.info.path;
 		const page = Html.component({
 			name: "Page",
 			props: Schema.Struct({
@@ -275,6 +336,7 @@ const builder = <P extends Bindings, Model, Msg, S, M, C>(
 			...(state.queries === undefined ? {} : { queries: state.queries as never }),
 		}).make({
 			...implementation,
+			...(presence === undefined ? {} : { update: keepMembers(presence, implementation.update) }),
 			...(channels.length === 0
 				? {}
 				: {
