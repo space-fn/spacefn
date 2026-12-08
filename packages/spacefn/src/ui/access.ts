@@ -20,8 +20,8 @@ export interface Register {}
 export type User = Register extends { readonly user: infer U } ? U : object;
 
 /**
- * What an API token may do, from {@link Register}'s `abilities`; any string
- * until they are registered:
+ * What an API token may do, from {@link Register}'s `abilities`; `never` until
+ * they are registered, so no ability can be named before it is declared:
  *
  * ```ts
  * declare module "spacefn/ui" {
@@ -29,7 +29,7 @@ export type User = Register extends { readonly user: infer U } ? U : object;
  * }
  * ```
  */
-export type Ability = Register extends { readonly abilities: infer A extends string } ? A : string;
+export type Ability = Register extends { readonly abilities: infer A extends string } ? A : never;
 
 /** A policy: decides from the user and the input. Policies are plain functions beside the Model. */
 export type Policy<U, Input, Params = unknown> = (input: {

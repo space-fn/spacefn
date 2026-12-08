@@ -14,6 +14,12 @@ import { RPC_PATH } from "../src/ui/api.ts";
 import { Command } from "../src/ui/define.ts";
 import { serve } from "./serve.ts";
 
+declare module "../src/ui/access.ts" {
+	interface Register {
+		abilities: "orders:read" | "orders:write";
+	}
+}
+
 const migrations = [
 	{
 		id: "2026_01_01_000000_create_users",

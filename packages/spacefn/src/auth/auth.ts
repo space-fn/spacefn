@@ -56,7 +56,6 @@ export interface SessionOptions<M extends UserModel> {
 
 export interface TokenOptions {
 	/** What the token may do: `Auth.can(ability)` checks it. `"*"` is every ability. */
-	// oxlint-disable-next-line no-redundant-type-constituents -- Ability is any string until it is registered.
 	readonly abilities: readonly (Ability | "*")[];
 	/** What it is for, e.g. the device or integration. Default `"api"`. */
 	readonly name?: string;
@@ -99,7 +98,7 @@ export interface AuthService {
 	 * Whether the request may do `ability`: a token must list it (or `"*"`);
 	 * a session may do everything. Nobody signed in may do nothing.
 	 */
-	readonly can: (ability: string) => Effect.Effect<boolean>;
+	readonly can: (ability: Ability) => Effect.Effect<boolean>;
 	/**
 	 * Issues an API token for `user`, given back once: only its hash is stored.
 	 * A request signed in by a token can't issue one that may do more than it
@@ -257,7 +256,7 @@ const makeSession = <M extends UserModel>(
 
 		const current = Effect.map(signed, (who) => who.user);
 
-		const can = (ability: string) =>
+		const can = (ability: Ability) =>
 			Effect.map(
 				signed,
 				(who) =>
