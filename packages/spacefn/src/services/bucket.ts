@@ -1,4 +1,4 @@
-import { Context, type Duration, Effect, Layer, type Option } from "effect";
+import { Context, Duration, Effect, Layer, type Option } from "effect";
 
 import {
 	INFRA,
@@ -9,15 +9,17 @@ import {
 } from "../resource.ts";
 import { signedBlobUrl } from "./blob-url.ts";
 import {
+	BlobError,
 	memoryBlob,
 	type BlobBody,
-	type BlobError,
 	type BlobListOptions,
 	type BlobObject,
 	type BlobPut,
 	type BlobPutOptions,
 	type BlobShape,
+	type BlobUpload,
 	type OpenedBlob,
+	type PresignedUpload,
 } from "./blob.ts";
 
 export interface BucketShape {
@@ -28,7 +30,41 @@ export interface BucketShape {
 export interface BucketInfo<Name extends string = string> extends ResourceInfo<"bucket", Name> {
 	/** Its binding, e.g. `BUCKET_UPLOADS`. */
 	readonly binding: string;
+	/** Browsers may upload to it directly, with `presignUpload`: the deploy sets up the store for that. */
+	readonly directUploads: boolean;
 }
+
+export interface BucketOptions {
+	/**
+	 * Lets browsers send files straight to the store with `presignUpload`,
+	 * instead of through the App. On R2 and S3 the deploy adds a CORS rule
+	 * for PUT, and on R2 an S3 API token for the App to sign with.
+	 */
+	readonly directUploads?: boolean;
+}
+
+export interface BucketPresignUploadOptions extends BlobUpload {
+	/** How long the upload URL works. 15 minutes by default. */
+	readonly expiresIn?: Duration.Input;
+}
+
+/** `presignUpload`, on a bucket made with `{ directUploads: true }` only. */
+export type DirectUploads<Name extends string, Options> = Options extends {
+	readonly directUploads: true;
+}
+	? {
+			/**
+			 * A PUT for the browser to send a file of this type and size to
+			 * `key`: S3's or R2's own presigned URL, or on Node the App's
+			 * `/_space/blob/<bucket>/<key>` signed with `APP_KEY`. The store
+			 * refuses another type or size.
+			 */
+			readonly presignUpload: (
+				key: string,
+				options: BucketPresignUploadOptions,
+			) => Effect.Effect<PresignedUpload, BlobError, Id<Name>>;
+		}
+	: {};
 
 type Id<Name extends string> = ResourceId<`bucket:${Name}`>;
 
@@ -68,6 +104,34 @@ export interface BucketSignedUrlOptions {
 	readonly inline?: boolean;
 }
 
+/** How long an upload URL works when `presignUpload` isn't told. */
+const UPLOAD_EXPIRES_IN: Duration.Input = "15 minutes";
+
+const presignUpload = (
+	name: string,
+	bucket: BlobShape,
+	key: string,
+	{ contentType, size, expiresIn = UPLOAD_EXPIRES_IN }: BucketPresignUploadOptions,
+): Effect.Effect<PresignedUpload, BlobError> => {
+	if (key === "" || !Number.isSafeInteger(size) || size < 0)
+		return Effect.fail(
+			new BlobError({
+				operation: "put",
+				key,
+				cause: new Error(key === "" ? "A Blob key can't be empty" : `Not a size: ${size}`),
+			}),
+		);
+	const headers = { "content-type": contentType, "content-length": String(size) };
+	if (bucket.presignPut) {
+		const seconds = Math.ceil(Duration.toSeconds(Duration.fromInputUnsafe(expiresIn)));
+		return bucket.presignPut(key, { contentType, size, expiresIn: seconds });
+	}
+	return Effect.map(
+		signedBlobUrl(name, key, expiresIn, { method: "PUT", contentType, size }),
+		(url) => ({ url, headers }),
+	);
+};
+
 /** `uploads` gives `BUCKET_UPLOADS`. */
 export const bucketBinding = (name: string) =>
 	`BUCKET_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
@@ -86,12 +150,16 @@ export class Bucket extends Context.Service<Bucket, BucketShape>()("spacefn/Buck
 	 * yield* Uploads.put(`avatars/${user.id}`, bytes, { contentType: "image/png" });
 	 * ```
 	 */
-	static readonly make = <const Name extends string>(name: Name): BucketResource<Name> => {
+	static readonly make = <const Name extends string, const Options extends BucketOptions = {}>(
+		name: Name,
+		options?: Options,
+	): BucketResource<Name> & DirectUploads<Name, Options> => {
 		if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
 			throw new Error(`Bucket name ${JSON.stringify(name)}: use lowercase letters, digits and -`);
 		const service = Context.Service<Id<Name>, BlobShape>(`spacefn/bucket/${name}`);
+		const directUploads = options?.directUploads === true;
 		return Object.assign(service, {
-			[INFRA]: resourceInfo("bucket", name, { binding: bucketBinding(name) }),
+			[INFRA]: resourceInfo("bucket", name, { binding: bucketBinding(name), directUploads }),
 			put: (key: string, body: BlobBody, options?: BlobPutOptions & { readonly size?: number }) =>
 				service.use((bucket) => bucket.put(key, body, options)),
 			get: (key: string) => service.use((bucket) => bucket.get(key)),
@@ -104,13 +172,19 @@ export class Bucket extends Context.Service<Bucket, BucketShape>()("spacefn/Buck
 						options.inline ? `${url}&inline=1` : url,
 					),
 				),
+			...(directUploads
+				? {
+						presignUpload: (key: string, upload: BucketPresignUploadOptions) =>
+							service.use((bucket) => presignUpload(name, bucket, key, upload)),
+					}
+				: {}),
 			layer: Layer.effect(
 				service,
 				Effect.gen(function* () {
 					return (yield* Bucket).open(name);
 				}),
 			),
-		});
+		}) as unknown as BucketResource<Name> & DirectUploads<Name, Options>;
 	};
 
 	/** A Map per bucket. */

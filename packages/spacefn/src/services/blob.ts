@@ -80,6 +80,28 @@ export interface BlobShape {
 	 * instead of streaming the object through the App.
 	 */
 	readonly presignGet?: (key: string, expiresIn: number) => Effect.Effect<string, BlobError>;
+	/**
+	 * For drivers whose store takes uploads itself (S3, R2): a PUT the browser
+	 * sends straight to the store, for `expiresIn` seconds, with this type and
+	 * size signed in. Without it, `presignUpload` points at the App's own route.
+	 */
+	readonly presignPut?: (
+		key: string,
+		upload: BlobUpload & { readonly expiresIn: number },
+	) => Effect.Effect<PresignedUpload, BlobError>;
+}
+
+/** What a direct upload must send: its type and its size in bytes. */
+export interface BlobUpload {
+	readonly contentType: string;
+	readonly size: number;
+}
+
+/** A PUT the browser sends the file to: `fetch(url, { method: "PUT", headers, body: file })`. */
+export interface PresignedUpload {
+	readonly url: string;
+	/** The headers it must send, as signed: `content-type` and `content-length`. */
+	readonly headers: Readonly<Record<string, string>>;
 }
 
 export interface BlobDownloadOptions {
