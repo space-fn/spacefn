@@ -1,13 +1,15 @@
 /**
  * `GET /_space/blob/:bucket/*`: the objects behind `Bucket.signedUrl`. Only
  * the buckets the App uses are served, and only with a signature `APP_KEY`
- * made that hasn't expired. `PUT` on the same path takes the uploads
+ * made that hasn't expired, unless the key belongs to an Attachment field
+ * with `visibility: "public"`. `PUT` on the same path takes the uploads
  * `presignUpload` signs, for buckets made with `directUploads` whose store
  * can't take them itself (disk on Node).
  */
 import { Effect, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
+import { findAttachment } from "../db/model/attachment.ts";
 import { INFRA, type Resource } from "../resource.ts";
 import { BLOB_PATH, parseBlobPath, verifyBlob } from "../services/blob-url.ts";
 import { download } from "../services/blob.ts";
@@ -15,6 +17,12 @@ import { Bucket, type BucketInfo } from "../services/bucket.ts";
 
 /** How long the S3 link a redirect points at works, at most. */
 const REDIRECT_SECONDS = 300;
+
+/** How long the S3 link a public Attachment's redirect points at works, and the redirect is cached. */
+const PUBLIC_REDIRECT_SECONDS = 3600;
+
+/** A public Attachment's key never names other bytes, so it is cached for a year. */
+const PUBLIC_CACHE = "public, max-age=31536000, immutable";
 
 const notFound = HttpServerResponse.text("Not found", { status: 404 });
 const forbidden = HttpServerResponse.text("This link has expired or isn't valid", {
@@ -66,36 +74,48 @@ export const receiveBlob = (buckets: ReadonlySet<string>) =>
 		return HttpServerResponse.empty({ status: 204 });
 	});
 
-/** Answers a signed GET for `buckets`, the names of the buckets the App uses. */
+/**
+ * Answers a GET for `buckets`, the names of the buckets the App uses: signed,
+ * or for a public Attachment unsigned and cached for long.
+ */
 export const serveBlob = (buckets: ReadonlySet<string>) =>
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest;
 		const url = new URL(request.url, "http://app");
 		const target = parseBlobPath(url.pathname);
 		if (!target || !buckets.has(target.bucket)) return notFound;
-		const left = yield* verifyBlob(
-			target.bucket,
-			target.key,
-			{ exp: url.searchParams.get("exp"), sig: url.searchParams.get("sig") },
-			{ method: "GET" },
-		);
+		const attachment = findAttachment(target.bucket, target.key);
+		if (attachment?.variant !== undefined && !(attachment.variant in attachment.config.variants))
+			return notFound;
+		const isPublic = attachment?.config.visibility === "public";
+		const left = isPublic
+			? PUBLIC_REDIRECT_SECONDS
+			: yield* verifyBlob(
+					target.bucket,
+					target.key,
+					{ exp: url.searchParams.get("exp"), sig: url.searchParams.get("sig") },
+					{ method: "GET" },
+				);
 		if (left === undefined) return forbidden;
 		const capability = yield* Effect.serviceOption(Bucket);
 		if (Option.isNone(capability)) return notFound;
 		const blob = capability.value.open(target.bucket);
 		if (blob.presignGet) {
-			const location = yield* blob.presignGet(target.key, Math.min(left, REDIRECT_SECONDS));
+			const seconds = isPublic ? left : Math.min(left, REDIRECT_SECONDS);
+			const location = yield* blob.presignGet(target.key, seconds);
 			return HttpServerResponse.redirect(location, {
 				status: 302,
-				headers: { "cache-control": "no-store" },
+				// A minute short of the link's end, so a cached redirect never points at a dead one.
+				headers: { "cache-control": isPublic ? `public, max-age=${seconds - 60}` : "no-store" },
 			});
 		}
 		const object = yield* blob.open(target.key);
 		if (Option.isNone(object)) return notFound;
+		const inline = isPublic || url.searchParams.get("inline") === "1";
 		return HttpServerResponse.setHeader(
-			download(object.value, { inline: url.searchParams.get("inline") === "1" }),
+			download(object.value, { inline }),
 			"cache-control",
-			`private, max-age=${left}`,
+			isPublic ? PUBLIC_CACHE : `private, max-age=${left}`,
 		);
 	});
 

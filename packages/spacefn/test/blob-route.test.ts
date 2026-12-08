@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
+import * as Attachment from "../src/db/model/attachment-ns.ts";
+import { attachmentConfig, register } from "../src/db/model/attachment.ts";
 import { httpLayer } from "../src/http/app.ts";
 import { INFRA } from "../src/resource.ts";
 import { memoryBlob, type BlobShape } from "../src/services/blob.ts";
@@ -119,6 +121,54 @@ describe("Bucket.signedUrl", () => {
 		const response = await app.fetch(url);
 		expect(response.status).toBe(302);
 		expect(response.headers.get("location")).toBe("https://s3.test/a.txt?X-Amz-Expires=300");
+	});
+});
+
+describe("a public Attachment", () => {
+	const photo = Attachment.field(Uploads, {
+		types: ["image/png"],
+		maxBytes: 1024,
+		visibility: "public",
+		variants: { thumb: { width: 8 } },
+	});
+	register("posts/photo/", attachmentConfig(photo)!);
+	const key = "posts/photo/0123/cat.png";
+
+	it("is served without a signature and cached for a year", async () => {
+		const app = serve(keys(Crypt.generateKey()));
+		await app.run(Uploads.put(key, "png!", { contentType: "image/png" }));
+		const response = await app.fetch(`/_space/blob/uploads/${encodeURIComponent(key)}`);
+		expect(response.status).toBe(200);
+		expect(await response.text()).toBe("png!");
+		expect(response.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+		expect(response.headers.get("content-disposition")).toMatch(/^inline/);
+
+		// Any other key in the bucket still needs a signature.
+		await app.run(Uploads.put("posts/other/0123/cat.png", "png!"));
+		const other = await app.fetch(
+			`/_space/blob/uploads/${encodeURIComponent("posts/other/0123/cat.png")}`,
+		);
+		expect(other.status).toBe(403);
+	});
+
+	it("names only the Variants its field declares", async () => {
+		const app = serve(keys(Crypt.generateKey()));
+		const path = (name: string) =>
+			`/_space/blob/uploads/${encodeURIComponent(`variants/${name}/${key}`)}`;
+		expect((await app.fetch(path("huge"))).status).toBe(404);
+	});
+
+	it("redirects to a store link that lasts an hour, and caches the redirect", async () => {
+		const blob: BlobShape = {
+			...memoryBlob(),
+			presignGet: (key, expiresIn) =>
+				Effect.succeed(`https://s3.test/${key}?X-Amz-Expires=${expiresIn}`),
+		};
+		const app = serve(keys(Crypt.generateKey()), Layer.succeed(Bucket, { open: () => blob }));
+		const response = await app.fetch(`/_space/blob/uploads/${encodeURIComponent(key)}`);
+		expect(response.status).toBe(302);
+		expect(response.headers.get("location")).toBe(`https://s3.test/${key}?X-Amz-Expires=3600`);
+		expect(response.headers.get("cache-control")).toBe("public, max-age=3540");
 	});
 });
 
