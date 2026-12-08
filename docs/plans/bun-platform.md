@@ -37,3 +37,5 @@ Constraints: `pnpm check` and `pnpm test` pass after each step. Small one-line c
 8. Final check: `pnpm check`, `pnpm test`, every package builds, CHANGELOG "Unreleased" lists the breaking changes. Status: done (f27e7b30)
 
 Landing: merge
+
+Landed: merged into main as 0e946831.
