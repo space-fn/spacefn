@@ -3,7 +3,8 @@ import { unsafe, type DbConnection, type SqlStatement } from "../db/connection.t
 // `space dev` the raw spans, logs and metrics too (the SQLite Telemetry store).
 import { connectionOf, database, type QueryTypes } from "../db/database.ts";
 
-const migrations = [
+/** Observe's migrations, in order. */
+export const migrations = [
 	{
 		id: "0001_observe",
 		sql: `CREATE TABLE spans (

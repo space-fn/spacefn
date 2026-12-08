@@ -7,6 +7,7 @@ import { Effect } from "effect";
 import { CLICKHOUSE_IMAGE } from "../../src/infra/bun.ts";
 import { clickhouseStore, ttlDaysOf } from "../../src/observe/clickhouse.ts";
 import type { SpanRow } from "../../src/observe/otlp.ts";
+import { storeContract } from "./store-contract.ts";
 
 const docker = (...args: string[]) =>
 	execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -104,6 +105,8 @@ describe.skipIf(!hasDocker)("clickhouseStore", () => {
 		if (container) docker("rm", "-f", container);
 	});
 
+	storeContract((body) => body(clickhouseStore(url)), { expires: false, timeout: 60_000 });
+
 	it.effect(
 		"writes spans, logs and metrics and reads them back by window",
 		() =>
@@ -141,14 +144,14 @@ describe.skipIf(!hasDocker)("clickhouseStore", () => {
 						},
 					],
 				});
-				const roots = yield* store.spans({ since: now - 3_600_000, rootOnly: true });
+				const roots = yield* store.spans({ since: now - 3_600_000, app: "shops", rootOnly: true });
 				expect(roots.map((s) => s.spanId)).toEqual(["a"]);
 				expect(roots[0]?.attributes).toEqual({ "user.id": "7" });
-				const sql = yield* store.spans({ since: 0, search: "sql" });
+				const sql = yield* store.spans({ since: 0, app: "shops", search: "sql" });
 				expect(sql.map((s) => s.name)).toEqual(["SQL sqlite"]);
-				const logs = yield* store.logs({ since: 0, traceId: "t1" });
+				const logs = yield* store.logs({ since: 0, app: "shops", traceId: "t1" });
 				expect(logs[0]?.message).toBe("it's a shop");
-				const metrics = yield* store.metrics({ since: 0, name: "Query FindShop" });
+				const metrics = yield* store.metrics({ since: 0, app: "shops", name: "Query FindShop" });
 				expect(metrics[0]).toMatchObject({ value: 30, count: 3, kind: "histogram" });
 			}),
 		60_000,
