@@ -25,7 +25,7 @@ import type {
 } from "../manifest.ts";
 import { CLIENT_ERRORS_PATH, clientErrors } from "../observe/client.ts";
 import { CHANNELS_PATH } from "../realtime/channel.ts";
-import { sseChannels } from "../realtime/sse.ts";
+import { channelsRoute } from "../realtime/route.ts";
 import type { Resource } from "../resource.ts";
 import { BLOB_PATH } from "../services/blob-url.ts";
 import { RPC_PATH } from "../ui/api.ts";
@@ -282,7 +282,7 @@ export const httpLayer = <E = never>(
 				uiLayer(manifest.ui, around, errors?.script, lang !== undefined).pipe(provided),
 				...(errors ? [errors.routes.pipe(provided)] : []),
 				Layer.effectDiscard(serveRpc(api)).pipe(provided),
-				Layer.effectDiscard(sseChannels(api.channels.map((channel) => channel.info))).pipe(
+				Layer.effectDiscard(channelsRoute(api.channels.map((channel) => channel.info))).pipe(
 					provided,
 				),
 				Layer.effectDiscard(
