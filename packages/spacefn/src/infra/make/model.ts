@@ -34,6 +34,10 @@ export default generator({
 			Flag.withDescription("Also make its factory, for tests and seeds"),
 			Flag.withDefault(false),
 		),
+		softDeletes: Flag.Boolean("soft-deletes").pipe(
+			Flag.withDescription("delete() sets deletedAt, and queries leave Trashed rows out"),
+			Flag.withDefault(false),
+		),
 	},
 	run: (root, input) =>
 		Effect.gen(function* () {
@@ -42,6 +46,7 @@ export default generator({
 			const module = Option.getOrElse(input.module, () => moduleName(Name));
 			const table = tableName(Name);
 			const Db = dbClassName(db);
+			const soft = input.softDeletes;
 			const written: Written[] = [
 				yield* appendToFile(root, `modules/${module}/models.ts`, {
 					name: Name,
@@ -53,8 +58,10 @@ export default generator({
 					code: [
 						`/** A ${Name}, in the ${db} database's \`${table}\` table. */`,
 						`export class ${Name} extends Model.Class<${Name}>("${Name}")(`,
-						"\t{ id: Model.Id, name: Schema.String },",
-						`\t{ table: "${table}", db: ${Db} },`,
+						soft
+							? "\t{ id: Model.Id, name: Schema.String, deletedAt: Model.DeletedAt },"
+							: "\t{ id: Model.Id, name: Schema.String },",
+						`\t{ table: "${table}", db: ${Db}${soft ? ", softDeletes: true" : ""} },`,
 						") {}",
 						"",
 					].join("\n"),
@@ -75,7 +82,10 @@ export default generator({
 				);
 			if (input.migration)
 				written.push(
-					yield* writeMigration(root, db, `create_${table}`, table, ['t.string("name");']),
+					yield* writeMigration(root, db, `create_${table}`, table, [
+						't.string("name");',
+						...(soft ? ['t.dateTime("deleted_at").nullable();'] : []),
+					]),
 				);
 			// The factory adds to the file the Model was written to: report it once.
 			return written.filter(

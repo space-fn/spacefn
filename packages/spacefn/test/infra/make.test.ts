@@ -86,6 +86,7 @@ describe("space make:*", () => {
 						db: Option.some("shop"),
 						migration: true,
 						factory: true,
+						softDeletes: true,
 					})),
 					...(yield* migration.run(root, {
 						name: "add_note_to_orders",
@@ -136,7 +137,8 @@ describe("space make:*", () => {
 				const models = yield* Effect.promise(() =>
 					readFile(join(root, "modules/orders/models.ts"), "utf8"),
 				);
-				expect(models).toContain('{ table: "orders", db: ShopDb }');
+				expect(models).toContain('{ table: "orders", db: ShopDb, softDeletes: true }');
+				expect(models).toContain("deletedAt: Model.DeletedAt");
 				expect(models).toContain("OrderFactory = Model.factory(Order");
 
 				yield* gen(root, "dev", yield* loadInfra(root));
