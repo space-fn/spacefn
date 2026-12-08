@@ -201,6 +201,39 @@ const products = yield* Product.query().with(Product.tags).get(); // one join qu
 - A Pivot table or key no migration creates is a type error, as for a Model.
 - A link that carries data of its own, such as a team member's role, is a Model: reach it with `hasMany` and `belongsTo`.
 
+### Scopes
+
+A Scope is a reusable part of a query: a plain function, kept as a static on the Model and applied with `.pipe`. A Scope that takes arguments is a function that returns one:
+
+```ts [modules/todos/models.ts]
+export class Todo extends Model.Class<Todo>("Todo")({ ... }, { table: "todos", db: MainDb }) {
+	static open: Model.Scope<typeof Todo> = (q) => q.where(Todo.done.eq(false));
+	static ownedBy =
+		(userId: number): Model.Scope<typeof Todo> =>
+		(q) =>
+			q.where(Todo.userId.eq(userId));
+}
+```
+
+```ts
+const mine = yield* Todo.query().pipe(Todo.open, Todo.ownedBy(userId)).orderBy(Todo.id.desc()).get();
+```
+
+There is no registry of named Scopes, and no Scope an app applies to every query: a tenant filter is a `.pipe(forTeam(id))` a reader can see.
+
+### Pagination
+
+`paginate({ page, perPage })` gives a Paginated result: a page of rows, by offset, and what a pager needs.
+
+```ts
+const page = yield* Todo.query().pipe(Todo.open).orderBy(Todo.id.desc()).paginate({ page: 2, perPage: 20 });
+// { rows, total, page: 2, perPage: 20, pages }
+```
+
+- It runs two queries: the page, and a count of every row the query matches. `pages` is 0 when there are none.
+- It sets the limit and offset itself. Keep an `orderBy`, or rows may move between pages.
+- The result fits the Kit's `Table.page` and `Pagination`. A `page` or `perPage` below 1 is a defect: validate it in the route.
+
 ### Factories
 
 `Model.factory` makes rows for tests and seeds:
