@@ -9,7 +9,8 @@ Some work shouldn't make a visitor wait: sending an email, calling a slow servic
 - a **Job** runs later, on a queue, and is retried when it fails;
 - an **Event** tells listeners that something happened;
 - the **schedule** runs tasks at set times;
-- **Mail** sends email, now or from a Job.
+- **Mail** sends email, now or from a Job;
+- a **Notification** tells a user something, by mail, in the app's bell or through a webhook.
 
 The examples follow a todo app: a Job completes a todo, another emails its owner when it's due, and completing one posts to the team's Slack.
 
@@ -254,3 +255,80 @@ export default app(manifest, {
 | `Mail.resend({...})` | through [Resend](https://resend.com)'s HTTP API          |
 
 After a 429, a 5xx or a network error `Mail.resend` tries twice more (`retries` changes it), then fails with a `MailError`. A send has 30 seconds in all (`timeout` changes it). Each send carries an `Idempotency-Key`, so Resend mails it once however often it is tried. The key is new for each `Mail.send`: in a Job, which can run again after a failure, pass your own, as `SendDueMail` does with ``idempotencyKey: `due/${todo.id}/${todo.dueOn}` ``, and Resend drops a repeat for 24 hours.
+
+## Notifications
+
+A **Notification** tells a **Recipient**, a row such as a `User`, that something happened, through one or more **Deliveries**:
+
+| Delivery   | What it does                                                | Needs                     |
+| ---------- | ----------------------------------------------------------- | ------------------------- |
+| `mail`     | sends a Mailable with `Mail.send`                           | a Mail driver             |
+| `database` | stores a row the Kit's bell shows, and tells the open bells | the `notifications` table |
+| `webhook`  | POSTs JSON to a URL; Slack is a `webhook` with a body       | an `HttpClient`           |
+
+A Notification class is declared like a Job: its fields are Schemas and `Model.ref`s. `for` is the Recipient's Model, and it types `to` in every formatter:
+
+```ts [modules/todos/notifications.ts]
+import { Config } from "effect";
+import { Model, Notification } from "spacefn";
+
+import { User } from "#modules/users/models.ts";
+
+import { DueMail } from "./mail.ts";
+import { Todo } from "./models.ts";
+
+export class TodoDue extends Notification.Class<TodoDue>("TodoDue")(
+	{ todo: Model.ref(Todo) },
+	{
+		for: User,
+		// Asked at send time: a user's preferences are a condition here.
+		via: (n, to) => (to.wantsMail ? ["mail", "database"] : ["database"]),
+		mail: (n, to) => new DueMail({ to: to.email, name: to.name, title: n.todo.title }),
+		database: (n) => ({ title: `Due today: ${n.todo.title}`, href: `/todos/${n.todo.id}` }),
+		webhook: (n) => ({
+			url: Config.Redacted("SLACK_WEBHOOK_URL"),
+			body: { text: `"${n.todo.title}" is due today` },
+		}),
+	},
+) {}
+```
+
+`via` defaults to every Delivery the Notification formats. `space make:notification TodoDue --for User` writes one; add `--table` the first time, for the migration of the `notifications` table.
+
+### Sending
+
+A Notification is queued by default, through one Job that sends a module's Notifications. List it in the `jobs` of the App that runs its queue, as any Job:
+
+```ts [modules/todos/jobs.ts]
+import { Notify } from "spacefn";
+
+import { Emails } from "#infra/queue.ts";
+
+import { TodoDue } from "./notifications.ts";
+
+export const SendNotifications = Notify.job({ queue: Emails, notifications: [TodoDue] });
+```
+
+```ts
+yield* Notify.send(user, new TodoDue({ todo }));
+```
+
+`Notify.send` dispatches one run of the Job per Delivery that `via` picks, so each is retried on its own: a webhook that fails doesn't send the mail again. A run that is tried again does nothing twice. The mail goes out under the idempotency key `<notification id>/mail`, the stored row is keyed by the notification's id, and the webhook carries an `Idempotency-Key` of `<notification id>/webhook`. Inside `Db.transaction` the runs are queued once it commits. A Notification whose Recipient or `Model.ref` row is gone by the time it runs is dropped with a warning.
+
+A Notification is in one `Notify.job`, and the module that declares that Job must be imported by the App; `Notify.send` fails otherwise. `Notify.sendNow(user, n)` skips the queue: it runs every Delivery now, and then fails with a `NotifyError` for the first that failed.
+
+### The bell
+
+The `database` Delivery stores rows in the `notifications` table of the Recipient's database. `Notifications` reads them back for one Recipient:
+
+| Call                                                  | Does                                                                                |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `Notifications.unread(user)`                          | the unread ones, newest first: `{ id, type, title, body?, href?, icon?, at, read }` |
+| `Notifications.markRead(user, id)`                    | marks one read; an id of another Recipient's does nothing                           |
+| `Notifications.markAllRead(user)`                     | marks all of them read                                                              |
+| `Notifications.prune(User, { olderThan: "30 days" })` | deletes read ones older than that; schedule it yourself                             |
+| `Notifications.topic(user)`                           | the user's live topic, for a Query's `refreshOn`                                    |
+
+Storing or marking one tells the Recipient's topic on the [Bus](6-services.md#bus), so a live Query that watches it updates the open bells at once; see [Pages](3-pages.md#live-queries). A paged list of all of a Recipient's notifications is not there yet.
+
+In tests, `Notify.memory` records each Notification sent instead of queueing it: `(yield* NotifyOutbox).of(TodoDue)` lists each, with its `to` and the Deliveries `via` picked.
