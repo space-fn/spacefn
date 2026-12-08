@@ -44,6 +44,7 @@ export {
 	type AttachFromOptions,
 	type Attachment,
 	type AttachOptions,
+	type CloudflareMailOptions,
 	type MailableOptions,
 	type MailerInfo,
 	type MailerResource,

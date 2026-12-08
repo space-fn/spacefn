@@ -1,8 +1,10 @@
 import { Config, Context, Effect, Layer } from "effect";
 import type { HttpClient } from "effect/http";
 
+import type { CloudflareEnv } from "../../cloudflare/bindings.ts";
 import type { ResourceId } from "../../resource.ts";
 import { attach, attachFrom } from "./attachment.ts";
+import { cloudflare, type CloudflareMailOptions } from "./cloudflare.ts";
 import { type MailerResource, sender } from "./mailer.ts";
 import { MailError, type MailMessage, type MailShape } from "./message.ts";
 import { infoOf, type NeedsOf, renderMail } from "./render.ts";
@@ -23,6 +25,7 @@ export {
 	type NeedsOf,
 } from "./render.ts";
 export type { ResendOptions } from "./resend.ts";
+export type { CloudflareMailOptions } from "./cloudflare.ts";
 export type { SesOptions } from "./ses.ts";
 export type { SmtpOptions } from "./smtp.ts";
 export { mailerBinding, type MailerInfo, type MailerResource, type MailerShape } from "./mailer.ts";
@@ -178,6 +181,22 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 	 * ```
 	 */
 	static readonly sender = sender;
+
+	/**
+	 * Sends through Cloudflare Email Service from the Mailer's domain, on
+	 * Cloudflare: the Mailer's `send_email` binding. `space dev` sends to
+	 * Alchemy's local stand-in.
+	 */
+	static readonly cloudflare = <Domain extends string>(
+		mailer: MailerResource<Domain>,
+		options?: CloudflareMailOptions,
+	): Layer.Layer<Mail, never, ResourceId<`mailer:${Domain}`> | CloudflareEnv> =>
+		Layer.effect(
+			Mail,
+			Effect.gen(function* () {
+				return yield* cloudflare(yield* mailer, options);
+			}),
+		);
 
 	/**
 	 * Sends through Amazon SES from the Mailer's domain, on any Platform. On
