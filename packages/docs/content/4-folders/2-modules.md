@@ -29,6 +29,8 @@ modules/
 
 Only `*.server.ts` files mean something to spacefn. The other names are a habit: name the files as you like.
 
+`space make:scaffold` writes a module like this for a new Model, with its Policy, Pages and test, to start from. See [Scaffold](../7-reference/2-cli.md#scaffold).
+
 Import a feature with `#modules/...`, which `package.json` declares:
 
 ```ts [app/routes/index.ts]
