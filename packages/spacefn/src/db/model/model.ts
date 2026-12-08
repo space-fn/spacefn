@@ -315,9 +315,14 @@ export const Class =
 				const rows = yield* run(sql`INSERT INTO ${sql(table)} ${insert} RETURNING *`);
 				return one(yield* decodeRows(ctor, rows));
 			});
-		const upsert = (ctor: Insertable, input: unknown, options: UpsertOptions<unknown>) =>
+		/** `INSERT … ON CONFLICT … DO UPDATE … RETURNING *`: one upsert, as SQL. */
+		const upsertSql = (
+			ctor: Insertable,
+			sql: Statement.Constructor,
+			input: unknown,
+			options: UpsertOptions<unknown>,
+		) =>
 			Effect.gen(function* () {
-				const { sql, run } = yield* dbFor(ctor);
 				const row = yield* insertRow(ctor, input, "upsert");
 				const on = options.on.map((column) => column.field);
 				const updates =
@@ -332,13 +337,26 @@ export const Class =
 				const sets = (updates.length ? updates : on.slice(0, 1)).map(
 					(field) => sql`${sql(snake(field))} = excluded.${sql(snake(field))}`,
 				);
-				const rows = yield* run(
-					sql`INSERT INTO ${sql(table)} ${sql.insert(toColumns(row))} ON CONFLICT (${sql.csv(
-						on.map((field) => sql`${sql(snake(field))}`),
-					)}) DO UPDATE SET ${sql.csv(sets)} RETURNING *`,
-				);
+				return sql`INSERT INTO ${sql(table)} ${sql.insert(toColumns(row))} ON CONFLICT (${sql.csv(
+					on.map((field) => sql`${sql(snake(field))}`),
+				)}) DO UPDATE SET ${sql.csv(sets)} RETURNING *`;
+			});
+		const upsert = (ctor: Insertable, input: unknown, options: UpsertOptions<unknown>) =>
+			Effect.gen(function* () {
+				const { sql, run } = yield* dbFor(ctor);
+				const rows = yield* run(yield* upsertSql(ctor, sql, input, options));
 				return one(yield* decodeRows(ctor, rows));
 			});
+		Object.defineProperty(Base, "~spacefn/upsert", {
+			value: function (
+				this: Insertable,
+				sql: Statement.Constructor,
+				input: unknown,
+				options: UpsertOptions<unknown>,
+			) {
+				return upsertSql(this, sql, input, options);
+			},
+		});
 		/**
 		 * The `SET` of a bulk update: `changes`, and the fields that set themselves
 		 * (`updatedAt`). A Translated field is merged, as on an instance.

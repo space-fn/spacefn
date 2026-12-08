@@ -49,7 +49,9 @@ export interface Paginated<A> {
 type IfSoft<C, A> = C extends { readonly softDeletes: true } ? A : never;
 
 /** The changes a bulk `update` takes: any of the Model's update fields. */
-type ChangesOf<C> = C extends { readonly update: { readonly Type: infer U } } ? Partial<U> : never;
+export type ChangesOf<C> = C extends { readonly update: { readonly Type: infer U } }
+	? Partial<U>
+	: never;
 
 /**
  * A query over one Model's table, built from its static `query()`. Nothing runs until
@@ -344,6 +346,26 @@ type Sets = (
 /** Each query's state, so `pipe` can read what a Scope built. */
 const states = new WeakMap<object, State>();
 
+/** A query's bulk writes as SQL, so `Statement.update` and `Statement.delete` can send them in `atomic`. */
+export interface QueryWrites {
+	readonly ctor: ModelLike;
+	/** `UPDATE … RETURNING` the key of each row changed. */
+	readonly update: (
+		changes: Record<string, unknown>,
+	) => (sql: Statement.Constructor) => Effect.Effect<Statement.Fragment>;
+	/** `DELETE`, or a soft delete, `RETURNING` the key of each row changed. */
+	readonly delete: (sql: Statement.Constructor) => Effect.Effect<Statement.Fragment>;
+}
+
+const writes = new WeakMap<object, QueryWrites>();
+
+/** The bulk writes of `query`, made by `makeQuery`. */
+export const writesOf = (query: object): QueryWrites => {
+	const found = writes.get(query);
+	if (!found) throw new Error("Statement: that isn't a Model's query()");
+	return found;
+};
+
 export const makeQuery = <C extends ModelLike, M, R>(
 	ctor: C,
 	state: State = { wheres: [], orders: [], withs: [] },
@@ -395,25 +417,49 @@ export const makeQuery = <C extends ModelLike, M, R>(
 				)
 			: Effect.void;
 	const key = makeColumn(ctor.table, ctor.primaryKey, ctor.fields[ctor.primaryKey] as Schema.Top);
-	const write = (
-		what: string,
-		statement: (
-			sql: Statement.Constructor,
-			where: Statement.Fragment,
-		) => Effect.Effect<Statement.Fragment>,
-		target: State = state,
-	) =>
+	/** A one-statement write over the rows `target` matches, returning their keys. */
+	const writeSql =
+		(
+			what: string,
+			statement: (
+				sql: Statement.Constructor,
+				where: Statement.Fragment,
+			) => Effect.Effect<Statement.Fragment>,
+			target: State = state,
+		) =>
+		(sql: Statement.Constructor) =>
+			Effect.gen(function* () {
+				yield* plain(what);
+				const { where } = render(sql, ctor, target);
+				return sql`${yield* statement(sql, where)} RETURNING ${sql(snake(ctor.primaryKey))}`;
+			});
+	/** Runs a write from `writeSql` and gives how many rows it changed. */
+	const write = (build: (sql: Statement.Constructor) => Effect.Effect<Statement.Fragment>) =>
 		Effect.gen(function* () {
-			yield* plain(what);
 			const { sql, run } = yield* dbFor(ctor);
-			const { where } = render(sql, ctor, target);
-			const rows = yield* run(
-				sql`${yield* statement(sql, where)} RETURNING ${sql(snake(ctor.primaryKey))}`,
-			);
+			const rows = yield* run(sql`${yield* build(sql)}`);
 			return rows.length;
 		}) as Effect.Effect<number, SqlError.SqlError, R>;
-	const forceDelete = () =>
-		write("delete", (sql, where) => Effect.succeed(sql`DELETE FROM ${sql(ctor.table)}${where}`));
+	const updateSql = (changes: Record<string, unknown>) =>
+		writeSql("update", (sql, where) =>
+			Effect.map(
+				(ctor as unknown as { "~spacefn/sets": Sets })["~spacefn/sets"](sql, changes),
+				(sets) => sql`UPDATE ${sql(ctor.table)} SET ${sql.csv(sets)}${where}`,
+			),
+		);
+	const forceDeleteSql = writeSql("delete", (sql, where) =>
+		Effect.succeed(sql`DELETE FROM ${sql(ctor.table)}${where}`),
+	);
+	const deleteSql = ctor.softDeletes
+		? // A row Trashed already keeps the time it was deleted.
+			writeSql(
+				"delete",
+				(sql, where) =>
+					Effect.map(trashedNow(sql), (set) => sql`UPDATE ${sql(ctor.table)} SET ${set}${where}`),
+				{ ...state, trashed: undefined },
+			)
+		: forceDeleteSql;
+	const forceDelete = () => write(forceDeleteSql);
 	/** A method only a soft-deleting Model's query has. */
 	const soft = <F extends (...args: never[]) => unknown>(what: string, f: F) =>
 		(ctor.softDeletes
@@ -477,34 +523,15 @@ export const makeQuery = <C extends ModelLike, M, R>(
 				const decode = Schema.decodeUnknownSync(schema as Schema.Codec<unknown, unknown>);
 				return rows.map((row) => decode(row.v));
 			}) as Effect.Effect<any, SqlError.SqlError, R>,
-		update: (changes) =>
-			write("update", (sql, where) =>
-				Effect.map(
-					(ctor as unknown as { "~spacefn/sets": Sets })["~spacefn/sets"](
-						sql,
-						changes as Record<string, unknown>,
-					),
-					(sets) => sql`UPDATE ${sql(ctor.table)} SET ${sql.csv(sets)}${where}`,
-				),
-			),
-		delete: () =>
-			ctor.softDeletes
-				? // A row Trashed already keeps the time it was deleted.
-					write(
-						"delete",
-						(sql, where) =>
-							Effect.map(
-								trashedNow(sql),
-								(set) => sql`UPDATE ${sql(ctor.table)} SET ${set}${where}`,
-							),
-						{ ...state, trashed: undefined },
-					)
-				: forceDelete(),
+		update: (changes) => write(updateSql(changes as Record<string, unknown>)),
+		delete: () => write(deleteSql),
 		withTrashed: soft("withTrashed", () => next({ trashed: "with" })),
 		onlyTrashed: soft("onlyTrashed", () => next({ trashed: "only" })),
 		restore: soft("restore", () =>
-			write("restore", (sql, where) =>
-				Effect.succeed(sql`UPDATE ${sql(ctor.table)} SET deleted_at = NULL${where}`),
+			write(
+				writeSql("restore", (sql, where) =>
+					Effect.succeed(sql`UPDATE ${sql(ctor.table)} SET deleted_at = NULL${where}`),
+				),
 			),
 		),
 		forceDelete: soft("forceDelete", forceDelete),
@@ -557,5 +584,6 @@ export const makeQuery = <C extends ModelLike, M, R>(
 			}) as Effect.Effect<any, SqlError.SqlError, R>,
 	};
 	states.set(query, state);
+	writes.set(query, { ctor, update: updateSql, delete: deleteSql });
 	return query;
 };
