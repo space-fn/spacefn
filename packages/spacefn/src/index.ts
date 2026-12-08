@@ -55,6 +55,7 @@ export {
 	type DbDriver,
 } from "./db/resource.ts";
 export * as Model from "./db/model/index.ts";
+export * as Statement from "./db/statement.ts";
 export {
 	Migration,
 	type Blueprint,
