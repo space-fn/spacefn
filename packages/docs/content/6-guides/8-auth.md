@@ -77,7 +77,7 @@ These read `Auth` from the context, so a handler that uses them needs `Auth.sess
 
 ### Who may call
 
-`access` on a Page, Query, Command or Endpoint checks the user before the handler runs, and the handler gets them as `user`, typed by the access. A policy is a plain function of the user and the payload:
+`access` on a Page, Query, Command or Endpoint checks the user before the handler runs, and the handler gets them as `user`, typed by the access. A Check is a plain function of the user and the payload:
 
 ```ts [modules/todos/api.ts]
 import { Effect, Schema } from "effect";
@@ -91,19 +91,21 @@ const ownsTodo = ({ user, payload }: { readonly user: User; readonly payload: { 
 
 export const ArchiveTodo = Command.make("ArchiveTodo", {
 	payload: { id: Schema.Number },
-	access: { authenticated: ownsTodo }, // a signed-in user the policy allows: else 401, or 403
+	access: { authenticated: ownsTodo }, // a signed-in user the Check allows: else 401, or 403
 });
 ```
 
-| `access`                    | Who gets in                                                   |
-| --------------------------- | ------------------------------------------------------------- |
-| `"anyone"`                  | everyone                                                      |
-| `"authenticated"`           | a signed-in user, else `401`                                  |
-| `{ authenticated: policy }` | a signed-in user the policy allows, else `401` or `403`       |
-| a policy alone              | whoever it allows; `user` is `undefined` for nobody signed in |
-| `Auth.can("todos:read")`    | a user whose session or [API token](#api-tokens) may do it    |
+| `access`                   | Who gets in                                                   |
+| -------------------------- | ------------------------------------------------------------- |
+| `"anyone"`                 | everyone                                                      |
+| `"authenticated"`          | a signed-in user, else `401`                                  |
+| `{ authenticated: check }` | a signed-in user the Check allows, else `401` or `403`        |
+| a Check alone              | whoever it allows; `user` is `undefined` for nobody signed in |
+| `Auth.can("todos:read")`   | a user whose session or [API token](#api-tokens) may do it    |
 
-A policy alone suits a webhook, which checks a signature instead of a user.
+A Check alone suits a webhook, which checks a signature instead of a user.
+
+A rule about one row, such as who may edit a post, belongs in the Model's [Policy](#authorization), whose `can` is a Check.
 
 A Page with `"authenticated"` sends a visitor who isn't signed in to `/login` with a `303`, and `?to=` the page they asked for: `/login?to=%2Finvites%2F42`. The login Page that `make:auth` writes goes back there after sign-in, if it's a path on this site. For a whole folder, put the `authenticated` middleware in its `_middleware.ts`; it redirects a `GET` to `/login` and answers anything else with `401`:
 
@@ -143,6 +145,114 @@ declare module "spacefn/ui" {
 		abilities: "todos:read" | "todos:write";
 	}
 }
+```
+
+## Authorization
+
+`access` answers who may call a route. Who may do what to one row, say edit a post, is a rule about that Model, and most Apps need the same rule on several routes. Put it in the Model's Policy, the one place that decides it:
+
+```bash
+space make:policy Post
+```
+
+```ts [modules/posts/policies.ts]
+import { Effect } from "effect";
+import { Policy, Role } from "spacefn";
+
+import { Post } from "./models.ts";
+
+export const PostPolicy = Policy.for(Post, {
+	before: ({ user }) => (Role.has(user, "admin") ? true : undefined),
+	view: ({ user, model }) => model.published || model.authorId === user.id,
+	update: ({ user, model }) => model.authorId === user.id || Role.has(user, "editor"),
+	delete: ({ user, model }) => model.authorId === user.id,
+});
+```
+
+`make:policy` writes `view`, `create`, `update` and `delete`, each `false` until you write it. A Policy's keys are its Actions. Each rule gets `({ user, model })` and answers a boolean or an Effect of one, so it may query the database. `user` is always set: a Policy decides only for signed-in users, and nobody signed in is denied before a rule runs. For content guests may see, use `"anyone"` access and filter in the query. Asking for an Action the Policy doesn't declare, `PostPolicy.allows("publish", ...)`, is a type error.
+
+`before` is optional and runs first, for every Action. `true` allows, `false` denies, and `undefined` falls through to the Action's rule. The admin above may do everything; anyone else gets the rule.
+
+### On a Command or a Page
+
+`PostPolicy.can(action, load)` is a Check, so it goes in `access` like any other. `load` finds the Model: from the payload on a Command, from the params on a Page.
+
+```ts [modules/posts/api.ts]
+export const RenamePost = Command.make("RenamePost", {
+	payload: { id: Schema.Number, title: Schema.String },
+	access: { authenticated: PostPolicy.can("update", ({ payload }) => Post.find(payload.id)) },
+});
+```
+
+`load` answers the Model, an `Option` of it, or an Effect of either. No row (`Option.none()`) is a `404`, and the rule's `false` a `403`. The Check only answers yes or no, so the handler finds the post again to change it: a Command loads its Model twice. A Page has loaded it already, so it passes its params:
+
+```ts [app/routes/posts/[post]/edit.ts]
+access: { authenticated: PostPolicy.can("update", ({ params }) => params.post) },
+```
+
+### In a handler
+
+```ts
+yield* PostPolicy.authorize("delete", user, post); // Forbidden, a 403, unless the rule allows
+const canEdit = yield* PostPolicy.allows("update", user, post); // a boolean
+```
+
+Policies run on the server only. A Page that hides an Edit button for those who may not edit asks `allows` in its Query and returns the flag with the post.
+
+A check that isn't about a Model needs no Policy: it's a plain Check in `access`. There are no Gates.
+
+```ts
+access: { authenticated: ({ user }) => Effect.succeed(Role.has(user, "admin")) },
+```
+
+### Roles
+
+A Role is a name on a user, like `admin` or `editor`. `make:auth` writes them to a JSON `roles` column on `users`, `[]` for a new user. Name them once beside your User, and `Role.has` takes only those:
+
+```ts [modules/users/models.ts]
+declare module "spacefn/ui" {
+	interface Register {
+		user: User;
+		roles: "admin" | "editor";
+	}
+}
+```
+
+```ts
+Role.has(user, "editor"); // true when their roles column lists it
+yield* user.update({ roles: ["editor"] });
+```
+
+A Role grants nothing on its own. It does something only where a Policy rule, or a Check, asks `Role.has`. So what an editor may do is written in the Policies, and nowhere else.
+
+Roles on `users` are global. A role per team, such as admin of one workspace and member of another, is your App's own data: a membership Model that links a user to a team, with the role on it. A Policy rule reads it:
+
+```ts [modules/issues/policies.ts]
+const roleIn = (user: User, workspaceId: number) =>
+	Member.query()
+		.where(Member.workspaceId.eq(workspaceId), Member.userId.eq(user.id))
+		.first()
+		.pipe(Effect.map(Option.map((member) => member.role)));
+
+export const IssuePolicy = Policy.for(Issue, {
+	view: ({ user, model }) => Effect.map(roleIn(user, model.workspaceId), Option.isSome),
+	delete: ({ user, model }) =>
+		Effect.map(roleIn(user, model.workspaceId), (role) =>
+			Option.exists(role, (name) => name === "owner" || name === "admin"),
+		),
+});
+```
+
+### Actions and Abilities
+
+A Policy's Actions (`update`) aren't API token [Abilities](#api-tokens) (`posts:write`). An Action is what a rule decides about a row. An Ability is what a token was granted. A rule that should also respect a token's scope asks the token itself:
+
+```ts
+update: ({ user, model }) =>
+	Effect.map(
+		Auth.use((auth) => auth.can("posts:write")),
+		(may) => may && model.authorId === user.id,
+	),
 ```
 
 ## Rate limiting

@@ -6,7 +6,7 @@ import type { ManifestRoute, Unchecked } from "../manifest.ts";
 import type { Access, UserFor } from "../ui/access.ts";
 import type { RawParams } from "../ui/page.ts";
 import type { Bindings, BoundParams } from "../ui/params.ts";
-import { checkPolicy, checkSignedIn } from "./access.ts";
+import { runCheck, checkSignedIn } from "./access.ts";
 import { bindRoute } from "./bind.ts";
 import { Input, rawParams } from "./input.ts";
 import { noMiddleware, type AroundRoute } from "./middleware.ts";
@@ -38,7 +38,7 @@ export interface EndpointOptions<
 	readonly limits?: UploadLimits;
 	/**
 	 * Who may call it. No user where one is required is a 401, checked before
-	 * anything is read; then the params are loaded, and a policy's `false`,
+	 * anything is read; then the params are loaded, and a Check's `false`,
 	 * with them as `params`, is a 403, before the search params and body are read.
 	 */
 	readonly access: A;
@@ -144,7 +144,7 @@ const decodeOr = <S extends Codec | undefined>(
 	read: (schema: Codec) => Effect.Effect<unknown, unknown, any>,
 ) => (schema === undefined ? Effect.succeed(undefined) : read(schema));
 
-/** Runs one Endpoint: the sign-in, the params, the policy, the search params and body, then the handler. */
+/** Runs one Endpoint: the sign-in, the params, the Check, the search params and body, then the handler. */
 const serve = (endpoint: Endpoint) =>
 	Effect.gen(function* () {
 		const { query, body, limits, params = {} } = endpoint.options;
@@ -152,7 +152,7 @@ const serve = (endpoint: Endpoint) =>
 		const raw = (yield* rawParams) as RawParams;
 		const user = yield* checkSignedIn(access);
 		const bound = yield* bindRoute(params, raw);
-		yield* checkPolicy(access, { user, payload: raw, params: bound });
+		yield* runCheck(access, { user, payload: raw, params: bound });
 		const decodedQuery = yield* decodeOr(query, (schema) => Input.query(schema));
 		const decodedBody = yield* decodeOr(body, (schema) => Input.body(schema, limits));
 		return yield* endpoint.handler({

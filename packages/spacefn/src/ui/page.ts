@@ -97,7 +97,7 @@ interface State {
 export interface PageBuilder<P extends Bindings, Model, Msg, S, M> {
 	/**
 	 * Who may see the page; anyone by default. An `"authenticated"` page sends
-	 * visitors to `/login`. A policy runs after the params load, and gets them
+	 * visitors to `/login`. A Check runs after the params load, and gets them
 	 * as `params`.
 	 */
 	readonly access: (access: Access<RawParams, BoundParams<P>>) => PageBuilder<P, Model, Msg, S, M>;

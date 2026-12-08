@@ -125,6 +125,7 @@ export const signUp = (input: {
 			email,
 			password,
 			email_verified_at: null,
+			roles: [],
 		}).pipe(
 			// Two sign-ups for one email at once: both passed the check, and the second insert loses.
 			Effect.catchIf(

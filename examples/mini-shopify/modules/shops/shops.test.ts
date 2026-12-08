@@ -91,6 +91,7 @@ describe("shops", () => {
 						name: "Ada",
 						password: yield* Password.hash("correct horse"),
 						email_verified_at: null,
+						roles: [],
 					});
 					return { user, token: yield* Auth.token({ user, abilities: ["shops:read"] }) };
 				}),

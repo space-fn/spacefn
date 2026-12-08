@@ -161,6 +161,15 @@ export {
 	type RateLimiterShape,
 	type RateLimitOptions,
 } from "./services/rate-limiter.ts";
+export {
+	Policy,
+	type Before,
+	type Loader,
+	type Rule,
+	type RuleInput,
+	type Rules,
+} from "./auth/policy.ts";
+export { Role } from "./auth/role.ts";
 export { InvalidToken, SignedToken, type TokenClaims } from "./auth/signed-token.ts";
 export { base32Decode, base32Encode, Totp, type TotpCheck } from "./auth/totp.ts";
 export {

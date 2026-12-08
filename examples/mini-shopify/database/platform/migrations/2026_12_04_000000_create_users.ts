@@ -10,6 +10,8 @@ export default Migration.make((schema) =>
 			t.string("name");
 			t.string("password");
 			t.bigInteger("email_verified_at").nullable();
+			// A JSON array of the user's Roles, as Role.has checks them.
+			t.json("roles").default("[]");
 		})
 		.create("sessions", (t) => {
 			t.string("id", 64).primary();

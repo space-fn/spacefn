@@ -95,10 +95,10 @@ Codegen reads the names from the call, so give them as string literals. `AppRout
 
 - **`"anyone"`**, the default.
 - **`"authenticated"`**: a visitor who isn't signed in is sent to `/login?to=<the page>` with a `303`.
-- **A policy**, `({ user, payload, params }) => Effect<boolean>`. `false` is a `403`.
-- **`{ authenticated: policy }`**: signed in, or `/login`, and then the policy, whose `user` is never undefined. `Auth.can("todos:read")` is one of these, so a page takes the same [abilities](8-auth.md) as an Endpoint.
+- **A Check**, `({ user, payload, params }) => Effect<boolean>`. `false` is a `403`.
+- **`{ authenticated: check }`**: signed in, or `/login`, and then the Check, whose `user` is never undefined. `Auth.can("todos:read")` is one of these, so a page takes the same [abilities](8-auth.md) as an Endpoint.
 
-These are the forms an Endpoint, Query and Command take, so each page can have its own rule. The server checks the sign-in first, then loads the params (one that names nothing is a `404`), then runs the policy. It gets `params` as loaded, a Query param's record and all, and `payload`, the raw params as strings:
+These are the forms an Endpoint, Query and Command take, so each page can have its own rule. The server checks the sign-in first, then loads the params (one that names nothing is a `404`), then runs the Check. It gets `params` as loaded, a Query param's record and all, and `payload`, the raw params as strings:
 
 ```ts [app/routes/todos/[id]/edit.ts]
 export default Page.params({ todo: FindTodo })

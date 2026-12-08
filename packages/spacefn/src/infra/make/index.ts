@@ -13,11 +13,13 @@ import migration from "./migration.ts";
 import model from "./model.ts";
 import module from "./module.ts";
 import page from "./page.ts";
+import policy from "./policy.ts";
 import theme from "./theme.ts";
 
 export const generators: readonly Generator[] = [
 	module,
 	model,
+	policy,
 	migration,
 	job,
 	event,

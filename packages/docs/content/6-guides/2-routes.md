@@ -84,10 +84,10 @@ Every Endpoint says who may call it:
 
 - `"anyone"`: no check.
 - `"authenticated"`: a signed-in user, or `401`. The handler gets them as `user`.
-- a policy, `({ user, payload, params }) => Effect<boolean>`: `false` is a `403`.
-- `{ authenticated: policy }`: signed in, or `401`, and then the policy. `Auth.can("todos:delete")` makes one that checks an API token's abilities; see [Auth](8-auth.md).
+- a Check, `({ user, payload, params }) => Effect<boolean>`: `false` is a `403`.
+- `{ authenticated: check }`: signed in, or `401`, and then the Check. `Auth.can("todos:delete")` makes one that checks an API token's abilities; see [Auth](8-auth.md).
 
-spacefn checks the sign-in before reading anything, then loads the params (one that names nothing is a `404`), then runs the policy, and only then reads the search params and body. The policy gets the params as loaded, a Query param's record and all, and `payload`, the raw path params as strings.
+spacefn checks the sign-in before reading anything, then loads the params (one that names nothing is a `404`), then runs the Check, and only then reads the search params and body. The Check gets the params as loaded, a Query param's record and all, and `payload`, the raw path params as strings.
 
 Here only the todo's owner may rename it. `FindTodo` is the Query from [Pages](3-pages.md#queries-and-commands), so `params.todo` is the todo itself:
 
@@ -198,7 +198,7 @@ A `(group)` folder works too, so `(account)/_middleware.ts` covers its pages wit
 
 ### One Endpoint
 
-Middleware is per folder. To guard a single Endpoint, give it an `access` policy; to guard one method, chain the check in its handler: `.handle(() => Effect.andThen(requireAdmin, Reports.clear))`.
+Middleware is per folder. To guard a single Endpoint, give it an `access` Check; to guard one method, chain the check in its handler: `.handle(() => Effect.andThen(requireAdmin, Reports.clear))`.
 
 ### CSRF
 

@@ -9,7 +9,7 @@ import { Lang } from "../lang/lang.ts";
 import { directionOf } from "../lang/locale.ts";
 import type { ManifestUi, Unchecked } from "../manifest.ts";
 import { pageInfo, type RawParams } from "../ui/page.ts";
-import { checkPolicy, checkSignedIn, toLogin } from "./access.ts";
+import { runCheck, checkSignedIn, toLogin } from "./access.ts";
 import { bindRoute } from "./bind.ts";
 import { noMiddleware, type AroundRoute } from "./middleware.ts";
 import { handleErrors } from "./respond.ts";
@@ -119,7 +119,7 @@ const uiError = (message: string) =>
 	});
 
 /**
- * Checks a page's sign-in, binds its `.params`, then runs its policy with
+ * Checks a page's sign-in, binds its `.params`, then runs its Check with
  * them: a visitor who must sign in goes to `/login?to=` the page, a param that
  * names nothing gets a 404, a refused one a 403. Only then does the page render.
  */
@@ -130,7 +130,7 @@ const admit = (page: unknown, raw: RawParams) =>
 		const refused = yield* Effect.gen(function* () {
 			const user = yield* checkSignedIn(info.access);
 			const params = yield* bindRoute(info.bindings, raw);
-			yield* checkPolicy(info.access, { user, payload: raw, params });
+			yield* runCheck(info.access, { user, payload: raw, params });
 		}).pipe(
 			Effect.as(undefined),
 			Effect.catchTag("Unauthorized", () =>
