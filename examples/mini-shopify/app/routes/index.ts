@@ -21,7 +21,7 @@ const ShopForm = Form.of(CreateShop, {
 const Field = Schema.Literals(["slug", "name"]);
 
 const Message = UiSchema.TaggedEnum({
-	Shell: { shell: Ui.ShellState },
+	Shell: { shell: Ui.Shell.state },
 	ClickedSignOut: {},
 	SignedOut: {},
 	Changed: { field: Field, value: Schema.String },
@@ -35,7 +35,7 @@ const Message = UiSchema.TaggedEnum({
 
 export default Page.model(
 	Schema.Struct({
-		shell: Ui.ShellState,
+		shell: Ui.Shell.state,
 		form: ShopForm.State,
 		sending: Schema.Boolean,
 		alert: Schema.String,
@@ -139,7 +139,7 @@ export default Page.model(
 							onPick: (slug) => Message.Jumped({ slug }),
 						}),
 					),
-					Ui.table(h, h.queries.shops, {
+					Ui.Table.view(h, h.queries.shops, {
 						caption: "Every shop on the platform",
 						empty: "No shops yet: open the first one below.",
 						key: (shop) => shop.slug,

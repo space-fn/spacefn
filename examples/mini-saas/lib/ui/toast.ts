@@ -1,4 +1,4 @@
-// The web App's toasts. Ui.shell draws them, and a Page's subscriptions spread
+// The web App's toasts. Ui.Shell.view draws them, and a Page's subscriptions spread
 // Ui.Shell.expire over them so each closes after 5 seconds.
 import { Schema } from "effect";
 

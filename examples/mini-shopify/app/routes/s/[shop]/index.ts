@@ -21,7 +21,7 @@ const Toast = Schema.Struct({
 });
 
 const Message = UiSchema.TaggedEnum({
-	Shell: { shell: Ui.ShellState },
+	Shell: { shell: Ui.Shell.state },
 	ClickedSignOut: {},
 	SignedOut: {},
 	UpdatedField: { field: ProductField, value: Schema.String },
@@ -49,7 +49,7 @@ const flash = (title: string) =>
 export default Page.params({ shop: FindShop })
 	.model(
 		Schema.Struct({
-			shell: Ui.ShellState,
+			shell: Ui.Shell.state,
 			name: Schema.String,
 			price: Schema.String,
 			stock: Schema.String,
@@ -137,7 +137,7 @@ export default Page.params({ shop: FindShop })
 			}).children(
 				h.div.class("dashboard").children(
 					h.header.class("dashboard-head").children(h.h1.children(shop.name)),
-					Ui.table(h, h.queries.products, {
+					Ui.Table.view(h, h.queries.products, {
 						caption: `What ${shop.name} sells`,
 						empty: "No products yet: add the first one below.",
 						columns: {

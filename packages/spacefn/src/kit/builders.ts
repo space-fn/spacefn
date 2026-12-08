@@ -772,7 +772,7 @@ export const stat = <M>(h: H<M>, o: StatOptions) => apply(h, h.div, statNode(o))
 export const statGroup = <M>(h: H<M>) => apply(h, h.div, statGroupNode());
 export const status = <M>(h: H<M>, o: StatusOptions = {}) => apply(h, h.span, statusNode(o));
 export const timeline = <M>(h: H<M>, o: TimelineOptions) => apply(h, h.ol, timelineNode(o));
-/** A plain table; `Ui.table` is the Schema block that draws a Query's rows. */
+/** A plain table; `Ui.Table.view` is the Schema block that draws a Query's rows. */
 export const tableRoot = <M>(h: H<M>) => apply(h, h.table, tableRootNode());
 export const tableContainer = <M>(h: H<M>) => apply(h, h.div, tableContainerNode());
 export const tableCaption = <M>(h: H<M>) => apply(h, h.caption, tableCaptionNode());

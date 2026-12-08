@@ -29,7 +29,7 @@ const PRIORITIES = ["Low", "Normal", "High", "Urgent"] as const;
 const NOBODY = "";
 
 const Message = UiSchema.TaggedEnum({
-	Shell: { shell: Ui.ShellState },
+	Shell: { shell: Ui.Shell.state },
 	ClickedSignOut: {},
 	SignedOut: {},
 	Changed: { field: Schema.Literals(["status", "priority", "assignee"]), value: Schema.String },
@@ -60,7 +60,7 @@ export default Page.params({ workspace: FindWorkspace, ref: FindIssue })
 	.access("authenticated")
 	.model(
 		Schema.Struct({
-			shell: Ui.ShellState,
+			shell: Ui.Shell.state,
 			dueOpen: Schema.Boolean,
 			month: Schema.DateTimeUtc,
 			comment: Schema.String,

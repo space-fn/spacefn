@@ -20,7 +20,7 @@ const WorkspaceForm = Form.of(CreateWorkspace, {
 const Field = Schema.Literals(["slug", "name"]);
 
 const Message = UiSchema.TaggedEnum({
-	Shell: { shell: Ui.ShellState },
+	Shell: { shell: Ui.Shell.state },
 	ClickedSignOut: {},
 	SignedOut: {},
 	Changed: { field: Field, value: Schema.String },
@@ -33,7 +33,7 @@ const Message = UiSchema.TaggedEnum({
 export default Page.access("authenticated")
 	.model(
 		Schema.Struct({
-			shell: Ui.ShellState,
+			shell: Ui.Shell.state,
 			form: WorkspaceForm.State,
 			sending: Schema.Boolean,
 			alert: Schema.String,
@@ -101,7 +101,7 @@ export default Page.access("authenticated")
 			}).children(
 				h.div.class("dashboard").children(
 					Ui.pageHeader(h, { title: t("workspaces.title") }),
-					Ui.table(h, h.queries.workspaces, {
+					Ui.Table.view(h, h.queries.workspaces, {
 						caption: t("workspaces.title"),
 						empty: t("workspaces.empty"),
 						key: (workspace) => workspace.slug,

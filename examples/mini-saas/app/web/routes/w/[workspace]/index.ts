@@ -40,7 +40,7 @@ const Draft = Schema.Struct({
 });
 
 const Message = UiSchema.TaggedEnum({
-	Shell: { shell: Ui.ShellState },
+	Shell: { shell: Ui.Shell.state },
 	ClickedSignOut: {},
 	SignedOut: {},
 	Tab: { value: Schema.String },
@@ -74,7 +74,7 @@ export default Page.params({ workspace: FindWorkspace })
 	.search("q", "status", "page")
 	.model(
 		Schema.Struct({
-			shell: Ui.ShellState,
+			shell: Ui.Shell.state,
 			tab: Schema.String,
 			draft: Draft,
 			project: Schema.Struct({ key: Schema.String, name: Schema.String }),
@@ -240,7 +240,7 @@ export default Page.params({ workspace: FindWorkspace })
 					}),
 				});
 			const issueTable = (rows: AsyncResult.AsyncResult<ReadonlyArray<IssueRow>, unknown>) =>
-				Ui.table(h, rows, {
+				Ui.Table.view(h, rows, {
 					caption: t("issues.title"),
 					empty: t("issues.empty"),
 					key: (issue) => issue.ref,

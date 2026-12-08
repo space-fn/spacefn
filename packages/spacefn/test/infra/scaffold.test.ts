@@ -145,7 +145,7 @@ describe("space make:scaffold", () => {
 					'access: { authenticated: NotePolicy.can("update", ({ payload }) => Note.find(payload.id)) },',
 				);
 				expect(yield* read("app/routes/notes/index.ts")).toContain(
-					"Ui.table(h, h.queries.notes, {",
+					"Ui.Table.view(h, h.queries.notes, {",
 				);
 				expect(yield* read("app/routes/api/reviews/[id].ts")).toContain(
 					'access: { authenticated: ReviewPolicy.can("delete", ({ params }) => Review.find(params.id)) },',

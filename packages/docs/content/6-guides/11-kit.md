@@ -338,12 +338,12 @@ Ui.form(h, SignUpForm, {
 });
 ```
 
-**`Ui.table`** draws a Query's rows. Sorting, filtering and paging are messages to the Page, which puts them in the Query's args, so the server does them. Give the Query `payload: Ui.Table.payload` and `success: Ui.Table.page(Row)`; `Ui.Table.offset(args, size)` gives its handler the rows to skip.
+**`Ui.Table.view`** draws a Query's rows. Sorting, filtering and paging are messages to the Page, which puts them in the Query's args, so the server does them. The Page keeps `Ui.Table.state` in its Model. Give the Query `payload: Ui.Table.payload` and `success: Ui.Table.page(Row)`; `Ui.Table.offset(state, size)` gives its handler the rows to skip.
 
 ```ts
 queries: { todos: { query: ListTodos, args: ({ model }) => model.table } },
 view: (h, model) =>
-	Ui.table(h, h.queries.todos, {
+	Ui.Table.view(h, h.queries.todos, {
 		columns: {
 			title: { header: "Title", sortable: true },
 			done: (todo) => Ui.badge(h).children(todo.done ? "Done" : "Open"),
@@ -363,7 +363,7 @@ It has what a dashboard's tables need, each turned on by an option:
 - **`density`** (`"compact"`, `"default"` or `"comfortable"`) sets the rows' height, and **`height`** makes the table scroll under a header that stays put. A column with `sticky: true` stays in view as it scrolls sideways.
 
 ```ts
-Ui.table(h, h.queries.orders, {
+Ui.Table.view(h, h.queries.orders, {
 	columns: { number: { header: "Order", sticky: true }, customer: "Customer", status: "Status" },
 	state: model.table,
 	onChange: (table) => Message.Table({ table }),
@@ -383,17 +383,17 @@ Ui.table(h, h.queries.orders, {
 
 A Datastar page builds the same table from `tableBlock`, `tableToolbar`, `tableFacet`, `tableColumns`, `tableBulk`, `tableSelectCell`, `tableSelect` and `tableRowActions`, with a `dropdown` beside each menu button; `menuItem({ checked })` is an item that ticks. `defineUi()` keeps the header box, each row's `aria-selected` and the bulk bar's count in step with the boxes, so a form sends the picked rows as the boxes' `name`.
 
-**`Ui.shell`** is the App's frame: a sidebar of its Pages, breadcrumbs, a ⌘K palette, the theme toggle, an account menu and toasts. Its state lives in the Page's Model too:
+**`Ui.Shell.view`** is the App's frame: a sidebar of its Pages, breadcrumbs, a ⌘K palette, the theme toggle, an account menu and toasts. Its state lives in the Page's Model too:
 
 ```ts
-model: Schema.Struct({ shell: Ui.ShellState }),
+model: Schema.Struct({ shell: Ui.Shell.state }),
 init: () => ({ shell: Ui.Shell.init }),
 update: {
 	Shell: ($, { shell }) => Ui.Shell.update($.model.shell, shell, $.evolve({ shell: () => shell })),
 },
 subscriptions: ($) => [Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell }))],
 view: (h, model) =>
-	Ui.shell(h, {
+	Ui.Shell.view(h, {
 		app: "Todos",
 		nav: [{ label: "Todos", href: "/", icon: "list-todo" }],
 		current: "/",
@@ -410,14 +410,14 @@ subscriptions: ($) => [
 	...Ui.Shell.expire($.model.toasts, (id) => Message.Dismissed({ id })),
 ],
 view: (h, model) =>
-	Ui.shell(h, {
+	Ui.Shell.view(h, {
 		// ...as above
 		toasts: model.toasts, // [{ id: "1", title: "Saved", variant: "success" }]
 		onDismiss: (id) => Message.Dismissed({ id }),
 	}).children(page),
 ```
 
-The `examples/mini-shopify` app uses all three: `Ui.form` on its home, `Ui.table` on a shop, and `Ui.shell` around both. `Ui.Shell.update` also runs the theme toggle's `ApplyScheme`, which pins the scheme in the browser.
+The `examples/mini-shopify` app uses all three: `Ui.form` on its home, `Ui.Table.view` on a shop, and `Ui.Shell.view` around both. `Ui.Shell.update` also runs the theme toggle's `ApplyScheme` which pins the scheme in the browser.
 
 ## The showcase
 
