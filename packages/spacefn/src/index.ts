@@ -211,6 +211,7 @@ export {
 	type TokenOptions,
 	type UserModel,
 } from "./auth/auth.ts";
+export { ApiToken } from "./auth/api-token.ts";
 export {
 	clientAddress,
 	clientNetwork,
@@ -238,6 +239,7 @@ export {
 	type Loader,
 	type Rule,
 	type RuleInput,
+	type ForUser,
 	type Rules,
 } from "./auth/policy.ts";
 export { Role } from "./auth/role.ts";

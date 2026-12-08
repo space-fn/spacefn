@@ -45,7 +45,7 @@ export type Role = Register extends { readonly roles: infer R extends string } ?
 
 /**
  * A Check: decides from the user and the input whether a call goes ahead.
- * `Policy.for(...).can(...)` makes one from a Policy's rule; a check that
+ * `Policy.make(...).can(...)` makes one from a Policy's rule; a check that
  * isn't about a Model is a plain function.
  */
 export type Check<U, Input, Params = unknown> = (input: {

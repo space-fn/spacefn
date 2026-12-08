@@ -1,12 +1,13 @@
 /**
  * Policies: who may do what to one Model, in one place. A Policy's `can` is a
  * Check, so it goes in `access` as any Check does; `authorize` and `allows`
- * ask it inside a handler.
+ * ask it inside a handler, for the signed-in user.
  */
 import { Effect, Option } from "effect";
 
-import { Forbidden, NotFound } from "../errors.ts";
+import { Forbidden, NotFound, type Unauthorized } from "../errors.ts";
 import type { Check, User } from "../ui/access.ts";
+import { Auth } from "./auth.ts";
 
 /** What a rule answers: an `A`, or an Effect of one. */
 type Answer<A, E, R> = A | Effect.Effect<A, E, R>;
@@ -51,7 +52,12 @@ export type Loader<M, Input, Params> = (input: {
 	readonly params: Params;
 }) => Answer<M | Option.Option<M>, unknown, any>;
 
-/** The rules for one Model, from {@link Policy.for}. `Action` is its keys but `before`. */
+/** Whom `authorize` and `allows` ask for, instead of the signed-in user. */
+export interface ForUser {
+	readonly user: User;
+}
+
+/** The rules for one Model, from {@link Policy.make}. `Action` is its keys but `before`. */
 export interface Policy<M, Action extends string, E = never, R = never> {
 	/**
 	 * A Check for `access`: loads the Model, then asks the rule. No row
@@ -66,14 +72,23 @@ export interface Policy<M, Action extends string, E = never, R = never> {
 		action: Action,
 		load: Loader<M, Input, Params>,
 	) => Check<User, Input, Params>;
-	/** Fails with `Forbidden` unless `user` may do `action` to `model`. */
-	readonly authorize: (
-		action: Action,
-		user: User,
-		model: M,
-	) => Effect.Effect<void, Forbidden | E, R>;
-	/** Whether `user` may do `action` to `model`. */
-	readonly allows: (action: Action, user: User, model: M) => Effect.Effect<boolean, E, R>;
+	/**
+	 * Fails with `Forbidden` unless the signed-in user may do `action` to
+	 * `model`; nobody signed in is `Unauthorized`. Pass `{ user }` to ask for
+	 * someone else.
+	 */
+	readonly authorize: {
+		(action: Action, model: M): Effect.Effect<void, Forbidden | Unauthorized | E, R | Auth>;
+		(action: Action, model: M, options: ForUser): Effect.Effect<void, Forbidden | E, R>;
+	};
+	/**
+	 * Whether the signed-in user may do `action` to `model`; nobody signed in
+	 * may not. Pass `{ user }` to ask for someone else.
+	 */
+	readonly allows: {
+		(action: Action, model: M): Effect.Effect<boolean, E, R | Auth>;
+		(action: Action, model: M, options: ForUser): Effect.Effect<boolean, E, R>;
+	};
 }
 
 const run = <A, E, R>(answer: Answer<A, E, R>): Effect.Effect<A, E, R> =>
@@ -88,7 +103,7 @@ const make = <M, const T extends Record<string, (input: RuleInput<M>) => unknown
 	const table = rules as unknown as Record<string, Rule<M, E, R>> & {
 		readonly before?: Before<M, E, R>;
 	};
-	const allows = (action: string, user: User, model: M) =>
+	const decide = (action: string, user: User, model: M) =>
 		Effect.gen(function* () {
 			if (table.before) {
 				const first = yield* run(table.before({ user, model }));
@@ -96,18 +111,26 @@ const make = <M, const T extends Record<string, (input: RuleInput<M>) => unknown
 			}
 			return yield* run(table[action]!({ user, model }));
 		});
+	const allows = (action: string, model: M, options?: ForUser) =>
+		options
+			? decide(action, options.user, model)
+			: Effect.flatMap(Auth.userOption, (user) =>
+					Option.isSome(user) ? decide(action, user.value, model) : Effect.succeed(false),
+				);
+	const authorize = (action: string, model: M, options?: ForUser) =>
+		Effect.gen(function* () {
+			const user = options ? options.user : yield* Auth.user;
+			if (!(yield* decide(action, user, model))) return yield* new Forbidden({});
+		});
 	return {
 		can: (action, load) => (input) =>
 			Effect.gen(function* () {
 				const loaded = yield* run(load(input));
 				const model = Option.isOption(loaded) ? loaded : Option.some(loaded);
 				if (Option.isNone(model)) return yield* new NotFound({});
-				return yield* allows(action, input.user, model.value);
+				return yield* decide(action, input.user, model.value);
 			}),
-		authorize: (action, user, model) =>
-			Effect.flatMap(allows(action, user, model), (allowed) =>
-				allowed ? Effect.void : Effect.fail(new Forbidden({})),
-			) as never,
+		authorize: authorize as never,
 		allows: allows as never,
 	};
 };
@@ -119,13 +142,13 @@ const make = <M, const T extends Record<string, (input: RuleInput<M>) => unknown
  * Action the Policy doesn't declare is a type error.
  *
  * ```ts
- * export const PostPolicy = Policy.for(Post, {
- * 	before: ({ user }) => (Role.has(user, "admin") ? true : undefined),
+ * export const PostPolicy = Policy.make(Post, {
+ * 	before: ({ user }) => (Role.of(user).includes("admin") ? true : undefined),
  * 	view: ({ user, model }) => model.published || model.authorId === user.id,
  * 	update: ({ user, model }) => model.authorId === user.id,
  * });
  *
- * yield* PostPolicy.authorize("update", user, post); // Forbidden
+ * yield* PostPolicy.authorize("update", post); // Forbidden, for the signed-in user
  * ```
  */
-export const Policy = { for: make } as const;
+export const Policy = { make } as const;
