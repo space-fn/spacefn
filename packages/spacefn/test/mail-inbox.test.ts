@@ -2,7 +2,9 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Schema } from "effect";
+import { HttpRouter, HttpServer } from "effect/http";
 
+import { INBOX_PATH, inboxRoute } from "../src/http/inbox-route.ts";
 import { bucketLayer } from "../src/node/blob.ts";
 import { Bucket } from "../src/services/bucket.ts";
 import {
@@ -163,4 +165,30 @@ describe("Inbox", () => {
 			expect(done).toEqual(["reject No such address", "forward ops@example.com"]);
 		}).pipe(Effect.provide(layer)),
 	);
+
+	it("takes test mail over HTTP in dev, and says what the handler did", async () => {
+		const handler = Support.handle((mail) =>
+			mail.subject === "Hello" ? mail.forward("ops@example.com") : Effect.void,
+		);
+		const app = HttpRouter.toWebHandler(
+			Layer.effectDiscard(inboxRoute([handler])).pipe(
+				HttpRouter.provideRequest(layer),
+				Layer.provide(HttpServer.layerServices),
+			),
+			{ disableLogger: true },
+		);
+		const post = (query: string) =>
+			app.handler(
+				new Request(`http://app.test${INBOX_PATH}${query}`, { method: "POST", body: RAW }),
+			);
+		try {
+			const forwarded = await post("?to=help%40in.example.com&from=ada%40example.org");
+			expect(await forwarded.json()).toEqual({ rejected: null, forwarded: ["ops@example.com"] });
+			const rejected = await post("?to=sales%40in.example.com");
+			expect(await rejected.json()).toEqual({ rejected: "No such address", forwarded: [] });
+			expect((await post("")).status).toBe(400);
+		} finally {
+			await app.dispose();
+		}
+	});
 });

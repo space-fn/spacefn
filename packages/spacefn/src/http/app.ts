@@ -33,6 +33,7 @@ import { blobRoute } from "./blob-route.ts";
 import { csrf } from "./csrf.ts";
 import { errorPagesOf, htmlErrorPages } from "./error-pages.ts";
 import { healthRoute, pingsOf } from "./health.ts";
+import { inboxRoute } from "./inbox-route.ts";
 import { maintenance } from "./maintenance.ts";
 import {
 	middleware,
@@ -345,7 +346,13 @@ export const webHandler = (
 	const http = HttpRouter.toWebHandler(
 		httpLayer(space.manifest, Layer.effectContext(runtime.contextEffect), {
 			before: outerMiddleware(space.options),
-			routes: space.options.routes ?? [],
+			routes: [
+				...(space.options.routes ?? []),
+				// Observe's test form sends mail to the Inboxes here, in `space dev` only.
+				...(space.manifest.dev && space.options.inboxes?.length
+					? [Layer.effectDiscard(inboxRoute(space.options.inboxes))]
+					: []),
+			],
 		}).pipe(Layer.provide(HttpServer.layerServices)),
 		{
 			memoMap: runtime.memoMap,
