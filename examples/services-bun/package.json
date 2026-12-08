@@ -1,7 +1,7 @@
 {
 	"name": "services-bun",
 	"private": true,
-	"description": "The services on the Node Platform (run by Bun), deployed to Docker: KV, a queue, a cron, public/ and the client build. spacefn's dev, build and Docker tests run it.",
+	"description": "The services on the Bun Platform, deployed to Docker: KV, a queue, a cron, public/ and the client build. spacefn's dev, build and Docker tests run it.",
 	"type": "module",
 	"imports": {
 		"#infra/*": "./infra/*",

@@ -1,6 +1,6 @@
 # lightningcss
 
-Plain CSS through [Lightning CSS](https://lightningcss.dev) on a spacefn app (Node, run by Bun): write today's CSS, and the build lowers it for the browsers you target.
+Plain CSS through [Lightning CSS](https://lightningcss.dev) on a spacefn app (on Bun): write today's CSS, and the build lowers it for the browsers you target.
 
 ```sh
 pnpm dev

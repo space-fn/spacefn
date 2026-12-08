@@ -1,7 +1,7 @@
-// The app's Stack: the shops App and Observe on the Node Platform, Docker containers built by configs/Dockerfile.
+// The app's Stack: the shops App and Observe on the Bun Platform, Docker containers built by configs/Dockerfile.
 import { App } from "spacefn";
+import { Bun } from "spacefn/bun";
 import { Stack } from "spacefn/infra";
-import { Node } from "spacefn/node";
 
 import { AppUrl, AuthMail } from "./auth.ts";
 import { Platform, Shop } from "./db.ts";
@@ -35,4 +35,4 @@ export const Shops = App.make("shops", {
 	],
 });
 
-export default Stack.make("mini-shopify", { platform: Node, apps: [Shops, Dashboard] });
+export default Stack.make("mini-shopify", { platform: Bun, apps: [Shops, Dashboard] });

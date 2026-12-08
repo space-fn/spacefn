@@ -1,17 +1,17 @@
 # spacefn app
 
-A [spacefn](https://github.com/space-fn/spacefn) app: folders of convention files on [Effect](https://effect.website), served on Cloudflare Workers or Node (Docker).
+A [spacefn](https://github.com/space-fn/spacefn) app: folders of convention files on [Effect](https://effect.website), served on Cloudflare Workers or Bun (Docker).
 
 ## Commands
 
-| Command           | What it does                                                   |
-| ----------------- | -------------------------------------------------------------- |
-| `npm run dev`     | Runs the app locally, reloading on every change                |
-| `npm test`        | Runs the tests                                                 |
-| `npm run build`   | Builds for production (Node: `dist/`)                          |
-| `npm run deploy`  | Deploys (Cloudflare: your account; Node: Docker), stage `prod` |
-| `npm run docs`    | Shows `docs/` and spacefn's docs in the browser                |
-| `npx space check` | Checks what dev and deploy need                                |
+| Command           | What it does                                                  |
+| ----------------- | ------------------------------------------------------------- |
+| `npm run dev`     | Runs the app locally, reloading on every change               |
+| `npm test`        | Runs the tests                                                |
+| `npm run build`   | Builds for production (Bun: `dist/`)                          |
+| `npm run deploy`  | Deploys (Cloudflare: your account; Bun: Docker), stage `prod` |
+| `npm run docs`    | Shows `docs/` and spacefn's docs in the browser               |
+| `npx space check` | Checks what dev and deploy need                               |
 
 Local settings go in `.env` (copy `.env.example`). A deploy reads `.env.<stage>`, e.g. `.env.prod`, or the environment.
 
