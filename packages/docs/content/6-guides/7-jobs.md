@@ -403,6 +403,57 @@ export const SendMail = Mail.job({ queue: Todos, mailables: [DueMail, ExportMail
 
 `space make:mail <Name> --queued` writes a Mailable and the `Mail.job` that sends it.
 
+### Receiving mail
+
+An **Inbox** takes mail sent to its addresses and hands each one to a handler. Declare it in `infra/` on a subdomain of its own, whose MX records become the Inbox's:
+
+```ts [infra/mail.ts]
+import { Mail } from "spacefn";
+
+export const Support = Mail.inbox("support", {
+	domain: "in.example.com",
+	addresses: ["help@in.example.com", "billing@in.example.com"],
+});
+```
+
+Its handler goes in the entry's `inboxes`:
+
+```ts [app/entry.ts]
+import { Effect } from "effect";
+
+import { Support } from "#infra/mail.ts";
+
+const support = Support.handle((mail) =>
+	Effect.gen(function* () {
+		if (mail.auth.dmarc !== "pass") return yield* mail.forward("triage@example.com");
+		yield* Tickets.open({ from: mail.from, subject: mail.subject, text: mail.text ?? "" });
+		yield* mail.reply(new Acknowledged({ to: mail.from, subject: mail.subject }));
+	}),
+);
+
+export default app(manifest, { services: [...], inboxes: [support] });
+```
+
+The handler gets the mail parsed: `from`, `to`, `subject`, `text`, `html`, `attachments`, `headers`, and `recipient`, the Inbox address it was delivered to. `help+order-7@in.example.com` reaches the `help@` handler, with the `+order-7` still in `recipient`. `From` alone can be forged, so `auth` gives the receiving server's SPF, DKIM and DMARC verdicts from `Authentication-Results`.
+
+- `mail.reply(mailable)` sends a Mailable through the App's Mail driver with `In-Reply-To` and `References`, so it joins the sender's thread. `Mail.send` takes `inReplyTo` and `references` too.
+- `mail.forward(address)` sends it on as it is. On Cloudflare the address must be a verified destination.
+- `mail.reject(reason)` bounces it to the sender.
+
+Each mail's original bytes are kept first, in a bucket the Inbox brings along (`inbox-support` here), under `<date>/<id>.eml`: `mail.key` names the object, and `mail.raw` reads them. Mail to an address no Inbox lists bounces with "No such address". A handler that fails is logged with its trace, and the mail isn't bounced: the sender's server would only send it again.
+
+`apex: true` receives on the zone itself (`example.com`). Its MX records then send every mail of the domain to the Inbox, so mail to the people there stops reaching them; without it, an Inbox on a zone's own domain fails the deploy.
+
+Deploying an Inbox:
+
+- On Cloudflare, it turns on Email Routing for the zone, and for the subdomain when the Inbox has one, and routes each address to the App's Worker. The Worker's `email` handler runs the Inbox's handler.
+
+In `space dev` the App takes test mail at `POST /_space/inbox?to=<address>&from=<address>`, whose body is a raw message, and answers with what the handler did. Observe's Mail screen has a form that sends one:
+
+```sh
+curl -X POST "http://localhost:5173/_space/inbox?to=help@in.example.com" --data-binary @hello.eml
+```
+
 ## Notifications
 
 A **Notification** tells a **Recipient**, a row such as a `User`, that something happened, through one or more **Deliveries**:
