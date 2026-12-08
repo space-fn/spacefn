@@ -536,7 +536,7 @@ export const testSource = (names: Names, fields: readonly Field[], App: string) 
 			{ from: "./api.ts", names: Object.values(q).sort() },
 		],
 		[
-			"// TODO: the env the App needs to start, such as AUTH_SECRET and APP_URL.",
+			"// TODO: the env the App needs to start, such as APP_URL.",
 			"const env = {};",
 			"",
 			`// TODO: a user, as the App's Auth reads them. ${Name}Policy decides what they may do.`,

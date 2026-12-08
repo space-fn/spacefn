@@ -178,7 +178,7 @@ describe("space make:*", () => {
 					readFile(join(root, "modules/orders/policies.ts"), "utf8"),
 				);
 				expect(policies).toContain('import { Order } from "./models.ts";');
-				expect(policies).toContain("OrderPolicy = Policy.for(Order, {");
+				expect(policies).toContain("OrderPolicy = Policy.make(Order, {");
 				const mails = yield* Effect.promise(() =>
 					readFile(join(root, "modules/shops/mail.ts"), "utf8"),
 				);

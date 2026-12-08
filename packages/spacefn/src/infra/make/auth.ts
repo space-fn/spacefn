@@ -114,11 +114,12 @@ const nextSteps = (db: string, folder: string | undefined) => `Next, in the file
     schedule: [Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)],
 
   infra/app.ts
-    import { AppUrl, AuthMail, AuthSecret } from "./auth.ts";
-    uses: [..., AuthSecret, AppUrl, AuthMail],
+    import { Crypt } from "spacefn";
+    import { AppUrl, AuthMail } from "./auth.ts";
+    uses: [..., AppUrl, AuthMail, Crypt.Key],   (the links in mail are signed with APP_KEY)
 
   .env
-    AUTH_SECRET=   (openssl rand -base64 32)
+    APP_KEY=   (space key:generate)
     APP_URL=http://localhost:5173   (the App's own address; each stage's .env.<stage> has its own)
 
 Then: space migrate --db ${db}`;

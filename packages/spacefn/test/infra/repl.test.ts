@@ -142,7 +142,6 @@ describe("space repl", () => {
 	let app: Awaited<ReturnType<typeof fixtureApp>>;
 	const env = () => ({
 		SPACE_DATA_DIR: join(app.data, "dev"),
-		AUTH_SECRET: "a".repeat(32),
 		APP_URL: "http://app.test",
 	});
 	const run = async (args: readonly string[], input?: string) => {
