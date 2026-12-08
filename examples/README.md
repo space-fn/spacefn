@@ -8,7 +8,6 @@ Apps that show spacefn's conventions in full: `app/` only wires, the code is in 
 | `starter-bun`         | Bun        | The same app on Bun, deployed to Docker                                              |
 | `services-cloudflare` | Cloudflare | Every binding a deploy creates in use: D1, KV, R2, a queue, a cron, the rate limiter |
 | `services-bun`        | Bun        | KV, a queue, a cron, `public/` and the client build, deployed to Docker              |
-| `services-aws`        | AWS        | Postgres, an S3 bucket, a Cache and a daily schedule, on Lambda                      |
 | `datastar`            | Cloudflare | A live poll: html components with fixed ids, signals under `poll.`, a Rocket element |
 | `tailwind`            | Bun        | Tailwind v4: design tokens in `@theme`, a UI kit in `lib/ui/`, a debounced search    |
 | `lightningcss`        | Bun        | Plain CSS through Lightning CSS: nesting, custom media, `light-dark()`, lowered      |

@@ -28,7 +28,7 @@ export type Connect = (
 	db: PlannedDb,
 ) => Effect.Effect<DbConnection, unknown, Scope.Scope> | undefined;
 
-/** Postgres from `<BINDING>_URL`; for a `neon` database, the project's URL from the Neon console. */
+/** Postgres from `<BINDING>_URL`. */
 const connectPostgres = (db: PlannedDb) =>
 	Config.Redacted(`${db.binding}_URL`).pipe(
 		Effect.mapError(
@@ -40,7 +40,7 @@ const connectPostgres = (db: PlannedDb) =>
 		Effect.flatMap((url) => postgres({ url, maxConnections: 1 })),
 	);
 
-/** The file a libSQL database on Node opens when it has no URL. */
+/** The file a libSQL database on Bun opens when it has no URL. */
 const localFile = (root: string, db: PlannedDb) =>
 	`file:${join(process.env.SPACE_DATA_DIR ?? join(root, ".space", "data"), `${db.name}.db`)}`;
 
@@ -55,11 +55,10 @@ export const dbTarget = (
 	environment: Readonly<Record<string, string | undefined>> = process.env,
 ): string => {
 	const libsql = db.driver === "libsql";
-	if (!libsql && db.driver !== "postgres" && db.driver !== "neon")
-		return `${db.driver}, inside the app`;
+	if (!libsql && db.driver !== "postgres") return `${db.driver}, inside the app`;
 	const url =
 		environment[`${db.binding}_URL`] ||
-		(libsql && platform === "node" ? localFile(root, db) : undefined);
+		(libsql && platform === "bun" ? localFile(root, db) : undefined);
 	if (!url) return `${db.binding}_URL is not set`;
 	if (url.startsWith("file:")) return url.slice("file:".length);
 	try {
@@ -73,16 +72,16 @@ export const dbTarget = (
 /**
  * libSQL from `<BINDING>_URL` and `<BINDING>_AUTH_TOKEN`. The CLI runs on Node,
  * so it uses the full client, which also opens local `file:` databases. On
- * Node the URL defaults to the file the app opens, `<SPACE_DATA_DIR>/<name>.db`
+ * Bun the URL defaults to the file the app opens, `<SPACE_DATA_DIR>/<name>.db`
  * (`.space/data` unless set), in WAL mode like the app's.
  */
 export const connectFor =
 	(platform: PlatformName, root: string): Connect =>
 	(db) => {
-		if (db.driver === "postgres" || db.driver === "neon") return connectPostgres(db);
+		if (db.driver === "postgres") return connectPostgres(db);
 		if (db.driver !== "libsql") return undefined;
 		return Effect.gen(function* () {
-			const fallback = platform === "node" ? localFile(root, db) : undefined;
+			const fallback = platform === "bun" ? localFile(root, db) : undefined;
 			const url = yield* Config.String(`${db.binding}_URL`).pipe(
 				fallback === undefined ? (config) => config : Config.withDefault(fallback),
 				Effect.mapError(

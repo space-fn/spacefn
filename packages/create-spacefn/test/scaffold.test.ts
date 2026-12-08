@@ -27,9 +27,9 @@ const create = (platform: Platform) => {
 };
 
 describe("scaffold", () => {
-	it("takes bun as the old name for the Node Platform", () => {
-		expect(toPlatform("node")).toBe("node");
-		expect(toPlatform("bun")).toBe("node");
+	it("takes node as the old name for the Bun Platform", () => {
+		expect(toPlatform("bun")).toBe("bun");
+		expect(toPlatform("node")).toBe("bun");
 		expect(toPlatform("cloudflare")).toBe("cloudflare");
 		expect(toPlatform("deno")).toBeUndefined();
 	});
@@ -42,27 +42,27 @@ describe("scaffold", () => {
 		expect(cloudflare.dependencies.spacefn).toBe(`^${released.version}`);
 		expect(cloudflare.devDependencies).toHaveProperty("@alchemy.run/cloudflare");
 		expect(cloudflare.devDependencies).toHaveProperty("spacefn-docs", `^${released.version}`);
-		const node = packageJson({ name: "a", platform: "node", workspace: true });
-		expect(node.dependencies).toEqual({
+		const bun = packageJson({ name: "a", platform: "bun", workspace: true });
+		expect(bun.dependencies).toEqual({
 			effect: "catalog:",
 			spacefn: "workspace:*",
 		});
-		expect(node.devDependencies).toHaveProperty("@alchemy.run/docker", "catalog:");
-		expect(node.devDependencies).toHaveProperty("spacefn-docs", "workspace:*");
+		expect(bun.devDependencies).toHaveProperty("@alchemy.run/docker", "catalog:");
+		expect(bun.devDependencies).toHaveProperty("spacefn-docs", "workspace:*");
 		// Only Cloudflare apps install workerd.
 		expect(cloudflare.allowScripts).toEqual({ workerd: false });
-		expect(node).not.toHaveProperty("allowScripts");
+		expect(bun).not.toHaveProperty("allowScripts");
 	});
 
 	it("writes the app: .gitignore, infra/ and package.json", () => {
-		const dir = create("node");
+		const dir = create("bun");
 		expect(readFileSync(join(dir, ".gitignore"), "utf8")).toContain(".space/");
 		expect(existsSync(join(dir, "gitignore"))).toBe(false);
 		const stack = readFileSync(join(dir, "infra/app.ts"), "utf8");
-		expect(stack).toContain('Stack.make("my-node-app", { platform: Node,');
+		expect(stack).toContain('Stack.make("my-bun-app", { platform: Bun,');
 		expect(readFileSync(join(dir, "infra/db.ts"), "utf8")).toContain('driver: "libsql"');
-		expect(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).name).toBe("my-node-app");
-		expect(() => scaffold(dir, { name: "x", platform: "node" })).toThrow("already exists");
+		expect(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).name).toBe("my-bun-app");
+		expect(() => scaffold(dir, { name: "x", platform: "bun" })).toThrow("already exists");
 	});
 
 	it("installs the versions the repo is built and tested with", () => {
@@ -93,7 +93,7 @@ describe("scaffold", () => {
 	it("refuses a name that is no package or Stack name, and writes nothing", () => {
 		for (const name of ["My App", "@acme/web", 'a"b', "../escape", "1st", ""]) {
 			const dir = join(scratch, `named-${Date.now()}`);
-			expect(() => scaffold(dir, { name, platform: "node" }), name).toThrow("not a valid app name");
+			expect(() => scaffold(dir, { name, platform: "bun" }), name).toThrow("not a valid app name");
 			expect(existsSync(dir)).toBe(false);
 		}
 	});
@@ -101,10 +101,10 @@ describe("scaffold", () => {
 
 describe("with --lint", () => {
 	it("adds oxlint and oxfmt, their configs and the check script, only when asked", () => {
-		const plain = packageJson({ name: "a", platform: "node" });
+		const plain = packageJson({ name: "a", platform: "bun" });
 		expect(plain.devDependencies).not.toHaveProperty("oxlint");
 		expect(plain.scripts).not.toHaveProperty("check");
-		const linted = packageJson({ name: "a", platform: "node", lint: true });
+		const linted = packageJson({ name: "a", platform: "bun", lint: true });
 		expect(linted.devDependencies).toHaveProperty("oxlint");
 		expect(linted.devDependencies).toHaveProperty("oxfmt");
 		expect(linted.scripts.check).toBe(
@@ -133,7 +133,7 @@ describe("with --lint", () => {
 	});
 });
 
-describe.each(["cloudflare", "node"] as const)("a new %s app", (platform) => {
+describe.each(["cloudflare", "bun"] as const)("a new %s app", (platform) => {
 	const dir = create(platform);
 
 	it("generates, typechecks and passes its own tests", () => {
@@ -157,7 +157,7 @@ describe.each(["cloudflare", "node"] as const)("a new %s app", (platform) => {
 
 describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("a new Bun app, built", () => {
 	it("serves the todos page with its assets and its commands", async () => {
-		const dir = create("node");
+		const dir = create("bun");
 		expect(sh(dir, process.execPath, [space, "build"]).code).toBe(0);
 		const port = 4950 + Math.floor(Math.random() * 40);
 		const server = spawn("bun", ["dist/server/index.js"], {
@@ -202,10 +202,9 @@ describe("the repo's starter examples", () => {
 			return entry.isDirectory() ? files(dir, path) : [path];
 		});
 
-	// The Node starter keeps its name: its server runs on Bun.
 	it.each([
 		["cloudflare", "cloudflare"],
-		["node", "bun"],
+		["bun", "bun"],
 	] as const)(
 		"examples/starter-%s is the template; make the same change in both",
 		(platform, folder) => {

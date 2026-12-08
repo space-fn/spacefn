@@ -23,8 +23,7 @@ Why generate code at all? So that what spacefn finds in your folders has types: 
 │   ├── client.ts       the browser entry, hydrating App
 │   └── server.ts       what the server renders with, and the *.server.ts implementations
 ├── entry.ts            Cloudflare: the Worker, running app/entry.ts
-├── app.ts, server.ts   Node: the app under space dev, and the production server
-├── app.ts, lambda.ts   AWS: the app under space dev, and the Lambda handler
+├── app.ts, server.ts   Bun: the app under space dev, and the production server
 ├── api.d.ts            the Queries and Commands every App's code can call
 ├── assets.d.ts         the names assets(...) accepts, from app/assets/
 ├── lang.d.ts           the translation keys, from app/lang/
@@ -32,7 +31,7 @@ Why generate code at all? So that what spacefn finds in your folders has types: 
 ├── infra.json          what a deploy reads besides infra/app.ts: Durable Objects, Workflows
 ├── vite.config.ts      points Vite at configs/vite.ts
 ├── observe/            the Observe App's own files, when the Stack has one
-└── data/               local databases and files under space dev, on Node and AWS
+└── data/               local databases and files under space dev, on Bun
 ```
 
 With [several Apps](../6-guides/14-apps.md), each App has its own folder of these, `.space/<app>/`, beside the shared `db/`.

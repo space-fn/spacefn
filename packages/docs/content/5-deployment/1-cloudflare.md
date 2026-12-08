@@ -38,8 +38,7 @@ The first deploy asks you to sign in to Cloudflare in the browser. In CI, set `C
 | `Database.make` (D1, the default)     | a D1 database, migrated when the Worker starts                                               |
 | `Database.make` with `durable-object` | nothing of its own: it lives in the Durable Object that opens it                             |
 | `Database.make` with `libsql`         | nothing: it reads `DB_<NAME>_URL` and `DB_<NAME>_AUTH_TOKEN`                                 |
-| `Database.make` with `neon`           | a Neon project, reached through a Hyperdrive connection that pools the Worker's connections  |
-| `Database.make` with `postgres`       | nothing: it reads `DB_<NAME>_URL`                                                            |
+| `Database.make` with `postgres`       | a Hyperdrive connection to `DB_<NAME>_URL`, which pools the Worker's connections             |
 | `Bucket.make`                         | an R2 bucket, bound only to the Apps that list it                                            |
 | `Queue.make`                          | a queue named `<stack>-<stage>-<name>`; the Worker consumes the queues of its entry's `jobs` |
 | each consumed queue                   | a `<name>-failed` queue, where Jobs go once they've used up their tries                      |
@@ -120,4 +119,4 @@ It serves on port 1337, or the next free one. `space dev --port 3000` serves on 
 - **KV is eventually consistent**, and keeps a value for at least 60 seconds; shorter TTLs are raised to 60.
 - **State.** Alchemy keeps what each stage deployed in your Cloudflare account (`Cloudflare.state()`), so a deploy from CI and one from your machine see the same thing.
 - **Bindings spacefn doesn't wrap** are read with `CloudflareEnv` from `spacefn/cloudflare/runtime`. The Platform doesn't add your own yet, such as Workers AI; set them in the Cloudflare dashboard for now.
-- **Static files skip the Worker.** Cloudflare answers the client build and `app/public/` before your app runs, so middleware never sees those requests. The build writes a `_headers` file that gives them the same security headers as responses, and an `.assetsignore` that keeps every dotfile but `.well-known/` out of the upload (a `.env` in `app/public/`, Vite's manifest), as the Node Platform and AWS refuse them. Put your own `_headers` or `.assetsignore` in `app/public/` to replace them.
+- **Static files skip the Worker.** Cloudflare answers the client build and `app/public/` before your app runs, so middleware never sees those requests. The build writes a `_headers` file that gives them the same security headers as responses, and an `.assetsignore` that keeps every dotfile but `.well-known/` out of the upload (a `.env` in `app/public/`, Vite's manifest), as the Bun Platform refuses them. Put your own `_headers` or `.assetsignore` in `app/public/` to replace them.

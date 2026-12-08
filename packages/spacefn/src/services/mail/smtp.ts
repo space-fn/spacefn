@@ -223,7 +223,7 @@ export const converse = async (
 };
 
 /**
- * Sends through an SMTP server, on a Platform with node:net (Node, Lambda,
+ * Sends through an SMTP server, on a Platform with node:net (Node,
  * `space dev`). SMTP has no idempotency key: a send that fails after the
  * server took the message may mail twice when it is tried again.
  */

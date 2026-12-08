@@ -158,7 +158,7 @@ export {
 	app,
 	type AppOptions,
 	type CloudflareOptions,
-	type NodeOptions,
+	type BunOptions,
 	type SpaceApp,
 } from "./app.ts";
 export { resources } from "./app-layer.ts";

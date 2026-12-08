@@ -65,7 +65,7 @@ export const textParsers: Readonly<Record<number, (text: string) => unknown>> = 
 export interface PostgresOptions {
 	/** `postgres://user:password@host:5432/db`, e.g. Neon, Supabase or a container. */
 	readonly url: Redacted.Redacted;
-	/** At most this many connections. Default 10; a Lambda wants 1 to 5. */
+	/** At most this many connections. Default 10. */
 	readonly maxConnections?: number | undefined;
 	/**
 	 * `false` keeps no connections: each statement, and each transaction, opens
@@ -112,7 +112,7 @@ export const withTls = (url: Redacted.Redacted, ssl: boolean | undefined): Redac
 
 /**
  * A Postgres database over the wire protocol (`@effect/sql-pg`, loaded only
- * when one opens). It runs on Node, Bun, Lambda, and Workers through
+ * when one opens). It runs on Node, Bun and Workers through
  * `nodejs_compat` sockets. Closed when the scope closes.
  */
 export const postgres = (

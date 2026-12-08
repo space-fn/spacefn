@@ -91,17 +91,3 @@ describe("a Cloudflare client build", () => {
 		await rm(root, { recursive: true, force: true });
 	}, 60_000);
 });
-
-describe("the AWS example builds", () => {
-	it("services-aws: one Function with no native modules, and no client build", async () => {
-		const root = await buildCopy("services-aws");
-		const fn = join(root, "dist", "lambda", "app");
-		const files = await readdir(fn);
-		expect(files).toContain("index.js");
-		expect(await readFile(join(fn, "package.json"), "utf8")).toContain('"type": "module"');
-		// libsql's web client, not the native one the Function couldn't load.
-		expect(await readFile(join(fn, "index.js"), "utf8")).not.toContain("linux-x64-gnu");
-		expect(files).not.toContain("client");
-		await rm(root, { recursive: true, force: true });
-	}, 60_000);
-});

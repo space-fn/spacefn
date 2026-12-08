@@ -1,5 +1,5 @@
 // What `infra/` declares: the Observe App and Resource, and the ClickHouse store it may write to.
-// Plain data and a policy function, so Node reads it without the runtime.
+// Plain data and a policy function, so Bun reads it without the runtime.
 import { Duration } from "effect";
 
 import { APP, type App } from "../apps.ts";
@@ -19,7 +19,7 @@ export interface ClickHouseInfo<Name extends string = string> extends ResourceIn
 	readonly managed: boolean;
 }
 
-/** A ClickHouse server, the **Telemetry store** Observe uses on Node, Bun and AWS. */
+/** A ClickHouse server, a **Telemetry store** Observe can use on Bun. */
 export type ClickHouseResource<Name extends string = string> = Resource<ClickHouseInfo<Name>>;
 
 const NAME = /^[a-z][a-z0-9-]*$/;
@@ -27,7 +27,7 @@ const NAME = /^[a-z][a-z0-9-]*$/;
 export const ClickHouse = {
 	/**
 	 * ```ts
-	 * // infra/observe.ts: a Docker container the Node Platform runs, or your own server
+	 * // infra/observe.ts: a Docker container the Bun Platform runs, or your own server
 	 * export const Telemetry = ClickHouse.make("telemetry");
 	 * export const Telemetry = ClickHouse.make("telemetry", { url: Env.secret("CLICKHOUSE_URL") });
 	 * ```
@@ -79,7 +79,11 @@ export interface ObserveOptions<U extends readonly Resource[] = readonly []> {
 	 * applied yet: raw rows stay until you remove them from its R2 bucket.
 	 */
 	readonly retain?: { readonly raw?: DurationInput; readonly rollups?: DurationInput };
-	/** Where spans, logs and metrics go outside `space dev`. Default: Basin on Cloudflare, a ClickHouse container on Node. */
+	/**
+	 * Where spans, logs and metrics go outside `space dev`. Default: Basin on Cloudflare,
+	 * Observe's own SQLite Database on Bun. On Bun, `ClickHouse.make` with no URL is a
+	 * container the deploy runs.
+	 */
 	readonly store?: ClickHouseResource;
 	/** Resources Observe's own code needs, with `access`: what your `Auth` reads. */
 	readonly uses?: U;
@@ -128,7 +132,7 @@ export const Observe = {
 	 * export const Dashboard = Observe.make("observe", { token: Env.secret("OBSERVE_TOKEN") });
 	 * // infra/app.ts
 	 * export const Shops = App.make("shops", { uses: [Shop, Dashboard] });
-	 * export default Stack.make("mini-shopify", { platform: Node, apps: [Shops, Dashboard] });
+	 * export default Stack.make("mini-shopify", { platform: Bun, apps: [Shops, Dashboard] });
 	 * ```
 	 */
 	make: <const U extends readonly Resource[] = readonly []>(

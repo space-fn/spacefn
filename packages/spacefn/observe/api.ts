@@ -208,6 +208,8 @@ export const Logs = Query.make("Logs", {
 export const Metric = Schema.Struct({
 	name: Schema.String,
 	app: Schema.String,
+	/** The series' attributes, `key=value` in key order; one series per set. */
+	labels: Schema.String,
 	kind: Schema.String,
 	last: Schema.Number,
 	points: Schema.Array(Schema.Struct({ time: Schema.Number, value: Schema.Number })),

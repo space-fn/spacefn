@@ -53,8 +53,6 @@ export interface AppTree {
 	readonly routeSources: Readonly<Record<string, string>>;
 	/** The `.ts` files in the app's code folders, from the app root: where `*.server.ts` files are. */
 	readonly codeFiles: readonly string[];
-	/** The `api.ts` files, from the app root, that declare a Channel: AWS runs none. */
-	readonly channelFiles: readonly string[];
 	/**
 	 * The code files, from the app root, that declare a Mailable or a
 	 * Notification with a `queue`: the manifest imports them, so the Job the
@@ -130,7 +128,6 @@ const scanDb = Effect.fnUntraced(function* (dir: string, name: string, importMod
 const readText = (file: string) =>
 	Effect.tryPromise({ try: () => readFile(file, "utf8"), catch: io(file) });
 
-const SERVER_FILE = /^(.*)\.server\.tsx?$/;
 const DECLARES_CLASS = /\b(?:Mailable|Notification)\.Class\b/;
 const NAMES_QUEUE = /\bqueue\s*:/;
 
@@ -155,24 +152,6 @@ const sourcesOf = (root: string, codeFiles: readonly string[]) =>
 			eventTags: [...new Set(found.flatMap((one) => one.events))].sort(),
 		}),
 	);
-const DECLARES_CHANNEL = /\bChannel\.(?:make|presence)\s*\(/;
-
-/** The shared files beside an `*.server.ts`, where Channels are declared, that declare one. */
-const channelFilesOf = (root: string, codeFiles: readonly string[]) =>
-	Effect.gen(function* () {
-		const present = new Set(codeFiles);
-		const shared = codeFiles.flatMap((file) => {
-			const base = SERVER_FILE.exec(file)?.[1];
-			return base === undefined
-				? []
-				: [`${base}.ts`, `${base}.tsx`].filter((candidate) => present.has(candidate));
-		});
-		const found: string[] = [];
-		for (const file of shared)
-			if (DECLARES_CHANNEL.test(yield* readText(join(root, file)))) found.push(file);
-		return found;
-	});
-
 /**
  * Reads an App's folder, `<root>/<dir>`, into an {@link AppTree}. A missing
  * folder is an empty listing. `folders` are the app's code folders, searched
@@ -230,7 +209,6 @@ export const scanApp = Effect.fnUntraced(function* (
 		routeSources,
 		lang,
 		codeFiles,
-		channelFiles: yield* channelFilesOf(root, codeFiles),
 		...(yield* sourcesOf(root, codeFiles)),
 		gitignore: yield* Effect.tryPromise({
 			try: () => readFile(join(root, ".gitignore"), "utf8").catch(missingIsEmpty(undefined)),

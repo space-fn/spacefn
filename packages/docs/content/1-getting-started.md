@@ -10,9 +10,9 @@ This page takes you from nothing to a running app, then walks you through one sm
 
 You need:
 
-- **Node 22 or later.** The `space` CLI runs on it.
-- **[Bun](https://bun.sh)**, only for an app that runs on Node: `space dev` and its Docker image run it on Bun. The built server runs on Node too.
-- **Docker**, only to deploy an app that runs on Node.
+- **Bun 22 or later.** The `space` CLI runs on it.
+- **[Bun](https://bun.sh)**, only for an app that runs on Bun: `space dev` and its Docker image run it on Bun.
+- **Docker**, only to deploy an app that runs on Bun.
 
 Not sure what you have? Inside an app, `npx space check` checks all of this and says what to install.
 
@@ -36,7 +36,7 @@ bun create spacefn my-app
 
 It asks two questions:
 
-1. **Where does the app run?** **Cloudflare** (Workers, with D1, KV, R2, Queues and Durable Objects) or **Node** (one Docker container, with a local SQLite file or a remote libSQL database). Pass `--platform cloudflare` or `--platform node` to skip the question. You can change your mind later: it is the `platform` in `infra/app.ts`.
+1. **Where does the app run?** **Cloudflare** (Workers, with D1, KV, R2, Queues and Durable Objects) or **Bun** (one Docker container, with a local SQLite file or a remote libSQL database). Pass `--platform cloudflare` or `--platform node` to skip the question. You can change your mind later: it is the `platform` in `infra/app.ts`.
 2. **Add oxlint and oxfmt?** Say yes to get `npm run lint`, `npm run fmt` and `npm run check`. Pass `--lint` or `--no-lint` to skip the question.
 
 Then install and start it:
@@ -96,7 +96,7 @@ my-app/
 │   ├── vite.ts                 the Vite config, with spacefn's plugin
 │   ├── vitest.ts               the test config
 │   ├── tsconfig.json
-│   └── Dockerfile              the image a Node deploy builds (Node only)
+│   └── Dockerfile              the image a Bun deploy builds (Bun only)
 ├── .env.example                copy it to .env
 ├── AGENTS.md                   notes for coding agents
 └── .space/                     generated: never edit or commit it
@@ -255,7 +255,7 @@ npm run deploy
 This deploys the stage `prod`. `deploy` runs `infra/app.ts`, which is an [Alchemy](https://alchemy.run) stack:
 
 - **On Cloudflare**, it creates the Worker, the D1 database and anything else the App uses, in your account. Alchemy asks you to sign in the first time.
-- **On Node**, it builds an image with `configs/Dockerfile` and runs it in Docker.
+- **On Bun**, it builds an image with `configs/Dockerfile` and runs it in Docker.
 
 Deploys read their variables from `.env.prod` (or the stage's own `.env.<stage>`). See [Deployment](5-deployment/index.md).
 

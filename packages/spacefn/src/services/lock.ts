@@ -104,8 +104,8 @@ const memoryLocks = (): LockShape => {
 /**
  * A key that one holder at a time owns until it releases it or its time
  * passes. It needs one source of truth, so it isn't on Kv: a Durable Object
- * per key on Cloudflare, the state database on Node, a conditional write on
- * the Kv table on AWS, memory in tests.
+ * per key on Cloudflare, the state database on Bun, memory in
+ * tests.
  *
  * ```ts
  * export const ShopSync = Lock.make("shop-sync", { key: Schema.String, ttl: "10 minutes" });

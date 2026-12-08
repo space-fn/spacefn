@@ -5,7 +5,7 @@ export type WorkerEnv = Readonly<Record<string, unknown>>;
 
 /**
  * Config from the Worker's vars and secrets, so `Env` variables, `libsqlFromConfig`
- * and `telemetry` read them like process env on Node. Bindings are left out.
+ * and `telemetry` read them like process env on Bun. Bindings are left out.
  */
 export const configProvider = (env: WorkerEnv): ConfigProvider.ConfigProvider =>
 	ConfigProvider.fromUnknown(

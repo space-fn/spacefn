@@ -25,10 +25,10 @@ const askPlatform = async (): Promise<string> => {
 	if (!process.stdin.isTTY) return "cloudflare";
 	const rl = createInterface({ input: process.stdin, output: process.stdout });
 	const answer = (
-		await rl.question("Run it on Cloudflare Workers or Node (Bun in Docker)? [cloudflare/node] ")
+		await rl.question("Run it on Cloudflare Workers or Bun (in Docker)? [cloudflare/bun] ")
 	).trim();
 	rl.close();
-	return answer === "node" || answer === "bun" ? "node" : "cloudflare";
+	return answer === "bun" || answer === "node" ? "bun" : "cloudflare";
 };
 
 const askLint = async (): Promise<boolean> => {
@@ -44,7 +44,7 @@ const askLint = async (): Promise<boolean> => {
 const chosen = values.platform ?? values.target ?? (await askPlatform());
 const platform = toPlatform(chosen);
 if (platform === undefined) {
-	console.error(`Unknown platform "${chosen}". Use --platform cloudflare or --platform node.`);
+	console.error(`Unknown platform "${chosen}". Use --platform cloudflare or --platform bun.`);
 	process.exit(1);
 }
 
@@ -65,7 +65,7 @@ try {
 	process.exit(1);
 }
 
-console.log(`Created ${name} for ${platform === "cloudflare" ? "Cloudflare Workers" : "Node (Bun in Docker)"}. Next:
+console.log(`Created ${name} for ${platform === "cloudflare" ? "Cloudflare Workers" : "Bun (in Docker)"}. Next:
 
   cd ${name}
   cp .env.example .env

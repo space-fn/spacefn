@@ -4,7 +4,7 @@ import { platform } from "spacefn/platform";
 import { manifest } from "#space/manifest.ts";
 
 // The app: the file conventions (manifest) and what runs with them. It's yours to change;
-// spacefn only provides the pieces. The same file runs on Cloudflare and on Node.
+// spacefn only provides the pieces. The same file runs on Cloudflare and on Bun.
 export default app(manifest, {
 	// In order: each can use the ones before it, and routes, pages, queues and crons use them all.
 	services: [
@@ -17,7 +17,7 @@ export default app(manifest, {
 		telemetry(manifest),
 	],
 	// Around every request, before app/routes/_middleware.ts. staticFiles() serves the client
-	// build on Node; Cloudflare serves it as assets before the Worker runs.
+	// build on Bun; Cloudflare serves it as assets before the Worker runs.
 	before: [staticFiles()],
 	// Effect HttpRouter layers beside the file routes, e.g. an HttpApi.
 	routes: [],

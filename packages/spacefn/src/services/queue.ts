@@ -33,8 +33,8 @@ export interface QueueShape {
 		options?: QueueSendOptions,
 	) => Effect.Effect<void, QueueError>;
 	/**
-	 * The longest the Platform holds a message, in milliseconds: 15 minutes on
-	 * SQS, 12 hours on Cloudflare Queues, unset where any delay works. A Job
+	 * The longest the Platform holds a message, in milliseconds: 12 hours on
+	 * Cloudflare Queues, unset where any delay works. A Job
 	 * dispatched with a longer delay is delayed again until it is due.
 	 */
 	readonly maxDelay?: number | undefined;
@@ -121,10 +121,9 @@ export interface QueueInfo<Name extends string = string> extends ResourceInfo<"q
 /** What `Queue.make` takes besides the name. */
 export interface QueueOptions {
 	/**
-	 * At most this many of the queue's Jobs run at once. Node runs a batch in
-	 * parallel up to it; Cloudflare (`max_concurrency`) and AWS
-	 * (`maximumConcurrency`, at least 2) cap their consumer and run each batch
-	 * one by one. Unset, each Platform keeps its own default. For one at a
+	 * At most this many of the queue's Jobs run at once. Bun runs a batch in
+	 * parallel up to it; Cloudflare
+	 * (`max_concurrency`) caps its consumer and runs each batch one by one. Unset, each Platform keeps its own default. For one at a
 	 * time, use a Unique job.
 	 */
 	readonly concurrency?: number;
@@ -158,8 +157,8 @@ export const queueBinding = (name: string) =>
 	`QUEUE_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
 
 /**
- * The Queue Capability: Cloudflare Queues on Cloudflare, SQS on AWS, a table
- * consumed by the queue process on Node. Apps send through a queue Resource, `Queue.make`.
+ * The Queue Capability: Cloudflare Queues on Cloudflare, a table
+ * consumed by the queue process on Bun. Apps send through a queue Resource, `Queue.make`.
  */
 export class Queue extends Context.Service<Queue, QueueShape>()("spacefn/Queue") {
 	/**

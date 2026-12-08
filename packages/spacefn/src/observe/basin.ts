@@ -114,6 +114,7 @@ export const basin = (options: BasinOptions): Store => {
 		filter: Parameters<typeof whereOf>[1],
 		of: (row: Record<string, unknown>) => A,
 		searchOf?: (row: A) => string,
+		identity?: (row: Record<string, unknown>) => string,
 	) => {
 		const { where, params } = whereOf(time, filter);
 		let i = 0;
@@ -146,7 +147,12 @@ export const basin = (options: BasinOptions): Store => {
 				}),
 		}).pipe(
 			Effect.map((rows) => {
-				const found = rows.map(of);
+				const seen = new Set<string>();
+				const found = (
+					identity
+						? rows.filter((row) => !seen.has(identity(row)) && seen.add(identity(row)))
+						: rows
+				).map(of);
 				const needle = filter.search?.toLowerCase();
 				return needle && searchOf
 					? found.filter((row) => searchOf(row).toLowerCase().includes(needle)).slice(0, limit)
@@ -165,9 +171,21 @@ export const basin = (options: BasinOptions): Store => {
 				],
 				{ discard: true, concurrency: "unbounded" },
 			),
-		spans: (filter) => select("spans", "start", filter, spanOf, (row) => row.name),
+		// Pipelines deliver at least once and can't be told a batch is one sent again, so a
+		// repeat is dropped as it is read: a span by its ids, a metric point by its series
+		// and time. Two logs alike may be two lines logged, so a repeated log stays.
+		spans: (filter) =>
+			select(
+				"spans",
+				"start",
+				filter,
+				spanOf,
+				(row) => row.name,
+				(row) => `${String(row.trace_id)}/${String(row.span_id)}`,
+			),
 		logs: (filter) => select("logs", "time", filter, logOf, (row) => row.message),
-		metrics: (filter) => select("metrics", "time", filter, metricOf),
+		metrics: (filter) =>
+			select("metrics", "time", filter, metricOf, undefined, (row) => JSON.stringify(row)),
 		// Not done yet: R2 SQL can't delete, and nothing sets the tables' snapshot
 		// expiry, so on Basin raw rows stay until the bucket's own lifecycle
 		// removes them. `retain.raw` says so.

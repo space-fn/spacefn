@@ -54,7 +54,7 @@ space todos:prune --dry-run
 
 - **`args`** are its flags. Each field is one, in kebab case, so `dryRun` is `--dry-run`. A number or string flag is required unless its field is `Schema.optional`; a `Schema.Boolean` is `false` when left out. `--help` lists them, with the `description`.
 - **`app`** is the App whose services `run` gets: its databases, queues and other Resources. An Effect that needs a Resource the App's `uses` doesn't list is a type error. With one App in the Stack, `app` can be left out.
-- **It runs on your machine**, with Node, and reads `.env`; `--stage prod` reads `.env.prod` instead. Like `space migrate`, it reaches a libSQL database at its `DB_<NAME>_URL`. A D1 or Durable Object database is out of its reach.
+- **It runs on your machine**, with Bun, and reads `.env`; `--stage prod` reads `.env.prod` instead. Like `space migrate`, it reaches a libSQL database at its `DB_<NAME>_URL`. A D1 or Durable Object database is out of its reach.
 - **A failure** prints the error and exits non-zero, so a script or CI step that runs it stops.
 
 Keep the work itself in the feature, as everywhere: when a Job or a page needs the same thing, move the body of `run` into `modules/todos/todos.ts` and call it from both.

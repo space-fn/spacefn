@@ -67,7 +67,7 @@ Your own services go after them, so they can use everything above, as `MailDrive
 
 Leave a piece out and it's gone: without `telemetry(...)` nothing is exported, and without `resources(manifest)` no env variable is read and no database connects.
 
-`spacefn/platform` is the same import on every Platform. The spacefn Vite plugin points it at the runtime of the Platform in `infra/app.ts`, such as `spacefn/cloudflare/runtime` or `spacefn/node/runtime`.
+`spacefn/platform` is the same import on every Platform. The spacefn Vite plugin points it at the runtime of the Platform in `infra/app.ts`, such as `spacefn/cloudflare/runtime` or `spacefn/bun/runtime`.
 
 ## `jobs`, `listen` and `schedule`
 
@@ -79,7 +79,7 @@ See [Jobs, Events and the schedule](7-jobs.md).
 
 ## `before`
 
-Middleware around every request, outside `app/routes/_middleware.ts`. `staticFiles()` serves `app/public/` and the client build on Node and AWS. On Cloudflare those are served before the Worker runs, so it lets every request through.
+Middleware around every request, outside `app/routes/_middleware.ts`. `staticFiles()` serves `app/public/` and the client build on Bun. On Cloudflare those are served before the Worker runs, so it lets every request through.
 
 ## `routes`
 
@@ -128,7 +128,7 @@ export default app(manifest, {
 | `trustTraceParent` | `false` | Whether a request's `traceparent` header continues the caller's trace.                                                                         |
 | `requestLog`       | `true`  | Whether each request writes a `Sent HTTP response` log line.                                                                                   |
 
-Set `trustProxy` to the number of proxies you control, such as `1` behind Caddy on a [Node server](../5-deployment/2-node.md), and no higher: a visitor could then pick their own address and get around the rate limits. Leave it unset on Cloudflare.
+Set `trustProxy` to the number of proxies you control, such as `1` behind Caddy on a [Bun server](../5-deployment/2-bun.md), and no higher: a visitor could then pick their own address and get around the rate limits. Leave it unset on Cloudflare.
 
 Another site may post to the app only when `csrf` lists its origin:
 
@@ -147,7 +147,7 @@ Turn `trustTraceParent` on only for an App that nothing but your own services ca
 
 ```ts [app/entry.ts]
 export default app(manifest, {
-	node: { port: 8080, hostname: "127.0.0.1", idleTimeout: "2 minutes", drainTimeout: "20 seconds" },
+	bun: { port: 8080, hostname: "127.0.0.1", idleTimeout: "2 minutes", drainTimeout: "20 seconds" },
 	cloudflare: {
 		handlers: {
 			email: async (message, env, ctx) => {
@@ -166,4 +166,4 @@ export default app(manifest, {
 | `node.drainTimeout`   | `"10 seconds"`      | How long requests, the Job in hand and scheduled tasks get to finish on `SIGTERM`                               |
 | `cloudflare.handlers` | none                | More Worker handlers, such as `email` or `tail`, beside the `fetch`, `queue` and `scheduled` that spacefn makes |
 
-Keep `drainTimeout` below what the host waits before it kills the process: 30 seconds in the Node Platform's Stack.
+Keep `drainTimeout` below what the host waits before it kills the process: 30 seconds in the Bun Platform's Stack.

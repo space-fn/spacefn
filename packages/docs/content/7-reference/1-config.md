@@ -13,14 +13,14 @@ The Stack: its Apps, the Resources each uses, and the Platform they run on. `spa
 ```ts [infra/app.ts]
 import { App } from "spacefn";
 import { Stack } from "spacefn/infra";
-import { Node } from "spacefn/node";
+import { Bun } from "spacefn/bun";
 
 import { Main } from "./db.ts";
 import { Greeting } from "./env.ts";
 
 export const Web = App.make("web", { uses: [Greeting, Main] });
 
-export default Stack.make("todo", { platform: Node, apps: [Web] });
+export default Stack.make("todo", { platform: Bun, apps: [Web] });
 ```
 
 The Stack's name names the Worker, the container or the Function, and the deploy.

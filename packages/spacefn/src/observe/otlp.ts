@@ -72,7 +72,11 @@ const value = (input: Json | undefined): AttributeValue => {
 	if (!input) return null;
 	if ("stringValue" in input) return String(input.stringValue);
 	if ("boolValue" in input) return Boolean(input.boolValue);
-	if ("intValue" in input) return Number(input.intValue);
+	if ("intValue" in input) {
+		// An int64, sent as its digits: past 2^53 a Number would round it, so keep the digits.
+		const int = Number(input.intValue);
+		return Number.isSafeInteger(int) ? int : String(input.intValue);
+	}
 	if ("doubleValue" in input) return Number(input.doubleValue);
 	if ("arrayValue" in input) return ((input.arrayValue?.values ?? []) as Json[]).map(value);
 	if ("kvlistValue" in input) return attributes(input.kvlistValue?.values);
@@ -94,6 +98,17 @@ const millis = (nanos: unknown) => {
 	return text.length > 6
 		? Number(text.slice(0, -6)) + Number(text.slice(-6)) / 1e6
 		: Number(text) / 1e6;
+};
+
+/** The milliseconds from one OTLP time to a later one, exact to the nanosecond. */
+const elapsed = (from: unknown, to: unknown) => {
+	try {
+		const nanos = (time: unknown) =>
+			BigInt(typeof time === "string" || typeof time === "number" ? time : 0);
+		return Math.max(0, Number(nanos(to) - nanos(from)) / 1e6);
+	} catch {
+		return Math.max(0, millis(to) - millis(from));
+	}
 };
 
 /** OTLP JSON ids are hex; some SDKs send base64. Either way, lowercase hex. */
@@ -138,7 +153,6 @@ export const decodeTraces = (body: Json): SpanRow[] => {
 		for (const scope of resourceSpans.scopeSpans ?? [])
 			for (const span of scope.spans ?? []) {
 				const start = millis(span.startTimeUnixNano);
-				const end = millis(span.endTimeUnixNano);
 				const exception = (span.events ?? []).find((e: Json) => e.name === "exception");
 				const thrown = exception ? attributes(exception.attributes) : {};
 				const error = span.status?.code === 2 || span.status?.code === "STATUS_CODE_ERROR";
@@ -151,7 +165,7 @@ export const decodeTraces = (body: Json): SpanRow[] => {
 					name: String(span.name ?? ""),
 					kind: typeof span.kind === "number" ? span.kind : 1,
 					start,
-					duration: Math.max(0, end - start),
+					duration: elapsed(span.startTimeUnixNano, span.endTimeUnixNano),
 					error,
 					errorType: error ? (str(thrown["exception.type"]) ?? "Error") : null,
 					errorMessage: error
@@ -183,7 +197,8 @@ export const decodeLogs = (body: Json): LogRow[] => {
 				const message = value(record.body);
 				const severity = Number(record.severityNumber ?? 9);
 				rows.push({
-					time: millis(record.timeUnixNano ?? record.observedTimeUnixNano),
+					// A time of 0 means unset: then when it was observed, or else when it arrived.
+					time: millis(record.timeUnixNano) || millis(record.observedTimeUnixNano) || Date.now(),
 					app,
 					platform,
 					level: (
@@ -215,20 +230,35 @@ export const decodeMetrics = (body: Json): MetricRow[] => {
 							? "histogram"
 							: undefined;
 				if (!kind) continue;
-				for (const point of metric[kind].dataPoints ?? [])
+				for (const point of metric[kind].dataPoints ?? []) {
+					const value = pointValue(kind, point);
+					// NaN or ±Infinity (JSON's null) is no reading: storing 0 would invent one.
+					if (!Number.isFinite(value)) continue;
 					rows.push({
 						time: millis(point.timeUnixNano),
 						app,
 						platform,
 						name: String(metric.name),
 						kind,
-						value: Number(
-							kind === "histogram" ? (point.sum ?? 0) : (point.asDouble ?? point.asInt ?? 0),
-						),
+						value,
 						count: kind === "histogram" ? Number(point.count ?? 0) : 1,
 						attributes: attributes(point.attributes),
 					});
+				}
 			}
 	}
 	return rows;
+};
+
+/** A data point's value; a histogram's is its sum. `null`, as JSON writes NaN, is NaN. */
+const pointValue = (kind: MetricRow["kind"], point: Json) => {
+	const raw =
+		kind === "histogram"
+			? (point.sum ?? 0)
+			: "asDouble" in point
+				? point.asDouble
+				: "asInt" in point
+					? point.asInt
+					: 0;
+	return raw === null ? Number.NaN : Number(raw);
 };

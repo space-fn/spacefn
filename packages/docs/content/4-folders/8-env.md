@@ -59,9 +59,9 @@ Besides your own, spacefn reads a few:
 | Variable                                       | What it's for                                                                                       |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `DB_<NAME>_URL`, `DB_<NAME>_AUTH_TOKEN`        | a libSQL database: Turso, `sqld`, or a `file:`                                                      |
-| `SPACE_STATE_URL`, `SPACE_STATE_AUTH_TOKEN`    | the state database on Node                                                                          |
+| `SPACE_STATE_URL`, `SPACE_STATE_AUTH_TOKEN`    | the state database on Bun                                                                           |
 | `APP_KEY`, `APP_PREVIOUS_KEYS`                 | the key [Crypt](../6-guides/6-services.md#encryption) encrypts with; `space key:generate` writes it |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `_HEADERS`      | where traces, logs and metrics go                                                                   |
 | `SPACE_OBSERVE_URL`                            | where an App that uses Observe reports, set by the Stack                                            |
-| `PORT`, `HOST`, `SPACE_DATA_DIR`, `SPACE_ROLE` | the Node server; see [Node](../5-deployment/2-node.md)                                              |
+| `PORT`, `HOST`, `SPACE_DATA_DIR`, `SPACE_ROLE` | the Bun server; see [Bun](../5-deployment/2-bun.md)                                                 |
 | `SPACE_DEV_PORT`                               | `space dev --port` on Cloudflare; see [Cloudflare](../5-deployment/1-cloudflare.md)                 |

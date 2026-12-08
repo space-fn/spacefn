@@ -75,7 +75,7 @@ describe("gen", () => {
 		Effect.gen(function* () {
 			yield* write(app);
 			expect(
-				(yield* Effect.flip(gen(root, "dev", stackConfig([appConfig({ platform: "node" })])))).code,
+				(yield* Effect.flip(gen(root, "dev", stackConfig([appConfig({ platform: "bun" })])))).code,
 			).toBe("PLATFORM_UNSUPPORTED");
 			const entries = yield* Effect.promise(() => readdir(root));
 			expect(entries).not.toContain(".space");

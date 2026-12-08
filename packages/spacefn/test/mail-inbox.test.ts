@@ -4,8 +4,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
+import { bucketLayer } from "../src/bun/blob.ts";
 import { INBOX_PATH, inboxRoute } from "../src/http/inbox-route.ts";
-import { bucketLayer } from "../src/node/blob.ts";
 import { Bucket } from "../src/services/bucket.ts";
 import {
 	authResults,
@@ -16,7 +16,7 @@ import {
 	type ReceivedMail,
 } from "../src/services/mail/inbox.ts";
 import { Mailable, MailOutbox, MailDriver, Inbox } from "../src/services/mail/index.ts";
-import { dir } from "./node/helpers.ts";
+import { dir } from "./bun/helpers.ts";
 
 const Support = Inbox.make("support", {
 	domain: "in.example.com",

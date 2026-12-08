@@ -7,7 +7,9 @@
 
 # spacefn
 
-Full-stack TypeScript apps from folders of convention files, on [Effect](https://effect.website). Write pages, routes, SQL and jobs in `app/`; spacefn generates the wiring, and the `space` CLI runs, builds and deploys it, to **Cloudflare Workers** or to **Node** in Docker.
+**Write the app. spacefn writes the wiring.**
+
+The full-stack TypeScript framework on [Effect](https://effect.website). Put pages, routes, SQL and jobs in folders with fixed names, and get an app that's typed from the SQL to the browser, with auth, queues, mail and an observability dashboard built in. One command deploys it to **Cloudflare Workers**, or to your own server on **Bun** in Docker.
 
 ```sh
 npm create spacefn@latest my-app
@@ -39,13 +41,13 @@ Read the [docs](packages/docs/content/index.md), starting with [Getting started]
 
 Inside `packages/spacefn/src/`, each area is a folder, and `test/boundaries.test.ts` keeps them apart:
 
-| Folder        | Import                                                                         | What it is                                                             |
-| ------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| (the rest)    | `spacefn`, …                                                                   | The core: routes, pages, Resources, services, jobs, auth, codegen      |
-| `sql/`        | `spacefn/internal/sql`                                                         | Parses and checks migrations and queries, with no dependencies         |
-| `cloudflare/` | `spacefn/cloudflare/runtime`                                                   | Runs an App as a Worker                                                |
-| `node/`       | `spacefn/node/runtime`                                                         | Runs an App on Node (or Bun): web, queue and cron processes            |
-| `infra/`      | `spacefn/vite`, `spacefn/infra`, `spacefn/cloudflare`, `spacefn/node`, `space` | The CLI, the Vite plugin, `Stack` and the Platforms for `infra/app.ts` |
+| Folder        | Import                                                                        | What it is                                                             |
+| ------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| (the rest)    | `spacefn`, …                                                                  | The core: routes, pages, Resources, services, jobs, auth, codegen      |
+| `sql/`        | `spacefn/internal/sql`                                                        | Parses and checks migrations and queries, with no dependencies         |
+| `cloudflare/` | `spacefn/cloudflare/runtime`                                                  | Runs an App as a Worker                                                |
+| `node/`       | `spacefn/bun/runtime`                                                         | Runs an App on Bun: web, queue and cron processes                      |
+| `infra/`      | `spacefn/vite`, `spacefn/infra`, `spacefn/cloudflare`, `spacefn/bun`, `space` | The CLI, the Vite plugin, `Stack` and the Platforms for `infra/app.ts` |
 
 The core never imports a Platform or the infra. The Platforms and the infra import the core by its package name (`spacefn/internal/runtime`), not by relative path, so a build shares one copy of it.
 

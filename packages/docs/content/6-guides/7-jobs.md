@@ -82,13 +82,13 @@ The payload's fields are Schemas, and `Model.ref(Todo)` for a row: the row is qu
 Rules worth knowing:
 
 - The App that dispatches lists the queue in `uses`, in `infra/app.ts`. Dispatching to a queue it doesn't use, or listing a Job whose queue it doesn't use, is a type error at `App.make`.
-- A failing Job is retried until it has run `tries` times (default 3), then given up: moved to the queue's failed queue and logged. A run that never finished, because its process died, counts as a try too. A payload that doesn't fit the Job's fields (one queued before a deploy changed them) fails the same way every time, so it is moved to the failed queue on its first run. `backoff` is the wait before each retry: one duration, or one per retry with the last repeated. `dispatch` can override both, and `delay` holds the first run back. A `delay` past the Platform's own limit (12 hours on Cloudflare, 15 minutes on AWS) still works for a Job: it is sent again, delayed, until it is due.
-- A run longer than the Job's `timeout` (default 1 minute) is interrupted and counts as failed, so one stuck Job doesn't hold up its queue. On AWS a run also ends with the Function's own timeout of 30 seconds.
+- A failing Job is retried until it has run `tries` times (default 3), then given up: moved to the queue's failed queue and logged. A run that never finished, because its process died, counts as a try too. A payload that doesn't fit the Job's fields (one queued before a deploy changed them) fails the same way every time, so it is moved to the failed queue on its first run. `backoff` is the wait before each retry: one duration, or one per retry with the last repeated. `dispatch` can override both, and `delay` holds the first run back. A `delay` past the Platform's own limit (12 hours on Cloudflare) still works for a Job: it is sent again, delayed, until it is due.
+- A run longer than the Job's `timeout` (default 1 minute) is interrupted and counts as failed, so one stuck Job doesn't hold up its queue.
 - Dispatched inside `Db.transaction`, a Job is sent once the transaction commits, so its worker finds the rows, and not at all when it rolls back. This goes for Jobs that listen to an Event too. If the send fails after the commit, the request fails while the rows stay.
 - The handler gets the run as a second argument: `run.attempts` is 1 on the first, `run.id` identifies the message in logs.
 - Several Jobs can share a queue. Delivery is at least once on every Platform, so a Job may run twice: make its handler safe for that. The same Job dispatched twice is queued twice, unless it is a Unique job (below). Where a second run would do harm (a charge, an email), have the handler check first, with a row or a `Kv` key it writes when done, or pass an `idempotencyKey` as `SendDueMail` does.
 
-On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Node it is a table in the state database, and the jobs process runs it, one Job of a queue at a time unless the queue sets `concurrency`: a slow Job holds back the ones behind it on its queue, and another jobs process on the same state database adds a second at a time. A message whose process died is delivered again about a minute later.
+On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Bun it is a table in the state database, and the jobs process runs it, one Job of a queue at a time unless the queue sets `concurrency`: a slow Job holds back the ones behind it on its queue, and another jobs process on the same state database adds a second at a time. A message whose process died is delivered again about a minute later.
 
 ### Concurrency
 
@@ -100,9 +100,8 @@ export const Thumbnails = Queue.make("thumbnails", { concurrency: 5 });
 
 Without it, each Platform runs as many as it likes. With it:
 
-- **Node** runs up to 5 of a batch side by side, and claims at least 5 messages at a time. Each jobs process has its own 5.
+- **Bun** runs up to 5 of a batch side by side, and claims at least 5 messages at a time. Each jobs process has its own 5.
 - **Cloudflare** runs up to 5 batches at once, each batch one message after another (the consumer's `maxConcurrency`).
-- **AWS** runs up to 5 batches at once, each one message after another (the event source's maximum concurrency). Lambda can't go below 2, so `concurrency: 1` stops the deploy: to run one Job per key at a time, make it a Unique job instead.
 
 ### Unique jobs
 
@@ -149,9 +148,8 @@ A Job that is given up is kept on a queue of its own, which nothing consumes: `t
 
 Where they are read and retried depends on the Platform. On each, `space jobs:forget <id>` deletes one for good, once it isn't worth running, and `space jobs:forget --queue todos` all of one queue.
 
-- **Node**, and `space dev`: `space jobs:failed` lists them, with each one's id, queue, Job and error. `space jobs:retry --id <id>` sends one back to its queue to run from its first try; `--queue todos` sends back all of one queue, `--all` every one. Both read the state database that `space` finds from where it runs, so on a server run them there, with the App's `.env`.
-- **Cloudflare**: the queue `<stack>-<stage>-todos-failed`, kept 14 days, the longest Cloudflare keeps a message. `space jobs:failed --stage prod` lists them and `space jobs:retry --stage prod` sends them back, with the same flags as on Node. They use your `alchemy login`, not the App: the deployed Worker has no token or route for its failed Jobs. Reading leaves each message on the queue, hidden from other reads for a few seconds. Cloudflare counts each read as a try, though, and drops a message read 100 times, so don't list them in a loop. A retry sends the Job to `todos` first, then takes it off the failed queue: if the command stops between the two, the Job can run twice.
-- **AWS**: the SQS queue `<stack>-<stage>-todos-failed`, kept for 14 days. `space jobs:failed --stage prod`, `jobs:retry` and `jobs:forget` work as on Cloudflare, with your own AWS credentials (`AWS_PROFILE`, SSO or the `AWS_*` variables) in `AWS_REGION`. Reading hides each message from other reads for a few seconds and leaves it on the queue. Retrying a whole queue starts an SQS message move task, which sends the Jobs back in the background, as a redrive in the SQS console does; one `--id` is sent back, then deleted, so it can run twice if the command stops between the two.
+- **Bun**, and `space dev`: `space jobs:failed` lists them, with each one's id, queue, Job and error. `space jobs:retry --id <id>` sends one back to its queue to run from its first try; `--queue todos` sends back all of one queue, `--all` every one. Both read the state database that `space` finds from where it runs, so on a server run them there, with the App's `.env`.
+- **Cloudflare**: the queue `<stack>-<stage>-todos-failed`, kept 14 days, the longest Cloudflare keeps a message. `space jobs:failed --stage prod` lists them and `space jobs:retry --stage prod` sends them back, with the same flags as on Bun. They use your `alchemy login`, not the App: the deployed Worker has no token or route for its failed Jobs. Reading leaves each message on the queue, hidden from other reads for a few seconds. Cloudflare counts each read as a try, though, and drops a message read 100 times, so don't list them in a loop. A retry sends the Job to `todos` first, then takes it off the failed queue: if the command stops between the two, the Job can run twice.
 
 ## Events
 
@@ -250,13 +248,12 @@ export default app(manifest, {
 - In a cron expression the days of the week count from 0 for Sunday (7 is Sunday too), on every Platform. Cloudflare counts from 1, so the deploy writes the days as names.
 - Tasks at the same time run at once, and one failing doesn't stop the others; a failure is logged.
 
-On Cloudflare these are Cron Triggers on the Worker, and on AWS EventBridge rules that invoke the Function. On Node the schedule process runs them at the start of each matching minute; a minute it was down for is skipped, not caught up.
+On Cloudflare these are Cron Triggers on the Worker. On Bun the schedule process runs them at the start of each matching minute; a minute it was down for is skipped, not caught up.
 
 What keeps a task from running twice differs by Platform:
 
-- **Node** claims each minute in the state database, so processes that share it run a task once between them, and a task still running when it is due again skips that run, with a warning.
+- **Bun** claims each minute in the state database, so processes that share it run a task once between them, and a task still running when it is due again skips that run, with a warning.
 - **Cloudflare** runs a trigger that is delivered twice once: the first delivery claims it in the RateLimiter. A task slower than its interval does run beside itself.
-- **AWS** has neither: EventBridge delivers a trigger at least once, and a slow task overlaps its next run.
 
 So keep a task shorter than its interval and safe to run twice, or have it only dispatch a Job.
 
@@ -300,16 +297,16 @@ export default app(manifest, {
 });
 ```
 
-| Driver                                | Sends                                                    | Runs on               | Attachments up to |
-| ------------------------------------- | -------------------------------------------------------- | --------------------- | ----------------- |
-| `MailDriver.log`                      | nothing: logs the recipients and subject                 | any                   | any size          |
-| none, in `space dev`                  | nothing: logs it, and Observe shows a preview            | any                   | any size          |
-| none, deployed                        | nothing: the send fails with a `MailError`               | any                   |                   |
-| `MailDriver.memory`                   | nothing: records each message in `MailOutbox`, for tests | any                   | any size          |
-| `MailDriver.resend({...})`            | through [Resend](https://resend.com)'s HTTP API          | any                   | 28 MiB            |
-| `MailDriver.cloudflare(Outgoing)`     | through Cloudflare Email Service, from a Mailer          | Cloudflare            | 18 MiB            |
-| `MailDriver.ses(Outgoing)`            | through Amazon SES, from a Mailer                        | any; AWS needs no key | 28 MiB            |
-| `MailDriver.smtp({ host, from, ...})` | through an SMTP server                                   | Node, AWS             | 18 MiB, or yours  |
+| Driver                                | Sends                                                    | Runs on    | Attachments up to |
+| ------------------------------------- | -------------------------------------------------------- | ---------- | ----------------- |
+| `MailDriver.log`                      | nothing: logs the recipients and subject                 | any        | any size          |
+| none, in `space dev`                  | nothing: logs it, and Observe shows a preview            | any        | any size          |
+| none, deployed                        | nothing: the send fails with a `MailError`               | any        |                   |
+| `MailDriver.memory`                   | nothing: records each message in `MailOutbox`, for tests | any        | any size          |
+| `MailDriver.resend({...})`            | through [Resend](https://resend.com)'s HTTP API          | any        | 28 MiB            |
+| `MailDriver.cloudflare(Outgoing)`     | through Cloudflare Email Service, from a Mailer          | Cloudflare | 18 MiB            |
+| `MailDriver.ses(Outgoing)`            | through Amazon SES, from a Mailer                        | any        | 28 MiB            |
+| `MailDriver.smtp({ host, from, ...})` | through an SMTP server                                   | Bun        | 18 MiB, or yours  |
 
 The drivers were `Mail.log`, `Mail.resend` and so on; those names still work, deprecated, for one minor version.
 
@@ -368,7 +365,7 @@ export default app(manifest, {
 		resources(manifest),
 		// On Cloudflare:
 		MailDriver.cloudflare(Outgoing),
-		// On AWS, or anywhere with the AWS_* variables:
+		// Anywhere with the AWS_* variables:
 		// MailDriver.ses(Outgoing),
 	],
 });
@@ -377,9 +374,8 @@ export default app(manifest, {
 The sender is `no-reply@<domain>` unless the driver's `from` or the Mailable's names another, which must be on the Mailer's domain. `Mail.sender({ domain })`, the old way to declare one, still works, deprecated, for one minor version. Deploying a Mailer:
 
 - On Cloudflare, it turns on Email Service sending for the domain, in the zone it belongs to, and gives the App a `send_email` binding.
-- On AWS, it creates an SES email identity for the domain and lets the Function's role send from it. Add the identity's DKIM records to your DNS yourself, and ask AWS to move the account out of the SES sandbox to mail anyone.
 
-`MailDriver.ses` signs its requests with the `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` variables, and sends in `AWS_REGION`. Lambda sets them from the Function's role. Anywhere else, pass `region` and `credentials`.
+`MailDriver.ses` signs its requests with the `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` variables, and sends in `AWS_REGION`, or takes `region` and `credentials` as options. With SES, verify the domain as an SES identity in your AWS account yourself, and add its DKIM records to your DNS.
 
 `MailDriver.smtp` needs no Mailer: it signs in to any SMTP server, such as your provider's or a local Mailpit. It speaks TLS from the start on port 465, upgrades with STARTTLS elsewhere and fails when the server can't, and won't send a password without TLS. It needs `node:net`, so it doesn't run on Cloudflare.
 
@@ -458,10 +454,6 @@ Each mail's original bytes are kept first, in a bucket the Inbox brings along (`
 `Mail.inbox(...)` is the deprecated old name of `Inbox.make(...)`. Deploying an Inbox:
 
 - On Cloudflare, it turns on Email Routing for the zone, and for the subdomain when the Inbox has one, and routes each address to the App's Worker. The Worker's `email` handler runs the Inbox's handler.
-- On AWS, it adds an SES receipt rule per Inbox. The rule stores each mail in the Inbox's bucket under `incoming/` and invokes the App's Function, which runs the handler and then deletes that copy. The deploy also verifies the domain as an SES identity and makes the stage's rule set the active one. Add the identity's DKIM records yourself, plus an MX record pointing the domain at `inbound-smtp.<region>.amazonaws.com`. Some limits:
-  - SES receives mail only in some regions. Deploying an Inbox anywhere else stops with `DEPLOY_INBOX_REGION`.
-  - An account has one active rule set per region, so give one stage per region the Inboxes.
-  - SES has already accepted the mail when the handler runs. `mail.forward` fails with an `InboxError`, and `mail.reject` (or mail to an unknown address) is only logged, not bounced.
 
 In `space dev` the App takes test mail at `POST /_space/inbox?to=<address>&from=<address>`, whose body is a raw message, and answers with what the handler did. Observe's Mail screen has a form that sends one:
 

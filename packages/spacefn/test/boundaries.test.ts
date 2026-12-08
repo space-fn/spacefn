@@ -16,7 +16,7 @@ const CLOUDFLARE = rule(
 	"cloudflare",
 	/^(cloudflare:.*|@cloudflare\/.*|spacefn\/cloudflare(\/runtime)?|@effect\/sql-d1|@effect\/sql-sqlite-do)$/,
 );
-// The node Platform's runtime runs on Node, and on Bun when it is there.
+// The Bun Platform's runtime runs on Bun, and on Node in tests and `space dev`.
 const NODE_PLATFORM = rule(
 	"node Platform",
 	/^(bun|bun:.*|@types\/bun|spacefn\/node(\/runtime)?|@effect\/platform-bun|@effect\/sql-sqlite-bun)$/,
@@ -28,7 +28,7 @@ const EFFECT = rule("effect", /^(effect|@effect\/.*)(\/.*)?$/);
 const SELF = rule("spacefn", /^spacefn(\/.*)?$/);
 const NODE = rule("node builtins", /^node:.*$/);
 
-type Area = "sql" | "core" | "cloudflare" | "node" | "aws" | "infra";
+type Area = "sql" | "core" | "cloudflare" | "bun" | "infra";
 
 interface Boundary {
 	/** Imports the area never makes. */
@@ -41,13 +41,13 @@ interface Boundary {
 }
 
 const BOUNDARIES: Record<Area, Boundary> = {
-	// Pure SQL tooling. Only the `spacefn/internal/sql/node` helpers (fs, node:sqlite) may touch Node.
+	// Pure SQL tooling. Only the `spacefn/internal/sql/node` helpers (fs, node:sqlite) may touch Bun.
 	sql: {
 		forbid: [ALCHEMY, CLOUDFLARE, NODE_PLATFORM, PLATFORM, INFRA, EFFECT, SELF],
 		runtimeForbid: [NODE],
 		nodeOnly: /^sql\/node\//,
 	},
-	// Codegen only ever runs in Node (the CLI uses it), so it may use node:* builtins.
+	// Codegen only ever runs in Bun (the CLI uses it), so it may use node:* builtins.
 	core: {
 		forbid: [ALCHEMY, CLOUDFLARE, NODE_PLATFORM, PLATFORM, INFRA],
 		runtimeForbid: [NODE],
@@ -56,13 +56,11 @@ const BOUNDARIES: Record<Area, Boundary> = {
 		reaches: ["sql"],
 	},
 	cloudflare: { forbid: [ALCHEMY, NODE_PLATFORM, INFRA, PLATFORM_NODE] },
-	node: { forbid: [ALCHEMY, CLOUDFLARE, INFRA, PLATFORM_NODE] },
-	// Lambda runs Node, without Bun.
-	aws: { forbid: [ALCHEMY, CLOUDFLARE, NODE_PLATFORM, INFRA, PLATFORM_NODE] },
+	bun: { forbid: [ALCHEMY, CLOUDFLARE, INFRA, PLATFORM_NODE] },
 	infra: { forbid: [] },
 };
 
-const AREAS = ["sql", "cloudflare", "node", "aws", "infra"] as const;
+const AREAS = ["sql", "cloudflare", "bun", "infra"] as const;
 
 /** The area of a path relative to src/. */
 const areaOf = (rel: string): Area => {

@@ -1,5 +1,5 @@
 // The Telemetry store: where raw spans, logs and metrics go. SQLite (Observe's own
-// Database) in `space dev`, ClickHouse on Node, Bun and AWS, Basin on Cloudflare.
+// Database) in `space dev` and by default on Bun, ClickHouse when asked, Basin on Cloudflare.
 import { Context, Effect } from "effect";
 
 import type { DbConnection } from "../db/connection.ts";
@@ -58,6 +58,19 @@ export class TelemetryStore extends Context.Service<TelemetryStore, Store>()(
 
 const DEFAULT_LIMIT = 500;
 
+/** How long a batch's key is kept: far longer than an exporter goes on retrying. */
+export const KEY_MS = 86_400_000;
+
+/** A batch's identity, a SHA-256 of its rows: what is sent again has the same one. */
+export const batchKey = (batch: unknown) =>
+	Effect.promise(async () => {
+		const digest = await crypto.subtle.digest(
+			"SHA-256",
+			new TextEncoder().encode(JSON.stringify(batch)),
+		);
+		return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+	});
+
 /** `where` clauses for a filter, with `?` parameters; `time` is the column the window is on. */
 export const whereOf = (
 	time: string,
@@ -75,13 +88,23 @@ export const whereOf = (
 	if (filter.app) add((p) => `app = ${p}`, filter.app);
 	if (filter.traceId) add((p) => `trace_id = ${p}`, filter.traceId);
 	if (filter.name) add((p) => `name = ${p}`, filter.name);
-	if (filter.namePrefix) add((p) => `name LIKE ${p}`, `${filter.namePrefix}%`);
-	if (filter.rootOnly) clauses.push("parent_id IS NULL");
+	// A range, not `LIKE`: exact in case and in `%` and `_`, the same on every store.
+	// Every name that starts with the prefix sorts from it to it followed by the last code point.
+	if (filter.namePrefix) {
+		add((p) => `name >= ${p}`, filter.namePrefix);
+		add((p) => `name < ${p}`, `${filter.namePrefix}\u{10FFFF}`);
+	}
+	// Where an App's part of a trace starts (`isRoot`): no parent, or a request the
+	// server answered for a caller whose trace it joined, which has the caller's span as parent.
+	if (filter.rootOnly) clauses.push("(parent_id IS NULL OR kind = 2)");
 	if (filter.errorOnly) clauses.push("error = 1");
 	if (filter.minDuration !== undefined) add((p) => `duration >= ${p}`, filter.minDuration);
 	if (filter.level) add((p) => `level = ${p}`, filter.level);
 	return { where: clauses.join(" AND "), params };
 };
+
+/** A nullable text column: `""` stays `""`, only a missing value is `null`. */
+const text = (value: unknown) => (typeof value === "string" ? value : null);
 
 const json = (text: unknown): Attributes => {
 	try {
@@ -95,7 +118,7 @@ const json = (text: unknown): Attributes => {
 export const spanOf = (row: Record<string, unknown>): SpanRow => ({
 	traceId: String(row.trace_id),
 	spanId: String(row.span_id),
-	parentId: (row.parent_id as string) || null,
+	parentId: text(row.parent_id),
 	app: String(row.app),
 	platform: String(row.platform),
 	name: String(row.name),
@@ -103,9 +126,9 @@ export const spanOf = (row: Record<string, unknown>): SpanRow => ({
 	start: Number(row.start),
 	duration: Number(row.duration),
 	error: Number(row.error) === 1,
-	errorType: (row.error_type as string) || null,
-	errorMessage: (row.error_message as string) || null,
-	stack: (row.stack as string) || null,
+	errorType: text(row.error_type),
+	errorMessage: text(row.error_message),
+	stack: text(row.stack),
 	attributes: json(row.attributes),
 });
 
@@ -115,8 +138,8 @@ export const logOf = (row: Record<string, unknown>): LogRow => ({
 	platform: String(row.platform),
 	level: String(row.level),
 	message: String(row.message),
-	traceId: (row.trace_id as string) || null,
-	spanId: (row.span_id as string) || null,
+	traceId: text(row.trace_id),
+	spanId: text(row.span_id),
 	attributes: json(row.attributes),
 });
 
@@ -232,14 +255,26 @@ export const sqliteStore = (connection: DbConnection): Store => {
 	};
 	return {
 		name: "sqlite",
-		write: ({ spans, logs, metrics }) => {
-			const statements = [
-				...inserts("spans", SPAN_COLUMNS, spans.map(spanValues)),
-				...inserts("logs", LOG_COLUMNS, logs.map(logValues)),
-				...inserts("metrics", METRIC_COLUMNS, metrics.map(metricValues)),
-			];
-			return statements.length ? connection.atomic(statements) : Effect.void;
-		},
+		// A batch sent again, as an exporter retries one whose answer it lost, is written once.
+		write: (batch) =>
+			Effect.gen(function* () {
+				const statements = [
+					...inserts("spans", SPAN_COLUMNS, batch.spans.map(spanValues)),
+					...inserts("logs", LOG_COLUMNS, batch.logs.map(logValues)),
+					...inserts("metrics", METRIC_COLUMNS, batch.metrics.map(metricValues)),
+				];
+				if (statements.length === 0) return;
+				const key = yield* batchKey(batch);
+				const seen = yield* query(connection, "SELECT 1 FROM written_batches WHERE key = ?", [key]);
+				if (seen.length) return;
+				yield* connection.atomic([
+					{
+						sql: "INSERT INTO written_batches (key, time) VALUES (?, ?)",
+						params: [key, Date.now()],
+					},
+					...statements,
+				]);
+			}),
 		spans: (filter) => select("spans", "start", filter, spanOf, "name"),
 		logs: (filter) => select("logs", "time", filter, logOf, "message"),
 		metrics: (filter) => select("metrics", "time", filter, metricOf),
@@ -248,6 +283,7 @@ export const sqliteStore = (connection: DbConnection): Store => {
 				{ sql: "DELETE FROM spans WHERE start < ?", params: [before] },
 				{ sql: "DELETE FROM logs WHERE time < ?", params: [before] },
 				{ sql: "DELETE FROM metrics WHERE time < ?", params: [before] },
+				{ sql: "DELETE FROM written_batches WHERE time < ?", params: [Date.now() - KEY_MS] },
 			]),
 	};
 };

@@ -54,8 +54,10 @@ describe("space dev on Cloudflare (alchemy dev)", () => {
 		});
 		await until(() => /ready at (http:\/\/\S+)/.test(dev.log()));
 		base = /ready at (http:\/\/\S+)/.exec(dev.log())![1]!.replace(/\/$/, "");
-		// On a busy runner workerd can still drop the first request after "ready at".
+		// On a busy runner workerd can still drop the first request after "ready at". robots.txt
+		// is a static file, so a path with no route also warms the Worker, without writing.
 		await until(async () => (await fetch(`${base}/robots.txt`)).ok, 20_000);
+		await until(async () => (await fetch(`${base}/no-such-page`)).status === 404, 20_000);
 	}, 90_000);
 	afterAll(async () => {
 		await interrupt(dev);

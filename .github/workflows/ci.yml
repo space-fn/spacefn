@@ -53,3 +53,28 @@ jobs:
         with:
           path: .ci-passed
           key: ci-passed-${{ needs.passed.outputs.tree }}
+
+  # Bun apps run on arm64 hosts such as a Raspberry Pi, so a scaffolded Bun app, on this
+  # commit's spacefn, must build its image for linux/arm64. An arm64 runner builds it natively.
+  arm64-image:
+    needs: passed
+    if: needs.passed.outputs.hit != 'true'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter spacefn --filter spacefn-docs --filter create-spacefn build
+      - name: Scaffold a Bun app on the packed packages
+        run: |
+          node packages/create-spacefn/dist/index.js "$RUNNER_TEMP/app" --platform bun --no-lint
+          for dir in packages/spacefn packages/docs; do (cd "$dir" && pnpm pack --pack-destination "$RUNNER_TEMP/app"); done
+          cd "$RUNNER_TEMP/app"
+          node -e 'const fs = require("node:fs"); const p = JSON.parse(fs.readFileSync("package.json", "utf8")); for (const file of fs.readdirSync(".").filter((f) => f.endsWith(".tgz"))) { const name = file.replace(/-\d.*$/, ""); for (const deps of [p.dependencies, p.devDependencies]) if (deps?.[name]) deps[name] = `file:./${file}`; } fs.writeFileSync("package.json", JSON.stringify(p, null, 2) + "\n");'
+      - name: Build its image for linux/arm64
+        working-directory: ${{ runner.temp }}/app
+        run: docker buildx build --platform linux/arm64 -f configs/Dockerfile .

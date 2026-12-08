@@ -7,17 +7,16 @@ import type { DbOpen, MigrateOn } from "./database.ts";
 export type SqliteDriver = "d1" | "durable-object" | "libsql";
 
 /**
- * How a Postgres database is reached. `postgres`: any server at
- * `<BINDING>_URL` (Supabase, RDS, a container). `neon`: the Platform makes a
- * Neon project, behind Hyperdrive on Cloudflare.
+ * How a Postgres database is reached: any server at `<BINDING>_URL` (Neon,
+ * Supabase, RDS, a container), behind Hyperdrive on Cloudflare.
  */
-export type PostgresDriver = "postgres" | "neon";
+export type PostgresDriver = "postgres";
 
 export type DbDriver = SqliteDriver | PostgresDriver;
 
 export type { DbDialect };
 
-export const POSTGRES_DRIVERS: readonly DbDriver[] = ["postgres", "neon"];
+export const POSTGRES_DRIVERS: readonly DbDriver[] = ["postgres"];
 
 /** The dialect a driver speaks. */
 export const dialectOf = (driver: DbDriver): DbDialect =>
@@ -71,7 +70,7 @@ export const Database = {
 	 * ```ts
 	 * // infra/db.ts
 	 * export const Main = Database.make("main", { dialect: "sqlite" });
-	 * export const Shop = Database.make("shop", { dialect: "postgres", driver: "neon" });
+	 * export const Shop = Database.make("shop", { dialect: "postgres" });
 	 * ```
 	 */
 	make: <const Name extends string>(
@@ -92,7 +91,7 @@ export const Database = {
 				message: `Database "${name}" is ${dialect}, but its driver ${options.driver} is not`,
 				hint:
 					dialect === "postgres"
-						? 'Use driver "postgres" or "neon".'
+						? 'Use driver "postgres".'
 						: 'Use driver "d1", "durable-object" or "libsql", or dialect "postgres".',
 				file: "infra/db.ts",
 			});

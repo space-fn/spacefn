@@ -4,9 +4,11 @@ icon: home
 
 # Introduction
 
+**Write the app. spacefn writes the wiring.**
+
 spacefn is a full-stack TypeScript framework built on [Effect](https://effect.website). You write pages, HTTP endpoints, SQL, background jobs and tests in folders with fixed names. spacefn reads those folders and writes the wiring for you into `.space/`. The `space` CLI then runs, tests, builds and deploys the app.
 
-The same app runs on **Cloudflare Workers**, on **Node** (in Docker), or on **AWS Lambda**. You pick one in `infra/app.ts`, and your app code doesn't change.
+The same app runs on **Cloudflare Workers** or on **Bun** (in Docker). You pick one in `infra/app.ts`, and your app code doesn't change.
 
 **Where to start.** Read [Getting started](1-getting-started.md) to make an app and change it, then [Conventions](2-conventions.md) for the rules. After that, read what you need. [Best practices](3-best-practices.md) says how to keep an app easy to change as it grows.
 
@@ -20,8 +22,7 @@ The same app runs on **Cloudflare Workers**, on **Node** (in Docker), or on **AW
 | -------------------------------------------------- | -------------------------------------------------------------------------- |
 | [Deployment](5-deployment/index.md)                | `space deploy`, stages, telemetry                                          |
 | [Cloudflare](5-deployment/1-cloudflare.md)         | What a deploy creates, domains, local dev                                  |
-| [Node](5-deployment/2-node.md)                     | The processes, the image, Fly, Railway, Hetzner, Kubernetes                |
-| [AWS](5-deployment/3-aws.md)                       | Lambda, DynamoDB, S3, SQS, EventBridge, databases                          |
+| [Bun](5-deployment/2-bun.md)                       | The processes, the image, Fly, Railway, Hetzner, Kubernetes                |
 | [Infrastructure](5-deployment/4-infrastructure.md) | `infra/app.ts`, `Stack`, Platforms, `variables`, state                     |
 | [CI/CD](5-deployment/5-ci-cd.md)                   | Cloudflare tokens and dashboard, GitHub Actions, GitLab CI, preview stages |
 
@@ -46,12 +47,13 @@ The same app runs on **Cloudflare Workers**, on **Node** (in Docker), or on **AW
 
 **Reference**
 
-| Page                                          | What it covers                                                  |
-| --------------------------------------------- | --------------------------------------------------------------- |
-| [Configuration](7-reference/1-config.md)      | `infra/app.ts`, `infra/env.ts`, `configs/vite.ts`, `.env` files |
-| [CLI](7-reference/2-cli.md)                   | Every `space` command                                           |
-| [Writing docs](7-reference/3-writing-docs.md) | Your app's own `docs/`, in the same reader                      |
-| [Errors](7-reference/4-errors.md)             | Every error code spacefn prints, and what to do about it        |
+| Page                                            | What it covers                                                  |
+| ----------------------------------------------- | --------------------------------------------------------------- |
+| [Configuration](7-reference/1-config.md)        | `infra/app.ts`, `infra/env.ts`, `configs/vite.ts`, `.env` files |
+| [CLI](7-reference/2-cli.md)                     | Every `space` command                                           |
+| [Writing docs](7-reference/3-writing-docs.md)   | Your app's own `docs/`, in the same reader                      |
+| [Errors](7-reference/4-errors.md)               | Every error code spacefn prints, and what to do about it        |
+| [How spacefn works](7-reference/5-internals.md) | Codegen, the Vite plugin, the wiring and a request's path       |
 
 **Examples.** Every convention here is shown in full by an app in the repo's `examples/`, tested and shipped with these docs in `node_modules/spacefn-docs/examples/`: the starters, Tailwind, Lightning CSS and a database per shop on Effect UI pages, and Datastar with Rocket.
 

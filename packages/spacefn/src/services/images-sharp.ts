@@ -1,5 +1,5 @@
 /**
- * Images on `sharp`, for Node, Bun and AWS, as `spacefn/internal/sharp`: kept out
+ * Images on `sharp`, for Bun, as `spacefn/internal/sharp`: kept out
  * of the shared runtime, so a Worker's bundle never sees its dynamic import.
  */
 import { Effect, Layer, Option } from "effect";

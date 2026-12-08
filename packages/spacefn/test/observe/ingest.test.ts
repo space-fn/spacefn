@@ -43,7 +43,7 @@ import { likePattern, type Store } from "../../src/observe/store.ts";
 const resource = {
 	attributes: [
 		{ key: "app", value: { stringValue: "shops" } },
-		{ key: "platform", value: { stringValue: "node" } },
+		{ key: "platform", value: { stringValue: "bun" } },
 	],
 };
 
@@ -52,7 +52,7 @@ const span = (overrides: Partial<SpanRow> = {}): SpanRow => ({
 	spanId: "s1",
 	parentId: null,
 	app: "shops",
-	platform: "node",
+	platform: "bun",
 	name: "Page /",
 	kind: 2,
 	start: 1_000,
@@ -142,7 +142,7 @@ describe("OTLP decoding", () => {
 			traceId: "ab01",
 			parentId: null,
 			app: "shops",
-			platform: "node",
+			platform: "bun",
 			start: 1_700_000_000_000,
 			duration: 12.5,
 			error: true,
@@ -355,7 +355,7 @@ describe("sampling logs", () => {
 	const log = (overrides: Partial<LogRow> = {}): LogRow => ({
 		time: 1,
 		app: "shops",
-		platform: "node",
+		platform: "bun",
 		level: "INFO",
 		message: "hello",
 		traceId: null,
@@ -493,6 +493,7 @@ describe("retention", () => {
 				`DELETE FROM rollups WHERE hour < ? [${70 * 24 * HOUR}]`,
 				`DELETE FROM exception_groups WHERE last_seen < ? [${70 * 24 * HOUR}]`,
 				`DELETE FROM exception_groups WHERE LENGTH(fingerprint) = 9 AND last_seen < ? [${100 * 24 * HOUR - 2 * HOUR}]`,
+				`DELETE FROM counted_batches WHERE time < ? [${99 * 24 * HOUR}]`,
 			]);
 		}),
 	);
@@ -550,7 +551,9 @@ describe("stores", () => {
 						result: {
 							rows: [
 								{ ...rowOf(span()), name: "Page /" },
-								{ ...rowOf(span()), name: "Job X" },
+								{ ...rowOf(span({ spanId: "s2" })), name: "Job X" },
+								// A batch Pipelines delivered again.
+								{ ...rowOf(span()), name: "Page /" },
 							],
 						},
 					});
@@ -561,6 +564,8 @@ describe("stores", () => {
 			expect(sent.spans?.[0]).toMatchObject({ trace_id: "t1", name: "Page /", error: 0 });
 			const found = yield* store.spans({ since: 5, app: "o'neil", search: "page" });
 			expect(found.map((s) => s.name)).toEqual(["Page /"]);
+			const all = yield* store.spans({ since: 0 });
+			expect(all.map((s) => s.spanId)).toEqual(["s1", "s2"]);
 			expect(queries[0]).toBe(
 				"SELECT * FROM observe.spans WHERE start >= 5 AND app = 'o''neil' ORDER BY start DESC LIMIT 5000",
 			);

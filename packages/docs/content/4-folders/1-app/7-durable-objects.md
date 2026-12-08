@@ -18,7 +18,7 @@ app/durable-objects/
 spacefn exports each class from the Worker, and the Cloudflare Platform creates and binds it. You don't write a `wrangler.toml`.
 
 - Only files directly in the folder count. Their names are lowercase letters, digits and `-`, starting with a letter; anything else is `NAME_INVALID`.
-- On Node or AWS, a file here stops `space gen` with `PLATFORM_UNSUPPORTED`. Use a database row and a queue there instead.
+- On Bun, a file here stops `space gen` with `PLATFORM_UNSUPPORTED`. Use a database row and a queue there instead.
 - Their types come from Cloudflare: add `@cloudflare/workers-types` to the app's dev dependencies, and to `types` in `configs/tsconfig.json`.
 
 ## An object with its own database

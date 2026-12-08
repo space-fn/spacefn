@@ -8,20 +8,20 @@ spacefn gives every app five services for the things most apps need: small value
 
 Call them through their class, such as `yield* Kv.get(key)`. What backs them depends on where the app runs. `yield* Kv` gives the whole service, to pass around.
 
-| Service     | What it's for                           | Cloudflare                 | Node                            | AWS                   |
-| ----------- | --------------------------------------- | -------------------------- | ------------------------------- | --------------------- |
-| `Kv`        | strings by key, with an optional expiry | Workers KV                 | the state database              | DynamoDB              |
-| `Blob`      | files and uploads                       | R2                         | a folder, `.space/data/blob`    | S3                    |
-| `Queue`     | background jobs                         | Cloudflare Queues          | the state database              | SQS                   |
-| `Bus`       | change notices to live pages            | a Durable Object per topic | the state database, plus memory | none: nothing is sent |
-| `RateLimit` | counting hits per key                   | a Durable Object per key   | the state database              | DynamoDB              |
-| `Lock`      | one holder at a time per key            | a Durable Object per key   | the state database              | DynamoDB              |
+| Service     | What it's for                           | Cloudflare                 | Bun                             |
+| ----------- | --------------------------------------- | -------------------------- | ------------------------------- |
+| `Kv`        | strings by key, with an optional expiry | Workers KV                 | the state database              |
+| `Blob`      | files and uploads                       | R2                         | a folder, `.space/data/blob`    |
+| `Queue`     | background jobs                         | Cloudflare Queues          | the state database              |
+| `Bus`       | change notices to live pages            | a Durable Object per topic | the state database, plus memory |
+| `RateLimit` | counting hits per key                   | a Durable Object per key   | the state database              |
+| `Lock`      | one holder at a time per key            | a Durable Object per key   | the state database              | DynamoDB |
 
 More are built on them: a [`Bucket`](#buckets) of your own, typed [`Cache`](#cache) entries and [Features](#features) on `Kv`, an [`Http`](#http) client and [encryption](#encryption). Email has its own service, `Mail`; see [Mail](7-jobs.md#mail).
 
 On Cloudflare, the Platform creates the KV namespace and the R2 bucket behind `Kv` and `Blob` for every App (R2 must be enabled on the account).
 
-On Node, the web server, the Jobs and the schedule run in separate processes, so these services keep their data in a shared libSQL **state database**: `.space/data/state.db` locally, or `SPACE_STATE_URL` (and `SPACE_STATE_AUTH_TOKEN`) for a remote one. See [Deploying](../5-deployment/2-node.md).
+On Bun, the web server, the Jobs and the schedule run in separate processes, so these services keep their data in a shared libSQL **state database**: `.space/data/state.db` locally, or `SPACE_STATE_URL` (and `SPACE_STATE_AUTH_TOKEN`) for a remote one. See [Deploying](../5-deployment/2-bun.md).
 
 ## Kv
 
@@ -39,11 +39,10 @@ A `ttl` has to be above zero and finite, or `set` fails with a `KvError`: leave 
 
 The stores have their own limits, so keep keys and values small enough for the tightest one you deploy to:
 
-| Platform   | Key                                          | Value    |
-| ---------- | -------------------------------------------- | -------- |
-| Cloudflare | 512 bytes, not empty, not `.` or `..`        | 25 MB    |
-| AWS        | key and value share one 400 KB DynamoDB item | 400 KB   |
-| Node       | no limit                                     | no limit |
+| Platform   | Key                                   | Value    |
+| ---------- | ------------------------------------- | -------- |
+| Cloudflare | 512 bytes, not empty, not `.` or `..` | 25 MB    |
+| Bun        | no limit                              | no limit |
 
 ## Blob
 
@@ -69,7 +68,7 @@ const keys = yield* Blob.list({ prefix: `attachments/${todoId}/`, limit: 100 });
 yield* Blob.delete(key);
 ```
 
-`Blob.list` returns keys in key order, and without a `limit` it returns every key under the prefix, so give one when the prefix can grow. An empty key is refused. Keep keys apart by more than their case: on Node the objects are files, and a file system that ignores case (macOS by default) holds `A.png` and `a.png` as one.
+`Blob.list` returns keys in key order, and without a `limit` it returns every key under the prefix, so give one when the prefix can grow. An empty key is refused. Keep keys apart by more than their case: on Bun the objects are files, and a file system that ignores case (macOS by default) holds `A.png` and `a.png` as one.
 
 To send a stored object to a browser, return `Blob.download(object)` from the handler. A file a user uploaded is theirs, not the App's, so it is a download by default, and it is never served as a page: HTML, SVG, XML and scripts go out as `application/octet-stream`, with `nosniff` and a sandbox policy.
 
@@ -96,7 +95,7 @@ yield* Blob.put(key, Stream.fromReadableStream({ evaluate: () => file.stream(), 
 });
 ```
 
-The size is needed up front: R2 takes a stream only with its length, and on AWS anything over 8 MiB goes up to S3 in parts. A stream that ends short of `size`, or runs past it, fails the `put` with a `BlobError`, and the object that was there stays as it was.
+The size is needed up front: R2 takes a stream only with its length. A stream that ends short of `size`, or runs past it, fails the `put` with a `BlobError`, and the object that was there stays as it was.
 
 ## Buckets
 
@@ -113,7 +112,7 @@ yield* Attachments.put(key, bytes, { contentType: "application/pdf" });
 const file = yield* Attachments.get(key); // Option<{ body, size, contentType, uploadedAt }>
 ```
 
-It has `Blob`'s methods. A deploy makes it an R2 bucket on Cloudflare and an S3 bucket on AWS; on Node it's a folder, `.space/data/buckets/attachments`. In tests it's in memory.
+It has `Blob`'s methods. A deploy makes it an R2 bucket on Cloudflare; on Bun it's a folder, `.space/data/buckets/attachments`. In tests it's in memory.
 
 ### Signed URLs
 
@@ -124,11 +123,11 @@ const url = yield* Attachments.signedUrl(key, { expiresIn: "15 minutes" });
 // "/_space/blob/attachments/invoices%2F42.pdf?exp=1765180800&sig=…"
 ```
 
-It's the App's own path, relative to its origin, signed with `APP_KEY`; a link signed with a key in `APP_PREVIOUS_KEYS` still works after a rotation. The App serves it the way `Blob.download` would, so add `inline: true` to show it in the page. Changing the key, the expiry or the bucket in the link makes it a 403, and the App serves only the buckets it lists in `uses`. On Cloudflare and Node the App streams the object; on AWS it answers with a redirect to an S3 link that lasts five minutes at most, so the bytes don't pass through Lambda.
+It's the App's own path, relative to its origin, signed with `APP_KEY`; a link signed with a key in `APP_PREVIOUS_KEYS` still works after a rotation. The App serves it the way `Blob.download` would, so add `inline: true` to show it in the page. Changing the key, the expiry or the bucket in the link makes it a 403, and the App serves only the buckets it lists in `uses`. The App streams the object.
 
 ### Direct uploads
 
-A **direct upload** goes from the browser straight to the store, so a big file never passes through the App (a Worker or a Lambda can only take so much of a request body). Make the bucket with `directUploads`:
+A **direct upload** goes from the browser straight to the store, so a big file never passes through the App (a Worker can only take so much of a request body). Make the bucket with `directUploads`:
 
 ```ts [infra/storage.ts]
 export const Videos = Bucket.make("videos", { directUploads: true });
@@ -152,8 +151,7 @@ The type and the size are signed into the URL, so the store refuses any other fi
 | Platform   | Where the PUT goes                                            | What the deploy adds                                     |
 | ---------- | ------------------------------------------------------------- | -------------------------------------------------------- |
 | Cloudflare | R2's S3 endpoint                                              | a CORS rule for PUT, and an R2 API token for this bucket |
-| AWS        | S3                                                            | a CORS rule for PUT                                      |
-| Node       | the App, `/_space/blob/<bucket>/<key>`, signed with `APP_KEY` | nothing: the App writes the stream to disk               |
+| Bun        | the App, `/_space/blob/<bucket>/<key>`, signed with `APP_KEY` | nothing: the App writes the stream to disk               |
 
 The CORS rule lets a PUT come from any origin: each URL is signed for one key, type and size, so the origin adds nothing to check. On Cloudflare the token reaches the Worker as `BUCKET_<NAME>_S3`, so don't give a variable that name.
 
@@ -198,7 +196,7 @@ export const complete = (todo: Todo) =>
 
 Requests that miss the same entry together share one run of `effect`: the others wait for it (up to 10 seconds) and read its result. That holds inside one isolate or process, so an expired entry costs one run per instance, not one per request.
 
-Every Platform keeps Kv across restarts, so a cache entry does too: Workers KV on Cloudflare, DynamoDB on AWS, the state database on Node.
+Every Platform keeps Kv across restarts, so a cache entry does too: Workers KV on Cloudflare, the state database on Bun.
 
 For effect's `PersistedCache`, with an in-memory cache in front and concurrent lookups of a key run once, add `Cache.persistence` to the entry's `services`: it backs `effect/persistence` with the same Kv.
 
@@ -313,7 +311,7 @@ A queue is a Resource, `export const Todos = Queue.make("todos")` in `infra/queu
 yield* Bus.publish("todos", "changed");
 ```
 
-Every subscriber to the topic gets the message; nothing is stored, so only those subscribed right now see it. `Bus.watch(topics, effect)` is a Stream of `effect`'s result, then again after each message on `topics`; it subscribes before the first run, so no change in between is missed. Datastar pages use it through `Datastar.watch` (see [Pages](3-pages.md#live-updates)), and Queries through `refreshOn` (see [Pages](3-pages.md#live-queries)); a dispatched Event is published on the topic `event:<Tag>`. On Node, subscribers in the same process get it at once and those in other processes within about a quarter of a second; a subscriber more than 1,024 messages behind on a topic loses the oldest.
+Every subscriber to the topic gets the message; nothing is stored, so only those subscribed right now see it. `Bus.watch(topics, effect)` is a Stream of `effect`'s result, then again after each message on `topics`; it subscribes before the first run, so no change in between is missed. Datastar pages use it through `Datastar.watch` (see [Pages](3-pages.md#live-updates)), and Queries through `refreshOn` (see [Pages](3-pages.md#live-queries)); a dispatched Event is published on the topic `event:<Tag>`. On Bun, subscribers in the same process get it at once and those in other processes within about a quarter of a second; a subscriber more than 1,024 messages behind on a topic loses the oldest.
 
 ## Rate limits
 
@@ -340,7 +338,7 @@ Each client gets 60 requests a minute on each route under `app/routes/api/`. In 
 
 Counts are fixed windows, and every process and instance agrees on them.
 
-On Cloudflare each key is a Durable Object: a hit is a request to it with a storage read and write, and an alarm clears it when its window ends. That is what makes the count exact everywhere, and it is billed per hit, so a flood from many addresses costs as many objects. Put a Cloudflare WAF rate limiting rule in front for floods, and keep `RateLimit` for the limits that have to be exact (a login, a password reset). A window ends and the count starts again, so a burst across the boundary can pass up to twice the limit: set limits with that in mind. On AWS a window starts on the clock (every 15 minutes from the hour, say); on Cloudflare and Node it starts at the first hit, so `Retry-After` differs between them. A `window` has to be above zero and finite, or `hit` dies.
+On Cloudflare each key is a Durable Object: a hit is a request to it with a storage read and write, and an alarm clears it when its window ends. That is what makes the count exact everywhere, and it is billed per hit, so a flood from many addresses costs as many objects. Put a Cloudflare WAF rate limiting rule in front for floods, and keep `RateLimit` for the limits that have to be exact (a login, a password reset). A window ends and the count starts again, so a burst across the boundary can pass up to twice the limit: set limits with that in mind. A window starts at the first hit. A `window` has to be above zero and finite, or `hit` dies.
 
 `clientNetwork` is the key to count a client by: `clientAddress`, with an IPv6 address as its /64 (`2001:db8:1:2::/64`), since one IPv6 connection has that many addresses to send from. `clientAddress` is Cloudflare's `cf-connecting-ip`, else the connection's address. When the server doesn't know the address, both are `"unknown"`, so those requests share one count.
 
@@ -369,7 +367,7 @@ if (Option.isSome(lock)) {
 }
 ```
 
-`ttl` is required: a holder that crashes keeps the Lock until it passes, and then it is free. Pick one longer than the work takes; nothing extends it. The Lock is on one source of truth, never on `Kv`, which can lag: a Durable Object per key on Cloudflare, the `space_lock` table in the state database on Node, a conditional write on the Kv table (under `lock:`) on AWS, and memory in tests.
+`ttl` is required: a holder that crashes keeps the Lock until it passes, and then it is free. Pick one longer than the work takes; nothing extends it. The Lock is on one source of truth, never on `Kv`, which can lag: a Durable Object per key on Cloudflare, the `space_lock` table in the state database on Bun, and memory in tests.
 
 ## Your own services
 

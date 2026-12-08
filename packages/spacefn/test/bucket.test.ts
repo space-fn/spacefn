@@ -4,10 +4,10 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
 
 import { App, type RequirementsOf } from "../src/apps.ts";
-import { bucketLayer } from "../src/node/blob.ts";
+import { bucketLayer } from "../src/bun/blob.ts";
 import { Bucket } from "../src/services/bucket.ts";
 import { Queue } from "../src/services/queue.ts";
-import { dir } from "./node/helpers.ts";
+import { dir } from "./bun/helpers.ts";
 
 const Uploads = Bucket.make("uploads");
 const Avatars = Bucket.make("avatars");
@@ -75,7 +75,7 @@ describe("Bucket", () => {
 		),
 	);
 
-	it.live("keeps a directory per bucket on Node", () =>
+	it.live("keeps a directory per bucket on Bun", () =>
 		Effect.gen(function* () {
 			yield* upload;
 			yield* Avatars.put("ada.png", new Uint8Array([1]));

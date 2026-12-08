@@ -11,7 +11,7 @@ import { constantTimeEqual, fromBase64Url, randomBytes, toBase64Url } from "./en
  */
 export const MAX_ITERATIONS = 100_000;
 /**
- * OWASP's count for PBKDF2-SHA256. Pass it as `iterations` on Node and AWS;
+ * OWASP's count for PBKDF2-SHA256. Pass it as `iterations` on Bun;
  * a Worker can neither make nor verify such a hash, so an App that may move
  * to Cloudflare keeps the default.
  */
@@ -35,8 +35,8 @@ export class WeakPassword extends Schema.TaggedError<WeakPassword>()("WeakPasswo
 export interface PasswordOptions {
 	/**
 	 * Iterations for new hashes, and the target `needsRehash` compares with.
-	 * Default `MAX_ITERATIONS`, which is also the most a Worker takes; on Node
-	 * and AWS use `RECOMMENDED_ITERATIONS`.
+	 * Default `MAX_ITERATIONS`, which is also the most a Worker takes; on Bun
+	 * use `RECOMMENDED_ITERATIONS`.
 	 */
 	readonly iterations?: number;
 	/**
@@ -165,7 +165,7 @@ const verify = (
 const isHash = (stored: string): boolean => parse(stored) !== undefined;
 
 /**
- * Password hashing that runs on Workers, Node and Lambda alike (WebCrypto
- * PBKDF2). A hash of more than `MAX_ITERATIONS` is for Node and AWS only.
+ * Password hashing that runs on Workers and Node alike (WebCrypto
+ * PBKDF2). A hash of more than `MAX_ITERATIONS` is for Node only.
  */
 export const Password = { hash, verify, isHash } as const;

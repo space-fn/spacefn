@@ -1,6 +1,6 @@
 # mini-saas
 
-A team issue tracker: workspaces with members and invites, projects and issues, a free and a pro plan, API tokens and two-factor sign-in. A Stack of three Apps on the Node Platform (run by Bun): `web` (the product), `admin` (the staff back office, behind `ADMIN_TOKEN`) and Observe.
+A team issue tracker: workspaces with members and invites, projects and issues, a free and a pro plan, API tokens and two-factor sign-in. A Stack of three Apps on the Bun Platform: `web` (the product), `admin` (the staff back office, behind `ADMIN_TOKEN`) and Observe.
 
 ```sh
 cp .env.example .env    # then fill in APP_KEY, ADMIN_TOKEN and OBSERVE_TOKEN
