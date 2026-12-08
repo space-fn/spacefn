@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, type Option } from "effect";
+import { Context, type Duration, Effect, Layer, type Option } from "effect";
 
 import {
 	INFRA,
@@ -7,6 +7,7 @@ import {
 	type ResourceId,
 	type ResourceInfo,
 } from "../resource.ts";
+import { signedBlobUrl } from "./blob-url.ts";
 import {
 	memoryBlob,
 	type BlobError,
@@ -44,8 +45,25 @@ export type BucketResource<Name extends string> = Context.Service<Id<Name>, Blob
 		readonly list: (
 			options?: BlobListOptions,
 		) => Effect.Effect<ReadonlyArray<string>, BlobError, Id<Name>>;
+		/**
+		 * A link to `key` that works without a session until `expiresIn` has
+		 * passed: the App's own `/_space/blob/<bucket>/<key>?exp=…&sig=…`, signed
+		 * with `APP_KEY`, relative to the App's origin. The route serves the
+		 * object as {@link Blob.download} does; on AWS it redirects to S3.
+		 */
+		readonly signedUrl: (
+			key: string,
+			options: BucketSignedUrlOptions,
+		) => Effect.Effect<string, never, Id<Name>>;
 		readonly layer: Layer.Layer<Id<Name>, never, Bucket>;
 	};
+
+export interface BucketSignedUrlOptions {
+	/** How long the link works, e.g. `"15 minutes"`. */
+	readonly expiresIn: Duration.Input;
+	/** Show it in the page when its type allows (`Blob.download`'s `inline`), instead of saving it. */
+	readonly inline?: boolean;
+}
 
 /** `uploads` gives `BUCKET_UPLOADS`. */
 export const bucketBinding = (name: string) =>
@@ -76,6 +94,12 @@ export class Bucket extends Context.Service<Bucket, BucketShape>()("spacefn/Buck
 			get: (key: string) => service.use((bucket) => bucket.get(key)),
 			delete: (key: string) => service.use((bucket) => bucket.delete(key)),
 			list: (options?: BlobListOptions) => service.use((bucket) => bucket.list(options)),
+			signedUrl: (key: string, options: BucketSignedUrlOptions) =>
+				service.use(() =>
+					Effect.map(signedBlobUrl(name, key, options.expiresIn, { method: "GET" }), (url) =>
+						options.inline ? `${url}&inline=1` : url,
+					),
+				),
 			layer: Layer.effect(
 				service,
 				Effect.gen(function* () {

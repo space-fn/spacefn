@@ -108,6 +108,7 @@ export {
 	bucketBinding,
 	type BucketInfo,
 	type BucketResource,
+	type BucketSignedUrlOptions,
 	type BucketShape,
 } from "./services/bucket.ts";
 export { Bus, BusError, type BusShape } from "./services/bus.ts";
