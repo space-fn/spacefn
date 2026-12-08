@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0
 
 The API redesign: names are declared once, `send` is now and `queue` is later, durations are readable, and internals leave the public entry points (ADRs 0029 to 0032). `Mail.sender`, `Mail.inbox`, the `Mail.*` drivers and `make:mail` keep an alias for one minor version; every other rename breaks.
 

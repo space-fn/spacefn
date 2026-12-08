@@ -1,6 +1,6 @@
 {
 	"name": "spacefn",
-	"version": "0.12.0",
+	"version": "0.13.0",
 	"description": "Folder-convention framework on Effect, portable across Cloudflare and Node, with its CLI and deploys",
 	"keywords": [
 		"bun",
