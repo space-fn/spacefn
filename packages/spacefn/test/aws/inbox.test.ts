@@ -7,10 +7,10 @@ import { isSesRecords, receiveSes, SES_INCOMING, type SesRecord } from "../../sr
 import { bucketLayer } from "../../src/node/blob.ts";
 import { Bucket } from "../../src/services/bucket.ts";
 import type { ReceivedMail } from "../../src/services/mail/inbox.ts";
-import { Mail } from "../../src/services/mail/index.ts";
+import { MailDriver, Inbox } from "../../src/services/mail/index.ts";
 import { dir } from "../node/helpers.ts";
 
-const Support = Mail.inbox("support", {
+const Support = Inbox.make("support", {
 	domain: "in.example.com",
 	addresses: ["help@in.example.com"],
 });
@@ -22,7 +22,7 @@ const record = (messageId: string, recipients: string[]): SesRecord => ({
 	ses: { mail: { messageId, source: "bounce@example.org" }, receipt: { recipients } },
 });
 
-const layer = Layer.merge(bucketLayer(join(dir, "ses-inbox")), Mail.memory);
+const layer = Layer.merge(bucketLayer(join(dir, "ses-inbox")), MailDriver.memory);
 
 describe("Inbox on AWS", () => {
 	it("tells SES's records from SQS's", () => {
