@@ -61,11 +61,11 @@ All exceptions with the same fingerprint, kept in **Observe**'s own database wit
 _Avoid_: issue, error, incident
 
 **Feature**:
-A named switch declared with `Feature.make`, resolved once per user (or other scope) and stored, that server code checks before taking a new path.
+A named switch declared with `Feature.make`, resolved once per user (or the other Model its `per` option names) and stored, that server code checks before taking a new path.
 _Avoid_: flag, toggle, experiment
 
 **API token**:
-A personal access token a user creates for callers that have no session, stored hashed, carrying typed abilities that an **Endpoint**'s `access` requires.
+A personal access token a user creates for callers that have no session, stored hashed, carrying typed abilities that an **Endpoint**'s `access` requires, issued and checked through `ApiToken`, not `Auth`.
 _Avoid_: API key, bearer, PAT
 
 **Kit**:
@@ -143,7 +143,7 @@ _Avoid_: batch (a Job batch is something else), bulk write, transaction (on D1)
 ### Mail
 
 **Mailable**:
-A Schema class for one kind of email, carrying its fields, subject, view and attachments, rendered when it is sent, now or from a queued Job.
+A Schema class for one kind of email, carrying its fields, subject, view and attachments but not its recipients, which each send names; rendered when it is sent: now with `Mail.send`, or later with `Mail.queue` on the queue its class names.
 _Avoid_: email template, message
 
 **Mailer**:
@@ -161,15 +161,15 @@ _Avoid_: inbound message, incoming email, email event
 ### Notifications
 
 **Notification**:
-A Schema class for something a **Recipient** is told, sent through one or more **Deliveries**, queued by default.
-_Avoid_: alert, message, event (an **Event** is something that happened)
+A Schema class for something a **Recipient** is told, sent through one or more **Deliveries**, now with `send` or later with `queue`.
+_Avoid_: alert, message, event (an **Event** is something that happened), Notify, Notifications (all its verbs live on `Notification`)
 
 **Delivery**:
 One way a **Notification** reaches its **Recipient**: `mail`, `database` or `webhook`, each run and retried on its own.
 _Avoid_: channel (a realtime channel is something else), driver, via
 
 **Recipient**:
-The **Model** row a **Notification** is for, usually a user, typed by the **Notification**'s `for`.
+The **Model** row a **Notification** is for, usually a user, typed by the **Notification**'s `recipient` option.
 _Avoid_: notifiable, target, user (when it may be a team)
 
 ### Authorization
