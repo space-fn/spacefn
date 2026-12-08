@@ -16,6 +16,7 @@ import { OVERRIDES_PATH, overridesOf } from "../lang/overrides.ts";
 import type {
 	ManifestApi,
 	ManifestDb,
+	ManifestErrorPage,
 	ManifestLang,
 	ManifestMiddleware,
 	ManifestRoute,
@@ -28,6 +29,7 @@ import { RPC_PATH } from "../ui/api.ts";
 import { langLayer } from "../ui/lang.ts";
 import { buildApi, serveRpc } from "./api.ts";
 import { csrf } from "./csrf.ts";
+import { errorPagesOf, htmlErrorPages } from "./error-pages.ts";
 import { healthRoute, pingsOf } from "./health.ts";
 import {
 	middleware,
@@ -36,6 +38,7 @@ import {
 	scopedMiddleware,
 	type Middleware,
 } from "./middleware.ts";
+import { HtmlErrorPage } from "./respond.ts";
 import { routesLayer } from "./route.ts";
 import { uiLayer } from "./ui.ts";
 
@@ -189,6 +192,7 @@ export const httpLayer = <E = never>(
 		readonly ui?: Unchecked<ManifestUi> | undefined;
 		readonly api?: readonly ManifestApi[] | undefined;
 		readonly middleware: readonly Unchecked<ManifestMiddleware>[];
+		readonly errorPages?: readonly Unchecked<ManifestErrorPage>[] | undefined;
 		readonly db?: readonly Unchecked<ManifestDb>[] | undefined;
 		readonly name?: string;
 		readonly resources?: readonly Resource[] | undefined;
@@ -228,10 +232,15 @@ export const httpLayer = <E = never>(
 							),
 						)
 					: (Context.empty() as Context.Context<any>);
-			const context = Context.mergeAll(
-				lang ? Context.add(built, LangModules, lang.module) : built,
-				api.context,
-				translations,
+			const pages = htmlErrorPages(yield* errorPagesOf(manifest.errorPages), manifest.dev === true);
+			const context = Context.add(
+				Context.mergeAll(
+					lang ? Context.add(built, LangModules, lang.module) : built,
+					api.context,
+					translations,
+				),
+				HtmlErrorPage,
+				pages,
 			) as Context.Context<any>;
 			const provided = HttpRouter.provideRequest(Layer.succeedContext(context));
 			const root = manifest.middleware.filter(isRoot);

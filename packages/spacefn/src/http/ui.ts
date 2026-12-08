@@ -3,7 +3,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { Router } from "effect/ui";
 import { HtmlServer } from "effect/ui/html";
 
-import { SpaceError } from "../errors.ts";
+import { NotFound, SpaceError } from "../errors.ts";
 import { endRender, enterRender, leaveRender, makeLangHolder } from "../lang/active.ts";
 import { Lang } from "../lang/lang.ts";
 import { directionOf } from "../lang/locale.ts";
@@ -12,7 +12,7 @@ import { pageInfo, type RawParams } from "../ui/page.ts";
 import { runCheck, checkSignedIn, toLogin } from "./access.ts";
 import { bindRoute } from "./bind.ts";
 import { noMiddleware, type AroundRoute } from "./middleware.ts";
-import { handleErrors } from "./respond.ts";
+import { handleErrors, HtmlErrorPage } from "./respond.ts";
 import { CurrentRoute } from "./route.ts";
 
 /** How long a render waits for its queries: what misses it renders loading, and the browser fetches it. */
@@ -174,8 +174,10 @@ export const uiLayer = (
 			const respond = Effect.gen(function* () {
 				const request = yield* HttpServerRequest.HttpServerRequest;
 				const resolved = AppRoute.resolve(request.url);
-				if (Option.isNone(resolved)) return HttpServerResponse.text("Not found", { status: 404 });
+				// The App's `_404`, else the Kit's.
+				if (Option.isNone(resolved)) return yield* new NotFound({});
 				const { invalid, notFound, redirected, route } = resolved.value;
+				if (notFound && (yield* HtmlErrorPage).has(404)) return yield* new NotFound({});
 				if (redirected || invalid.length > 0)
 					return HttpServerResponse.redirect(AppRoute.print(route), {
 						status: invalid.length > 0 ? 302 : 301,

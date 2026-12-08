@@ -10,6 +10,9 @@ import {
 	type HttpError,
 } from "../errors.ts";
 import { escapeHtml, Html } from "../html.ts";
+import { errorPageNode } from "../kit/components/error-page/error-page.ts";
+import { render } from "../kit/core/html.ts";
+import { kitLocale, kitText } from "../kit/lang.ts";
 
 /** An HTML response. */
 export const htmlResponse = (
@@ -134,6 +137,7 @@ const TITLES: Readonly<Record<number, string>> = {
 	422: "Unprocessable Content",
 	429: "Too Many Requests",
 	500: "Internal Server Error",
+	503: "Service Unavailable",
 };
 
 /**
@@ -145,23 +149,70 @@ export const wantsHtml = (request: HttpServerRequest.HttpServerRequest): boolean
 	request.headers["datastar-request"] !== "true" &&
 	(request.headers.accept ?? "").split(",")[0]!.trim().startsWith("text/html");
 
-/** A plain error page with the status, its name, the error's message, if it has one, and a link home. */
+/**
+ * The Kit's error page on its own: the styles it needs are inline, since an
+ * App without the Kit has none. It shows the error's message, else the Kit's
+ * words for the status (in the request's Locale, with Lang files). `detail` is shown under it in a `<pre>`: only `space dev` passes one.
+ */
 export const errorPageResponse = (
 	status: number,
 	message: string | undefined,
+	detail?: string,
 ): HttpServerResponse.HttpServerResponse => {
 	const title = `${status} ${TITLES[status] ?? "Error"}`;
+	const node = errorPageNode({
+		status,
+		...(message ? { message } : {}),
+		actions: new Html(
+			`<a class="ui-error-page-home" href="/">${escapeHtml(kitText("error.home"))}</a>`,
+		),
+	});
 	return htmlResponse(
 		new Html(
-			`<!doctype html><html lang="en"><head><meta charset="utf-8">` +
+			`<!doctype html><html lang="${escapeHtml(kitLocale("en"))}"><head><meta charset="utf-8">` +
 				`<meta name="viewport" content="width=device-width, initial-scale=1">` +
-				`<title>${title}</title></head><body><main><h1>${title}</h1>` +
-				(message ? `<p>${escapeHtml(message)}</p>` : "") +
-				`<p><a href="/">Back to the home page</a></p></main></body></html>`,
+				`<title>${title}</title><style>${ERROR_PAGE_CSS}</style></head><body><main>` +
+				render(node).value +
+				(detail ? `<pre class="ui-error-page-detail">${escapeHtml(detail)}</pre>` : "") +
+				`</main></body></html>`,
 		),
 		{ status },
 	);
 };
+
+/** The Kit's error page styles, standalone: its tokens with their defaults, light and dark. */
+const ERROR_PAGE_CSS = `
+:root{color-scheme:light dark;--spacing:.25rem;--radius-lg:.75rem;--background:#fff;--foreground:#0a0a0a;--muted:#f4f4f5;--muted-foreground:#71717a;--destructive:#dc2626}
+@media (prefers-color-scheme:dark){:root{--background:#0a0a0a;--foreground:#fafafa;--muted:#27272a;--muted-foreground:#a1a1aa;--destructive:#f87171}}
+body{margin:0;background:var(--background);color:var(--foreground);font:16px/1.5 system-ui,sans-serif}
+.ui-error-page{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;min-block-size:min(32rem,80vh);padding:3rem 1.5rem;text-align:center;text-wrap:balance}
+.ui-error-page-media{display:none}
+.ui-error-page-status{margin:0;color:var(--muted-foreground);font-size:.875rem;font-weight:600;letter-spacing:.08em}
+.ui-error-page-title{margin:0;font-size:1.875rem;font-weight:600;letter-spacing:-.02em;line-height:1.2}
+.ui-error-page-message{max-inline-size:28rem;margin:0;color:var(--muted-foreground)}
+.ui-error-page-actions{margin-block-start:1rem}
+.ui-error-page-home{color:inherit;font-weight:500}
+.ui-error-page-detail{max-inline-size:60rem;margin:0 auto 3rem;padding:1rem;overflow:auto;border-radius:var(--radius-lg);background:var(--muted);font-size:.8125rem;white-space:pre-wrap}
+`.trim();
+
+/** How HTML requests' errors are drawn: the App's Error pages, else the Kit's. */
+export interface HtmlErrorPages {
+	/** Whether the App has its own Error page for `status`. */
+	readonly has: (status: number) => boolean;
+	/** The page for `status`. `cause` is an unhandled failure's, which `space dev` shows. */
+	readonly render: (
+		status: number,
+		error: { readonly message?: string | undefined; readonly cause?: Cause.Cause<unknown> },
+	) => Effect.Effect<HttpServerResponse.HttpServerResponse>;
+}
+
+/** The App's {@link HtmlErrorPages}; the Kit's page for every status until `httpLayer` gives the App's. */
+export const HtmlErrorPage = Context.Reference<HtmlErrorPages>("spacefn/HtmlErrorPage", {
+	defaultValue: () => ({
+		has: () => false,
+		render: (status, { message }) => Effect.succeed(errorPageResponse(status, message)),
+	}),
+});
 
 /** The router's own failures, as the matching tagged HTTP error. */
 const fromServerError = (error: unknown): HttpError | undefined => {
@@ -188,8 +239,8 @@ export type ErrorHandler = (
 /**
  * spacefn's error handler, the default `onError`. Tagged HTTP errors get their
  * status; anything else is logged with its full cause and answered with an
- * opaque 500, so internals never reach the client. Browser navigations get a
- * plain HTML page, everything else JSON.
+ * opaque 500, so internals never reach the client. Browser navigations get the
+ * App's Error page for the status, else the Kit's, and everything else JSON.
  */
 export const errorPage: ErrorHandler = (cause) => {
 	const found = Cause.findErrorOption(cause);
@@ -201,18 +252,18 @@ export const errorPage: ErrorHandler = (cause) => {
 	return Effect.gen(function* () {
 		const request = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
 		const html = Option.isSome(request) && wantsHtml(request.value);
+		const pages = yield* HtmlErrorPage;
 		if (error) {
 			if (!html) return errorResponse(error);
-			const page = errorPageResponse(
-				httpStatus(error),
-				"message" in error ? (error.message as string | undefined) : undefined,
-			);
+			const page = yield* pages.render(httpStatus(error), {
+				message: "message" in error ? (error.message as string | undefined) : undefined,
+			});
 			return error._tag === "TooManyRequests" && error.retryAfterSeconds !== undefined
 				? HttpServerResponse.setHeader(page, "retry-after", String(error.retryAfterSeconds))
 				: page;
 		}
 		yield* Effect.logError("Unhandled error in a request", cause);
-		return html ? errorPageResponse(500, undefined) : INTERNAL;
+		return html ? yield* pages.render(500, { cause }) : INTERNAL;
 	});
 };
 
