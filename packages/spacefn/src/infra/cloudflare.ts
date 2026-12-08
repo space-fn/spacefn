@@ -7,7 +7,7 @@
  * export default Stack.make("shop", { platform: Cloudflare, apps: [Web] });
  * ```
  *
- * `Cloudflare.with({ domain, workersDev, compatibilityDate, waf })` is the
+ * `Cloudflare.make({ domain, workersDev, compatibilityDate, waf })` is the
  * same Platform on your own domain.
  */
 import * as CF from "@alchemy.run/cloudflare";
@@ -29,14 +29,14 @@ import type { DeployApp, Platform } from "./stack.ts";
 /** 14 days, the longest Cloudflare keeps a message: a failed Job is gone after that. */
 const FAILED_RETENTION_SECONDS = 14 * 24 * 60 * 60;
 
-/** What `Cloudflare.with` takes: how the Apps' Workers are reached and which runtime they run on. */
+/** What `Cloudflare.make` takes: how the Apps' Workers are reached and which runtime they run on. */
 export interface CloudflareDeployOptions {
 	/**
 	 * The hostname the Worker answers on, such as `"shop.example.com"`. Its zone
 	 * must already be in the Cloudflare account; the DNS record and certificate
 	 * are made for it. Left out, domains set in the dashboard are kept as they
 	 * are. One Worker per hostname: with several Apps, give each its own with
-	 * `App.make(name, { platform: Cloudflare.with({ domain }) })`.
+	 * `App.make(name, { platform: Cloudflare.make({ domain }) })`.
 	 */
 	readonly domain?: string;
 	/**
@@ -59,7 +59,7 @@ export interface CloudflareDeployOptions {
 	readonly waf?: boolean | CloudflareWaf;
 }
 
-/** The WAF rules `Cloudflare.with({ waf })` blocks, all on the App's `domain` only. */
+/** The WAF rules `Cloudflare.make({ waf })` blocks, all on the App's `domain` only. */
 export interface CloudflareWaf {
 	/** `false` leaves out {@link BOT_PROBES}. On by default. */
 	readonly probes?: boolean;
@@ -108,9 +108,9 @@ export const wafRules = (options: CloudflareDeployOptions, dev: boolean) => {
 		return Effect.fail(
 			new SpaceError({
 				code: "DEPLOY_WAF_DOMAIN",
-				message: "Cloudflare.with({ waf }) has no domain to protect",
+				message: "Cloudflare.make({ waf }) has no domain to protect",
 				file: "infra/app.ts",
-				hint: 'Set the App\'s domain too: Cloudflare.with({ domain: "example.com", waf: true }).',
+				hint: 'Set the App\'s domain too: Cloudflare.make({ domain: "example.com", waf: true }).',
 			}),
 		);
 	const paths = [...(waf.probes === false ? [] : BOT_PROBES), ...(waf.paths ?? [])];
@@ -251,7 +251,7 @@ export const oneAppPerDomain = (domain: string | undefined) => {
 						code: "DEPLOY_DOMAIN_SHARED",
 						message: `Apps ${first} and ${app} would both deploy to ${domain}`,
 						file: "infra/app.ts",
-						hint: "Give each App its own: App.make(name, { platform: Cloudflare.with({ domain }) }), and leave the domain off the Stack's Platform.",
+						hint: "Give each App its own: App.make(name, { platform: Cloudflare.make({ domain }) }), and leave the domain off the Stack's Platform.",
 					}),
 				);
 	};
@@ -420,7 +420,7 @@ const deployApp = (
 		return { url: worker.url };
 	});
 
-const platform = (options: CloudflareDeployOptions): Platform => ({
+const make = (options: CloudflareDeployOptions = {}): Platform => ({
 	name: "cloudflare",
 	providers: cloudflareProviders,
 	// Deploy state in the Cloudflare account, so CI and other machines share it. Local under `space dev`.
@@ -434,8 +434,8 @@ export const Cloudflare: Platform & {
 	 * compatibility date, or behind a WAF rule that blocks bot probes:
 	 *
 	 * ```ts
-	 * platform: Cloudflare.with({ domain: "shop.example.com", workersDev: false, waf: true })
+	 * platform: Cloudflare.make({ domain: "shop.example.com", workersDev: false, waf: true })
 	 * ```
 	 */
-	readonly with: (options: CloudflareDeployOptions) => Platform;
-} = { ...platform({}), with: platform };
+	readonly make: typeof make;
+} = { ...make(), make };
