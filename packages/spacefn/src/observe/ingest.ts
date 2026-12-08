@@ -2,9 +2,10 @@
 // by the hour, then writes the raw rows to the Telemetry store.
 import { Effect } from "effect";
 
-import type { DbConnection } from "../db/connection.ts";
+import type { DbConnection, SqlStatement } from "../db/connection.ts";
+import { query } from "./db.ts";
 import type { ClientException, LogRow, MetricRow, SpanRow } from "./otlp.ts";
-import type { Store } from "./store.ts";
+import { batchKey, KEY_MS, type Store } from "./store.ts";
 
 /** Histogram bounds of the rollups, in milliseconds; the last bucket is everything above. */
 export const BOUNDS = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000] as const;
@@ -247,11 +248,11 @@ export const bounded = (o: Occurrence, now = Date.now()): Occurrence => ({
  * The trace the group last saw counts once: its spans can come in more than one batch.
  */
 export const recordExceptions = (connection: DbConnection, list: readonly Occurrence[]) =>
-	list.length === 0
-		? Effect.void
-		: connection.atomic(
-				list.map((o) => ({
-					sql: `INSERT INTO exception_groups (fingerprint, app, type, message, frame, stack, count, first_seen, last_seen, last_trace_id, status)
+	list.length === 0 ? Effect.void : connection.atomic(exceptionStatements(list));
+
+const exceptionStatements = (list: readonly Occurrence[]): SqlStatement[] =>
+	list.map((o) => ({
+		sql: `INSERT INTO exception_groups (fingerprint, app, type, message, frame, stack, count, first_seen, last_seen, last_trace_id, status)
 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 'open')
 ON CONFLICT (fingerprint) DO UPDATE SET
 	count = count + CASE WHEN last_trace_id = excluded.last_trace_id THEN 0 ELSE 1 END,
@@ -261,19 +262,8 @@ ON CONFLICT (fingerprint) DO UPDATE SET
 	last_seen = MAX(last_seen, excluded.last_seen),
 	last_trace_id = COALESCE(excluded.last_trace_id, last_trace_id),
 	status = CASE WHEN status = 'resolved' THEN 'open' ELSE status END`,
-					params: [
-						o.fingerprint,
-						o.app,
-						o.type,
-						o.message,
-						o.frame,
-						o.stack,
-						o.time,
-						o.time,
-						o.traceId,
-					],
-				})),
-			);
+		params: [o.fingerprint, o.app, o.type, o.message, o.frame, o.stack, o.time, o.time, o.traceId],
+	}));
 
 /** Whether a span is rolled up: a request (a root span), or a Job, Schedule, Query, Command or Event. */
 export const rolledUp = (span: SpanRow) =>
@@ -326,11 +316,11 @@ export const rollups = (spans: readonly SpanRow[]): Rollup[] => {
 
 /** Adds rollups to the stored ones, each in one statement, so batches arriving together all count. */
 export const recordRollups = (connection: DbConnection, list: readonly Rollup[]) =>
-	list.length === 0
-		? Effect.void
-		: connection.atomic(
-				list.map((r) => ({
-					sql: `INSERT INTO rollups (hour, app, name, count, errors, total, buckets) VALUES (?, ?, ?, ?, ?, ?, ?)
+	list.length === 0 ? Effect.void : connection.atomic(rollupStatements(list));
+
+const rollupStatements = (list: readonly Rollup[]): SqlStatement[] =>
+	list.map((r) => ({
+		sql: `INSERT INTO rollups (hour, app, name, count, errors, total, buckets) VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (hour, app, name) DO UPDATE SET
 	count = count + excluded.count,
 	errors = errors + excluded.errors,
@@ -340,11 +330,10 @@ ON CONFLICT (hour, app, name) DO UPDATE SET
 		FROM json_each(rollups.buckets) AS old JOIN json_each(excluded.buckets) AS new ON new.key = old.key
 		ORDER BY old.key
 	))`,
-					params: [r.hour, r.app, r.name, r.count, r.errors, r.total, JSON.stringify(r.buckets)],
-				})),
-			);
+		params: [r.hour, r.app, r.name, r.count, r.errors, r.total, JSON.stringify(r.buckets)],
+	}));
 
-/** One batch from an App: exceptions and rollups from every span, the sampled rest to the store. */
+/** One batch from an App: exceptions and rollups from every span, the sampled rest to the store, once however often it is sent. */
 export const ingest = (
 	connection: DbConnection,
 	store: Store,
@@ -357,11 +346,24 @@ export const ingest = (
 ) =>
 	Effect.gen(function* () {
 		const spans = batch.spans ?? [];
-		yield* recordExceptions(
-			connection,
-			occurrences(spans).map((o) => bounded(o)),
-		);
-		yield* recordRollups(connection, rollups(spans));
+		const counts = [
+			...exceptionStatements(occurrences(spans).map((o) => bounded(o))),
+			...rollupStatements(rollups(spans)),
+		];
+		if (counts.length) {
+			// A batch sent again, as an exporter retries one whose answer it lost, counts once.
+			// The key goes in with the counts, so a copy arriving at once fails on it instead.
+			const key = yield* batchKey(spans);
+			const seen = yield* query(connection, "SELECT 1 FROM counted_batches WHERE key = ?", [key]);
+			if (seen.length === 0)
+				yield* connection.atomic([
+					{
+						sql: "INSERT INTO counted_batches (key, time) VALUES (?, ?)",
+						params: [key, Date.now()],
+					},
+					...counts,
+				]);
+		}
 		const kept = sample(spans, settings);
 		const traces = new Set(kept.map((s) => s.traceId));
 		yield* store.write({
@@ -394,5 +396,6 @@ export const expire = (
 				sql: `DELETE FROM exception_groups WHERE ${IS_CLIENT} AND last_seen < ?`,
 				params: [now - retain.rawMs],
 			},
+			{ sql: "DELETE FROM counted_batches WHERE time < ?", params: [now - KEY_MS] },
 		]),
 	);

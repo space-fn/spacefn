@@ -2,7 +2,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import { occurrences, recordExceptions } from "../../src/observe/ingest.ts";
+import { ingest, occurrences, recordExceptions } from "../../src/observe/ingest.ts";
+import { sqliteStore } from "../../src/observe/store.ts";
 import { withObserveDb } from "./observe-db.ts";
 import { spanRow } from "./store-contract.ts";
 
@@ -37,6 +38,26 @@ describe("recordExceptions", () => {
 				yield* recordExceptions(db, occurrences([failed("t3", "a")]));
 				yield* recordExceptions(db, occurrences([failed("t1", "c")]));
 				expect(yield* counts(db)).toEqual([{ count: 4 }]);
+			}),
+		),
+	);
+});
+
+describe("ingest", () => {
+	it.effect("counts a batch sent again once: exceptions, hourly counts and raw rows", () =>
+		withObserveDb((db) =>
+			Effect.gen(function* () {
+				const store = sqliteStore(db);
+				// Interleaved traces: the last trace alone would count t1 again when the batch comes back.
+				const batch = { spans: [failed("t1", "a"), failed("t2", "a"), failed("t1", "b")] };
+				const settings = { sample: 1, slowMs: 1000 };
+				yield* ingest(db, store, settings, batch);
+				yield* ingest(db, store, settings, batch);
+				expect(yield* counts(db)).toEqual([{ count: 2 }]);
+				expect(yield* db.sql.unsafe("SELECT count, errors FROM rollups")).toEqual([
+					{ count: 3, errors: 3 },
+				]);
+				expect(yield* store.spans({ since: 0 })).toHaveLength(3);
 			}),
 		),
 	);

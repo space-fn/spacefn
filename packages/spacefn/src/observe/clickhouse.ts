@@ -30,6 +30,12 @@ export const ttlDaysOf = (createQuery: string) => {
 	return found ? Number(found[1] ?? found[2]) : undefined;
 };
 
+/**
+ * A block inserted again, as an exporter's retry sends it, is dropped: the
+ * last this many blocks of each table are remembered by their hash.
+ */
+const DEDUPLICATE = "non_replicated_deduplication_window = 1000";
+
 /** How long one call to ClickHouse may take. */
 const TIMEOUT = 15_000;
 
@@ -41,17 +47,20 @@ export const clickhouseSchema = (ttlDays: number) => [
 	error UInt8, error_type Nullable(String), error_message Nullable(String), stack Nullable(String),
 	attributes String
 ) ENGINE = MergeTree ORDER BY (app, start)
-TTL ${ttlOf(TABLES.spans, ttlDays)}`,
+TTL ${ttlOf(TABLES.spans, ttlDays)}
+SETTINGS ${DEDUPLICATE}`,
 	`CREATE TABLE IF NOT EXISTS logs (
 	time Float64, app LowCardinality(String), platform LowCardinality(String), level LowCardinality(String),
 	message String, trace_id Nullable(String), span_id Nullable(String), attributes String
 ) ENGINE = MergeTree ORDER BY (app, time)
-TTL ${ttlOf(TABLES.logs, ttlDays)}`,
+TTL ${ttlOf(TABLES.logs, ttlDays)}
+SETTINGS ${DEDUPLICATE}`,
 	`CREATE TABLE IF NOT EXISTS metrics (
 	time Float64, app LowCardinality(String), platform LowCardinality(String), name String,
 	kind LowCardinality(String), value Float64, count Float64, attributes String
 ) ENGINE = MergeTree ORDER BY (name, time)
-TTL ${ttlOf(TABLES.metrics, ttlDays)}`,
+TTL ${ttlOf(TABLES.metrics, ttlDays)}
+SETTINGS ${DEDUPLICATE}`,
 ];
 
 /** `http://user:password@host:8123/database` as a base URL, credentials and database. */
@@ -99,7 +108,7 @@ export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 			},
 			catch: failure,
 		});
-	// A table that was there keeps the TTL it was made with: move it to `ttlDays` when they differ.
+	// A table that was there keeps the TTL and settings it was made with: bring them up to date.
 	const retain = Effect.gen(function* () {
 		const made = yield* call(
 			`SELECT name, create_table_query FROM system.tables WHERE database = currentDatabase() AND name IN ('spans', 'logs', 'metrics') FORMAT JSONEachRow`,
@@ -107,8 +116,11 @@ export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 		for (const line of made.split("\n").filter(Boolean)) {
 			const { name, create_table_query } = JSON.parse(line) as Record<string, string>;
 			const time = TABLES[name as keyof typeof TABLES];
-			if (time && ttlDaysOf(create_table_query ?? "") !== ttlDays)
+			if (!time) continue;
+			if (ttlDaysOf(create_table_query ?? "") !== ttlDays)
 				yield* call(`ALTER TABLE ${name} MODIFY TTL ${ttlOf(time, ttlDays)}`);
+			if (!create_table_query?.includes(DEDUPLICATE))
+				yield* call(`ALTER TABLE ${name} MODIFY SETTING ${DEDUPLICATE}`);
 		}
 	});
 	let ready: Promise<unknown> | undefined;
