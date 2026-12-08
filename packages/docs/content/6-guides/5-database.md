@@ -388,9 +388,11 @@ const [order, taken] = yield* ShopDb.atomic([
 A statement is a plain value that doesn't run until `atomic` does:
 
 - **`Statement.insert(Model, input)`** writes one row as `Model.create` does: the fields that set themselves are set, and it gives the row as stored.
+- **`Statement.upsert(Model, input, { on })`** inserts or updates one row as `Model.upsert` does, and gives the row as stored.
+- **`Statement.update(query, changes)`** and **`Statement.delete(query)`** are a Model query's bulk `update` and `delete`, `Statement.update(Product.query().where(Product.stock.eq(0)), { listed: false })`. Each gives the count of rows it changed. On a soft-deleting Model, `Statement.delete` sets `deletedAt`.
 - **`.statement(params)`** on any query, `ShopDb.orders.cancel.statement({ id })` for one in a folder, takes the same params as the query.
 
-The result is a tuple typed per statement: the row from `Statement.insert`, the rows (or an `Option` for a `-- :one` query) from a query that returns rows, and the count of rows changed from one that returns nothing. All the statements must belong to the database you call `atomic` on.
+The result is a tuple typed per statement: the row from `Statement.insert` or `Statement.upsert`, the count from `Statement.update` or `Statement.delete`, the rows (or an `Option` for a `-- :one` query) from a query that returns rows, and the count of rows changed from one that returns nothing. All the statements must belong to the database you call `atomic` on.
 
 **A statement can't read the result of the one before it**, since a D1 batch sends them all at once. Make the database refuse a bad write with a `CHECK` constraint instead of a `WHERE` that matches nothing. The schema builder has no word for one yet, so create that table with `schema.raw`:
 
@@ -411,8 +413,6 @@ An `UPDATE … WHERE stock >= :quantity` that matches no row is not an error, so
 Dispatch Jobs after `atomic` succeeds, so a worker finds the rows.
 
 On D1, `space gen` leaves `transaction` off the database's class: calling it is a type error, and `atomic` is how to write there. On SQLite and Postgres `ShopDb.transaction(effect)` stays, for work that reads between its writes. When a D1 database needs that too, the `durable-object` driver has transactions: its data lives inside each Durable Object, so it suits data split per room, tenant or user, not one shared table.
-
-`Statement.update` and `Statement.delete`, from a Model query, and `Statement.upsert` are not here yet; until then write those as query files and use `.statement(params)`.
 
 ## Seeds
 

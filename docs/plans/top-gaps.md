@@ -289,7 +289,7 @@ yield * Notifications.unread(user); // also markRead(id) and markAllRead(user)
 2. `transaction` removed from D1 classes in `space gen`
 3. The "Writes that must be atomic" docs
 
-**Status.** `atomic`, `Statement.insert`, `.statement(params)`, the D1 class without `transaction` and the docs have landed. `Statement.update` and `Statement.delete` wait on the ORM's bulk update and delete (gap 1 PR 3), and `Statement.upsert` on gap 1 PR 4.
+**Status.** Done. `atomic`, `Statement.insert`, `.statement(params)`, the D1 class without `transaction` and the docs landed first; `Statement.update`, `Statement.delete` and `Statement.upsert` followed the ORM's bulk writes and upsert.
 
 ---
 
