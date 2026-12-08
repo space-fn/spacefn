@@ -19,6 +19,7 @@ import { SpaceError } from "spacefn";
 import { failedQueue, queueBinding } from "spacefn/internal/runtime";
 
 import { awsCron } from "./aws-cron.ts";
+import { awsInboxes } from "./aws-inbox.ts";
 import { lambdaDir } from "./lambda-dir.ts";
 import { neonProject } from "./neon.ts";
 import type { DeployApp, DeployConsumer, Platform } from "./stack.ts";
@@ -105,6 +106,7 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 			),
 		];
 		const buckets = [blob];
+		const bucketsByBinding = new Map<string, AWS.S3.Bucket>();
 
 		// One S3 bucket per bucket Resource, reachable only by the Apps that list it.
 		// One that takes direct uploads lets browsers PUT the App's presigned URLs to it.
@@ -115,6 +117,7 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 			);
 			env[binding] = bucket.bucketName;
 			buckets.push(bucket);
+			bucketsByBinding.set(binding, bucket);
 		}
 		statements.push(
 			allow(
@@ -256,6 +259,12 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 				}),
 			);
 		}
+
+		yield* awsInboxes(app, {
+			functionName: fn.functionName,
+			functionArn: fn.functionArn,
+			buckets: bucketsByBinding,
+		});
 
 		return { url: fn.functionUrl };
 	});

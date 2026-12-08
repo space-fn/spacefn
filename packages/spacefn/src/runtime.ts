@@ -43,7 +43,7 @@ export { INFRA, isResource } from "./resource.ts";
 export type { DatabaseInfo } from "./db/resource.ts";
 export type { EnvInfo } from "./env.ts";
 export type { BucketInfo } from "./services/bucket.ts";
-export type { MailerInfo } from "./services/mail/mailer.ts";
+export { mailerBinding, type MailerInfo } from "./services/mail/mailer.ts";
 export {
 	handlerFor,
 	receiveMail,
