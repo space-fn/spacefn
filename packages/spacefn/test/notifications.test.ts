@@ -135,7 +135,10 @@ describe("Notifications", () => {
 			const ada = yield* User.create({ email: "ada@example.com", wantsMail: false });
 			yield* Notify.send(ada, new Welcome({ name: "old, read" }));
 			yield* Notify.send(ada, new Welcome({ name: "old, unread" }));
-			const [, oldRead] = yield* Notifications.unread(ada);
+			// Both are stored at the same instant: find the one to read by its title.
+			const oldRead = (yield* Notifications.unread(ada)).find(
+				(n) => n.title === "Welcome, old, read",
+			);
 			yield* Notifications.markRead(ada, oldRead!.id);
 			yield* TestClock.adjust("40 days");
 			yield* Notify.send(ada, new Welcome({ name: "new" }));
