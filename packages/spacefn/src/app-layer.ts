@@ -17,6 +17,15 @@ export class DbConnector extends Context.Service<
 	(db: Unchecked<ManifestDb>) => Effect.Effect<DbConnection, unknown, Scope.Scope> | undefined
 >()("spacefn/DbConnector") {}
 
+/**
+ * Whether {@link databases} applies pending migrations as they start, for a
+ * database whose `migrateOn` is `startup`. `space repl` sets it to `false`:
+ * a session never migrates, `space migrate` and the running App do.
+ */
+export const StartupMigrations = Context.Reference<boolean>("spacefn/StartupMigrations", {
+	defaultValue: () => true,
+});
+
 const exportError = (code: string, file: string, message: string, hint: string) =>
 	new SpaceError({ code, file, message, hint });
 
@@ -67,13 +76,19 @@ export const databases = (manifest: {
 	Layer.unwrap(
 		Effect.gen(function* () {
 			const connect = yield* DbConnector;
+			const migrate = yield* StartupMigrations;
 			const layers: Layer.Layer<any, SpaceError>[] = [];
 			// A `manual` database is the app's to open, as for a database per tenant.
 			for (const entry of manifest.db.filter((db) => db.open !== "manual")) {
 				const Database = yield* databaseOf(entry);
 				const connection = connect(entry);
 				if (connection)
-					layers.push(startError("DB_START", `Database ${entry.name}`)(Database.layer(connection)));
+					layers.push(
+						startError(
+							"DB_START",
+							`Database ${entry.name}`,
+						)(Database.layer(connection, migrate ? {} : { migrate: false })),
+					);
 			}
 			return layers.length === 0
 				? Layer.empty

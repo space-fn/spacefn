@@ -14,6 +14,29 @@ import {
 } from "./generator.ts";
 import { dbOption, writeMigration } from "./migration.ts";
 
+/** A Model's class: its fields, one per line when they don't fit on one, and its relations. */
+export const modelCode = (model: {
+	readonly Name: string;
+	readonly db: string;
+	readonly table: string;
+	readonly fields: readonly string[];
+	readonly statics?: readonly string[];
+	readonly soft?: boolean;
+}) => {
+	const { Name, db, table, fields, statics = [], soft = false } = model;
+	const inline = `\t{ ${fields.join(", ")} },`;
+	return [
+		`/** A ${Name}, in the ${db} database's \`${table}\` table. */`,
+		`export class ${Name} extends Model.Class<${Name}>("${Name}")(`,
+		...(inline.length <= 90
+			? [inline]
+			: ["\t{", ...fields.map((field) => `\t\t${field},`), "\t},"]),
+		`\t{ table: "${table}", db: ${dbClassName(db)}${soft ? ", softDeletes: true" : ""} },`,
+		statics.length === 0 ? ") {}" : [") {", ...statics.map((line) => `\t${line}`), "}"].join("\n"),
+		"",
+	].join("\n");
+};
+
 export default generator({
 	name: "model",
 	description: "A Model in modules/<module>/models.ts, by default the module of its plural",
@@ -55,16 +78,15 @@ export default generator({
 						{ from: "spacefn", names: ["Model"] },
 						{ from: `#space/db/${db}.ts`, default: Db },
 					],
-					code: [
-						`/** A ${Name}, in the ${db} database's \`${table}\` table. */`,
-						`export class ${Name} extends Model.Class<${Name}>("${Name}")(`,
-						soft
-							? "\t{ id: Model.Id, name: Schema.String, deletedAt: Model.DeletedAt },"
-							: "\t{ id: Model.Id, name: Schema.String },",
-						`\t{ table: "${table}", db: ${Db}${soft ? ", softDeletes: true" : ""} },`,
-						") {}",
-						"",
-					].join("\n"),
+					code: modelCode({
+						Name,
+						db,
+						table,
+						fields: soft
+							? ["id: Model.Id", "name: Schema.String", "deletedAt: Model.DeletedAt"]
+							: ["id: Model.Id", "name: Schema.String"],
+						soft,
+					}),
 				}),
 			];
 			if (input.factory)

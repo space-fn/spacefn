@@ -40,7 +40,7 @@ export const notificationsMigration = [
 ].join("\n");
 
 /** The module whose models.ts declares the Model `name`. */
-const modelModule = (root: string, name: string) =>
+export const modelModule = (root: string, name: string) =>
 	Effect.gen(function* () {
 		const dir = join(root, "modules");
 		const modules = existsSync(dir) ? yield* Effect.promise(() => readdir(dir)) : [];

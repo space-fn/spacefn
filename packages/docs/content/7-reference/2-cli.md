@@ -20,6 +20,7 @@ Every command reads `infra/app.ts`, so it already knows your Apps, databases and
 | `space check [--stage S]`                           | Checks Node, the config, `.space/`, the Platform's tools and `infra/app.ts`, and says what to fix. With `--stage`, checks the variables stage `S` would deploy with, from `.env.S` and the environment.                                        |
 | `space <command> [--stage S]`                       | A command of `console/`, and `jobs:failed`, `jobs:retry`, `feature:activate`, `feature:deactivate`, `down` and `up`: with `--stage`, runs with the variables in `.env.S` and not `.env`.                                                       |
 | `space route:list [--app name]`                     | Lists each App's Pages and Endpoints: method, path, kind and file.                                                                                                                                                                             |
+| `space repl [--stage S] [--write] [--app name]`     | A prompt on the App's services: run Effects and `yield*` Models. Dev opens the local databases, `--stage` a stage's Postgres or libSQL, read-only unless `--write`. See [REPL](#repl).                                                         |
 | `space gen [--watch] [--prod]`                      | Writes `.space/` from `app/`, `database/` and `configs/`. `--prod` takes `.prod.ts` files instead of `.dev.ts`.                                                                                                                                |
 | `space docs [--port N]`                             | Serves your `docs/` and spacefn's docs at `http://localhost:4321/`. `space dev` serves them too, at `/__space/docs/`. See [Writing docs](3-writing-docs.md).                                                                                   |
 | `space clean`                                       | Deletes generated files and builds. Keeps local data.                                                                                                                                                                                          |
@@ -46,6 +47,25 @@ npx space up --stage prod
 With `--secret`, open any page with `?secret=let-me-in` to look around while it's down: it sets a cookie, signed with `APP_KEY`, for that browser until the next `space down`. An App without `APP_KEY` lets only that one request through.
 
 It's `space:down` on the App's Kv, written like `feature:activate`: the local Kv without `--stage`, that stage's with it. Each request reads it. On Cloudflare, Workers KV takes up to 60 seconds to reach every location, so the App goes down, and back up, within a minute.
+
+## REPL
+
+`space repl` opens a prompt on the App's services, to try a query or look at data. The exports of each module's `models.ts`, `jobs.ts`, `events.ts`, `mail.ts` and `policies.ts` are in scope, with `Effect`. A line with `yield*` runs in `Effect.gen`, and `const` keeps its result for the next lines. A line that gives an Effect runs it. `.exit` leaves.
+
+```txt
+$ npx space repl
+space repl: shop (dev)
+Databases:
+  main: /home/me/shop/.space/data/main.db
+In scope: Effect, Post, PostPolicy, PublishPost
+space> const post = yield* Post.find(1)
+space> post.title
+'Hello'
+```
+
+In dev it opens the databases `space dev` uses: libSQL and Postgres at their `.env` URLs, and for D1 and Durable Object SQLite the local file `space dev` keeps (run `space dev` once first; with several Durable Objects, the newest). Kv, Blob and Queues are the Node Platform's local ones in `.space/data`. It never migrates.
+
+`--stage S` reads `.env.S` and opens that stage's Postgres, Neon or libSQL databases at `<BINDING>_URL`; D1 and Durable Object SQLite aren't reachable from the CLI. The session is read-only: a write fails with `REPL_READ_ONLY` on libSQL, and Postgres refuses it. `--write` lets it change data. On `prod` or `production` it asks before it starts.
 
 ## Database
 
@@ -74,9 +94,34 @@ Each writes files to start from and prints them. None overwrites a file: a name 
 | `space make:mail <Name> [--queued] [--queue Q]`                      | A Mailable in `modules/<module>/mail.ts`. `--queued` adds the `Mail.job` that sends it later.                                                                                                              |
 | `space make:notification <Name> [--for M] [--table]`                 | A Notification in `modules/<module>/notifications.ts`, for the Model `M` (`User` by default). `--table` writes the migration of the `notifications` table.                                                 |
 | `space make:page <path> [--app name]`                                | A Page in `app/routes/`: `todos/[id]` is `/todos/:id`.                                                                                                                                                     |
+| `space make:scaffold <Name> <field:type...> [--api]`                 | The [Scaffold](#scaffold) for a new Model: its module, migration, Policy, Pages (or Endpoints with `--api`) and test. `--force` overwrites.                                                                |
 | `space make:console <name>`                                          | A command in `console/`: `todos:prune` is `console/todos/prune.ts`.                                                                                                                                        |
 | `space make:auth [--db name] [--app name]`                           | A `users` module: sign-up, sign-in, password reset and email verification. In a Stack of several Apps, `--app` picks the App that gets the Pages. See [Auth](../6-guides/8-auth.md).                       |
 | `space make:theme --from <url> [--app name]`                         | Rewrites the App's `theme.css` from a [tweakcn](https://tweakcn.com) theme or a shadcn registry item. Unlike the others, it replaces the file. See [Kit](../6-guides/11-kit.md).                           |
+
+### Scaffold
+
+`space make:scaffold` writes the Scaffold for one new Model from a list of typed fields: a starting point the App then owns.
+
+```sh
+npx space make:scaffold Post title:string body:text? published_at:datetime? author:belongsTo:User
+```
+
+A field is `name:type`, with `?` when it is nullable, or `name:belongsTo:Model`. The types are `string`, `text`, `int`, `number`, `boolean`, `date`, `datetime` and `json`. `id`, `createdAt` and `updatedAt` are its own. For `Post` it writes:
+
+| File                                         | What it is                                                                                                           |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `modules/posts/models.ts`                    | `Post`, with a `belongsTo` per relation                                                                              |
+| `database/<db>/migrations/…_create_posts.ts` | Its table. A relation to a Model of another database gets the key column, without a foreign key                      |
+| `modules/posts/policies.ts`                  | `PostPolicy`, every rule `true` and marked `TODO: who may?`                                                          |
+| `modules/posts/api.ts`, `api.server.ts`      | `ListPosts`, paged with `paginate`, `ShowPost`, `CreatePost`, `UpdatePost` and `DeletePost`, all for signed-in users |
+| `modules/posts/posts.ts`                     | The logic they run                                                                                                   |
+| `modules/posts/posts.test.ts`                | Creates, lists, changes and deletes a post, and checks that a guest can't                                            |
+| `app/routes/posts/index.ts`, `[id].ts`       | The Pages: a Kit table of posts with a form to add one, and a form to change one                                     |
+
+`--api` writes Endpoints in place of the Pages: `app/routes/api/posts.ts` (`GET` lists a page, `POST` creates) and `app/routes/api/posts/[id].ts` (`GET`, then `PATCH` and `DELETE`, which ask `PostPolicy`). `--db` picks the database, and `--app` the App when there are several.
+
+Unlike the others, it writes several files, so before writing any it lists every one that is there already, and stops. `--force` overwrites them. Then fill in the `TODO`s: who the Policy lets in, and the env and user the test needs. A nullable field is optional in the forms, and a `json` field is left out of them.
 
 ## Upgrading
 

@@ -5,7 +5,7 @@ export { BasinPipelines, pipelinesOf } from "./observe/basin.ts";
 export { bucketBinding, bucketUploadsBinding } from "./services/bucket.ts";
 export { Images, ImagesError, type Image, type ImageTransform } from "./services/images.ts";
 export { httpLayer, routerConfig, webHandler } from "./http/app.ts";
-export { DbConnector } from "./app-layer.ts";
+export { DbConnector, StartupMigrations } from "./app-layer.ts";
 export { appServices } from "./app.ts";
 export { HSTS, SECURITY_HEADERS } from "./http/middleware.ts";
 export { OnError } from "./http/respond.ts";
