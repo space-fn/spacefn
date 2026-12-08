@@ -37,12 +37,14 @@ export default Stack.make("todo", {
 });
 ```
 
-| Option     | Default       | What it does                                                                              |
-| ---------- | ------------- | ----------------------------------------------------------------------------------------- |
-| `port`     | `3000`        | The host port of the first App; in a Stack of several Apps, each takes the next, in order |
-| `host`     | `"127.0.0.1"` | The host address the port is published on                                                 |
-| `memory`   | no limit      | The most memory a container may use, such as `"512 MB"` or `"2 GB"`                       |
-| `writable` | `false`       | `true` lets the App write to its own files, not only to `/data` and `/tmp`                |
+| Option     | Default        | What it does                                                                              |
+| ---------- | -------------- | ----------------------------------------------------------------------------------------- |
+| `port`     | `3000`         | The host port of the first App; in a Stack of several Apps, each takes the next, in order |
+| `host`     | `"127.0.0.1"`  | The host address the port is published on                                                 |
+| `memory`   | no limit       | The most memory a container may use, such as `"512 MB"` or `"2 GB"`                       |
+| `writable` | `false`        | `true` lets the App write to its own files, not only to `/data` and `/tmp`                |
+| `context`  | the active one | The Docker to deploy to: `"ssh://user@host"`, or a context name from `docker context ls`  |
+| `platform` | the host's     | The CPU the images are built for: `"linux/amd64"` or `"linux/arm64"`                      |
 
 Why `127.0.0.1`? So only the server itself reaches the app, through the reverse proxy. Docker's published ports go around a host firewall such as `ufw`, so `host: "0.0.0.0"` puts the app on the network whatever the firewall says; use it only when the proxy is on another machine.
 
@@ -81,7 +83,18 @@ A deploy replaces the container, then waits up to 90 seconds for the new one to 
 
 ## On a server
 
-The Bun Platform deploys to the Docker that `space deploy` runs beside, so run it on the server itself. A Docker context over SSH isn't an option of `Bun.make` yet. Put a reverse proxy, such as Caddy, in front of it for HTTPS.
+By default the Bun Platform deploys to the Docker that `space deploy` runs beside. Give it a `context` to deploy to another machine instead: the images are built there, and the containers run there.
+
+```ts [infra/app.ts]
+export default Stack.make("todo", {
+	platform: Bun.make({ context: "ssh://pi@raspberrypi.local", platform: "linux/arm64" }),
+	apps: [Web],
+});
+```
+
+That deploys to a Raspberry Pi in a home lab over SSH, as `pi`. The Pi needs Docker, and `ssh pi@raspberrypi.local` has to log in without a password prompt (an SSH key), since Docker runs `ssh` itself. Building on the Pi makes an arm64 image already; `platform` says so explicitly, and builds for it under emulation when the Docker you deploy to runs on another CPU. A context name, such as `context: "homelab"` from `docker context create homelab --docker host=ssh://pi@raspberrypi.local`, works too.
+
+The ports are published on the Pi's `127.0.0.1`, so the deploy reports `http://localhost:3000`, as seen from the Pi. Put a reverse proxy, such as Caddy, in front for HTTPS, or publish them on the network with `host: "0.0.0.0"`, and the deploy reports `http://raspberrypi.local:3000`.
 
 The Stack keeps its deploy state in `.alchemy/`, on the machine that deployed. To deploy from CI or from more than one machine, pass `Stack.make` a shared store as `state`, such as `state()` from `@alchemy.run/cloudflare`; see [Infrastructure](4-infrastructure.md#state).
 
