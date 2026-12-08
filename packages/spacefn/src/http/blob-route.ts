@@ -12,8 +12,9 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { findAttachment } from "../db/model/attachment.ts";
 import { INFRA, type Resource } from "../resource.ts";
 import { BLOB_PATH, parseBlobPath, verifyBlob } from "../services/blob-url.ts";
-import { download } from "../services/blob.ts";
+import { download, type BlobShape } from "../services/blob.ts";
 import { Bucket, type BucketInfo } from "../services/bucket.ts";
+import { Images, RESIZABLE, type ImageTransform } from "../services/images.ts";
 
 /** How long the S3 link a redirect points at works, at most. */
 const REDIRECT_SECONDS = 300;
@@ -75,6 +76,30 @@ export const receiveBlob = (buckets: ReadonlySet<string>) =>
 	});
 
 /**
+ * Makes Variant `key` of `original` when it isn't kept yet, and keeps it.
+ * `"original"` when the Platform can't make it here, so the original is
+ * served; `"missing"` when there is no original, or it isn't an image.
+ */
+const makeVariant = (blob: BlobShape, original: string, key: string, transform: ImageTransform) =>
+	Effect.gen(function* () {
+		// Listed rather than opened, so the store needn't send the bytes.
+		const [first] = yield* blob.list({ prefix: key, limit: 1 });
+		if (first === key) return "kept" as const;
+		const source = yield* blob.get(original);
+		const contentType = Option.isSome(source) ? (source.value.contentType ?? "") : "";
+		if (Option.isNone(source) || !RESIZABLE.has(contentType)) return "missing" as const;
+		const images = yield* Effect.serviceOption(Images);
+		if (Option.isNone(images))
+			return yield* Effect.die(
+				new Error("Image Variants need the Images capability: this Platform has none"),
+			);
+		const made = yield* images.value.resize({ bytes: source.value.body, contentType }, transform);
+		if (Option.isNone(made)) return "original" as const;
+		yield* blob.put(key, made.value.bytes, { contentType: made.value.contentType });
+		return "kept" as const;
+	});
+
+/**
  * Answers a GET for `buckets`, the names of the buckets the App uses: signed,
  * or for a public Attachment unsigned and cached for long.
  */
@@ -100,22 +125,36 @@ export const serveBlob = (buckets: ReadonlySet<string>) =>
 		const capability = yield* Effect.serviceOption(Bucket);
 		if (Option.isNone(capability)) return notFound;
 		const blob = capability.value.open(target.bucket);
+		let key = target.key;
+		// The original, served for a Variant the Platform can't make here: never cached.
+		let standIn = false;
+		if (attachment?.variant !== undefined) {
+			const made = yield* makeVariant(
+				blob,
+				attachment.original,
+				target.key,
+				attachment.config.variants[attachment.variant]!,
+			);
+			if (made === "missing") return notFound;
+			if (made === "original") [key, standIn] = [attachment.original, true];
+		}
 		if (blob.presignGet) {
 			const seconds = isPublic ? left : Math.min(left, REDIRECT_SECONDS);
-			const location = yield* blob.presignGet(target.key, seconds);
+			const location = yield* blob.presignGet(key, seconds);
+			const cached = isPublic && !standIn;
 			return HttpServerResponse.redirect(location, {
 				status: 302,
 				// A minute short of the link's end, so a cached redirect never points at a dead one.
-				headers: { "cache-control": isPublic ? `public, max-age=${seconds - 60}` : "no-store" },
+				headers: { "cache-control": cached ? `public, max-age=${seconds - 60}` : "no-store" },
 			});
 		}
-		const object = yield* blob.open(target.key);
+		const object = yield* blob.open(key);
 		if (Option.isNone(object)) return notFound;
 		const inline = isPublic || url.searchParams.get("inline") === "1";
 		return HttpServerResponse.setHeader(
 			download(object.value, { inline }),
 			"cache-control",
-			isPublic ? PUBLIC_CACHE : `private, max-age=${left}`,
+			standIn ? "no-store" : isPublic ? PUBLIC_CACHE : `private, max-age=${left}`,
 		);
 	});
 

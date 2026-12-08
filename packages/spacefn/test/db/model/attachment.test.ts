@@ -288,3 +288,15 @@ describe.each(dialects)("Attachment on $name", ({ connect }) => {
 		}).pipe(Effect.provide(layer(connect)));
 	});
 });
+
+describe("Attachment.field", () => {
+	it("refuses a Variant without a size in whole pixels, or with a name a key can't hold", () => {
+		const declare = (variants: Record<string, Attachment.VariantSpec>) => () =>
+			Attachment.field(Uploads, { types: ["image/png"], maxBytes: 64, variants });
+		expect(declare({ thumb: {} })).toThrow("Variant thumb: give a width or a height");
+		expect(declare({ thumb: { width: 0 } })).toThrow("in whole pixels");
+		expect(declare({ thumb: { width: 8, height: 2.5 } })).toThrow("in whole pixels");
+		expect(declare({ "a/b": { width: 8 } })).toThrow('Variant name "a/b"');
+		expect(declare({ thumb: { height: 8, fit: "contain" } })).not.toThrow();
+	});
+});

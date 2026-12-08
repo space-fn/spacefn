@@ -22,17 +22,13 @@ import { INFRA } from "../../resource.ts";
 import { blobPath, signBlob, signedBlobUrl, verifyBlob } from "../../services/blob-url.ts";
 import type { BlobError, BlobShape, PresignedUpload } from "../../services/blob.ts";
 import type { BucketResource } from "../../services/bucket.ts";
+import type { ImageTransform } from "../../services/images.ts";
 
 /** How a Variant fits its box: cropped to fill it, inside it, or inside it and never enlarged. */
-export type Fit = "cover" | "contain" | "scale-down";
+export type { Fit } from "../../services/images.ts";
 
-/** A smaller copy of an image Attachment, made on its first request. */
-export interface VariantSpec {
-	readonly width?: number;
-	readonly height?: number;
-	/** Default `cover`. */
-	readonly fit?: Fit;
-}
+/** A smaller copy of an image Attachment, made on its first request: its box, and how the image fits it. */
+export type VariantSpec = ImageTransform;
 
 export interface AttachmentOptions<V extends Readonly<Record<string, VariantSpec>>> {
 	/**
@@ -223,9 +219,13 @@ export const field = <
 ): AttachmentField<BucketResource<Name> & B, keyof V & string> => {
 	if (!Number.isSafeInteger(options.maxBytes) || options.maxBytes <= 0)
 		throw new Error(`Attachment maxBytes: ${options.maxBytes} isn't a positive whole number`);
-	for (const name of Object.keys(options.variants ?? {}))
+	for (const [name, spec] of Object.entries(options.variants ?? {})) {
 		if (!/^[a-z0-9][a-z0-9_-]*$/i.test(name))
 			throw new Error(`Variant name ${JSON.stringify(name)}: use letters, digits, - and _`);
+		const sizes = [spec.width, spec.height].filter((size) => size !== undefined);
+		if (sizes.length === 0 || !sizes.every((size) => Number.isSafeInteger(size) && size > 0))
+			throw new Error(`Variant ${name}: give a width or a height, in whole pixels`);
+	}
 	const config: AttachmentConfig = {
 		bucket: bucket[INFRA].name,
 		resource: bucket,

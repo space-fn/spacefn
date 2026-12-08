@@ -9,6 +9,7 @@ import { INFRA } from "../src/resource.ts";
 import { memoryBlob, type BlobShape } from "../src/services/blob.ts";
 import { Bucket } from "../src/services/bucket.ts";
 import { Crypt } from "../src/services/crypt.ts";
+import { Images, type ImageTransform } from "../src/services/images.ts";
 
 const Uploads = Bucket.make("uploads");
 const Private = Bucket.make("private");
@@ -169,6 +170,72 @@ describe("a public Attachment", () => {
 		expect(response.status).toBe(302);
 		expect(response.headers.get("location")).toBe(`https://s3.test/${key}?X-Amz-Expires=3600`);
 		expect(response.headers.get("cache-control")).toBe("public, max-age=3540");
+	});
+});
+
+describe("an Attachment's Variant", () => {
+	const photo = Attachment.field(Uploads, {
+		types: ["image/png", "application/pdf"],
+		maxBytes: 1024,
+		variants: { thumb: { width: 8, height: 8 } },
+	});
+	register("albums/photo/", attachmentConfig(photo)!);
+	const key = "albums/photo/0123/cat.png";
+
+	/** Images that answers `made` and records each resize. */
+	const images = (made: (bytes: Uint8Array) => Option.Option<Uint8Array>) => {
+		const calls: ImageTransform[] = [];
+		const layer = Layer.succeed(Images, {
+			resize: (image, transform) => {
+				calls.push(transform);
+				return Effect.succeed(
+					Option.map(made(image.bytes), (bytes) => ({ bytes, contentType: image.contentType })),
+				);
+			},
+		});
+		return { calls, layer };
+	};
+
+	const variantUrl = (app: ReturnType<typeof serve>, of = key) =>
+		app.run(Uploads.signedUrl(`variants/thumb/${of}`, { expiresIn: "5 minutes" }));
+
+	it("is made on its first request and kept for the next", async () => {
+		const { calls, layer } = images(() => Option.some(new TextEncoder().encode("small")));
+		const app = serve(Layer.merge(keys(Crypt.generateKey()), layer));
+		await app.run(Uploads.put(key, "png!", { contentType: "image/png" }));
+
+		const first = await app.fetch(await variantUrl(app));
+		expect(first.status).toBe(200);
+		expect(await first.text()).toBe("small");
+		expect(first.headers.get("content-type")).toBe("image/png");
+		expect(calls).toEqual([{ width: 8, height: 8 }]);
+		const kept = Option.getOrThrow(await app.run(Uploads.get(`variants/thumb/${key}`)));
+		expect(new TextDecoder().decode(kept.body)).toBe("small");
+
+		const again = await app.fetch(await variantUrl(app));
+		expect(await again.text()).toBe("small");
+		expect(calls).toHaveLength(1);
+	});
+
+	it("is not found for an original that isn't an image, or isn't there", async () => {
+		const { calls, layer } = images(() => Option.some(new Uint8Array()));
+		const app = serve(Layer.merge(keys(Crypt.generateKey()), layer));
+		const pdf = "albums/photo/0123/doc.pdf";
+		await app.run(Uploads.put(pdf, "%PDF", { contentType: "application/pdf" }));
+		expect((await app.fetch(await variantUrl(app, pdf))).status).toBe(404);
+		expect((await app.fetch(await variantUrl(app, "albums/photo/0123/gone.png"))).status).toBe(404);
+		expect(calls).toEqual([]);
+	});
+
+	it("serves the original, uncached and not kept, when Images can't make it here", async () => {
+		const { layer } = images(() => Option.none());
+		const app = serve(Layer.merge(keys(Crypt.generateKey()), layer));
+		await app.run(Uploads.put(key, "png!", { contentType: "image/png" }));
+		const response = await app.fetch(await variantUrl(app));
+		expect(response.status).toBe(200);
+		expect(await response.text()).toBe("png!");
+		expect(response.headers.get("cache-control")).toBe("no-store");
+		expect(await app.run(Uploads.get(`variants/thumb/${key}`))).toEqual(Option.none());
 	});
 });
 
