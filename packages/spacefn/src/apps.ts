@@ -80,7 +80,7 @@ export interface AppDefinition<U extends readonly Resource[] = readonly Resource
 	/** Overrides the Stack's Platform. */
 	readonly platform?: PlatformRef;
 	/** Translations: `default` is the Locale whose Lang files give the keys and their types. Default `en`. */
-	readonly lang?: LangDefinition;
+	readonly locale?: LocaleDefinition;
 	/**
 	 * The folders of `modules/` whose `*.server.ts` files this App serves, such as
 	 * `["workspaces"]`. Default every module. `lib/` and the other code folders
@@ -102,7 +102,7 @@ export interface AppDefinition<U extends readonly Resource[] = readonly Resource
 }
 
 /** An App's Translation settings, from `App.make`. */
-export interface LangDefinition {
+export interface LocaleDefinition {
 	/** The Locale whose Lang files give every key; `en` when not set. */
 	readonly default?: string;
 	/** Where a request's Locale comes from, first match wins: `[Locale.path(), Locale.cookie(), Locale.header()]`. Locales are URL prefixes only where `Locale.path()` is listed. The cookie, then `Accept-Language`, when not set. */
@@ -121,7 +121,7 @@ export interface App<
 		readonly routes: string | undefined;
 		readonly uses: U;
 		readonly platform: PlatformRef | undefined;
-		readonly lang?: LangDefinition;
+		readonly lang?: LocaleDefinition;
 		readonly modules?: readonly string[];
 		readonly bind?: Readonly<Record<string, Effect.Effect<unknown, any, any>>>;
 	};
@@ -169,7 +169,7 @@ export const App = {
 				routes: definition.routes,
 				uses: definition.uses,
 				platform: definition.platform,
-				...(definition.lang ? { lang: definition.lang } : {}),
+				...(definition.locale ? { lang: definition.locale } : {}),
 				...(definition.modules ? { modules: definition.modules } : {}),
 				...(definition.bind ? { bind: definition.bind } : {}),
 			},

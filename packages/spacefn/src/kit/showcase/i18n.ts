@@ -114,5 +114,5 @@ export const i18nPage = (urls: SpaceUrls, data: I18nPageData | undefined) =>
 		body:
 			data && data.locales.length > 0
 				? html`${data.locales.map((name) => locale(data, name))}`
-				: html`<p>Add a Locale with <code>space lang:add fr</code>, then translate it here.</p>`,
+				: html`<p>Add a Locale with <code>space locale:add fr</code>, then translate it here.</p>`,
 	});

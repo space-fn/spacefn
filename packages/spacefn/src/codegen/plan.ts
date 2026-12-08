@@ -32,7 +32,7 @@ export interface PlannedUiPage extends PlannedRoute {
 	readonly tag: string;
 	/** The query string's params its `Page.search(...)` names, in order. */
 	readonly search: readonly string[];
-	/** The Namespaces its `Lang.load(...)` names, in order. */
+	/** The Namespaces its `Translation.load(...)` names, in order. */
 	readonly namespaces: readonly string[];
 }
 
@@ -220,10 +220,10 @@ export const searchNames = (source: string): string[] => {
 	return [...new Set(names)];
 };
 
-/** `Lang.load("cart", "checkout")`: the string literals a page's `Lang.load` call names. */
-const LOAD_CALL = /\bLang\.load\(\s*((?:(["'])[a-z][a-z0-9-]*\2\s*,?\s*)*)\)/;
+/** `Translation.load("cart", "checkout")`: the string literals a page's `Translation.load` call names. */
+const LOAD_CALL = /\bTranslation\.load\(\s*((?:(["'])[a-z][a-z0-9-]*\2\s*,?\s*)*)\)/;
 
-/** The Namespaces a page's source names with `Lang.load(...)`. */
+/** The Namespaces a page's source names with `Translation.load(...)`. */
 export const langNamespaces = (source: string): string[] => {
 	const list = LOAD_CALL.exec(source)?.[1] ?? "";
 	return [...new Set([...list.matchAll(/["']([a-z][a-z0-9-]*)["']/g)].map((m) => m[1]!))];
@@ -627,7 +627,7 @@ export const planApp = Effect.fnUntraced(function* (
 			return yield* fail(
 				"LANG_NAMESPACE",
 				`${page.file} loads the Namespace ${missing}, which ${dir}/lang/${lang?.default ?? "en"}/ lacks`,
-				`Add ${dir}/lang/${lang?.default ?? "en"}/${missing}.json, or fix the name in Lang.load(...).`,
+				`Add ${dir}/lang/${lang?.default ?? "en"}/${missing}.json, or fix the name in Translation.load(...).`,
 				page.file,
 			);
 	}

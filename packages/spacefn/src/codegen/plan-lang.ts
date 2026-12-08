@@ -103,7 +103,7 @@ export const planLang = Effect.fnUntraced(function* (
 		return yield* fail(
 			"LANG_DEFAULT",
 			`${dir}/lang/${defaultLocale}/ is missing`,
-			`The default Locale's Lang files give every key. Add ${dir}/lang/${defaultLocale}/, or set lang: { default } on App.make in infra/app.ts.`,
+			`The default Locale's Lang files give every key. Add ${dir}/lang/${defaultLocale}/, or set locale: { default } on App.make in infra/app.ts.`,
 			`${dir}/lang`,
 		);
 	const others = Object.keys(messages)

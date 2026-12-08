@@ -113,7 +113,7 @@ const renderClient = (lang: boolean, pathPrefix: boolean) =>
 		'import { Router } from "effect/ui";',
 		'import { BrowserRouter, HtmlHydrate } from "effect/ui/html";',
 		lang
-			? 'import { apiClient, langLayer } from "spacefn/ui";'
+			? 'import { apiClient, translationLayer } from "spacefn/ui";'
 			: 'import { apiClient } from "spacefn/ui";',
 		'import { defineGestures } from "spacefn/ui/client";',
 		"",
@@ -136,8 +136,8 @@ const renderClient = (lang: boolean, pathPrefix: boolean) =>
 					"\t\tstate,",
 					"\t).pipe(",
 					pathPrefix
-						? "\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute, base: (segment) => lang.locales.some((locale) => locale === segment) }), apiClient(api), langLayer(lang)]),"
-						: "\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute }), apiClient(api), langLayer(lang)]),",
+						? "\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute, base: (segment) => lang.locales.some((locale) => locale === segment) }), apiClient(api), translationLayer(lang)]),"
+						: "\t\tLayer.provide([BrowserRouter.layer({ routes: AppRoute }), apiClient(api), translationLayer(lang)]),",
 				]
 			: [
 					'\tHtmlHydrate.hydrate(App, Router.props(AppRoute), document.getElementById("app")!, state).pipe(',

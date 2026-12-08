@@ -2,13 +2,12 @@ import { HttpServerResponse } from "effect/http";
 import { describe, expect, it } from "vitest";
 
 import { redirect } from "../../src/http/respond.ts";
-import { Lang } from "../../src/lang/lang.ts";
+import { Locale } from "../../src/lang/lang.ts";
 import {
 	acceptedLanguages,
 	DEFAULT_SOURCES,
 	directionOf,
 	fallbackChain,
-	Locale,
 	matchLocale,
 	resolveLocale,
 	setAppLocales,
@@ -111,9 +110,9 @@ describe("fallbackChain and directionOf", () => {
 	});
 });
 
-describe("Lang.remember", () => {
+describe("Locale.remember", () => {
 	it("keeps a Locale in the cookie Locale.cookie reads, on any response", () => {
-		const response = Lang.remember(redirect("/settings"), "fr" as never);
+		const response = Locale.remember(redirect("/settings"), "fr" as never);
 		const header = HttpServerResponse.toWeb(response).headers.get("set-cookie");
 		expect(header).toMatch(/^lang=fr; Max-Age=31536000; Path=\/; SameSite=Lax/);
 		expect(response.headers.location).toBe("/settings");

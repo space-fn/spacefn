@@ -29,7 +29,7 @@ import { channelsRoute } from "../realtime/route.ts";
 import type { Resource } from "../resource.ts";
 import { BLOB_PATH } from "../services/blob-url.ts";
 import { RPC_PATH } from "../ui/api.ts";
-import { langLayer } from "../ui/lang.ts";
+import { translationLayer } from "../ui/lang.ts";
 import { buildApi, serveRpc } from "./api.ts";
 import { blobRoute } from "./blob-route.ts";
 import { csrf } from "./csrf.ts";
@@ -258,7 +258,7 @@ export const httpLayer = <E = never>(
 			const translations =
 				lang && manifest.ui
 					? yield* Layer.build(
-							langLayer(lang.module, (module, locale) =>
+							translationLayer(lang.module, (module, locale) =>
 								Effect.provide(chainOverrides(module, locale), built),
 							),
 						)

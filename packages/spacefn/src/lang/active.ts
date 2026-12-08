@@ -1,6 +1,6 @@
 /**
  * The Translations of the Page being drawn. The Page sets them before its
- * view runs, so a module's `t` from `Lang.load`, and the Kit's words, read
+ * view runs, so a module's `t` from `Translation.load`, and the Kit's words, read
  * them.
  *
  * They are kept per render, not per process: a server draws many Pages at

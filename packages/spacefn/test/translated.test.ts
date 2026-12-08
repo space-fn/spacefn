@@ -7,7 +7,7 @@ import { SqlClient } from "effect/sql";
 import { transactional, type DbConnection } from "../src/db/connection.ts";
 import { database } from "../src/db/database.ts";
 import * as Model from "../src/db/model/index.ts";
-import { CurrentLocale, Lang, LangModules } from "../src/lang/lang.ts";
+import { CurrentLocale, LangModules, Translation } from "../src/lang/lang.ts";
 import { compileScript, Migration } from "../src/sql/schema/index.ts";
 import { memoryPostgres } from "../src/testing/platform.ts";
 
@@ -101,8 +101,8 @@ describe("Translated columns", () => {
 	it.effect("read in the request's Locale, falling back to the default", () =>
 		Effect.gen(function* () {
 			const name = { en: "Chair", fr: "Chaise" };
-			expect(yield* Lang.pick(name).pipe(Effect.provide(lang("fr-CA")))).toBe("Chaise");
-			expect(yield* Lang.pick(name).pipe(Effect.provide(lang("de")))).toBe("Chair");
+			expect(yield* Translation.pick(name).pipe(Effect.provide(lang("fr-CA")))).toBe("Chaise");
+			expect(yield* Translation.pick(name).pipe(Effect.provide(lang("de")))).toBe("Chair");
 		}),
 	);
 });

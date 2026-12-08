@@ -180,13 +180,14 @@ export {
 export { authenticated } from "./http/access.ts";
 export {
 	CurrentLocale,
-	Lang,
 	type KeyOf,
-	type LangRegistry,
+	Locale,
 	type LocaleName,
 	type Translate,
+	Translation,
+	type TranslationRegistry,
 } from "./lang/lang.ts";
-export { Locale, type LocaleSource } from "./lang/locale.ts";
+export type { LocaleSource } from "./lang/locale.ts";
 export { escapeHtml, html, Html, once, raw, type HtmlValue } from "./html.ts";
 export { redirect, type RedirectOptions } from "./http/respond.ts";
 export {

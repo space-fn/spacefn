@@ -1,7 +1,7 @@
 import type { LocaleName } from "./lang.ts";
 
 /**
- * Where a request's Locale comes from. `App.make({ lang: { from: [...] } })`
+ * Where a request's Locale comes from. `App.make({ locale: { from: [...] } })`
  * lists sources in order; the first that names a supported Locale wins, else
  * the default. Sources are plain data, so codegen writes them into the manifest.
  */
@@ -14,7 +14,7 @@ export type LocaleSource =
 	/** Without `name`, `Accept-Language`, by its weights. */
 	| { readonly kind: "header"; readonly name?: string };
 
-/** The cookie `Lang.switch` sets. */
+/** The cookie `Locale.switch` sets. */
 export const LANG_COOKIE = "lang";
 
 /** The App's Locales, for `Locale.url`: set where the App's Lang module loads. */
@@ -24,7 +24,7 @@ const app = {
 	pathPrefix: false,
 };
 
-/** Tells `Locale.url` and `Lang.switch` the App's Locales. The server and the browser entry call it. */
+/** Tells `Locale.url` and `Locale.switch` the App's Locales. The server and the browser entry call it. */
 export const setAppLocales = (module: {
 	readonly defaultLocale: string;
 	readonly locales: readonly string[];
@@ -51,7 +51,8 @@ export const splitLocalePath = (
 	return { locale, rest: rest.startsWith("/") ? rest : `/${rest}` };
 };
 
-export const Locale = {
+/** Where a request's Locale comes from: `Locale`'s sources, which `Locale` in `lang.ts` adds to. */
+export const LocaleSources = {
 	/**
 	 * The URL's first segment: `/fr/about` is `fr`, served as `/about`. The
 	 * default Locale has no prefix; `/en/about` redirects to `/about`.
@@ -59,7 +60,7 @@ export const Locale = {
 	path: (): LocaleSource => ({ kind: "path" }),
 	/** `?lang=fr`, or the param named. */
 	query: (name = "lang"): LocaleSource => ({ kind: "query", name }),
-	/** The cookie `Lang.switch` sets, `lang`, or the one named. */
+	/** The cookie `Locale.switch` sets, `lang`, or the one named. */
 	cookie: (name = LANG_COOKIE): LocaleSource => ({ kind: "cookie", name }),
 	/** `Accept-Language`, or the header named, e.g. one a proxy sets. */
 	header: (name?: string): LocaleSource =>
@@ -75,8 +76,11 @@ export const Locale = {
 	},
 } as const;
 
-/** When `App.make` lists none: what `Lang.switch` chose, else the browser's languages. */
-export const DEFAULT_SOURCES: readonly LocaleSource[] = [Locale.cookie(), Locale.header()];
+/** When `App.make` lists none: what `Locale.switch` chose, else the browser's languages. */
+export const DEFAULT_SOURCES: readonly LocaleSource[] = [
+	LocaleSources.cookie(),
+	LocaleSources.header(),
+];
 
 /** The parts of a request a source reads. */
 export interface LocaleRequest {

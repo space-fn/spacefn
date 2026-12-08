@@ -209,8 +209,8 @@ export interface PageBuilder<
 const notFound = (h: { readonly p: (...children: never[]) => unknown }) =>
 	h.p("Not found" as never);
 
-/** The Page's Locale and the Namespaces its `Lang.load` names, from the generated app. */
-export interface PageLang {
+/** The Page's Locale and the Namespaces its `Translation.load` names, from the generated app. */
+export interface PageTranslations {
 	readonly locale: string;
 	readonly namespaces: readonly string[];
 }
@@ -237,7 +237,7 @@ const outer = (bindings: Bindings, search: SearchFields, page: unknown) => {
 	}
 	queries[LANG] = {
 		query: LangQuery,
-		args: ($: { readonly props: { readonly lang?: PageLang } }) => $.props.lang,
+		args: ($: { readonly props: { readonly lang?: PageTranslations } }) => $.props.lang,
 	};
 	const Page = page as (h: unknown, options: unknown) => unknown;
 	return Html.component({
@@ -388,7 +388,7 @@ const builder = <P extends Bindings, Model, Msg, S, M, C, Q extends SearchFields
 							...channels.map((c) => channelSubscription(c.info, c.params(context.props))),
 						],
 					}),
-			// The Page's Translations, for `t` from `Lang.load`, whenever it draws on its own.
+			// The Page's Translations, for `t` from `Translation.load`, whenever it draws on its own.
 			view: (h: { readonly props: { readonly lang?: LoadedLang } }, ...rest: never[]) => {
 				if (h.props.lang) setActiveLang(h.props.lang);
 				return implementation.view(h as never, ...rest);

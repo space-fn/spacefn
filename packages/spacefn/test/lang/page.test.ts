@@ -4,8 +4,7 @@ import { Route } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { localeAttributes } from "../../src/http/ui.ts";
-import { Lang, type LangModule } from "../../src/lang/lang.ts";
-import { Locale } from "../../src/lang/locale.ts";
+import { Locale, Translation, type LangModule } from "../../src/lang/lang.ts";
 import { Kv } from "../../src/services/kv.ts";
 import { pageView } from "../../src/ui.ts";
 import { Page } from "../../src/ui/page.ts";
@@ -26,7 +25,7 @@ const module: LangModule = {
 	},
 };
 
-const t = Lang.load("cart");
+const t = Translation.load("cart");
 
 const Badge = Html.component({
 	name: "Badge",

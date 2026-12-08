@@ -35,7 +35,7 @@ const stored = (schema: Schema.Top) => Schema.fromJsonString(Schema.toCodecJson(
  * A field with a value per Locale, in one JSON column: `t.translated("name")`
  * in its migration. The default Locale's value is required. `update` merges
  * per Locale, and `{ fr: null }` removes one. Read it in the request's Locale
- * with `Lang.pick(product.name)`; query one Locale with `Product.columns.name.in("fr")`.
+ * with `Translation.pick(product.name)`; query one Locale with `Product.columns.name.in("fr")`.
  *
  * ```ts
  * class Product extends Model.Class<Product>("Product")(

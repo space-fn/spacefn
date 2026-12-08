@@ -5,12 +5,13 @@ import { TestClock } from "effect/testing";
 import { Endpoint } from "../../src/http/route.ts";
 import {
 	CurrentLocale,
-	Lang,
 	LangModules,
 	loadMessages,
+	Locale,
+	Translation,
 	type LangModule,
 } from "../../src/lang/lang.ts";
-import { Locale, type LocaleSource } from "../../src/lang/locale.ts";
+import type { LocaleSource } from "../../src/lang/locale.ts";
 import { Kv } from "../../src/services/kv.ts";
 import { serve } from "../serve.ts";
 
@@ -42,9 +43,11 @@ describe("loadMessages", () => {
 	});
 });
 
-describe("Lang.use", () => {
+describe("Translation.load on the server", () => {
 	const t = (locale?: string) => {
-		let effect = Lang.use("cart").pipe(Effect.provideService(LangModules, module));
+		let effect = Effect.gen(function* () {
+			return yield* Translation.load("cart");
+		}).pipe(Effect.provideService(LangModules, module));
 		if (locale) effect = effect.pipe(Effect.provideService(CurrentLocale, locale));
 		return Effect.runPromise(effect);
 	};
@@ -60,7 +63,7 @@ describe("Lang.use", () => {
 	it("uses the default Locale outside a request, or the one named", async () => {
 		expect((await t()).locale).toBe("en");
 		const named = await Effect.runPromise(
-			Lang.use("cart").in("fr").pipe(Effect.provideService(LangModules, module)),
+			Translation.load("cart").in("fr").pipe(Effect.provideService(LangModules, module)),
 		);
 		expect(named("common.title")).toBe("Boutique");
 	});
@@ -69,15 +72,15 @@ describe("Lang.use", () => {
 describe("Overrides", () => {
 	it.effect("take the Lang file's place in their Locale and the Locales falling back to it", () =>
 		Effect.gen(function* () {
-			const t = (locale: string) => Lang.use("cart").in(locale);
-			yield* Lang.override("fr", "cart.items", "{n} dans le panier");
-			yield* Lang.override("en", "common.title", "Store");
+			const t = (locale: string) => Translation.load("cart").in(locale);
+			yield* Translation.override("fr", "cart.items", "{n} dans le panier");
+			yield* Translation.override("en", "common.title", "Store");
 			expect((yield* t("fr"))("cart.items", { n: 2 })).toBe("2 dans le panier");
 			expect((yield* t("fr-CA"))("cart.items", { n: 2 })).toBe("2 dans le panier");
 			// The default Locale's Override doesn't hide a Lang file of a closer Locale.
 			expect((yield* t("fr"))("common.title")).toBe("Boutique");
 			expect((yield* t("en"))("common.title")).toBe("Store");
-			yield* Lang.override("fr", "cart.items", undefined);
+			yield* Translation.override("fr", "cart.items", undefined);
 			expect((yield* t("fr"))("cart.items", { n: 2 })).toBe("2 articles");
 			expect(yield* Kv.get("lang:fr")).toEqual(Option.none());
 		}).pipe(Effect.provideService(LangModules, module), Effect.provide(Kv.memory)),
@@ -85,13 +88,13 @@ describe("Overrides", () => {
 });
 
 describe("an Override with bad syntax", () => {
-	const t = Lang.use("cart").in("fr");
+	const t = Translation.load("cart").in("fr");
 
 	it.effect("is refused, and the Translation stays as it was", () =>
 		Effect.gen(function* () {
-			yield* Lang.override("fr", "cart.items", "{n} dans le panier");
+			yield* Translation.override("fr", "cart.items", "{n} dans le panier");
 			for (const text of ["{n dans le panier", "{n, plural, one {un}}", "oops }"]) {
-				const error = yield* Effect.flip(Lang.override("fr", "cart.items", text));
+				const error = yield* Effect.flip(Translation.override("fr", "cart.items", text));
 				expect(error).toMatchObject({ _tag: "SpaceError", code: "LANG_OVERRIDE" });
 			}
 			expect((yield* t)("cart.items", { n: 2 })).toBe("2 dans le panier");
@@ -123,7 +126,12 @@ describe("a request's Locale", () => {
 					file: "app/routes/title.ts",
 					module: {
 						default: Endpoint.get({ access: "anyone" }).handle(() =>
-							Effect.map(Lang.use(), (t) => `${t.locale}: ${t("common.title")}`),
+							Effect.map(
+								Effect.gen(function* () {
+									return yield* Translation.load();
+								}),
+								(t) => `${t.locale}: ${t("common.title")}`,
+							),
 						),
 					},
 				},

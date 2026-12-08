@@ -23,7 +23,7 @@
  */
 import type { Component, View } from "effect/ui";
 
-import type { PageLang } from "./ui/page.ts";
+import type { PageTranslations } from "./ui/page.ts";
 
 export { apiClient, RPC_PATH, type ApiModule } from "./ui/api.ts";
 export type { Ability, Access, Check, EventTag, ModuleName, Register, User } from "./ui/access.ts";
@@ -34,9 +34,9 @@ import { topic as notificationTopic } from "./notifications/topic.ts";
 /** For a live Query's `refreshOn`: `({ user }) => [Notification.topic(user)]`. */
 export const Notification = { topic: notificationTopic } as const;
 export { Form, type FormOptions } from "./ui/form.ts";
-export { Page, type PageBuilder, type PageLang } from "./ui/page.ts";
-export { Lang, type Translate } from "./lang/lang.ts";
-export { langLayer } from "./ui/lang.ts";
+export { Page, type PageBuilder, type PageTranslations } from "./ui/page.ts";
+export { Locale, Translation, type Translate } from "./lang/lang.ts";
+export { translationLayer } from "./ui/lang.ts";
 /** The errors a Query or Command can declare: browser-safe, so `api.ts` imports them from here. */
 export {
 	BadRequest,
@@ -68,7 +68,7 @@ export const pageView = <Msg, R>(
 	route: unknown,
 	key: string,
 	/** The Locale and the Namespaces the page loads, when the App has Lang files. */
-	lang?: PageLang,
+	lang?: PageTranslations,
 ): View.Child<Msg, R> =>
 	(page as unknown as (h: unknown, options: unknown) => View.Child<Msg, R>)(h, {
 		key,
