@@ -229,6 +229,25 @@ const R2_UPLOAD_CORS = [
 	},
 ];
 
+/** A bound resource named as one of spacefn's bindings would take its place in the Worker's env: the deploy stops. */
+export const reservedBindings = (
+	app: string,
+	bind: Readonly<Record<string, unknown>>,
+	bindings: Readonly<Record<string, unknown>>,
+) => {
+	const taken = Object.keys(bind).filter((name) => name in bindings);
+	return taken.length === 0
+		? Effect.void
+		: Effect.fail(
+				new SpaceError({
+					code: "DEPLOY_BIND_RESERVED",
+					message: `App ${app} binds resources under names spacefn's bindings use: ${taken.join(", ")}`,
+					file: "infra/app.ts",
+					hint: "Give each another name in App.make's bind.",
+				}),
+			);
+};
+
 /** A variable named as a binding would take its place in the Worker's env: the deploy stops. */
 export const shadowedBindings = (
 	app: string,
@@ -366,6 +385,9 @@ const deployApp = (
 			bindings[binding] = CF.DurableObject(className);
 		for (const { className, binding } of app.workflows)
 			bindings[binding] = CF.Workflow(className, { className });
+
+		yield* reservedBindings(app.name, app.bind, bindings);
+		for (const [name, resource] of Object.entries(app.bind)) bindings[name] = yield* resource;
 
 		yield* shadowedBindings(app.name, app.variables, bindings);
 		Object.assign(bindings, app.variables);

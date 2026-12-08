@@ -15,7 +15,7 @@ import { SpaceError } from "spacefn";
 
 import { neonProject } from "./neon.ts";
 import { megabytes, type Size } from "./size.ts";
-import type { DeployApp, Platform } from "./stack.ts";
+import { bindVariables, type DeployApp, type Platform } from "./stack.ts";
 
 const PORT = 3000;
 
@@ -143,7 +143,10 @@ const deploy = (options: NodeOptions) => (app: DeployApp) =>
 		// File databases, the state database and blobs.
 		const data = yield* app.keep(app.own("Data", (id) => Docker.Volume(id)));
 		// A Neon project's URL, as DB_<NAME>_URL; a postgres database's comes from the deploy's env.
-		const environment: Record<string, any> = { ...app.variables };
+		const environment: Record<string, any> = {
+			...app.variables,
+			...(yield* bindVariables(app)),
+		};
 		for (const db of app.databases)
 			if (db.driver === "neon")
 				environment[`${db.binding}_URL`] = (yield* neonProject(app, db)).connectionUri;

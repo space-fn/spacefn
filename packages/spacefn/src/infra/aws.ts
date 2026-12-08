@@ -23,7 +23,7 @@ import { awsInboxes } from "./aws-inbox.ts";
 import { lambdaDir } from "./lambda-dir.ts";
 import { neonProject } from "./neon.ts";
 import { megabytes, type Size } from "./size.ts";
-import type { DeployApp, DeployConsumer, Platform } from "./stack.ts";
+import { bindVariables, type DeployApp, type DeployConsumer, type Platform } from "./stack.ts";
 
 /** How long a request, a queue batch or a scheduled task may run. */
 const TIMEOUT = Duration.seconds(30);
@@ -102,6 +102,7 @@ const deploy = (options: AwsOptions) => (app: DeployApp) =>
 			SPACE_KV_TABLE: table.tableName,
 			SPACE_BLOB_BUCKET: blob.bucketName,
 			...app.variables,
+			...(yield* bindVariables(app)),
 		};
 		const statements = [
 			allow(

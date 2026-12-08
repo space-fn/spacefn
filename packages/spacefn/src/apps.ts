@@ -86,6 +86,18 @@ export interface AppDefinition<U extends readonly Resource[] = readonly Resource
 	 * are served either way.
 	 */
 	readonly modules?: readonly string[];
+	/**
+	 * Raw Alchemy resources for the App, by binding name, for what spacefn has
+	 * no Resource for: on Cloudflare each is a binding of the Worker
+	 * (`env.ALERTS`); on AWS and Node each must give a string, such as a
+	 * topic's ARN, which is the App's env variable of that name. A resource
+	 * bound to several Apps is made once.
+	 *
+	 * ```ts
+	 * bind: { ALERTS: Cloudflare.Queues.Queue("alerts") }
+	 * ```
+	 */
+	readonly bind?: Readonly<Record<string, Effect.Effect<unknown, any, any>>>;
 }
 
 /** An App's Translation settings, from `App.make`. */
@@ -110,10 +122,12 @@ export interface App<
 		readonly platform: PlatformRef | undefined;
 		readonly lang?: LangDefinition;
 		readonly modules?: readonly string[];
+		readonly bind?: Readonly<Record<string, Effect.Effect<unknown, any, any>>>;
 	};
 }
 
 const NAME = /^[a-z][a-z0-9-]*$/;
+const BINDING = /^[A-Z][A-Z0-9_]*$/;
 
 export const App = {
 	/**
@@ -143,6 +157,11 @@ export const App = {
 			throw new Error(
 				`App "${name}" is not a valid name: use lowercase letters, digits and -, starting with a letter (and not "db").`,
 			);
+		const misnamed = Object.keys(definition.bind ?? {}).filter((key) => !BINDING.test(key));
+		if (misnamed.length > 0)
+			throw new Error(
+				`App "${name}" binds ${misnamed.join(", ")}: name each binding in capitals, digits and _, such as ALERTS.`,
+			);
 		return {
 			[APP]: {
 				name,
@@ -151,6 +170,7 @@ export const App = {
 				platform: definition.platform,
 				...(definition.lang ? { lang: definition.lang } : {}),
 				...(definition.modules ? { modules: definition.modules } : {}),
+				...(definition.bind ? { bind: definition.bind } : {}),
 			},
 		};
 	},
