@@ -14,7 +14,7 @@ export type Member = typeof Member.Type;
 export const TeamTitle = Query.make("TeamTitle", {
 	success: Schema.String,
 	access: "anyone",
-	staleTime: "Infinity",
+	staleTime: "forever",
 });
 
 /** The members whose name or role contains `query`. */
@@ -23,5 +23,5 @@ export const SearchMembers = Query.make("SearchMembers", {
 	success: Schema.Array(Member),
 	// The team is in code: a search's answer only changes with a deploy.
 	access: "anyone",
-	staleTime: "Infinity",
+	staleTime: "forever",
 });

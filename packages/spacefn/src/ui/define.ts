@@ -3,9 +3,10 @@
  * in a module's `api.ts`. Browser-safe: pages import them, and the server
  * implements them with `Api.handle` in the `api.server.ts` beside it.
  */
-import { Predicate, Schema, SchemaIssue, type Duration } from "effect";
+import { Predicate, Schema, SchemaIssue } from "effect";
 import { Command as UiCommand, Query as UiQuery, type Component } from "effect/ui";
 
+import type { DurationInput } from "../duration.ts";
 import { isKitCommandName, type KitCommandName } from "../kit/commands.ts";
 import { eventTopic, isLiveTopic, topicOf, type LiveTopic } from "../services/bus.ts";
 import type { Access, EventTag, UserFor } from "./access.ts";
@@ -87,12 +88,12 @@ export interface QueryOptions<
 	readonly errors?: Es;
 	/** Who may call it. The handler's `user` is set whenever this requires one. */
 	readonly access: A;
-	/** How long a result stays fresh; see effect/ui `Query.Service`. */
-	readonly staleTime: Duration.Input;
+	/** How long a result stays fresh, or `"forever"`; see effect/ui `Query.Service`. */
+	readonly staleTime: DurationInput | "forever";
 	/** Fetches it again this often while a page shows it: a dashboard's poll. */
-	readonly refetchInterval?: Duration.Input;
+	readonly refetchInterval?: DurationInput;
 	readonly refreshOn?: never;
-	readonly idleTimeToLive?: Duration.Input;
+	readonly idleTimeToLive?: DurationInput;
 	readonly tags?: ReadonlyArray<UiQuery.Tag>;
 	readonly persist?: boolean;
 }
@@ -217,7 +218,7 @@ export function makeQuery(
 		? UiQuery.StreamService()(name, shared as never)
 		: UiQuery.Service()(name, {
 				...shared,
-				staleTime: options.staleTime,
+				staleTime: options.staleTime === "forever" ? "Infinity" : options.staleTime,
 				...(options.refetchInterval === undefined
 					? {}
 					: { refetchInterval: options.refetchInterval }),

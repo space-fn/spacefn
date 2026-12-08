@@ -169,7 +169,7 @@ export default Api.handle({
 - **`payload`**, what it's called with. A Command's payload that doesn't decode fails with `FieldErrors`, which hold the message for each field.
 - **`errors`**, the failures the page may see, typed: `BadRequest`, `NotFound`, `Conflict` and the others `spacefn/ui` exports, or your own `Schema.TaggedErrorClass`. A handler that fails with anything else is a defect: the page sees it as a failure, and the server logs it.
 - **`access`**, the same as a Page's, with `payload` the decoded payload. The server checks it on every call.
-- **`staleTime`** (Queries), how long a result stays fresh before the page asks again, such as `"1 minute"` or `"Infinity"`. Every Query but a live one needs it.
+- **`staleTime`** (Queries), how long a result stays fresh before the page asks again, such as `"1 minute"` or `"forever"`. Every Query but a live one needs it.
 - **`invalidates`** (Commands), the Queries to load again when it succeeds.
 
 `$.run(Command.make(payload))` runs a Command. Every Command can fail, with `FieldErrors` if nothing else, so pipe it through `Command.match` to say what the page does either way. `Component.noop` does nothing.
