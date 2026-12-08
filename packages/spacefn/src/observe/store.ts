@@ -81,7 +81,9 @@ export const whereOf = (
 		add((p) => `name >= ${p}`, filter.namePrefix);
 		add((p) => `name < ${p}`, `${filter.namePrefix}\u{10FFFF}`);
 	}
-	if (filter.rootOnly) clauses.push("parent_id IS NULL");
+	// Where an App's part of a trace starts (`isRoot`): no parent, or a request the
+	// server answered for a caller whose trace it joined, which has the caller's span as parent.
+	if (filter.rootOnly) clauses.push("(parent_id IS NULL OR kind = 2)");
 	if (filter.errorOnly) clauses.push("error = 1");
 	if (filter.minDuration !== undefined) add((p) => `duration >= ${p}`, filter.minDuration);
 	if (filter.level) add((p) => `level = ${p}`, filter.level);

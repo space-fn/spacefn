@@ -204,8 +204,11 @@ export const storeContract = (
 						traceId: "aa",
 						parentId: "root",
 						name: "SQL select",
+						kind: 3,
 						start: T - 0.5,
 					}),
+					// A request that joined its caller's trace: where its App's part starts.
+					spanRow(app, { spanId: "joined", traceId: "cc", parentId: "caller", start: T - 1 }),
 					spanRow(app, {
 						spanId: "failed",
 						traceId: "bb",
@@ -223,11 +226,11 @@ export const storeContract = (
 			});
 			const ids = (filter: Parameters<Store["spans"]>[0]) =>
 				Effect.map(store.spans(filter), (rows) => rows.map((s) => s.spanId));
-			expect(yield* ids({ since: 0, app })).toEqual(["failed", "root", "child"]);
+			expect(yield* ids({ since: 0, app })).toEqual(["failed", "root", "child", "joined"]);
 			expect(yield* ids({ since: 0, app: other })).toEqual(["elsewhere"]);
 			expect(yield* ids({ since: 0, app, traceId: "aa" })).toEqual(["root", "child"]);
 			expect(yield* ids({ since: 0, app, name: "SQL select" })).toEqual(["child"]);
-			expect(yield* ids({ since: 0, app, rootOnly: true })).toEqual(["failed", "root"]);
+			expect(yield* ids({ since: 0, app, rootOnly: true })).toEqual(["failed", "root", "joined"]);
 			expect(yield* ids({ since: 0, app, errorOnly: true })).toEqual(["failed"]);
 			expect(yield* ids({ since: 0, app, minDuration: 50 })).toEqual(["root"]);
 			expect((yield* store.logs({ since: 0, app, level: "ERROR" })).map((l) => l.message)).toEqual([

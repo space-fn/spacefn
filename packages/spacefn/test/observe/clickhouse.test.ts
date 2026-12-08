@@ -116,7 +116,7 @@ describe.skipIf(!hasDocker)("clickhouseStore", () => {
 				yield* store.write({
 					spans: [
 						span({ spanId: "a", start: now - 1000 }),
-						span({ spanId: "b", parentId: "a", name: "SQL sqlite", start: now - 900 }),
+						span({ spanId: "b", parentId: "a", name: "SQL sqlite", kind: 3, start: now - 900 }),
 						span({ traceId: "old", spanId: "c", start: now - 10 * 3_600_000 }),
 					],
 					logs: [

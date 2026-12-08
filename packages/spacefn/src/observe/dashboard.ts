@@ -5,7 +5,7 @@ import { Config, Effect, Option } from "effect";
 import { INBOX_PATH } from "../http/inbox-route.ts";
 import { buildMime } from "../services/mail/mime.ts";
 import { query } from "./db.ts";
-import { BOUNDS, HOUR, isRequest } from "./ingest.ts";
+import { BOUNDS, HOUR, isRequest, isRoot } from "./ingest.ts";
 import type { SpanRow } from "./otlp.ts";
 import { ObserveRuntime } from "./service.ts";
 
@@ -262,8 +262,8 @@ export const sqlQueries = ({ hours }: { readonly hours: number }) =>
 					[...new Set(repeated.map((r) => r.traceId))],
 					(traceId) =>
 						Effect.map(
-							store.spans({ since: 0, traceId, rootOnly: true, limit: 1 }),
-							(found) => [traceId, found[0]?.name ?? ""] as const,
+							store.spans({ since: 0, traceId, rootOnly: true, limit: 10 }),
+							(found) => [traceId, found.findLast(isRoot)?.name ?? ""] as const,
 						),
 					{ concurrency: 4 },
 				)
