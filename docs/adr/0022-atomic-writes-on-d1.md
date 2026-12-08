@@ -7,6 +7,10 @@ D1, the default database on Cloudflare, has no transactions, only atomic batches
 - **`space gen` writes a D1 database class without `transaction`.** The manifest resolves each database's driver per Platform, and a database on Cloudflare is D1 in `space dev` too, so the type matches what runs. Calling it is a type error with a hint, not a runtime defect (ADR 0001). The defect stays only for a database whose driver isn't resolved.
 - **The name is `atomic`,** as the connection already calls it internally, so "batch" stays free for Job batches.
 
+## Update: Model writes are statements
+
+Per the API design audit, `Order.create(input)`, `query.update(set)`, `query.delete()` and `Model.upsert(...)` return a value that `yield*` runs alone and `atomic` collects without running, so one vocabulary covers both. `Statement.*` stays as an alias.
+
 ## Considered options
 
 - Emulating transactions on D1 by buffering writes: rejected, since reads inside it would not see the buffered writes.
