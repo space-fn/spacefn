@@ -90,6 +90,8 @@ Product.query().chunk(500); // a Stream of row batches, keyset-paged by primary 
 4. upsert
 5. soft deletes
 
+**Status.** Done in wave 1.
+
 ---
 
 ## 2. Mail: SMTP, SES and Cloudflare drivers, attachments, queued sends, receiving
@@ -187,6 +189,8 @@ export const SupportHandler = Support.handle((mail) =>
 6. The Inbox on Cloudflare, with `postal-mime` and Observe's test form
 7. The Inbox on AWS
 
+**Status.** Sending (PRs 1–5) is done in wave 1. The Inbox (PRs 6 and 7) is in wave 3.
+
 ---
 
 ## 3. Notifications
@@ -246,6 +250,8 @@ yield * Notifications.unread(user); // also markRead(id) and markAllRead(user)
 2. The Notification class, `Notify.job`, the mail and database Deliveries, the reads, and `make:notification --table`
 3. The webhook Delivery
 4. `Notify.memory` and the docs
+
+**Status.** Done in wave 1. `Notifications.list`, paged through `paginate`, followed the ORM.
 
 ---
 
@@ -371,6 +377,8 @@ declare module "spacefn/ui" { interface Register { roles: "admin" | "editor" } }
 2. `Role`, `Register.roles`, and the `make:auth` `roles` column.
 3. `make:policy`, and the Authorization and testing docs.
 
+**Status.** Done in wave 1.
+
 ---
 
 ## 6. Storage: signed URLs, streaming uploads, attachments, image variants
@@ -468,6 +476,8 @@ user.avatar.url("thumb"); // a typed Variant name, made on first request
   2. `open` and streaming `put`
   3. `presignUpload` with `directUploads`
 - 6b, in wave 3, after the ORM: 4. The Attachment column, with checks and cleanup 5. Variants
+
+**Status.** 6a is done in wave 2: Signed URLs and the blob route, `open` and streaming `put`, and `presignUpload` with `directUploads`. The infra hasn't been tried in a real deploy yet. 6b is in wave 3.
 
 ---
 
@@ -706,6 +716,8 @@ space up [--app web]
 4. `rateLimited`
 5. The Locale URL prefix
 
+**Status.** Done in wave 2: the Lock, Error pages, Maintenance mode, `RateLimit.make` with `rateLimited`, and `Locale.path`.
+
 ---
 
 ## 10. Realtime: Channels and Presence
@@ -812,11 +824,11 @@ Page.make(...).channel(OrderChannel, ({ params }) => ({ id: params.id }));
 
 **Proposed waves.** Each item in a wave runs as its own session in its own worktree. Merge locally to main as each lands.
 
-| Wave  | In parallel                                                                        | Why together                                                                                                                                                                                                      |
-| ----- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1** | 1 ORM · 2 Mail (sending) · 3 Notifications · 4 Atomic writes · 5 Policies          | Disjoint files: `db/model`, `services/mail`, `notifications/` with Live Queries, `db/database.ts` with codegen, and `auth/policy`. Only Mail touches infra. Notifications' `list` waits for the ORM's `paginate`. |
-| **2** | 6a Storage (signed URLs, streaming) · 9 Small items (the lock first)               | Storage owns infra in this wave.                                                                                                                                                                                  |
-| **3** | 7 Jobs · 6b Attachment column with variants · 8 REPL and Scaffold · 2 Mail (Inbox) | The ORM, Policies and the lock are in. Jobs and the Inbox share infra in this wave: the Inbox lands after Jobs.                                                                                                   |
-| **4** | 10 Realtime                                                                        | It needs Policies and a settled transport.                                                                                                                                                                        |
+| Wave  | In parallel                                                                        | Why together                                                                                                                                                                                                      | Status      |
+| ----- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| **1** | 1 ORM · 2 Mail (sending) · 3 Notifications · 4 Atomic writes · 5 Policies          | Disjoint files: `db/model`, `services/mail`, `notifications/` with Live Queries, `db/database.ts` with codegen, and `auth/policy`. Only Mail touches infra. Notifications' `list` waits for the ORM's `paginate`. | Merged      |
+| **2** | 6a Storage (signed URLs, streaming) · 9 Small items (the lock first)               | Storage owns infra in this wave.                                                                                                                                                                                  | Merged      |
+| **3** | 7 Jobs · 6b Attachment column with variants · 8 REPL and Scaffold · 2 Mail (Inbox) | The ORM, Policies and the lock are in. Jobs and the Inbox share infra in this wave: the Inbox lands after Jobs.                                                                                                   | In progress |
+| **4** | 10 Realtime                                                                        | It needs Policies and a settled transport.                                                                                                                                                                        | Not started |
 
 Four sessions at once is the most I'd run. Beyond that, the merges and reviews become the bottleneck, not the coding.
