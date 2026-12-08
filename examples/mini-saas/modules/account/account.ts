@@ -1,12 +1,12 @@
 // The account page's server side: two-factor sign-in and API tokens.
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import {
 	Auth,
 	BadRequest,
 	clientNetwork,
 	NotFound,
 	Password,
-	rateLimit,
+	RateLimit,
 	SignedToken,
 	Totp,
 	Unauthorized,
@@ -118,6 +118,13 @@ export const disable = ({ code }: { readonly code: string }) =>
 		yield* found.value.delete();
 	});
 
+/** Code tries per client network: a code is six digits, so it can't take many guesses. */
+const TwoFactorTries = RateLimit.make("two-factor", {
+	key: Schema.String,
+	limit: 10,
+	window: "15 minutes",
+});
+
 /** The second step of signing in: the challenge from SignIn and a code. */
 export const signInTwoFactor = ({
 	challenge,
@@ -128,10 +135,9 @@ export const signInTwoFactor = ({
 }) =>
 	Effect.gen(function* () {
 		const refused = new Unauthorized({ message: "That code isn't right, or the sign-in expired" });
-		yield* rateLimit(`two-factor:${yield* clientNetwork}`, {
-			limit: 10,
-			window: "15 minutes",
-		}).pipe(Effect.catchTag("RateLimiterError", Effect.die));
+		yield* TwoFactorTries.hit(yield* clientNetwork).pipe(
+			Effect.catchTag("RateLimiterError", Effect.die),
+		);
 		const claims = yield* TwoFactorChallenge.verify(challenge, yield* AuthSecret).pipe(
 			Effect.catchTag("InvalidToken", () => Effect.fail(refused)),
 		);
