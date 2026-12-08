@@ -115,3 +115,4 @@ export {
 	type ObserveInfo,
 } from "./observe/resource.ts";
 export { joinOver, presenceTopic, type PresenceStore } from "./services/bus.ts";
+export { claimSocket, type ChannelSocket, type SocketSession } from "./realtime/websocket.ts";

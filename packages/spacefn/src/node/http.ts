@@ -1,7 +1,14 @@
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer, STATUS_CODES, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { Duplex } from "node:stream";
 
-import { SECURITY_HEADERS } from "spacefn/internal/runtime";
+import { WebSocketServer, type WebSocket } from "@effect/platform-node/NodeWS";
+import {
+	claimSocket,
+	SECURITY_HEADERS,
+	type ChannelSocket,
+	type SocketSession,
+} from "spacefn/internal/runtime";
 
 /** What `serve` needs of an HTTP server, on Bun or on Node. */
 export interface WebServer {
@@ -66,7 +73,7 @@ const bodyOf = (
 /** A Node request as a web Request, its body streamed, aborted when the client goes away. */
 const toRequest = (
 	incoming: IncomingMessage,
-	outgoing: ServerResponse,
+	outgoing: ServerResponse | undefined,
 	signal: AbortSignal,
 ): Request | undefined => {
 	const host = incoming.headers.host ?? "localhost";
@@ -84,7 +91,7 @@ const toRequest = (
 		method,
 		headers,
 		signal,
-		...(bodyless
+		...(bodyless || !outgoing
 			? {}
 			: {
 					body: bodyOf(incoming, outgoing),
@@ -125,6 +132,33 @@ const send = async (response: Response, outgoing: ServerResponse, method: string
 	}
 };
 
+/** An answer that isn't an upgrade, written to the bare socket of an upgrade request. */
+const refuseUpgrade = async (response: Response, socket: Duplex) => {
+	const body = response.body ? Buffer.from(await response.arrayBuffer()) : Buffer.alloc(0);
+	const head = [
+		`HTTP/1.1 ${response.status} ${response.statusText || STATUS_CODES[response.status] || ""}`,
+	];
+	for (const [name, value] of response.headers)
+		if (name !== "content-length" && name !== "connection") head.push(`${name}: ${value}`);
+	head.push(`content-length: ${body.length}`, "connection: close", "", "");
+	socket.end(Buffer.concat([Buffer.from(head.join("\r\n")), body]));
+};
+
+/** A Channel's WebSocket on `ws`: what the client sends goes to `session` until it closes. */
+const plugIn = (session: SocketSession) => (ws: WebSocket) => {
+	const socket: ChannelSocket = {
+		send: (text) => ws.send(text),
+		close: (code, reason) => ws.close(code, reason),
+	};
+	ws.on("message", (data, binary) => {
+		// A text frame comes as one Buffer (ws's default binaryType).
+		if (!binary) session.message((data as Buffer).toString("utf8"));
+	});
+	ws.once("close", () => session.close());
+	ws.once("error", () => session.close());
+	session.open(socket);
+};
+
 /**
  * Serves `fetch` through `node:http`, for Node (Bun runs `Bun.serve`). The
  * client's address is the socket's; `trustProxy` is applied by the app.
@@ -146,6 +180,24 @@ export const nodeServer = (options: WebServerOptions): Promise<WebServer> => {
 			outgoing.destroy();
 		}
 	});
+	// A WebSocket Channel: the app admits it and opens its session, then `ws` upgrades.
+	const sockets = new WebSocketServer({ noServer: true });
+	server.on("upgrade", async (incoming: IncomingMessage, socket: Duplex, head: Buffer) => {
+		const aborted = new AbortController();
+		socket.once("close", () => aborted.abort());
+		socket.on("error", () => socket.destroy());
+		const request = toRequest(incoming, undefined, aborted.signal);
+		if (!request) return socket.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n");
+		try {
+			const response = await options.fetch(request, incoming.socket.remoteAddress);
+			const session = claimSocket(response);
+			if (!session) return await refuseUpgrade(response, socket);
+			if (socket.destroyed) return session.close();
+			sockets.handleUpgrade(incoming, socket, head, plugIn(session));
+		} catch {
+			socket.destroy();
+		}
+	});
 	// Live pages send a keepalive every 15s, so a quiet connection is a dead one.
 	server.timeout = options.idleTimeout * 1000;
 	return new Promise((resolve, reject) => {
@@ -156,7 +208,10 @@ export const nodeServer = (options: WebServerOptions): Promise<WebServer> => {
 				url: urlOf(server.address() as AddressInfo),
 				stop: (force) =>
 					new Promise((done) => {
-						if (force) server.closeAllConnections();
+						if (force) {
+							server.closeAllConnections();
+							for (const ws of sockets.clients) ws.terminate();
+						}
 						if (!server.listening) return done();
 						server.close(() => done());
 						server.closeIdleConnections();
@@ -168,11 +223,33 @@ export const nodeServer = (options: WebServerOptions): Promise<WebServer> => {
 
 /** Serves `fetch` through `Bun.serve`, which is faster on Bun than its `node:http`. */
 export const bunServer = async (options: WebServerOptions): Promise<WebServer> => {
-	const server = Bun.serve({
+	const server = Bun.serve<SocketSession>({
 		port: options.port,
 		hostname: options.hostname,
 		idleTimeout: options.idleTimeout,
-		fetch: (request, server) => options.fetch(request, server.requestIP(request)?.address),
+		fetch: async (request, server) => {
+			const response = await options.fetch(request, server.requestIP(request)?.address);
+			const session = claimSocket(response);
+			if (!session) return response;
+			if (server.upgrade(request, { data: session })) return undefined;
+			session.close();
+			return new Response("Expected a WebSocket upgrade", { status: 400 });
+		},
+		// A WebSocket Channel's: what the client sends goes to its session until it closes.
+		websocket: {
+			open: (ws) =>
+				ws.data.open({
+					send: (text) => void ws.send(text),
+					close: (code, reason) => ws.close(code, reason),
+				}),
+			message: (ws, message) => {
+				if (typeof message === "string") ws.data.message(message);
+			},
+			close: (ws) => ws.data.close(),
+			// Channels with a server's keepalive don't need Bun's idle close.
+			idleTimeout: 0,
+			sendPings: true,
+		},
 	});
 	return { url: String(server.url), stop: (force) => server.stop(force) };
 };
