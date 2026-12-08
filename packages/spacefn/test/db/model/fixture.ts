@@ -65,6 +65,12 @@ export class Product extends Model.Class<Product>("Product")(
 	{ table: "products", db: CatalogDb },
 ) {
 	static readonly tags = Model.belongsToMany(() => Tag, { pivot: "product_tags" });
+	static readonly published: Model.Scope<typeof Product> = (q) =>
+		q.where(Product.publishedAt.isNotNull());
+	static readonly cheaperThan =
+		(price: number): Model.Scope<typeof Product> =>
+		(q) =>
+			q.where(Product.price.lt(price));
 }
 
 export class Tag extends Model.Class<Tag>("Tag")(
