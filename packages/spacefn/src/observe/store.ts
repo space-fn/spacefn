@@ -75,7 +75,12 @@ export const whereOf = (
 	if (filter.app) add((p) => `app = ${p}`, filter.app);
 	if (filter.traceId) add((p) => `trace_id = ${p}`, filter.traceId);
 	if (filter.name) add((p) => `name = ${p}`, filter.name);
-	if (filter.namePrefix) add((p) => `name LIKE ${p}`, `${filter.namePrefix}%`);
+	// A range, not `LIKE`: exact in case and in `%` and `_`, the same on every store.
+	// Every name that starts with the prefix sorts from it to it followed by the last code point.
+	if (filter.namePrefix) {
+		add((p) => `name >= ${p}`, filter.namePrefix);
+		add((p) => `name < ${p}`, `${filter.namePrefix}\u{10FFFF}`);
+	}
 	if (filter.rootOnly) clauses.push("parent_id IS NULL");
 	if (filter.errorOnly) clauses.push("error = 1");
 	if (filter.minDuration !== undefined) add((p) => `duration >= ${p}`, filter.minDuration);
