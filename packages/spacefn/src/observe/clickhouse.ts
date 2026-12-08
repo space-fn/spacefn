@@ -1,6 +1,6 @@
 // The ClickHouse Telemetry store, over ClickHouse's HTTP interface with JSONEachRow:
 // no driver, so it runs wherever `fetch` does.
-import { Effect } from "effect";
+import { Effect, Schedule } from "effect";
 
 import { SpaceError } from "../errors.ts";
 import type { LogRow, MetricRow, SpanRow } from "./otlp.ts";
@@ -81,8 +81,17 @@ const quote = (value: unknown) =>
 			? String(value)
 			: `'${(typeof value === "string" ? value : JSON.stringify(value)).replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
 
-/** A ClickHouse store at `url`. */
-export const clickhouseStore = (url: string, ttlDays = 30): Store => {
+/**
+ * A ClickHouse store at `url`. Its tables can't share a transaction, so a batch
+ * one of them failed is written again whole: the copies the others took are
+ * dropped as repeats.
+ */
+export const clickhouseStore = (
+	url: string,
+	ttlDays = 30,
+	options: { readonly fetch?: typeof fetch } = {},
+): Store => {
+	const send = options.fetch ?? fetch;
 	const { base, database, auth } = parseUrl(url);
 	const failure = (cause: unknown) =>
 		cause instanceof SpaceError
@@ -96,7 +105,7 @@ export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 		Effect.tryPromise({
 			try: async () => {
 				const params = new URLSearchParams({ database, query: sql, ...settings });
-				const response = await fetch(`${base}/?${params}`, {
+				const response = await send(`${base}/?${params}`, {
 					method: "POST",
 					headers: auth ? { authorization: auth } : {},
 					body: body ?? "",
@@ -199,6 +208,7 @@ export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 						{ discard: true },
 					),
 				),
+				Effect.retry({ times: 3, schedule: Schedule.exponential("200 millis") }),
 			),
 		spans: (filter) => select<SpanRow>("spans", "start", filter, spanOf, "name"),
 		logs: (filter) => select<LogRow>("logs", "time", filter, logOf, "message"),
