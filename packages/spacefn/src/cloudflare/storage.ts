@@ -1,4 +1,4 @@
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer, Option, Stream } from "effect";
 import {
 	Blob,
 	BlobError,
@@ -9,6 +9,7 @@ import {
 	Queue,
 	QueueError,
 	type BlobShape,
+	type OpenedBlob,
 } from "spacefn";
 import { delayMillis, encodeBody, queueBinding } from "spacefn/internal/runtime";
 
@@ -61,15 +62,49 @@ const r2 = (bucket: () => R2Bucket): BlobShape => {
 		new BlobError({ operation, key, cause });
 	return {
 		put: (key, body, options) =>
+			Effect.gen(function* () {
+				yield* Blob.checkKey(key);
+				const metadata = options?.contentType
+					? { httpMetadata: { contentType: options.contentType } }
+					: {};
+				if (!Stream.isStream(body)) {
+					yield* Effect.tryPromise({
+						try: () => bucket().put(key, body, metadata),
+						catch: fail("put", key),
+					});
+					return;
+				}
+				// R2 takes a stream only when it knows the length up front.
+				const source = Stream.toReadableStream(Blob.sizedStream(key, body, options));
+				yield* Effect.tryPromise({
+					try: () => {
+						const fixed = new FixedLengthStream(options?.size ?? 0);
+						return Promise.all([
+							source.pipeTo(fixed.writable),
+							bucket().put(key, fixed.readable, metadata),
+						]);
+					},
+					catch: fail("put", key),
+				});
+			}),
+		open: (key) =>
 			Effect.tryPromise({
-				try: () =>
-					bucket().put(
+				try: () => bucket().get(key),
+				catch: fail("get", key),
+			}).pipe(
+				Effect.map((object) =>
+					Option.map(Option.fromNullishOr(object), (found): OpenedBlob => ({
 						key,
-						body,
-						options?.contentType ? { httpMetadata: { contentType: options.contentType } } : {},
-					),
-				catch: fail("put", key),
-			}).pipe(Effect.asVoid, (put) => Effect.andThen(Blob.checkKey(key), put)),
+						stream: Stream.fromReadableStream({
+							evaluate: () => found.body,
+							onError: fail("get", key),
+						}),
+						size: found.size,
+						contentType: found.httpMetadata?.contentType,
+						uploadedAt: found.uploaded,
+					})),
+				),
+			),
 		get: (key) =>
 			Effect.tryPromise({
 				try: async () => {
