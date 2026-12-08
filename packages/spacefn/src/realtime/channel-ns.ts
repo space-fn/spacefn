@@ -11,5 +11,6 @@ export {
 	type ParamsOf,
 	type PresenceMessage,
 	type Transport,
+	type WebSocketChannelOptions,
 } from "./channel.ts";
 export { presence, type PresenceChannel, type PresenceOptions } from "./presence.ts";
