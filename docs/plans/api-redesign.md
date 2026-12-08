@@ -39,10 +39,10 @@ Constraints the code can't show:
 
 ## Wave 5
 
-12. **Durations and internals** (decisions 4, 22): every duration option takes `` `${number} ${Unit}` `` or a `Duration` per ADR 0031; `runEnvelope`, `JobDispatcher`, `JobEnvelope`, `RunOutcome`, `mailerBinding`, `bucketBinding`, the password constants, `RateLimiter`, one of `databases`/`resources`, and from `spacefn/ui` `pageView`, `apiClient`, `RPC_PATH` move to `spacefn/internal/*`. Files: every options type with a duration, `src/index.ts`, `src/ui.ts`, `package.json` `exports`, the generated entries that import internals. Done when a bare number or `"Infinity"` is a type error in a test and the root and `ui` exports list none of the internals. Status: running (here)
+12. **Durations and internals** (decisions 4, 22): every duration option takes `` `${number} ${Unit}` `` or a `Duration` per ADR 0031; `runEnvelope`, `JobDispatcher`, `JobEnvelope`, `RunOutcome`, `mailerBinding`, `bucketBinding`, the password constants, `RateLimiter`, one of `databases`/`resources`, and from `spacefn/ui` `pageView`, `apiClient`, `RPC_PATH` move to `spacefn/internal/*`. Files: every options type with a duration, `src/index.ts`, `src/ui.ts`, `package.json` `exports`, the generated entries that import internals. Done when a bare number or `"Infinity"` is a type error in a test and the root and `ui` exports list none of the internals. Status: done (93bfaebb)
 
 ## Wave 6
 
-13. **Final check**: `pnpm check`, `pnpm test`, every example type-checks and builds, the docs build, and a grep finds none of the old names outside aliases and ADRs. Gather the renames from the step commits into the release notes. Status: todo
+13. **Final check**: `pnpm check`, `pnpm test`, every example type-checks and builds, the docs build, and a grep finds none of the old names outside aliases and ADRs. Gather the renames from the step commits into the release notes. Status: running (here)
 
 Landing: merge
