@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Fiber, Layer, Option, Scope, Stream } from "effect";
 import { Bus } from "spacefn";
 
-import { BUFFER, busLayer } from "../../src/node/bus.ts";
+import { BUFFER, busLayer } from "../../src/bun/bus.ts";
 import { build, stateAt } from "./helpers.ts";
 
 describe("bus", () => {

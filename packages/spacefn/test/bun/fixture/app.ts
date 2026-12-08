@@ -17,7 +17,7 @@ import {
 } from "spacefn";
 import { database } from "spacefn/internal/runtime";
 
-import { platform } from "../../../src/node/index.ts";
+import { platform } from "../../../src/bun/index.ts";
 
 interface NotesQueries {
 	addNote: { params: { readonly text: string }; row: never; mode: "exec" };
@@ -173,5 +173,5 @@ export default app(manifest, {
 		),
 	],
 	before: [staticFiles()],
-	node: { drainTimeout: "1 second" },
+	bun: { drainTimeout: "1 second" },
 });

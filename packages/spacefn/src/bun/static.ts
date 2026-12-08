@@ -34,7 +34,7 @@ const TYPES: Record<string, string> = {
 };
 
 /**
- * A file of the client build, or undefined to let the app answer, under Node
+ * A file of the client build, or undefined to let the app answer, under Bun
  * or Bun. Hashed `/assets/` are cached for good. The bytes are read from disk
  * as they are sent.
  */

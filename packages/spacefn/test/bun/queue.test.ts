@@ -4,8 +4,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber, Layer, Schema } from "effect";
 import { Job, Queue } from "spacefn";
 
-import { consumeQueue, queueLayer } from "../../src/node/queue.ts";
-import { SpaceState } from "../../src/node/state.ts";
+import { consumeQueue, queueLayer } from "../../src/bun/queue.ts";
+import { SpaceState } from "../../src/bun/state.ts";
 import { captureLogs } from "../logs.ts";
 import { build, stateAt } from "./helpers.ts";
 

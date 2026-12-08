@@ -56,7 +56,7 @@ export type DirectUploads<Name extends string, Options> = Options extends {
 	? {
 			/**
 			 * A PUT for the browser to send a file of this type and size to
-			 * `key`: S3's or R2's own presigned URL, or on Node the App's
+			 * `key`: S3's or R2's own presigned URL, or on Bun the App's
 			 * `/_space/blob/<bucket>/<key>` signed with `APP_KEY`. The store
 			 * refuses another type or size.
 			 */
@@ -145,7 +145,7 @@ export const bucketBinding = (name: string) =>
 
 /**
  * The Bucket Capability: R2 on Cloudflare, a directory per bucket
- * on Node. Apps reach a bucket through its Resource, `Bucket.make`.
+ * on Bun. Apps reach a bucket through its Resource, `Bucket.make`.
  */
 export class Bucket extends Context.Service<Bucket, BucketShape>()("spacefn/Bucket") {
 	/**

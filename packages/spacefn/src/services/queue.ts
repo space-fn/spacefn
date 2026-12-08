@@ -121,7 +121,7 @@ export interface QueueInfo<Name extends string = string> extends ResourceInfo<"q
 /** What `Queue.make` takes besides the name. */
 export interface QueueOptions {
 	/**
-	 * At most this many of the queue's Jobs run at once. Node runs a batch in
+	 * At most this many of the queue's Jobs run at once. Bun runs a batch in
 	 * parallel up to it; Cloudflare
 	 * (`max_concurrency`) caps its consumer and runs each batch one by one. Unset, each Platform keeps its own default. For one at a
 	 * time, use a Unique job.
@@ -158,7 +158,7 @@ export const queueBinding = (name: string) =>
 
 /**
  * The Queue Capability: Cloudflare Queues on Cloudflare, a table
- * consumed by the queue process on Node. Apps send through a queue Resource, `Queue.make`.
+ * consumed by the queue process on Bun. Apps send through a queue Resource, `Queue.make`.
  */
 export class Queue extends Context.Service<Queue, QueueShape>()("spacefn/Queue") {
 	/**

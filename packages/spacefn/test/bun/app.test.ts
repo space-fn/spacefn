@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { app, clientAddress, Endpoint, resources, type SpaceManifest } from "spacefn";
 import { database } from "spacefn/internal/runtime";
 
-import { nodeApp, platform } from "../../src/node/app.ts";
+import { bunApp, platform } from "../../src/bun/app.ts";
 import { captureLogs, REQUEST_LOG } from "../logs.ts";
 import { dir } from "./helpers.ts";
 
@@ -14,7 +14,7 @@ const empty = { name: "t", middleware: [], resources: [], db: [] } as const;
 
 /** The manifest run as the scaffolded app/entry.ts runs it. */
 const run = (manifest: SpaceManifest) =>
-	nodeApp(app(manifest, { services: [platform(manifest), resources(manifest)] }));
+	bunApp(app(manifest, { services: [platform(manifest), resources(manifest)] }));
 
 class CfDb extends database<CfDb, {}>()({ name: "cf", migrations: [], queries: {} }) {}
 

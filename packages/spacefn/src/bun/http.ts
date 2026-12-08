@@ -129,7 +129,7 @@ const send = async (response: Response, outgoing: ServerResponse, method: string
 };
 
 /**
- * Serves `fetch` through `node:http`, for Node (Bun runs `Bun.serve`). The
+ * Serves `fetch` through `node:http`, for Node in tests and `space dev` (Bun runs `Bun.serve`). The
  * client's address is the socket's; `trustProxy` is applied by the app.
  * Node's own limits stay: 60s to send the headers, 300s for the whole request.
  */

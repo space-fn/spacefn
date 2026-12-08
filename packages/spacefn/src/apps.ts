@@ -7,8 +7,8 @@ import type { LocaleSource } from "./lang/locale.ts";
 import { INFRA, type Resource, type ResourceId, type ResourceInfo } from "./resource.ts";
 import type { ModuleName } from "./ui/access.ts";
 
-/** The Platforms spacefn ships. Each is a module: `spacefn/cloudflare`, `spacefn/node`. */
-export type PlatformName = "cloudflare" | "node";
+/** The Platforms spacefn ships. Each is a module: `spacefn/cloudflare`, `spacefn/bun`. */
+export type PlatformName = "cloudflare" | "bun";
 
 /** What `App.make` and codegen need of a **Platform**: its name. `spacefn/<name>` has the rest. */
 export interface PlatformRef {
@@ -90,7 +90,7 @@ export interface AppDefinition<U extends readonly Resource[] = readonly Resource
 	/**
 	 * Raw Alchemy resources for the App, by binding name, for what spacefn has
 	 * no Resource for: on Cloudflare each is a binding of the Worker
-	 * (`env.ALERTS`); on Node each must give a string, such as a
+	 * (`env.ALERTS`); on Bun each must give a string, such as a
 	 * topic's ARN, which is the App's env variable of that name. A resource
 	 * bound to several Apps is made once.
 	 *

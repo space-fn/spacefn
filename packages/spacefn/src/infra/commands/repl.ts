@@ -60,7 +60,7 @@ export const scopeFiles = async (root: string): Promise<readonly string[]> => {
 
 const SESSION = "__spacefnRepl";
 
-/** `spacefn/platform` for the session: the Node Platform, with the databases the CLI opens. */
+/** `spacefn/platform` for the session: the Bun Platform, with the databases the CLI opens. */
 const replPlatformPlugin: Plugin = {
 	name: "spacefn:repl-platform",
 	enforce: "pre",
@@ -68,7 +68,7 @@ const replPlatformPlugin: Plugin = {
 	load: (id) =>
 		id === "\0space:repl-platform"
 			? [
-					'import { replPlatform } from "spacefn/node/runtime";',
+					'import { replPlatform } from "spacefn/bun/runtime";',
 					`export const platform = replPlatform(globalThis[${JSON.stringify(SESSION)}].session);`,
 				].join("\n")
 			: undefined,
@@ -161,7 +161,7 @@ export const replCommand = Command.make(
 				entry,
 				[
 					'import { Effect } from "effect";',
-					'import { runRepl } from "spacefn/node/runtime";',
+					'import { runRepl } from "spacefn/bun/runtime";',
 					`import entry from ${importOf(root, entry)};`,
 					...files.map((file, i) => `import * as m${i} from ${importOf(root, file)};`),
 					`const modules = [${files.map((file, i) => `[${JSON.stringify(file)}, m${i}]`).join(", ")}];`,

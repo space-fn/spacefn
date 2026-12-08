@@ -7,9 +7,9 @@ import { TestClock } from "effect/testing";
 import { Kv, Lock } from "spacefn";
 import { RateLimiter } from "spacefn/internal/runtime";
 
-import { kvLayer } from "../../src/node/kv.ts";
-import { lockLayer } from "../../src/node/lock.ts";
-import { rateLimiterLayer } from "../../src/node/rate-limiter.ts";
+import { kvLayer } from "../../src/bun/kv.ts";
+import { lockLayer } from "../../src/bun/lock.ts";
+import { rateLimiterLayer } from "../../src/bun/rate-limiter.ts";
 import { dir, stateAt } from "./helpers.ts";
 
 describe("state database", () => {

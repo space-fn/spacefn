@@ -4,7 +4,7 @@
  * made that hasn't expired, unless the key belongs to an Attachment field
  * with `visibility: "public"`. `PUT` on the same path takes the uploads
  * `presignUpload` signs, for buckets made with `directUploads` whose store
- * can't take them itself (disk on Node).
+ * can't take them itself (disk on Bun).
  */
 import { Effect, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";

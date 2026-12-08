@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Layer } from "effect";
 
-import { containerHealth, containerLimits } from "../../src/infra/node.ts";
+import { containerHealth, containerLimits } from "../../src/infra/bun.ts";
 import { encrypted, STATE_PASSPHRASE } from "../../src/infra/stack.ts";
 
 describe("containerHealth", () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { Bun } from "../../src/infra/bun.ts";
 import { Cloudflare } from "../../src/infra/cloudflare.ts";
-import { Node } from "../../src/infra/node.ts";
 import { megabytes } from "../../src/infra/size.ts";
 
 describe("a memory Size", () => {
@@ -21,7 +21,7 @@ describe("a memory Size", () => {
 describe("every Platform's memory", () => {
 	it("is taken by each Platform", () => {
 		expect(Cloudflare.make({ memory: "128 MB" }).name).toBe("cloudflare");
-		expect(Node.make({ memory: "2 GB" }).name).toBe("node");
+		expect(Bun.make({ memory: "2 GB" }).name).toBe("bun");
 	});
 
 	it("stops at what the Platform can give", () => {

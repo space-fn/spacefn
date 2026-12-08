@@ -214,7 +214,7 @@ describe("planApp units", () => {
 
 describe("planApp Platform and database checks", () => {
 	it("allows Durable Objects and workflows only on Cloudflare", () => {
-		const node = appConfig({ platform: "node" });
+		const node = appConfig({ platform: "bun" });
 		expect(planError(tree({ durableObjects: ["room.ts"] }), node)).toMatchObject({
 			code: "PLATFORM_UNSUPPORTED",
 			file: "app/durable-objects/room.ts",
@@ -236,15 +236,15 @@ describe("planApp Platform and database checks", () => {
 			["rooms", "durable-object", "call", "startup", "DB_ROOMS"],
 			["tenant", "libsql", "startup", "manual", "DB_TENANT"],
 		]);
-		expect(
-			plan(tree(), appConfig({ platform: "node", uses: [usedDb("main")] })).db[0]?.driver,
-		).toBe("libsql");
+		expect(plan(tree(), appConfig({ platform: "bun", uses: [usedDb("main")] })).db[0]?.driver).toBe(
+			"libsql",
+		);
 	});
 
 	it("plans a Postgres database on its own driver, with a Postgres snapshot", () => {
 		const shop = usedDb("shop", { dialect: "postgres" });
 		const neon = usedDb("main", { dialect: "postgres", driver: "neon" });
-		for (const platform of ["cloudflare", "node"] as const) {
+		for (const platform of ["cloudflare", "bun"] as const) {
 			const result = plan(tree(), appConfig({ platform, uses: [shop, neon] }));
 			expect(result.db.map((d) => [d.driver, d.snapshot.dialect])).toEqual([
 				["postgres", "postgres"],
@@ -268,7 +268,7 @@ describe("planApp Platform and database checks", () => {
 			file: "database/main",
 		});
 		expect(
-			planError(tree(), appConfig({ platform: "node", uses: [usedDb("main", { driver: "d1" })] })),
+			planError(tree(), appConfig({ platform: "bun", uses: [usedDb("main", { driver: "d1" })] })),
 		).toMatchObject({ code: "PLATFORM_UNSUPPORTED", file: "infra/db.ts" });
 	});
 

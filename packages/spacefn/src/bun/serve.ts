@@ -5,7 +5,7 @@ import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import type { SpaceApp } from "spacefn";
 import { StaticFiles, toSeconds } from "spacefn/internal/runtime";
 
-import { nodeApp, logError, type NodeApp } from "./app.ts";
+import { bunApp, logError, type BunApp } from "./app.ts";
 import { bunServer, nodeServer } from "./http.ts";
 import { consumeQueues } from "./queue.ts";
 import { runScheduler } from "./scheduler.ts";
@@ -20,7 +20,7 @@ export interface ServeOptions {
 }
 
 /** Builds the app's services (and migrates its databases); exits with a readable error if it can't. */
-const start = async (app: NodeApp) => {
+const start = async (app: BunApp) => {
 	try {
 		await app.runtime.runPromise(Effect.void);
 	} catch (error) {
@@ -87,7 +87,7 @@ const supervise = (role: "jobs" | "schedule") => {
 /** Below the 30s a container gets to stop, with room left to close the databases. */
 const DRAIN = "10 seconds";
 
-const serveWeb = async (app: NodeApp, children: ("jobs" | "schedule")[]) => {
+const serveWeb = async (app: BunApp, children: ("jobs" | "schedule")[]) => {
 	await start(app);
 	const { options } = app;
 	const server = await (typeof Bun === "undefined" ? nodeServer : bunServer)({
@@ -118,7 +118,7 @@ const serveWeb = async (app: NodeApp, children: ("jobs" | "schedule")[]) => {
  * finish, as requests do, before it is interrupted.
  */
 const runJobs = async (
-	app: NodeApp,
+	app: BunApp,
 	program: (stop: Effect.Effect<void>) => Effect.Effect<unknown, unknown, any>,
 ) => {
 	await start(app);
@@ -158,7 +158,7 @@ const runJobs = async (
  */
 export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void> => {
 	const root = resolve(options.client ?? "dist/client");
-	const app = nodeApp(
+	const app = bunApp(
 		space,
 		Layer.succeed(StaticFiles, {
 			lookup: (method, path, headers) => staticFile(root, method, path, headers),

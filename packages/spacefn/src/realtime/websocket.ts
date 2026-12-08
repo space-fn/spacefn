@@ -4,7 +4,7 @@
  * the client sends is decoded with `incoming` and given to `receive`.
  *
  * The App admits the subscriber and opens a {@link SocketSession} as it would
- * answer the GET; the server it runs on (Bun, Node or the Worker) then
+ * answer the GET; the server it runs on (Bun, Bun or the Worker) then
  * upgrades the connection on the same port and plugs the socket in.
  */
 import { Cause, Effect, Queue, Schema, Scope, Stream } from "effect";

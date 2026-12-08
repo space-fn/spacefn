@@ -1,8 +1,8 @@
 import { Effect, Schema } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { nodeServer, type WebServer } from "../../src/bun/http.ts";
 import { Api } from "../../src/http/api.ts";
-import { nodeServer, type WebServer } from "../../src/node/http.ts";
 import { make } from "../../src/realtime/channel.ts";
 import { Bus } from "../../src/services/bus.ts";
 import { serve, type Served } from "../serve.ts";

@@ -1,4 +1,4 @@
-export { nodeApp, platform, type NodeApp } from "./app.ts";
+export { bunApp, platform, type BunApp } from "./app.ts";
 export { blobLayer, bucketLayer } from "./blob.ts";
 export { busLayer } from "./bus.ts";
 export { connect, dataDir, libsqlDatabase, libsqlFromConfig } from "./db.ts";

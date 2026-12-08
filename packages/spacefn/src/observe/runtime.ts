@@ -62,7 +62,7 @@ const runtimeLayer = (manifest: SpaceManifest, observe: Observe) =>
 				store: yield* pickStore(manifest, info, connection),
 				token: token ? Redacted.make(token) : undefined,
 				dev: manifest.dev === true,
-				platform: manifest.platform ?? "node",
+				platform: manifest.platform ?? "bun",
 			};
 		}),
 	);

@@ -3,9 +3,9 @@ import { Effect, Layer } from "effect";
 import { Queue } from "spacefn";
 import { FailedJobs } from "spacefn/internal/runtime";
 
-import { failedJobsLayer } from "../../src/node/failed-jobs.ts";
-import { queueLayer } from "../../src/node/queue.ts";
-import { SpaceState } from "../../src/node/state.ts";
+import { failedJobsLayer } from "../../src/bun/failed-jobs.ts";
+import { queueLayer } from "../../src/bun/queue.ts";
+import { SpaceState } from "../../src/bun/state.ts";
 import { build, stateAt } from "./helpers.ts";
 
 const envelope = (to: string) => ({ job: "Send", payload: { to }, tries: 3, backoff: [] });

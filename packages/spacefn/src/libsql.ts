@@ -10,7 +10,7 @@
  * ShopDb.layer(libsql({ url: "libsql://shop-acme.turso.io", authToken }));
  * ```
  *
- * A `file:` database needs the native client: `libsqlDatabase` from `spacefn/node/runtime`.
+ * A `file:` database needs the native client: `libsqlDatabase` from `spacefn/bun/runtime`.
  */
 export { libsql, type LibsqlOptions } from "./db/libsql.ts";
 export type { DbConnection } from "./db/connection.ts";

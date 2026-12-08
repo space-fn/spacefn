@@ -121,7 +121,7 @@ export interface DeployApp {
 }
 
 /**
- * A **Platform**: where Apps run. `spacefn/cloudflare` and `spacefn/node`
+ * A **Platform**: where Apps run. `spacefn/cloudflare` and `spacefn/bun`
  * export one each. It brings its Alchemy providers and default state store,
  * and turns an App's Resources into Alchemy resources.
  */
@@ -246,7 +246,7 @@ export const ownOf =
 
 /**
  * The bound resources as env variables, for a Platform without bindings
- * (Node): each must give a string or an Alchemy Output of one.
+ * (Bun): each must give a string or an Alchemy Output of one.
  */
 export const bindVariables = (app: Pick<DeployApp, "name" | "bind">) =>
 	Effect.gen(function* () {
@@ -414,7 +414,7 @@ const deployOf = (
 
 /**
  * The Apps the Stack runs: every one, or under `space dev --app <name>` that
- * App alone, with Observe when it reports there, as `space dev` runs one App on Node.
+ * App alone, with Observe when it reports there, as `space dev` runs one App on Bun.
  */
 export const runningApps = (apps: readonly App[], only: string | undefined): readonly App[] => {
 	if (only === undefined) return apps;

@@ -35,7 +35,7 @@ const inApp = (
 		const stack = yield* loadInfra(root);
 		const app = yield* pickApp(stack, Option.getOrUndefined(appName));
 		// A deployed stage's failed queues, read with the developer's own login.
-		if (Option.isSome(stage) && app.platform !== "node") {
+		if (Option.isSome(stage) && app.platform !== "bun") {
 			const queue = Option.getOrUndefined(input.queue);
 			const id = input.id && Option.getOrUndefined(input.id);
 			const prefix = `${stack.name}-${stage.value}-`.toLowerCase();

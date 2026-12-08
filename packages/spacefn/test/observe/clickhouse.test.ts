@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import { CLICKHOUSE_IMAGE } from "../../src/infra/node.ts";
+import { CLICKHOUSE_IMAGE } from "../../src/infra/bun.ts";
 import { clickhouseStore, ttlDaysOf } from "../../src/observe/clickhouse.ts";
 import type { SpanRow } from "../../src/observe/otlp.ts";
 
@@ -25,7 +25,7 @@ const span = (overrides: Partial<SpanRow>): SpanRow => ({
 	spanId: "s1",
 	parentId: null,
 	app: "shops",
-	platform: "node",
+	platform: "bun",
 	name: "Page /",
 	kind: 2,
 	start: Date.now(),
@@ -120,7 +120,7 @@ describe.skipIf(!hasDocker)("clickhouseStore", () => {
 						{
 							time: now,
 							app: "shops",
-							platform: "node",
+							platform: "bun",
 							level: "INFO",
 							message: "it's a shop",
 							traceId: "t1",
@@ -132,7 +132,7 @@ describe.skipIf(!hasDocker)("clickhouseStore", () => {
 						{
 							time: now,
 							app: "shops",
-							platform: "node",
+							platform: "bun",
 							name: "Query FindShop",
 							kind: "histogram",
 							value: 30,

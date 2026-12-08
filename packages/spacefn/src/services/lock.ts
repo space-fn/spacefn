@@ -104,7 +104,7 @@ const memoryLocks = (): LockShape => {
 /**
  * A key that one holder at a time owns until it releases it or its time
  * passes. It needs one source of truth, so it isn't on Kv: a Durable Object
- * per key on Cloudflare, the state database on Node, memory in
+ * per key on Cloudflare, the state database on Bun, memory in
  * tests.
  *
  * ```ts

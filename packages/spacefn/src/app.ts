@@ -20,8 +20,8 @@ import { INFRA } from "./resource.ts";
 import type { InboxHandler, InboxRequirements } from "./services/mail/inbox.ts";
 import { queuedMailJobs } from "./services/mail/index.ts";
 
-/** Options only the Node Platform reads. */
-export interface NodeOptions {
+/** Options only the Bun Platform reads. */
+export interface BunOptions {
 	/** Default `PORT`, else 3000. */
 	readonly port?: number;
 	/** Default `HOST`, else every interface. */
@@ -104,7 +104,7 @@ export interface AppOptions {
 	 * is then not logged here either, so keep `onError` or the traces.
 	 */
 	readonly requestLog?: boolean;
-	readonly node?: NodeOptions;
+	readonly bun?: BunOptions;
 	readonly cloudflare?: CloudflareOptions;
 }
 
@@ -122,7 +122,7 @@ export interface SpaceApp<R = any> {
 
 /**
  * Describes the App, in its `entry.ts`: the file conventions (`manifest`)
- * and what runs with them. The generated Worker or Node server runs it.
+ * and what runs with them. The generated Worker or Bun server runs it.
  *
  * ```ts
  * export default app(manifest, {

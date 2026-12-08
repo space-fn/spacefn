@@ -137,7 +137,7 @@ export const telemetry = (
 			);
 			const resource = {
 				serviceName: name,
-				attributes: { app: manifest.name, platform: manifest.platform ?? "node" },
+				attributes: { app: manifest.name, platform: manifest.platform ?? "bun" },
 			};
 			const observe = manifest.resources
 				.map((r) => r[INFRA] as { kind: string; token?: { name: string } })

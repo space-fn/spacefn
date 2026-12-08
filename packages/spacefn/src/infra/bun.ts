@@ -1,11 +1,10 @@
 /**
- * The Node **Platform**, for `infra/app.ts`: each App is a Docker container
- * built by `configs/Dockerfile`. Its runtime half is `spacefn/node/runtime`
- * (it runs on Node or Bun).
+ * The Bun **Platform**, for `infra/app.ts`: each App is a Docker container
+ * built by `configs/Dockerfile`. Its runtime half is `spacefn/bun/runtime`.
  *
  * ```ts
- * import { Node } from "spacefn/node";
- * export default Stack.make("shop", { platform: Node, apps: [Web] });
+ * import { Bun } from "spacefn/bun";
+ * export default Stack.make("shop", { platform: Bun, apps: [Web] });
  * ```
  */
 import * as Docker from "@alchemy.run/docker";
@@ -19,7 +18,7 @@ import { bindVariables, type DeployApp, type Platform } from "./stack.ts";
 
 const PORT = 3000;
 
-export interface NodeOptions {
+export interface BunOptions {
 	/** The host port of the first App; later Apps take the ports after it, in Stack order. Default 3000. */
 	readonly port?: number;
 	/**
@@ -123,7 +122,7 @@ const clickhouse = (app: DeployApp, environment: Record<string, unknown>) =>
 		return [{ name: network.name }];
 	});
 
-const deploy = (options: NodeOptions) => (app: DeployApp) =>
+const deploy = (options: BunOptions) => (app: DeployApp) =>
 	Effect.gen(function* () {
 		const stage = yield* Alchemy.Stage;
 		// Tagged per stage, so two stages on one machine don't overwrite each other's image.
@@ -173,7 +172,7 @@ const deploy = (options: NodeOptions) => (app: DeployApp) =>
 	});
 
 /** Where an App's container is published, and what it may do: no capability, and read-only files unless `writable`. */
-export const containerLimits = (options: NodeOptions, port: number) => ({
+export const containerLimits = (options: BunOptions, port: number) => ({
 	ports: [{ external: `${options.host ?? "127.0.0.1"}:${port}`, internal: PORT }],
 	// The App listens on a high port as the image's user, so it needs no capability.
 	capDrop: ["ALL"],
@@ -184,10 +183,10 @@ export const containerLimits = (options: NodeOptions, port: number) => ({
 	...(options.memory ? { memory: `${megabytes(options.memory)}m` } : {}),
 });
 
-const make = (options: NodeOptions = {}): Platform => {
+const make = (options: BunOptions = {}): Platform => {
 	if (options.memory) megabytes(options.memory);
 	return {
-		name: "node",
+		name: "bun",
 		providers: () => Docker.providers(),
 		// Deploy state on this machine, in .alchemy/. Pass Stack.make a shared `state` to deploy from CI.
 		state: () => Alchemy.localState(),
@@ -195,5 +194,5 @@ const make = (options: NodeOptions = {}): Platform => {
 	};
 };
 
-/** The Node Platform on 127.0.0.1:3000; `Node.make({ port, host, memory })` picks another. */
-export const Node: Platform & { readonly make: typeof make } = { ...make(), make };
+/** The Bun Platform on 127.0.0.1:3000; `Bun.make({ port, host, memory })` picks another. */
+export const Bun: Platform & { readonly make: typeof make } = { ...make(), make };

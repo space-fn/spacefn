@@ -96,7 +96,7 @@ const devCommand = Command.make(
 		port: Flag.Int("port").pipe(
 			Flag.withAlias("p"),
 			Flag.withDescription(
-				"Port for the dev server, which must be free. Default: 1337 on Cloudflare, Vite's on Node",
+				"Port for the dev server, which must be free. Default: 1337 on Cloudflare, Vite's on Bun",
 			),
 			Flag.optional,
 		),
@@ -140,7 +140,7 @@ const devCommand = Command.make(
 		}).pipe(Effect.catch(report)),
 ).pipe(
 	Command.withDescription(
-		"Run the app locally: the Stack in workerd via Alchemy on Cloudflare, one App in Vite on Node",
+		"Run the app locally: the Stack in workerd via Alchemy on Cloudflare, one App in Vite on Bun",
 	),
 );
 
@@ -157,7 +157,7 @@ const buildCommand = Command.make("build", { app: appFlag }, ({ app: name }) =>
 			"space build: wrote dist/ (run bun install --cwd dist/server once, then bun or node dist/server/index.js)",
 		);
 	}).pipe(Effect.catch(report)),
-).pipe(Command.withDescription("vite build with configs/vite.ts, into dist/ (one App on Node)"));
+).pipe(Command.withDescription("vite build with configs/vite.ts, into dist/ (one App on Bun)"));
 
 const deployCommand = Command.make("deploy", { stage: stageFlag, yes: yesFlag }, ({ stage, yes }) =>
 	Effect.gen(function* () {

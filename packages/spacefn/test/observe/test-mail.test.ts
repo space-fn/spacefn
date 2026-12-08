@@ -4,14 +4,14 @@ import { afterEach, describe, expect, it, vi } from "@effect/vitest";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
+import { bucketLayer } from "../../src/bun/blob.ts";
 import { inboxRoute } from "../../src/http/inbox-route.ts";
-import { bucketLayer } from "../../src/node/blob.ts";
 import { sendTestMail } from "../../src/observe/dashboard.ts";
 import { Observe } from "../../src/observe/resource.ts";
 import { ObserveRuntime } from "../../src/observe/service.ts";
 import { INFRA } from "../../src/resource.ts";
 import { MailDriver, Inbox } from "../../src/services/mail/index.ts";
-import { dir } from "../node/helpers.ts";
+import { dir } from "../bun/helpers.ts";
 
 const observe = Observe.make("observe", { access: "authenticated" });
 const runtime = (dev: boolean) =>
@@ -26,7 +26,7 @@ const runtime = (dev: boolean) =>
 			store: undefined as never,
 			token: undefined,
 			dev,
-			platform: "node",
+			platform: "bun",
 		}),
 	);
 

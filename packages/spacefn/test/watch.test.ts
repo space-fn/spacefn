@@ -41,7 +41,7 @@ describe("watchGen", () => {
 					yield* watchGen(
 						root,
 						"dev",
-						Effect.succeed(stackConfig([appConfig({ platform: "node" })])),
+						Effect.succeed(stackConfig([appConfig({ platform: "bun" })])),
 						Duration.millis(30),
 					).pipe(
 						Stream.runForEach((result) => Queue.offer(results, result)),

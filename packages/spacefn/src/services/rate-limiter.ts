@@ -206,7 +206,7 @@ export const rateLimited = (limit: RateLimitDeclaration<string, undefined>): Mid
 
 /**
  * The client's address, as the Platform's server saw it: the socket's on
- * Node and Bun, `cf-connecting-ip` on Cloudflare.
+ * Bun, `cf-connecting-ip` on Cloudflare.
  * Request headers are never read, so a client can't pick its own address,
  * unless the entry's `trustProxy` says how many of your own proxies are in
  * front: then it is the address they pass on in `X-Forwarded-For`.

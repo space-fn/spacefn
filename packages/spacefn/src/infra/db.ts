@@ -40,7 +40,7 @@ const connectPostgres = (db: PlannedDb) =>
 		Effect.flatMap((url) => postgres({ url, maxConnections: 1 })),
 	);
 
-/** The file a libSQL database on Node opens when it has no URL. */
+/** The file a libSQL database on Bun opens when it has no URL. */
 const localFile = (root: string, db: PlannedDb) =>
 	`file:${join(process.env.SPACE_DATA_DIR ?? join(root, ".space", "data"), `${db.name}.db`)}`;
 
@@ -59,7 +59,7 @@ export const dbTarget = (
 		return `${db.driver}, inside the app`;
 	const url =
 		environment[`${db.binding}_URL`] ||
-		(libsql && platform === "node" ? localFile(root, db) : undefined);
+		(libsql && platform === "bun" ? localFile(root, db) : undefined);
 	if (!url) return `${db.binding}_URL is not set`;
 	if (url.startsWith("file:")) return url.slice("file:".length);
 	try {
@@ -73,7 +73,7 @@ export const dbTarget = (
 /**
  * libSQL from `<BINDING>_URL` and `<BINDING>_AUTH_TOKEN`. The CLI runs on Node,
  * so it uses the full client, which also opens local `file:` databases. On
- * Node the URL defaults to the file the app opens, `<SPACE_DATA_DIR>/<name>.db`
+ * Bun the URL defaults to the file the app opens, `<SPACE_DATA_DIR>/<name>.db`
  * (`.space/data` unless set), in WAL mode like the app's.
  */
 export const connectFor =
@@ -82,7 +82,7 @@ export const connectFor =
 		if (db.driver === "postgres" || db.driver === "neon") return connectPostgres(db);
 		if (db.driver !== "libsql") return undefined;
 		return Effect.gen(function* () {
-			const fallback = platform === "node" ? localFile(root, db) : undefined;
+			const fallback = platform === "bun" ? localFile(root, db) : undefined;
 			const url = yield* Config.String(`${db.binding}_URL`).pipe(
 				fallback === undefined ? (config) => config : Config.withDefault(fallback),
 				Effect.mapError(

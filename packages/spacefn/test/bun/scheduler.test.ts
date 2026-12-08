@@ -3,7 +3,7 @@ import { Clock, Deferred, Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { Schedule } from "spacefn";
 
-import { runScheduler } from "../../src/node/scheduler.ts";
+import { runScheduler } from "../../src/bun/scheduler.ts";
 import { stateAt } from "./helpers.ts";
 
 const settle = Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 50)));

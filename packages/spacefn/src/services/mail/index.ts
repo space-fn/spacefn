@@ -289,7 +289,7 @@ export const MailDriver = {
 		),
 
 	/**
-	 * Sends through an SMTP server, on Node and in `space dev`: not on
+	 * Sends through an SMTP server, on Bun and in `space dev`: not on
 	 * Workers, which have no node:net.
 	 *
 	 * ```ts

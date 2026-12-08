@@ -90,7 +90,7 @@ export const libsqlFromConfig = (
 	});
 
 /**
- * How the Node Platform reaches each database of the manifest: libSQL, or
+ * How the Bun Platform reaches each database of the manifest: libSQL, or
  * Postgres at `<BINDING>_URL` (a Neon project's, set by the deploy).
  */
 export const connect = (
@@ -104,6 +104,6 @@ export const connect = (
 					new SpaceError({
 						code: "DB_DRIVER",
 						message: `Database ${db.name} uses ${db.driver}, which only runs on Cloudflare`,
-						hint: 'Use driver "libsql", or dialect "postgres", on the Node Platform.',
+						hint: 'Use driver "libsql", or dialect "postgres", on the Bun Platform.',
 					}),
 				);

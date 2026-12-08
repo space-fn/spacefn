@@ -1,5 +1,5 @@
 // The Telemetry store: where raw spans, logs and metrics go. SQLite (Observe's own
-// Database) in `space dev`, ClickHouse on Node and Bun, Basin on Cloudflare.
+// Database) in `space dev`, ClickHouse on Bun, Basin on Cloudflare.
 import { Context, Effect } from "effect";
 
 import type { DbConnection } from "../db/connection.ts";

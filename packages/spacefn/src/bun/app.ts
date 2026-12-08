@@ -22,7 +22,7 @@ import { runScheduler } from "./scheduler.ts";
 import { SpaceState } from "./state.ts";
 
 /**
- * The Node Platform's Capabilities, for the entry's `services` (through
+ * The Bun Platform's Capabilities, for the entry's `services` (through
  * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus, RateLimiter and Lock on the App's state
  * database and files, Mail that logs (put a real driver after it), an `HttpClient`, and how databases connect (libSQL).
  * Config comes from the environment (Bun loads `.env`; give `node` `--env-file-if-exists=.env`).
@@ -46,10 +46,10 @@ export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 		Layer.merge(Layer.succeed(DbConnector, connect)),
 	);
 
-export interface NodeApp {
+export interface BunApp {
 	readonly manifest: SpaceManifest;
 	/** The entry's `node` options. */
-	readonly options: NonNullable<SpaceApp["options"]["node"]>;
+	readonly options: NonNullable<SpaceApp["options"]["bun"]>;
 	/** The app's services, built once, on first use; the Jobs and the scheduler run on it too. */
 	readonly runtime: ManagedRuntime.ManagedRuntime<any, unknown>;
 	/** Answers a request. A failure to start is logged and answered with a 500. */
@@ -67,11 +67,11 @@ export const logError = (error: unknown) =>
 	console.error(error instanceof SpaceError ? formatSpaceError(error) : error);
 
 /**
- * Runs an App's `entry.ts` on the Node Platform (Node or Bun): what `.space/app.ts` default-exports for the
+ * Runs an App's `entry.ts` on the Bun Platform: what `.space/app.ts` default-exports for the
  * Vite dev server, which calls its `fetch`. `serve` runs it in production,
  * with `extra` services of its own (the client build's files).
  */
-export const nodeApp = (space: SpaceApp, extra: Layer.Any = Layer.empty): NodeApp => {
+export const bunApp = (space: SpaceApp, extra: Layer.Any = Layer.empty): BunApp => {
 	const { manifest } = space;
 	// What the entry's services still need is a startup error, reported by fetch and serve.
 	const runtime = ManagedRuntime.make(
@@ -80,7 +80,7 @@ export const nodeApp = (space: SpaceApp, extra: Layer.Any = Layer.empty): NodeAp
 	const http = webHandler(space, runtime);
 	return {
 		manifest,
-		options: space.options.node ?? {},
+		options: space.options.bun ?? {},
 		runtime,
 		fetch: async (request, clientIp) => {
 			try {

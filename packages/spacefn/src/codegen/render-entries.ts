@@ -6,7 +6,7 @@ const str = JSON.stringify;
 /**
  * The runtime entry for the App's Platform, running its `entry.ts`.
  * Cloudflare gets one Worker module that also exports the Durable Object and
- * workflow classes, spacefn's own included. Node gets a fetch-handler module
+ * workflow classes, spacefn's own included. Bun gets a fetch-handler module
  * (`app.ts`, which the Vite dev server loads) and a production server
  * (`server.ts`, bundled by `vite build`).
  */
@@ -14,13 +14,13 @@ export const renderEntries = (plan: AppPlan): Record<string, string> => {
 	const entry = `import entry from ${str(fromSpace(plan.entry, plan.out))};`;
 	const devApp = [
 		GENERATED,
-		'import { nodeApp } from "spacefn/node/runtime";',
+		'import { bunApp } from "spacefn/bun/runtime";',
 		entry,
 		"",
-		"export default nodeApp(entry);",
+		"export default bunApp(entry);",
 		"",
 	].join("\n");
-	if (plan.platform === "node")
+	if (plan.platform === "bun")
 		return {
 			"app.ts": devApp,
 			"server.ts": [
@@ -28,7 +28,7 @@ export const renderEntries = (plan: AppPlan): Record<string, string> => {
 				'import { dirname, join } from "node:path";',
 				'import { fileURLToPath } from "node:url";',
 				"",
-				'import { serve } from "spacefn/node/runtime";',
+				'import { serve } from "spacefn/bun/runtime";',
 				entry,
 				"",
 				"// Built to dist/server/index.js, beside dist/client.",

@@ -1,6 +1,6 @@
 /**
  * The Images Capability: resizes an image, for an Attachment's Variants. The
- * Images binding on Cloudflare (`cloudflare/images.ts`), `sharp` on Node and Bun
+ * Images binding on Cloudflare (`cloudflare/images.ts`), `sharp` on Bun
  * (`images-sharp.ts`).
  */
 import { Context, Effect, Layer, Option, Schema } from "effect";

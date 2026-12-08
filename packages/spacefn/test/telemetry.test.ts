@@ -10,7 +10,7 @@ import { parseHeaders, telemetry } from "../src/telemetry.ts";
 
 const Dashboard = Observe.make("observe", { token: Env.secret("OBSERVE_TOKEN") });
 const manifestOf = (resources: readonly unknown[] = []) =>
-	({ name: "todo-app", platform: "node", resources }) as unknown as SpaceManifest;
+	({ name: "todo-app", platform: "bun", resources }) as unknown as SpaceManifest;
 
 const collector = (observe = 200) => {
 	const sent: { url: string; body: string; authorization: string | undefined }[] = [];

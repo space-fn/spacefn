@@ -66,14 +66,14 @@ const checkStateIgnored = async (root: string): Promise<Check> => {
 const has = (command: string, args: string[]) => spawnSync(command, args).status === 0;
 
 const checkTools = (plans: readonly AppPlan[]): Check[] =>
-	plans.some((plan) => plan.platform === "node")
+	plans.some((plan) => plan.platform === "bun")
 		? [
 				has("bun", ["--version"])
 					? ok("Bun is installed")
-					: fail("Bun isn't installed; space dev runs Node Apps on it: https://bun.sh"),
+					: fail("Bun isn't installed; space dev runs Bun Apps on it: https://bun.sh"),
 				has("docker", ["info"])
 					? ok("Docker is running")
-					: warn("Docker isn't running; space deploy needs it for the Node Platform"),
+					: warn("Docker isn't running; space deploy needs it for the Bun Platform"),
 			]
 		: [];
 

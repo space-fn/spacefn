@@ -146,7 +146,7 @@ export const replConnect =
 	};
 
 /**
- * The Node Platform with the session's databases: what `spacefn/platform`
+ * The Bun Platform with the session's databases: what `spacefn/platform`
  * gives an App's entry in `space repl`, whichever Platform it deploys to.
  */
 export const replPlatform =

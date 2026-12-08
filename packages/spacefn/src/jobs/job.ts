@@ -746,7 +746,7 @@ export const queueConcurrency = (jobs: readonly AnyJob[]): number | undefined =>
 /**
  * Runs a batch of one queue's messages, settling each: one by one, or up to
  * `concurrency` at once where the Platform leaves the cap to the consumer
- * (Node). Never fails.
+ * (Bun). Never fails.
  */
 export const consumeBatch = (
 	queue: string,

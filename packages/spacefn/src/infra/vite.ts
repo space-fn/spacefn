@@ -148,11 +148,11 @@ const RESOLVED_PLATFORM_ID = "\0space:platform";
 export const ENTRIES_ID = "spacefn/internal/entries";
 const RESOLVED_ENTRIES_ID = "\0space:entries";
 
-/** Packages with native code: left out of the Node server bundle and installed beside it. */
+/** Packages with native code: left out of the Bun server bundle and installed beside it. */
 const NATIVE = ["@libsql/client"];
 
 /**
- * `channelUpgrades` of `spacefn/node/runtime`, typed here: importing its types
+ * `channelUpgrades` of `spacefn/bun/runtime`, typed here: importing its types
  * would bring the node runtime's Bun types into every config that loads this file.
  */
 interface ChannelUpgrades {
@@ -506,7 +506,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 };
 
 // ---------------------------------------------------------------------------
-// Node
+// Bun
 
 interface DevApp {
 	readonly fetch: (request: Request, clientIp?: string) => Promise<Response>;
@@ -557,20 +557,20 @@ declare module "node:http" {
 }
 
 /**
- * Node: the dev server answers with `.space/[<app>/]app.ts`, loaded through
+ * Bun: the dev server answers with `.space/[<app>/]app.ts`, loaded through
  * the `ssr` environment so server edits apply on the next request, and runs its
  * Jobs and schedule in-process (production gives them their own processes). A
  * build bundles `.space/[<app>/]server.ts` into `dist/server/index.js`.
  */
-const node = (app: App): Plugin => {
-	const isNode = () => app.platform === "node";
+const bun = (app: App): Plugin => {
+	const isBun = () => app.platform === "bun";
 	const serverOut = () => join(app.root, "dist", "server");
 	const require = createRequire(import.meta.url);
 	return {
-		name: "spacefn:node",
+		name: "spacefn:bun",
 		// After core's config hook, which finds the root and the App's Platform.
 		config: () =>
-			isNode()
+			isBun()
 				? {
 						// Otherwise Vite's SPA fallback rewrites / to /index.html before the app sees it.
 						appType: "custom",
@@ -598,14 +598,14 @@ const node = (app: App): Plugin => {
 			// A `pre` buildApp hook makes Vite skip the rest; build whatever is left.
 			order: "post",
 			handler: async (builder) => {
-				if (!isNode()) return;
+				if (!isBun()) return;
 				// The client went first, in core's hook, if the App has one.
 				for (const [name, environment] of Object.entries(builder.environments))
 					if (name !== "client" && !environment.isBuilt) await builder.build(environment);
 			},
 		},
 		async writeBundle() {
-			if (!isNode() || this.environment.name !== "ssr") return;
+			if (!isBun() || this.environment.name !== "ssr") return;
 			// The native packages the bundle leaves out, for `bun install` in the image.
 			const dependencies: Record<string, string> = {};
 			for (const name of NATIVE) dependencies[name] = await installedVersion(require.resolve, name);
@@ -616,7 +616,7 @@ const node = (app: App): Plugin => {
 		},
 		configureServer(server) {
 			// Vitest runs Vite in test mode; the app's tests serve it themselves.
-			if (!isNode() || server.config.mode === "test") return;
+			if (!isBun() || server.config.mode === "test") return;
 			const environment = server.environments.ssr;
 			if (!environment || !isRunnableDevEnvironment(environment))
 				throw new Error("spacefn: the ssr environment can't run modules in this process");
@@ -653,7 +653,7 @@ const node = (app: App): Plugin => {
 			server.httpServer?.on("upgrade", async (req: IncomingMessage, socket, head: Buffer) => {
 				if (!(req.url ?? "").startsWith(`${CHANNELS_PATH}/`)) return;
 				const request = toRequest(req, `http://${req.headers.host ?? "localhost"}`);
-				sockets ??= import("spacefn/node/runtime" as string).then(
+				sockets ??= import("spacefn/bun/runtime" as string).then(
 					(node: { channelUpgrades: () => ChannelUpgrades }) => node.channelUpgrades(),
 				);
 				void (await sockets).upgrade(req, socket, head, request, (request) =>
@@ -701,5 +701,5 @@ export const space = (options: SpaceViteOptions = {}): Plugin[] => {
 		ui: false,
 		entries: {},
 	};
-	return [core(options, app), kit(app), node(app)];
+	return [core(options, app), kit(app), bun(app)];
 };
