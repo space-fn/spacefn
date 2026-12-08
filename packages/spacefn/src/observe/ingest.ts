@@ -349,9 +349,11 @@ ON CONFLICT (hour, app, name) DO UPDATE SET
 	errors = errors + excluded.errors,
 	total = total + excluded.total,
 	buckets = (SELECT json_group_array(n) FROM (
-		SELECT old.value + new.value AS n
-		FROM json_each(rollups.buckets) AS old JOIN json_each(excluded.buckets) AS new ON new.key = old.key
-		ORDER BY old.key
+		SELECT SUM(value) AS n FROM (
+			SELECT key, value FROM json_each(rollups.buckets)
+			UNION ALL SELECT key, value FROM json_each(excluded.buckets)
+		)
+		GROUP BY key ORDER BY key
 	))`,
 		params: [r.hour, r.app, r.name, r.count, r.errors, r.total, JSON.stringify(r.buckets)],
 	}));
