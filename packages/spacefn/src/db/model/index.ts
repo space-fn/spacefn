@@ -47,6 +47,14 @@ export const CreatedAt = EffectModel.DateTimeInsert;
 /** Set to now on insert and on every update: `t.timestamps()`'s `updated_at`. */
 export const UpdatedAt = EffectModel.DateTimeUpdate;
 /**
+ * When the row was soft-deleted, or `null`: `t.dateTime("deleted_at").nullable()`.
+ * Only `delete()` and `restore()` set it. Needs `softDeletes: true` on the Model.
+ */
+export const DeletedAt = EffectModel.Field({
+	select: Schema.NullOr(Schema.DateTimeUtcFromString),
+	json: Schema.NullOr(Schema.DateTimeUtcFromString),
+});
+/**
  * A boolean on any dialect: `t.boolean(...)`. It reads SQLite's `1`/`0` and
  * Postgres's `true`/`false`, and writes a JS boolean, which every driver binds.
  */

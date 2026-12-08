@@ -12,6 +12,8 @@ export interface ModelLike {
 	readonly primaryKey: string;
 	readonly db: object;
 	readonly fields: Readonly<Record<string, unknown>>;
+	/** Whether rows are soft-deleted: queries then leave Trashed rows out. */
+	readonly softDeletes?: boolean;
 	new (...args: any[]): any;
 }
 

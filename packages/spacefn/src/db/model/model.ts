@@ -1,4 +1,4 @@
-import { Effect, Option, Schema, type Context } from "effect";
+import { DateTime, Effect, Option, Schema, type Context } from "effect";
 import { Model as EffectModel, type VariantSchema } from "effect/schema";
 import type { SqlError, Statement } from "effect/sql";
 
@@ -47,13 +47,30 @@ type Drift<F, D, T extends string> = [TablesOf<D>] extends [never]
 			: { readonly "~drift": `${MissingColumns<F, TablesOf<D>[T]>} has no column in ${T}` }
 		: { readonly "~drift": `no migration creates table ${T}` };
 
-export interface ModelOptions<D extends DbClass, T extends string, P extends string> {
+/** A type error when `softDeletes: true` has no `deletedAt` field to set. */
+type SoftDrift<F, S extends boolean> = [S] extends [true]
+	? "deletedAt" extends keyof F
+		? unknown
+		: { readonly "~drift": "softDeletes needs a deletedAt field: deletedAt: Model.DeletedAt" }
+	: unknown;
+
+export interface ModelOptions<
+	D extends DbClass,
+	T extends string,
+	P extends string,
+	S extends boolean = boolean,
+> {
 	/** The table its rows live in. */
 	readonly table: T;
 	/** The generated database class it belongs to, e.g. `PlatformDb` from `#space/db/platform`. */
 	readonly db: D;
 	/** The field that identifies a row. Default `id`. */
 	readonly primaryKey?: P;
+	/**
+	 * `delete()` sets `deletedAt` instead of removing the row, and queries leave
+	 * Trashed rows out unless they ask for them. Needs a `deletedAt: Model.DeletedAt` field.
+	 */
+	readonly softDeletes?: S;
 }
 
 /** Every column of a Model, including ones whose names a static already has (`Shop.columns.name`). */
@@ -63,16 +80,26 @@ export type Columns<Self, F extends Fields> = {
 		: Column<Self, TypeOf<Select<F>[K]>>;
 };
 
-export interface ModelMethods<Self, F extends Fields, R> {
+/** What only a soft-deleting Model has: `never` on any other. */
+type IfSoft<S extends boolean, A> = [S] extends [true] ? A : never;
+
+export interface ModelMethods<Self, F extends Fields, R, S extends boolean = false> {
 	/** Saves `changes` and gives the row as stored. Fails with `NotFound` when the row is gone. */
 	update(
 		changes: Partial<Variant<"update", F>["Type"]>,
 	): Effect.Effect<Self, NotFound | SqlError.SqlError, R>;
+	/** Removes the row, or on a soft-deleting Model sets its `deletedAt`. */
 	delete(): Effect.Effect<void, SqlError.SqlError, R>;
+	/** Clears `deletedAt` and gives the row as stored. Fails with `NotFound` when the row is gone. */
+	readonly restore: IfSoft<S, () => Effect.Effect<Self, NotFound | SqlError.SqlError, R>>;
+	/** Removes the row for good, Trashed or not. */
+	readonly forceDelete: IfSoft<S, () => Effect.Effect<void, SqlError.SqlError, R>>;
 }
 
-export interface ModelStatics<Self, F extends Fields, D, P extends string> {
+export interface ModelStatics<Self, F extends Fields, D, P extends string, S extends boolean> {
 	readonly table: string;
+	/** Whether `delete()` marks rows Trashed: see `ModelOptions.softDeletes`. */
+	readonly softDeletes: S;
 	readonly db: D;
 	readonly primaryKey: P;
 	readonly columns: Columns<Self, F>;
@@ -110,14 +137,14 @@ export interface UpsertOptions<Self> {
 	readonly update?: readonly Column<Self, any>[];
 }
 
-type Base<Self, F extends Fields, D, P extends string> = VariantSchema.Class<
+type Base<Self, F extends Fields, D, P extends string, S extends boolean> = VariantSchema.Class<
 	Self,
 	F,
 	Schema.Struct<Select<F>>,
 	Variants,
 	"select",
-	ModelMethods<Self, F, DbService<D>>
-> & { readonly [V in Variants]: Variant<V, F> } & ModelStatics<Self, F, D, P>;
+	ModelMethods<Self, F, DbService<D>, S>
+> & { readonly [V in Variants]: Variant<V, F> } & ModelStatics<Self, F, D, P, S>;
 
 /** A static column ref per field, `Shop.slug`, unless a static has that name already. */
 type ColumnStatics<Self, F extends Fields, B> = {
@@ -127,8 +154,13 @@ type ColumnStatics<Self, F extends Fields, B> = {
 	>[K];
 };
 
-export type ModelClass<Self, F extends Fields, D, P extends string> = Base<Self, F, D, P> &
-	ColumnStatics<Self, F, Base<Self, F, D, P>>;
+export type ModelClass<
+	Self,
+	F extends Fields,
+	D,
+	P extends string,
+	S extends boolean = false,
+> = Base<Self, F, D, P, S> & ColumnStatics<Self, F, Base<Self, F, D, P, S>>;
 
 const hasDefault = (schema: Schema.Top) =>
 	(schema.ast.context as { constructorDefault?: unknown } | undefined)?.constructorDefault !==
@@ -138,6 +170,13 @@ const toColumns = (record: Record<string, unknown>) =>
 	Object.fromEntries(Object.entries(record).map(([field, value]) => [snake(field), value]));
 
 const one = <A>(rows: readonly A[]) => rows[0] as A;
+
+/** `deleted_at = ` now: how a soft delete marks a row Trashed. */
+export const trashedNow = (sql: Statement.Constructor) =>
+	Effect.map(
+		DateTime.now,
+		(now) => sql`deleted_at = ${Schema.encodeSync(Schema.DateTimeUtcFromString)(now)}`,
+	);
 
 /**
  * `column = ` its JSON merged with `patch` in one statement, so edits to other
@@ -184,12 +223,14 @@ export const Class =
 		D extends DbClass,
 		const T extends string,
 		const P extends keyof F & string = "id" & keyof F,
+		const S extends boolean = false,
 	>(
 		fields: F & VariantSchema.Struct.Validate<F, Variants>,
-		options: ModelOptions<D, T, P> & Drift<F, D, T>,
-	): ModelClass<Self, F, D, P> => {
+		options: ModelOptions<D, T, P, S> & Drift<F, D, T> & SoftDrift<F, S>,
+	): ModelClass<Self, F, D, P, S> => {
 		const Base = EffectModel.Class<Self>(identifier)(fields as any) as any;
 		const { table, db } = options;
+		const softDeletes = options.softDeletes === true;
 		const primaryKey = options.primaryKey ?? "id";
 		const columns: Record<string, Column<unknown, unknown> | TranslatedColumn<unknown, unknown>> =
 			{};
@@ -219,6 +260,7 @@ export const Class =
 
 		Object.defineProperties(Base, {
 			table: { value: table },
+			softDeletes: { value: softDeletes },
 			db: { value: db },
 			primaryKey: { value: primaryKey },
 			columns: { value: columns },
@@ -348,9 +390,21 @@ export const Class =
 			},
 			delete: {
 				value: function (this: Record<string, unknown>) {
-					return remove(this);
+					return softDeletes ? trash(this) : remove(this);
 				},
 			},
+			...(softDeletes && {
+				restore: {
+					value: function (this: Record<string, unknown>) {
+						return restore(this);
+					},
+				},
+				forceDelete: {
+					value: function (this: Record<string, unknown>) {
+						return remove(this);
+					},
+				},
+			}),
 		});
 		const update = (self: Record<string, unknown>, changes: Record<string, unknown>) => {
 			const ctor = self.constructor as ModelLike & {
@@ -408,12 +462,33 @@ export const Class =
 				return one(yield* decodeRows(ctor, rows));
 			});
 		};
+		const keyOf = (sql: Statement.Constructor, self: Record<string, unknown>) =>
+			sql`${sql(snake(primaryKey))} = ${encodeKey(self[primaryKey])}`;
 		const remove = (self: Record<string, unknown>) =>
 			Effect.gen(function* () {
 				const { sql, run } = yield* dbFor(self.constructor as ModelLike);
+				yield* run(sql`DELETE FROM ${sql(table)} WHERE ${keyOf(sql, self)}`);
+			});
+		/** Sets `deletedAt`, unless the row is Trashed already. */
+		const trash = (self: Record<string, unknown>) =>
+			Effect.gen(function* () {
+				const { sql, run } = yield* dbFor(self.constructor as ModelLike);
 				yield* run(
-					sql`DELETE FROM ${sql(table)} WHERE ${sql(snake(primaryKey))} = ${encodeKey(self[primaryKey])}`,
+					sql`UPDATE ${sql(table)} SET ${yield* trashedNow(sql)} WHERE ${keyOf(sql, self)} AND deleted_at IS NULL`,
 				);
+			});
+		const restore = (self: Record<string, unknown>) =>
+			Effect.gen(function* () {
+				const ctor = self.constructor as ModelLike;
+				const { sql, run } = yield* dbFor(ctor);
+				const rows = yield* run(
+					sql`UPDATE ${sql(table)} SET deleted_at = NULL WHERE ${keyOf(sql, self)} RETURNING *`,
+				);
+				if (rows.length === 0)
+					return yield* Effect.fail(
+						new NotFound({ message: `That ${identifier} is not there any more` }),
+					);
+				return one(yield* decodeRows(ctor, rows));
 			});
 		return Base;
 	};

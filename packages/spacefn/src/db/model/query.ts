@@ -13,7 +13,7 @@ import {
 	type Condition,
 	type Order,
 } from "./column.ts";
-import type { DbService } from "./model.ts";
+import { trashedNow, type DbService } from "./model.ts";
 import type { BelongsToMany, Loaded, ModelLike, Relation, RelationOf } from "./relation.ts";
 
 /** The static that holds relation `R` on Model class `C`: `"products"` for `Shop.products`. */
@@ -45,6 +45,9 @@ export interface Paginated<A> {
 	readonly pages: number;
 }
 
+/** What only a query of a soft-deleting Model has: `never` on any other. */
+type IfSoft<C, A> = C extends { readonly softDeletes: true } ? A : never;
+
 /** The changes a bulk `update` takes: any of the Model's update fields. */
 type ChangesOf<C> = C extends { readonly update: { readonly Type: infer U } } ? Partial<U> : never;
 
@@ -69,10 +72,6 @@ export interface Query<C extends ModelLike, M = InstanceType<C>, R = DbService<C
 	readonly firstOrFail: () => Effect.Effect<M, NotFound | SqlError.SqlError, R>;
 	readonly get: () => Effect.Effect<readonly M[], SqlError.SqlError, R>;
 	readonly count: () => Effect.Effect<number, SqlError.SqlError, R>;
-	/**
-	 * One page of rows, by offset, and the count of them all: two queries. It sets
-	 * the limit and offset itself. Keep an `orderBy`, or pages may overlap.
-	 */
 	/**
 	 * The sum of a number column over every row the query matches, 0 when there are none.
 	 * Like `count`, the aggregates leave out the order, limit and offset.
@@ -106,15 +105,28 @@ export interface Query<C extends ModelLike, M = InstanceType<C>, R = DbService<C
 	readonly update: (changes: ChangesOf<C>) => Effect.Effect<number, SqlError.SqlError, R>;
 	/**
 	 * Deletes every row the query matches, in one statement, and gives how many.
+	 * On a soft-deleting Model it sets `deletedAt` on those not Trashed already.
 	 * An order, limit or offset on the query is a defect.
 	 */
 	readonly delete: () => Effect.Effect<number, SqlError.SqlError, R>;
+	/** Trashed rows as well as the others. Only on a soft-deleting Model. */
+	readonly withTrashed: IfSoft<C, () => Query<C, M, R>>;
+	/** Only Trashed rows. Only on a soft-deleting Model. */
+	readonly onlyTrashed: IfSoft<C, () => Query<C, M, R>>;
+	/** Clears `deletedAt` on every row the query matches and gives how many: use it after `onlyTrashed`. */
+	readonly restore: IfSoft<C, () => Effect.Effect<number, SqlError.SqlError, R>>;
+	/** Removes every row the query matches for good, and gives how many. */
+	readonly forceDelete: IfSoft<C, () => Effect.Effect<number, SqlError.SqlError, R>>;
 	/**
 	 * Every row the query matches, `size` at a time, ordered by primary key: each
 	 * batch is one query, which starts after the last key of the one before. Loaded
 	 * relations come with each batch. An order, limit or offset on the query is a defect.
 	 */
 	readonly chunk: (size: number) => Stream.Stream<readonly M[], SqlError.SqlError, R>;
+	/**
+	 * One page of rows, by offset, and the count of them all: two queries. It sets
+	 * the limit and offset itself. Keep an `orderBy`, or pages may overlap.
+	 */
 	readonly paginate: (options: {
 		readonly page: number;
 		readonly perPage: number;
@@ -127,6 +139,8 @@ interface State {
 	readonly limit?: number;
 	readonly offset?: number;
 	readonly withs: readonly Relation[];
+	/** Which rows of a soft-deleting Model: by default, those not Trashed. */
+	readonly trashed?: "with" | "only" | undefined;
 }
 
 type Row = Record<string, unknown>;
@@ -170,9 +184,17 @@ export const decodeRows = (ctor: ModelLike, rows: readonly Row[]) => {
 
 const noRows = (sql: Statement.Constructor) => sql.literal("");
 
-const render = (sql: Statement.Constructor, state: State) => {
-	const where = state.wheres.length
-		? sql` WHERE ${sql.and(state.wheres.map((c) => c.render(sql)))}`
+/** The soft-delete filter on `ctor`'s rows, the only Default scope: none on other Models. */
+const trashedFilter = (ctor: ModelLike, trashed?: "with" | "only"): Condition<unknown>[] => {
+	if (!ctor.softDeletes || trashed === "with") return [];
+	const deletedAt = makeColumn(ctor.table, "deletedAt", ctor.fields.deletedAt as Schema.Top);
+	return [trashed === "only" ? deletedAt.isNotNull() : deletedAt.isNull()];
+};
+
+const render = (sql: Statement.Constructor, ctor: ModelLike, state: State) => {
+	const wheres = [...state.wheres, ...trashedFilter(ctor, state.trashed)];
+	const where = wheres.length
+		? sql` WHERE ${sql.and(wheres.map((c) => c.render(sql)))}`
 		: noRows(sql);
 	const order = state.orders.length
 		? sql` ORDER BY ${sql.csv(state.orders.map((o) => o.render(sql)))}`
@@ -234,7 +256,11 @@ const pivotRows = (
 		const { foreign, related: relatedKey } = pivotKeys(owner, relation);
 		const pivot = relation.pivot;
 		const ownerSchema = owner.fields[owner.primaryKey] as Schema.Top;
-		const within = makeColumn(pivot, foreign, ownerSchema).in(keys).render(sql);
+		const within = sql.and(
+			[makeColumn(pivot, foreign, ownerSchema).in(keys), ...trashedFilter(related)].map((c) =>
+				c.render(sql),
+			),
+		);
 		const relatedId = `${related.table}.${snake(related.primaryKey)}`;
 		const raw = yield* run(
 			sql<Row>`SELECT ${sql(related.table)}.*, ${sql(`${pivot}.${foreign}`)} AS ${sql(PIVOT_KEY)} FROM ${sql(related.table)} INNER JOIN ${sql(pivot)} ON ${sql(`${pivot}.${relatedKey}`)} = ${sql(relatedId)} WHERE ${within} ORDER BY ${sql(relatedId)}`,
@@ -300,7 +326,7 @@ const load = (ctor: ModelLike, rows: readonly Row[], relation: Relation) =>
 const run = (ctor: ModelLike, state: State): Effect.Effect<Row[], SqlError.SqlError> =>
 	Effect.gen(function* () {
 		const { sql, run } = yield* dbFor(ctor);
-		const { where, rest } = render(sql, state);
+		const { where, rest } = render(sql, ctor, state);
 		const rows = yield* decodeRows(
 			ctor,
 			yield* run(sql<Row>`SELECT * FROM ${sql(ctor.table)}${where}${rest}`),
@@ -326,7 +352,7 @@ export const makeQuery = <C extends ModelLike, M, R>(
 	const count = () =>
 		Effect.gen(function* () {
 			const { sql, run } = yield* dbFor(ctor);
-			const { where } = render(sql, state);
+			const { where } = render(sql, ctor, state);
 			const [row] = yield* run(
 				sql<{ n: number }>`SELECT COUNT(*) AS n FROM ${sql(ctor.table)}${where}`,
 			);
@@ -340,7 +366,7 @@ export const makeQuery = <C extends ModelLike, M, R>(
 	const scalar = (select: (sql: Statement.Constructor) => Statement.Fragment) =>
 		Effect.gen(function* () {
 			const { sql, run } = yield* dbFor(ctor);
-			const { where } = render(sql, state);
+			const { where } = render(sql, ctor, state);
 			const [row] = yield* run(
 				sql<{ v: unknown }>`SELECT ${select(sql)} AS v FROM ${sql(ctor.table)}${where}`,
 			);
@@ -375,16 +401,28 @@ export const makeQuery = <C extends ModelLike, M, R>(
 			sql: Statement.Constructor,
 			where: Statement.Fragment,
 		) => Effect.Effect<Statement.Fragment>,
+		target: State = state,
 	) =>
 		Effect.gen(function* () {
 			yield* plain(what);
 			const { sql, run } = yield* dbFor(ctor);
-			const { where } = render(sql, state);
+			const { where } = render(sql, ctor, target);
 			const rows = yield* run(
 				sql`${yield* statement(sql, where)} RETURNING ${sql(snake(ctor.primaryKey))}`,
 			);
 			return rows.length;
 		}) as Effect.Effect<number, SqlError.SqlError, R>;
+	const forceDelete = () =>
+		write("delete", (sql, where) => Effect.succeed(sql`DELETE FROM ${sql(ctor.table)}${where}`));
+	/** A method only a soft-deleting Model's query has. */
+	const soft = <F extends (...args: never[]) => unknown>(what: string, f: F) =>
+		(ctor.softDeletes
+			? f
+			: () => {
+					throw new Error(
+						`${ctor.identifier}.query().${what}: ${ctor.identifier} isn't soft-deleting`,
+					);
+				}) as never;
 	const query: Query<C, M, R> = {
 		where: (...conditions) => next({ wheres: [...state.wheres, ...conditions] }),
 		orderBy: (...orders) => next({ orders: [...state.orders, ...orders] }),
@@ -424,7 +462,7 @@ export const makeQuery = <C extends ModelLike, M, R>(
 		exists: () =>
 			Effect.gen(function* () {
 				const { sql, run } = yield* dbFor(ctor);
-				const { where } = render(sql, state);
+				const { where } = render(sql, ctor, state);
 				const rows = yield* run(sql`SELECT 1 AS v FROM ${sql(ctor.table)}${where} LIMIT 1`);
 				return rows.length > 0;
 			}) as Effect.Effect<boolean, SqlError.SqlError, R>,
@@ -432,7 +470,7 @@ export const makeQuery = <C extends ModelLike, M, R>(
 			Effect.gen(function* () {
 				const { ref, schema } = columnParts(column as Column<unknown, unknown>);
 				const { sql, run } = yield* dbFor(ctor);
-				const { where, rest } = render(sql, state);
+				const { where, rest } = render(sql, ctor, state);
 				const rows = yield* run(
 					sql<{ v: unknown }>`SELECT ${ref(sql)} AS v FROM ${sql(ctor.table)}${where}${rest}`,
 				);
@@ -450,7 +488,26 @@ export const makeQuery = <C extends ModelLike, M, R>(
 				),
 			),
 		delete: () =>
-			write("delete", (sql, where) => Effect.succeed(sql`DELETE FROM ${sql(ctor.table)}${where}`)),
+			ctor.softDeletes
+				? // A row Trashed already keeps the time it was deleted.
+					write(
+						"delete",
+						(sql, where) =>
+							Effect.map(
+								trashedNow(sql),
+								(set) => sql`UPDATE ${sql(ctor.table)} SET ${set}${where}`,
+							),
+						{ ...state, trashed: undefined },
+					)
+				: forceDelete(),
+		withTrashed: soft("withTrashed", () => next({ trashed: "with" })),
+		onlyTrashed: soft("onlyTrashed", () => next({ trashed: "only" })),
+		restore: soft("restore", () =>
+			write("restore", (sql, where) =>
+				Effect.succeed(sql`UPDATE ${sql(ctor.table)} SET deleted_at = NULL${where}`),
+			),
+		),
+		forceDelete: soft("forceDelete", forceDelete),
 		chunk: (size) =>
 			Stream.unwrap(
 				Effect.gen(function* () {
