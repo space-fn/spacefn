@@ -4,6 +4,27 @@ import { Argument, Flag } from "effect/cli";
 
 import { appendToFile, className, generator, moduleName } from "./generator.ts";
 
+/** The Policy of the Model `Name`: each rule answers `answer` until the App writes it. */
+export const policyCode = (
+	Name: string,
+	rules: readonly string[],
+	answer: string,
+	comment?: string,
+) =>
+	[
+		`/**`,
+		` * Who may do what to a ${Name}: one rule per Action, each \`({ user, model }) =>\``,
+		` * a boolean or an Effect of one. Ask it with \`${Name}Policy.can(...)\` in \`access\`,`,
+		` * or \`${Name}Policy.authorize(...)\` in a handler.`,
+		` */`,
+		`export const ${Name}Policy = Policy.for(${Name}, {`,
+		...rules.map(
+			(rule) => `\t${rule}: () => ${answer},${comment === undefined ? "" : ` // ${comment}`}`,
+		),
+		"});",
+		"",
+	].join("\n");
+
 export default generator({
 	name: "policy",
 	description:
@@ -26,20 +47,7 @@ export default generator({
 						{ from: "spacefn", names: ["Policy"] },
 						{ from: "./models.ts", names: [Name] },
 					],
-					code: [
-						`/**`,
-						` * Who may do what to a ${Name}: one rule per Action, each \`({ user, model }) =>\``,
-						` * a boolean or an Effect of one. Ask it with \`${Name}Policy.can(...)\` in \`access\`,`,
-						` * or \`${Name}Policy.authorize(...)\` in a handler.`,
-						` */`,
-						`export const ${Name}Policy = Policy.for(${Name}, {`,
-						"\tview: () => false,",
-						"\tcreate: () => false,",
-						"\tupdate: () => false,",
-						"\tdelete: () => false,",
-						"});",
-						"",
-					].join("\n"),
+					code: policyCode(Name, ["view", "create", "update", "delete"], "false"),
 				}),
 			];
 		}),
