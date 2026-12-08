@@ -39,7 +39,13 @@ export interface SocketSession {
 	readonly close: () => void;
 }
 
-const sessions = new Map<string, SocketSession>();
+/**
+ * Kept on `globalThis`, so the App and its server share it even when a bundle
+ * has two copies of this module.
+ */
+const sessions = ((globalThis as Record<symbol, Map<string, SocketSession> | undefined>)[
+	Symbol.for("spacefn/ChannelSockets")
+] ??= new Map());
 
 /**
  * The session the App's answer asks to upgrade to, taken once. A server
