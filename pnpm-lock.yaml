@@ -674,6 +674,9 @@ importers:
       '@distilled.cloud/aws':
         specifier: 1.0.0-rc.23
         version: 1.0.0-rc.23(effect@4.2.0)
+      '@distilled.cloud/cloudflare':
+        specifier: 1.0.0-rc.23
+        version: 1.0.0-rc.23(effect@4.2.0)
       '@effect/sql-pglite':
         specifier: 'catalog:'
         version: 4.2.0(effect@4.2.0)

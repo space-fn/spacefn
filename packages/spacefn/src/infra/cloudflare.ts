@@ -21,8 +21,12 @@ import {
 	queueBinding,
 } from "spacefn/internal/runtime";
 
+import { cloudflareProviders, PullConsumer } from "./cloudflare-pull.ts";
 import { neonProject } from "./neon.ts";
 import type { DeployApp, Platform } from "./stack.ts";
+
+/** 14 days, the longest Cloudflare keeps a message: a failed Job is gone after that. */
+const FAILED_RETENTION_SECONDS = 14 * 24 * 60 * 60;
 
 /** What `Cloudflare.with` takes: how the Apps' Workers are reached and which runtime they run on. */
 export interface CloudflareDeployOptions {
@@ -290,12 +294,22 @@ const deployApp = (
 		}
 
 		// Where each consumed queue's given-up Jobs are kept; the Worker moves them there itself.
+		// Kept as long as Cloudflare keeps a message, and pulled only by `space jobs:failed`.
 		for (const { name } of app.consumes) {
 			const failed = queueBinding(failedQueue(name));
-			bindings[failed] = yield* app.shared(
+			const queue = yield* app.shared(
 				failed,
-				CF.Queues.Queue(failed, { name: prefix + failedQueue(name) }),
+				CF.Queues.Queue(failed, {
+					name: prefix + failedQueue(name),
+					messageRetentionPeriod: FAILED_RETENTION_SECONDS,
+				}),
 			);
+			bindings[failed] = queue;
+			if (!process.env.ALCHEMY_DEV)
+				yield* app.shared(
+					`${failed}_PULL`,
+					PullConsumer(`${failed}_PULL`, { queueId: queue.queueId }),
+				);
 		}
 
 		for (const { className, binding } of app.durableObjects)
@@ -366,7 +380,7 @@ const deployApp = (
 
 const platform = (options: CloudflareDeployOptions): Platform => ({
 	name: "cloudflare",
-	providers: () => CF.providers(),
+	providers: cloudflareProviders,
 	// Deploy state in the Cloudflare account, so CI and other machines share it. Local under `space dev`.
 	state: () => (process.env.ALCHEMY_DEV ? Alchemy.localState() : CF.state()),
 	deploy: deploy(options),
