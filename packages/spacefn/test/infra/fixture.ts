@@ -43,14 +43,20 @@ export const fixtureApp = async (name: "services-cloudflare" | "services-bun" | 
 
 const cli = join(spacefn, "src", "infra", "cli.ts");
 
-/** Runs the `space` CLI in `cwd`, collecting its output. */
-export const space = (cwd: string, args: readonly string[], env: Record<string, string> = {}) => {
+/** Runs the `space` CLI in `cwd`, collecting its output; `input` is written to its stdin, then closed. */
+export const space = (
+	cwd: string,
+	args: readonly string[],
+	env: Record<string, string> = {},
+	input?: string,
+) => {
 	let log = "";
 	const child = spawn(process.execPath, [cli, ...args], {
 		cwd,
 		env: { ...process.env, ...env },
-		stdio: ["ignore", "pipe", "pipe"],
+		stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
 	});
+	if (input !== undefined) child.stdin!.end(input);
 	child.stdout!.on("data", (chunk) => (log += chunk));
 	child.stderr!.on("data", (chunk) => (log += chunk));
 	const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
