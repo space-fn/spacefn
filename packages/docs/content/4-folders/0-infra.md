@@ -162,7 +162,7 @@ The Platform is one of:
 
 - **`Cloudflare`** from `spacefn/cloudflare`: Workers, D1, KV, R2, Queues.
 - **`Node`** from `spacefn/node`: a Docker container per App. `Node.make({ port: 8080 })` picks another port.
-- **`Aws`** from `spacefn/aws`: Lambda. `Aws.make({ memorySize: 2048 })` gives each Function more memory.
+- **`Aws`** from `spacefn/aws`: Lambda. `Aws.make({ memory: "2 GB" })` gives each Function more memory.
 
 The Stack is an [Alchemy](https://alchemy.run) stack, so `space deploy` runs `alchemy deploy infra/app.ts`. See [Infrastructure](../5-deployment/4-infrastructure.md).
 

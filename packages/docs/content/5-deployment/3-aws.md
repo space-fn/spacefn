@@ -36,14 +36,14 @@ space deploy
 
 ```ts [infra/app.ts]
 export default Stack.make("todo", {
-	platform: Aws.make({ memorySize: 2048, logRetention: "90 days" }),
+	platform: Aws.make({ memory: "2 GB", logRetention: "90 days" }),
 	apps: [Web],
 });
 ```
 
 | Option         | Default     | What it does                                                                  |
 | -------------- | ----------- | ----------------------------------------------------------------------------- |
-| `memorySize`   | `1024`      | The Function's memory in MB; Lambda gives more CPU with more memory           |
+| `memory`       | `"1 GB"`    | The Function's memory, `"128 MB"` to `"10240 MB"`; more memory gives more CPU |
 | `logRetention` | `"30 days"` | How long CloudWatch keeps the Function's logs; `"forever"` never deletes them |
 
 ## What it creates

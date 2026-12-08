@@ -32,7 +32,7 @@ The app is then on `http://localhost:3000`, ready for a reverse proxy in front o
 
 ```ts [infra/app.ts]
 export default Stack.make("todo", {
-	platform: Node.make({ port: 8080, memory: "512m" }),
+	platform: Node.make({ port: 8080, memory: "512 MB" }),
 	apps: [Web],
 });
 ```
@@ -41,7 +41,7 @@ export default Stack.make("todo", {
 | ---------- | ------------- | ----------------------------------------------------------------------------------------- |
 | `port`     | `3000`        | The host port of the first App; in a Stack of several Apps, each takes the next, in order |
 | `host`     | `"127.0.0.1"` | The host address the port is published on                                                 |
-| `memory`   | no limit      | The most memory a container may use, as Docker writes it: `"512m"`, `"2g"`                |
+| `memory`   | no limit      | The most memory a container may use, such as `"512 MB"` or `"2 GB"`                       |
 | `writable` | `false`       | `true` lets the App write to its own files, not only to `/data` and `/tmp`                |
 
 Why `127.0.0.1`? So only the server itself reaches the app, through the reverse proxy. Docker's published ports go around a host firewall such as `ufw`, so `host: "0.0.0.0"` puts the app on the network whatever the firewall says; use it only when the proxy is on another machine.

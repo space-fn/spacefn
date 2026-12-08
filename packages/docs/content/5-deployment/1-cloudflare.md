@@ -54,13 +54,13 @@ Queue names are unique per account, so they carry the Stack and the stage.
 
 ## Your domain
 
-A Worker answers on its `workers.dev` address until you give it a hostname. `Cloudflare.with` sets it; the zone must already be in your Cloudflare account, and the DNS record and certificate are made for it.
+A Worker answers on its `workers.dev` address until you give it a hostname. `Cloudflare.make` sets it; the zone must already be in your Cloudflare account, and the DNS record and certificate are made for it.
 
 ```ts [infra/app.ts]
 import { Cloudflare } from "spacefn/cloudflare";
 
 export default Stack.make("todo", {
-	platform: Cloudflare.with({ domain: "todos.example.com", workersDev: false }),
+	platform: Cloudflare.make({ domain: "todos.example.com", workersDev: false }),
 	apps: [Web],
 });
 ```
@@ -71,15 +71,16 @@ export default Stack.make("todo", {
 | `workersDev`        | `false` turns off the `workers.dev` address and preview URLs. On by default.                                    |
 | `compatibilityDate` | The Workers runtime's compatibility date. Pinned by spacefn, and raised with its releases.                      |
 | `waf`               | Blocks bot probes on `domain` with a WAF rule. Off by default; see [Blocking bot probes](#blocking-bot-probes). |
+| `memory`            | A Worker has `"128 MB"`, which can't be raised: more stops the deploy.                                          |
 
-A hostname goes to one Worker. In a Stack of several Apps, give each its own with `App.make("web", { uses, platform: Cloudflare.with({ domain }) })`. `space dev` ignores `domain`, `workersDev` and `waf`.
+A hostname goes to one Worker. In a Stack of several Apps, give each its own with `App.make("web", { uses, platform: Cloudflare.make({ domain }) })`. `space dev` ignores `domain`, `workersDev` and `waf`.
 
 ## Blocking bot probes
 
 Bots crawl every site for PHP files, WordPress logins and leaked secrets. `waf: true` blocks them with a WAF custom rule on the zone, before they reach the Worker:
 
 ```ts [infra/app.ts]
-platform: Cloudflare.with({ domain: "todos.example.com", waf: true }),
+platform: Cloudflare.make({ domain: "todos.example.com", waf: true }),
 ```
 
 It blocks these URIs, case-insensitive: `*.php*`, `*.env`, `*.aws*`, `/wp*`, `/vendor*`, `/function*`, `/.git*`, `/.svn*`, `/cgi-bin*`, `/phpmyadmin*`, `*/.config*`, `*/config.json`, `*/config.yml` and `*/config.yaml`. `/function*` also blocks an App's own `/functions` page: if you have one, set `probes: false` and list the rest in `paths`.
