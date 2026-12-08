@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { Effect, Layer, Schema } from "effect";
 
+import { ApiToken } from "../src/auth/api-token.ts";
 import { Auth, type SessionPolicy } from "../src/auth/auth.ts";
 import { database } from "../src/db/database.ts";
 import * as Model from "../src/db/model/index.ts";
@@ -116,15 +117,18 @@ const makeApp = (policy: SessionPolicy = {}) =>
 				at(
 					"/tokens",
 					Endpoint.post({ access: "authenticated" }).handle(({ user }) =>
-						Effect.map(Auth.token({ user, abilities: ["orders:read"], name: "CI" }), (token) => ({
-							token,
-						})),
+						Effect.map(
+							ApiToken.issue({ user, abilities: ["orders:read"], name: "CI" }),
+							(token) => ({
+								token,
+							}),
+						),
 					),
 				),
 				at(
 					"/tokens/all",
 					Endpoint.post({ access: "authenticated" }).handle(({ user }) =>
-						Effect.map(Auth.token({ user, abilities: ["*"] }), (token) => ({ token })),
+						Effect.map(ApiToken.issue({ user, abilities: ["*"] }), (token) => ({ token })),
 					),
 				),
 				at(
@@ -134,7 +138,7 @@ const makeApp = (policy: SessionPolicy = {}) =>
 						query: Schema.Struct({ for: Schema.optional(Schema.String) }),
 					}).handle(({ user, query }) =>
 						Effect.map(
-							Auth.token({
+							ApiToken.issue({
 								user,
 								abilities: ["*"],
 								name: query.for ?? "forever",
@@ -151,31 +155,35 @@ const makeApp = (policy: SessionPolicy = {}) =>
 					),
 				),
 				at("/orders", [
-					Endpoint.get({ access: Auth.can("orders:read") }).handle(({ user }) =>
+					Endpoint.get({ access: ApiToken.can("orders:read") }).handle(({ user }) =>
 						Effect.succeed({ orders: [], for: (user as User).name }),
 					),
-					Endpoint.post({ access: Auth.can("orders:write") }).handle(() =>
+					Endpoint.post({ access: ApiToken.can("orders:write") }).handle(() =>
 						Effect.succeed({ ok: true }),
 					),
 				]),
 				at(
 					"/revoke",
 					Endpoint.post({ access: "authenticated" }).handle(({ user }) =>
-						Effect.as(Auth.revokeTokens(user), { ok: true }),
+						Effect.as(ApiToken.revokeAll(user), { ok: true }),
 					),
 				),
 				at("/tokens/mine", [
-					Endpoint.get({ access: "authenticated" }).handle(({ user }) => Auth.tokens(user)),
+					Endpoint.get({ access: "authenticated" }).handle(({ user }) => ApiToken.list(user)),
 					Endpoint.post({ access: "authenticated" }).handle(({ user }) =>
 						Effect.gen(function* () {
-							const short = yield* Auth.token({ user, abilities: ["*"], expiresIn: "0 millis" });
+							const short = yield* ApiToken.issue({
+								user,
+								abilities: ["*"],
+								expiresIn: "0 millis",
+							});
 							return { short };
 						}),
 					),
 					Endpoint.delete({
 						access: "authenticated",
 						query: Schema.Struct({ id: Schema.String }),
-					}).handle(({ user, query }) => Effect.as(Auth.revokeToken(user, query.id), { ok: true })),
+					}).handle(({ user, query }) => Effect.as(ApiToken.revoke(user, query.id), { ok: true })),
 				]),
 				at(
 					"/sweep",
