@@ -29,3 +29,11 @@ export const percent = (part: number, whole: number) =>
 
 /** Requests a minute over `hours`. */
 export const perMinute = (total: number, hours: number) => (total / (hours * 60)).toFixed(1);
+
+/** A file size: `812 B`, `12 KiB`, `3.4 MiB`. */
+export const bytes = (value: number) =>
+	value < 1024
+		? `${value} B`
+		: value < 1024 * 1024
+			? `${Math.ceil(value / 1024)} KiB`
+			: `${(value / 1024 / 1024).toFixed(1)} MiB`;
