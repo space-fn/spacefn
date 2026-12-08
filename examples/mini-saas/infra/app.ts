@@ -24,7 +24,7 @@ export const Web = App.make("web", {
 		IssueWebhook,
 		Dashboard,
 	],
-	lang: { default: "en", from: [Locale.query(), Locale.cookie(), Locale.header()] },
+	locale: { default: "en", from: [Locale.query(), Locale.cookie(), Locale.header()] },
 });
 
 // Admin serves only the workspaces module's api.server.ts, so it lists only what that needs.

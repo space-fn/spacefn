@@ -2,7 +2,7 @@
 // CreateWorkspace on the server, then goes to the new workspace's issues.
 import { Option, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
-import { Form, Lang, Page } from "spacefn/ui";
+import { Form, Page, Translation } from "spacefn/ui";
 import { Ui } from "spacefn/ui/kit";
 
 import { frame, workspaceHref } from "#lib/ui/frame.ts";
@@ -11,7 +11,7 @@ import { CurrentUser, SignOut } from "#modules/users/api.ts";
 import { Visit } from "#modules/users/visit.ts";
 import { CreateWorkspace, ListWorkspaces } from "#modules/workspaces/api.ts";
 
-const t = Lang.load("workspaces");
+const t = Translation.load("workspaces");
 
 const WorkspaceForm = Form.of(CreateWorkspace, {
 	required: { name: "Give the workspace a name", slug: "Give the workspace an address" },
