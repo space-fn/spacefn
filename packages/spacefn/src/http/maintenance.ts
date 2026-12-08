@@ -32,7 +32,10 @@ export type Down = typeof Down.Type;
 
 const decodeDown = Schema.decodeUnknownOption(Schema.fromJsonString(Down));
 
-const Bypass = SignedToken.make("space-maintenance-bypass", { ttl: "1 day" });
+const Bypass = SignedToken.make("space-maintenance-bypass", {
+	subject: Schema.String,
+	ttl: "1 day",
+});
 
 /** Takes the App down (`down` given) or brings it back up, on its Kv. */
 export const setDown = (down: Omit<Down, "since"> | undefined) =>
@@ -76,7 +79,7 @@ export const maintenance = middleware((next) =>
 		const key = Option.getOrUndefined(yield* Effect.serviceOption(Key));
 		const cookie = request.cookies[BYPASS_COOKIE];
 		if (key && cookie) {
-			const claims = yield* Effect.option(Bypass.verify(cookie, key));
+			const claims = yield* Effect.option(Bypass.verify(cookie));
 			if (Option.isSome(claims) && claims.value.subject === String(down.since)) return yield* next;
 		}
 		const secret = url.searchParams.get("secret");
@@ -84,7 +87,7 @@ export const maintenance = middleware((next) =>
 			// Without APP_KEY there's nothing to sign the cookie with: this request goes through alone.
 			if (!key) return yield* next;
 			url.searchParams.delete("secret");
-			const token = yield* Bypass.issue(String(down.since), key);
+			const token = yield* Bypass.issue(String(down.since));
 			return HttpServerResponse.setCookieUnsafe(
 				HttpServerResponse.redirect(`${url.pathname}${url.search}`, { status: 302 }),
 				BYPASS_COOKIE,
