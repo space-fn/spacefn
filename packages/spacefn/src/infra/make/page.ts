@@ -9,9 +9,36 @@ import { createFile, generator, makeError, words } from "./generator.ts";
 
 const SEGMENT = /^(?:[a-z0-9][a-z0-9_-]*|\[[A-Za-z_]\w*\]|\[\.\.\.[A-Za-z_]\w*\])$/;
 
+/** A Page's or Endpoint's file in app/routes/ (or app/<app>/routes/), and its path there. */
+export const routeFile = (
+	root: string,
+	raw: string,
+	app: string | undefined,
+	what: "Page" | "Endpoint",
+) =>
+	Effect.gen(function* () {
+		const path = raw.replace(/^\/+|\/+$/g, "").replace(/\.tsx?$/, "") || "index";
+		if (!path.split("/").every((segment) => SEGMENT.test(segment)))
+			return yield* makeError(
+				`${JSON.stringify(raw)} can't be a ${what}'s path`,
+				"Use lowercase segments, [param] and [...rest], e.g. orders/[id].",
+			);
+		const routes = app === undefined ? "app/routes" : `app/${app}/routes`;
+		if (app === undefined && !existsSync(join(root, routes)) && existsSync(join(root, "app")))
+			return yield* makeError(
+				"There is no app/routes/: the Stack has several Apps",
+				`Pass --app with the App whose folder in app/ the ${what} goes in.`,
+			);
+		return { path, file: `${routes}/${path}.ts` };
+	});
+
+/** The `[param]` and `[...rest]` names of a route's path. */
+export const routeParams = (path: string) =>
+	[...path.matchAll(/\[(?:\.\.\.)?([A-Za-z_]\w*)\]/g)].map((match) => match[1]!);
+
 /** A Page for `path`: `.params` decodes each `[param]` of it. */
 export const pageSource = (path: string) => {
-	const params = [...path.matchAll(/\[(?:\.\.\.)?([A-Za-z_]\w*)\]/g)].map((match) => match[1]!);
+	const params = routeParams(path);
 	const last = path
 		.split("/")
 		.filter((segment) => !segment.startsWith("["))
@@ -56,19 +83,7 @@ export default generator({
 	},
 	run: (root, input) =>
 		Effect.gen(function* () {
-			const path = input.path.replace(/^\/+|\/+$/g, "").replace(/\.tsx?$/, "") || "index";
-			if (!path.split("/").every((segment) => SEGMENT.test(segment)))
-				return yield* makeError(
-					`${JSON.stringify(input.path)} can't be a Page's path`,
-					"Use lowercase segments, [param] and [...rest], e.g. orders/[id].",
-				);
-			const app = Option.getOrUndefined(input.app);
-			const routes = app === undefined ? "app/routes" : `app/${app}/routes`;
-			if (app === undefined && !existsSync(join(root, routes)) && existsSync(join(root, "app")))
-				return yield* makeError(
-					"There is no app/routes/: the Stack has several Apps",
-					"Pass --app with the App whose folder in app/ the Page goes in.",
-				);
-			return [yield* createFile(root, `${routes}/${path}.ts`, pageSource(path))];
+			const route = yield* routeFile(root, input.path, Option.getOrUndefined(input.app), "Page");
+			return [yield* createFile(root, route.file, pageSource(route.path))];
 		}),
 });
