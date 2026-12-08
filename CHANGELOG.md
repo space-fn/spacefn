@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+Two Platforms remain: Cloudflare, the main one, and Bun, a server in Docker for self-hosting, down to a Raspberry Pi (ADR 0033).
+
+### Breaking
+
+- **AWS removed:** the AWS Lambda Platform (`spacefn/aws`), with its DynamoDB Kv, SQS Queue, SES receipt rules and Lambda build, is gone. The SES Mailer stays, on either Platform.
+- **Node is Bun:** `spacefn/node` is `spacefn/bun` (and `spacefn/bun/runtime`), the `Node` Platform is `Bun`, the App option `node` is `bun`, and the platform name `"node"` is `"bun"`. The image runs on Bun only. `create-spacefn --platform node` still works as an alias for `bun`.
+- **Postgres:** the `neon` driver is removed, and no Platform creates Neon projects. A `postgres` database takes its `DB_<NAME>_URL`; on Cloudflare it goes through a Hyperdrive connection made from that URL. Bind a Neon project as a raw Alchemy resource to keep one in the deploy.
+- **Observe on Bun:** telemetry goes to Observe's own SQLite Database by default. ClickHouse is opt-in: `ClickHouse.make` with no URL runs a container, with a `url` it is your own server.
+
+### Added
+
+- `Bun.make({ context, platform })`: deploy to another machine's Docker, such as `"ssh://pi@raspberrypi.local"`, and build the images for `"linux/arm64"` or `"linux/amd64"`.
+- `Bun.make({ domains })`: HTTPS through a Caddy container, one domain per App in Stack order, with certificates from Let's Encrypt.
+- CI builds a scaffolded Bun app's image for `linux/arm64`.
+
 ## 0.13.0
 
 The API redesign: names are declared once, `send` is now and `queue` is later, durations are readable, and internals leave the public entry points (ADRs 0029 to 0032). `Mail.sender`, `Mail.inbox`, the `Mail.*` drivers and `make:mail` keep an alias for one minor version; every other rename breaks.
