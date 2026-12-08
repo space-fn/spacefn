@@ -5,6 +5,7 @@ import { formatSpaceError, Mail, SpaceError, type SpaceApp, type SpaceManifest }
 import {
 	appServices,
 	BasinPipelines,
+	claimSocket,
 	cloudflareCron,
 	consumeBatch,
 	DbConnector,
@@ -19,6 +20,7 @@ import {
 	SendEmailBindings,
 	webHandler,
 	type Delivery,
+	type SocketSession,
 } from "spacefn/internal/runtime";
 
 import { binding, CloudflareEnv, configProvider, type WorkerEnv } from "./bindings.ts";
@@ -120,6 +122,25 @@ const delivery = (message: Message): Delivery => ({
 });
 
 /**
+ * A WebSocket Channel's socket, held by the Worker that admitted it: the
+ * client's messages go to its session, and broadcasts reach it over the Bus.
+ */
+const acceptSocket = (session: SocketSession): Response => {
+	const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
+	server.accept();
+	server.addEventListener("message", (event) => {
+		if (typeof event.data === "string") session.message(event.data);
+	});
+	server.addEventListener("close", () => session.close());
+	server.addEventListener("error", () => session.close());
+	session.open({
+		send: (text) => server.send(text),
+		close: (code, reason) => server.close(code, reason),
+	});
+	return new Response(null, { status: 101, webSocket: client });
+};
+
+/**
  * Runs an App's `entry.ts` as a Worker: what `.space/entry.ts` default-exports. The
  * app (its services, migrated databases and routes) is built once per
  * isolate, on the first event, and shared by requests, queue batches and
@@ -148,7 +169,9 @@ export const worker = (space: SpaceApp): ExportedHandler<WorkerEnv> => {
 			try {
 				// Cloudflare sets this header at its edge and drops a client's own.
 				const ip = request.headers.get("cf-connecting-ip") ?? undefined;
-				return await app.http.handler(request as unknown as Request, ip);
+				const response = await app.http.handler(request as unknown as Request, ip);
+				const session = claimSocket(response);
+				return session ? acceptSocket(session) : response;
 			} catch (error) {
 				logError(error);
 				return internalError(request as unknown as Request);

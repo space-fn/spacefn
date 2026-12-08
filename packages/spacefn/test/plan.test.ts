@@ -222,6 +222,15 @@ describe("planApp Platform and database checks", () => {
 		expect(planError(tree({ workflows: ["flow.ts"] }), node).code).toBe("PLATFORM_UNSUPPORTED");
 	});
 
+	it("refuses a Channel on AWS, whose Lambdas can't hold a stream open", () => {
+		const channels = tree({ channelFiles: ["app/api.ts"] });
+		expect(planError(channels, appConfig({ platform: "aws" }))).toMatchObject({
+			code: "CHANNEL_UNSUPPORTED",
+			file: "app/api.ts",
+		});
+		expect(plan(channels).api).toBeDefined();
+	});
+
 	it("plans the databases the App uses, with their folder of app/db/", () => {
 		const app = appConfig({
 			uses: [

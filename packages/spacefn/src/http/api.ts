@@ -10,9 +10,25 @@ import {
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { PayloadTooLarge, SpaceError } from "../errors.ts";
+import {
+	ChannelOpened,
+	channelRpc,
+	channelsOf,
+	messageCodec,
+	wireMessages,
+	type ChannelInfo,
+} from "../realtime/channel.ts";
+import { openChannel } from "../realtime/subscribe.ts";
 import { Bus } from "../services/bus.ts";
 import type { UserFor } from "../ui/access.ts";
-import { apiGroup, apiServices, RPC_PATH, type ApiModule, type ApiService } from "../ui/api.ts";
+import {
+	apiGroup,
+	apiServices,
+	RPC_PATH,
+	rpcChannels,
+	type ApiModule,
+	type ApiService,
+} from "../ui/api.ts";
 import { fieldErrorsOf } from "../ui/define.ts";
 import { checkAccess } from "./access.ts";
 import { MiB } from "./body.ts";
@@ -136,7 +152,39 @@ export interface BuiltApi {
 	readonly services: readonly ApiService[];
 	/** Each service's implementation, for the server's renders and Endpoints. */
 	readonly context: Context.Context<never>;
+	/** The Channels the `api.ts` files declare, each with its subscribers' stream. */
+	readonly channels: readonly BuiltChannel[];
 }
+
+/** A Channel the server serves: `open` checks `access` as the request's user, then streams its messages. */
+export interface BuiltChannel {
+	readonly info: ChannelInfo;
+	readonly open: (
+		params: Readonly<Record<string, string>>,
+	) => Stream.Stream<unknown, unknown, HttpServerRequest.HttpServerRequest>;
+}
+
+const builtChannel = (info: ChannelInfo, services: Context.Context<never>): BuiltChannel => {
+	const decode = Schema.decodeEffect(messageCodec(wireMessages(info)));
+	return {
+		info,
+		open: (params) =>
+			Stream.unwrap(
+				Effect.map(openChannel(info, params), (messages) =>
+					messages.pipe(
+						// A message that no longer decodes was broadcast by another version: skipped.
+						Stream.mapEffect((json) => Effect.option(decode(json))),
+						Stream.filter(Option.isSome),
+						Stream.map((message): unknown => message.value),
+						// Admitted and subscribed by now: every later broadcast arrives.
+						Stream.prepend([ChannelOpened.make({})]),
+					),
+				),
+			).pipe(
+				Stream.updateContext((context: Context.Context<any>) => Context.merge(services, context)),
+			) as unknown as Stream.Stream<unknown, unknown, HttpServerRequest.HttpServerRequest>,
+	};
+};
 
 const refused = (error: unknown) =>
 	Predicate.isTagged(error, "Unauthorized") ||
@@ -262,6 +310,10 @@ export const buildApi = (
 			try: () => apiServices(pairs.map((pair) => pair.shared)),
 			catch: (cause) => apiError(String((cause as Error).message), "Rename one of them."),
 		});
+		const channels = yield* Effect.try({
+			try: () => channelsOf(pairs.map((pair) => pair.shared)),
+			catch: (cause) => apiError(String((cause as Error).message), "Give each its own path."),
+		});
 		const byKey = new Map(declared.map((service) => [service.key, service]));
 		const handlers = new Map<string, AnyHandler>();
 		const prechecks = new Map<string, AnyHandler>();
@@ -313,7 +365,11 @@ export const buildApi = (
 				service.tag as Context.Key<never, unknown>,
 				run(service, handlers.get(service.key)!, services),
 			);
-		return { services: declared, context };
+		return {
+			services: declared,
+			context,
+			channels: channels.map((info) => builtChannel(info, services)),
+		};
 	});
 
 /**
@@ -374,6 +430,19 @@ const rpcHandler =
 		);
 	};
 
+/** The RPC handler of an `"rpc"` Channel: its stream, as the request's user. */
+const channelHandler =
+	(channel: BuiltChannel) =>
+	(params: unknown, options: { readonly headers: Readonly<Record<string, string>> }) =>
+		channel.open(params as Readonly<Record<string, string>>).pipe(
+			Stream.catchIf(
+				(error) => !refused(error),
+				(error) => Stream.die(error),
+			),
+			Stream.provideService(HttpServerRequest.HttpServerRequest, requestFrom(options.headers)),
+			Stream.withSpan(`Channel ${channel.info.path}`),
+		);
+
 /** The largest RPC request: a batch of calls with their payloads. Files go through Endpoints. */
 export const RPC_MAX_BYTES = MiB;
 
@@ -399,17 +468,22 @@ const withBodyLimit = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 /** Registers the RPC route the browser calls the Queries and Commands through. */
 export const serveRpc = (api: BuiltApi) =>
 	Effect.gen(function* () {
-		if (api.services.length === 0) return;
-		const group = apiGroup(api.services);
+		const channels = rpcChannels(api.channels.map((channel) => channel.info));
+		if (api.services.length === 0 && channels.length === 0) return;
+		const group = apiGroup(api.services, channels);
 		const implementations = api.context as Context.Context<any>;
 		const handlers = yield* Layer.build(
 			group.toLayer(
-				Object.fromEntries(
-					api.services.map((service) => [
+				Object.fromEntries([
+					...api.services.map((service) => [
 						service.key,
 						rpcHandler(service, Context.get(implementations, service.tag)),
 					]),
-				) as never,
+					...api.channels
+						.filter((channel) => channel.info.transport === "rpc")
+						.map((channel) => [channel.info.path, channelHandler(channel)] as const)
+						.map(([path, handler]) => [channelRpc(path), handler]),
+				]) as never,
 			),
 		);
 		const http = yield* RpcServer.toHttpEffect(group).pipe(

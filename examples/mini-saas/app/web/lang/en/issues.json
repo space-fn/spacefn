@@ -46,6 +46,7 @@
 		"fileLimit": "One file at a time, up to 5 MB.",
 		"upload": "Upload",
 		"comments": "Comments",
+		"here": "{count, plural, one {# person here} other {# people here}}",
 		"noComments": "No comments yet.",
 		"comment": "Write a comment…"
 	}

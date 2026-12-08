@@ -13,6 +13,7 @@ import { Toast, toast } from "#lib/ui/toast.ts";
 import {
 	AddComment,
 	FindIssue,
+	IssueViewers,
 	ListComments,
 	StatusName,
 	UpdateIssue,
@@ -64,6 +65,8 @@ export default Page.params({ workspace: FindWorkspace, ref: FindIssue })
 			month: Schema.DateTimeUtc,
 			comment: Schema.String,
 			toast: Schema.NullOr(Toast),
+			// Who else has this issue open, kept current by the Channel below.
+			members: IssueViewers.members,
 		}),
 	)
 	.message(Message)
@@ -76,6 +79,10 @@ export default Page.params({ workspace: FindWorkspace, ref: FindIssue })
 		},
 		members: { query: ListMembers, args: ($) => ({ workspace: $.props.params.workspace.slug }) },
 	})
+	.channel(IssueViewers, ({ params }) => ({
+		workspace: params.workspace.slug,
+		ref: params.ref.ref,
+	}))
 	.make({
 		init: () => ({
 			shell: Ui.Shell.init,
@@ -83,6 +90,7 @@ export default Page.params({ workspace: FindWorkspace, ref: FindIssue })
 			month: today(),
 			comment: "",
 			toast: null,
+			members: [],
 		}),
 		update: {
 			Shell: ($, { shell }) =>
@@ -136,13 +144,19 @@ export default Page.params({ workspace: FindWorkspace, ref: FindIssue })
 			},
 			Dismissed: ($, { id }) =>
 				id === undefined || $.model.toast?.id === id ? $.set({ ...$.model, toast: null }) : $.model,
+			// The Channel keeps `members` itself; nothing else to do when they change.
+			Here: ($) => $.model,
+			Joining: ($) => $.model,
+			Leaving: ($) => $.model,
+			// The live Queries fetch again themselves, and `Here` brings the members back.
+			Reconnected: ($) => $.model,
 		},
 		subscriptions: ($) => [
 			Ui.Shell.shortcut($.model.shell, (shell) => Message.Shell({ shell })),
 			...Ui.Shell.expire($.model.toast ? [$.model.toast] : [], (id) => Message.Dismissed({ id })),
 		],
 		head: ({ props }) => [Head.title(`${props.params.ref.ref} · ${props.params.ref.title}`)],
-		view: (h, { shell, dueOpen, month, comment, toast }) => {
+		view: (h, { shell, dueOpen, month, comment, toast, members: here }) => {
 			const { workspace, ref: issue } = h.props.params;
 			const members = Option.match(AsyncResult.value(h.queries.members), {
 				onNone: () => [],
@@ -262,14 +276,15 @@ export default Page.params({ workspace: FindWorkspace, ref: FindIssue })
 					),
 				),
 			);
-			const body = h.div
-				.class("dashboard")
-				.children(
-					Ui.pageHeader(h, { title: `${issue.ref} · ${issue.title}` }),
-					issue.body === "" ? null : h.p(issue.body),
-					facts,
-					h.div.class("columns").children(thread, files),
-				);
+			const body = h.div.class("dashboard").children(
+				Ui.pageHeader(h, {
+					title: `${issue.ref} · ${issue.title}`,
+					description: t("issues.detail.here", { count: here.length }),
+				}),
+				issue.body === "" ? null : h.p(issue.body),
+				facts,
+				h.div.class("columns").children(thread, files),
+			);
 			return frame(h, {
 				workspaces: h.queries.workspaces,
 				user: h.queries.me,

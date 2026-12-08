@@ -1,9 +1,11 @@
 // A small app as `space gen` and app/entry.ts would wire it, bundled and run in workerd by miniflare.test.ts.
 import { Effect, ManagedRuntime, Option, Schema, Stream } from "effect";
 import {
+	Api,
 	app,
 	Blob,
 	Bus,
+	Channel,
 	Input,
 	Job,
 	Kv,
@@ -26,6 +28,15 @@ import {
 
 const Emails = Queue.make("emails");
 const Sync = Lock.make("sync", { key: Schema.String, ttl: "1 minute" });
+const Said = Schema.TaggedStruct("Said", { text: Schema.String });
+const EchoChannel = Channel.make("echo/:room", {
+	messages: Said,
+	access: "anyone",
+	transport: "websocket",
+	incoming: Schema.TaggedStruct("Say", { text: Schema.String }),
+	receive: (message, { params }): Effect.Effect<void, unknown, Bus> =>
+		EchoChannel.broadcast(params, { _tag: "Said", text: message.text }),
+});
 const Limited = RateLimit.make("test", { limit: 2, window: "1 minute" });
 
 class SendEmail extends Job.Class<SendEmail>("SendEmail")(
@@ -212,6 +223,13 @@ const manifest = {
 					),
 				],
 			},
+		},
+	],
+	api: [
+		{
+			file: "app/api.server.ts",
+			shared: { EchoChannel },
+			server: { default: Api.handle({} as never) },
 		},
 	],
 	middleware: [],
