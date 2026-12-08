@@ -48,6 +48,22 @@ export {
 	type SentMail,
 } from "./services/mail.ts";
 export {
+	Notification,
+	Notifications,
+	Notify,
+	NotifyError,
+	type AnyNotification,
+	type DeliveryName,
+	type NotificationClass,
+	type NotifyJobOptions,
+	type PruneOptions,
+	type RecipientModel,
+	type RecipientOf,
+	type StoredData,
+	type StoredNotification,
+	type WebhookRequest,
+} from "./notifications/index.ts";
+export {
 	Database,
 	type DatabaseInfo,
 	type DatabaseOptions,
