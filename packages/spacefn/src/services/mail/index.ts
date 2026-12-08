@@ -1,10 +1,13 @@
 import { Config, Context, Effect, Layer } from "effect";
 import type { HttpClient } from "effect/http";
 
+import type { ResourceId } from "../../resource.ts";
 import { attach, attachFrom } from "./attachment.ts";
+import { type MailerResource, sender } from "./mailer.ts";
 import { MailError, type MailMessage, type MailShape } from "./message.ts";
 import { infoOf, type NeedsOf, renderMail } from "./render.ts";
 import { resend, type ResendOptions } from "./resend.ts";
+import { ses, type SesOptions } from "./ses.ts";
 
 export type { AttachFromOptions, AttachOptions } from "./attachment.ts";
 export { type Attachment, MailError, type MailMessage, type MailShape } from "./message.ts";
@@ -19,6 +22,8 @@ export {
 	type NeedsOf,
 } from "./render.ts";
 export type { ResendOptions } from "./resend.ts";
+export type { SesOptions } from "./ses.ts";
+export { mailerBinding, type MailerInfo, type MailerResource, type MailerShape } from "./mailer.ts";
 
 export interface SendOptions {
 	/**
@@ -161,6 +166,32 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 			}).pipe(Context.add(MailOutbox, { sent: Effect.sync(() => [...sent]) }));
 		}),
 	);
+
+	/**
+	 * Declares a **Mailer**, in `infra/`: sending from the App's own domain.
+	 * List it in the App's `uses` and pass it to `Mail.cloudflare` or `Mail.ses`.
+	 *
+	 * ```ts
+	 * export const Mailer = Mail.sender({ domain: "mail.example.com" });
+	 * ```
+	 */
+	static readonly sender = sender;
+
+	/**
+	 * Sends through Amazon SES from the Mailer's domain, on any Platform. On
+	 * AWS the Function's role may send; elsewhere set `AWS_ACCESS_KEY_ID`,
+	 * `AWS_SECRET_ACCESS_KEY` and `AWS_REGION`.
+	 */
+	static readonly ses = <Domain extends string>(
+		mailer: MailerResource<Domain>,
+		options?: SesOptions,
+	): Layer.Layer<Mail, never, ResourceId<`mailer:${Domain}`> | HttpClient.HttpClient> =>
+		Layer.effect(
+			Mail,
+			Effect.gen(function* () {
+				return yield* ses(yield* mailer, options);
+			}),
+		);
 
 	/**
 	 * Sends through Resend's HTTP API. A send that fails for a while (a 429, a
