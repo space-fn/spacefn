@@ -170,7 +170,7 @@ export const basics = (userId: number) =>
 - `like` takes its pattern as it is, so a `%` or `_` in it is a wildcard. For text a user typed, use `contains`, `startsWith` or `endsWith`: they escape it, so a search for `%` doesn't match every row. In a query file, pass `Model.escapeLike(q)` and end the pattern with `ESCAPE '\'`.
 - **Relations** load onto each row with `.with(Todo.attachments, Todo.user)`; see [Relationships](#relationships).
 
-A Model covers one table's rows. For a join, an aggregate, or an update that must be one statement, write a query file.
+A Model covers one table's rows, and the Pivots its relations go through. For any other join, or SQL a Model can't say, write a query file.
 
 ### Relationships
 
@@ -233,6 +233,33 @@ const page = yield* Todo.query().pipe(Todo.open).orderBy(Todo.id.desc()).paginat
 - It runs two queries: the page, and a count of every row the query matches. `pages` is 0 when there are none.
 - It sets the limit and offset itself. Keep an `orderBy`, or rows may move between pages.
 - The result fits the Kit's `Table.page` and `Pagination`. A `page` or `perPage` below 1 is a defect: validate it in the route.
+
+### Aggregates and bulk writes
+
+Everything that names a column takes the column itself, never its name as a string:
+
+```ts
+const open = Todo.query().pipe(Todo.open);
+const total = yield* open.sum(Todo.estimate); // 0 when no row matches
+const average = yield* open.avg(Todo.estimate); // an Option, like min and max
+const latest = yield* open.max(Todo.createdAt);
+const any = yield* open.exists();
+const titles = yield* open.orderBy(Todo.id.asc()).pluck(Todo.columns.title);
+
+const closed = yield* open.where(Todo.dueOn.lt(today)).update({ done: true }); // how many rows
+const removed = yield* Todo.query().where(Todo.done.eq(true)).delete(); // how many rows
+```
+
+- Like `count`, `sum`, `avg`, `min`, `max` and `exists` run over every row the query matches, without its order, limit or offset. `pluck` keeps them.
+- `update` and `delete` are one statement each. `update` also sets the fields that set themselves, such as `updatedAt`. An order, limit or offset on them is a defect.
+
+`chunk(size)` walks a large table in batches, for a Job or a console command. It is a `Stream` of row arrays, ordered by primary key: each batch is one query that starts after the last key of the one before, so rows written meanwhile don't shift it. Relations from `.with` load with each batch. A custom `orderBy` with `chunk` is a defect.
+
+```ts
+yield* Todo.query().pipe(Todo.open).chunk(500).pipe(
+	Stream.runForEach((todos) => remind(todos)),
+);
+```
 
 ### Factories
 
