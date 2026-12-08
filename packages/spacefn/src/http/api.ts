@@ -155,32 +155,46 @@ const run = (
 ): ApiImplementation => {
 	const declared = Schema.is(service.error);
 	const withServices = (context: Context.Context<never>) => Context.merge(services, context);
-	const once = (payload: unknown) =>
-		Effect.gen(function* () {
-			const user = yield* checkAccess(service.info.access, payload);
-			return yield* handler(payload, { user });
-		}).pipe(
-			// Access keeps its 401, 403 or 404 for the server's own renders and Endpoints; RPC makes it a defect.
+	// Access keeps its 401, 403 or 404 for the server's own renders and Endpoints; RPC makes it a defect.
+	const keepDeclared = <A, R>(effect: Effect.Effect<A, unknown, R>) =>
+		effect.pipe(
 			Effect.catch((error) =>
 				declared(error) || refused(error) ? Effect.fail(error) : Effect.die(error),
 			),
 		);
-	const topics = service.info.refreshOn;
-	if (!topics) return (payload) => once(payload).pipe(Effect.updateContext(withServices));
+	const once = (payload: unknown) =>
+		keepDeclared(
+			Effect.gen(function* () {
+				const user = yield* checkAccess(service.info.access, payload);
+				return yield* handler(payload, { user });
+			}),
+		);
+	const refreshOn = service.info.refreshOn;
+	if (!refreshOn) return (payload) => once(payload).pipe(Effect.updateContext(withServices));
+	// A per-caller `refreshOn` picks its topics once, from the user that passed `access`.
+	const topicsFor = (payload: unknown) =>
+		typeof refreshOn === "function"
+			? keepDeclared(
+					Effect.map(checkAccess(service.info.access, payload), (user) =>
+						refreshOn({ user, payload }),
+					),
+				)
+			: Effect.succeed(refreshOn);
 	// Each run checks `access` again: a user signed out or refused since stops seeing it.
 	return (payload) =>
 		Stream.unwrap(
-			Effect.map(Effect.serviceOption(Bus), (bus) =>
-				Option.isNone(bus)
-					? Stream.fromEffect(once(payload))
-					: Bus.watch(topics, once(payload)).pipe(
-							Stream.catchIf(
-								(error) => Predicate.isTagged(error, "BusError"),
-								(error) => Stream.die(error),
-							),
-							Stream.provideService(Bus, bus.value),
-						),
-			),
+			Effect.gen(function* () {
+				const bus = yield* Effect.serviceOption(Bus);
+				if (Option.isNone(bus)) return Stream.fromEffect(once(payload));
+				const topics = yield* topicsFor(payload);
+				return Bus.watch(topics, once(payload)).pipe(
+					Stream.catchIf(
+						(error) => Predicate.isTagged(error, "BusError"),
+						(error) => Stream.die(error),
+					),
+					Stream.provideService(Bus, bus.value),
+				);
+			}),
 		).pipe(Stream.updateContext(withServices));
 };
 

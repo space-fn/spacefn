@@ -60,6 +60,24 @@ export {
 	type MailJobOptions,
 } from "./services/mail/index.ts";
 export {
+	Notification,
+	Notifications,
+	Notify,
+	NotifyError,
+	NotifyOutbox,
+	type AnyNotification,
+	type DeliveryName,
+	type NotificationClass,
+	type NotifyJobOptions,
+	type PruneOptions,
+	type RecipientModel,
+	type RecipientOf,
+	type SentNotification,
+	type StoredData,
+	type StoredNotification,
+	type WebhookRequest,
+} from "./notifications/index.ts";
+export {
 	Database,
 	type DatabaseInfo,
 	type DatabaseOptions,
