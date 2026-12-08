@@ -59,6 +59,14 @@ export {
 	type SmtpOptions,
 	type MailJob,
 	type MailJobOptions,
+	InboxError,
+	type AuthResult,
+	type InboxHandler,
+	type InboxInfo,
+	type InboxOptions,
+	type InboxResource,
+	type ReceivedHeader,
+	type ReceivedMail,
 } from "./services/mail/index.ts";
 export {
 	Notification,

@@ -10,6 +10,7 @@ export type ResourceKind =
 	| "queue"
 	| "bucket"
 	| "mailer"
+	| "inbox"
 	| "observe"
 	| "clickhouse";
 

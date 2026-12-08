@@ -4,6 +4,7 @@ import type { HttpClient } from "effect/http";
 import type { ResourceId } from "../../resource.ts";
 import { attach, attachFrom } from "./attachment.ts";
 import { cloudflare, type CloudflareMailOptions, type SendEmailBindings } from "./cloudflare.ts";
+import { inbox, type InboxOptions, type InboxResource } from "./inbox.ts";
 import { mailJob, type MailJob, type MailJobOptions } from "./job.ts";
 import { type MailerResource, sender } from "./mailer.ts";
 import { MailError, type MailMessage, type MailShape } from "./message.ts";
@@ -29,6 +30,16 @@ export type { CloudflareMailOptions } from "./cloudflare.ts";
 export type { SesOptions } from "./ses.ts";
 export type { SmtpOptions } from "./smtp.ts";
 export type { MailJob, MailJobOptions } from "./job.ts";
+export {
+	InboxError,
+	type AuthResult,
+	type InboxHandler,
+	type InboxInfo,
+	type InboxOptions,
+	type InboxResource,
+	type ReceivedHeader,
+	type ReceivedMail,
+} from "./inbox.ts";
 export { mailerBinding, type MailerInfo, type MailerResource, type MailerShape } from "./mailer.ts";
 
 export interface SendOptions {
@@ -37,6 +48,10 @@ export interface SendOptions {
 	 * lost answer then doesn't mail twice. Resend remembers a key for 24 hours.
 	 */
 	readonly idempotencyKey?: string;
+	/** The Message-ID this mail answers: `In-Reply-To`. */
+	readonly inReplyTo?: string;
+	/** The Message-IDs of the thread so far, oldest first: `References`. */
+	readonly references?: readonly string[];
 }
 
 export interface SentMail extends MailMessage {}
@@ -133,11 +148,7 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 					? undefined
 					: { maxAttachmentBytes: driver.maxAttachmentBytes },
 			);
-			yield* driver.send(
-				options?.idempotencyKey === undefined
-					? message
-					: { ...message, idempotencyKey: options.idempotencyKey },
-			);
+			yield* driver.send({ ...message, ...options });
 		}).pipe(
 			Effect.withSpan(`Mail ${infoOf(mail).tag}`, {
 				attributes: { "mail.mailable": infoOf(mail).tag },
@@ -159,6 +170,23 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 		options: MailJobOptions<Name, M>,
 	): MailJob<Name, M, Mail> =>
 		mailJob(options, (mail, run) => Mail.send(mail, { idempotencyKey: run.id }));
+
+	/**
+	 * An **Inbox**: receives mail at `addresses`, all on `domain`, and keeps
+	 * each one's bytes in a bucket of its own. List `Support.handle(...)` in
+	 * the entry's `inboxes`; `mail.reply(...)` sends through this Capability.
+	 *
+	 * ```ts
+	 * export const Support = Mail.inbox("support", {
+	 * 	domain: "in.example.com",
+	 * 	addresses: ["help@in.example.com"],
+	 * });
+	 * ```
+	 */
+	static readonly inbox = <const Name extends string, const Domain extends string>(
+		name: Name,
+		options: InboxOptions<Domain>,
+	): InboxResource<Name> => inbox(name, options, (mail, thread) => Mail.send(mail, thread));
 
 	/** A file to send with a Mailable, from its `attachments` option. */
 	static readonly attach = attach;

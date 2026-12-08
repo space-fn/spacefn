@@ -190,7 +190,8 @@
 		"alchemy": "catalog:",
 		"interestfor": "^1.0.14",
 		"invokers-polyfill": "^1.0.5",
-		"lucide-static": "^1.87.0"
+		"lucide-static": "^1.87.0",
+		"postal-mime": "^4.2.1"
 	},
 	"devDependencies": {
 		"@alchemy.run/aws": "catalog:",
