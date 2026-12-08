@@ -81,6 +81,27 @@ const missing = yield* app.actingAs(user).rpc(RenameTodo, { id: 99, title: "Ship
 expect(Exit.isFailure(missing) && Cause.squash(missing.cause)).toBeInstanceOf(NotFound);
 ```
 
+### Policies and Roles
+
+A [Policy](./8-auth.md#authorization) is plain code, so test its rules with `allows`, without HTTP. Give a user Roles by creating them with the column set, as any other field:
+
+```ts
+const ada = yield* app.run(UserFactory.create());
+const admin = yield* app.run(UserFactory.create({ roles: ["admin"] }));
+const post = yield* app.run(PostFactory.create({ authorId: ada.id, published: false }));
+
+expect(yield* PostPolicy.allows("update", ada, post)).toBe(true);
+expect(yield* PostPolicy.allows("delete", admin, post)).toBe(true); // `before`
+```
+
+To see the Policy refuse a route, call it as a user it denies: `app.actingAs(user)` takes the user row, Roles included.
+
+```ts
+const bob = yield* app.run(UserFactory.create());
+const refused = yield* app.actingAs(bob).rpc(RenamePost, { id: post.id, title: "Mine" });
+expect(Exit.isFailure(refused) && Cause.squash(refused.cause)).toBeInstanceOf(Forbidden);
+```
+
 ### Factories and a module's code
 
 `app.run` runs an Effect with the App's services, so a [factory](./5-database.md#factories) makes rows in the test's database, and a module's function runs without HTTP:
