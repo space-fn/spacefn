@@ -254,7 +254,7 @@ describe("middleware", () => {
 });
 
 describe("cors", () => {
-	const api = cors({ origins: ["https://admin.test", "https://other.test"], maxAge: 600 });
+	const api = cors({ origins: ["https://admin.test", "https://other.test"], maxAge: "10 minutes" });
 
 	it("answers the preflight and marks the responses for an allowed origin", async () => {
 		const app = HttpRouter.toWebHandler(

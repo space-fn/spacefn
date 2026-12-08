@@ -147,7 +147,7 @@ Turn `trustTraceParent` on only for an App that nothing but your own services ca
 
 ```ts [app/entry.ts]
 export default app(manifest, {
-	node: { port: 8080, hostname: "127.0.0.1", idleTimeout: 120, drainTimeout: 20 },
+	node: { port: 8080, hostname: "127.0.0.1", idleTimeout: "2 minutes", drainTimeout: "20 seconds" },
 	cloudflare: {
 		handlers: {
 			email: async (message, env, ctx) => {
@@ -162,8 +162,8 @@ export default app(manifest, {
 | --------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `node.port`           | `PORT`, else `3000` | Where the server listens                                                                                        |
 | `node.hostname`       | `HOST`, else all    | The address it listens on                                                                                       |
-| `node.idleTimeout`    | `60`                | Seconds a connection may idle; above live pages' 15-second keepalive                                            |
-| `node.drainTimeout`   | `10`                | Seconds requests, the Job in hand and scheduled tasks get to finish on `SIGTERM`                                |
+| `node.idleTimeout`    | `"60 seconds"`      | How long a connection may idle; above live pages' 15-second keepalive                                           |
+| `node.drainTimeout`   | `"10 seconds"`      | How long requests, the Job in hand and scheduled tasks get to finish on `SIGTERM`                               |
 | `cloudflare.handlers` | none                | More Worker handlers, such as `email` or `tail`, beside the `fetch`, `queue` and `scheduled` that spacefn makes |
 
 Keep `drainTimeout` below what the host waits before it kills the process: 30 seconds in the Node Platform's Stack.

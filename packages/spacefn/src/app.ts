@@ -1,6 +1,7 @@
 import { Layer, Logger } from "effect";
 import { Statement } from "effect/sql";
 
+import type { DurationInput } from "./duration.ts";
 import type { CsrfOptions } from "./http/csrf.ts";
 import type { Middleware } from "./http/middleware.ts";
 import { OnError, type ErrorHandler } from "./http/respond.ts";
@@ -25,16 +26,16 @@ export interface NodeOptions {
 	readonly port?: number;
 	/** Default `HOST`, else every interface. */
 	readonly hostname?: string;
-	/** Seconds a connection may idle. Default 60, above live pages' 15s keepalive. */
-	readonly idleTimeout?: number;
+	/** How long a connection may idle. Default `"60 seconds"`, above live pages' 15s keepalive. */
+	readonly idleTimeout?: DurationInput;
 	/**
-	 * Seconds the requests in flight get to finish when the server is stopped
+	 * How long the requests in flight get to finish when the server is stopped
 	 * (SIGTERM); connections still open after that, live pages included, are
 	 * closed. The Job in hand and running scheduled tasks get the same before
-	 * they are interrupted. Default 10. Keep it below what the host waits before it kills the
+	 * they are interrupted. Default `"10 seconds"`. Keep it below what the host waits before it kills the
 	 * process (30s in the generated Stack).
 	 */
-	readonly drainTimeout?: number;
+	readonly drainTimeout?: DurationInput;
 }
 
 /** Options only the Cloudflare Platform reads. */
