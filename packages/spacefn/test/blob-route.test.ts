@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Redacted } from "effect";
+import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
 import { httpLayer } from "../src/http/app.ts";
+import { INFRA } from "../src/resource.ts";
 import { memoryBlob, type BlobShape } from "../src/services/blob.ts";
 import { Bucket } from "../src/services/bucket.ts";
 import { Crypt } from "../src/services/crypt.ts";
 
 const Uploads = Bucket.make("uploads");
 const Private = Bucket.make("private");
+const Media = Bucket.make("media", { directUploads: true });
 
 const keys = (current: string, previous?: string) =>
 	Layer.mergeAll(
@@ -27,14 +29,14 @@ const memoryBuckets = (): Layer.Layer<Bucket> => {
 	});
 };
 
-/** An App that uses `Uploads`, on `capability`, signing with `key`. */
+/** An App that uses `Uploads` and `Media`, on `capability`, signing with `key`. */
 const serve = (key: Layer.Layer<any>, capability: Layer.Layer<Bucket> = memoryBuckets()) => {
-	const services = Layer.mergeAll(Uploads.layer, Private.layer, key).pipe(
+	const services = Layer.mergeAll(Uploads.layer, Private.layer, Media.layer, key).pipe(
 		Layer.provideMerge(capability),
 	);
 	const handler = HttpRouter.toWebHandler(
 		httpLayer(
-			{ routes: [], middleware: [], resources: [Uploads] },
+			{ routes: [], middleware: [], resources: [Uploads, Media] },
 			services as Layer.Layer<any>,
 		).pipe(Layer.provide(HttpServer.layerServices)),
 		{ disableLogger: true },
@@ -117,5 +119,63 @@ describe("Bucket.signedUrl", () => {
 		const response = await app.fetch(url);
 		expect(response.status).toBe(302);
 		expect(response.headers.get("location")).toBe("https://s3.test/a.txt?X-Amz-Expires=300");
+	});
+});
+
+describe("Bucket.presignUpload", () => {
+	it("is there only on a bucket made with directUploads", () => {
+		// @ts-expect-error Uploads takes no direct uploads.
+		expect(Uploads.presignUpload).toBeUndefined();
+		expect(Uploads[INFRA].directUploads).toBe(false);
+		expect(Media[INFRA].directUploads).toBe(true);
+	});
+
+	it("takes a PUT of the signed type and size, and refuses any other", async () => {
+		const app = serve(keys(Crypt.generateKey()));
+		const upload = await app.run(
+			Media.presignUpload("clips/1.txt", { contentType: "text/plain", size: 5 }),
+		);
+		expect(upload.url).toMatch(/^\/_space\/blob\/media\/clips%2F1\.txt\?exp=\d+&sig=[\w-]+$/);
+		expect(upload.headers).toEqual({ "content-type": "text/plain", "content-length": "5" });
+
+		const put = (headers: Record<string, string>, body: string, url = upload.url) =>
+			app.fetch(url, { method: "PUT", headers, body });
+		expect((await put({ ...upload.headers, "content-type": "text/html" }, "hello")).status).toBe(
+			403,
+		);
+		expect((await put({ ...upload.headers, "content-length": "6" }, "hello!")).status).toBe(403);
+		expect((await put({ "content-type": "text/plain" }, "hello")).status).toBe(403);
+		expect(await app.run(Media.get("clips/1.txt"))).toEqual(Option.none());
+
+		expect((await put(upload.headers, "hello")).status).toBe(204);
+		const stored = Option.getOrThrow(await app.run(Media.get("clips/1.txt")));
+		expect(new TextDecoder().decode(stored.body)).toBe("hello");
+		expect(stored.contentType).toBe("text/plain");
+
+		// Not a bucket that takes uploads, and not another key.
+		const elsewhere = upload.url.replace("/media/", "/uploads/");
+		expect((await put(upload.headers, "hello", elsewhere)).status).toBe(404);
+		const other = upload.url.replace("clips%2F1", "clips%2F2");
+		expect((await put(upload.headers, "hello", other)).status).toBe(403);
+	});
+
+	it("asks the store for its own URL when it has one, and checks the size", async () => {
+		const blob: BlobShape = {
+			...memoryBlob(),
+			presignPut: (key, { contentType, size, expiresIn }) =>
+				Effect.succeed({
+					url: `https://s3.test/${key}?X-Amz-Expires=${expiresIn}`,
+					headers: { "content-type": contentType, "content-length": String(size) },
+				}),
+		};
+		const app = serve(keys(Crypt.generateKey()), Layer.succeed(Bucket, { open: () => blob }));
+		const upload = await app.run(
+			Media.presignUpload("a.png", { contentType: "image/png", size: 3, expiresIn: "1 hour" }),
+		);
+		expect(upload.url).toBe("https://s3.test/a.png?X-Amz-Expires=3600");
+		const bad = await app.run(
+			Effect.flip(Media.presignUpload("a.png", { contentType: "image/png", size: 1.5 })),
+		);
+		expect(bad).toMatchObject({ _tag: "BlobError", operation: "put" });
 	});
 });
