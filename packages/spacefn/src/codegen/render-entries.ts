@@ -8,8 +8,7 @@ const str = JSON.stringify;
  * Cloudflare gets one Worker module that also exports the Durable Object and
  * workflow classes, spacefn's own included. Node gets a fetch-handler module
  * (`app.ts`, which the Vite dev server loads) and a production server
- * (`server.ts`, bundled by `vite build`). AWS gets the same `app.ts`, as it
- * runs on Node in dev, and a Lambda handler (`lambda.ts`).
+ * (`server.ts`, bundled by `vite build`).
  */
 export const renderEntries = (plan: AppPlan): Record<string, string> => {
 	const entry = `import entry from ${str(fromSpace(plan.entry, plan.out))};`;
@@ -21,22 +20,6 @@ export const renderEntries = (plan: AppPlan): Record<string, string> => {
 		"export default nodeApp(entry);",
 		"",
 	].join("\n");
-	if (plan.platform === "aws")
-		return {
-			"app.ts": devApp,
-			"lambda.ts": [
-				GENERATED,
-				'import { dirname, join } from "node:path";',
-				'import { fileURLToPath } from "node:url";',
-				"",
-				'import { lambda } from "spacefn/aws/runtime";',
-				entry,
-				"",
-				"// Built to dist/lambda/<app>/index.js, with its client files beside it.",
-				'export const handler = lambda(entry, { client: join(dirname(fileURLToPath(import.meta.url)), "client") });',
-				"",
-			].join("\n"),
-		};
 	if (plan.platform === "node")
 		return {
 			"app.ts": devApp,

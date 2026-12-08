@@ -32,7 +32,6 @@ describe("scanApp", () => {
 				routeSources: {},
 				lang: {},
 				codeFiles: [],
-				channelFiles: [],
 				queuedFiles: [],
 				eventTags: [],
 				durableObjects: [],
@@ -148,21 +147,6 @@ describe("scanApp", () => {
 			const error = yield* Effect.flip(scanApp(root));
 			expect(error.code).toBe("MIGRATION_SCHEMA");
 			expect(error.file).toBe("database/main/migrations/2026_01_01_000000_todos.ts");
-		}),
-	);
-
-	it.effect("lists the api.ts files beside an api.server.ts that declare a Channel", () =>
-		Effect.gen(function* () {
-			yield* write({
-				"modules/orders/api.ts": 'export const C = Channel.make("orders/:id", {});',
-				"modules/orders/api.server.ts": "",
-				"modules/shop/api.ts": 'export const Q = Query.make("Q", {});',
-				"modules/shop/api.server.ts": "",
-				"modules/lone/api.ts": 'export const C = Channel.make("x", {});',
-			});
-			expect((yield* scanApp(root, "app", ["modules"])).channelFiles).toEqual([
-				"modules/orders/api.ts",
-			]);
 		}),
 	);
 });
