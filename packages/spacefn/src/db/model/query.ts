@@ -15,8 +15,31 @@ export type RelationKey<C, R> = { [K in keyof C]: C[K] extends R ? K : never }[k
 export type WithLoaded<C, R> = { readonly [K in RelationKey<C, R>]: Loaded<C[K]> };
 
 /**
+ * A Scope: a reusable part of a query, kept as a static on the Model and applied
+ * with `.pipe`. A Scope that takes arguments is a function that returns one.
+ *
+ * ```ts
+ * static published: Model.Scope<typeof Post> = (q) => q.where(Post.publishedAt.isNotNull());
+ * static byAuthor = (id: number): Model.Scope<typeof Post> => (q) => q.where(Post.authorId.eq(id));
+ * ```
+ */
+export type Scope<C extends ModelLike> = (query: Query<C>) => Query<C>;
+
+/** A page of rows from `paginate`, with what a pager needs. */
+export interface Paginated<A> {
+	readonly rows: readonly A[];
+	/** The rows on every page. */
+	readonly total: number;
+	/** This page, from 1. */
+	readonly page: number;
+	readonly perPage: number;
+	/** How many pages there are: 0 when there are no rows. */
+	readonly pages: number;
+}
+
+/**
  * A query over one Model's table, built from its static `query()`. Nothing runs until
- * `first`, `firstOrFail`, `get` or `count`, which need the Model's database service.
+ * `first`, `firstOrFail`, `get`, `count` or `paginate`, which need the Model's database service.
  */
 export interface Query<C extends ModelLike, M = InstanceType<C>, R = DbService<C["db"]>> {
 	/** Rows where every condition holds; call it again to add more. */
@@ -24,6 +47,8 @@ export interface Query<C extends ModelLike, M = InstanceType<C>, R = DbService<C
 	readonly orderBy: (...orders: readonly Order<InstanceType<C>>[]) => Query<C, M, R>;
 	readonly limit: (count: number) => Query<C, M, R>;
 	readonly offset: (count: number) => Query<C, M, R>;
+	/** Applies Scopes in order: `Post.query().pipe(Post.published, Post.byAuthor(id))`. */
+	readonly pipe: (...scopes: readonly Scope<C>[]) => Query<C, M, R>;
 	/** Eager-loads relations onto each row with one more query each. There is no lazy loading. */
 	readonly with: <const Rs extends readonly RelationOf<C>[]>(
 		...relations: Rs
@@ -33,6 +58,14 @@ export interface Query<C extends ModelLike, M = InstanceType<C>, R = DbService<C
 	readonly firstOrFail: () => Effect.Effect<M, NotFound | SqlError.SqlError, R>;
 	readonly get: () => Effect.Effect<readonly M[], SqlError.SqlError, R>;
 	readonly count: () => Effect.Effect<number, SqlError.SqlError, R>;
+	/**
+	 * One page of rows, by offset, and the count of them all: two queries. It sets
+	 * the limit and offset itself. Keep an `orderBy`, or pages may overlap.
+	 */
+	readonly paginate: (options: {
+		readonly page: number;
+		readonly perPage: number;
+	}) => Effect.Effect<Paginated<M>, SqlError.SqlError, R>;
 }
 
 interface State {
@@ -223,21 +256,45 @@ const run = (ctor: ModelLike, state: State): Effect.Effect<Row[], SqlError.SqlEr
 		return rows;
 	});
 
+/** Each query's state, so `pipe` can read what a Scope built. */
+const states = new WeakMap<object, State>();
+
 export const makeQuery = <C extends ModelLike, M, R>(
 	ctor: C,
 	state: State = { wheres: [], orders: [], withs: [] },
 ): Query<C, M, R> => {
 	const next = (change: Partial<State>) => makeQuery<C, M, R>(ctor, { ...state, ...change });
+	const count = () =>
+		Effect.gen(function* () {
+			const { sql, run } = yield* dbFor(ctor);
+			const { where } = render(sql, state);
+			const [row] = yield* run(
+				sql<{ n: number }>`SELECT COUNT(*) AS n FROM ${sql(ctor.table)}${where}`,
+			);
+			return Number(row?.n ?? 0);
+		}) as Effect.Effect<number, SqlError.SqlError, R>;
 	const get = () => run(ctor, state) as Effect.Effect<any, SqlError.SqlError, R>;
 	const first = () =>
 		Effect.map(run(ctor, { ...state, limit: 1 }), (rows) =>
 			Option.fromNullishOr(rows[0]),
 		) as Effect.Effect<Option.Option<M>, SqlError.SqlError, R>;
-	return {
+	const query: Query<C, M, R> = {
 		where: (...conditions) => next({ wheres: [...state.wheres, ...conditions] }),
 		orderBy: (...orders) => next({ orders: [...state.orders, ...orders] }),
 		limit: (limit) => next({ limit }),
 		offset: (offset) => next({ offset }),
+		pipe: (...scopes) =>
+			makeQuery(
+				ctor,
+				scopes.reduce((current, scope) => {
+					const scoped = states.get(scope(makeQuery(ctor, current)));
+					if (!scoped)
+						throw new Error(
+							`${ctor.identifier}.query().pipe: a Scope must return the query it was given, changed`,
+						);
+					return scoped;
+				}, state),
+			),
 		with: (...relations) => makeQuery(ctor, { ...state, withs: [...state.withs, ...relations] }),
 		first,
 		firstOrFail: () =>
@@ -247,14 +304,24 @@ export const makeQuery = <C extends ModelLike, M, R>(
 					: Effect.fail(new NotFound({ message: `No ${ctor.identifier} matches` })),
 			),
 		get,
-		count: () =>
+		count,
+		paginate: ({ page, perPage }) =>
 			Effect.gen(function* () {
-				const { sql, run } = yield* dbFor(ctor);
-				const { where } = render(sql, state);
-				const [row] = yield* run(
-					sql<{ n: number }>`SELECT COUNT(*) AS n FROM ${sql(ctor.table)}${where}`,
-				);
-				return Number(row?.n ?? 0);
-			}) as Effect.Effect<number, SqlError.SqlError, R>,
+				for (const [name, value] of [
+					["page", page],
+					["perPage", perPage],
+				] as const)
+					if (!Number.isInteger(value) || value < 1)
+						return yield* Effect.die(
+							new Error(
+								`${ctor.identifier}.query().paginate: ${name} must be a whole number from 1, not ${value}`,
+							),
+						);
+				const total = yield* count();
+				const rows = yield* run(ctor, { ...state, limit: perPage, offset: (page - 1) * perPage });
+				return { rows, total, page, perPage, pages: Math.ceil(total / perPage) };
+			}) as Effect.Effect<any, SqlError.SqlError, R>,
 	};
+	states.set(query, state);
+	return query;
 };

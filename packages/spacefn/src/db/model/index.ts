@@ -23,7 +23,7 @@ export {
 	type Translations,
 	type TranslationsPatch,
 } from "./translated.ts";
-export { type Query } from "./query.ts";
+export { type Paginated, type Query, type Scope } from "./query.ts";
 export {
 	belongsTo,
 	belongsToMany,
