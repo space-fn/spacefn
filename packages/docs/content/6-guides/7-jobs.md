@@ -124,6 +124,23 @@ const sent = yield* SyncShop.dispatch({ shopId }); // false: a duplicate, droppe
 
 There is no "last one wins": the second dispatch is dropped, not the first. Dispatched inside `Db.transaction`, the Lock is taken at once and the Job sent after the commit; a rollback leaves the Lock until `for` passes.
 
+### Chains
+
+A Chain runs Jobs one after another: the next is queued only once the one before it succeeds.
+
+```ts [modules/orders/actions.ts]
+yield* Job.chain([new PackOrder({ order }), new ChargeOrder({ order }), new ShipOrder({ order })], {
+	catch: new CancelOrder({ order }),
+});
+```
+
+Only the first Job is queued by `Job.chain`; the rest of the Chain rides along in its message. When a Job succeeds, its consumer queues the next on that Job's own queue, so each Job can be on a different queue. When one is given up (or dropped, because its rows are gone), the Chain stops there and `catch` is queued instead. The Job given up is kept as a [Failed Job](#failed-jobs) like any other.
+
+- The App that calls `Job.chain` needs the first Job's queue in its `uses`. The App that consumes a Job needs the next Job's queue as well, to queue it. When it is missing, queuing the next fails: the Job runs again, and once it is out of tries it is given up as a Failed Job, with the error. Add the binding, deploy, and retry it.
+- A Job whose next one couldn't be queued runs again, so make Jobs in a Chain safe to run twice.
+- Payloads are encoded when the Chain is made, so a bad one fails `Job.chain`, before anything is queued.
+- A Unique job can't be in a Chain: `Job.chain` throws. The Chain doesn't take its Lock.
+
 ### Failed Jobs
 
 A Job that is given up is kept on a queue of its own, which nothing consumes: `todos-failed` for the queue `todos`. Why keep it? So you can read the error, fix the bug, and run it again. Its message is the Job as it was queued, plus `failed`: when, after how many tries, and the error. So `Queue.make` refuses a name ending in `-failed`.

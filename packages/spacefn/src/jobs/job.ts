@@ -132,7 +132,34 @@ export interface JobEnvelope {
 	readonly due?: number | undefined;
 	/** The Lock a Unique job holds: its store key and token, freed when it is done or started. */
 	readonly unique?: { readonly lock: string; readonly token: string } | undefined;
+	/** The rest of its Chain, when it is in one. */
+	readonly chain?: JobChain | undefined;
 }
+
+/** A Job of a Chain, queued as it is when the one before it succeeds. */
+export interface ChainLink {
+	readonly job: string;
+	readonly queue: string;
+	readonly payload: unknown;
+	readonly tries: number;
+	readonly backoff: readonly number[];
+	readonly timeout: number;
+}
+
+/** What rides in the envelope of a Job in a Chain: the Jobs after it, and the one to queue if it fails. */
+export interface JobChain {
+	readonly next: readonly ChainLink[];
+	readonly catch?: ChainLink | undefined;
+}
+
+const Link = Schema.Struct({
+	job: Schema.String,
+	queue: Schema.String,
+	payload: Schema.Unknown,
+	tries: Schema.Number,
+	backoff: Schema.Array(Schema.Number),
+	timeout: Schema.Number,
+});
 
 const Envelope = Schema.Struct({
 	job: Schema.String,
@@ -142,6 +169,7 @@ const Envelope = Schema.Struct({
 	timeout: Schema.optional(Schema.Number),
 	due: Schema.optional(Schema.Number),
 	unique: Schema.optional(Schema.Struct({ lock: Schema.String, token: Schema.String })),
+	chain: Schema.optional(Schema.Struct({ next: Schema.Array(Link), catch: Schema.optional(Link) })),
 });
 
 /** A payload whose rows were loaded, the row that is gone, or why it doesn't fit the fields. */
@@ -168,7 +196,16 @@ export interface JobInfo {
 	readonly encode: (payload: unknown) => Effect.Effect<unknown, Schema.SchemaError>;
 	readonly load: (wire: unknown) => Effect.Effect<Loaded, unknown, any>;
 	readonly handle: (payload: unknown, run: JobRun) => Effect.Effect<void, unknown, any>;
+	/** `dispatch`, with the rest of a Chain. */
+	readonly dispatch: (
+		payload: unknown,
+		options: DispatchOptions,
+		chain: JobChain | undefined,
+	) => Effect.Effect<boolean, QueueError | LockError, any>;
 }
+
+/** A Job class's instance: its payload, and the queue it runs on for `Job.chain`'s type. */
+export type JobInstance<F, Name extends string> = Payload<F> & { readonly "~spacefn/queue"?: Name };
 
 export const JobTypeId = "~spacefn/Job";
 
@@ -184,7 +221,7 @@ export interface JobClass<
 	R,
 	Unique extends boolean = false,
 > {
-	new (payload: Payload<F>): Payload<F>;
+	new (payload: Payload<F>): JobInstance<F, Name>;
 	readonly [JobTypeId]: JobInfo;
 	readonly tag: string;
 	/** The queue it runs on. */
@@ -365,70 +402,78 @@ export const Class =
 			unique: checkUnique(tag, options.unique),
 			...payloadCodec(fields),
 			handle: handler as JobInfo["handle"],
+			dispatch: (payload, dispatch, chain) => dispatchJob(payload, dispatch, chain),
 		};
+		const dispatchJob = (
+			payload: unknown,
+			dispatch: DispatchOptions,
+			chain: JobChain | undefined,
+		) =>
+			Effect.gen(function* () {
+				const wire = yield* info.encode(payload).pipe(
+					Effect.mapError(
+						(cause) =>
+							new QueueError({
+								queue: info.queue,
+								message: `Job ${tag}: the payload can't be encoded`,
+								cause,
+							}),
+					),
+				);
+				// A Unique job takes its Lock now, so of two dispatches at once only one is sent.
+				let unique: JobEnvelope["unique"];
+				if (info.unique) {
+					const lock = `lock:job:${tag}:${info.unique.key(payload)}`;
+					const token = crypto.randomUUID();
+					const store = yield* Lock;
+					if (!(yield* store.acquire(lock, token, info.unique.millis))) return false;
+					unique = { lock, token };
+				}
+				const envelope: JobEnvelope = {
+					job: tag,
+					payload: wire,
+					tries: dispatch.tries === undefined ? info.tries : checkTries(tag, dispatch.tries),
+					backoff: dispatch.backoff === undefined ? info.backoff : millis(dispatch.backoff),
+					timeout: info.timeout,
+					...(unique ? { unique } : {}),
+					...(chain ? { chain } : {}),
+				};
+				const dispatcher = yield* JobDispatcher;
+				const handle = dispatcher ? undefined : yield* info.queueResource;
+				const send = Effect.gen(function* () {
+					if (dispatcher)
+						return yield* dispatcher.dispatch(Job as unknown as AnyJob, envelope, dispatch);
+					if (dispatch.delay === undefined) return yield* handle!.send(envelope);
+					const delay = Duration.toMillis(Duration.fromInputUnsafe(dispatch.delay));
+					const max = handle!.maxDelay;
+					if (max === undefined || delay <= max)
+						return yield* handle!.send(envelope, { delay: dispatch.delay });
+					// Longer than the Platform holds a message: sent for as long as it does, then delayed again.
+					const now = yield* Clock.currentTimeMillis;
+					return yield* handle!.send(
+						{ ...envelope, due: now + delay },
+						{ delay: Duration.millis(max) },
+					);
+				});
+				// Inside a transaction it waits for the commit: a worker would not find the rows yet,
+				// and a rollback must not leave the Job behind.
+				// A Unique job's Lock is freed when its send fails, so the next dispatch isn't dropped.
+				const sent = unique ? send.pipe(Effect.tapError(() => releaseUnique(envelope))) : send;
+				const deferred = yield* AfterCommit;
+				if (deferred) deferred.push(sent);
+				else yield* sent;
+				return true;
+			}).pipe(
+				Effect.withSpan("job.dispatch", {
+					attributes: { "job.name": tag, "messaging.destination.name": info.queue },
+				}),
+			);
 		class Job {
 			static readonly [JobTypeId] = info;
 			static readonly tag = tag;
 			static readonly queue = info.queue;
 			static dispatch(payload: unknown, dispatch: DispatchOptions = {}) {
-				return Effect.gen(function* () {
-					const wire = yield* info.encode(payload).pipe(
-						Effect.mapError(
-							(cause) =>
-								new QueueError({
-									queue: info.queue,
-									message: `Job ${tag}: the payload can't be encoded`,
-									cause,
-								}),
-						),
-					);
-					// A Unique job takes its Lock now, so of two dispatches at once only one is sent.
-					let unique: JobEnvelope["unique"];
-					if (info.unique) {
-						const lock = `lock:job:${tag}:${info.unique.key(payload)}`;
-						const token = crypto.randomUUID();
-						const store = yield* Lock;
-						if (!(yield* store.acquire(lock, token, info.unique.millis))) return false;
-						unique = { lock, token };
-					}
-					const envelope: JobEnvelope = {
-						job: tag,
-						payload: wire,
-						tries: dispatch.tries === undefined ? info.tries : checkTries(tag, dispatch.tries),
-						backoff: dispatch.backoff === undefined ? info.backoff : millis(dispatch.backoff),
-						timeout: info.timeout,
-						...(unique ? { unique } : {}),
-					};
-					const dispatcher = yield* JobDispatcher;
-					const handle = dispatcher ? undefined : yield* info.queueResource;
-					const send = Effect.gen(function* () {
-						if (dispatcher)
-							return yield* dispatcher.dispatch(Job as unknown as AnyJob, envelope, dispatch);
-						if (dispatch.delay === undefined) return yield* handle!.send(envelope);
-						const delay = Duration.toMillis(Duration.fromInputUnsafe(dispatch.delay));
-						const max = handle!.maxDelay;
-						if (max === undefined || delay <= max)
-							return yield* handle!.send(envelope, { delay: dispatch.delay });
-						// Longer than the Platform holds a message: sent for as long as it does, then delayed again.
-						const now = yield* Clock.currentTimeMillis;
-						return yield* handle!.send(
-							{ ...envelope, due: now + delay },
-							{ delay: Duration.millis(max) },
-						);
-					});
-					// Inside a transaction it waits for the commit: a worker would not find the rows yet,
-					// and a rollback must not leave the Job behind.
-					// A Unique job's Lock is freed when its send fails, so the next dispatch isn't dropped.
-					const sent = unique ? send.pipe(Effect.tapError(() => releaseUnique(envelope))) : send;
-					const deferred = yield* AfterCommit;
-					if (deferred) deferred.push(sent);
-					else yield* sent;
-					return true;
-				}).pipe(
-					Effect.withSpan("job.dispatch", {
-						attributes: { "job.name": tag, "messaging.destination.name": info.queue },
-					}),
-				);
+				return dispatchJob(payload, dispatch, undefined);
 			}
 			constructor(payload: object) {
 				Object.assign(this, payload);
@@ -437,6 +482,98 @@ export const Class =
 		Object.defineProperty(Job, "name", { value: tag });
 		return Job as never;
 	};
+
+/** The queue a Job instance's class runs on, from its brand. */
+type InstanceQueue<I> = I extends { readonly "~spacefn/queue"?: infer N }
+	? Extract<N, string>
+	: never;
+
+export interface ChainOptions {
+	/** Queued once, if a Job of the Chain is given up or dropped; the rest of the Chain never runs. */
+	readonly catch?: object | undefined;
+}
+
+const instanceJob = (instance: object, where: string): AnyJob => {
+	const job = (instance as { constructor?: unknown }).constructor;
+	if (!isJob(job)) throw new Error(`Job.chain: ${where} is not a Job, made with new`);
+	if (jobInfo(job).unique)
+		throw new Error(
+			`Job.chain: ${jobInfo(job).tag} is a Unique job; a Chain doesn't take its Lock`,
+		);
+	return job;
+};
+
+const chainLink = (instance: object, where: string) =>
+	Effect.gen(function* () {
+		const info = jobInfo(instanceJob(instance, where));
+		const payload = yield* info.encode({ ...instance }).pipe(
+			Effect.mapError(
+				(cause) =>
+					new QueueError({
+						queue: info.queue,
+						message: `Job ${info.tag}: the payload can't be encoded`,
+						cause,
+					}),
+			),
+		);
+		const link: ChainLink = {
+			job: info.tag,
+			queue: info.queue,
+			payload,
+			tries: info.tries,
+			backoff: info.backoff,
+			timeout: info.timeout,
+		};
+		return link;
+	});
+
+/**
+ * Queues `jobs` one after another: each is queued on its own queue once the
+ * one before it succeeds, so only the first is queued now. A Job given up (or
+ * dropped, its rows gone) stops the Chain and queues `catch`. The App needs
+ * the first Job's queue in its `uses`; every later Job's App needs the queue
+ * of the Job that comes after it.
+ */
+export const chain = <const Jobs extends readonly [object, ...object[]]>(
+	jobs: Jobs,
+	options: ChainOptions = {},
+): Effect.Effect<void, QueueError, ResourceId<`queue:${InstanceQueue<Jobs[0]>}`>> => {
+	const [first, ...rest] = jobs;
+	const firstJob = instanceJob(first, "the first");
+	// Checked now, as the Chain is written, not when it is queued.
+	rest.forEach((job, i) => instanceJob(job, `Job ${i + 2}`));
+	if (options.catch !== undefined) instanceJob(options.catch, "catch");
+	return Effect.gen(function* () {
+		const next = yield* Effect.forEach(rest, (job, i) => chainLink(job, `Job ${i + 2}`));
+		const caught =
+			options.catch === undefined ? undefined : yield* chainLink(options.catch, "catch");
+		yield* jobInfo(firstJob).dispatch(
+			{ ...first },
+			{},
+			{
+				next,
+				...(caught ? { catch: caught } : {}),
+			},
+		);
+	}) as never;
+};
+
+/** Sends a Chain's link to its queue, with what remains of the Chain. */
+const sendLink = (link: ChainLink, chain: JobChain | undefined) =>
+	Effect.gen(function* () {
+		const sender = yield* Effect.serviceOption(Queue);
+		if (Option.isNone(sender))
+			return yield* Effect.fail(new QueueError({ queue: link.queue, message: "no Queue service" }));
+		const envelope: JobEnvelope = {
+			job: link.job,
+			payload: link.payload,
+			tries: link.tries,
+			backoff: link.backoff,
+			timeout: link.timeout,
+			...(chain ? { chain } : {}),
+		};
+		yield* sender.value.send(link.queue, envelope);
+	});
 
 /** How a run ended, for the consumer to settle the message. */
 export type RunOutcome =
@@ -548,6 +685,17 @@ export const runEnvelope = (
 			if (Exit.isFailure(exit)) return yield* retryOr("failed", exit.cause);
 			if (Option.isSome(exit.value)) {
 				const outcome = exit.value.value;
+				const next = envelope.chain?.next ?? [];
+				if (outcome === "done" && next.length > 0) {
+					const [link, ...rest] = next;
+					const { catch: caught } = envelope.chain!;
+					const queued = yield* Effect.exit(
+						sendLink(link!, { next: rest, ...(caught ? { catch: caught } : {}) }),
+					);
+					// Not queued: the Job runs again, so the Chain isn't lost.
+					if (Exit.isFailure(queued))
+						return yield* retryOr("couldn't queue the next Job of its Chain", queued.cause);
+				}
 				if (typeof outcome === "string") return outcome;
 				// The same on every try (a payload from before a deploy changed the fields): kept now.
 				return yield* giveUp(
@@ -563,6 +711,17 @@ export const runEnvelope = (
 		// A Unique job's Lock is freed once it is done, succeeded or given up; not between tries.
 		if (outcome === "done" || outcome === "dropped" || outcome === "failed")
 			yield* releaseUnique(envelope);
+		// A Chain stops at a Job given up or dropped, and queues its `catch`.
+		const caught = envelope.chain?.catch;
+		if (caught && (outcome === "dropped" || outcome === "failed"))
+			yield* sendLink(caught, undefined).pipe(
+				Effect.catchCause((cause) =>
+					Effect.logError(
+						`Job ${envelope.job}: its Chain's catch Job ${caught.job} wasn't queued`,
+						cause,
+					),
+				),
+			);
 		return outcome;
 	}).pipe(
 		Effect.withSpan("job.run", {

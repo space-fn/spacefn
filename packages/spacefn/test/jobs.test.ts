@@ -162,6 +162,98 @@ describe("Unique jobs", () => {
 	});
 });
 
+const Steps = Queue.make("steps");
+const Billing = Queue.make("billing");
+const steps: string[] = [];
+let failStep = "";
+const step = (name: string) =>
+	name === failStep ? Effect.fail(`${name} broke`) : Effect.sync(() => void steps.push(name));
+class Pack extends Job.Class<Pack>("Pack")(
+	{ order: Schema.Number },
+	{ queue: Steps },
+	({ order }) => step(`pack ${order}`),
+) {}
+class Bill extends Job.Class<Bill>("Bill")(
+	{ order: Schema.Number },
+	{ queue: Billing, tries: 1 },
+	({ order }) => step(`bill ${order}`),
+) {}
+class Refund extends Job.Class<Refund>("Refund")(
+	{ order: Schema.Number },
+	{ queue: Steps },
+	({ order }) => step(`refund ${order}`),
+) {}
+const chainServices = Layer.mergeAll(Steps.layer, Billing.layer).pipe(
+	Layer.provideMerge(Queue.memory),
+);
+/** Runs every message sent so far, oldest first, as each queue's consumer would; once each. */
+const runQueued = Effect.gen(function* () {
+	const inbox = yield* QueueInbox;
+	const outcomes: unknown[] = [];
+	for (const queue of ["steps", "billing"])
+		for (const body of yield* inbox.take(queue))
+			outcomes.push(
+				yield* runEnvelope(queue, [Pack, Bill, Refund], body, { id: "c", attempts: 1 }),
+			);
+	return outcomes;
+});
+
+describe("Chains", () => {
+	it.effect("queue each Job on its own queue once the one before it succeeds", () =>
+		Effect.gen(function* () {
+			steps.length = 0;
+			failStep = "";
+			yield* Job.chain([new Pack({ order: 1 }), new Bill({ order: 1 }), new Pack({ order: 2 })], {
+				catch: new Refund({ order: 1 }),
+			});
+			// Only the first is queued now.
+			expect((yield* sent).map((body: any) => body.job)).toEqual(["Pack"]);
+			expect(yield* runQueued).toEqual(["done", "done"]);
+			expect(yield* runQueued).toEqual(["done"]);
+			expect(steps).toEqual(["pack 1", "bill 1", "pack 2"]);
+			expect(yield* runQueued).toEqual([]);
+		}).pipe(Effect.provide(chainServices)),
+	);
+
+	it.effect("stop at a Job given up, and queue `catch`", () =>
+		Effect.gen(function* () {
+			steps.length = 0;
+			failStep = "bill 3";
+			yield* Job.chain([new Pack({ order: 3 }), new Bill({ order: 3 }), new Pack({ order: 4 })], {
+				catch: new Refund({ order: 3 }),
+			});
+			// Pack, then Bill, which is given up.
+			expect(yield* runQueued).toEqual(["done", "failed"]);
+			const failed = (yield* (yield* QueueInbox).take("billing-failed")) as any[];
+			expect(failed[0].job).toBe("Bill");
+			expect(yield* runQueued).toEqual(["done"]);
+			expect(steps).toEqual(["pack 3", "refund 3"]);
+			expect(yield* runQueued).toEqual([]);
+			failStep = "";
+		}).pipe(Effect.provide(chainServices)),
+	);
+
+	it.effect("run the Job again when the next can't be queued", () =>
+		Effect.gen(function* () {
+			steps.length = 0;
+			yield* Job.chain([new Pack({ order: 5 }), new Bill({ order: 5 })]);
+			const [body] = yield* (yield* QueueInbox).take("steps");
+			const outcome = yield* runEnvelope("steps", [Pack], body, { id: "c", attempts: 1 }).pipe(
+				Effect.provideService(Queue, {
+					send: (queue) => Effect.fail(new QueueError({ queue, message: "down" })),
+				}),
+			);
+			expect(outcome).toEqual({ retryIn: undefined });
+		}).pipe(Effect.provide(chainServices)),
+	);
+
+	it("refuse a Unique job", () => {
+		expect(() => Job.chain([new Pack({ order: 6 }), new SyncShop({ shopId: "a" })])).toThrow(
+			"SyncShop is a Unique job",
+		);
+	});
+});
+
 describe("Job", () => {
 	it.effect(
 		"queues the payload with each row as its key, and runs it with the row found again",
