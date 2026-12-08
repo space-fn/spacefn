@@ -54,6 +54,8 @@ describe("space dev on Cloudflare (alchemy dev)", () => {
 		});
 		await until(() => /ready at (http:\/\/\S+)/.test(dev.log()));
 		base = /ready at (http:\/\/\S+)/.exec(dev.log())![1]!.replace(/\/$/, "");
+		// On a busy runner workerd can still drop the first request after "ready at".
+		await until(async () => (await fetch(`${base}/robots.txt`)).ok, 20_000);
 	}, 90_000);
 	afterAll(async () => {
 		await interrupt(dev);
