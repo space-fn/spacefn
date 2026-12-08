@@ -1,12 +1,12 @@
 // What `infra/` declares: the Observe App and Resource, and the ClickHouse store it may write to.
 // Plain data and a policy function, so Node reads it without the runtime.
-import { Duration, type Effect } from "effect";
+import { Duration } from "effect";
 
 import { APP, type App } from "../apps.ts";
 import type { EnvInfo } from "../env.ts";
 import { SpaceError } from "../errors.ts";
 import { INFRA, resourceInfo, type Resource, type ResourceInfo } from "../resource.ts";
-import type { User } from "../ui/access.ts";
+import type { Check, User } from "../ui/access.ts";
 
 export interface ClickHouseInfo<Name extends string = string> extends ResourceInfo<
 	"clickhouse",
@@ -51,8 +51,11 @@ export const ClickHouse = {
 	},
 } as const;
 
-/** Who may open the dashboard, from the signed-in user. Needs the App's `Auth`. */
-export type ObserveAccess = (user: User) => boolean | Effect.Effect<boolean, unknown, never>;
+/**
+ * Who may open the dashboard: any signed-in user (`"authenticated"`), or one
+ * a Check allows, such as `Role.has("admin")`. Needs the App's `Auth`.
+ */
+export type ObserveAccess = "authenticated" | { readonly authenticated: Check<User, unknown> };
 
 export interface ObserveOptions<U extends readonly Resource[] = readonly []> {
 	/**
@@ -121,20 +124,21 @@ export const Observe = {
 	/**
 	 * ```ts
 	 * // infra/observe.ts
-	 * export const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
+	 * export const Dashboard = Observe.make("observe", { token: Env.secret("OBSERVE_TOKEN") });
 	 * // infra/app.ts
 	 * export const Shops = App.make("shops", { uses: [Shop, Dashboard] });
 	 * export default Stack.make("mini-shopify", { platform: Node, apps: [Shops, Dashboard] });
 	 * ```
 	 */
 	make: <const U extends readonly Resource[] = readonly []>(
+		name: typeof OBSERVE,
 		options: ObserveOptions<U>,
 	): Observe<U> => {
 		if (!options.access && !options.token)
 			throw new SpaceError({
 				code: "OBSERVE_ACCESS",
 				message: "Observe has neither access nor token",
-				hint: 'Give token: Env.secret("OBSERVE_TOKEN"), and access: (user) => user.isAdmin to open the dashboard with Auth.',
+				hint: 'Give token: Env.secret("OBSERVE_TOKEN"), and access: Role.has("admin") to open the dashboard with Auth.',
 				file: "infra/observe.ts",
 			});
 		const sample = options.sample ?? 1;
@@ -146,7 +150,7 @@ export const Observe = {
 				file: "infra/observe.ts",
 			});
 		return {
-			[INFRA]: resourceInfo(OBSERVE, OBSERVE, {
+			[INFRA]: resourceInfo(OBSERVE, name, {
 				sample,
 				slowMs: millis(options.slow ?? "1 second", "slow"),
 				rawMs: millis(options.retain?.raw ?? "30 days", "retain.raw"),
@@ -156,7 +160,7 @@ export const Observe = {
 				store: options.store?.[INFRA],
 			}),
 			[APP]: {
-				name: OBSERVE,
+				name,
 				routes: undefined,
 				uses: (options.uses ?? []) as unknown as U,
 				platform: undefined,

@@ -509,8 +509,10 @@ describe("request span names", () => {
 
 describe("Observe.make", () => {
 	it("takes access, a token or both, not neither", () => {
-		expect(() => Observe.make({})).toThrow(/neither/);
-		expect(() => Observe.make({ token: Env.secret("OBSERVE_TOKEN"), sample: 2 })).toThrow(/sample/);
+		expect(() => Observe.make("observe", {})).toThrow(/neither/);
+		expect(() =>
+			Observe.make("observe", { token: Env.secret("OBSERVE_TOKEN"), sample: 2 }),
+		).toThrow(/sample/);
 	});
 });
 

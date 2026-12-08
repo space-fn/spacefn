@@ -151,10 +151,14 @@ export const mayView = Effect.gen(function* () {
 	if (runtime.access) {
 		const user = yield* currentUser;
 		if (user === undefined) return "signin" as const;
-		const allowed = runtime.access(user);
-		return (typeof allowed === "boolean" ? allowed : yield* Effect.orDie(allowed))
-			? ("yes" as const)
-			: ("no" as const);
+		if (runtime.access === "authenticated") return "yes" as const;
+		// Observe's entry provides what its Auth reads, so the Check's requirements are met.
+		const check = runtime.access.authenticated({
+			user,
+			payload: undefined,
+			params: undefined,
+		}) as Effect.Effect<boolean, unknown>;
+		return (yield* Effect.orDie(check)) ? ("yes" as const) : ("no" as const);
 	}
 	if (!runtime.token) return runtime.dev ? ("yes" as const) : ("no" as const);
 	const request = yield* HttpServerRequest.HttpServerRequest;

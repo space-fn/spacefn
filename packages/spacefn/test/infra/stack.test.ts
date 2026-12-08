@@ -32,7 +32,7 @@ describe("own", () => {
 });
 
 describe("runningApps", () => {
-	const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
+	const Dashboard = Observe.make("observe", { token: Env.secret("OBSERVE_TOKEN") });
 	const Web = App.make("web", { uses: [Dashboard] });
 	const Admin = App.make("admin", { uses: [] });
 	const apps = [Web, Admin, Dashboard];

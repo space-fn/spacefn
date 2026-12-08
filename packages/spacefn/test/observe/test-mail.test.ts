@@ -13,7 +13,7 @@ import { INFRA } from "../../src/resource.ts";
 import { MailDriver, Inbox } from "../../src/services/mail/index.ts";
 import { dir } from "../node/helpers.ts";
 
-const observe = Observe.make({ access: () => true });
+const observe = Observe.make("observe", { access: "authenticated" });
 const runtime = (dev: boolean) =>
 	Layer.mergeAll(
 		ConfigProvider.layer(

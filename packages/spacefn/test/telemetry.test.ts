@@ -8,7 +8,7 @@ import type { SpaceManifest } from "../src/manifest.ts";
 import { Observe } from "../src/observe/resource.ts";
 import { parseHeaders, telemetry } from "../src/telemetry.ts";
 
-const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
+const Dashboard = Observe.make("observe", { token: Env.secret("OBSERVE_TOKEN") });
 const manifestOf = (resources: readonly unknown[] = []) =>
 	({ name: "todo-app", platform: "node", resources }) as unknown as SpaceManifest;
 
