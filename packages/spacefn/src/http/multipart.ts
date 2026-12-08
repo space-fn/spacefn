@@ -74,6 +74,13 @@ export const sniffType = (head: Uint8Array): string | undefined => {
 /** Types a file's first bytes can prove. */
 const PROVABLE = new Set([...SIGNATURES.map((sig) => sig.type), "image/webp"]);
 
+/**
+ * The type to keep for a file whose first bytes are `head` and whose sender
+ * claimed `claimed`: the type the bytes prove, and never a provable type they don't.
+ */
+export const trustedType = (head: Uint8Array, claimed: string): string =>
+	sniffType(head) ?? (PROVABLE.has(claimed) ? "application/octet-stream" : claimed);
+
 type Field = string | File;
 
 const checkFile = (
@@ -89,8 +96,7 @@ const checkFile = (
 			return yield* new UnsupportedMediaType({
 				message: `"${file.name}" is ${sniffed ?? "of an unknown type"}; accepted: ${limits.types.join(", ")}`,
 			});
-		// Trust the bytes over the client's claim: the type they prove, and never a provable type they don't.
-		const type = sniffed ?? (PROVABLE.has(file.type) ? "application/octet-stream" : file.type);
+		const type = trustedType(head, file.type);
 		return type === file.type ? file : new File([file], file.name, { type });
 	});
 

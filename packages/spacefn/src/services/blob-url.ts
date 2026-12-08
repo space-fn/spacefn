@@ -12,9 +12,13 @@ import { Key, keyBytes } from "./crypt.ts";
 /** Where the App serves its buckets' objects. */
 export const BLOB_PATH = "/_space/blob";
 
-/** What a signed URL lets its holder do: read the object, or write it with this type and size. */
+/**
+ * What a signature lets its holder do: read the object, write it with this
+ * type and size, or claim an object they uploaded for an Attachment.
+ */
 export type BlobGrant =
 	| { readonly method: "GET" }
+	| { readonly method: "CLAIM" }
 	| { readonly method: "PUT"; readonly contentType: string; readonly size: number };
 
 const encoder = new TextEncoder();
@@ -26,9 +30,9 @@ const signingKey = (appKey: Uint8Array) => hmacSign(Mac.hmacSha256, appKey, LABE
 const message = (bucket: string, key: string, expires: number, grant: BlobGrant) =>
 	encoder.encode(
 		JSON.stringify(
-			grant.method === "GET"
-				? [grant.method, bucket, key, expires]
-				: [grant.method, bucket, key, expires, grant.contentType, grant.size],
+			grant.method === "PUT"
+				? [grant.method, bucket, key, expires, grant.contentType, grant.size]
+				: [grant.method, bucket, key, expires],
 		),
 	);
 
