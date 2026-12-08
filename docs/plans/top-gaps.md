@@ -189,7 +189,7 @@ export const SupportHandler = Support.handle((mail) =>
 6. The Inbox on Cloudflare, with `postal-mime` and Observe's test form
 7. The Inbox on AWS
 
-**Status.** Sending (PRs 1–5) is done in wave 1. The Inbox (PRs 6 and 7) is in wave 3.
+**Status.** Done. Sending (PRs 1–5) went in wave 1, the Inbox (PRs 6 and 7) in wave 3. The Inbox hasn't been tried in a real deploy yet.
 
 ---
 
@@ -477,7 +477,7 @@ user.avatar.url("thumb"); // a typed Variant name, made on first request
   3. `presignUpload` with `directUploads`
 - 6b, in wave 3, after the ORM: 4. The Attachment column, with checks and cleanup 5. Variants
 
-**Status.** 6a is done in wave 2: Signed URLs and the blob route, `open` and streaming `put`, and `presignUpload` with `directUploads`. The infra hasn't been tried in a real deploy yet. 6b is in wave 3.
+**Status.** 6a is done in wave 2: Signed URLs and the blob route, `open` and streaming `put`, and `presignUpload` with `directUploads`. The infra hasn't been tried in a real deploy yet. 6b is done in wave 3: the Attachment column and its Variants, through the Images binding on Cloudflare and sharp elsewhere.
 
 ---
 
@@ -566,6 +566,8 @@ space jobs:forget <id> | --queue emails
 
 Batches follow later.
 
+**Status.** Done in wave 3: queue concurrency, Unique jobs on the Lock, Chains, and `jobs:failed`, `jobs:retry` and `jobs:forget` on every Platform. Batches stay deferred (ADR 0025). Not yet tried in a real deploy.
+
 ---
 
 ## 8. A REPL and the Scaffold
@@ -625,6 +627,8 @@ space make:scaffold Post title:string body:text? published:boolean author:belong
 3. The scaffold's Pages and `--api`
 
 2 and 3 depend on gap 1 (`paginate`) and gap 5 (Policy).
+
+**Status.** Done in wave 3: `space repl`, and `space make:scaffold` with Pages or `--api` Endpoints.
 
 ---
 
@@ -828,7 +832,7 @@ Page.make(...).channel(OrderChannel, ({ params }) => ({ id: params.id }));
 | ----- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | **1** | 1 ORM · 2 Mail (sending) · 3 Notifications · 4 Atomic writes · 5 Policies          | Disjoint files: `db/model`, `services/mail`, `notifications/` with Live Queries, `db/database.ts` with codegen, and `auth/policy`. Only Mail touches infra. Notifications' `list` waits for the ORM's `paginate`. | Merged      |
 | **2** | 6a Storage (signed URLs, streaming) · 9 Small items (the lock first)               | Storage owns infra in this wave.                                                                                                                                                                                  | Merged      |
-| **3** | 7 Jobs · 6b Attachment column with variants · 8 REPL and Scaffold · 2 Mail (Inbox) | The ORM, Policies and the lock are in. Jobs and the Inbox share infra in this wave: the Inbox lands after Jobs.                                                                                                   | In progress |
-| **4** | 10 Realtime                                                                        | It needs Policies and a settled transport.                                                                                                                                                                        | Not started |
+| **3** | 7 Jobs · 6b Attachment column with variants · 8 REPL and Scaffold · 2 Mail (Inbox) | The ORM, Policies and the lock are in. Jobs and the Inbox share infra in this wave: the Inbox lands after Jobs.                                                                                                   | Merged      |
+| **4** | 10 Realtime                                                                        | It needs Policies and a settled transport.                                                                                                                                                                        | In progress |
 
 Four sessions at once is the most I'd run. Beyond that, the merges and reviews become the bottleneck, not the coding.
