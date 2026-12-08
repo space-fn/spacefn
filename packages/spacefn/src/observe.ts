@@ -6,7 +6,7 @@
  * import { Env } from "spacefn";
  * import { Observe } from "spacefn/observe";
  *
- * export const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
+ * export const Dashboard = Observe.make("observe", { token: Env.secret("OBSERVE_TOKEN") });
  * ```
  */
 export {

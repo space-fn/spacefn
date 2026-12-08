@@ -74,7 +74,7 @@ export const awsScaling = ({ name, concurrency }: DeployConsumer) =>
 					new SpaceError({
 						code: "DEPLOY_QUEUE_CONCURRENCY",
 						message: `Queue "${name}" has concurrency 1, and Lambda runs at least 2 of a queue's batches at once`,
-						hint: "To run one Job per key at a time, make it a Unique job (`unique: { key, for }`); else set concurrency to 2 or more.",
+						hint: "To run one Job per key at a time, make it a Unique job (`unique: { key, ttl }`); else set concurrency to 2 or more.",
 					}),
 				)
 			: Effect.succeed({ scalingConfig: { MaximumConcurrency: concurrency } });

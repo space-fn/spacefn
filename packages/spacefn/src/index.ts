@@ -1,4 +1,3 @@
-import { to as listenTo } from "./jobs/event.ts";
 export {
 	BadRequest,
 	Conflict,
@@ -33,8 +32,6 @@ export * as Job from "./jobs/job-ns.ts";
 export type { AnyJob } from "./jobs/job.ts";
 export * as Event from "./jobs/event-ns.ts";
 export { ListenerError, type AnyEvent, type Listening } from "./jobs/event.ts";
-/** Wires Events to listeners, for the `listen` of an App's `entry.ts`: `Listen.to(ShopCreated, [SendWelcome])`. */
-export const Listen = { to: listenTo } as const;
 export { Schedule, type Scheduled, type ScheduleBuilder } from "./jobs/schedule.ts";
 export {
 	Inbox,

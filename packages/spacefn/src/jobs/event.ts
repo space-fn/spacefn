@@ -32,12 +32,27 @@ export interface EventClass<Self, F extends PayloadFields> {
 	 * no listener runs.
 	 */
 	dispatch(payload: Payload<F>): Effect.Effect<void, ListenerError>;
+	/**
+	 * Wires the Event to its listeners, for the `listen` of an App's
+	 * `entry.ts`. A Job listener is queued with the Event's payload; any other
+	 * runs inline.
+	 *
+	 * ```ts
+	 * listen: [ShopCreated.listen([SendWelcome, (event) => Effect.log(event.shop.name)])],
+	 * ```
+	 */
+	listen<
+		const L extends readonly (
+			| JobListener<Payload<F>, any>
+			| InlineListener<Payload<F>, any, any>
+		)[],
+	>(
+		listeners: L,
+	): Listening<ListenerRequirements<L[number]>>;
 	readonly "~spacefn/self"?: Self;
 }
 
 export type AnyEvent = EventClass<any, any>;
-
-type EventPayload<E> = E extends EventClass<any, infer F> ? Payload<F> : never;
 
 /** A listener that runs inline: an Effect, or a function of the Event. */
 export type InlineListener<P, E = unknown, R = unknown> =
@@ -113,6 +128,9 @@ export const Class =
 		class Event {
 			static readonly [EventTypeId] = { tag, fields };
 			static readonly tag = tag;
+			static listen(listeners: readonly unknown[]): Listening {
+				return { [ListeningTypeId]: { event: tag, listeners } };
+			}
 			static dispatch(payload: object) {
 				return Effect.gen(function* () {
 					// Checked here, or an inline listener gets what its types say it can't.
@@ -157,24 +175,3 @@ export const Class =
 
 export const isEvent = (value: unknown): value is AnyEvent =>
 	Predicate.hasProperty(value, EventTypeId);
-
-/**
- * Wires an Event to its listeners, for the `listen` of an App's `entry.ts`.
- * A Job listener is queued with the Event's payload; any other runs inline.
- *
- * ```ts
- * listen: [Listen.to(ShopCreated, [SendWelcome, (event) => Effect.log(event.shop.name)])],
- * ```
- */
-export const to = <
-	E extends AnyEvent,
-	const L extends readonly (
-		| JobListener<EventPayload<E>, any>
-		| InlineListener<EventPayload<E>, any, any>
-	)[],
->(
-	event: E,
-	listeners: L,
-): Listening<ListenerRequirements<L[number]>> => ({
-	[ListeningTypeId]: { event: event.tag, listeners },
-});

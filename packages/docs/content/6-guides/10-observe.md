@@ -16,7 +16,7 @@ Declare it in `infra/observe.ts`, list it in the Stack's `apps`, and list it in 
 import { Env } from "spacefn";
 import { Observe } from "spacefn/observe";
 
-export const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN") });
+export const Dashboard = Observe.make("observe", { token: Env.secret("OBSERVE_TOKEN") });
 ```
 
 ```ts [infra/app.ts]
@@ -36,7 +36,7 @@ An App that doesn't list it sends nothing to it. `telemetry(manifest)` in `app/e
 Give it one or both of these:
 
 - `token: Env.secret("OBSERVE_TOKEN")`: the Apps send it with their telemetry, and without `access` the dashboard asks for it. Make one with `openssl rand -hex 24`. Outside `space dev`, Observe takes no telemetry without a token.
-- `access: (user) => user.isAdmin`: with [Auth](8-auth.md), signed-in users the function allows. Observe then runs your Auth: write `app/observe/entry.ts` as you write `app/entry.ts`, and list in Observe's `uses` the Resources your Auth reads. Give `token` too, so the Apps can report.
+- `access: Role.has("admin")`: with [Auth](8-auth.md), signed-in users the Check allows, as on a Query or Command; `"authenticated"` lets in any signed-in user. Observe then runs your Auth: write `app/observe/entry.ts` as you write `app/entry.ts`, and list in Observe's `uses` the Resources your Auth reads. Give `token` too, so the Apps can report.
 
 With a token, the Overview has a Sign out button. It clears the cookie in that browser; the cookie lasts 30 days otherwise, and a new `OBSERVE_TOKEN` ends every sign-in at once.
 
@@ -66,7 +66,7 @@ Exceptions are grouped by type, message (with ids and numbers taken out) and the
 ## Options
 
 ```ts [infra/observe.ts]
-export const Dashboard = Observe.make({
+export const Dashboard = Observe.make("observe", {
 	token: Env.secret("OBSERVE_TOKEN"),
 	sample: 0.1, // keep one trace in ten; errors and slow traces are always kept
 	slow: "2 seconds", // a trace this slow is kept, and counts as slow (default 1 second)
@@ -98,7 +98,7 @@ import { Env } from "spacefn";
 import { ClickHouse, Observe } from "spacefn/observe";
 
 export const Telemetry = ClickHouse.make("telemetry", { url: Env.secret("CLICKHOUSE_URL") });
-export const Dashboard = Observe.make({ token: Env.secret("OBSERVE_TOKEN"), store: Telemetry });
+export const Dashboard = Observe.make("observe", { token: Env.secret("OBSERVE_TOKEN"), store: Telemetry });
 ```
 
 The URL is `http://user:password@host:8123/database`. Observe creates its tables, and their TTL drops old rows.

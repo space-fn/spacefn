@@ -72,7 +72,7 @@ Leave a piece out and it's gone: without `telemetry(...)` nothing is exported, a
 ## `jobs`, `listen` and `schedule`
 
 - **`jobs`**: the Job classes this App runs. The App consumes their queues, so each Job's queue must be in its `uses`. Other Apps can still dispatch them.
-- **`listen`**: `Listen.to(Event, [listeners])` for each Event the App reacts to.
+- **`listen`**: `ShopCreated.listen([listeners])` for each Event the App reacts to.
 - **`schedule`**: what runs when, such as `Schedule.dailyAt("03:00").run(Todos.clearDone)`. Times are in UTC.
 
 See [Jobs, Events and the schedule](7-jobs.md).

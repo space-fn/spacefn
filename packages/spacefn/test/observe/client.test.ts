@@ -10,7 +10,7 @@ import { RateLimiter } from "../../src/services/rate-limiter.ts";
 const relay = () => {
 	const routes = clientErrors({
 		name: "shop",
-		resources: [Observe.make({ access: () => true })],
+		resources: [Observe.make("observe", { access: "authenticated" })],
 	})!.routes;
 	return HttpRouter.toWebHandler(
 		routes.pipe(
