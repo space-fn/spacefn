@@ -62,23 +62,22 @@ describe("Totp", () => {
 
 describe("SignedToken", () => {
 	const secret = Redacted.make("a-secret-that-is-long-enough-123456");
+	const Reset = SignedToken.make("reset", { ttl: "1 hour" });
+	const Invite = SignedToken.make("invite", { ttl: "1 hour" });
+	const PasswordReset = SignedToken.make("password-reset", { ttl: "1 hour" });
 
 	it.effect("signs and verifies purpose, subject and expiry", () =>
 		Effect.gen(function* () {
-			const token = yield* SignedToken.sign(
-				{ purpose: "reset", subject: "user-1" },
-				secret,
-				"1 hour",
-			);
-			const claims = yield* SignedToken.verify(token, secret, "reset");
+			const token = yield* Reset.issue("user-1", secret);
+			const claims = yield* Reset.verify(token, secret);
 			expect(claims).toMatchObject({ purpose: "reset", subject: "user-1", expiresAt: 3_600_000 });
 			expect(claims.jti).toMatch(/^[A-Za-z0-9_-]{22}$/);
 
-			expect(yield* Effect.flip(SignedToken.verify(token, secret, "invite"))).toMatchObject({
+			expect(yield* Effect.flip(Invite.verify(token, secret))).toMatchObject({
 				reason: "purpose",
 			});
 			yield* TestClock.adjust("1 hour");
-			expect(yield* Effect.flip(SignedToken.verify(token, secret, "reset"))).toMatchObject({
+			expect(yield* Effect.flip(Reset.verify(token, secret))).toMatchObject({
 				reason: "expired",
 			});
 		}),
@@ -90,25 +89,21 @@ describe("SignedToken", () => {
 			const token =
 				"eyJwdXJwb3NlIjoicGFzc3dvcmQtcmVzZXQiLCJzdWJqZWN0IjoiNDIiLCJqdGkiOiJPYS1oX1N1TEROZWxIYVo4REkzeUZRIiwiZXhwaXJlc0F0IjoxNzAwMDAzNjAwMDAwfQ.LqWSZI-vO0tZp2YxnSwDr7dkn2ghTz6_wCu1WBqc-0g";
 			yield* TestClock.setTime(1_700_000_000_000);
-			expect(yield* SignedToken.verify(token, "k".repeat(32), "password-reset")).toEqual({
+			expect(yield* PasswordReset.verify(token, "k".repeat(32))).toEqual({
 				purpose: "password-reset",
 				subject: "42",
 				jti: "Oa-h_SuLDNelHaZ8DI3yFQ",
 				expiresAt: 1_700_003_600_000,
 			});
-			expect(
-				yield* Effect.flip(SignedToken.verify(token, "j".repeat(32), "password-reset")),
-			).toMatchObject({ reason: "signature" });
+			expect(yield* Effect.flip(PasswordReset.verify(token, "j".repeat(32)))).toMatchObject({
+				reason: "signature",
+			});
 		}),
 	);
 
 	it.effect("refuses forged and malformed tokens", () =>
 		Effect.gen(function* () {
-			const token = yield* SignedToken.sign(
-				{ purpose: "reset", subject: "user-1" },
-				secret,
-				"1 hour",
-			);
+			const token = yield* Reset.issue("user-1", secret);
 			const [body, signature] = token.split(".");
 			const forgedBody = btoa(
 				JSON.stringify({ purpose: "reset", subject: "admin", jti: "x", expiresAt: 9e15 }),
@@ -119,17 +114,17 @@ describe("SignedToken", () => {
 				["nodot", "malformed"],
 				[`${body}.${signature}.extra`, "malformed"],
 			] as const)
-				expect(yield* Effect.flip(SignedToken.verify(bad, secret, "reset")), bad).toMatchObject({
+				expect(yield* Effect.flip(Reset.verify(bad, secret)), bad).toMatchObject({
 					reason,
 				});
 			const other = yield* Effect.flip(
-				SignedToken.verify(token, "another-secret-long-enough-1234567890", "reset"),
+				Reset.verify(token, "another-secret-long-enough-1234567890"),
 			);
 			expect(other.reason).toBe("signature");
 			// After a rotation: the new secret first, the old one still verifies.
 			const rotated = ["another-secret-long-enough-1234567890", secret];
-			expect((yield* SignedToken.verify(token, rotated, "reset")).subject).toBe("user-1");
-			expect((yield* Effect.flip(SignedToken.verify(token, [], "reset"))).reason).toBe("signature");
+			expect((yield* Reset.verify(token, rotated)).subject).toBe("user-1");
+			expect((yield* Effect.flip(Reset.verify(token, []))).reason).toBe("signature");
 		}),
 	);
 });

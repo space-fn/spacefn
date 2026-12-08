@@ -115,8 +115,8 @@ export const digest = async (text: string) =>
 		.join("");
 
 /** How long the dashboard's cookie lasts, and what its signed token is for. */
-const COOKIE_TTL = "30 days";
 const COOKIE_PURPOSE = "observe-dashboard";
+const DashboardCookie = SignedToken.make(COOKIE_PURPOSE, { ttl: "30 days" });
 
 /** The cookie's signing key: from the token, so a new token ends every sign-in. */
 const cookieKey = (token: Redacted.Redacted<string>) =>
@@ -160,7 +160,7 @@ export const mayView = Effect.gen(function* () {
 	const request = yield* HttpServerRequest.HttpServerRequest;
 	const cookie = cookieOf(request.headers.cookie, COOKIE);
 	if (!cookie) return "signin" as const;
-	return yield* SignedToken.verify(cookie, yield* cookieKey(runtime.token), COOKIE_PURPOSE).pipe(
+	return yield* DashboardCookie.verify(cookie, yield* cookieKey(runtime.token)).pipe(
 		Effect.as("yes" as const),
 		Effect.orElseSucceed(() => "signin" as const),
 	);
@@ -303,11 +303,7 @@ export const signIn = (input: { readonly token: string; readonly to?: string | u
 		// Behind a proxy that ends TLS the request looks like http, so only `space dev` goes without Secure.
 		const secure =
 			!runtime.dev || new URL(request.originalUrl, "http://observe").protocol === "https:";
-		const value = yield* SignedToken.sign(
-			{ purpose: COOKIE_PURPOSE, subject: "dashboard" },
-			yield* cookieKey(runtime.token),
-			COOKIE_TTL,
-		);
+		const value = yield* DashboardCookie.issue("dashboard", yield* cookieKey(runtime.token));
 		return HttpServerResponse.redirect(to, {
 			status: 303,
 			headers: {

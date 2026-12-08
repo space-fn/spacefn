@@ -6,9 +6,9 @@ import { fromBase64Url, randomBytes, toBase64Url } from "./encoding.ts";
 
 const MIN_KEY_LENGTH = 32;
 
-export interface TokenClaims {
-	/** What the token is for, e.g. `verify-email` or `password-reset`. */
-	readonly purpose: string;
+export interface TokenClaims<Purpose extends string = string> {
+	/** What the token is for: the purpose its {@link SignedToken} was made with. */
+	readonly purpose: Purpose;
 	/** Who or what it is about, e.g. a user id. */
 	readonly subject: string;
 	/** Unique id. Record it when the token is used to make the token single-use. */
@@ -66,16 +66,12 @@ const Claims = Schema.Struct({
 /**
  * Checks a token's signature, then its purpose and expiry, and returns its
  * claims. The signature comes first, so a forged token learns nothing more.
- *
- * `secret` can be a list, to change the secret without breaking the links
- * already sent: sign with the new one, and verify with `[new, old]` until the
- * old one's tokens have expired.
  */
-const verify = (
+const verify = <Purpose extends string>(
 	token: string,
 	secret: Secret | readonly Secret[],
-	purpose: string,
-): Effect.Effect<TokenClaims, InvalidToken> =>
+	purpose: Purpose,
+): Effect.Effect<TokenClaims<Purpose>, InvalidToken> =>
 	Effect.gen(function* () {
 		const [body, signature, extra] = token.split(".");
 		if (!body || !signature || extra !== undefined)
@@ -105,8 +101,52 @@ const verify = (
 			return yield* invalid("purpose", "Token is for a different purpose");
 		if ((yield* Clock.currentTimeMillis) >= claims.expiresAt)
 			return yield* invalid("expired", "Token has expired");
-		return claims;
+		return { ...claims, purpose };
 	});
 
+/**
+ * One kind of signed, expiring token, such as the link in a password reset
+ * mail, declared once with {@link SignedToken.make}. A token issued for one
+ * purpose never verifies as another.
+ */
+export interface SignedToken<Purpose extends string> {
+	readonly purpose: Purpose;
+	readonly ttl: Duration.Duration;
+	/** Issues a token about `subject` (e.g. a user id), valid for the declared `ttl`. */
+	readonly issue: (subject: string, secret: Secret) => Effect.Effect<string>;
+	/**
+	 * Checks a token's signature, then its purpose and expiry, and returns its
+	 * claims. `secret` can be a list, to change the secret without breaking the
+	 * links already sent: issue with the new one, and verify with `[new, old]`
+	 * until the old one's tokens have expired.
+	 */
+	readonly verify: (
+		token: string,
+		secret: Secret | readonly Secret[],
+	) => Effect.Effect<TokenClaims<Purpose>, InvalidToken>;
+}
+
+/**
+ * Declares a kind of signed token by its purpose, once, beside what issues it:
+ *
+ * ```ts
+ * export const PasswordReset = SignedToken.make("password-reset", { ttl: "1 hour" });
+ * const token = yield* PasswordReset.issue(String(user.id), yield* AuthSecret);
+ * const claims = yield* PasswordReset.verify(token, yield* AuthSecret);
+ * ```
+ */
+const make = <const Purpose extends string>(
+	purpose: Purpose,
+	options: { readonly ttl: Duration.Input },
+): SignedToken<Purpose> => {
+	const ttl = Duration.fromInputUnsafe(options.ttl);
+	return {
+		purpose,
+		ttl,
+		issue: (subject, secret) => sign({ purpose, subject }, secret, ttl),
+		verify: (token, secret) => verify(token, secret, purpose),
+	};
+};
+
 /** Signed, expiring tokens for links: email verification, password reset, invites. */
-export const SignedToken = { sign, verify } as const;
+export const SignedToken = { make } as const;
