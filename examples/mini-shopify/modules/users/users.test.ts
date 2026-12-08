@@ -13,7 +13,7 @@ const signUp = { name: "Ada", email: "Ada@Example.com", password: PASSWORD };
 
 /** The App in memory; like a browser, it keeps the session cookie between calls. */
 const users = testApp(Shops, {
-	env: { AUTH_SECRET: "a-test-secret-that-is-long-enough!", APP_URL: "http://app.test" },
+	env: { APP_URL: "http://app.test" },
 });
 
 /** The `_tag` a call failed with. */

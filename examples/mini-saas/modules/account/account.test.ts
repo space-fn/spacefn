@@ -18,7 +18,6 @@ import {
 } from "./api.ts";
 
 const env = {
-	AUTH_SECRET: "a-test-secret-that-is-long-enough!",
 	APP_URL: "http://app.test",
 };
 const ada = { name: "Ada", email: "ada@example.com", password: "correct horse battery" };

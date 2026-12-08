@@ -2,7 +2,7 @@
 // token from the account page, sent as Authorization: Bearer. GET needs issues:read and
 // POST issues:write; a signed-in browser may do both. Only the token's user's workspaces.
 import { Schema } from "effect";
-import { Auth, Endpoint } from "spacefn";
+import { ApiToken, Endpoint } from "spacefn";
 
 import { Day, PriorityLevel, StatusName } from "#modules/issues/api.ts";
 import { create, search } from "#modules/issues/issues.ts";
@@ -18,7 +18,7 @@ export default [
 			q: Schema.optional(Schema.String),
 			page: Schema.optional(Schema.FiniteFromString),
 		}),
-		access: Auth.can("issues:read"),
+		access: ApiToken.can("issues:read"),
 	}).handle(({ user, params, query }) =>
 		search(user, { ...query, workspace: params.workspace, page: query.page ?? 1 }),
 	),
@@ -31,7 +31,7 @@ export default [
 			priority: Schema.optional(PriorityLevel),
 			dueOn: Schema.optional(Schema.NullOr(Day)),
 		}),
-		access: Auth.can("issues:write"),
+		access: ApiToken.can("issues:write"),
 	}).handle(({ user, params, body }) =>
 		create(user, {
 			workspace: params.workspace,

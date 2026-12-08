@@ -10,8 +10,6 @@ import {
 	Unauthorized,
 } from "spacefn";
 
-import { AuthSecret } from "#infra/auth.ts";
-
 import { SendPasswordReset, SendVerification } from "./jobs.ts";
 import { User } from "./models.ts";
 import { PasswordReset, resetSubject, VerifyEmail, verifySubject } from "./tokens.ts";
@@ -186,7 +184,7 @@ const EXPIRED = new BadRequest({
 /** The user a token from mail names, if it is still good. */
 const userOf = (token: string, kind: typeof PasswordReset | typeof VerifyEmail) =>
 	Effect.gen(function* () {
-		const claims = yield* kind.verify(token, yield* AuthSecret);
+		const claims = yield* kind.verify(token);
 		const [id] = claims.subject.split(".");
 		const user = yield* User.find(Number(id));
 		return Option.isSome(user)

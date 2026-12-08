@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Effect, Exit } from "effect";
-import { Auth, Http } from "spacefn";
+import { ApiToken, Http } from "spacefn";
 import { testApp } from "spacefn/testing";
 
 import { Web } from "#infra/app.ts";
@@ -32,7 +32,6 @@ import { NotifyAssignee, PostWebhook } from "./jobs.ts";
 import { AssignedMail } from "./mail.ts";
 
 const env = {
-	AUTH_SECRET: "a-test-secret-that-is-long-enough!",
 	APP_URL: "http://app.test",
 	FREE_PROJECTS: "1",
 	ISSUE_WEBHOOK_URL: "https://hooks.test/issues",
@@ -290,10 +289,10 @@ describe("issues", () => {
 			const { app, ada, adaUser, bobUser } = yield* setup();
 			value(yield* ada.rpc(CreateProject, { workspace: "acme", key: "WEB", name: "Website" }));
 			const reader = yield* app.run(
-				Auth.token({ user: adaUser, name: "ci", abilities: ["issues:read"] }),
+				ApiToken.issue({ user: adaUser, name: "ci", abilities: ["issues:read"] }),
 			);
 			const outsider = yield* app.run(
-				Auth.token({ user: bobUser, name: "ci", abilities: ["issues:read", "issues:write"] }),
+				ApiToken.issue({ user: bobUser, name: "ci", abilities: ["issues:read", "issues:write"] }),
 			);
 			const call = (token: string | null, init: RequestInit = {}) =>
 				app.fetch("/api/v1/w/acme/issues", {

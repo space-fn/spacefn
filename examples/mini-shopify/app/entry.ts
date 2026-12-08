@@ -18,7 +18,7 @@ export default app(manifest, {
 		// open: "manual": the schema of every shop's own database, which Shops opens per request.
 		resources(manifest),
 		// Who is signed in: a session cookie, and its row in database/platform's sessions table,
-		// or an API token from Auth.token as Authorization: Bearer, in personal_access_tokens.
+		// or an API token from ApiToken.issue as Authorization: Bearer, in personal_access_tokens.
 		Auth.session({ user: User, tokens: true }),
 		// Where the shops' databases live: Turso with TURSO_API_TOKEN, else local files.
 		hostLayer,

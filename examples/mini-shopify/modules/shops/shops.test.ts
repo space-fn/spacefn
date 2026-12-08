@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "@effect/vitest";
 import { Cause, Effect, Exit } from "effect";
-import { Auth, Feature, Password } from "spacefn";
+import { ApiToken, Feature, Password } from "spacefn";
 import { testApp } from "spacefn/testing";
 
 import { Shops } from "#infra/app.ts";
@@ -21,7 +21,6 @@ const shops = Effect.gen(function* () {
 	const app = yield* testApp(Shops, {
 		env: {
 			SPACE_DATA_DIR: dir,
-			AUTH_SECRET: "a-test-secret-that-is-long-enough!",
 			APP_URL: "http://app.test",
 		},
 	});
@@ -93,7 +92,7 @@ describe("shops", () => {
 						email_verified_at: null,
 						roles: [],
 					});
-					return { user, token: yield* Auth.token({ user, abilities: ["shops:read"] }) };
+					return { user, token: yield* ApiToken.issue({ user, abilities: ["shops:read"] }) };
 				}),
 			);
 			const api = (authorization?: string) =>

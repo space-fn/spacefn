@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect";
-import { Auth, Console } from "spacefn";
+import { ApiToken, Console } from "spacefn";
 
 import { Web } from "#infra/app.ts";
 import { User } from "#modules/users/models.ts";
@@ -22,7 +22,7 @@ export default Console.command({
 			const abilities = write
 				? (["issues:read", "issues:write"] as const)
 				: (["issues:read"] as const);
-			const token = yield* Auth.token({ user, abilities: [...abilities], name });
+			const token = yield* ApiToken.issue({ user, abilities: [...abilities], name });
 			yield* Effect.log(`Authorization: Bearer ${token}`);
 		}),
 });

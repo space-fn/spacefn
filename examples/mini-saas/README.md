@@ -3,7 +3,7 @@
 A team issue tracker: workspaces with members and invites, projects and issues, a free and a pro plan, API tokens and two-factor sign-in. A Stack of three Apps on the Node Platform (run by Bun): `web` (the product), `admin` (the staff back office, behind `ADMIN_TOKEN`) and Observe.
 
 ```sh
-cp .env.example .env    # then fill in AUTH_SECRET, APP_KEY, ADMIN_TOKEN and OBSERVE_TOKEN
+cp .env.example .env    # then fill in APP_KEY, ADMIN_TOKEN and OBSERVE_TOKEN
 pnpm exec space migrate --seed    # Ada (owner) and Grace (member) in "acme"; password "correct horse battery"
 pnpm exec space dev --app web     # http://localhost:5173; Observe beside it, behind OBSERVE_TOKEN
 pnpm exec space dev --app admin --port 5180

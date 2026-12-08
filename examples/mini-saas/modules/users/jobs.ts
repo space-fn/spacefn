@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 import { Job, Mail, Model } from "spacefn";
 
-import { AppUrl, AuthMail, AuthSecret } from "#infra/auth.ts";
+import { AppUrl, AuthMail } from "#infra/auth.ts";
 
 import { ResetPasswordMail, VerifyEmailMail } from "./mail.ts";
 import { User } from "./models.ts";
@@ -20,7 +20,7 @@ export class SendVerification extends Job.Class<SendVerification>("SendVerificat
 	({ user }) =>
 		Effect.gen(function* () {
 			const subject = yield* verifySubject(user);
-			const token = yield* VerifyEmail.issue(subject, yield* AuthSecret);
+			const token = yield* VerifyEmail.issue(subject);
 			const link = `${yield* AppUrl}/verify-email/${token}`;
 			yield* Mail.send(new VerifyEmailMail({ name: user.name, link }), { to: user.email });
 		}),
@@ -40,7 +40,7 @@ export class SendPasswordReset extends Job.Class<SendPasswordReset>("SendPasswor
 			if (Option.isNone(found)) return;
 			const user = found.value;
 			const subject = yield* resetSubject(user);
-			const token = yield* PasswordReset.issue(subject, yield* AuthSecret);
+			const token = yield* PasswordReset.issue(subject);
 			const link = `${yield* AppUrl}/reset-password/${token}`;
 			yield* Mail.send(new ResetPasswordMail({ name: user.name, link }), { to: user.email });
 		}),
