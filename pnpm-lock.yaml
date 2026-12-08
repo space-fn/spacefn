@@ -698,6 +698,9 @@ importers:
       miniflare:
         specifier: 'catalog:'
         version: 4.20260730.0(@types/node@26.6.6)
+      sharp:
+        specifier: ^0.35.5
+        version: 0.35.5(@types/node@26.6.6)
       spacefn-docs:
         specifier: workspace:*
         version: link:../docs

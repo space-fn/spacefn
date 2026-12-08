@@ -39,6 +39,7 @@ export default defineConfig([
 			"observe/runtime": "src/observe/runtime.ts",
 			"codegen/index": "src/codegen/index.ts",
 			runtime: "src/runtime.ts",
+			sharp: "src/services/images-sharp.ts",
 			"sql/index": "src/sql/index.ts",
 			"sql/node/index": "src/sql/node/index.ts",
 		}),

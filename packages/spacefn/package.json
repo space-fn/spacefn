@@ -43,6 +43,7 @@
 		"./internal/codegen": "./src/codegen/index.ts",
 		"./internal/kit": "./src/kit/internal.ts",
 		"./internal/runtime": "./src/runtime.ts",
+		"./internal/sharp": "./src/services/images-sharp.ts",
 		"./internal/sql": "./src/sql/index.ts",
 		"./internal/sql/node": "./src/sql/node/index.ts",
 		"./cloudflare": "./src/infra/cloudflare.ts",
@@ -121,6 +122,10 @@
 			"./internal/runtime": {
 				"types": "./dist/runtime.d.mts",
 				"import": "./dist/runtime.mjs"
+			},
+			"./internal/sharp": {
+				"types": "./dist/sharp.d.mts",
+				"import": "./dist/sharp.mjs"
 			},
 			"./internal/sql": {
 				"types": "./dist/sql/index.d.mts",
@@ -207,6 +212,7 @@
 		"effect": "catalog:",
 		"esbuild": "catalog:",
 		"miniflare": "catalog:",
+		"sharp": "^0.35.5",
 		"spacefn-docs": "workspace:*",
 		"tsdown": "catalog:",
 		"typescript": "^7.0.2",
@@ -221,6 +227,7 @@
 		"@distilled.cloud/aws": "1.0.0-rc.23",
 		"@effect/sql-pglite": "^4.2.0",
 		"effect": "^4.2.0",
+		"sharp": "^0.35.5",
 		"vite": "^8.3.8"
 	},
 	"peerDependenciesMeta": {
@@ -240,6 +247,9 @@
 			"optional": true
 		},
 		"@effect/sql-pglite": {
+			"optional": true
+		},
+		"sharp": {
 			"optional": true
 		}
 	}
