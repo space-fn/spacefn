@@ -10,8 +10,8 @@ import {
 
 import type { SpaceApp } from "../app.ts";
 import type { SpaceError } from "../errors.ts";
-import { chainOverrides, CurrentLocale, LangModules } from "../lang/lang.ts";
-import { DEFAULT_SOURCES, resolveLocale } from "../lang/locale.ts";
+import { chainOverrides, CurrentLocale, CurrentLocalePath, LangModules } from "../lang/lang.ts";
+import { DEFAULT_SOURCES, resolveLocale, setAppLocales, splitLocalePath } from "../lang/locale.ts";
 import { OVERRIDES_PATH, overridesOf } from "../lang/overrides.ts";
 import type {
 	ManifestApi,
@@ -139,22 +139,44 @@ export const requestSpanName = (manifest: {
 	};
 };
 
-/** Chooses each request's Locale from the App's sources and provides it as `CurrentLocale`. */
-export const localeMiddleware = (lang: ManifestLang): Middleware =>
-	middleware((next) =>
-		Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
-			Effect.provideService(
-				next,
-				CurrentLocale,
-				resolveLocale(
-					{ url: request.url, headers: request.headers, cookies: request.cookies },
-					lang.from ?? DEFAULT_SOURCES,
-					lang.module.locales,
-					lang.module.defaultLocale,
+/**
+ * Chooses each request's Locale from the App's sources and provides it as
+ * `CurrentLocale`. With `Locale.path()`, a URL's Locale prefix is taken off
+ * before routing, `/fr/about` is served as `/about`, and the default Locale's
+ * prefixed URL redirects to the bare one.
+ */
+export const localeMiddleware = (lang: ManifestLang): Middleware => {
+	const sources = lang.from ?? DEFAULT_SOURCES;
+	const { locales, defaultLocale } = lang.module;
+	const pathPrefix = sources.some((source) => source.kind === "path");
+	setAppLocales({ locales, defaultLocale, pathPrefix });
+	return middleware((next) =>
+		Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
+			const locale = resolveLocale(
+				{ url: request.url, headers: request.headers, cookies: request.cookies },
+				sources,
+				locales,
+				defaultLocale,
+			);
+			if (!pathPrefix) return Effect.provideService(next, CurrentLocale, locale);
+			const split = splitLocalePath(request.url, locales);
+			if (split?.locale === defaultLocale)
+				return Effect.succeed(HttpServerResponse.redirect(split.rest, { status: 301 }));
+			return next.pipe(
+				Effect.provideService(CurrentLocale, locale),
+				Effect.provideService(CurrentLocalePath, {
+					prefix: split ? `/${split.locale}` : "",
+					locales,
+					defaultLocale,
+				}),
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					split ? request.modify({ url: split.rest }) : request,
 				),
-			),
-		),
+			);
+		}),
 	);
+};
 
 /** `GET /__space/lang/<locale>`: a Locale's Overrides, which the browser merges in when it loads a Page's Namespaces. */
 const overridesRoute = (lang: ManifestLang) =>

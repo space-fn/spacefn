@@ -147,4 +147,27 @@ describe("a request's Locale", () => {
 		expect(await text("/title?lang=fr-CA")).toBe("fr-CA: Magasin");
 		expect(await text("/title")).toBe("en: Shop");
 	});
+
+	it("comes from the URL prefix with Locale.path(), which is taken off before routing", async () => {
+		await using served = app([Locale.path(), Locale.cookie()]);
+		const text = (path: string, headers: Record<string, string> = {}) =>
+			served.fetch(path, { headers }).then((r) => r.text());
+		expect(await text("/fr/title")).toBe("fr: Boutique");
+		expect(await text("/fr-CA/title?x=1")).toBe("fr-CA: Magasin");
+		expect(await text("/title", { cookie: "lang=fr" })).toBe("fr: Boutique");
+		expect(await text("/title")).toBe("en: Shop");
+		expect((await served.fetch("/de/title")).status).toBe(404);
+	});
+
+	it("redirects the default Locale's prefixed URL to the bare one", async () => {
+		await using served = app([Locale.path()]);
+		const response = await served.fetch("/en/title?x=1", { redirect: "manual" });
+		expect(response.status).toBe(301);
+		expect(response.headers.get("location")).toBe("/title?x=1");
+	});
+
+	it("keeps the URL as it is without Locale.path()", async () => {
+		await using served = app([Locale.cookie()]);
+		expect((await served.fetch("/fr/title")).status).toBe(404);
+	});
 });
