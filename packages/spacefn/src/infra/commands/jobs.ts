@@ -1,11 +1,14 @@
 // `space jobs:failed` and `jobs:retry`: the given-up Jobs on the state database
-// of the App's entry as `space` runs it, the way console commands run.
+// of the App's entry as `space` runs it, the way console commands run. With
+// --stage on Cloudflare, those on the deployed stage's failed queues.
 import { Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { SpaceError } from "spacefn";
 import { gen } from "spacefn/internal/codegen";
+import { listFailedJobs, retryFailedJobs } from "spacefn/internal/runtime";
 
 import { runInApp } from "../console.ts";
+import { cloudflareFailedJobs } from "../failed-cloudflare.ts";
 import { loadInfra, pickApp } from "../load-infra.ts";
 import { appFlag, envStageFlag, exitWith, loadEnvOf, report } from "./kit.ts";
 
@@ -15,15 +18,22 @@ const queueFlag = Flag.String("queue").pipe(
 );
 
 const inApp = (
-	command: string,
+	command: "jobsFailedCommand" | "jobsRetryCommand",
 	{ app: appName, stage }: { app: Option.Option<string>; stage: Option.Option<string> },
-	input: Readonly<Record<string, unknown>>,
+	input: { readonly id?: Option.Option<string>; readonly queue: Option.Option<string> },
 ) =>
 	Effect.gen(function* () {
 		const root = process.cwd();
 		yield* loadEnvOf("jobs", root, stage);
 		const stack = yield* loadInfra(root);
 		const app = yield* pickApp(stack, Option.getOrUndefined(appName));
+		if (Option.isSome(stage) && app.platform === "cloudflare") {
+			const queue = Option.getOrUndefined(input.queue);
+			const id = input.id && Option.getOrUndefined(input.id);
+			return yield* (
+				command === "jobsFailedCommand" ? listFailedJobs(queue) : retryFailedJobs({ id, queue })
+			).pipe(Effect.provide(cloudflareFailedJobs(`${stack.name}-${stage.value}-`.toLowerCase())));
+		}
 		yield* gen(root, "dev", stack);
 		const load = `import { ${command} as command } from "spacefn/internal/runtime";`;
 		const exit = yield* runInApp(root, `${app.dir}/entry.ts`, load, `${app.dir}/entry.ts`, input);
@@ -34,7 +44,11 @@ export const jobsFailedCommand = Command.make(
 	"jobs:failed",
 	{ queue: queueFlag, app: appFlag, stage: envStageFlag },
 	({ queue, ...at }) => inApp("jobsFailedCommand", at, { queue }),
-).pipe(Command.withDescription("List the Jobs that were given up, kept on the state database"));
+).pipe(
+	Command.withDescription(
+		"List the Jobs that were given up: on the state database, or with --stage on Cloudflare the stage's failed queues",
+	),
+);
 
 export const jobsRetryCommand = Command.make(
 	"jobs:retry",

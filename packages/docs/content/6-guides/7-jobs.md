@@ -148,7 +148,7 @@ A Job that is given up is kept on a queue of its own, which nothing consumes: `t
 Where they are read and retried depends on the Platform:
 
 - **Node**, and `space dev`: `space jobs:failed` lists them, with each one's id, queue, Job and error. `space jobs:retry --id <id>` sends one back to its queue to run from its first try; `--queue todos` sends back all of one queue, `--all` every one. Both read the state database that `space` finds from where it runs, so on a server run them there, with the App's `.env`.
-- **Cloudflare**: the queue `<stack>-<stage>-todos-failed` in the dashboard, where its messages can be read. It is also the dead letter queue of `todos`.
+- **Cloudflare**: the queue `<stack>-<stage>-todos-failed`, kept 14 days, the longest Cloudflare keeps a message. `space jobs:failed --stage prod` lists them and `space jobs:retry --stage prod` sends them back, with the same flags as on Node. They use your `alchemy login`, not the App: the deployed Worker has no token or route for its failed Jobs. Reading leaves each message on the queue, hidden from other reads for a few seconds. Cloudflare counts each read as a try, though, and drops a message read 100 times, so don't list them in a loop. A retry sends the Job to `todos` first, then takes it off the failed queue: if the command stops between the two, the Job can run twice.
 - **AWS**: the SQS queue of the same name, kept for 14 days. A redrive in the SQS console sends its messages back to `todos`.
 
 ## Events
