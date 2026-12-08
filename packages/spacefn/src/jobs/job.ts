@@ -15,6 +15,7 @@ import { AfterCommit } from "../db/after-commit.ts";
 import { isModelRef, refModel, type ModelRef, type RefRequirements } from "../db/model/ref.ts";
 import { SpaceError } from "../errors.ts";
 import { INFRA, type ResourceId } from "../resource.ts";
+import { Lock, LockError } from "../services/lock.ts";
 import { Queue, QueueError, type QueueResource } from "../services/queue.ts";
 
 /** A Job's or Event's fields: Schemas, and `Model.ref(...)`s for rows. */
@@ -44,6 +45,22 @@ export interface JobRun {
 	readonly attempts: number;
 }
 
+/**
+ * Makes a Job a Unique job: a second dispatch with the same key is dropped
+ * while the first holds its Lock.
+ */
+export interface UniqueOptions<P> {
+	/** The key two dispatches share when they are the same work: a shop's id, say. */
+	readonly key: (payload: P) => string;
+	/** How long the Lock is held at most, so a crashed worker can't keep it. Required. */
+	readonly for: Duration.Input;
+	/**
+	 * When the Lock is freed: once the Job is done, whether it succeeded or
+	 * was given up (the default), or once it starts.
+	 */
+	readonly until?: "done" | "started";
+}
+
 export interface JobOptions<Name extends string> {
 	/** The queue the Job runs on. Several Jobs can share one. */
 	readonly queue: QueueResource<Name>;
@@ -62,6 +79,23 @@ export interface JobOptions<Name extends string> {
 	 * Default 1 minute. On AWS a run also ends with the Function's own timeout.
 	 */
 	readonly timeout?: Duration.Input;
+}
+
+/** What `Job.Class(tag)` returns: a Unique job's class when the options have `unique`. */
+export interface JobClassBuilder<Self> {
+	<const F extends PayloadFields, const Name extends string, E = never, R = never>(
+		fields: F,
+		options: JobOptions<Name> & {
+			/** Drops a dispatch while another with the same key is queued or running. */
+			readonly unique: UniqueOptions<Payload<F>>;
+		},
+		handler: (payload: Payload<F>, run: JobRun) => Effect.Effect<void, E, R>,
+	): JobClass<Self, F, Name, R | PayloadRequirements<F>, true>;
+	<const F extends PayloadFields, const Name extends string, E = never, R = never>(
+		fields: F,
+		options: JobOptions<Name> & { readonly unique?: undefined },
+		handler: (payload: Payload<F>, run: JobRun) => Effect.Effect<void, E, R>,
+	): JobClass<Self, F, Name, R | PayloadRequirements<F>>;
 }
 
 /** A run's time limit when the Job gives none. */
@@ -96,6 +130,8 @@ export interface JobEnvelope {
 	 * the Platform holds a message: delivered early, it is delayed again.
 	 */
 	readonly due?: number | undefined;
+	/** The Lock a Unique job holds: its store key and token, freed when it is done or started. */
+	readonly unique?: { readonly lock: string; readonly token: string } | undefined;
 }
 
 const Envelope = Schema.Struct({
@@ -105,6 +141,7 @@ const Envelope = Schema.Struct({
 	backoff: Schema.Array(Schema.Number),
 	timeout: Schema.optional(Schema.Number),
 	due: Schema.optional(Schema.Number),
+	unique: Schema.optional(Schema.Struct({ lock: Schema.String, token: Schema.String })),
 });
 
 /** A payload whose rows were loaded, the row that is gone, or why it doesn't fit the fields. */
@@ -121,6 +158,13 @@ export interface JobInfo {
 	readonly tries: number;
 	readonly backoff: readonly number[];
 	readonly timeout: number;
+	readonly unique:
+		| {
+				readonly key: (payload: unknown) => string;
+				readonly millis: number;
+				readonly until: "done" | "started";
+		  }
+		| undefined;
 	readonly encode: (payload: unknown) => Effect.Effect<unknown, Schema.SchemaError>;
 	readonly load: (wire: unknown) => Effect.Effect<Loaded, unknown, any>;
 	readonly handle: (payload: unknown, run: JobRun) => Effect.Effect<void, unknown, any>;
@@ -130,9 +174,16 @@ export const JobTypeId = "~spacefn/Job";
 
 /**
  * A Job class, from `Job.Class`. `R` is what running it needs, for the check
- * in `App.make` when the App's entry lists it in `jobs`.
+ * in `App.make` when the App's entry lists it in `jobs`. `Unique` is true for
+ * a Unique job, whose dispatch takes a Lock.
  */
-export interface JobClass<Self, F extends PayloadFields, Name extends string, R> {
+export interface JobClass<
+	Self,
+	F extends PayloadFields,
+	Name extends string,
+	R,
+	Unique extends boolean = false,
+> {
 	new (payload: Payload<F>): Payload<F>;
 	readonly [JobTypeId]: JobInfo;
 	readonly tag: string;
@@ -140,21 +191,26 @@ export interface JobClass<Self, F extends PayloadFields, Name extends string, R>
 	readonly queue: Name;
 	/**
 	 * Queues the Job. The App needs the queue in its `uses`. Rows are queued by
-	 * their key; the payload is encoded now, so a bad one fails here.
+	 * their key; the payload is encoded now, so a bad one fails here. `false`
+	 * when a Unique job's key is held, and the dispatch was dropped.
 	 */
 	dispatch(
 		payload: Payload<F>,
 		options?: DispatchOptions,
-	): Effect.Effect<void, QueueError, ResourceId<`queue:${Name}`>>;
+	): Effect.Effect<
+		boolean,
+		QueueError | (Unique extends true ? LockError : never),
+		ResourceId<`queue:${Name}`> | (Unique extends true ? Lock : never)
+	>;
 	readonly "~spacefn/self"?: Self;
 	readonly "~spacefn/requires"?: (_: never) => R;
 }
 
-export type AnyJob = JobClass<any, any, string, any>;
+export type AnyJob = JobClass<any, any, string, any, any>;
 
 /** What a Job class needs to run: its handler's and its rows' services, and its queue. */
 export type JobRequirements<J> =
-	J extends JobClass<any, any, infer N, infer R> ? R | ResourceId<`queue:${N}`> : never;
+	J extends JobClass<any, any, infer N, infer R, any> ? R | ResourceId<`queue:${N}`> : never;
 
 export const isJob = (value: unknown): value is AnyJob => Predicate.hasProperty(value, JobTypeId);
 
@@ -172,6 +228,37 @@ const checkTries = (tag: string, tries: number) => {
 		throw new Error(`Job ${tag}: tries must be a whole number of at least 1, got ${tries}`);
 	return tries;
 };
+
+const checkUnique = (tag: string, unique: UniqueOptions<any> | undefined): JobInfo["unique"] => {
+	if (unique === undefined) return undefined;
+	const millis = Duration.toMillis(Duration.fromInputUnsafe(unique.for));
+	if (!Number.isFinite(millis) || millis <= 0)
+		throw new Error(`Job ${tag}: unique.for must be a time above zero`);
+	return { key: unique.key, millis, until: unique.until ?? "done" };
+};
+
+/** Frees a Unique job's Lock; one that fails frees itself once its time passes. */
+const releaseUnique = (envelope: {
+	readonly job: string;
+	readonly unique?: JobEnvelope["unique"];
+}) =>
+	envelope.unique === undefined
+		? Effect.void
+		: Effect.gen(function* () {
+				const { lock, token } = envelope.unique!;
+				const store = yield* Effect.serviceOption(Lock);
+				if (Option.isNone(store)) return;
+				yield* store.value
+					.release(lock, token)
+					.pipe(
+						Effect.catchCause((cause) =>
+							Effect.logWarning(
+								`Job ${envelope.job}: its unique Lock wasn't freed; it frees in its time`,
+								cause,
+							),
+						),
+					);
+			});
 
 const checkTimeout = (tag: string, timeout: Duration.Input | undefined) => {
 	if (timeout === undefined) return DEFAULT_TIMEOUT_MILLIS;
@@ -261,12 +348,12 @@ export const JobDispatcher = Context.Reference<JobDispatcherShape | undefined>(
  * Job is sent once the transaction commits, and not at all when it rolls back.
  */
 export const Class =
-	<Self = never>(tag: string) =>
-	<const F extends PayloadFields, const Name extends string, E = never, R = never>(
-		fields: F,
-		options: JobOptions<Name>,
-		handler: (payload: Payload<F>, run: JobRun) => Effect.Effect<void, E, R>,
-	): JobClass<Self, F, Name, R | PayloadRequirements<F>> => {
+	<Self = never>(tag: string): JobClassBuilder<Self> =>
+	(
+		fields: PayloadFields,
+		options: JobOptions<string> & { readonly unique?: UniqueOptions<any> | undefined },
+		handler: (payload: any, run: JobRun) => Effect.Effect<void, unknown, unknown>,
+	): never => {
 		const queue = options.queue;
 		const info: JobInfo = {
 			tag,
@@ -275,6 +362,7 @@ export const Class =
 			tries: checkTries(tag, options.tries ?? 3),
 			backoff: millis(options.backoff),
 			timeout: checkTimeout(tag, options.timeout),
+			unique: checkUnique(tag, options.unique),
 			...payloadCodec(fields),
 			handle: handler as JobInfo["handle"],
 		};
@@ -294,12 +382,22 @@ export const Class =
 								}),
 						),
 					);
+					// A Unique job takes its Lock now, so of two dispatches at once only one is sent.
+					let unique: JobEnvelope["unique"];
+					if (info.unique) {
+						const lock = `lock:job:${tag}:${info.unique.key(payload)}`;
+						const token = crypto.randomUUID();
+						const store = yield* Lock;
+						if (!(yield* store.acquire(lock, token, info.unique.millis))) return false;
+						unique = { lock, token };
+					}
 					const envelope: JobEnvelope = {
 						job: tag,
 						payload: wire,
 						tries: dispatch.tries === undefined ? info.tries : checkTries(tag, dispatch.tries),
 						backoff: dispatch.backoff === undefined ? info.backoff : millis(dispatch.backoff),
 						timeout: info.timeout,
+						...(unique ? { unique } : {}),
 					};
 					const dispatcher = yield* JobDispatcher;
 					const handle = dispatcher ? undefined : yield* info.queueResource;
@@ -320,9 +418,12 @@ export const Class =
 					});
 					// Inside a transaction it waits for the commit: a worker would not find the rows yet,
 					// and a rollback must not leave the Job behind.
+					// A Unique job's Lock is freed when its send fails, so the next dispatch isn't dropped.
+					const sent = unique ? send.pipe(Effect.tapError(() => releaseUnique(envelope))) : send;
 					const deferred = yield* AfterCommit;
-					if (deferred) return void deferred.push(send);
-					return yield* send;
+					if (deferred) deferred.push(sent);
+					else yield* sent;
+					return true;
 				}).pipe(
 					Effect.withSpan("job.dispatch", {
 						attributes: { "job.name": tag, "messaging.destination.name": info.queue },
@@ -334,7 +435,7 @@ export const Class =
 			}
 		}
 		Object.defineProperty(Job, "name", { value: tag });
-		return Job as unknown as JobClass<Self, F, Name, R | PayloadRequirements<F>>;
+		return Job as never;
 	};
 
 /** How a run ended, for the consumer to settle the message. */
@@ -372,90 +473,97 @@ export const runEnvelope = (
 			return "dropped" as const;
 		}
 		const envelope = decoded.value;
-		if (envelope.due !== undefined) {
-			const wait = envelope.due - (yield* Clock.currentTimeMillis);
-			if (wait > 0) {
-				const sender = yield* Queue;
-				const delay = Duration.millis(Math.min(wait, sender.maxDelay ?? wait));
-				const sent = yield* Effect.exit(sender.send(queue, envelope, { delay }));
-				if (Exit.isSuccess(sent)) return "postponed" as const;
-				// Not sent again: this delivery stays, and comes back by itself.
-				yield* Effect.logWarning(`Job ${envelope.job} couldn't be delayed again`, sent.cause);
-				return { retryIn: undefined };
+		const outcome: RunOutcome = yield* Effect.gen(function* () {
+			if (envelope.due !== undefined) {
+				const wait = envelope.due - (yield* Clock.currentTimeMillis);
+				if (wait > 0) {
+					const sender = yield* Queue;
+					const delay = Duration.millis(Math.min(wait, sender.maxDelay ?? wait));
+					const sent = yield* Effect.exit(sender.send(queue, envelope, { delay }));
+					if (Exit.isSuccess(sent)) return "postponed" as const;
+					// Not sent again: this delivery stays, and comes back by itself.
+					yield* Effect.logWarning(`Job ${envelope.job} couldn't be delayed again`, sent.cause);
+					return { retryIn: undefined };
+				}
 			}
-		}
-		const { backoff } = envelope;
-		const backoffAt = (attempt: number) =>
-			backoff.length === 0 ? undefined : backoff[Math.min(attempt, backoff.length) - 1];
-		// Kept with why it failed, so it can be read and sent again; never dropped unseen.
-		const giveUp = (why: string, cause?: Cause.Cause<unknown> | SpaceError) =>
-			Effect.gen(function* () {
-				const to = failedQueue(queue);
-				const error =
-					cause === undefined
-						? undefined
-						: (Cause.isCause(cause) ? Cause.pretty(cause) : cause.message).slice(0, 2000);
-				const failed = { at: yield* Clock.currentTimeMillis, attempts: run.attempts, why, error };
-				// No Queue at all (a consumer run by hand) counts as not moved.
-				const sender = yield* Effect.serviceOption(Queue);
-				const kept = yield* Effect.exit(
-					Option.isSome(sender)
-						? sender.value.send(to, { ...envelope, failed })
-						: Effect.fail(new QueueError({ queue: to, message: "no Queue service" })),
-				);
-				if (Exit.isSuccess(kept)) {
+			const { backoff } = envelope;
+			const backoffAt = (attempt: number) =>
+				backoff.length === 0 ? undefined : backoff[Math.min(attempt, backoff.length) - 1];
+			// Kept with why it failed, so it can be read and sent again; never dropped unseen.
+			const giveUp = (why: string, cause?: Cause.Cause<unknown> | SpaceError) =>
+				Effect.gen(function* () {
+					const to = failedQueue(queue);
+					const error =
+						cause === undefined
+							? undefined
+							: (Cause.isCause(cause) ? Cause.pretty(cause) : cause.message).slice(0, 2000);
+					const failed = { at: yield* Clock.currentTimeMillis, attempts: run.attempts, why, error };
+					// No Queue at all (a consumer run by hand) counts as not moved.
+					const sender = yield* Effect.serviceOption(Queue);
+					const kept = yield* Effect.exit(
+						Option.isSome(sender)
+							? sender.value.send(to, { ...envelope, failed })
+							: Effect.fail(new QueueError({ queue: to, message: "no Queue service" })),
+					);
+					if (Exit.isSuccess(kept)) {
+						yield* Effect.logError(
+							`Job ${envelope.job} ${why} after ${run.attempts} tries, moved to queue "${to}"`,
+							cause,
+						);
+						return "failed" as const;
+					}
+					// Not kept: it stays on its queue, where the Platform's own limit ends it.
 					yield* Effect.logError(
-						`Job ${envelope.job} ${why} after ${run.attempts} tries, moved to queue "${to}"`,
-						cause,
+						`Job ${envelope.job} ${why} after ${run.attempts} tries and couldn't be moved to queue "${to}"`,
+						kept.cause,
 					);
-					return "failed" as const;
-				}
-				// Not kept: it stays on its queue, where the Platform's own limit ends it.
-				yield* Effect.logError(
-					`Job ${envelope.job} ${why} after ${run.attempts} tries and couldn't be moved to queue "${to}"`,
-					kept.cause,
-				);
-				return { retryIn: backoffAt(run.attempts) };
-			});
-		// Its earlier runs never finished (the process died or was ended), or they would have counted.
-		if (run.attempts > envelope.tries)
-			return yield* giveUp(`never finished in ${envelope.tries} runs`);
-		const retryOr = (why: string, cause: Cause.Cause<unknown> | SpaceError) =>
-			run.attempts >= envelope.tries
-				? giveUp(why, cause)
-				: Effect.logWarning(`Job ${envelope.job} ${why}, retrying`, cause).pipe(
-						Effect.as({ retryIn: backoffAt(run.attempts) }),
-					);
-		const job = jobs.find((candidate) => jobInfo(candidate).tag === envelope.job);
-		if (!job) return yield* retryOr("has no class", noJob(queue, envelope.job));
-		const info = jobInfo(job);
-		const most = Math.min(envelope.timeout ?? DEFAULT_TIMEOUT_MILLIS, limit);
-		const exit = yield* Effect.exit(
-			Effect.gen(function* () {
-				const loaded = yield* info.load(envelope.payload);
-				if ("unreadable" in loaded) return loaded;
-				if (!loaded.found) {
-					yield* Effect.logWarning(`Job ${info.tag}: ${loaded.missing} is gone, dropped`);
-					return "dropped" as const;
-				}
-				yield* info.handle(new (job as any)(loaded.payload), run);
-				return "done" as const;
-			}).pipe(Effect.timeoutOption(Duration.millis(most)), Effect.withSpan(`Job ${info.tag}`)),
-		);
-		if (Exit.isFailure(exit)) return yield* retryOr("failed", exit.cause);
-		if (Option.isSome(exit.value)) {
-			const outcome = exit.value.value;
-			if (typeof outcome === "string") return outcome;
-			// The same on every try (a payload from before a deploy changed the fields): kept now.
-			return yield* giveUp(
-				"has a payload that doesn't fit its fields",
-				Cause.fail(outcome.unreadable),
+					return { retryIn: backoffAt(run.attempts) };
+				});
+			// Its earlier runs never finished (the process died or was ended), or they would have counted.
+			if (run.attempts > envelope.tries)
+				return yield* giveUp(`never finished in ${envelope.tries} runs`);
+			const retryOr = (why: string, cause: Cause.Cause<unknown> | SpaceError) =>
+				run.attempts >= envelope.tries
+					? giveUp(why, cause)
+					: Effect.logWarning(`Job ${envelope.job} ${why}, retrying`, cause).pipe(
+							Effect.as({ retryIn: backoffAt(run.attempts) }),
+						);
+			const job = jobs.find((candidate) => jobInfo(candidate).tag === envelope.job);
+			if (!job) return yield* retryOr("has no class", noJob(queue, envelope.job));
+			const info = jobInfo(job);
+			const most = Math.min(envelope.timeout ?? DEFAULT_TIMEOUT_MILLIS, limit);
+			const exit = yield* Effect.exit(
+				Effect.gen(function* () {
+					const loaded = yield* info.load(envelope.payload);
+					if ("unreadable" in loaded) return loaded;
+					if (!loaded.found) {
+						yield* Effect.logWarning(`Job ${info.tag}: ${loaded.missing} is gone, dropped`);
+						return "dropped" as const;
+					}
+					if (info.unique?.until === "started") yield* releaseUnique(envelope);
+					yield* info.handle(new (job as any)(loaded.payload), run);
+					return "done" as const;
+				}).pipe(Effect.timeoutOption(Duration.millis(most)), Effect.withSpan(`Job ${info.tag}`)),
 			);
-		}
-		return yield* retryOr(
-			`ran longer than ${Duration.format(Duration.millis(most))}`,
-			Cause.fail("timeout"),
-		);
+			if (Exit.isFailure(exit)) return yield* retryOr("failed", exit.cause);
+			if (Option.isSome(exit.value)) {
+				const outcome = exit.value.value;
+				if (typeof outcome === "string") return outcome;
+				// The same on every try (a payload from before a deploy changed the fields): kept now.
+				return yield* giveUp(
+					"has a payload that doesn't fit its fields",
+					Cause.fail(outcome.unreadable),
+				);
+			}
+			return yield* retryOr(
+				`ran longer than ${Duration.format(Duration.millis(most))}`,
+				Cause.fail("timeout"),
+			);
+		});
+		// A Unique job's Lock is freed once it is done, succeeded or given up; not between tries.
+		if (outcome === "done" || outcome === "dropped" || outcome === "failed")
+			yield* releaseUnique(envelope);
+		return outcome;
 	}).pipe(
 		Effect.withSpan("job.run", {
 			attributes: { "messaging.message.id": run.id, "messaging.attempts": run.attempts },

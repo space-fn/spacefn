@@ -84,7 +84,7 @@ Rules worth knowing:
 - A run longer than the Job's `timeout` (default 1 minute) is interrupted and counts as failed, so one stuck Job doesn't hold up its queue. On AWS a run also ends with the Function's own timeout of 30 seconds.
 - Dispatched inside `Db.transaction`, a Job is sent once the transaction commits, so its worker finds the rows, and not at all when it rolls back. This goes for Jobs that listen to an Event too. If the send fails after the commit, the request fails while the rows stay.
 - The handler gets the run as a second argument: `run.attempts` is 1 on the first, `run.id` identifies the message in logs.
-- Several Jobs can share a queue. Delivery is at least once on every Platform, so a Job may run twice: make its handler safe for that. There are no unique Jobs either: the same Job dispatched twice is queued twice. Where a second run would do harm (a charge, an email), have the handler check first, with a row or a `Kv` key it writes when done, or pass an `idempotencyKey` as `SendDueMail` does.
+- Several Jobs can share a queue. Delivery is at least once on every Platform, so a Job may run twice: make its handler safe for that. The same Job dispatched twice is queued twice, unless it is a Unique job (below). Where a second run would do harm (a charge, an email), have the handler check first, with a row or a `Kv` key it writes when done, or pass an `idempotencyKey` as `SendDueMail` does.
 
 On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Node it is a table in the state database, and the jobs process runs it, one Job of a queue at a time unless the queue sets `concurrency`: a slow Job holds back the ones behind it on its queue, and another jobs process on the same state database adds a second at a time. A message whose process died is delivered again about a minute later.
 
@@ -101,6 +101,28 @@ Without it, each Platform runs as many as it likes. With it:
 - **Node** runs up to 5 of a batch side by side, and claims at least 5 messages at a time. Each jobs process has its own 5.
 - **Cloudflare** runs up to 5 batches at once, each batch one message after another (the consumer's `maxConcurrency`).
 - **AWS** runs up to 5 batches at once, each one message after another (the event source's maximum concurrency). Lambda can't go below 2, so `concurrency: 1` stops the deploy: to run one Job per key at a time, make it a Unique job instead.
+
+### Unique jobs
+
+A Unique job drops a second dispatch with the same key while the first is queued or running: a shop synced once, however often it is asked for.
+
+```ts [modules/shops/jobs.ts]
+export class SyncShop extends Job.Class<SyncShop>("SyncShop")(
+	{ shopId: Schema.String },
+	{ queue: Sync, unique: { key: ({ shopId }) => shopId, for: "10 minutes" } },
+	({ shopId }) => syncShop(shopId),
+) {}
+
+const sent = yield* SyncShop.dispatch({ shopId }); // false: a duplicate, dropped
+```
+
+`dispatch` takes a [Lock](./6-services.md#lock) on the key, and returns `false` without queuing anything when another holds it. The Lock is freed:
+
+- when the Job is done, whether it succeeded or was given up (the default, `until: "done"`). Not between tries: a retry still holds it.
+- when the Job starts, with `until: "started"`, so a dispatch while it runs is queued again.
+- always once `for` passes, so a worker that died can't keep it. `for` is required: make it longer than the Job takes, retries included.
+
+There is no "last one wins": the second dispatch is dropped, not the first. Dispatched inside `Db.transaction`, the Lock is taken at once and the Job sent after the commit; a rollback leaves the Lock until `for` passes.
 
 ### Failed Jobs
 

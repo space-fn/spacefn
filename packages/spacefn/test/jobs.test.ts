@@ -23,6 +23,7 @@ import {
 	scheduleCrons,
 	toUtc,
 } from "../src/jobs/schedule.ts";
+import { Lock } from "../src/services/lock.ts";
 import { Queue, QueueError, QueueInbox } from "../src/services/queue.ts";
 import { RateLimiter, RateLimiterError } from "../src/services/rate-limiter.ts";
 
@@ -71,6 +72,94 @@ const run = (body: unknown, attempts = 1) =>
 /** What dispatching sends, read back from the memory queue. */
 const sent = Effect.gen(function* () {
 	return (yield* (yield* QueueInbox).messages).map((message) => message.body);
+});
+
+const Sync = Queue.make("sync");
+const shops: string[] = [];
+let shopFails = false;
+class SyncShop extends Job.Class<SyncShop>("SyncShop")(
+	{ shopId: Schema.String },
+	{ queue: Sync, tries: 2, unique: { key: ({ shopId }) => shopId, for: "10 minutes" } },
+	({ shopId }) =>
+		shopFails ? Effect.fail("shop down") : Effect.sync(() => void shops.push(shopId)),
+) {}
+/** What SyncLate runs while it runs: a dispatch of itself, set by its test. */
+let duringLate: Effect.Effect<boolean, unknown, any> = Effect.succeed(false);
+class SyncLate extends Job.Class<SyncLate>("SyncLate")(
+	{ shopId: Schema.String },
+	{ queue: Sync, unique: { key: ({ shopId }) => shopId, for: "1 minute", until: "started" } },
+	({ shopId }) =>
+		Effect.gen(function* () {
+			// Freed as it starts: a dispatch from inside the run is sent.
+			shops.push(`${shopId} again ${yield* duringLate}`);
+		}),
+) {}
+const uniqueServices = Layer.mergeAll(
+	Sync.layer.pipe(Layer.provideMerge(Queue.memory)),
+	Lock.memory,
+);
+/** Runs the last message sent to the sync queue, as its consumer would. */
+const runLast = (attempts = 1) =>
+	Effect.gen(function* () {
+		const body = (yield* sent).at(-1);
+		return yield* runEnvelope("sync", [SyncShop, SyncLate], body, { id: "m", attempts });
+	});
+
+describe("Unique jobs", () => {
+	it.effect("drop a second dispatch with the same key until the first is done", () =>
+		Effect.gen(function* () {
+			shops.length = 0;
+			shopFails = false;
+			expect(yield* SyncShop.dispatch({ shopId: "a" })).toBe(true);
+			expect(yield* SyncShop.dispatch({ shopId: "a" })).toBe(false);
+			expect(yield* SyncShop.dispatch({ shopId: "b" })).toBe(true);
+			expect((yield* sent).length).toBe(2);
+			// b ran; a is still held.
+			expect(yield* runLast()).toBe("done");
+			expect(yield* SyncShop.dispatch({ shopId: "a" })).toBe(false);
+			expect(yield* SyncShop.dispatch({ shopId: "b" })).toBe(true);
+			expect(shops).toEqual(["b"]);
+		}).pipe(Effect.provide(uniqueServices)),
+	);
+
+	it.effect(
+		"keep the Lock between tries, free it when given up, and always once `for` passes",
+		() =>
+			Effect.gen(function* () {
+				shopFails = true;
+				expect(yield* SyncShop.dispatch({ shopId: "c" })).toBe(true);
+				expect(yield* runLast(1)).toEqual({ retryIn: undefined });
+				expect(yield* SyncShop.dispatch({ shopId: "c" })).toBe(false);
+				expect(yield* runLast(2)).toBe("failed");
+				expect(yield* SyncShop.dispatch({ shopId: "c" })).toBe(true);
+				// Never run: held until its 10 minutes pass.
+				expect(yield* SyncShop.dispatch({ shopId: "c" })).toBe(false);
+				yield* TestClock.adjust("10 minutes");
+				expect(yield* SyncShop.dispatch({ shopId: "c" })).toBe(true);
+				shopFails = false;
+			}).pipe(Effect.provide(uniqueServices)),
+	);
+
+	it.effect('free the Lock as the Job starts with `until: "started"`', () =>
+		Effect.gen(function* () {
+			shops.length = 0;
+			duringLate = SyncLate.dispatch({ shopId: "d" });
+			expect(yield* SyncLate.dispatch({ shopId: "d" })).toBe(true);
+			expect(yield* SyncLate.dispatch({ shopId: "d" })).toBe(false);
+			expect(yield* runLast()).toBe("done");
+			expect(shops).toEqual(["d again true"]);
+		}).pipe(Effect.provide(uniqueServices)),
+	);
+
+	it("need a time above zero", () => {
+		expect(() =>
+			Job.Class("Bad")(
+				{},
+				{ queue: Sync, unique: { key: () => "k", for: "0 seconds" } },
+				() => Effect.void,
+			),
+		).toThrow(/unique.for/);
+	});
 });
 
 describe("Job", () => {
