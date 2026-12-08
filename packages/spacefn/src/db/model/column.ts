@@ -120,6 +120,15 @@ const jsonScalar = (value: unknown) =>
 	typeof value === "string" ||
 	(typeof value === "number" && Number.isFinite(value));
 
+/** What a column renders as, and its field's schema: for aggregates and `pluck`. */
+const parts = new WeakMap<object, { readonly schema: Schema.Top; readonly ref: Render }>();
+
+export const columnParts = (column: Column<unknown, unknown>) => {
+	const found = parts.get(column);
+	if (!found) throw new Error(`${column.field}: that isn't a Model's column`);
+	return found;
+};
+
 const expression = <M, A>(
 	field: string,
 	column: string,
@@ -141,7 +150,7 @@ const expression = <M, A>(
 	const order = (dir: string) => (): Order<M> => ({
 		render: (sql) => sql`${ref(sql)} ${sql.literal(dir)}`,
 	});
-	return {
+	const result: Column<M, A> = {
 		field,
 		column,
 		eq: compare("="),
@@ -168,6 +177,8 @@ const expression = <M, A>(
 		asc: order("ASC"),
 		desc: order("DESC"),
 	};
+	parts.set(result, { schema, ref });
+	return result;
 };
 
 /** Rows where every condition holds. */

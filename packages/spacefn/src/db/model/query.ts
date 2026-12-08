@@ -1,10 +1,18 @@
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema, Stream } from "effect";
 import type { SqlError, Statement } from "effect/sql";
 
 import { NotFound } from "../../errors.ts";
 import { guarded } from "../connection.ts";
 import { connectionOf } from "../database.ts";
-import { camel, makeColumn, snake, type Condition, type Order } from "./column.ts";
+import {
+	camel,
+	columnParts,
+	makeColumn,
+	snake,
+	type Column,
+	type Condition,
+	type Order,
+} from "./column.ts";
 import type { DbService } from "./model.ts";
 import type { BelongsToMany, Loaded, ModelLike, Relation, RelationOf } from "./relation.ts";
 
@@ -37,6 +45,9 @@ export interface Paginated<A> {
 	readonly pages: number;
 }
 
+/** The changes a bulk `update` takes: any of the Model's update fields. */
+type ChangesOf<C> = C extends { readonly update: { readonly Type: infer U } } ? Partial<U> : never;
+
 /**
  * A query over one Model's table, built from its static `query()`. Nothing runs until
  * `first`, `firstOrFail`, `get`, `count` or `paginate`, which need the Model's database service.
@@ -62,6 +73,48 @@ export interface Query<C extends ModelLike, M = InstanceType<C>, R = DbService<C
 	 * One page of rows, by offset, and the count of them all: two queries. It sets
 	 * the limit and offset itself. Keep an `orderBy`, or pages may overlap.
 	 */
+	/**
+	 * The sum of a number column over every row the query matches, 0 when there are none.
+	 * Like `count`, the aggregates leave out the order, limit and offset.
+	 */
+	readonly sum: <A extends number | null>(
+		column: Column<InstanceType<C>, A>,
+	) => Effect.Effect<number, SqlError.SqlError, R>;
+	/** The average of a number column, or none when no row has a value. */
+	readonly avg: <A extends number | null>(
+		column: Column<InstanceType<C>, A>,
+	) => Effect.Effect<Option.Option<number>, SqlError.SqlError, R>;
+	/** The least value of a column, or none when no row has a value. */
+	readonly min: <A>(
+		column: Column<InstanceType<C>, A>,
+	) => Effect.Effect<Option.Option<Exclude<A, null>>, SqlError.SqlError, R>;
+	/** The greatest value of a column, or none when no row has a value. */
+	readonly max: <A>(
+		column: Column<InstanceType<C>, A>,
+	) => Effect.Effect<Option.Option<Exclude<A, null>>, SqlError.SqlError, R>;
+	/** Whether any row matches. */
+	readonly exists: () => Effect.Effect<boolean, SqlError.SqlError, R>;
+	/** One column of each row, in the query's order, limit and offset. */
+	readonly pluck: <A>(
+		column: Column<InstanceType<C>, A>,
+	) => Effect.Effect<readonly A[], SqlError.SqlError, R>;
+	/**
+	 * Sets `changes` on every row the query matches, in one statement, and gives how
+	 * many rows changed. The fields that set themselves, such as `updatedAt`, are set
+	 * too. An order, limit or offset on the query is a defect.
+	 */
+	readonly update: (changes: ChangesOf<C>) => Effect.Effect<number, SqlError.SqlError, R>;
+	/**
+	 * Deletes every row the query matches, in one statement, and gives how many.
+	 * An order, limit or offset on the query is a defect.
+	 */
+	readonly delete: () => Effect.Effect<number, SqlError.SqlError, R>;
+	/**
+	 * Every row the query matches, `size` at a time, ordered by primary key: each
+	 * batch is one query, which starts after the last key of the one before. Loaded
+	 * relations come with each batch. An order, limit or offset on the query is a defect.
+	 */
+	readonly chunk: (size: number) => Stream.Stream<readonly M[], SqlError.SqlError, R>;
 	readonly paginate: (options: {
 		readonly page: number;
 		readonly perPage: number;
@@ -256,6 +309,12 @@ const run = (ctor: ModelLike, state: State): Effect.Effect<Row[], SqlError.SqlEr
 		return rows;
 	});
 
+/** The `SET` of a bulk update, from the Model: see `model.ts`. */
+type Sets = (
+	sql: Statement.Constructor,
+	changes: Record<string, unknown>,
+) => Effect.Effect<Statement.Fragment[]>;
+
 /** Each query's state, so `pipe` can read what a Scope built. */
 const states = new WeakMap<object, State>();
 
@@ -278,6 +337,54 @@ export const makeQuery = <C extends ModelLike, M, R>(
 		Effect.map(run(ctor, { ...state, limit: 1 }), (rows) =>
 			Option.fromNullishOr(rows[0]),
 		) as Effect.Effect<Option.Option<M>, SqlError.SqlError, R>;
+	const scalar = (select: (sql: Statement.Constructor) => Statement.Fragment) =>
+		Effect.gen(function* () {
+			const { sql, run } = yield* dbFor(ctor);
+			const { where } = render(sql, state);
+			const [row] = yield* run(
+				sql<{ v: unknown }>`SELECT ${select(sql)} AS v FROM ${sql(ctor.table)}${where}`,
+			);
+			return row?.v ?? null;
+		});
+	const number = (fn: string) => (column: Column<any, any>) =>
+		Effect.map(
+			scalar((sql) => sql`${sql.literal(fn)}(${columnParts(column).ref(sql)})`),
+			(v) => (v === null ? Option.none() : Option.some(Number(v))),
+		);
+	const extreme = (fn: string) => (column: Column<any, any>) => {
+		const { ref, schema } = columnParts(column);
+		const decode = Schema.decodeUnknownSync(schema as Schema.Codec<unknown, unknown>);
+		return Effect.map(
+			scalar((sql) => sql`${sql.literal(fn)}(${ref(sql)})`),
+			(v) => (v === null ? Option.none() : Option.some(decode(v))),
+		) as Effect.Effect<any, SqlError.SqlError, R>;
+	};
+	/** Dies when the query has what a one-statement write or `chunk` can't honour. */
+	const plain = (what: string) =>
+		state.orders.length || state.limit !== undefined || state.offset !== undefined
+			? Effect.die(
+					new Error(
+						`${ctor.identifier}.query().${what}: an order, limit or offset can't apply here`,
+					),
+				)
+			: Effect.void;
+	const key = makeColumn(ctor.table, ctor.primaryKey, ctor.fields[ctor.primaryKey] as Schema.Top);
+	const write = (
+		what: string,
+		statement: (
+			sql: Statement.Constructor,
+			where: Statement.Fragment,
+		) => Effect.Effect<Statement.Fragment>,
+	) =>
+		Effect.gen(function* () {
+			yield* plain(what);
+			const { sql, run } = yield* dbFor(ctor);
+			const { where } = render(sql, state);
+			const rows = yield* run(
+				sql`${yield* statement(sql, where)} RETURNING ${sql(snake(ctor.primaryKey))}`,
+			);
+			return rows.length;
+		}) as Effect.Effect<number, SqlError.SqlError, R>;
 	const query: Query<C, M, R> = {
 		where: (...conditions) => next({ wheres: [...state.wheres, ...conditions] }),
 		orderBy: (...orders) => next({ orders: [...state.orders, ...orders] }),
@@ -305,6 +412,76 @@ export const makeQuery = <C extends ModelLike, M, R>(
 			),
 		get,
 		count,
+		sum: (column) =>
+			Effect.map(
+				number("SUM")(column),
+				Option.getOrElse(() => 0),
+			) as Effect.Effect<number, SqlError.SqlError, R>,
+		avg: (column) =>
+			number("AVG")(column) as Effect.Effect<Option.Option<number>, SqlError.SqlError, R>,
+		min: extreme("MIN"),
+		max: extreme("MAX"),
+		exists: () =>
+			Effect.gen(function* () {
+				const { sql, run } = yield* dbFor(ctor);
+				const { where } = render(sql, state);
+				const rows = yield* run(sql`SELECT 1 AS v FROM ${sql(ctor.table)}${where} LIMIT 1`);
+				return rows.length > 0;
+			}) as Effect.Effect<boolean, SqlError.SqlError, R>,
+		pluck: (column) =>
+			Effect.gen(function* () {
+				const { ref, schema } = columnParts(column as Column<unknown, unknown>);
+				const { sql, run } = yield* dbFor(ctor);
+				const { where, rest } = render(sql, state);
+				const rows = yield* run(
+					sql<{ v: unknown }>`SELECT ${ref(sql)} AS v FROM ${sql(ctor.table)}${where}${rest}`,
+				);
+				const decode = Schema.decodeUnknownSync(schema as Schema.Codec<unknown, unknown>);
+				return rows.map((row) => decode(row.v));
+			}) as Effect.Effect<any, SqlError.SqlError, R>,
+		update: (changes) =>
+			write("update", (sql, where) =>
+				Effect.map(
+					(ctor as unknown as { "~spacefn/sets": Sets })["~spacefn/sets"](
+						sql,
+						changes as Record<string, unknown>,
+					),
+					(sets) => sql`UPDATE ${sql(ctor.table)} SET ${sql.csv(sets)}${where}`,
+				),
+			),
+		delete: () =>
+			write("delete", (sql, where) => Effect.succeed(sql`DELETE FROM ${sql(ctor.table)}${where}`)),
+		chunk: (size) =>
+			Stream.unwrap(
+				Effect.gen(function* () {
+					yield* plain("chunk");
+					if (!Number.isInteger(size) || size < 1)
+						return yield* Effect.die(
+							new Error(
+								`${ctor.identifier}.query().chunk: size must be a whole number from 1, not ${size}`,
+							),
+						);
+					return Stream.paginate(Option.none<unknown>(), (after) =>
+						Effect.map(
+							run(ctor, {
+								...state,
+								wheres: Option.isSome(after)
+									? [...state.wheres, key.gt(after.value)]
+									: state.wheres,
+								orders: [key.asc()],
+								limit: size,
+							}),
+							(rows) =>
+								[
+									rows.length ? [rows] : [],
+									rows.length < size
+										? Option.none()
+										: Option.some(Option.some(rows.at(-1)![ctor.primaryKey])),
+								] as const,
+						),
+					);
+				}),
+			) as Stream.Stream<any, SqlError.SqlError, R>,
 		paginate: ({ page, perPage }) =>
 			Effect.gen(function* () {
 				for (const [name, value] of [

@@ -240,6 +240,46 @@ export const Class =
 				const rows = yield* run(sql`INSERT INTO ${sql(table)} ${insert} RETURNING *`);
 				return one(yield* decodeRows(ctor, rows));
 			});
+		/**
+		 * The `SET` of a bulk update: `changes`, and the fields that set themselves
+		 * (`updatedAt`). A Translated field is merged, as on an instance.
+		 */
+		const sets = (sql: Statement.Constructor, changes: Record<string, unknown>) =>
+			Effect.gen(function* () {
+				const fields = (Base.update as Schema.Struct<Schema.Struct.Fields>).fields;
+				const picked = Object.fromEntries(
+					Object.entries(fields).filter(
+						([field, schema]) => field in changes || hasDefault(schema as Schema.Top),
+					),
+				);
+				const struct = Schema.Struct(picked);
+				const made = yield* struct
+					.makeEffect(changes as never)
+					.pipe(Effect.catch(fail("query().update")));
+				const locale = yield* defaultLocale;
+				for (const field of translated)
+					if (field in changes && (changes[field] as Record<string, unknown>)[locale] === null)
+						return yield* Effect.die(
+							new Error(`${identifier}.query().update: ${field} needs its ${locale} value`),
+						);
+				const row = yield* Schema.encodeEffect(
+					struct as unknown as Schema.Codec<unknown, Record<string, unknown>>,
+				)(made).pipe(Effect.catch(fail("query().update")));
+				const plain = Object.fromEntries(
+					Object.entries(row).filter(([field]) => !translated.has(field)),
+				);
+				const out: Statement.Fragment[] = [];
+				if (Object.keys(plain).length) out.push(sql`${sql.update(toColumns(plain))}`);
+				for (const field of translated)
+					if (field in row) out.push(merge(sql, snake(field), JSON.parse(row[field] as string)));
+				if (out.length === 0)
+					return yield* Effect.die(
+						new Error(`${identifier}.query().update: there is nothing to set`),
+					);
+				return out;
+			});
+		Object.defineProperty(Base, "~spacefn/sets", { value: sets });
+
 		for (const field of Object.keys(columns))
 			if (!(field in Base)) Object.defineProperty(Base, field, { value: columns[field] });
 
