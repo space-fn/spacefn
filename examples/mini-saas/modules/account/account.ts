@@ -16,8 +16,8 @@ import type { Ability } from "spacefn/ui";
 import { AuthSecret } from "#infra/auth.ts";
 import { TwoFactor, User } from "#modules/users/models.ts";
 
-/** The purpose of the token SignIn answers when the user has two-factor on. */
-export const TWO_FACTOR = "two-factor";
+/** The token SignIn answers with when the user has two-factor on. */
+export const TwoFactorChallenge = SignedToken.make("two-factor", { ttl: "5 minutes" });
 
 const ISSUER = "mini-saas";
 
@@ -39,11 +39,7 @@ const hashes = (row: TwoFactor): string[] => JSON.parse(row.recoveryCodes) as st
 export const challengeFor = (user: User) =>
 	Effect.gen(function* () {
 		if (Option.isNone(yield* confirmedOf(user))) return null;
-		return yield* SignedToken.sign(
-			{ purpose: TWO_FACTOR, subject: String(user.id) },
-			yield* AuthSecret,
-			"5 minutes",
-		);
+		return yield* TwoFactorChallenge.issue(String(user.id), yield* AuthSecret);
 	});
 
 /**
@@ -136,7 +132,7 @@ export const signInTwoFactor = ({
 			limit: 10,
 			window: "15 minutes",
 		}).pipe(Effect.catchTag("RateLimiterError", Effect.die));
-		const claims = yield* SignedToken.verify(challenge, yield* AuthSecret, TWO_FACTOR).pipe(
+		const claims = yield* TwoFactorChallenge.verify(challenge, yield* AuthSecret).pipe(
 			Effect.catchTag("InvalidToken", () => Effect.fail(refused)),
 		);
 		const user = yield* User.find(Number(claims.subject));

@@ -7,7 +7,6 @@ import {
 	Conflict,
 	Password,
 	rateLimit,
-	SignedToken,
 	Unauthorized,
 } from "spacefn";
 
@@ -16,7 +15,7 @@ import { challengeFor } from "#modules/account/account.ts";
 
 import { SendPasswordReset, SendVerification } from "./jobs.ts";
 import { User } from "./models.ts";
-import { PASSWORD_RESET, resetSubject, VERIFY_EMAIL, verifySubject } from "./tokens.ts";
+import { PasswordReset, resetSubject, VerifyEmail, verifySubject } from "./tokens.ts";
 
 // Checked when no account has the email, so that takes as long as a wrong password.
 const NO_ACCOUNT =
@@ -164,9 +163,9 @@ const EXPIRED = new BadRequest({
 });
 
 /** The user a token from mail names, if it is still good. */
-const userOf = (token: string, purpose: string) =>
+const userOf = (token: string, kind: typeof PasswordReset | typeof VerifyEmail) =>
 	Effect.gen(function* () {
-		const claims = yield* SignedToken.verify(token, yield* AuthSecret, purpose);
+		const claims = yield* kind.verify(token, yield* AuthSecret);
 		const [id] = claims.subject.split(".");
 		const user = yield* User.find(Number(id));
 		return Option.isSome(user)
@@ -182,7 +181,7 @@ export const resetPassword = ({
 	readonly password: string;
 }) =>
 	Effect.gen(function* () {
-		const found = yield* userOf(token, PASSWORD_RESET);
+		const found = yield* userOf(token, PasswordReset);
 		if (Option.isNone(found) || found.value.subject !== (yield* resetSubject(found.value.user)))
 			return yield* EXPIRED;
 		const user = yield* found.value.user.update({ password: yield* hashOrBadRequest(password) });
@@ -194,7 +193,7 @@ export const resetPassword = ({
 /** Marks the email of the token's user verified. `false` when the token is no good. */
 export const verifyEmail = (token: string) =>
 	Effect.gen(function* () {
-		const found = yield* userOf(token, VERIFY_EMAIL);
+		const found = yield* userOf(token, VerifyEmail);
 		// A link mailed to an address the user has since changed doesn't verify the new one.
 		if (Option.isNone(found) || found.value.subject !== (yield* verifySubject(found.value.user)))
 			return false;

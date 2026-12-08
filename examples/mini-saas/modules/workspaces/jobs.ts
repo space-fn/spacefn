@@ -8,8 +8,8 @@ import { User } from "#modules/users/models.ts";
 import { InviteMail, ReceiptMail } from "./mail.ts";
 import { Invite, Member, Plan, Workspace } from "./models.ts";
 
-/** What invite links are signed for. */
-export const INVITE = "invite";
+/** The token in an invite link. */
+export const InviteLink = SignedToken.make("invite", { ttl: "7 days" });
 
 /** An invite link's subject: the invite and the email it went to. */
 export const inviteSubject = (invite: Invite) => `${invite.id}.${invite.email}`;
@@ -28,11 +28,7 @@ export class SendInvite extends Job.Class<SendInvite>("SendInvite")(
 		Effect.gen(function* () {
 			if (invite.acceptedAt !== null) return;
 			const workspace = yield* Workspace.findOrFail(invite.workspaceId);
-			const token = yield* SignedToken.sign(
-				{ purpose: INVITE, subject: inviteSubject(invite) },
-				yield* AuthSecret,
-				"7 days",
-			);
+			const token = yield* InviteLink.issue(inviteSubject(invite), yield* AuthSecret);
 			yield* Mail.send(
 				new InviteMail({
 					to: invite.email,
