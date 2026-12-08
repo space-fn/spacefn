@@ -223,7 +223,7 @@ export const decodeMetrics = (body: Json): MetricRow[] => {
 		const { app, platform, instance } = source(resourceMetrics.resource);
 		// Each instance sends its own cumulative totals: mixed into one series, they would
 		// read as a counter that jumps up and down.
-		const own = instance === undefined ? {} : { "service.instance.id": instance };
+		const own: Attributes = instance === undefined ? {} : { "service.instance.id": instance };
 		for (const scope of resourceMetrics.scopeMetrics ?? [])
 			for (const metric of scope.metrics ?? []) {
 				const kind = metric.sum
