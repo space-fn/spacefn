@@ -532,6 +532,19 @@ const checkPlatform = (app: AppConfig, folder: string, units: readonly PlannedUn
 			);
 };
 
+/** A Lambda's response is buffered, so an AWS App can't hold a Channel's stream open. */
+const checkChannels = (app: AppConfig, files: readonly string[]) => {
+	const first = files[0];
+	return app.platform !== "aws" || first === undefined
+		? Effect.void
+		: fail(
+				"CHANNEL_UNSUPPORTED",
+				`${first} declares a Channel, but App ${app.name} runs on AWS, which has no Channels`,
+				`Remove the Channel, or give App ${app.name} the Cloudflare or Node Platform in infra/app.ts. A live Query works on AWS.`,
+				first,
+			);
+};
+
 /** Checks one App's scanned folder against the Stack and works out everything codegen emits. */
 export const planApp = Effect.fnUntraced(function* (
 	tree: AppTree,
@@ -553,6 +566,7 @@ export const planApp = Effect.fnUntraced(function* (
 	const workflows = yield* planClasses(dir, "workflows", tree.workflows, "WF");
 	yield* checkPlatform(app, "durable-objects", durableObjects);
 	yield* checkPlatform(app, "workflows", workflows);
+	yield* checkChannels(app, tree.channelFiles);
 	yield* checkDbFolders(tree, stack.databases);
 
 	const all = yield* planRoutes(tree, dir, mode);

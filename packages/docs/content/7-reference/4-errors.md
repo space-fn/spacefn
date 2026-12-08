@@ -31,6 +31,7 @@ Found when `space gen`, `space dev`, `space build` or `space deploy` reads `infr
 | `APP_MODULE_MISSING`   | `App.make`'s `modules` lists a name with no `modules/<name>/` folder.                                |
 | `NAME_INVALID`         | A Stack, Database, Queue or other Resource has a name that isn't lowercase letters, digits and `-`.  |
 | `PLATFORM_UNSUPPORTED` | The App uses something its Platform doesn't run, such as a D1 database on Node.                      |
+| `CHANNEL_UNSUPPORTED`  | An App on AWS declares a Channel: a Lambda can't hold its stream open. Use Cloudflare or Node.       |
 | `GITIGNORE_SPACE`      | `.space/` is not in `.gitignore`.                                                                    |
 | `ENTRY_MISSING`        | The App has no `entry.ts`.                                                                           |
 | `ENTRY_LOAD`           | The App's `entry.ts` threw while a deploy read its Jobs and schedule.                                |
