@@ -35,6 +35,7 @@ import {
 	type Unchecked,
 } from "spacefn/internal/runtime";
 
+import { lockLayer } from "./lock.ts";
 import {
 	blobLayer,
 	bucketLayer,
@@ -83,13 +84,13 @@ const connect = (db: Unchecked<ManifestDb>): Effect.Effect<DbConnection, unknown
 
 /**
  * The AWS Platform's Capabilities, for the entry's `services` (through
- * `spacefn/platform`): Kv and RateLimiter on DynamoDB, Blob and Bucket on S3,
+ * `spacefn/platform`): Kv, RateLimiter and Lock on DynamoDB, Blob and Bucket on S3,
  * Queue on SQS, a Bus that only answers once (see `onceBus`), Mail that logs,
  * an `HttpClient`, and how databases connect. Names and URLs come from the
  * Function's environment, which the deploy sets.
  */
 export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
-	Layer.mergeAll(kvLayer, rateLimiterLayer, blobLayer, bucketLayer, queueLayer).pipe(
+	Layer.mergeAll(kvLayer, rateLimiterLayer, lockLayer, blobLayer, bucketLayer, queueLayer).pipe(
 		Layer.provideMerge(clients),
 		Layer.merge(onceBus),
 		Layer.merge(Mail.platform(manifest)),
