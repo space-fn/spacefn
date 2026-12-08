@@ -1,8 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Layer } from "effect";
 
-import { containerHealth, containerLimits } from "../../src/infra/bun.ts";
+import { Env } from "../../src/env.ts";
+import { containerHealth, containerLimits, runsClickHouse } from "../../src/infra/bun.ts";
 import { encrypted, STATE_PASSPHRASE } from "../../src/infra/stack.ts";
+import { ClickHouse } from "../../src/observe.ts";
+import { INFRA } from "../../src/resource.ts";
 
 describe("containerHealth", () => {
 	it("waits while the container starts, and for its first health check", () => {
@@ -48,5 +51,14 @@ describe("containerLimits", () => {
 		expect("readOnlyRootFilesystem" in limits).toBe(false);
 		expect(limits.memory).toBe("512m");
 		expect(limits.capDrop).toEqual(["ALL"]);
+	});
+});
+
+describe("Observe's Telemetry store on Bun", () => {
+	it("runs a ClickHouse container only for a store with no URL", () => {
+		expect(runsClickHouse(undefined)).toBe(false);
+		expect(runsClickHouse(ClickHouse.make("telemetry")[INFRA])).toBe(true);
+		const own = ClickHouse.make("telemetry", { url: Env.secret("CLICKHOUSE_URL") });
+		expect(runsClickHouse(own[INFRA])).toBe(false);
 	});
 });

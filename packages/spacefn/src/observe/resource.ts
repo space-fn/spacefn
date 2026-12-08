@@ -19,7 +19,7 @@ export interface ClickHouseInfo<Name extends string = string> extends ResourceIn
 	readonly managed: boolean;
 }
 
-/** A ClickHouse server, the **Telemetry store** Observe uses on Bun. */
+/** A ClickHouse server, a **Telemetry store** Observe can use on Bun. */
 export type ClickHouseResource<Name extends string = string> = Resource<ClickHouseInfo<Name>>;
 
 const NAME = /^[a-z][a-z0-9-]*$/;
@@ -79,7 +79,11 @@ export interface ObserveOptions<U extends readonly Resource[] = readonly []> {
 	 * applied yet: raw rows stay until you remove them from its R2 bucket.
 	 */
 	readonly retain?: { readonly raw?: DurationInput; readonly rollups?: DurationInput };
-	/** Where spans, logs and metrics go outside `space dev`. Default: Basin on Cloudflare, a ClickHouse container on Bun. */
+	/**
+	 * Where spans, logs and metrics go outside `space dev`. Default: Basin on Cloudflare,
+	 * Observe's own SQLite Database on Bun. On Bun, `ClickHouse.make` with no URL is a
+	 * container the deploy runs.
+	 */
 	readonly store?: ClickHouseResource;
 	/** Resources Observe's own code needs, with `access`: what your `Auth` reads. */
 	readonly uses?: U;

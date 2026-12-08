@@ -11,6 +11,7 @@ import * as Docker from "@alchemy.run/docker";
 import * as Alchemy from "alchemy";
 import { Duration, Effect } from "effect";
 import { SpaceError } from "spacefn";
+import type { ClickHouseInfo } from "spacefn/internal/runtime";
 
 import { megabytes, type Size } from "./size.ts";
 import { bindVariables, type DeployApp, type Platform } from "./stack.ts";
@@ -92,18 +93,26 @@ const Serving = Alchemy.Action(
 	}),
 );
 
-/** The ClickHouse server Observe writes telemetry to, unless its `store` has a URL. */
+/** The ClickHouse server Observe writes telemetry to when its `store` is `ClickHouse.make` with no URL. */
 export const CLICKHOUSE_IMAGE = "clickhouse/clickhouse-server:25.8";
 
 /**
- * Observe's Telemetry store: a ClickHouse container on a network of its own,
- * reached only by Observe's container, which gets its URL. Its tables expire
- * rows with a TTL, so the volume stays bounded.
+ * Whether the Platform runs Observe's ClickHouse. Without a `store`, Observe
+ * keeps telemetry in its own SQLite Database, as a small host can afford;
+ * a store with a URL is a server you run.
+ */
+export const runsClickHouse = (store: ClickHouseInfo | undefined): store is ClickHouseInfo =>
+	store?.managed === true;
+
+/**
+ * Observe's Telemetry store, when it asks for one: a ClickHouse container on a
+ * network of its own, reached only by Observe's container, which gets its URL.
+ * Its tables expire rows with a TTL, so the volume stays bounded.
  */
 const clickhouse = (app: DeployApp, environment: Record<string, unknown>) =>
 	Effect.gen(function* () {
 		const store = app.observe?.store;
-		if (store && !store.managed) return [];
+		if (!runsClickHouse(store)) return [];
 		const network = yield* app.own("Telemetry", (id) => Docker.Network(id, {}));
 		const data = yield* app.keep(app.own("TelemetryData", (id) => Docker.Volume(id)));
 		yield* app.own("ClickHouse", (id) =>
@@ -117,7 +126,7 @@ const clickhouse = (app: DeployApp, environment: Record<string, unknown>) =>
 				environment: { CLICKHOUSE_SKIP_USER_SETUP: "1" },
 			}),
 		);
-		environment[store?.variable ?? "CLICKHOUSE_URL"] = "http://clickhouse:8123/default";
+		environment[store.variable] = "http://clickhouse:8123/default";
 		return [{ name: network.name }];
 	});
 
