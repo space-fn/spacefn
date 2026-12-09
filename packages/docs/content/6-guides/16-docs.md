@@ -53,7 +53,7 @@ Each page is served as Markdown too: add `.md` to its URL. The reader's own file
 
 ### Diagrams
 
-A `mermaid` block draws a diagram, as in the reader. Docs sites use Mermaid's small build, which draws flowcharts, sequence, class, state and the other common diagrams, but not mindmaps or architecture diagrams: those show their source instead.
+A `mermaid` block draws a diagram, as in the reader: every Mermaid type, from flowcharts and sequences to ER, C4, architecture and mindmaps.
 
 ## Markdown in a Page
 
