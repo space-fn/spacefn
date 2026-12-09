@@ -207,6 +207,16 @@ Ui.kanban(h, {
 }),
 ```
 
+**Moving a tree's items.** With `onMove`, `Ui.tree` lets an item be dragged before, after or into another: the top and bottom of a label draw a line for before and after, its middle a ring for into. By keyboard, Space picks up the focused item, Up and Down step through the places it can go, Space drops it and Escape cancels. `onMove` gets `{ id, parent, index }`: the item's `id` (its `href` or label without one), the id of the item it's now under, `null` at the top level, and its place among that item's children. Like the lists, the tree draws what the Model holds, so the update moves the item.
+
+```ts
+Ui.tree(h, {
+	label: "Pages",
+	items: model.pages,
+	onMove: ({ id, parent, index }) => Moved({ id, parent, index }),
+}),
+```
+
 **Chat.** `Ui.message` is one message: the sender's `avatar`, their `author` name, when it was sent (`at`, said like `5 minutes ago`, or a `time` of your own) and its `body`, with `actions` that show on hover. `side: "own"` puts the reader's own messages at the other end. `Ui.bubble` is a bubble of text, on a `side` and in a `tone` if given, and `Ui.bubbleGroup` holds a sender's run of them, their touching corners tightened. `Ui.marker` divides the days, or with `variant: "note"` says something happened, like someone joining. Put them in `Ui.messageScroller`, a scrolling log you give a height in your CSS: it opens at the newest message and keeps to it as new ones come, unless the reader has scrolled up. Then it keeps their place and shows a button to jump back down, with a count of the messages that came in. `onLoadOlder` adds a button at the top, `loading` while you fetch, and the reader's place is kept as older messages come in above. `Ui.composer` is the form to write in: a field that grows with the text, `attach` buttons before it and a send button. Enter sends and Shift+Enter starts a new line; `onSend` gets the text trimmed, never an empty one, so keep the field's `value` in the Model and empty it then.
 
 ```ts
