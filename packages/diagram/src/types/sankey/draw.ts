@@ -30,7 +30,7 @@ const settle = (column: Node[]) => {
 		y = n.y + n.h + PAD;
 	}
 	let bottom = HEIGHT;
-	for (const n of column.toReversed()) {
+	for (const n of [...column].reverse()) {
 		n.y = Math.min(n.y, bottom - n.h);
 		bottom = n.y - PAD;
 	}
@@ -82,7 +82,7 @@ export const draw = Effect.fn("sankey.draw")(function* (sankey: Sankey, _ctx: Dr
 	// Relax: move each node toward the weighted centre of its neighbours, then undo overlaps.
 	for (let pass = 0; pass < 6; pass++) {
 		const forward = pass % 2 === 0;
-		for (const column of forward ? columns : columns.toReversed()) {
+		for (const column of forward ? columns : [...columns].reverse()) {
 			for (const n of column) {
 				let weight = 0;
 				let sum = 0;
