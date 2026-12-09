@@ -164,3 +164,51 @@
 .diagram .diagram-note-text {
 	font-size: 12px;
 }
+
+/* The Source toggle Markdown renders beside a diagram (and any button put with it):
+   it swaps the drawing for its highlighted source. */
+.diagram-actions {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	display: flex;
+	gap: 6px;
+}
+.diagram-actions button {
+	height: 28px;
+	padding: 0 0.6rem;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--background);
+	color: var(--muted-foreground);
+	font-size: 0.75rem;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 0.15s;
+}
+.diagram-figure:has(.diagram-host):hover .diagram-actions button,
+.diagram-showing-source .diagram-actions button,
+.diagram-actions button:focus-visible {
+	opacity: 1;
+}
+.diagram-actions button:hover {
+	color: var(--foreground);
+}
+@media (hover: none) {
+	.diagram-figure:has(.diagram-host) .diagram-actions button {
+		opacity: 1;
+	}
+}
+.diagram-showing-source .diagram-host {
+	display: none;
+}
+/* Room above the code block for the toggle. */
+.diagram-figure.diagram-showing-source {
+	padding-top: 44px;
+}
+.diagram-code {
+	text-align: left;
+}
+.diagram-code > .code-block {
+	margin: 0;
+}
