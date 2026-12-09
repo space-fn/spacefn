@@ -31,6 +31,14 @@ export const devNode = (
 export const observePort = (asked: number | undefined) => (asked === undefined ? 4318 : asked + 1);
 
 /**
+ * A Worker's port in `space dev` on Cloudflare. The Apps take 5173 (or `--port`)
+ * and the ports after it, in order; Observe, with no `rank`, takes 4318 (or the
+ * port after the Apps').
+ */
+export const workerDevPort = (asked: number | undefined, apps: number, rank?: number) =>
+	rank === undefined ? (asked === undefined ? 4318 : asked + apps) : (asked ?? 5173) + rank;
+
+/**
  * `space dev` for an App on Bun that reports to Observe: Observe beside it,
  * each in its own Vite, the App sending to Observe's URL. Either stopping stops both.
  */

@@ -23,6 +23,7 @@ import {
 	type StackInfo,
 } from "spacefn/internal/runtime";
 
+import { workerDevPort } from "./dev.ts";
 import { loadBackground } from "./load-entry.ts";
 import { DEPLOYING, unreadable, variables } from "./variables.ts";
 
@@ -286,6 +287,7 @@ const deployOf = (
 	retain: boolean,
 	observeUrl: unknown,
 	bound: ReturnType<typeof bindOnce>,
+	devPort: number | undefined,
 ) =>
 	Effect.gen(function* () {
 		const { name } = app[APP];
@@ -368,7 +370,6 @@ const deployOf = (
 			concurrency: info.concurrency,
 		}));
 		const crons = [...new Set(background.schedule.flatMap((task) => task.crons))];
-		const devPort = process.env.SPACE_DEV_PORT;
 		return {
 			stack,
 			name,
@@ -399,7 +400,7 @@ const deployOf = (
 			workflows: generated.workflows,
 			observe: own,
 			bind: bound(app[APP].bind),
-			devPort: devPort ? Number(devPort) + index : undefined,
+			devPort,
 			own: ownOf(name, single && !own),
 			keep: (resource) =>
 				Effect.provideService(
@@ -446,7 +447,18 @@ export const Stack = {
 				? Effect.succeed(made.get(id) as A)
 				: Effect.tap(make, (value) => Effect.sync(() => made.set(id, value)));
 		// Observe deploys first, so the Apps that report to it get its URL; it does not count as an App of its own.
-		const single = options.apps.filter((app) => !isObserve(app)).length === 1;
+		const apps = options.apps.filter((app) => !isObserve(app));
+		const single = apps.length === 1;
+		// SPACE_DEV_PORT: `space dev --port` on Cloudflare (DEV_PORT in alchemy.ts).
+		const asked = process.env.SPACE_DEV_PORT;
+		const devPort = (app: App) =>
+			process.env.ALCHEMY_DEV
+				? workerDevPort(
+						asked ? Number(asked) : undefined,
+						apps.length,
+						isObserve(app) ? undefined : apps.indexOf(app),
+					)
+				: undefined;
 		// SPACE_DEV_APP: `space dev --app` on Cloudflare (DEV_APP in alchemy.ts).
 		const running = runningApps(options.apps, process.env.SPACE_DEV_APP);
 		const ordered = [...running.entries()].sort(
@@ -472,6 +484,7 @@ export const Stack = {
 						retain,
 						observeUrl,
 						bound,
+						devPort(app),
 					);
 					const { url } = yield* platform.deploy(deploy);
 					if (isObserve(app)) observeUrl = url;
