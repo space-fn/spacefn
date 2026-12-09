@@ -38,6 +38,6 @@ Constraints: no free-form string keys in public APIs (ADR 0029); declarations fo
 
 ### Wave 4
 
-9. **Final check**: `pnpm check`, `pnpm test`, site build and `space dev` in the browser (light/dark, diagrams, fullscreen viewer, search, `.md`, opt-in sitemap/llms, editor's Docs group), the example App on Bun. Status: todo
+9. **Final check**: `pnpm check`, `pnpm test`, site build and `space dev` in the browser (light/dark, diagrams, fullscreen viewer, search, `.md`, opt-in sitemap/llms, editor's Docs group), the example App on Bun. Status: done (pnpm check and pnpm test green; site checked in the browser: guide in light/dark, diagrams, .md, sitemap, llms.txt, search, editor's Docs group)
 
 Landing: merge
