@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { Readable, type Duplex } from "node:stream";
 
 import { Cause, Effect, Exit } from "effect";
@@ -54,6 +54,8 @@ interface App {
 	ui: boolean;
 	/** Every App's `entry.ts` path, by App name. */
 	entries: Readonly<Record<string, string>>;
+	/** Its Docs sites' folders, absolute, so `space dev` renders a site again when a page changes. */
+	docs: readonly string[];
 }
 
 const nearestPackage = (from: string) => {
@@ -358,12 +360,33 @@ const serveDocs = async (dev: ViteDevServer, root: string) => {
 	});
 };
 
+/**
+ * Renders the Docs sites again when a file in their folders changes. The new
+ * `.space/docs/` module then reloads the page, as any server change does.
+ */
+const watchDocs = (dev: ViteDevServer, app: App, render: () => Promise<unknown>) => {
+	if (app.docs.length === 0) return;
+	dev.watcher.add(app.docs);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const changed = (file: string) => {
+		if (!app.docs.some((dir) => file.startsWith(dir + sep))) return;
+		clearTimeout(timer);
+		timer = setTimeout(
+			() => void render().catch((error) => dev.config.logger.error(String(error))),
+			100,
+		);
+	};
+	for (const event of ["add", "change", "unlink"] as const) dev.watcher.on(event, changed);
+};
+
 /** The parts every Platform shares: root, output folders, assets, client-first build, reloads. */
 const core = (options: SpaceViteOptions, app: App): Plugin => {
 	const hasClient = () => app.assets.length > 0 || app.ui;
 	const clientOut = () => join(app.root, "dist", "client");
 	let config: ResolvedConfig;
 	let server: ViteDevServer | undefined;
+	/** The App the config picked, to render its Docs sites again with. */
+	let pick: string | undefined;
 	let head: Promise<{ tags: string; code: string }> | undefined;
 	const headOf = (dev: ViteDevServer) =>
 		(head ??= dev
@@ -401,6 +424,8 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			app.assets = plan.assets;
 			app.ui = plan.ui.length > 0;
 			app.entries = plan.entries;
+			app.docs = (plan.docs ?? []).map((site) => resolve(root, site.info.dir));
+			pick = name;
 			const own = app.ui ? [...app.assets, uiClientEntry(app.out)] : app.assets;
 			const docs = Object.keys(docsAssets(root, app.out)).length > 0;
 			const inputs =
@@ -470,6 +495,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			checkAppUrl(dev, app.root);
 			await serveDocs(dev, app.root);
 			dev.middlewares.use(serveDocsAsset(app.root, () => app.out));
+			watchDocs(dev, app, () => generate(app.root, "dev", pick, false));
 		},
 		resolveId: (id) => {
 			if (id === ASSETS_ID) return RESOLVED_ASSETS_ID;
@@ -717,6 +743,7 @@ export const space = (options: SpaceViteOptions = {}): Plugin[] => {
 		assets: [],
 		ui: false,
 		entries: {},
+		docs: [],
 	};
 	return [core(options, app), kit(app), markdown(app), bun(app)];
 };
