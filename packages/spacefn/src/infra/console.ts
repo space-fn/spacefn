@@ -12,7 +12,7 @@ import type { ConsoleExit, ConsoleInfo } from "spacefn/internal/runtime";
 import type { Plugin } from "vite";
 
 import { envStageFlag, exitWith, loadEnvOf, report } from "./commands/kit.ts";
-import { stubs } from "./load-entry.ts";
+import { platformModule, stubPlatform, stubs } from "./load-entry.ts";
 import { loadInfra, pickApp } from "./load-infra.ts";
 
 export const CONSOLE_DIR = "console";
@@ -96,7 +96,7 @@ export const describeConsole = (root: string, file: string) =>
 				`import command from ${importOf(root, file)};`,
 				"export const info = describeConsoleCommand(command);",
 			].join("\n"),
-			[stubs],
+			[stubPlatform, stubs],
 		);
 		if (module.info === undefined)
 			return yield* new SpaceError({
@@ -109,15 +109,7 @@ export const describeConsole = (root: string, file: string) =>
 	});
 
 /** The Bun Platform for any App: the CLI runs it locally, so its Capabilities are the local ones. */
-const nodePlatform: Plugin = {
-	name: "spacefn:console-platform",
-	enforce: "pre",
-	resolveId: (id) => (id === "spacefn/platform" ? "\0space:console-platform" : undefined),
-	load: (id) =>
-		id === "\0space:console-platform"
-			? 'export { platform } from "spacefn/bun/runtime";\n'
-			: undefined,
-};
+const nodePlatform = platformModule("console", 'export { platform } from "spacefn/bun/runtime";\n');
 
 /** Runs a command with the services of its App's `entry.ts`. */
 export const runConsole = (

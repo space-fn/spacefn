@@ -27,39 +27,56 @@ export interface Background {
 	}[];
 }
 
-const PLATFORM = "\0space:platform-stub";
 const CLOUDFLARE = "\0space:cloudflare-stub:";
 
 /**
- * Stands in for what only exists in the App's own build: `spacefn/platform`
- * (the Vite plugin's), `cloudflare:*` (workerd's) and a `.md` import's page
- * (rendered by spacefn-docs). Reading the entry only needs its `jobs` and
- * `schedule`, not services that work or pages to show.
+ * Provides `spacefn/platform` as `code` where the App's own build is not there.
+ * It is aliased, not only resolved: Vite hands an import of a package in
+ * node_modules (spacefn, as an app installs it) to Node before a plugin's
+ * `resolveId` sees it.
+ */
+export const platformModule = (name: string, code: string): Plugin => {
+	const id = `\0space:platform:${name}`;
+	return {
+		name: `spacefn:${name}-platform`,
+		enforce: "pre",
+		config: () => ({ resolve: { alias: [{ find: /^spacefn\/platform$/, replacement: id }] } }),
+		resolveId: (source) => (source === id ? id : undefined),
+		load: (source) => (source === id ? code : undefined),
+	};
+};
+
+/** `spacefn/platform` with no services: reading an entry only needs its `jobs` and `schedule`. */
+export const stubPlatform = platformModule(
+	"stub",
+	'import { Layer } from "effect";\nexport const platform = () => Layer.empty;\n',
+);
+
+/**
+ * Stands in for what only exists in the App's own build: `cloudflare:*`
+ * (workerd's) and a `.md` import's page (rendered by spacefn-docs). Aliased
+ * like `platformModule`, for the same reason.
  */
 export const stubs: Plugin = {
 	name: "spacefn:entry-stubs",
 	enforce: "pre",
-	resolveId: (id) =>
-		id === "spacefn/platform"
-			? PLATFORM
-			: id.startsWith("cloudflare:")
-				? CLOUDFLARE + id
-				: undefined,
+	config: () => ({
+		resolve: { alias: [{ find: /^(cloudflare:.*)$/, replacement: `${CLOUDFLARE}$1` }] },
+	}),
+	resolveId: (id) => (id.startsWith(CLOUDFLARE) ? id : undefined),
 	load: (id) =>
-		id === PLATFORM
-			? 'import { Layer } from "effect";\nexport const platform = () => Layer.empty;\n'
-			: id.endsWith(".md")
-				? 'export default { html: "", toc: [], frontmatter: {}, title: undefined };\n'
-				: id.startsWith(CLOUDFLARE)
-					? [
-							"export class DurableObject {}",
-							"export class WorkerEntrypoint {}",
-							"export class WorkflowEntrypoint {}",
-							"export class RpcTarget {}",
-							"export const env = {};",
-							"export default {};",
-						].join("\n")
-					: undefined,
+		id.endsWith(".md")
+			? 'export default { html: "", toc: [], frontmatter: {}, title: undefined };\n'
+			: id.startsWith(CLOUDFLARE)
+				? [
+						"export class DurableObject {}",
+						"export class WorkerEntrypoint {}",
+						"export class WorkflowEntrypoint {}",
+						"export class RpcTarget {}",
+						"export const env = {};",
+						"export default {};",
+					].join("\n")
+				: undefined,
 };
 
 const isSpaceApp = (value: unknown): value is SpaceApp =>
@@ -78,7 +95,7 @@ export const loadBackground = (
 					root,
 					configFile: false,
 					logLevel: "silent",
-					plugins: [stubs],
+					plugins: [stubPlatform, stubs],
 				});
 				return module;
 			},

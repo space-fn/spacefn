@@ -10,11 +10,10 @@ import { Command, Flag, Prompt } from "effect/cli";
 import { SpaceError } from "spacefn";
 import { gen, loadPlan, type AppPlan, type PlannedDb } from "spacefn/internal/codegen";
 import type { ConsoleExit } from "spacefn/internal/runtime";
-import type { Plugin } from "vite";
 
 import { importOf, runnerModule } from "../console.ts";
 import { dbTarget, localSqliteFile } from "../db.ts";
-import { stubs } from "../load-entry.ts";
+import { platformModule, stubs } from "../load-entry.ts";
 import { loadInfra, pickApp } from "../load-infra.ts";
 import { appFlag, envStageFlag, exitWith, loadEnvOf, report } from "./kit.ts";
 
@@ -61,18 +60,13 @@ export const scopeFiles = async (root: string): Promise<readonly string[]> => {
 const SESSION = "__spacefnRepl";
 
 /** `spacefn/platform` for the session: the Bun Platform, with the databases the CLI opens. */
-const replPlatformPlugin: Plugin = {
-	name: "spacefn:repl-platform",
-	enforce: "pre",
-	resolveId: (id) => (id === "spacefn/platform" ? "\0space:repl-platform" : undefined),
-	load: (id) =>
-		id === "\0space:repl-platform"
-			? [
-					'import { replPlatform } from "spacefn/bun/runtime";',
-					`export const platform = replPlatform(globalThis[${JSON.stringify(SESSION)}].session);`,
-				].join("\n")
-			: undefined,
-};
+const replPlatformPlugin = platformModule(
+	"repl",
+	[
+		'import { replPlatform } from "spacefn/bun/runtime";',
+		`export const platform = replPlatform(globalThis[${JSON.stringify(SESSION)}].session);`,
+	].join("\n"),
+);
 
 interface Opened {
 	readonly files: Readonly<Record<string, string>>;
