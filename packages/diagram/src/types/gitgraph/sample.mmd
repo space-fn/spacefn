@@ -1,0 +1,22 @@
+---
+title: Release flow
+---
+gitGraph
+  commit id: "init"
+  commit
+  branch develop
+  checkout develop
+  commit id: "api"
+  branch feature/auth order: 3
+  commit id: "login"
+  commit id: "tokens" type: HIGHLIGHT
+  checkout develop
+  commit id: "fix" type: REVERSE
+  merge feature/auth
+  checkout main
+  merge develop tag: "v1.0"
+  branch hotfix
+  commit id: "patch"
+  checkout main
+  cherry-pick id: "patch"
+  commit tag: "v1.0.1"
