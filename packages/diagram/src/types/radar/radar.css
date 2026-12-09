@@ -1,0 +1,43 @@
+.diagram-radar .diagram-hue-1 {
+	--hue-fill: var(--docs-diagram-fill);
+	--hue-stroke: var(--docs-diagram-stroke);
+}
+.diagram-radar .diagram-hue-2 {
+	--hue-fill: var(--docs-diagram-fill-2);
+	--hue-stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-radar .diagram-hue-3 {
+	--hue-fill: var(--docs-diagram-fill-3);
+	--hue-stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-radar .diagram-hue-4 {
+	--hue-fill: var(--docs-diagram-fill-4);
+	--hue-stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-radar .diagram-hue-5 {
+	--hue-fill: var(--docs-diagram-fill-5);
+	--hue-stroke: var(--docs-diagram-stroke-5);
+}
+/* Curves draw in the strong stroke colour over a faint wash of it, so they hold up on a light canvas. */
+.diagram-radar .diagram-radar-curve {
+	fill: var(--hue-stroke);
+	fill-opacity: 0.18;
+	stroke: var(--hue-stroke);
+	stroke-width: 2;
+	stroke-linejoin: round;
+}
+.diagram-radar .diagram-legend-swatch {
+	fill: var(--hue-fill);
+	stroke: var(--hue-stroke);
+	stroke-width: 1.5;
+	rx: 3px;
+}
+.diagram-radar .diagram-radar-graticule {
+	fill: none;
+	stroke: var(--docs-diagram-section-stroke);
+	stroke-width: 1;
+}
+.diagram-radar .diagram-radar-axis {
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1;
+}
