@@ -199,6 +199,9 @@ const clickhouse = (app: DeployApp, environment: Record<string, unknown>) =>
 		return [{ name: network.name }];
 	});
 
+/** Build args of an App's image; each configs/Dockerfile declares them. SPACE_APP picks the App among several. */
+export const imageArgs = (app: Pick<DeployApp, "name">) => ({ SPACE_APP: app.name });
+
 const deploy = (options: BunOptions) => (app: DeployApp) =>
 	Effect.gen(function* () {
 		const stage = yield* Alchemy.Stage;
@@ -208,12 +211,12 @@ const deploy = (options: BunOptions) => (app: DeployApp) =>
 			Docker.Image(id, {
 				name: tag,
 				skipPush: true,
-				// configs/Dockerfile runs vite build; SPACE_APP picks the App among several.
+				// configs/Dockerfile runs vite build.
 				build: {
 					context: ".",
 					dockerfile: "configs/Dockerfile",
 					...(options.platform ? { platform: options.platform } : {}),
-					...(app.out ? { args: { SPACE_APP: app.name } } : {}),
+					...(app.out ? { args: imageArgs(app) } : {}),
 				},
 			}),
 		);

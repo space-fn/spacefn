@@ -1,3 +1,5 @@
+import { globSync, readFileSync } from "node:fs";
+
 import { describe, expect, it } from "@effect/vitest";
 import { Layer } from "effect";
 
@@ -8,6 +10,7 @@ import {
 	containerHealth,
 	containerLimits,
 	dockerEnvironment,
+	imageArgs,
 	runsClickHouse,
 } from "../../src/infra/bun.ts";
 import { encrypted, STATE_PASSPHRASE } from "../../src/infra/stack.ts";
@@ -97,4 +100,24 @@ describe("HTTPS through Caddy", () => {
 				"admin.example.com {\n\treverse_proxy 127.0.0.1:8081\n}\n",
 		);
 	});
+});
+
+describe("Image build args", () => {
+	const root = new URL("../../../../", import.meta.url).pathname;
+	const dockerfiles = globSync(
+		["packages/create-spacefn/platforms/bun/configs/Dockerfile", "examples/*/configs/Dockerfile"],
+		{ cwd: root },
+	);
+
+	it.each(dockerfiles)("%s declares each one where vite build runs", (file) => {
+		const stages = readFileSync(root + file, "utf8")
+			.split(/^FROM /m)
+			.slice(1);
+		const building = stages.filter((stage) => stage.includes("vite build"));
+		for (const stage of building.length > 0 ? building : stages)
+			for (const key of Object.keys(imageArgs({ name: "admin" })))
+				expect(stage).toMatch(new RegExp(`^ARG ${key}\\b`, "m"));
+	});
+
+	it("finds the Dockerfiles", () => expect(dockerfiles.length).toBeGreaterThanOrEqual(7));
 });
