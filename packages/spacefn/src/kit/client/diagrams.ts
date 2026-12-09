@@ -11,7 +11,7 @@ const SOURCE = ".diagram-figure pre.diagram-source";
 let runner: Promise<(elements: Iterable<Element>) => void> | undefined;
 
 /** Draws the diagram sources under `root`, loading spacefn-diagram the first time. */
-export const drawIn = (root: ParentNode): Promise<void> => {
+export const drawIn = (root: Document | HTMLElement): Promise<void> => {
 	if (!root.querySelector(SOURCE)) return Promise.resolve();
 	runner ??= Promise.all([import("spacefn-diagram/dom"), import("spacefn-diagram/dom.css")]).then(
 		([dom]) => dom.run,
