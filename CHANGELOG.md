@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+
+### Added
+
+- **Live Queries scoped to a record or tenant:** `Event.Class(tag)(fields, { topic: "workspace" })` also publishes each dispatch for its workspace, and `refreshOn: ({ payload }) => [Event.topic(IssuesChanged, payload.workspace)]` reruns a Query only for its own; a `Model.ref` field keys by the row's primary key (#25).
+
 ## 0.16.1
 
 ### Fixed

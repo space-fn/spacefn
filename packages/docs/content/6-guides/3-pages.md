@@ -199,7 +199,7 @@ When the topics depend on who is asking, `refreshOn` is a function of `{ user, p
 Here a bell shows its user's unread [Notifications](7-jobs.md#notifications), and updates when one is stored or read:
 
 ```ts [modules/users/api.ts]
-import { Notifications, Query } from "spacefn/ui";
+import { Notification, Query } from "spacefn/ui";
 
 export const Bell = Query.make("Bell", {
 	success: BellItems,
@@ -207,6 +207,28 @@ export const Bell = Query.make("Bell", {
 	refreshOn: ({ user }) => [Notification.topic(user)],
 });
 ```
+
+For a Query about one record or tenant, scope the Event by a field with `topic`, and watch that field's value with `Event.topic`. A dispatch then reruns only the pages that show its workspace, though the Event's plain tag still reaches every Query that lists it:
+
+```ts [modules/issues/events.ts]
+export class IssuesChanged extends Event.Class<IssuesChanged>("IssuesChanged")(
+	{ workspace: Model.ref(Workspace) },
+	{ topic: "workspace" },
+) {}
+```
+
+```ts [modules/issues/api.ts]
+import { Event, Query } from "spacefn/ui";
+
+export const Issues = Query.make("Issues", {
+	payload: { workspace: Schema.String },
+	success: IssueList,
+	access: "authenticated",
+	refreshOn: ({ payload }) => [Event.topic("IssuesChanged", payload.workspace)],
+});
+```
+
+`Event.topic` takes the Event class or its tag, and the field's value: for a `Model.ref` field, the row or its primary key. Given the class, the key is type-checked against the field.
 
 A live Query takes no `staleTime`: it's fresh while the page is open.
 
