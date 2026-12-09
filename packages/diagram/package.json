@@ -24,7 +24,8 @@
 		"./dom": "./src/dom.ts",
 		"./dom.css": "./src/diagram.css",
 		"./browser.js": "./dist/browser.js",
-		"./diagram.css": "./dist/diagram.css"
+		"./diagram.css": "./dist/diagram.css",
+		"./package.json": "./package.json"
 	},
 	"publishConfig": {
 		"exports": {
@@ -40,7 +41,8 @@
 			},
 			"./dom.css": "./dist/diagram.css",
 			"./browser.js": "./dist/browser.js",
-			"./diagram.css": "./dist/diagram.css"
+			"./diagram.css": "./dist/diagram.css",
+			"./package.json": "./package.json"
 		}
 	},
 	"scripts": {

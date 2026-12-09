@@ -445,6 +445,8 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 						},
 					},
 				},
+				// Vitest runs an installed spacefn outside Vite, where spacefn/internal/entries is the stub, not this plugin's module.
+				test: { server: { deps: { inline: ["spacefn"] } } },
 				server: {
 					watch: {
 						// Vite's watcher doesn't read .gitignore; Alchemy's log would reload pages in a loop.

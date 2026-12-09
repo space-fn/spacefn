@@ -54,6 +54,13 @@ describe("scaffold", () => {
 		expect(bun).not.toHaveProperty("allowScripts");
 	});
 
+	it("tells pnpm, like npm, to skip workerd's install script", () => {
+		expect(readFileSync(join(create("cloudflare"), "pnpm-workspace.yaml"), "utf8")).toBe(
+			"allowBuilds:\n  workerd: false\n",
+		);
+		expect(existsSync(join(create("bun"), "pnpm-workspace.yaml"))).toBe(false);
+	});
+
 	it("writes the app: .gitignore, infra/ and package.json", () => {
 		const dir = create("bun");
 		expect(readFileSync(join(dir, ".gitignore"), "utf8")).toContain(".space/");

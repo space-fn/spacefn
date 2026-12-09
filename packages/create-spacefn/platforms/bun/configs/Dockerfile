@@ -3,6 +3,8 @@
 ARG BUN_VERSION=1.4.4
 
 FROM oven/bun:${BUN_VERSION} AS build
+# Which App of a Stack vite build builds; space deploy passes it.
+ARG SPACE_APP
 WORKDIR /app
 COPY . .
 # Without scripts: vite build generates .space/ itself. With a bun.lock, only the versions it names.
