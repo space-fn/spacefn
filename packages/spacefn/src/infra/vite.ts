@@ -23,6 +23,7 @@ import { docsAssets, serveDocsAsset } from "./docs-assets.ts";
 import { DOCS_BASE, docsMismatch, loadDocs } from "./docs.ts";
 import { loadInfra, pickApp } from "./load-infra.ts";
 import { kit } from "./vite-kit.ts";
+import { markdown } from "./vite-markdown.ts";
 
 export interface SpaceViteOptions {
 	/**
@@ -707,5 +708,5 @@ export const space = (options: SpaceViteOptions = {}): Plugin[] => {
 		ui: false,
 		entries: {},
 	};
-	return [core(options, app), kit(app), bun(app)];
+	return [core(options, app), kit(app), markdown(app), bun(app)];
 };

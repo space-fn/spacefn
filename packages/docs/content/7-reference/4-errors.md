@@ -60,6 +60,7 @@ Found by `space gen`, or when the App starts.
 | `PUBLIC_AT_ROOT`       | `public/` is at the app root; each App serves its own `app/public/` (`app/<name>/public/`).                                  |
 | `PUBLIC_SHADOWS_ROUTE` | A file in `app/public/` is served at a route's path, so the route never answers.                                             |
 | `ASSETS_DUP_ENTRY`     | Two files in `assets/` share a name, so their bundles would collide.                                                         |
+| `MARKDOWN_NEEDS_DOCS`  | A `.md` file is imported, and rendering it needs `spacefn-docs`, which isn't installed.                                      |
 | `REDIRECT_EXTERNAL`    | `redirect()` got a target that is not a path of this App, without `external: true`.                                          |
 | `DOCS_UNMOUNTED`       | An App lists a Docs site that no route file serves: add `app/routes/docs/[[...path]].ts` with `export default <Docs>.route`. |
 | `DOCS_MOUNTED_TWICE`   | Two route files serve the same Docs site.                                                                                    |

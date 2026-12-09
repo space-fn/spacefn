@@ -1,3 +1,6 @@
+// The `*.md` module type, for any App that imports spacefn.
+// oxlint-disable-next-line typescript/triple-slash-reference -- a wildcard module type is a script, which no import can load
+/// <reference path="./md.d.ts" />
 export {
 	BadRequest,
 	Conflict,
