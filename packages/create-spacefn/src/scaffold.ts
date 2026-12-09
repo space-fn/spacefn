@@ -202,5 +202,9 @@ export function scaffold(dir: string, options: ScaffoldOptions): void {
 			`Stack.make(${JSON.stringify(options.name)}`,
 		),
 	);
+	// pnpm reads its own setting, not npm's allowScripts, and stops the install until the app decides.
+	// Not inside the spacefn repo: a nested pnpm-workspace.yaml would split the app off the repo's workspace.
+	if (options.platform === "cloudflare" && !options.workspace)
+		writeFileSync(resolve(dir, "pnpm-workspace.yaml"), "allowBuilds:\n  workerd: false\n");
 	if (options.lint) withLint(dir);
 }
