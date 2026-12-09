@@ -167,25 +167,54 @@ export const migrateStatusCommand = Command.make(
 	({ db, stage }) => dbAction("migrate:status", { name: db, stage }, [dbStatus]),
 ).pipe(Command.withDescription("Compare migration files with each database's ledger"));
 
-const NOTHING_DROPPED = "space migrate:fresh: nothing dropped";
-
-/** Says which databases are about to lose every table, and where they are, then asks unless `--yes`. */
-const freshConfirm = (targets: string, yes: boolean) =>
+/**
+ * Says what `verb` is about to do to `targets`, the databases and where they are, then asks,
+ * unless `--yes`. Without a terminal to ask in, it stops and says to pass `--yes`.
+ */
+const confirmTargets = (
+	verb: string,
+	yes: boolean,
+	say: {
+		readonly doing: string;
+		readonly does: string;
+		readonly ask: string;
+		readonly none: string;
+	},
+) =>
 	Effect.gen(function* () {
+		const nothing = `space ${verb}: ${say.none}`;
 		if (yes) {
-			yield* Console.log(`space migrate:fresh: dropping every table of ${targets}`);
+			yield* Console.log(`space ${verb}: ${say.doing}`);
 			return true;
 		}
 		if (!process.stdin.isTTY) {
-			yield* exitWith(`space migrate:fresh: drops every table of ${targets}; pass --yes to go on`);
+			yield* exitWith(`space ${verb}: ${say.does}; pass --yes to go on`);
 			return false;
 		}
-		const sure = yield* Prompt.Confirm({
-			message: `Drop every table of ${targets} and migrate again?`,
-		});
-		if (!sure) yield* Console.log(NOTHING_DROPPED);
+		const sure = yield* Prompt.Confirm({ message: say.ask }).pipe(
+			Effect.catchTag("QuitError", () => Effect.succeed(false)),
+		);
+		if (!sure) yield* Console.log(nothing);
 		return sure;
-	}).pipe(Effect.catchTag("QuitError", () => Console.log(NOTHING_DROPPED).pipe(Effect.as(false))));
+	});
+
+/** Says which databases are about to lose every table, and where they are, then asks unless `--yes`. */
+const freshConfirm = (targets: string, yes: boolean) =>
+	confirmTargets("migrate:fresh", yes, {
+		doing: `dropping every table of ${targets}`,
+		does: `drops every table of ${targets}`,
+		ask: `Drop every table of ${targets} and migrate again?`,
+		none: "nothing dropped",
+	});
+
+/** Seeding a stage's databases writes rows into what may be production: say which, and ask. */
+const seedConfirm = (targets: string, yes: boolean) =>
+	confirmTargets("db:seed", yes, {
+		doing: `seeding ${targets}`,
+		does: `seeds ${targets}`,
+		ask: `Seed ${targets}?`,
+		none: "nothing seeded",
+	});
 
 export const migrateFreshCommand = Command.make(
 	"migrate:fresh",
@@ -201,6 +230,17 @@ export const migrateFreshCommand = Command.make(
 
 export const dbSeedCommand = Command.make(
 	"db:seed",
-	{ db: dbFlag, stage: dbStageFlag },
-	({ db, stage }) => dbAction("db:seed", { name: db, stage }, [seed]),
-).pipe(Command.withDescription("Run database/<name>/seed.ts on each migrated database"));
+	{ db: dbFlag, stage: dbStageFlag, yes: yesFlag },
+	({ db, stage, yes }) =>
+		dbAction(
+			"db:seed",
+			{ name: db, stage },
+			[seed],
+			// Without --stage it's the local databases of .env: seed them as asked.
+			Option.isSome(stage) ? (targets) => seedConfirm(targets, yes) : undefined,
+		),
+).pipe(
+	Command.withDescription(
+		"Run database/<name>/seed.ts on each migrated database. With --stage, asks first",
+	),
+);
