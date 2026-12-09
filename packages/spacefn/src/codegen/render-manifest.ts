@@ -86,6 +86,10 @@ export const renderManifest = (plan: AppPlan): string => {
 				`\tlang: { ${plan.lang.from ? `from: ${str(plan.lang.from)}, ` : ""}module: ${use("lang", "./lang/index.ts")} },`,
 			]
 		: [];
+	const docs = (plan.docs ?? []).map(
+		({ info }, i) =>
+			`\t\t{ name: ${str(info.name)}, module: ${use(`docs${i}`, `./docs/${info.name}.ts`)} },`,
+	);
 	const list = (key: string, lines: string[]) =>
 		lines.length === 0 ? [`\t${key}: [],`] : [`\t${key}: [`, ...lines, "\t],"];
 
@@ -103,6 +107,7 @@ export const renderManifest = (plan: AppPlan): string => {
 		...(queued.length === 0 ? [] : list("queued", queued)),
 		...list("db", db),
 		...lang,
+		...(docs.length === 0 ? [] : list("docs", docs)),
 		"} as const satisfies SpaceManifest;",
 	];
 

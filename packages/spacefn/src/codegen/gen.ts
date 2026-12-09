@@ -2,6 +2,7 @@ import { Effect } from "effect";
 
 import type { StackConfig } from "../app-config.ts";
 import type { SpaceError } from "../errors.ts";
+import { planDocs, renderDocs } from "./docs.ts";
 import { planApp, type AppPlan } from "./plan.ts";
 import { renderApp } from "./render.ts";
 import type { Mode } from "./route-path.ts";
@@ -16,8 +17,11 @@ export const loadPlan = Effect.fnUntraced(function* (
 ): Effect.fn.Return<readonly AppPlan[], SpaceError> {
 	return yield* Effect.forEach(stack.apps, (app) =>
 		// Observe's folder is in spacefn, so its *.server.ts files are found there.
-		Effect.flatMap(scanApp(root, app.dir, app.observe ? [app.dir] : stack.folders), (tree) =>
-			planApp(tree, app, stack, mode),
+		scanApp(root, app.dir, app.observe ? [app.dir] : stack.folders).pipe(
+			Effect.flatMap((tree) => planApp(tree, app, stack, mode)),
+			Effect.flatMap((plan) =>
+				Effect.map(planDocs(root, plan), (docs) => (docs.length > 0 ? { ...plan, docs } : plan)),
+			),
 		),
 	);
 });
@@ -32,7 +36,8 @@ export const genPlan = Effect.fnUntraced(function* (
 	SpaceError
 > {
 	const plans = yield* loadPlan(root, mode, stack);
-	return { plans, result: yield* writeGenerated(root, renderApp(plans)) };
+	const docs = yield* renderDocs(root, plans);
+	return { plans, result: yield* writeGenerated(root, { ...renderApp(plans), ...docs }) };
 });
 
 /** `space gen`: read each App's folder, check it, and write `.space/`. */
