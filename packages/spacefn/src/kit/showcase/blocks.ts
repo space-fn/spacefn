@@ -13,6 +13,12 @@ const shell: Section = {
 			"Sidebar",
 			["sidebar", "sidebarLink", "sidebarTrigger", "rail", "themeToggle"],
 			html`<div class="sc-shell">
+				${Ui.rail({
+					items: [
+						{ href: "#", label: "Home", icon: "house", current: true },
+						{ href: "#", label: "Orders", icon: "package" },
+					],
+				})}
 				${Ui.sidebar(
 					{ id: "sidebar", label: "Shop" },
 					html`${Ui.sidebarHeader({}, html`<strong>Shop</strong>`)}
@@ -33,12 +39,6 @@ const shell: Section = {
 					<div class="ui-row">
 						${Ui.sidebarTrigger({ sidebar: "sidebar" })} ${Ui.themeToggle({})}
 					</div>
-					${Ui.rail({
-						items: [
-							{ href: "#", label: "Home", icon: "house", current: true },
-							{ href: "#", label: "Orders", icon: "package" },
-						],
-					})}
 				</div>
 			</div>`,
 			true,
