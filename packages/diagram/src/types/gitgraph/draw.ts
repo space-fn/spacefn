@@ -11,6 +11,8 @@ const STEP = 52;
 const LANE = 64;
 const CURVE = 14;
 const PILL_H = 22;
+const CHIP_PAD = 5;
+const CHIP_H = 18;
 
 /** Five hues, cycled by lane. */
 const hue = (lane: number) => (lane % 5) + 1;
@@ -25,7 +27,10 @@ export const draw = Effect.fn("gitgraph.draw")(function* (graph: GitGraph, _ctx:
 	const labelOf = (c: Commit) => (c.kind === "cherry-pick" ? `↳ ${c.source}` : c.label);
 	const labelWidth = Math.max(
 		0,
-		...graph.commits.map((c) => measure.width(labelOf(c), FontSize.small)),
+		...graph.commits.map((c) => {
+			const text = labelOf(c);
+			return text ? measure.width(text, FontSize.small) + 2 * CHIP_PAD : 0;
+		}),
 	);
 	const nameWidth = Math.max(
 		...graph.branches.map((b) => measure.width(b.name, FontSize.small, true) + 20),
@@ -157,11 +162,26 @@ export const draw = Effect.fn("gitgraph.draw")(function* (graph: GitGraph, _ctx:
 					? el("circle", { class: "diagram-git-mark-dot", cx: p.x, cy: p.y, r: 3.5 })
 					: "";
 		const text = labelOf(c);
-		const label = text
-			? lr
-				? textBlock(text, { x: p.x, y: p.y + R + 12 }, FontSize.small, "diagram-git-label")
-				: textBlock(text, { x: p.x + R + 8, y: p.y }, FontSize.small, "diagram-git-label", "start")
-			: "";
+		let label = "";
+		if (text) {
+			// A chip under the label, as edge labels have.
+			const w = measure.width(text, FontSize.small) + 2 * CHIP_PAD;
+			const box = lr ? { x: p.x - w / 2, y: p.y + R + 4 } : { x: p.x + R + 6, y: p.y - CHIP_H / 2 };
+			label =
+				el("rect", {
+					class: "diagram-git-label-box",
+					x: box.x,
+					y: box.y,
+					width: w,
+					height: CHIP_H,
+				}) +
+				textBlock(
+					text,
+					{ x: box.x + w / 2, y: box.y + CHIP_H / 2 },
+					FontSize.small,
+					"diagram-git-label",
+				);
+		}
 		let tag = "";
 		if (c.tag) {
 			const w = measure.width(c.tag, FontSize.small) + 12;

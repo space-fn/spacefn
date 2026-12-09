@@ -68,3 +68,9 @@
 	stroke-width: 1;
 	rx: 4px;
 }
+.diagram-gitgraph .diagram-git-label-box {
+	fill: var(--docs-diagram-chip);
+	stroke: var(--docs-diagram-chip-stroke);
+	stroke-width: 1;
+	rx: 4px;
+}
