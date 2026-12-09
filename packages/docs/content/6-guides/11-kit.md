@@ -425,6 +425,16 @@ view: (h, model) =>
 	}).children(page),
 ```
 
+The palette finds the `nav` links by their label, group and `keywords`. To list the App's own search hits under them, run a Query on `shell.query` and pass its hits as `results`, each a `label`, `href` and optional `icon` and `hint`; `loading` says it's running. The arrow keys and Enter range over the Pages and the results together:
+
+```ts
+Ui.Shell.view(h, {
+	// ...as above
+	results: AsyncResult.getOrElse(h.queries.search, () => []), // [{ label: "Fix login", href: "/issues/12", hint: "Issue" }]
+	loading: AsyncResult.isWaiting(h.queries.search),
+}).children(page),
+```
+
 The `examples/mini-shopify` app uses all three: `Ui.form` on its home, `Ui.Table.view` on a shop, and `Ui.Shell.view` around both. `Ui.Shell.update` also runs the theme toggle's `ApplyScheme`, a Command the Kit declares, which pins the scheme in the browser. The Kit's Command names are reserved: an App's `Command.make("ApplyScheme", ...)` is a type error.
 
 ## The showcase
