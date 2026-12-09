@@ -20,8 +20,8 @@
 	width: min(100%, 18rem);
 }
 
-/* The account pages (sign in, register, reset) stay plain HTML outside the shell. */
-body:not(:has(.ui-shell)) {
+/* The account pages (sign in, register, reset) stay plain HTML outside the shell; /about has its own. */
+body:not(:has(.ui-shell, .about)) {
 	max-width: 40rem;
 	margin: calc(var(--spacing) * 12) auto;
 	padding: 0 calc(var(--spacing) * 4);
