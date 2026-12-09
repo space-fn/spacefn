@@ -1032,10 +1032,26 @@
 	.diagram-figure .diagram-frame {
 		cursor: zoom-in;
 	}
-	.diagram-open {
+	.diagram-actions {
 		position: absolute;
 		top: 8px;
 		right: 8px;
+		display: flex;
+		gap: 6px;
+	}
+	.diagram-showing-source .diagram-host,
+	.diagram-showing-source .diagram-error,
+	.diagram-showing-source .diagram-open {
+		display: none;
+	}
+	:where(.prose) .diagram-figure pre.diagram-code {
+		margin: 0;
+		font: 13px/1.6 var(--font-mono);
+		text-align: left;
+		white-space: pre;
+	}
+	.diagram-toggle,
+	.diagram-open {
 		height: 28px;
 		padding: 0 0.6rem;
 		border: 1px solid var(--border);
@@ -1047,15 +1063,16 @@
 		opacity: 0;
 		transition: opacity 0.15s;
 	}
-	.diagram-figure:has(svg):hover .diagram-open,
-	.diagram-open:focus-visible {
+	.diagram-figure:has(svg):hover :is(.diagram-toggle, .diagram-open),
+	.diagram-showing-source .diagram-toggle,
+	:is(.diagram-toggle, .diagram-open):focus-visible {
 		opacity: 1;
 	}
-	.diagram-open:hover {
+	:is(.diagram-toggle, .diagram-open):hover {
 		color: var(--foreground);
 	}
 	@media (hover: none) {
-		.diagram-figure:has(svg) .diagram-open {
+		.diagram-figure:has(svg) :is(.diagram-toggle, .diagram-open) {
 			opacity: 1;
 		}
 	}
