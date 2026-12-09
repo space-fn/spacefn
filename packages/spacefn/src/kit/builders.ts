@@ -26,6 +26,7 @@ import {
 	type AttachmentOptions,
 } from "./components/attachment/attachment.ts";
 import {
+	authEmailInputNode,
 	loginNode,
 	signupNode,
 	type LoginOptions,
@@ -533,7 +534,39 @@ export const notifications = <M>(h: H<M>, o: NotificationsPageOptions<M>) => {
 /** A whole page's error, such as a 404, with its actions. */
 export const errorPage = <M>(h: H<M>, o: ErrorPageOptions) => apply(h, h.section, errorPageNode(o));
 /** A sign-in card posting `email`, `password` and `remember`; markup only. */
-export const login = <M>(h: H<M>, o: LoginOptions = {}) => apply(h, h.form, loginNode(o));
+/** What `Ui.login`'s form holds when sent: `password` is empty without one. */
+export interface LoginFields {
+	readonly email: string;
+	readonly password: string;
+	readonly remember: boolean;
+}
+export interface LoginPageOptions<M> extends LoginOptions {
+	/** The email in the field: keep it in the Model. */
+	readonly value?: string;
+	readonly onEmail?: ((email: string) => M) | undefined;
+	/** The form, sent: the Page's `update` runs a Command from it, and nothing is posted. */
+	readonly onSubmit?: ((fields: LoginFields) => M) | undefined;
+}
+/** A sign-in card; see {@link LoginOptions}. On a Page, `onSubmit` sends it through the Model. */
+export const login = <M>(h: H<M>, o: LoginPageOptions<M> = {}) => {
+	const { value, onEmail, onSubmit, ...rest } = o;
+	let input: unknown;
+	if (value !== undefined || onEmail) {
+		let built = apply(h, h.input, authEmailInputNode(rest.id ?? "login", rest));
+		if (value !== undefined) built = built.value(value);
+		if (onEmail) built = built.on("input", (event) => onEmail(event.value));
+		input = built;
+	}
+	const form = apply(h, h.form, loginNode(rest, input));
+	if (!onSubmit) return form;
+	return form.on("submit", ({ fields }) =>
+		onSubmit({
+			email: (fields["email"] ?? "").trim(),
+			password: fields["password"] ?? "",
+			remember: fields["remember"] === "1",
+		}),
+	);
+};
 /** A sign-up card posting `name`, `email`, `password` and the rest asked; markup only. */
 export const signup = <M>(h: H<M>, o: SignupOptions = {}) => apply(h, h.form, signupNode(o));
 export const field = <M>(h: H<M>, o: FieldOptions = {}) => apply(h, h.div, fieldNode(o));
