@@ -1,6 +1,6 @@
 {
 	"name": "spacefn-docs",
-	"version": "0.14.4",
+	"version": "0.15.0",
 	"description": "spacefn's docs and examples, and the reader `space docs` serves them with",
 	"keywords": [
 		"docs",
@@ -22,7 +22,8 @@
 	],
 	"type": "module",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./markdown": "./src/runtime.ts"
 	},
 	"publishConfig": {
 		"exports": {
@@ -30,6 +31,11 @@
 				"types": "./dist/index.d.mts",
 				"import": "./dist/index.mjs",
 				"default": "./dist/index.mjs"
+			},
+			"./markdown": {
+				"types": "./dist/runtime.d.mts",
+				"import": "./dist/runtime.mjs",
+				"default": "./dist/runtime.mjs"
 			}
 		}
 	},
@@ -46,7 +52,8 @@
 		"@tabler/icons": "3.56.0",
 		"marked": "^18.2.1",
 		"shiki": "^4.6.0",
-		"spacefn-diagram": "workspace:*"
+		"spacefn-diagram": "workspace:*",
+		"temml": "^0.14.0"
 	},
 	"devDependencies": {
 		"@types/node": "^26.6.6",

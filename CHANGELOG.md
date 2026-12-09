@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.0
+
+### Added
+
+- **Markdown at runtime:** `spacefn-docs/markdown` renders Markdown on a request, in a Worker or on Bun, with the same renderer as Docs sites: `Markdown.make({ languages })` then `md.render(source)` gives `{ html, title, toc, diagrams }` for `prose`. It is untrusted by default: raw HTML shows as text but for a few safe tags, links go only to http(s), mailto or a path, outbound links get `rel="nofollow ugc noopener noreferrer"`, and ids start with `user-content-`. `Markdown.inline` adds syntax such as `@mentions`, looked up once per page, and `Markdown.fence` renders a code block of your own (ADR 0037).
+- **Footnotes and math:** `[^note]` footnotes and `$…$` / `$$…$$` math, rendered as MathML, in Docs sites, `.md` imports and at runtime.
+
 ## 0.14.4
 
 ### Fixed
