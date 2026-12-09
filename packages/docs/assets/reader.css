@@ -580,6 +580,35 @@
 		margin: 1rem;
 	}
 
+	/* Footnotes: [^1] and the notes after the page */
+	.prose sup a.footnote-ref {
+		border: 0;
+		padding: 0 0.1em;
+		font-size: 0.8em;
+	}
+	.prose .footnotes {
+		margin-top: 3rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--border);
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+	}
+	.prose .footnotes li:target {
+		color: var(--foreground);
+	}
+	.prose a.footnote-back {
+		border: 0;
+	}
+
+	/* Math: $x$ and $$x$$, as MathML */
+	.prose math {
+		font-size: 1.05em;
+	}
+	:where(.prose) .math-display {
+		margin: 1.5rem 0;
+		overflow-x: auto;
+	}
+
 	/* Badges: <span class="badge tip">new</span> */
 	:where(.prose) .badge {
 		--c: var(--docs-note);
