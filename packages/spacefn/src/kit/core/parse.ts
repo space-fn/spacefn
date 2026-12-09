@@ -114,7 +114,8 @@ export const parseHtml = (html: string, replace?: Replace): Child[] => {
 		const closing = /^<\/([a-zA-Z][^\s/>]*)\s*>/.exec(html.slice(at, at + 64));
 		if (closing) {
 			const tag = closing[1]!;
-			const index = stack.findLastIndex((open) => open.tag.toLowerCase() === tag.toLowerCase());
+			let index = stack.length - 1;
+			while (index >= 0 && stack[index]!.tag.toLowerCase() !== tag.toLowerCase()) index--;
 			at += closing[0].length;
 			if (index === -1) continue;
 			// Elements left open inside it end with it.
