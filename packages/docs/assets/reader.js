@@ -394,25 +394,10 @@ stage.addEventListener("dblclick", (event) => {
 
 // Diagrams, drawn by spacefn-diagram served with the reader: until it loads, or if it fails,
 // the source shows instead. Its SVG is coloured by reader.css's `--docs-diagram-*`, so it
-// follows the theme without being drawn again. A toggle swaps the drawing for its source.
+// follows the theme without being drawn again.
 if (config.diagram) {
 	const blocks = [...d.querySelectorAll(".diagram-figure")];
 	for (const block of blocks) {
-		const code = block.querySelector("pre.diagram-source").cloneNode(true);
-		code.className = "diagram-code";
-		code.hidden = true;
-		const toggle = d.createElement("button");
-		toggle.type = "button";
-		toggle.className = "diagram-toggle";
-		toggle.textContent = "Source";
-		toggle.setAttribute("aria-pressed", "false");
-		toggle.addEventListener("click", () => {
-			const showing = code.hidden;
-			code.hidden = !showing;
-			block.classList.toggle("diagram-showing-source", showing);
-			toggle.textContent = showing ? "Diagram" : "Source";
-			toggle.setAttribute("aria-pressed", String(showing));
-		});
 		const button = d.createElement("button");
 		button.type = "button";
 		button.className = "diagram-open";
@@ -420,16 +405,14 @@ if (config.diagram) {
 		button.setAttribute("aria-label", "Open the diagram full screen");
 		const show = (event) => {
 			const svg = block.querySelector("svg.diagram");
-			if (!svg || !code.hidden) return;
+			if (!svg || block.classList.contains("diagram-showing-source")) return;
 			if (event.target !== button && event.target.closest("a, button")) return;
 			openDiagram(svg);
 		};
 		button.addEventListener("click", show);
 		block.addEventListener("click", show);
-		const actions = d.createElement("div");
-		actions.className = "diagram-actions";
-		actions.append(toggle, button);
-		block.append(code, actions);
+		// Beside the Source toggle the page renders; spacefn-diagram wires the toggle.
+		block.querySelector(".diagram-actions")?.append(button);
 	}
 	const style = d.createElement("link");
 	style.rel = "stylesheet";

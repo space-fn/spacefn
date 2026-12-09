@@ -66,6 +66,13 @@ describe("renderMarkdown", () => {
 		const page = await renderMarkdown("```mermaid\ngraph TD; A-->B\n```\n");
 		expect(page.diagrams).toBe(true);
 		expect(page.html).toContain('<pre class="diagram-source">graph TD; A--&gt;B</pre>');
+		// The source again, highlighted, for the toggle to show in place of the drawing.
+		expect(page.html).toMatch(
+			/<div class="diagram-code" hidden><div class="code-block" data-lang="mermaid">.*class="shiki/s,
+		);
+		expect(page.html).toContain(
+			'<button type="button" class="diagram-toggle" aria-pressed="false">Source</button>',
+		);
 		expect((await renderMarkdown("text")).diagrams).toBe(false);
 	});
 
