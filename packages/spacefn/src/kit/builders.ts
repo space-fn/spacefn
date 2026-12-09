@@ -1,3 +1,4 @@
+import type { TrustedHtml } from "../html.ts";
 /**
  * The Kit's Effect UI builders, `Ui.<name>(h, options)`. Each draws its
  * component's markup on a typed `h` builder and returns it, so `.on`,
@@ -301,6 +302,7 @@ import { toggleNode, type ToggleOptions } from "./components/toggle/toggle.ts";
 import { toolbarNode, type ToolbarOptions } from "./components/toolbar/toolbar.ts";
 import { traceNode, type TraceSpan } from "./components/trace/trace.ts";
 import { treeNode, type TreeItem } from "./components/tree/tree.ts";
+import { proseChildren } from "./components/typography/prose-html.ts";
 import { proseNode } from "./components/typography/typography.ts";
 import { apply, type H } from "./core/effect.ts";
 import { iconNode, slot, type Attrs, type Node } from "./core/node.ts";
@@ -691,7 +693,13 @@ export const pageTabs = <M>(
 ) => apply(h, h.nav, pageTabsNode(o));
 export const pagination = <M>(h: H<M>, o: PaginationOptions) => apply(h, h.nav, paginationNode(o));
 export const popover = <M>(h: H<M>, o: PopoverOptions) => apply(h, h.div, popoverNode(o));
-export const prose = <M>(h: H<M>) => apply(h, h.div, proseNode());
+/** Long-form text. Given `html` from a trusted renderer, it draws that markup as its children. */
+export const prose = <M>(h: H<M>, o: { readonly html?: TrustedHtml } = {}) =>
+	apply(
+		h,
+		h.div,
+		o.html === undefined ? proseNode() : { ...proseNode(), children: proseChildren(h, o.html) },
+	);
 export const progress = <M>(h: H<M>, o: ProgressOptions = {}) =>
 	apply(h, h.progress, progressNode(o));
 export const rail = <M>(

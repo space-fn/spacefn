@@ -198,7 +198,7 @@ export {
 } from "./lang/lang.ts";
 export type { DurationInput } from "./duration.ts";
 export type { LocaleSource } from "./lang/locale.ts";
-export { escapeHtml, html, Html, once, raw, type HtmlValue } from "./html.ts";
+export { escapeHtml, html, Html, once, raw, TrustedHtml, type HtmlValue } from "./html.ts";
 export { redirect, type RedirectOptions } from "./http/respond.ts";
 export {
 	Password,

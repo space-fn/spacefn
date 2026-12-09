@@ -577,6 +577,10 @@
 	.prose math {
 		font-size: 1.05em;
 	}
+	/* Ui.prose(h, { html }) places a diagram or formula in a box of its own. */
+	:where(.prose) .prose-markup {
+		display: contents;
+	}
 	:where(.prose) .math-display {
 		margin: 1.5rem 0;
 		overflow-x: auto;

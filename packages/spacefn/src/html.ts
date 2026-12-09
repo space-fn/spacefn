@@ -1,3 +1,5 @@
+import { Schema } from "effect";
+
 /** A piece of markup output only the first time its key appears in a response: see {@link once}. */
 interface Once {
 	readonly key: string;
@@ -118,3 +120,17 @@ export function once(first: string | HtmlValue, second?: HtmlValue): Html {
 	const key = arguments.length === 2 ? (first as string) : markup.value;
 	return new Html([{ key, markup }]);
 }
+
+/**
+ * HTML a trusted renderer made, such as `spacefn-docs/markdown`'s `render`: what
+ * `Ui.prose(h, { html })` takes, so a Page can't place a visitor's string by mistake.
+ * Markup of your own that you know is safe can be cast: `markup as TrustedHtml`.
+ */
+export type TrustedHtml = string & { readonly "~spacefn": "html" };
+
+/**
+ * A Query's or Command's field of {@link TrustedHtml}: a string on the wire. The
+ * handler must return `TrustedHtml`, so only the server's own rendered markup reaches
+ * the browser as it.
+ */
+export const TrustedHtml: Schema.Codec<TrustedHtml, string> = Schema.String as never;
