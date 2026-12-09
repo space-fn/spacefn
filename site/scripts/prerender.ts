@@ -2,7 +2,6 @@
 // Renders spacefn's docs into modules/docs/pages.gen.js, and writes app/public/: the reader's
 // styles, script and search index, and the brand's icons.
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -12,11 +11,6 @@ import { head, NAME } from "../modules/docs/head.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const brand = join(root, "..", "docs", "brand");
-const reader = join(
-	dirname(createRequire(import.meta.url).resolve("spacefn-docs")),
-	"..",
-	"assets",
-);
 const publicDir = join(root, "app", "public");
 
 const started = performance.now();
@@ -33,10 +27,12 @@ writeFileSync(
 	`// Written by scripts/prerender.ts; don't edit.\nexport const pages = ${JSON.stringify(pages)};\n`,
 );
 
-mkdirSync(join(publicDir, "_"), { recursive: true });
-writeFileSync(join(publicDir, "_", "search.json"), JSON.stringify(site.search));
-for (const file of ["reader.css", "reader.js"])
-	copyFileSync(join(reader, file), join(publicDir, "_", file));
+for (const asset of site.assets) {
+	const to = join(publicDir, "_", asset.name);
+	mkdirSync(dirname(to), { recursive: true });
+	if ("file" in asset) copyFileSync(asset.file, to);
+	else writeFileSync(to, asset.text);
+}
 for (const [from, to] of [
 	["spacefn-app-icon-rounded.svg", "logo.svg"],
 	["favicon.svg", "favicon.svg"],
