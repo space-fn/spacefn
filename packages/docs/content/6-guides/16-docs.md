@@ -87,6 +87,74 @@ export default Endpoint.get({ access: "anyone" }).handle(() =>
 
 Its `mermaid` blocks draw there too, once the page runs the Kit's client: any Effect UI page does, and an Endpoint's page does when its assets call `defineUi()` from `spacefn/ui/client`. The diagram code loads only on a page that shows one; until then, its source shows.
 
+## Markdown at runtime
+
+For Markdown that arrives at runtime, such as comments, issues or a CMS's pages, `spacefn-docs/markdown` renders it on a request, in a Worker or on Bun. It reads the same Markdown as a Docs site: tables, task lists, footnotes, callouts, `<details>`, highlighted code, math and diagrams. It is a separate entry, so an App that doesn't import it ships none of it. Install both packages as dependencies:
+
+```sh
+pnpm add spacefn-docs shiki
+```
+
+Make a renderer once, with the languages it highlights. Each one you list adds to the Worker, so list only those your users write; a block in any other language shows as plain text:
+
+```ts [lib/markdown.ts]
+import typescript from "shiki/langs/typescript.mjs";
+import { Markdown } from "spacefn-docs/markdown";
+
+export const md = Markdown.make({ languages: [typescript] });
+```
+
+`md.render(source)` returns a Promise of `{ html, title, toc, diagrams }`. Put the HTML in the Kit's `prose` class, as for an imported `.md`:
+
+```ts [app/routes/notes/[id].ts]
+import { Effect } from "effect";
+import { Endpoint, html, raw } from "spacefn";
+
+import { md } from "#lib/markdown.ts";
+import { Notes } from "#lib/notes.ts";
+import { layout } from "#lib/ui/layout.ts";
+
+export default Endpoint.get({ access: "anyone" }).handle(({ params }) =>
+	Effect.gen(function* () {
+		const note = yield* Notes.find(params.id);
+		const page = yield* Effect.promise(() => md.render(note.body));
+		return layout(note.title, html`<div class="prose">${raw(page.html)}</div>`);
+	}),
+);
+```
+
+### Untrusted by default
+
+`render` treats the Markdown as written by a stranger, unless you pass `{ trust: "trusted" }`:
+
+- Raw HTML shows as text, except a few bare tags that can't run anything: `<details>` and `<summary>`, `<kbd>`, `<sub>`, `<sup>`, `<mark>`, `<abbr>`, `<b>`, `<i>`, `<s>` and the like. A tag with any attribute shows as text, but `<details open>`. A tag left open is closed at the end.
+- Links go only to `http:`, `https:`, `mailto:` or a path, and images only to `http:` or `https:`. Others show their text.
+- Links out of the App open in a new tab with `rel="nofollow ugc noopener noreferrer"`.
+- Heading and footnote ids start with `user-content-`, so a user's `## Login` can't take your page's `#login`. `{ idPrefix }` sets another.
+
+Diagrams are drawn by the Kit's own renderer, which writes every label as text, so a user's `mermaid` block is as safe as their paragraphs.
+
+### Extensions
+
+Declare a syntax of your own once, and pass it to `make`. `Markdown.inline` matches text, but not in code or links, and `resolve` looks up every match on the page in one call, so a page of mentions is one query:
+
+```ts [lib/markdown.ts]
+const Mention = Markdown.inline<User>({
+	pattern: /(?<![\w@])@(\w+)/,
+	resolve: (handles) => Users.byHandle(handles), // a Map from "@ann" to her User
+	render: (match, user) =>
+		user ? `<a href="/u/${user.handle}">${Markdown.escape(user.name)}</a>` : Markdown.escape(match[0]),
+});
+
+const Chart = Markdown.fence("outpost-chart", {
+	render: async (code, meta) => `<figure class="chart">${Markdown.escape(code)}</figure>`,
+});
+
+export const md = Markdown.make({ languages: [typescript], extensions: [Mention, Chart] });
+```
+
+`render` returns HTML as it is, so escape what came from the user with `Markdown.escape`.
+
 ## Its look
 
 A Docs site, and `prose` anywhere in the App, take their colours and fonts from the App's `theme.css`. A handful of tokens are for docs only, each derived from the Kit's so a new Theme looks right without them:

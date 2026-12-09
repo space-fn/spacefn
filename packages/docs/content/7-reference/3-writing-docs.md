@@ -150,6 +150,34 @@ sequenceDiagram
   Worker-->>Browser: 303 to /todos
 ```
 
+## Footnotes
+
+`[^name]` refers to a note written anywhere on the page as `[^name]: text`. The notes are numbered as first referred to and follow the page, each with a link back.
+
+```md
+Workers start in under 5 ms.[^cold]
+
+[^cold]: Measured on a cold start, with no bindings.
+```
+
+## Math
+
+`$…$` writes math inline and `$$…$$`, or a `math` block, on its own line. It is TeX, rendered as MathML, which browsers draw without a script or font. A `$` followed by a digit stays a dollar, so `$5 or $6` is text.
+
+```md
+The area is $\pi r^2$.
+
+$$
+\sum_{i=1}^{n} i = \frac{n(n+1)}{2}
+$$
+```
+
+The area is $\pi r^2$.
+
+$$
+\sum_{i=1}^{n} i = \frac{n(n+1)}{2}
+$$
+
 ## HTML
 
 HTML in a page is kept as written, so a page can have anything Markdown lacks. Markdown inside an HTML block works when a blank line follows the opening tag:
