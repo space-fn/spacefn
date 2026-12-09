@@ -308,7 +308,9 @@ const hex = (color) => {
 
 const SHAPES = ":is(rect, circle, ellipse, polygon, path.basic, path.outer-path)";
 const DIAGRAM_CSS = [
-	`.node ${SHAPES}, rect.actor, .note, rect.labelBox { stroke-width: 1.5px; filter: drop-shadow(0 2px 3px var(--docs-diagram-shadow)); }`,
+	// Flat, like a whiteboard: no shadows, Mermaid's own included.
+	"* { filter: none !important; }",
+	`.node ${SHAPES}, rect.actor, .note, rect.labelBox { stroke-width: 1.5px; }`,
 	".node rect, rect.actor, rect.note { rx: 12px; ry: 12px; }",
 	...[2, 3, 4, 5].map(
 		(n) =>
@@ -323,6 +325,14 @@ const DIAGRAM_CSS = [
 	"span.edgeLabel { background: transparent; }",
 	".edgeLabel p { margin: 0; background: var(--docs-diagram-label); padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }",
 	".edgeLabel rect, .edgeLabel .label rect { fill: transparent; }",
+	// Mindmap nodes: an outline in their section's hue (section n is filled with cScale n + 1), not a thick underline.
+	".mindmap-node line { display: none; }",
+	".mindmap-node .node-bkg { stroke-width: 1.5px; }",
+	...Array.from(
+		{ length: 12 },
+		(_, i) =>
+			`.mindmap-node.section-${i} .node-bkg { stroke: var(--docs-diagram-stroke${(i + 1) % 5 ? `-${((i + 1) % 5) + 1}` : ""}); }`,
+	),
 	// Sankey flows multiply into the canvas, which turns them black in dark mode.
 	"g.link { mix-blend-mode: normal !important; }",
 ].join("\n");
@@ -494,6 +504,22 @@ if (config.mermaid) {
 					palette[`git${i}`] = strokes[i % 5];
 					palette[`gitBranchLabel${i}`] = text;
 				}
+				// C4 draws dark blues and greys under white text: give each kind a palette fill
+				// instead, and external ones the section's neutral.
+				const c4 = { rect_border_color: color("section-stroke") };
+				for (const [kind, n] of [
+					["person", 1],
+					["system", 0],
+					["container", 2],
+					["component", 3],
+				])
+					for (const shape of ["", "_db", "_queue"]) {
+						if (kind === "person" && shape) continue;
+						c4[`${kind}${shape}_bg_color`] = fills[n];
+						c4[`${kind}${shape}_border_color`] = strokes[n];
+						c4[`external_${kind}${shape}_bg_color`] = color("label");
+						c4[`external_${kind}${shape}_border_color`] = color("section-stroke");
+					}
 				mermaid.initialize({
 					startOnLoad: false,
 					theme: "base",
@@ -504,6 +530,9 @@ if (config.mermaid) {
 						fontFamily,
 						fontSize: `${fontSize}px`,
 						background: "transparent",
+						// Flat: no gradient borders or drop shadows.
+						useGradient: false,
+						dropShadow: "none",
 						primaryColor: color("fill"),
 						primaryBorderColor: color("stroke"),
 						primaryTextColor: color("text"),
@@ -548,11 +577,26 @@ if (config.mermaid) {
 						},
 					},
 					themeCSS: DIAGRAM_CSS,
+					c4,
+					// Each flow in its source's colour, not a gradient.
+					sankey: { linkColor: "source" },
 					flowchart: { curve: "basis", padding: 12, nodeSpacing: 40, rankSpacing: 48 },
 					sequence: { actorMargin: 64, boxMargin: 12, noteMargin: 12, messageMargin: 40 },
 				});
+				// C4 hard-codes white text, which the palette's light fills can't carry, and grey
+				// lines with black arrowheads, which vanish in dark mode.
+				const line = color("line");
 				probe.remove();
-				return mermaid.run({ nodes: blocks });
+				return mermaid.run({ nodes: blocks }).then(() => {
+					for (const svg of d.querySelectorAll('svg[aria-roledescription="c4"]')) {
+						for (const el of svg.querySelectorAll('[style*="#FFFFFF"]'))
+							el.style.setProperty("fill", text, "important");
+						for (const el of svg.querySelectorAll('[stroke="#444444"], [stroke="#000000"]'))
+							el.setAttribute("stroke", line);
+						for (const el of svg.querySelectorAll('[fill="#444444"], [fill="black"]'))
+							el.setAttribute("fill", line);
+					}
+				});
 			};
 			themeChanged.add(() => void draw());
 			return draw();
