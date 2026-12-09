@@ -111,7 +111,7 @@ Things to know:
 
 `space dev` runs the same stack with `alchemy dev`: the Worker in workerd, with local D1, KV, R2, queues, Durable Objects and workflows. No account is needed, and the local state stays on your machine.
 
-It serves on port 1337, or the next free one. `space dev --port 3000` serves on 3000, which must be free; in a Stack of several Apps, each takes the next port.
+It serves on port 5173, and Observe on 4318; each must be free. `space dev --port 3000` serves on 3000 instead; in a Stack of several Apps, each takes the next port, and Observe the one after them.
 
 ## Things to know
 
