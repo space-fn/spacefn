@@ -9,6 +9,24 @@ interface Axial {
 const EPS = 0.5;
 
 /**
+ * Whether an edge runs down the rank axis (`true`), up it (`false`), or sideways
+ * between boxes that overlap along it (`undefined`, so its route is left to dagre).
+ */
+export const runsDown = (from: Box, to: Box, vertical: boolean): boolean | undefined => {
+	const [sLo, sHi, tLo, tHi] = vertical
+		? [from.y, from.y + from.height, to.y, to.y + to.height]
+		: [from.x, from.x + from.width, to.x, to.x + to.width];
+	if (from === to || (sHi > tLo - EPS && tHi > sLo - EPS)) return undefined;
+	return tLo >= sHi;
+};
+
+/** Where an edge leaves and enters its boxes across the rank axis; the side's middle when omitted. */
+export interface Ports {
+	readonly start?: number | undefined;
+	readonly end?: number | undefined;
+}
+
+/**
  * Turns a dagre route into horizontal and vertical runs for smoothstep edges.
  * The ends leave and enter the middle of the box sides that face each other along the
  * rank axis; turns fall halfway between waypoints. A labelled one-rank edge turns at its
@@ -21,6 +39,7 @@ export const orthogonal = (
 	to: Box,
 	vertical: boolean,
 	label: Point | undefined,
+	ports: Ports = {},
 ): { points: ReadonlyArray<Point>; label: Point | undefined } => {
 	if (points.length < 2 || from === to) return { points, label };
 	const toAxial = (p: Point): Axial => (vertical ? { a: p.y, c: p.x } : { a: p.x, c: p.y });
@@ -36,8 +55,8 @@ export const orthogonal = (
 	// The end boxes overlap along the rank axis: the edge runs sideways, so keep dagre's route.
 	if (s.hi > t.lo - EPS && t.hi > s.lo - EPS) return { points, label };
 	const down = t.lo >= s.hi;
-	const start: Axial = { a: down ? s.hi : s.lo, c: s.mid };
-	const end: Axial = { a: down ? t.lo : t.hi, c: t.mid };
+	const start: Axial = { a: down ? s.hi : s.lo, c: ports.start ?? s.mid };
+	const end: Axial = { a: down ? t.lo : t.hi, c: ports.end ?? t.mid };
 	const inner = pts.slice(1, -1);
 
 	if (inner.length <= 1) {

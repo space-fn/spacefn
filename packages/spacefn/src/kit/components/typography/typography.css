@@ -34,6 +34,15 @@
 			color-mix(in srgb, var(--foreground) 54%, var(--input))
 		);
 		--docs-diagram-label: light-dark(var(--background), var(--muted));
+		/* Chips under labels: a tinted plate with a rim, apart from the canvas and the shapes. */
+		--docs-diagram-chip: light-dark(
+			color-mix(in srgb, var(--foreground) 6%, var(--background)),
+			color-mix(in srgb, var(--foreground) 14%, var(--background))
+		);
+		--docs-diagram-chip-stroke: light-dark(
+			color-mix(in srgb, var(--foreground) 24%, var(--background)),
+			color-mix(in srgb, var(--foreground) 30%, var(--background))
+		);
 		--docs-diagram-section: light-dark(
 			color-mix(in srgb, var(--background) 70%, transparent),
 			color-mix(in srgb, var(--foreground) 3%, transparent)

@@ -67,7 +67,7 @@ export const measureRecord = (measure: TextMeasure["Service"], spec: RecordSpec)
 
 /**
  * Draws a record in its box. The header band is clipped to the box's rounded corners,
- * so its corners follow the Kit's radius set in CSS.
+ * so its corners follow the Kit's radius set in CSS; the outline is drawn last, over it.
  */
 export const drawRecord = (
 	spec: RecordSpec,
@@ -92,6 +92,12 @@ export const drawRecord = (
 			height: layout.headerHeight,
 			"clip-path": `url(#${clipId})`,
 		}),
+		// The outline goes over the header band so its border stays whole.
+		el("path", {
+			class: "diagram-record-divider",
+			d: `M${x} ${y + layout.headerHeight}H${x + width}`,
+		}),
+		el("rect", { class: "diagram-record-outline", x, y, width, height: box.height }),
 	];
 	let top = y + HEAD_PAD;
 	if (spec.kicker) {

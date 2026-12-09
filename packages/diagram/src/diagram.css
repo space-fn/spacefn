@@ -78,7 +78,9 @@
 	stroke-width: 1.5;
 }
 .diagram .diagram-edge-label-box {
-	fill: var(--docs-diagram-label);
+	fill: var(--docs-diagram-chip);
+	stroke: var(--docs-diagram-chip-stroke);
+	stroke-width: 1;
 	rx: calc(var(--radius, 0.625rem) - 4px);
 }
 .diagram .diagram-edge-label {
@@ -109,6 +111,12 @@
 /* Records: classes, entities and requirements; a header band over rows. */
 .diagram .diagram-record-box {
 	fill: var(--docs-diagram-fill);
+	stroke: var(--docs-diagram-stroke);
+	stroke-width: 1.5;
+	rx: calc(var(--radius, 0.625rem) - 2px);
+}
+.diagram .diagram-record-outline {
+	fill: none;
 	stroke: var(--docs-diagram-stroke);
 	stroke-width: 1.5;
 	rx: calc(var(--radius, 0.625rem) - 2px);

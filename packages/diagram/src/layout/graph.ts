@@ -1,7 +1,7 @@
 import dagre from "@dagrejs/dagre";
 
 import type { Box, EdgeStyle, Point } from "../svg.ts";
-import { orthogonal } from "./orthogonal.ts";
+import { orthogonal, type Ports, runsDown } from "./orthogonal.ts";
 
 export type Direction = "TB" | "BT" | "LR" | "RL";
 
@@ -123,12 +123,14 @@ export const layoutGraph = (input: GraphInput): GraphLayout => {
 
 	if (input.edgeStyle === "smoothstep") {
 		const vertical = input.direction === "TB" || input.direction === "BT";
+		const box = (id: string) => nodes.get(id) ?? boxes.get(id);
+		const ports = spreadPorts(input.edges, box, vertical);
 		for (const e of input.edges) {
-			const from = nodes.get(e.from) ?? boxes.get(e.from);
-			const to = nodes.get(e.to) ?? boxes.get(e.to);
+			const from = box(e.from);
+			const to = box(e.to);
 			const route = edges.get(e.id)!;
 			if (!from || !to) continue;
-			const r = orthogonal(route.points, from, to, vertical, route.label);
+			const r = orthogonal(route.points, from, to, vertical, route.label, ports.get(e.id));
 			edges.set(
 				e.id,
 				r.label ? { points: [...r.points], label: r.label } : { points: [...r.points] },
@@ -137,6 +139,49 @@ export const layoutGraph = (input: GraphInput): GraphLayout => {
 	}
 
 	return normalize(nodes, boxes, edges);
+};
+
+/**
+ * Spreads the ends that share one side of a box evenly along it, ordered by where each
+ * edge's other box sits, so their end markers don't land on top of each other.
+ */
+const spreadPorts = (
+	edges: ReadonlyArray<GraphEdge>,
+	box: (id: string) => Box | undefined,
+	vertical: boolean,
+): Map<string, Ports> => {
+	const mid = (b: Box) => (vertical ? b.x + b.width / 2 : b.y + b.height / 2);
+	const sides = new Map<string, Array<{ edge: string; end: "start" | "end"; other: number }>>();
+	for (const e of edges) {
+		const from = box(e.from);
+		const to = box(e.to);
+		if (!from || !to) continue;
+		const down = runsDown(from, to, vertical);
+		if (down === undefined) continue;
+		const add = (id: string, side: boolean, end: "start" | "end", other: Box) => {
+			const key = `${id}:${side}`;
+			sides.set(key, [...(sides.get(key) ?? []), { edge: e.id, end, other: mid(other) }]);
+		};
+		add(e.from, down, "start", to);
+		add(e.to, !down, "end", from);
+	}
+	const ports = new Map<string, { start?: number; end?: number }>();
+	for (const [key, ends] of sides) {
+		if (ends.length < 2) continue;
+		const b = box(key.slice(0, key.lastIndexOf(":")))!;
+		const [lo, size] = vertical ? [b.x, b.width] : [b.y, b.height];
+		// Keep the spread within the side's middle, clear of rounded corners.
+		const inset = size * 0.15;
+		const step = (size - 2 * inset) / (ends.length + 1);
+		[...ends]
+			.sort((p, q) => p.other - q.other)
+			.forEach((p, i) => {
+				const port = ports.get(p.edge) ?? {};
+				port[p.end] = lo + inset + step * (i + 1);
+				ports.set(p.edge, port);
+			});
+	}
+	return ports;
 };
 
 /** Shifts everything so the drawing starts at 0,0 and reports its size. */
