@@ -75,6 +75,18 @@
 			color: var(--muted-foreground);
 		}
 	}
+	.ui-command-hint {
+		margin-inline-start: auto;
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+	}
+	.ui-command-loading {
+		margin: 0;
+		padding: calc(var(--spacing) * 3) calc(var(--spacing) * 2);
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+		text-align: center;
+	}
 	.ui-command-empty {
 		display: none;
 		padding-block: calc(var(--spacing) * 6);

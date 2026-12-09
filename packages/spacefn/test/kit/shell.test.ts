@@ -67,6 +67,37 @@ describe("Ui.Shell.view", () => {
 		);
 	});
 
+	it("lists the App's own results under the Pages, the keys ranging over both", async () => {
+		const out = await render((h) =>
+			Shell.view(h, {
+				app: "Mini Shopify",
+				nav,
+				state: { ...Shell.init, palette: true, query: "settings", active: 1 },
+				onChange: () => "changed",
+				results: [{ label: "Settings for tax", href: "/docs/tax", hint: "Doc" }],
+			}),
+		);
+		expect(out).toContain('role="group" aria-label="Results"');
+		expect(out).toMatch(/<form[^>]*action="\/docs\/tax"/);
+		expect(out).toMatch(/aria-selected="true"[^>]*>[^]*?Settings for tax/);
+		expect(out).toContain('<span class="ui-command-hint">Doc</span>');
+		expect(out).not.toContain("No pages found.");
+	});
+
+	it("says the App's search is running in place of none found", async () => {
+		const out = await render((h) =>
+			Shell.view(h, {
+				app: "Mini Shopify",
+				nav,
+				state: { ...Shell.init, palette: true, query: "zzz" },
+				onChange: () => "changed",
+				loading: true,
+			}),
+		);
+		expect(out).toContain('class="ui-command-loading" role="status"');
+		expect(out).not.toContain("No pages found.");
+	});
+
 	it("lists a Page linked from two groups once in each", async () => {
 		const out = await render((h) =>
 			Shell.view(h, {

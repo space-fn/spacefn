@@ -12,4 +12,10 @@ export type {
 	TablePage,
 } from "./blocks/table.ts";
 export { Shell } from "./blocks/shell.ts";
-export type { ShellLink, ShellOptions, ShellState, ShellToast } from "./blocks/shell.ts";
+export type {
+	ShellLink,
+	ShellOptions,
+	ShellResult,
+	ShellState,
+	ShellToast,
+} from "./blocks/shell.ts";

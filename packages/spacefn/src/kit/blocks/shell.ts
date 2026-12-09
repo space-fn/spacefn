@@ -78,6 +78,15 @@ export interface ShellLink {
 	readonly keywords?: ReadonlyArray<string> | undefined;
 }
 
+/** A hit from the App's own search, in the palette under the matching Pages. */
+export interface ShellResult {
+	readonly label: string;
+	readonly href: string;
+	readonly icon?: IconName | undefined;
+	/** A few words at its end, such as where it is: `Issue · Billing`. */
+	readonly hint?: string | undefined;
+}
+
 /** One toast, such as a Command's result: `{ id, title, variant: "success" }`. */
 export interface ShellToast {
 	readonly id: string;
@@ -104,6 +113,13 @@ export interface ShellOptions<M> {
 	readonly onChange: (state: ShellState) => M;
 	readonly toasts?: ReadonlyArray<ShellToast> | undefined;
 	readonly onDismiss?: ((id: string) => M) | undefined;
+	/**
+	 * The App's own search hits for `state.query`, such as a Query's, listed under
+	 * the matching Pages; the arrow keys and Enter range over both.
+	 */
+	readonly results?: ReadonlyArray<ShellResult> | undefined;
+	/** The search for `results` is running: the palette says so. */
+	readonly loading?: boolean | undefined;
 }
 
 const SIDEBAR = "ui-shell-sidebar";
@@ -217,7 +233,9 @@ const sidebarView = <M>(h: H<M>, o: ShellOptions<M>) => {
 const paletteView = <M>(h: H<M>, o: ShellOptions<M>) => {
 	const state = o.state;
 	const matches = paletteMatches(o.nav, state.query);
-	const active = Math.min(state.active, Math.max(0, matches.length - 1));
+	const results = o.results ?? [];
+	const entries: ReadonlyArray<ShellResult> = [...matches, ...results];
+	const active = Math.min(state.active, Math.max(0, entries.length - 1));
 	const close = o.onChange({ ...state, palette: false, query: "", active: 0 });
 	const id = h.id("ui-shell-palette");
 	const itemId = (index: number) => `${id}-item-${index}`;
@@ -236,7 +254,7 @@ const paletteView = <M>(h: H<M>, o: ShellOptions<M>) => {
 					parts.title(h.h2.class("ui-sr-only")).children("Go to a page"),
 					h.form
 						.class("ui-command")
-						.attrs({ method: "get", action: matches[active]?.href ?? o.current ?? "/" })
+						.attrs({ method: "get", action: entries[active]?.href ?? o.current ?? "/" })
 						.children(
 							h.div.class("ui-command-search").children(
 								Ui.icon(h, "search", { "aria-hidden": "true" }),
@@ -248,7 +266,7 @@ const paletteView = <M>(h: H<M>, o: ShellOptions<M>) => {
 										"aria-expanded": "true",
 										"aria-controls": `${id}-list`,
 										"aria-autocomplete": "list",
-										"aria-activedescendant": matches.length > 0 ? itemId(active) : undefined,
+										"aria-activedescendant": entries.length > 0 ? itemId(active) : undefined,
 										"aria-label": kitText("shell.searchPages"),
 										autocomplete: "off",
 										placeholder: kitText("shell.searchPlaceholder"),
@@ -261,12 +279,12 @@ const paletteView = <M>(h: H<M>, o: ShellOptions<M>) => {
 											key === "ArrowDown"
 												? o.onChange({
 														...state,
-														active: (active + 1) % Math.max(1, matches.length),
+														active: (active + 1) % Math.max(1, entries.length),
 													})
 												: key === "ArrowUp"
 													? o.onChange({
 															...state,
-															active: (active - 1 + matches.length) % Math.max(1, matches.length),
+															active: (active - 1 + entries.length) % Math.max(1, entries.length),
 														})
 													: undefined,
 										{ preventDefault: true },
@@ -293,12 +311,47 @@ const paletteView = <M>(h: H<M>, o: ShellOptions<M>) => {
 											})
 											.children(link.icon ? Ui.icon(h, link.icon) : null, link.label),
 									),
-									matches.length === 0
-										? h.p
-												.class("ui-command-empty")
-												.attrs({ "data-show": "" })
-												.children("No pages found.")
+									results.length > 0
+										? h.div
+												.class("ui-command-group")
+												.attrs({ role: "group", "aria-label": kitText("shell.results") })
+												.children(
+													h.div
+														.class("ui-command-group-label")
+														.attrs({ "aria-hidden": "true" })
+														.children(kitText("shell.results")),
+													...results.map((result, index) =>
+														h.a
+															.class("ui-command-item")
+															.key(`\u0001${result.href}`)
+															.attrs({
+																id: itemId(matches.length + index),
+																role: "option",
+																href: result.href,
+																"aria-selected":
+																	matches.length + index === active ? "true" : "false",
+															})
+															.children(
+																result.icon ? Ui.icon(h, result.icon) : null,
+																result.label,
+																result.hint === undefined
+																	? null
+																	: h.span.class("ui-command-hint").children(result.hint),
+															),
+													),
+												)
 										: null,
+									o.loading === true
+										? h.p
+												.class("ui-command-loading")
+												.attrs({ role: "status" })
+												.children(kitText("shell.searching"))
+										: entries.length === 0
+											? h.p
+													.class("ui-command-empty")
+													.attrs({ "data-show": "" })
+													.children("No pages found.")
+											: null,
 								),
 						),
 				),
