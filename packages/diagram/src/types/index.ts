@@ -1,8 +1,14 @@
 import { classDiagram } from "./class/index.ts";
+import { erDiagram } from "./er/index.ts";
 import { flowchart } from "./flowchart/index.ts";
 import { stateDiagram } from "./state/index.ts";
 import type { DiagramType } from "./types.ts";
 
 /** Every diagram type spacefn-diagram draws, one line each. */
 // biome-ignore lint/suspicious/noExplicitAny: each type keeps its own tree type; the registry only routes.
-export const types: ReadonlyArray<DiagramType<any>> = [flowchart, classDiagram, stateDiagram];
+export const types: ReadonlyArray<DiagramType<any>> = [
+	flowchart,
+	classDiagram,
+	stateDiagram,
+	erDiagram,
+];

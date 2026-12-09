@@ -5,6 +5,7 @@
 @import "./types/flowchart/flowchart.css";
 @import "./types/class/class.css";
 @import "./types/state/state.css";
+@import "./types/er/er.css";
 
 .diagram {
 	max-width: 100%;
