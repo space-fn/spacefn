@@ -34,6 +34,8 @@ else
   pnpm audit --prod
   pnpm lint "${packages[@]}"
   pnpm -r --filter './packages/*' --filter '!vscode-spacefn' typecheck
+  # spacefn-docs' tests serve spacefn-diagram's dist/, as ci.yml builds before it tests.
+  pnpm -r --filter './packages/*' --filter '!vscode-spacefn' build
   # examples.test.ts builds the examples, so it's left to pnpm test.
   pnpm -r --filter './packages/*' --filter '!vscode-spacefn' test --no-fsModuleCache --exclude '**/infra/examples.test.ts'
 fi
