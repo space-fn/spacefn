@@ -1,0 +1,39 @@
+.diagram-treemap .diagram-hue-1 {
+	--hue-fill: var(--docs-diagram-fill);
+	--hue-stroke: var(--docs-diagram-stroke);
+}
+.diagram-treemap .diagram-hue-2 {
+	--hue-fill: var(--docs-diagram-fill-2);
+	--hue-stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-treemap .diagram-hue-3 {
+	--hue-fill: var(--docs-diagram-fill-3);
+	--hue-stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-treemap .diagram-hue-4 {
+	--hue-fill: var(--docs-diagram-fill-4);
+	--hue-stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-treemap .diagram-hue-5 {
+	--hue-fill: var(--docs-diagram-fill-5);
+	--hue-stroke: var(--docs-diagram-stroke-5);
+}
+/* Leaves use the same fill and text as flowchart nodes, so labels read in both modes;
+   sections are a lighter wash of the same hue behind them. */
+.diagram-treemap .diagram-treemap-leaf-box {
+	fill: var(--hue-fill);
+	stroke: var(--hue-stroke);
+	stroke-width: 1.5;
+}
+.diagram-treemap .diagram-treemap-section-box {
+	fill: color-mix(in srgb, var(--hue-fill) 35%, transparent);
+	stroke: var(--hue-stroke);
+	stroke-width: 1;
+}
+.diagram-treemap .diagram-treemap-label {
+	font-size: 12px;
+}
+.diagram-treemap .diagram-treemap-section-label {
+	font-size: 12px;
+	font-weight: 600;
+}
