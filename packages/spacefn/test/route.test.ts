@@ -82,6 +82,24 @@ describe("routesLayer", () => {
 		expect(JSON.parse(bad.body)).toMatchObject({ error: "BadRequest", message: "Invalid query" });
 	});
 
+	it("serves a catch-all's own folder and the root, without the param", async () => {
+		const docs = Endpoint.get({ access: "anyone" }).handle(() =>
+			Effect.map(Input.params(Schema.Struct({ path: Schema.optional(Schema.String) })), (p) => ({
+				path: p.path ?? null,
+			})),
+		);
+		const root = Endpoint.get({ access: "anyone" }).handle(() =>
+			Effect.map(Input.params(Schema.Struct({ rest: Schema.optional(Schema.String) })), (p) => ({
+				rest: p.rest ?? null,
+			})),
+		);
+		const fetch = serve([entry("/docs/*", docs, "path"), entry("/*", root, "rest")]);
+		expect((await fetch("/docs")).body).toBe('{"path":null}');
+		expect((await fetch("/docs/a/b")).body).toBe('{"path":"a/b"}');
+		expect((await fetch("/")).body).toBe('{"rest":null}');
+		expect((await fetch("/docsx")).body).toBe('{"rest":"docsx"}');
+	});
+
 	it("still reads params with Input.params", async () => {
 		const legacy = Endpoint.get({ access: "anyone" }).handle(() =>
 			Input.params(Schema.Struct({ id: Schema.String })),

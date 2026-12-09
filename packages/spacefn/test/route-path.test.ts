@@ -33,6 +33,15 @@ describe("parseRoutePath", () => {
 		});
 	});
 
+	it("maps an optional catch-all to the same *, which also matches the folder's own path", () => {
+		expect(parse("docs/[[...path]].ts")).toEqual({
+			path: "/docs/*",
+			params: ["path"],
+			catchAll: "path",
+		});
+		expect(parse("[[...path]].ts")).toEqual({ path: "/*", params: ["path"], catchAll: "path" });
+	});
+
 	it("reads the mode suffix", () => {
 		expect(parse("debug.dev.ts")).toMatchObject({ path: "/debug", mode: "dev" });
 		expect(parse("api/metrics.prod.ts")).toMatchObject({ path: "/api/metrics", mode: "prod" });
@@ -50,7 +59,15 @@ describe("parseRoutePath", () => {
 	});
 
 	it("rejects brackets that are not a parameter, naming the file", () => {
-		for (const file of ["users/[user id].ts", "users/[].ts", "users/[user-id].ts", "x[id].ts"]) {
+		for (const file of [
+			"users/[user id].ts",
+			"users/[].ts",
+			"users/[user-id].ts",
+			"x[id].ts",
+			"[[id]].ts",
+			"[[...path].ts",
+			"[...path]].ts",
+		]) {
 			const error = parseError(file);
 			expect(error.code, file).toBe("ROUTE_BAD_SEGMENT");
 			expect(error.file).toBe(file);
@@ -67,6 +84,7 @@ describe("parseRoutePath", () => {
 
 	it("rejects a catch-all that is not the last segment", () => {
 		expect(parseError("[...rest]/edit.ts").message).toMatch(/last segment/);
+		expect(parseError("[[...rest]]/edit.ts").message).toMatch(/last segment/);
 	});
 });
 
