@@ -1,3 +1,4 @@
+import { architecture } from "./architecture/index.ts";
 import { block } from "./block/index.ts";
 import { c4 } from "./c4/index.ts";
 import { flowchart } from "./flowchart/index.ts";
@@ -15,4 +16,5 @@ export const types: ReadonlyArray<DiagramType<any>> = [
 	kanban,
 	block,
 	c4,
+	architecture,
 ];
