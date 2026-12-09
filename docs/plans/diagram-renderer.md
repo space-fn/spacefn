@@ -46,17 +46,17 @@ Wave 1 (the shared core, proven end to end on one type)
 Wave 2 (parallel)
 
 2. Graph types: class, state, ER, requirement → tests pass, each draws on the gallery in light and dark. Status: done (ec789287)
-3. Time and sequence: sequence, journey, gantt (readable labels), timeline → same. Status: running (diagram-time)
+3. Time and sequence: sequence, journey, gantt (readable labels), timeline → same. Status: done (3f9c5e22, merged 120f6e6a)
 4. Structure: gitgraph, mindmap, kanban, block, C4, architecture → same. Status: done (9641434e)
 5. Charts: pie, quadrant, xychart, sankey, packet, treemap, radar → same. Status: done (a908b01f)
-   5b. Edge styles: smoothstep by default, bezier from front matter → routing tests pass, every graph type draws right-angled edges in light and dark. Status: done
+   5b. Edge styles: smoothstep by default, bezier from front matter → routing tests pass, every graph type draws right-angled edges in light and dark. Status: done (2bfdbbab)
 
 Wave 3
 
-6. The switch: the reader draws `mermaid` blocks with spacefn-diagram; remove the mermaid dependency, its asset, themeCSS and every override in reader.js; Pages importing `.md` load it; the gallery becomes a reference page listing each type's accepted syntax; ADR 0035's note updated → no Mermaid code left, the 13 existing docs diagrams draw. Status: todo
+6. The switch: the reader draws `mermaid` blocks with spacefn-diagram; remove the mermaid dependency, its asset, themeCSS and every override in reader.js; Pages importing `.md` load it; the gallery becomes a reference page listing each type's accepted syntax; ADR 0035's note updated → no Mermaid code left, the 13 existing docs diagrams draw. Status: done (305cae67, 20e97712, 8916432b, 5821e517, f3708c14, 98df0761). The gallery stays as the dev check; the reference page is `content/7-reference/6-diagrams.md`, drawn from each type's sample. Deferred: Pages importing `.md` don't draw diagrams yet (they never did with Mermaid); it needs spacefn's client to load spacefn-diagram.
 
 Wave 4
 
-7. Final check: `pnpm check`, `pnpm test`, all 22 types in light and dark, including the five contrast cases. Status: todo
+7. Final check: `pnpm check`, `pnpm test`, all 22 types in light and dark, including the five contrast cases. Status: done (pnpm check and pnpm test pass; 22 types drawn on the reference page in light and dark)
 
 Landing: merge
