@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 /** Where the reader's own files are served, under its base. */
 export const ASSETS = "_/";
 
-/** Mermaid's served name: its "tiny" build (flowcharts, sequences and the rest, no mindmaps). */
+/** Mermaid's served name: its full single-file build, so every diagram type draws. */
 export const MERMAID = "mermaid.js";
 
 const require = createRequire(import.meta.url);
@@ -25,7 +25,7 @@ const ICON = /^icons\/(outline|filled)\/[a-z0-9-]+\.svg$/;
 /** The file on disk for a served name, or null for a name that isn't one of the reader's. */
 export const assetFile = (name: string): string | null => {
 	if (name === "reader.css" || name === "reader.js") return join(ASSET_DIR, name);
-	if (name === MERMAID) return require.resolve("@mermaid-js/tiny");
+	if (name === MERMAID) return require.resolve("mermaid/dist/mermaid.min.js");
 	if (ICON.test(name)) return join(TABLER_DIR, name.slice("icons/".length));
 	return null;
 };
