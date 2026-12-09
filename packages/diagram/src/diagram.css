@@ -7,6 +7,7 @@
 @import "./types/mindmap/mindmap.css";
 @import "./types/kanban/kanban.css";
 @import "./types/block/block.css";
+@import "./types/c4/c4.css";
 
 .diagram {
 	max-width: 100%;
