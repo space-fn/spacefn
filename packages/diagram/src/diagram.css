@@ -78,7 +78,9 @@
 	stroke-width: 1.5;
 }
 .diagram .diagram-edge-label-box {
-	fill: var(--docs-diagram-label);
+	fill: var(--docs-diagram-chip);
+	stroke: var(--docs-diagram-chip-stroke);
+	stroke-width: 1;
 	rx: calc(var(--radius, 0.625rem) - 4px);
 }
 .diagram .diagram-edge-label {
