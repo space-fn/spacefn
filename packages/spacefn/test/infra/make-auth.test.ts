@@ -11,6 +11,7 @@ import { join, relative } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { backTo } from "../../../../examples/mini-shopify/modules/users/visit.ts";
 import { AUTH_TEMPLATES } from "../../src/infra/make/auth-templates.ts";
 import { makeAuth, MIGRATION_TEMPLATE } from "../../src/infra/make/auth.ts";
 
@@ -59,6 +60,22 @@ describe("space make:auth", () => {
 		const expected = fromExample();
 		if (process.env.UPDATE_TEMPLATES) writeFileSync(TEMPLATES_FILE, render(expected));
 		expect(AUTH_TEMPLATES).toEqual(expected);
+	});
+
+	// The templates are mini-shopify's module, checked above, so its backTo is the one apps get.
+	it("sends a signed-in visitor back only to a path on this site", () => {
+		for (const to of [
+			"//evil.test",
+			"/\\evil.test",
+			"/\\/evil.test",
+			"/\t/evil.test",
+			"/\n/evil.test",
+			"https://evil.test",
+			"",
+			undefined,
+		])
+			expect(backTo(to)).toBe("/");
+		expect(backTo("/shops/1?tab=orders#top")).toBe("/shops/1?tab=orders#top");
 	});
 
 	it("writes the module for the database, and never overwrites", async () => {
