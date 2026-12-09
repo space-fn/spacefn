@@ -3,10 +3,9 @@
  * holding only the icons the App's source names, and in dev the `/__space/ui`
  * showcase (ADR 0014) and the `/__space/i18n` Translations page.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 
 import * as Kit from "spacefn/internal/kit";
@@ -15,6 +14,7 @@ import { isRunnableDevEnvironment, type Plugin, type ViteDevServer } from "vite"
 import { DOCS_BASE, installDocs, loadDocs } from "./docs.ts";
 import { iconNamesUsed, iconSprite } from "./icons/sprite.ts";
 import { langEdit, langGaps, setTranslation } from "./lang-files.ts";
+import { packageDir } from "./process.ts";
 import { setTokens, themeTokens } from "./theme-tokens.ts";
 
 /** Where `space dev` shows every Kit component: under `/__space`, clear of the App's routes. */
@@ -54,9 +54,30 @@ const kitNow = async (dev: ViteDevServer, resolve: (id: string) => string): Prom
 		: Kit;
 };
 
+type ExportTarget = string | { readonly import?: string; readonly default?: string };
+
+/**
+ * Finds the file spacefn exports as an id such as `spacefn/ui/client`, as installed for `root`.
+ * Read from its exports map: `require.resolve` can't see an `import`-only
+ * export, which is how spacefn is published.
+ */
+export const spacefnFile = (root: string) => {
+	const dir = packageDir(root, "spacefn");
+	if (dir === undefined) throw new Error(`spacefn is not installed in ${root}`);
+	const { exports } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
+		exports: Readonly<Record<string, ExportTarget>>;
+	};
+	return (id: string): string => {
+		const target = exports[`.${id.slice("spacefn".length)}`];
+		const file = typeof target === "string" ? target : (target?.import ?? target?.default);
+		if (file === undefined) throw new Error(`spacefn does not export ${id}`);
+		return join(dir, file);
+	};
+};
+
 /** The Kit as it is now, and the URLs its pages load the stylesheets and client script from. */
 const kitPage = async (dev: ViteDevServer, root: string, out: string) => {
-	const resolve = createRequire(join(root, "package.json")).resolve;
+	const resolve = spacefnFile(root);
 	const theme = themeOf(root, out);
 	const urls = {
 		css: [fsUrl(resolve("spacefn/ui/kit.css")), ...(theme ? [fsUrl(theme)] : [])],
