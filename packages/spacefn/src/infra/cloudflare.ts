@@ -505,7 +505,9 @@ const accountToken = (
 const observeBasin = (app: DeployApp) =>
 	Effect.gen(function* () {
 		const { accountId } = yield* yield* CF.CloudflareEnvironment;
-		const bucket = yield* app.keep(CF.R2.Bucket("OBSERVE_BUCKET"));
+		// Emptied first when destroyed, since R2 won't delete a bucket with files in it. Retained
+		// stages never destroy it.
+		const bucket = yield* app.keep(CF.R2.Bucket("OBSERVE_BUCKET", { forceDestroy: true }));
 		const catalog = yield* CF.R2.DataCatalog("OBSERVE_CATALOG", { bucket });
 		// The sinks write Parquet files and commit them to the catalog; the Worker only reads.
 		const write = yield* accountToken("OBSERVE_SINK_TOKEN", accountId, [
