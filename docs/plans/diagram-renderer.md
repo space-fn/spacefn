@@ -12,6 +12,7 @@ Settled in the grill:
 - Package `packages/diagram`, named `spacefn-diagram`, built to a browser script that the docs reader serves (like Mermaid today) and that Pages importing `.md` load too.
 - Tests: Bun/vitest tests per type's parser (source → typed tree, errors with line numbers), plus a gallery page that is also the light/dark visual check. No SVG snapshots.
 - Rollout: all 22 types first, then one switch that removes Mermaid.
+- Graph edges (flowchart, class, state, ER, requirement, C4) default to smoothstep: right-angled runs through dagre's waypoints with rounded corners. Front matter `config.flowchart.curve` picks bezier (Mermaid's curved names such as `basis`) — the one config key read. Our own routing, not `@xyflow/system`, whose paths ignore dagre's waypoints and pull in d3.
 - The five reported contrast problems (kanban light, architecture dark, treemap both, radar light, gantt labels) are fixed by the new renderer, not patched in Mermaid.
 
 **Effect.** Written with Effect 4 (the repo's `effect` catalog version) wherever it helps robustness:
@@ -48,6 +49,7 @@ Wave 2 (parallel)
 3. Time and sequence: sequence, journey, gantt (readable labels), timeline → same. Status: running (diagram-time)
 4. Structure: gitgraph, mindmap, kanban, block, C4, architecture → same. Status: done (9641434e)
 5. Charts: pie, quadrant, xychart, sankey, packet, treemap, radar → same. Status: done (a908b01f)
+   5b. Edge styles: smoothstep by default, bezier from front matter → routing tests pass, every graph type draws right-angled edges in light and dark. Status: done
 
 Wave 3
 
