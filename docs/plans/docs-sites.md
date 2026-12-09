@@ -26,8 +26,8 @@ Constraints: no free-form string keys in public APIs (ADR 0029); declarations fo
 
 ### Wave 2 (parallel)
 
-3. **Docs.make + codegen + `.route`**: new `packages/spacefn/src/docs.ts`, `infra/load-infra.ts`, codegen; not `infra/vite.ts` → an example App serves a Docs site in `space dev` and after `space build`, on Cloudflare and Bun, with tests; the App's `theme.css` inlined. Status: running (here)
-4. **`.md` imports**: `packages/spacefn/src/infra/vite.ts`, a `*.md` module type → typed `{ html, toc, frontmatter, title }` in dev (hot reload) and build, with tests. Status: running (md-imports)
+3. **Docs.make + codegen + `.route`**: new `packages/spacefn/src/docs.ts`, `infra/load-infra.ts`, codegen; not `infra/vite.ts` → an example App serves a Docs site in `space dev` and after `space build`, on Cloudflare and Bun, with tests; the App's `theme.css` inlined. Status: done (36411770, ed93136e, c2397a41, f8e05514; touched `infra/vite.ts` after all, for the static assets; checked on Bun's build, Cloudflare and `space dev` checked in step 7)
+4. **`.md` imports**: `packages/spacefn/src/infra/vite.ts`, a `*.md` module type → typed `{ html, toc, frontmatter, title }` in dev (hot reload) and build, with tests. Status: done (c035f549, merged cd54fbee)
 5. **Prose + Theme tokens**: `packages/spacefn/src/kit/components/typography/*`, `kit.css`, `packages/docs/assets/reader.css` → reader content styles become the Kit's Prose; `reader.css` reads Kit tokens with derived `--docs-*`; same look on the default Theme. Status: running (prose-tokens)
 
 ### Wave 3 (parallel)
