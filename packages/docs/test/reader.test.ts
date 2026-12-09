@@ -51,7 +51,7 @@ describe("an app with docs/", () => {
 		expect(html).not.toContain("edit-link");
 		// Its frontmatter icon, from Tabler; a page without one has none.
 		expect(html).toContain(
-			'class="active" aria-current="page"><span class="nav-icon" style="--icon:url(https://cdn.jsdelivr.net/npm/@tabler/icons@3.50.0/icons/outline/rocket.svg)" aria-hidden="true"></span>Deploys</a>',
+			'class="active" aria-current="page"><span class="nav-icon" style="--icon:url(/_/icons/outline/rocket.svg)" aria-hidden="true"></span>Deploys</a>',
 		);
 		expect(html).toContain('<a href="/runbooks/notes.md">Notes</a>');
 		// Its folder is a collapsible group, open because the page is in it.
@@ -73,7 +73,7 @@ describe("an app with docs/", () => {
 		const html = await (await get(`${server.url}spacefn/reference/writing-docs.md`)).text();
 		expect(html).toContain('class="source-tab active" href="/spacefn/"');
 		expect(html).toContain('<div class="code-group">');
-		expect(html).toContain('"mermaid":"https://cdn.jsdelivr.net/npm/mermaid@');
+		expect(html).toContain('"mermaid":"/_/mermaid.js"');
 	});
 
 	test("serves images, the reader's own files and the search index", async () => {
@@ -82,6 +82,11 @@ describe("an app with docs/", () => {
 		expect((await get(`${server.url}_/reader.js`)).headers.get("content-type")).toContain(
 			"javascript",
 		);
+		expect((await get(`${server.url}_/mermaid.js`)).status).toBe(200);
+		expect((await get(`${server.url}_/icons/outline/rocket.svg`)).headers.get("content-type")).toBe(
+			"image/svg+xml",
+		);
+		expect((await get(`${server.url}_/icons/../../package.json`)).status).not.toBe(200);
 		const index = (await (await get(`${server.url}_/search.json`)).json()) as {
 			source: string;
 			href: string;

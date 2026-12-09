@@ -1,8 +1,8 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { Readable, type Duplex } from "node:stream";
 
 import { Cause, Effect, Exit } from "effect";
@@ -19,9 +19,11 @@ import {
 	type ViteDevServer,
 } from "vite";
 
+import { docsAssets, serveDocsAsset } from "./docs-assets.ts";
 import { DOCS_BASE, docsMismatch, loadDocs } from "./docs.ts";
 import { loadInfra, pickApp } from "./load-infra.ts";
 import { kit } from "./vite-kit.ts";
+import { markdown } from "./vite-markdown.ts";
 
 export interface SpaceViteOptions {
 	/**
@@ -52,6 +54,8 @@ interface App {
 	ui: boolean;
 	/** Every App's `entry.ts` path, by App name. */
 	entries: Readonly<Record<string, string>>;
+	/** Its Docs sites' folders, absolute, so `space dev` renders a site again when a page changes. */
+	docs: readonly string[];
 }
 
 const nearestPackage = (from: string) => {
@@ -147,6 +151,10 @@ const RESOLVED_PLATFORM_ID = "\0space:platform";
 /** What `testApp(App)` imports for the Apps' entries. */
 export const ENTRIES_ID = "spacefn/internal/entries";
 const RESOLVED_ENTRIES_ID = "\0space:entries";
+
+/** The client build's input when an App has none of its own but serves a Docs site, so its assets are emitted. */
+const DOCS_CLIENT_ID = "spacefn/internal/docs-client";
+const RESOLVED_DOCS_CLIENT_ID = "\0space:docs-client";
 
 /** Packages with native code: left out of the Bun server bundle and installed beside it. */
 const NATIVE = ["@libsql/client"];
@@ -352,12 +360,33 @@ const serveDocs = async (dev: ViteDevServer, root: string) => {
 	});
 };
 
+/**
+ * Renders the Docs sites again when a file in their folders changes. The new
+ * `.space/docs/` module then reloads the page, as any server change does.
+ */
+const watchDocs = (dev: ViteDevServer, app: App, render: () => Promise<unknown>) => {
+	if (app.docs.length === 0) return;
+	dev.watcher.add(app.docs);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const changed = (file: string) => {
+		if (!app.docs.some((dir) => file.startsWith(dir + sep))) return;
+		clearTimeout(timer);
+		timer = setTimeout(
+			() => void render().catch((error) => dev.config.logger.error(String(error))),
+			100,
+		);
+	};
+	for (const event of ["add", "change", "unlink"] as const) dev.watcher.on(event, changed);
+};
+
 /** The parts every Platform shares: root, output folders, assets, client-first build, reloads. */
 const core = (options: SpaceViteOptions, app: App): Plugin => {
 	const hasClient = () => app.assets.length > 0 || app.ui;
 	const clientOut = () => join(app.root, "dist", "client");
 	let config: ResolvedConfig;
 	let server: ViteDevServer | undefined;
+	/** The App the config picked, to render its Docs sites again with. */
+	let pick: string | undefined;
 	let head: Promise<{ tags: string; code: string }> | undefined;
 	const headOf = (dev: ViteDevServer) =>
 		(head ??= dev
@@ -395,7 +424,12 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			app.assets = plan.assets;
 			app.ui = plan.ui.length > 0;
 			app.entries = plan.entries;
-			const inputs = app.ui ? [...app.assets, uiClientEntry(app.out)] : app.assets;
+			app.docs = (plan.docs ?? []).map((site) => resolve(root, site.info.dir));
+			pick = name;
+			const own = app.ui ? [...app.assets, uiClientEntry(app.out)] : app.assets;
+			const docs = Object.keys(docsAssets(root, app.out)).length > 0;
+			const inputs =
+				own.length > 0 ? own.map((file) => join(root, file)) : docs ? [DOCS_CLIENT_ID] : [];
 			return {
 				root,
 				// The App's <dir>/public/: served as they are at /, before the app, and copied into the client build.
@@ -407,9 +441,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 							outDir: clientOut(),
 							emptyOutDir: true,
 							manifest: true,
-							...(inputs.length > 0
-								? { rolldownOptions: { input: inputs.map((file) => join(root, file)) } }
-								: {}),
+							...(inputs.length > 0 ? { rolldownOptions: { input: inputs } } : {}),
 						},
 					},
 				},
@@ -442,8 +474,15 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 					),
 				);
 		},
-		generateBundle() {
-			if (this.environment.name !== "client" || app.platform !== "cloudflare") return;
+		generateBundle(_, bundle) {
+			if (this.environment.name !== "client") return;
+			for (const [fileName, file] of Object.entries(bundle))
+				if (file.type === "chunk" && file.facadeModuleId === RESOLVED_DOCS_CLIENT_ID)
+					delete bundle[fileName];
+			// The Docs sites' assets, served as files beside the client's.
+			for (const [path, file] of Object.entries(docsAssets(app.root, app.out)))
+				this.emitFile({ type: "asset", fileName: path.slice(1), source: readFileSync(file) });
+			if (app.platform !== "cloudflare") return;
 			// The App's own, in <dir>/public/, is copied over these.
 			for (const [fileName, source] of Object.entries(cloudflareAssetFiles()))
 				if (!existsSync(join(app.root, app.dir, "public", fileName)))
@@ -455,11 +494,14 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			announce(dev, "Space", `${SPACE_PATH}/`);
 			checkAppUrl(dev, app.root);
 			await serveDocs(dev, app.root);
+			dev.middlewares.use(serveDocsAsset(app.root, () => app.out));
+			watchDocs(dev, app, () => generate(app.root, "dev", pick, false));
 		},
 		resolveId: (id) => {
 			if (id === ASSETS_ID) return RESOLVED_ASSETS_ID;
 			if (id === PLATFORM_ID) return RESOLVED_PLATFORM_ID;
 			if (id === ENTRIES_ID) return RESOLVED_ENTRIES_ID;
+			if (id === DOCS_CLIENT_ID) return RESOLVED_DOCS_CLIENT_ID;
 			if (id === `/${DEV_HEAD_URL}`) return RESOLVED_DEV_HEAD_ID;
 			return undefined;
 		},
@@ -470,6 +512,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			if (id === RESOLVED_PLATFORM_ID)
 				return `export { platform } from ${JSON.stringify(`spacefn/${app.platform}/runtime`)};\n`;
 			if (id === RESOLVED_ENTRIES_ID) return entriesModule(app.entries);
+			if (id === RESOLVED_DOCS_CLIENT_ID) return "";
 			if (id === RESOLVED_DEV_HEAD_ID) return server ? (await headOf(server)).code : "";
 			if (id !== RESOLVED_ASSETS_ID) return undefined;
 			const { manifest, tags } = await built();
@@ -700,6 +743,7 @@ export const space = (options: SpaceViteOptions = {}): Plugin[] => {
 		assets: [],
 		ui: false,
 		entries: {},
+		docs: [],
 	};
-	return [core(options, app), kit(app), bun(app)];
+	return [core(options, app), kit(app), markdown(app), bun(app)];
 };

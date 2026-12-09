@@ -19,8 +19,14 @@ const area = (entry: Record<string, string>, tsconfig = "tsconfig.json"): UserCo
 
 export default defineConfig([
 	{
-		// The Kit's stylesheet and the component sheets it imports, at their paths.
-		copy: [{ from: "src/kit/**/*.css", to: "dist", flatten: false }],
+		// The Kit's stylesheet and the component sheets it imports, at their paths, and `md.d.ts`.
+		copy: [
+			{ from: "src/kit/**/*.css", to: "dist", flatten: false },
+			{ from: "src/md.d.ts", to: "dist" },
+		],
+		// The `*.md` module type, which src/index.ts references but its bundled types drop.
+		banner: ({ fileName }) =>
+			fileName === "index.d.mts" ? { dts: '/// <reference path="./md.d.ts" />' } : undefined,
 		...area({
 			index: "src/index.ts",
 			datastar: "src/datastar.ts",

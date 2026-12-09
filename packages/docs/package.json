@@ -37,11 +37,14 @@
 		"build": "tsdown",
 		"prepack": "node scripts/examples.ts",
 		"postpack": "node -e \"fs.rmSync('examples', { recursive: true, force: true })\"",
+		"prose": "node scripts/prose.ts",
 		"typecheck": "tsrs --noEmit",
 		"test": "vitest run"
 	},
 	"dependencies": {
+		"@mermaid-js/tiny": "12.4.1",
 		"@shikijs/transformers": "^4.6.0",
+		"@tabler/icons": "3.56.0",
 		"marked": "^18.2.1",
 		"shiki": "^4.6.0"
 	},

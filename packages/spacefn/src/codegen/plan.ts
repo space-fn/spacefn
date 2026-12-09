@@ -9,6 +9,7 @@ import { SpaceError } from "../errors.ts";
 import type { ErrorPageStatus } from "../manifest.ts";
 import type { AnalyzedQuery } from "../sql/index.ts";
 import { compileScript, replay, type SchemaSnapshot } from "../sql/schema/index.ts";
+import type { PlannedDocs } from "./docs.ts";
 import { bindingName, pascalName, stackName, unitName } from "./names.ts";
 import { planLang, type PlannedLang } from "./plan-lang.ts";
 import {
@@ -124,6 +125,8 @@ export interface AppPlan {
 	readonly db: readonly PlannedDb[];
 	/** Its Lang files, when it has any. */
 	readonly lang?: PlannedLang;
+	/** The Docs sites it lists, with the route file that mounts each: set by `loadPlan`. */
+	readonly docs?: readonly PlannedDocs[];
 	/** The Event tags the project declares, sorted: `Register["events"]`. */
 	readonly events: readonly string[];
 	/** The folders of `modules/`, sorted: `Register["modules"]`, which `App.make({ modules })` picks from. */

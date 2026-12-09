@@ -25,5 +25,6 @@ The guides build one app as they go: a todo list where people sign in, add todos
 | [I18n](13-i18n.md)                         | Lang files, choosing the Locale, Overrides, Translated columns            |
 | [Several Apps](14-apps.md)                 | A Stack of several Apps: folders, `infra/`, `--app`, deploys              |
 | [Realtime](15-realtime.md)                 | Channels over RPC, SSE and WebSockets, broadcast, Presence                |
+| [Docs sites](16-docs.md)                   | Serve a folder of Markdown with the docs reader; Markdown in Pages        |
 
 For whole apps to read, see `examples/`, which ships with these docs in `node_modules/spacefn-docs/examples/`.

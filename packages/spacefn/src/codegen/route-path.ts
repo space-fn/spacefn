@@ -6,11 +6,14 @@ import { SpaceError } from "../errors.ts";
 export type Mode = "dev" | "prod";
 
 export interface RoutePath {
-	/** Path for Effect's `HttpRouter`: `/users/:id`, or `/files/*` for a catch-all. */
+	/**
+	 * Path for Effect's `HttpRouter`: `/users/:id`, or `/files/*` for a catch-all.
+	 * The router's `*` also matches the folder's own path (`/files`), without the parameter.
+	 */
 	readonly path: `/${string}`;
 	/** Named parameters in order. A catch-all is listed last. */
 	readonly params: readonly string[];
-	/** The name of the catch-all parameter (`[...rest]` gives `rest`), read from the router's `*`. */
+	/** The name of the catch-all parameter (`[...rest]` or `[[...rest]]` gives `rest`), read from the router's `*`. */
 	readonly catchAll?: string;
 	/** Set when the file only builds in one mode (`x.dev.ts`). */
 	readonly mode?: Mode;
@@ -20,7 +23,8 @@ export const CODE_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const MODE_SUFFIX = /\.(dev|prod)$/;
 // Identifiers only: the router treats `-` as a separator inside a segment.
 const DYNAMIC = /^\[([A-Za-z_]\w*)\]$/;
-const CATCH_ALL = /^\[\.\.\.([A-Za-z_]\w*)\]$/;
+// `[...rest]`, or `[[...rest]]` for Next-style optional: both match the folder's own path too.
+const CATCH_ALL = /^\[\.\.\.([A-Za-z_]\w*)\]$|^\[\[\.\.\.([A-Za-z_]\w*)\]\]$/;
 const GROUP = /^\(.+\)$/;
 // What a request can ask for as written, and nothing the router reads as a pattern (`:`, `*`).
 const STATIC = /^[\p{L}\p{N}_.~@+-]+$/u;
@@ -62,7 +66,8 @@ export const parseRoutePath = Effect.fnUntraced(function* (
 		if (GROUP.test(segment)) continue;
 		if (segment === "index" && last) continue;
 
-		const rest = CATCH_ALL.exec(segment)?.[1];
+		const catchAllMatch = CATCH_ALL.exec(segment);
+		const rest = catchAllMatch?.[1] ?? catchAllMatch?.[2];
 		const param = DYNAMIC.exec(segment)?.[1];
 		if (rest) {
 			if (!last)
@@ -70,7 +75,7 @@ export const parseRoutePath = Effect.fnUntraced(function* (
 					file,
 					segment,
 					"a catch-all must be the last segment",
-					"Move [...name] to the file name, e.g. files/[...path].ts.",
+					"Move [...name] or [[...name]] to the file name, e.g. files/[...path].ts.",
 				);
 			parts.push("*");
 			params.push(rest);
@@ -83,7 +88,7 @@ export const parseRoutePath = Effect.fnUntraced(function* (
 				file,
 				segment,
 				"not a valid parameter",
-				"Use [name] or [...name], where name is letters, digits and _ (e.g. [userId]).",
+				"Use [name], [...name] or [[...name]], where name is letters, digits and _ (e.g. [userId]).",
 			);
 		} else if (!STATIC.test(segment)) {
 			return yield* badSegment(

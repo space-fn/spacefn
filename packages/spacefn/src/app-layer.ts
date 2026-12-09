@@ -2,9 +2,10 @@ import { Cause, Context, Effect, Layer, Predicate, type Scope } from "effect";
 
 import type { DbConnection } from "./db/connection.ts";
 import type { DatabaseClass } from "./db/database.ts";
+import { DOCS, type DocsBundle, type DocsSite } from "./docs.ts";
 import { SpaceError } from "./errors.ts";
-import type { ManifestDb, Unchecked } from "./manifest.ts";
-import type { Resource } from "./resource.ts";
+import type { ManifestDb, ManifestDocs, Unchecked } from "./manifest.ts";
+import { INFRA, type Resource } from "./resource.ts";
 import type { Queue } from "./services/queue.ts";
 
 /**
@@ -96,6 +97,28 @@ export const databases = (manifest: {
 		}),
 	) as Layer.Any as Layer.Layer<any, SpaceError, DbConnector>;
 
+/** A Docs site's rendered files, from the module `space gen` wrote for it. */
+const docsLayer = (
+	resource: Resource,
+	docs: readonly Unchecked<ManifestDocs>[],
+): Layer.Layer<any, SpaceError, any> | undefined => {
+	if (!(DOCS in resource)) return undefined;
+	const { name } = resource[INFRA];
+	const bundle = (docs.find((entry) => entry.name === name)?.module as { default?: unknown })
+		?.default;
+	return bundle
+		? (resource as DocsSite)[DOCS].layer(bundle as DocsBundle)
+		: (Layer.effectDiscard(
+				Effect.fail(
+					new SpaceError({
+						code: "DOCS_MISSING",
+						message: `Docs "${name}" isn't rendered`,
+						hint: "Run space gen, and mount it with a route file: export default <Docs>.route.",
+					}),
+				),
+			) as unknown as Layer.Layer<any, SpaceError, any>);
+};
+
 /** A Resource with a runtime service: an env variable or a queue. */
 const layerOf = (resource: Resource): Layer.Layer<any, SpaceError, any> | undefined => {
 	const layer = (resource as { readonly layer?: unknown }).layer;
@@ -110,11 +133,12 @@ const layerOf = (resource: Resource): Layer.Layer<any, SpaceError, any> | undefi
 export const resources = (manifest: {
 	readonly resources: readonly Resource[];
 	readonly db: readonly Unchecked<ManifestDb>[];
+	readonly docs?: readonly Unchecked<ManifestDocs>[];
 }): Layer.Layer<any, SpaceError, DbConnector | Queue> =>
 	Layer.mergeAll(
 		databases(manifest),
 		...manifest.resources.flatMap((resource) => {
-			const layer = layerOf(resource);
+			const layer = layerOf(resource) ?? docsLayer(resource, manifest.docs ?? []);
 			return layer ? [layer] : [];
 		}),
 	) as Layer.Any as Layer.Layer<any, SpaceError, DbConnector | Queue>;

@@ -4,9 +4,9 @@ import { type FSWatcher, watch } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { ASSETS, cards, pageHref, renderPage, type SourceView } from "./layout.ts";
+import { ASSETS, assetFile } from "./assets.ts";
+import { cards, pageHref, renderPage, type SourceView } from "./layout.ts";
 import { escapeHtml, renderMarkdown, type Rendered } from "./markdown.ts";
 import {
 	findDir,
@@ -60,8 +60,6 @@ const locate = async (dir: string, path: string): Promise<string | undefined> =>
 	}
 	return rel;
 };
-
-const ASSET_DIR = fileURLToPath(new URL("../assets/", import.meta.url));
 
 const TYPES: Record<string, string> = {
 	".svg": "image/svg+xml",
@@ -254,9 +252,9 @@ export const createReader = (options: ReaderOptions): Reader => {
 			if (name === "search.json")
 				return send(res, 200, TYPES[".json"]!, JSON.stringify(await searchIndex()));
 			if (name === "events") return events(req, res);
-			if (name === "reader.css" || name === "reader.js")
-				return send(res, 200, TYPES[extname(name)]!, await readFile(join(ASSET_DIR, name)));
-			return send(res, 404, "text/plain", "not found");
+			const file = assetFile(name);
+			if (!file) return send(res, 404, "text/plain", "not found");
+			return send(res, 200, TYPES[extname(name)]!, await readFile(file));
 		}
 
 		const source = sources.find((s) => rest.startsWith(s.prefix) || `${rest}/` === s.prefix);

@@ -6,6 +6,3 @@ dist/
 .env
 .env.*
 *.log
-# Written by scripts/prerender.ts from spacefn-docs and docs/brand/.
-modules/docs/pages.gen.js
-/app/public/

@@ -47,20 +47,28 @@ Found when `space gen`, `space dev`, `space build` or `space deploy` reads `infr
 
 Found by `space gen`, or when the App starts.
 
-| Code                   | What it means                                                                               |
-| ---------------------- | ------------------------------------------------------------------------------------------- |
-| `ROUTE_BAD_SEGMENT`    | A file or folder name in `app/routes/` is not a valid path segment.                         |
-| `ROUTE_DUP`            | Two route files serve the same path.                                                        |
-| `ROUTE_EXPORT`         | A route file's default export is not an Endpoint or an array of them.                       |
-| `MIDDLEWARE_EXPORT`    | A `_middleware.ts` file's default export is not a middleware or an array of them.           |
-| `UI_TAG_DUP`           | Two pages get the same route name.                                                          |
-| `UI_EXPORT`            | `.space/ui/server.ts` is out of date: run `space gen`.                                      |
-| `UI_API`               | An `api.ts` and its `api.server.ts` don't match: a Query or Command is missing or extra.    |
-| `API_SHARED_MISSING`   | An `api.server.ts` has no `api.ts` beside it.                                               |
-| `PUBLIC_AT_ROOT`       | `public/` is at the app root; each App serves its own `app/public/` (`app/<name>/public/`). |
-| `PUBLIC_SHADOWS_ROUTE` | A file in `app/public/` is served at a route's path, so the route never answers.            |
-| `ASSETS_DUP_ENTRY`     | Two files in `assets/` share a name, so their bundles would collide.                        |
-| `REDIRECT_EXTERNAL`    | `redirect()` got a target that is not a path of this App, without `external: true`.         |
+| Code                   | What it means                                                                                                                |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `ROUTE_BAD_SEGMENT`    | A file or folder name in `app/routes/` is not a valid path segment.                                                          |
+| `ROUTE_DUP`            | Two route files serve the same path.                                                                                         |
+| `ROUTE_EXPORT`         | A route file's default export is not an Endpoint or an array of them.                                                        |
+| `MIDDLEWARE_EXPORT`    | A `_middleware.ts` file's default export is not a middleware or an array of them.                                            |
+| `UI_TAG_DUP`           | Two pages get the same route name.                                                                                           |
+| `UI_EXPORT`            | `.space/ui/server.ts` is out of date: run `space gen`.                                                                       |
+| `UI_API`               | An `api.ts` and its `api.server.ts` don't match: a Query or Command is missing or extra.                                     |
+| `API_SHARED_MISSING`   | An `api.server.ts` has no `api.ts` beside it.                                                                                |
+| `PUBLIC_AT_ROOT`       | `public/` is at the app root; each App serves its own `app/public/` (`app/<name>/public/`).                                  |
+| `PUBLIC_SHADOWS_ROUTE` | A file in `app/public/` is served at a route's path, so the route never answers.                                             |
+| `ASSETS_DUP_ENTRY`     | Two files in `assets/` share a name, so their bundles would collide.                                                         |
+| `MARKDOWN_NEEDS_DOCS`  | A `.md` file is imported, and rendering it needs `spacefn-docs`, which isn't installed.                                      |
+| `REDIRECT_EXTERNAL`    | `redirect()` got a target that is not a path of this App, without `external: true`.                                          |
+| `DOCS_UNMOUNTED`       | An App lists a Docs site that no route file serves: add `app/routes/docs/[[...path]].ts` with `export default <Docs>.route`. |
+| `DOCS_MOUNTED_TWICE`   | Two route files serve the same Docs site.                                                                                    |
+| `DOCS_ROUTE`           | The route file that serves a Docs site isn't a catch-all: name it `[[...path]].ts`.                                          |
+| `DOCS_DIR`             | A Docs site's `dir` doesn't exist.                                                                                           |
+| `DOCS_RENDER`          | A Docs site's Markdown didn't render; the message has the cause.                                                             |
+| `DOCS_PACKAGE`         | A Docs site needs `spacefn-docs` as a dev dependency, to render it while building.                                           |
+| `DOCS_MISSING`         | The App started without a Docs site's rendered pages: run `space gen`.                                                       |
 
 ## Databases, migrations and queries
 

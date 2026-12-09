@@ -42,6 +42,20 @@ export const COLOUR_GROUPS = [
 			"sidebar-ring",
 		],
 	},
+	{
+		title: "Docs",
+		tokens: [
+			"docs-text",
+			"docs-accent",
+			"docs-accent-soft",
+			"docs-note",
+			"docs-tip",
+			"docs-important",
+			"docs-warning",
+			"docs-caution",
+			"docs-diagram-canvas",
+		],
+	},
 ] as const;
 
 /** Every token the editor may write into `theme.css`. */
