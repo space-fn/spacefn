@@ -7,6 +7,7 @@
  */
 import type { DatabaseClass, DbOpen } from "./db/database.ts";
 import type { DbDriver } from "./db/resource.ts";
+import type { DocsBundle } from "./docs.ts";
 import type { ApiHandlers } from "./http/api.ts";
 import type { Middleware } from "./http/middleware.ts";
 import type { Endpoint } from "./http/route.ts";
@@ -127,6 +128,13 @@ export interface SpaceManifest {
 	readonly db: readonly ManifestDb[];
 	/** Set when `app/lang/` has Lang files. */
 	readonly lang?: ManifestLang;
+	/** Each Docs site it lists, rendered by `space gen` into `.space/docs/<name>.ts`. */
+	readonly docs?: readonly ManifestDocs[];
+}
+
+export interface ManifestDocs {
+	readonly name: string;
+	readonly module: { readonly default: DocsBundle };
 }
 
 /** The generated `.space/lang/index.ts` and where a request's Locale comes from. */

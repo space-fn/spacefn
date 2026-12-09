@@ -14,6 +14,14 @@ export {
 	UnsupportedMediaType,
 	type HttpError,
 } from "./errors.ts";
+export {
+	Docs,
+	type DocsBundle,
+	type DocsFile,
+	type DocsInfo,
+	type DocsOptions,
+	type DocsSite,
+} from "./docs.ts";
 export { Env, type EnvInfo, type EnvVar } from "./env.ts";
 export { Console, type ConsoleCommand, type ConsoleDefinition } from "./console.ts";
 export type { ResourceId, Resource, ResourceInfo, ResourceKind } from "./resource.ts";
