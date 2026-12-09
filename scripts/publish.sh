@@ -1,5 +1,5 @@
 #!/bin/bash
-# Audit, check, test and publish spacefn, spacefn-docs and create-spacefn to npm.
+# Audit, check, test and publish spacefn, spacefn-diagram, spacefn-docs and create-spacefn to npm.
 # Runs locally (npm login) or in .github/workflows/release-pkg.yml (OIDC).
 # vscode-spacefn never goes to npm: the same workflow's vscode job
 # publishes it to the VS Code Marketplace.
@@ -9,8 +9,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# create-spacefn goes last: the apps it creates install the other two.
-packages=(packages/spacefn packages/docs packages/create-spacefn)
+# spacefn-diagram goes before spacefn-docs, which depends on it; create-spacefn goes last:
+# the apps it creates install the others.
+packages=(packages/spacefn packages/diagram packages/docs packages/create-spacefn)
 
 pending=()
 for dir in "${packages[@]}"; do

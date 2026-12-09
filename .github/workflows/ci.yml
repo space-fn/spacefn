@@ -68,13 +68,13 @@ jobs:
           node-version: 26.13.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter spacefn --filter spacefn-docs --filter create-spacefn build
+      - run: pnpm --filter spacefn --filter spacefn-diagram --filter spacefn-docs --filter create-spacefn build
       - name: Scaffold a Bun app on the packed packages
         run: |
           node packages/create-spacefn/dist/index.js "$RUNNER_TEMP/app" --platform bun --no-lint
-          for dir in packages/spacefn packages/docs; do (cd "$dir" && pnpm pack --pack-destination "$RUNNER_TEMP/app"); done
+          for dir in packages/spacefn packages/diagram packages/docs; do (cd "$dir" && pnpm pack --pack-destination "$RUNNER_TEMP/app"); done
           cd "$RUNNER_TEMP/app"
-          node -e 'const fs = require("node:fs"); const p = JSON.parse(fs.readFileSync("package.json", "utf8")); for (const file of fs.readdirSync(".").filter((f) => f.endsWith(".tgz"))) { const name = file.replace(/-\d.*$/, ""); for (const deps of [p.dependencies, p.devDependencies]) if (deps?.[name]) deps[name] = `file:./${file}`; } fs.writeFileSync("package.json", JSON.stringify(p, null, 2) + "\n");'
+          node -e 'const fs = require("node:fs"); const p = JSON.parse(fs.readFileSync("package.json", "utf8")); for (const file of fs.readdirSync(".").filter((f) => f.endsWith(".tgz"))) { const name = file.replace(/-\d.*$/, ""); for (const deps of [p.dependencies, p.devDependencies]) if (deps?.[name]) deps[name] = `file:./${file}`; p.overrides = { ...p.overrides, [name]: `file:./${file}` }; } fs.writeFileSync("package.json", JSON.stringify(p, null, 2) + "\n");'
       - name: Build its image for linux/arm64
         working-directory: ${{ runner.temp }}/app
         run: docker buildx build --platform linux/arm64 -f configs/Dockerfile .
