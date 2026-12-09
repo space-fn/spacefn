@@ -12,7 +12,7 @@
 	"scripts": {
 		"postinstall": "space gen",
 		"dev": "space dev",
-		"build": "space build",
+		"build": "space build --app web && space build --app admin",
 		"deploy": "space deploy",
 		"docs": "space docs",
 		"test": "vitest run --config configs/vitest.ts",
