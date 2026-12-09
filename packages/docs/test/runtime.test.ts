@@ -186,3 +186,60 @@ describe("Markdown extensions", () => {
 		expect(page.html).toBe('<figure data-meta="{bar}">&lt;b&gt;1&lt;/b&gt;</figure>');
 	});
 });
+
+describe("Markdown link extensions and context", () => {
+	interface Tenant {
+		readonly name: string;
+		readonly members: (ids: readonly string[]) => ReadonlyMap<string, string>;
+	}
+	const asked: (readonly string[])[] = [];
+	const Member = Markdown.link<string, Tenant>("mention", {
+		resolve: (links, tenant) => {
+			asked.push(links.map((link) => `${link.target}=${link.text}`));
+			return tenant.members(links.map((link) => link.target));
+		},
+		render: (link, name) =>
+			`<a class="mention" data-id="${Markdown.escape(link.target)}">@${Markdown.escape(name ?? link.text)}</a>`,
+	});
+	const Tag = Markdown.inline<string, Tenant>({
+		pattern: /#([a-z]+)/,
+		resolve: (tags, tenant) => new Map(tags.map((tag) => [tag, `${tenant.name}${tag}`])),
+		render: (match, found) => `<b>${Markdown.escape(found ?? match[0])}</b>`,
+	});
+	const Chart = Markdown.fence<Tenant>("chart", {
+		render: (code, _meta, tenant) =>
+			`<figure>${Markdown.escape(`${tenant.name}:${code.trim()}`)}</figure>`,
+	});
+	const md = Markdown.make({ extensions: [Member, Tag, Chart] });
+	const acme: Tenant = {
+		name: "acme",
+		members: (ids) => new Map(ids.filter((id) => id === "mem_1").map((id) => [id, "Ada <L>"])),
+	};
+
+	test("claim links of their scheme, untrusted and trusted, looked up once with the context", async () => {
+		asked.length = 0;
+		const body =
+			"Hi [@Ada](mention:mem_1), [@Ada](mention:mem_1) and [@Gone](mention:mem_2), #ops\n\n[x](javascript:alert(1)) [y](https://e.com)\n\n```chart\n1\n```\n";
+		const page = await md.render(body, { context: acme });
+		expect(asked).toEqual([["mem_1=@Ada", "mem_2=@Gone"]]);
+		expect(page.html).toContain('Hi <a class="mention" data-id="mem_1">@Ada &lt;L&gt;</a>');
+		expect(page.html).toContain('<a class="mention" data-id="mem_2">@@Gone</a>');
+		expect(page.html).toContain("<b>acme#ops</b>");
+		expect(page.html).toContain("<figure>acme:1</figure>");
+		expect(page.html).not.toContain("javascript");
+		expect(page.html).toContain('<a href="https://e.com" rel="nofollow ugc noopener noreferrer"');
+		const trusted = await md.render("[@Ada](mention:mem_1) [x](/y)", {
+			context: acme,
+			trust: "trusted",
+		});
+		expect(trusted.html).toContain('<a class="mention" data-id="mem_1">@Ada &lt;L&gt;</a>');
+		expect(trusted.html).toContain('<a href="/y">x</a>');
+	});
+
+	test("ask for the context their extensions need", () => {
+		// @ts-expect-error: Member and Tag need a Tenant
+		 (() => md.render("x"));
+		 (() =>
+			Markdown.make({ extensions: [Markdown.fence("x", { render: (code) => code })] }).render("x"));
+	});
+});

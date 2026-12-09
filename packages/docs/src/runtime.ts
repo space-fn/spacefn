@@ -11,12 +11,22 @@ import {
 	type FenceExtension,
 	type Highlighter,
 	type InlineExtension,
+	type LinkExtension,
 	render,
+	type SchemeLink,
 	type TocEntry,
 	type Trust,
 } from "./render.ts";
 
-export type { Extension, FenceExtension, InlineExtension, TocEntry, Trust } from "./render.ts";
+export type {
+	Extension,
+	FenceExtension,
+	InlineExtension,
+	LinkExtension,
+	SchemeLink,
+	TocEntry,
+	Trust,
+} from "./render.ts";
 
 export interface RenderOptions {
 	/**
@@ -40,20 +50,29 @@ export interface Rendered {
 	readonly diagrams: boolean;
 }
 
-export interface Renderer {
-	readonly render: (source: string, options?: RenderOptions) => Promise<Rendered>;
+/**
+ * Renders Markdown. When its extensions' `resolve` take a context, each render passes one:
+ * `md.render(body, { context: { pages: (ids) => … } })`.
+ */
+export interface Renderer<Ctx = unknown> {
+	readonly render: (
+		source: string,
+		...options: unknown extends Ctx
+			? [options?: RenderOptions]
+			: [options: RenderOptions & { readonly context: Ctx }]
+	) => Promise<Rendered>;
 }
 
-export interface RendererOptions {
+export interface RendererOptions<Ctx = unknown> {
 	/**
 	 * The languages to highlight, each imported from Shiki: `import ts from "shiki/langs/typescript.mjs"`.
 	 * Code in any other language shows as plain lines, so a Worker ships only these grammars.
 	 */
 	readonly languages?: readonly (readonly LanguageRegistration[])[];
-	readonly extensions?: readonly Extension[];
+	readonly extensions?: readonly Extension<Ctx>[];
 }
 
-const make = (options: RendererOptions = {}): Renderer => {
+const make = <Ctx = unknown>(options: RendererOptions<Ctx> = {}): Renderer<Ctx> => {
 	const registrations = (options.languages ?? []).flat();
 	const names = new Set(registrations.flatMap((lang) => [lang.name, ...(lang.aliases ?? [])]));
 	let shiki: Promise<HighlighterCore> | undefined;
@@ -71,29 +90,53 @@ const make = (options: RendererOptions = {}): Renderer => {
 			})),
 	};
 	return {
-		render: async (source, { trust = "untrusted", idPrefix }: RenderOptions = {}) => {
+		render: async (source, ...rest) => {
+			const given: RenderOptions & { readonly context?: unknown } = rest[0] ?? {};
+			const trust = given.trust ?? "untrusted";
 			const page = await render(source, highlighter, {
 				trust,
-				idPrefix: idPrefix ?? (trust === "untrusted" ? "user-content-" : ""),
+				idPrefix: given.idPrefix ?? (trust === "untrusted" ? "user-content-" : ""),
 				extensions: options.extensions ?? [],
+				context: given.context,
 			});
 			return { html: page.html, title: page.title, toc: page.toc, diagrams: page.diagrams };
 		},
 	};
 };
 
-/** An inline syntax, declared once and passed to `Markdown.make`. */
-const inline = <A = never>(spec: {
+/**
+ * An inline syntax, declared once and passed to `Markdown.make`. `Ctx` is what its `resolve`
+ * needs from each render, such as the tenant's lookups.
+ */
+const inline = <A = never, Ctx = unknown>(spec: {
 	readonly pattern: RegExp;
-	readonly resolve?: NonNullable<InlineExtension<A>["resolve"]>;
+	readonly resolve?: NonNullable<InlineExtension<A, Ctx>["resolve"]>;
 	readonly render: (match: RegExpExecArray, found: A | undefined) => string;
-}): InlineExtension<A> => ({ _tag: "InlineExtension", ...spec });
+}): InlineExtension<A, Ctx> => ({ _tag: "InlineExtension", ...spec });
+
+/**
+ * Links of one scheme, declared once and passed to `Markdown.make`: `Markdown.link("mention", …)`
+ * claims `[@Ada](mention:mem_01…)`, in untrusted Markdown too, and `resolve` looks up every
+ * target on the page at once.
+ */
+const link = <A = never, Ctx = unknown>(
+	scheme: string,
+	spec: {
+		readonly resolve?: (
+			links: readonly SchemeLink[],
+			context: Ctx,
+		) => ReadonlyMap<string, A> | Promise<ReadonlyMap<string, A>>;
+		readonly render: (link: SchemeLink, found: A | undefined) => string;
+	},
+): LinkExtension<A, Ctx> => ({ _tag: "LinkExtension", scheme, ...spec });
 
 /** A fenced block's language, declared once and passed to `Markdown.make`. */
-const fence = (
+const fence = <Ctx = unknown>(
 	lang: string,
-	spec: { readonly render: (code: string, meta: string) => string | Promise<string> },
-): FenceExtension => ({ _tag: "FenceExtension", lang, render: spec.render });
+	spec: {
+		readonly render: (code: string, meta: string, context: Ctx) => string | Promise<string>;
+	},
+): FenceExtension<Ctx> => ({ _tag: "FenceExtension", lang, render: spec.render });
 
 /**
  * Markdown rendered on a request: the same GitHub-flavoured Markdown as a `.md` import, with
@@ -107,6 +150,7 @@ const fence = (
 export const Markdown = {
 	make,
 	inline,
+	link,
 	fence,
 	/** Escapes text for HTML, for what an extension puts in its output. */
 	escape: escapeHtml,

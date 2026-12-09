@@ -262,32 +262,60 @@ const mathExtension: MarkedExtension = {
 export type Trust = "trusted" | "untrusted";
 
 /** Turns matches of `pattern` in a page's text into HTML: `@mentions`, `[[page links]]`, `OUT-12`. */
-export interface InlineExtension<A = unknown> {
+export interface InlineExtension<A = unknown, Ctx = unknown> {
 	readonly _tag: "InlineExtension";
 	readonly pattern: RegExp;
-	/** Looks up every match on a page at once, so a page with fifty mentions makes one query. */
+	/**
+	 * Looks up every match on a page at once, so a page with fifty mentions makes one query,
+	 * with the `context` the render was given.
+	 */
 	readonly resolve?: (
 		matches: readonly string[],
+		context: Ctx,
 	) => ReadonlyMap<string, A> | Promise<ReadonlyMap<string, A>>;
 	/** The HTML for one match. Escape what came from the page with `Markdown.escape`. */
-	render(match: RegExpExecArray, found: A | undefined): string;
+	readonly render: (match: RegExpExecArray, found: A | undefined) => string;
+}
+
+/** A link of one scheme: `[@Ada](mention:mem_01…)` has the target `mem_01…` and the text `@Ada`. */
+export interface SchemeLink {
+	readonly target: string;
+	readonly text: string;
+}
+
+/** Turns links of one scheme into HTML, in trusted and untrusted Markdown alike. */
+export interface LinkExtension<A = unknown, Ctx = unknown> {
+	readonly _tag: "LinkExtension";
+	readonly scheme: string;
+	/** Looks up every target on a page at once, keyed by target, with the render's `context`. */
+	readonly resolve?: (
+		links: readonly SchemeLink[],
+		context: Ctx,
+	) => ReadonlyMap<string, A> | Promise<ReadonlyMap<string, A>>;
+	/** The HTML for one link. Escape what came from the page with `Markdown.escape`. */
+	readonly render: (link: SchemeLink, found: A | undefined) => string;
 }
 
 /** Renders a fenced block of one language your way: ```` ```outpost-chart ````. */
-export interface FenceExtension {
+export interface FenceExtension<Ctx = unknown> {
 	readonly _tag: "FenceExtension";
 	readonly lang: string;
-	/** The HTML for one block. Escape what came from the page with `Markdown.escape`. */
-	render(code: string, meta: string): string | Promise<string>;
+	/** The HTML for one block, with the render's `context`. Escape what came from the page with `Markdown.escape`. */
+	readonly render: (code: string, meta: string, context: Ctx) => string | Promise<string>;
 }
 
-export type Extension = InlineExtension | FenceExtension;
+export type Extension<Ctx = unknown> =
+	| InlineExtension<any, Ctx>
+	| LinkExtension<any, Ctx>
+	| FenceExtension<Ctx>;
 
 export interface RenderOptions {
 	readonly trust: Trust;
 	/** Put before every id the HTML carries (headings, footnotes), so a page's ids can't clash with yours. */
 	readonly idPrefix: string;
-	readonly extensions: readonly Extension[];
+	readonly extensions: readonly Extension<any>[];
+	/** Handed to every extension's `resolve`, and to a fence's `render`. */
+	readonly context?: unknown;
 }
 
 /** A rendered page. */
@@ -373,6 +401,14 @@ const safeUrl = (url: string, schemes: ReadonlySet<string>): string | null => {
 };
 const LINK_SCHEMES = new Set(["http", "https", "mailto"]);
 const IMAGE_SCHEMES = new Set(["http", "https"]);
+/** A link's percent-escapes undone, or the target as written when they don't decode. */
+const decodeURIComponentSafe = (target: string) => {
+	try {
+		return decodeURIComponent(target);
+	} catch {
+		return target;
+	}
+};
 const isExternal = (url: string) => /^(?:https?:)?\/\//i.test(url.trim());
 
 const attr = (name: string, value: string | null | undefined) =>
@@ -405,7 +441,11 @@ const INLINE = "spacefnInline";
  * Splits text tokens at each extension's matches, then looks every match up at once.
  * Returns the lookups, by extension, for the renderer.
  */
-const applyInline = async (tokens: readonly Token[], extensions: readonly InlineExtension[]) => {
+const applyInline = async (
+	tokens: readonly Token[],
+	extensions: readonly InlineExtension[],
+	context: unknown,
+) => {
 	const found = new Map<InlineExtension, ReadonlyMap<string, unknown>>();
 	if (extensions.length === 0) return found;
 	const seen = new Map<InlineExtension, Set<string>>(extensions.map((ext) => [ext, new Set()]));
@@ -443,7 +483,7 @@ const applyInline = async (tokens: readonly Token[], extensions: readonly Inline
 	await Promise.all(
 		extensions.map(async (ext) => {
 			const matches = [...seen.get(ext)!];
-			if (ext.resolve && matches.length > 0) found.set(ext, await ext.resolve(matches));
+			if (ext.resolve && matches.length > 0) found.set(ext, await ext.resolve(matches, context));
 		}),
 	);
 	return found;
@@ -513,7 +553,7 @@ export const render = async (
 	highlighter: Highlighter,
 	options: RenderOptions,
 ): Promise<Page> => {
-	const { trust, idPrefix, extensions } = options;
+	const { trust, idPrefix, extensions, context } = options;
 	const untrusted = trust === "untrusted";
 	const slug = slugger();
 	const toc: TocEntry[] = [];
@@ -526,6 +566,19 @@ export const render = async (
 			.filter((ext): ext is FenceExtension => ext._tag === "FenceExtension")
 			.map((ext) => [ext.lang.toLowerCase(), ext]),
 	);
+	const links = new Map(
+		extensions
+			.filter((ext): ext is LinkExtension => ext._tag === "LinkExtension")
+			.map((ext) => [ext.scheme.toLowerCase(), ext]),
+	);
+	const claimed = new Map<LinkExtension, Map<string, SchemeLink>>();
+	const linkFound = new Map<LinkExtension, ReadonlyMap<string, unknown>>();
+	/** The extension that claims a link's scheme, and the link's target. */
+	const claim = (href: string) => {
+		const match = /^([a-z][a-z\d+.-]*):(.*)$/is.exec(href.trim());
+		const ext = match && links.get(match[1]!.toLowerCase());
+		return ext ? { ext, target: decodeURIComponentSafe(match[2]!) } : undefined;
+	};
 	const fenced = new Map<Tokens.Code, string>();
 	let found = new Map<InlineExtension, ReadonlyMap<string, unknown>>();
 	let shiki: HighlighterCore | undefined;
@@ -566,17 +619,23 @@ export const render = async (
 				if (depth === 2 || depth === 3) toc.push({ depth, text, id });
 				return `<h${depth} id="${id}"><a class="heading-anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${inner}</h${depth}>\n`;
 			},
+			link({ href, title: hint, tokens, text }: Tokens.Link) {
+				const scheme = claim(href);
+				if (scheme) {
+					const link = { target: scheme.target, text };
+					return scheme.ext.render(link, linkFound.get(scheme.ext)?.get(link.target));
+				}
+				if (!untrusted) return false;
+				const inner = this.parser.parseInline(tokens);
+				const url = safeUrl(href, LINK_SCHEMES);
+				if (url === null) return inner;
+				const out = isExternal(url)
+					? ' rel="nofollow ugc noopener noreferrer" target="_blank"'
+					: "";
+				return `<a${attr("href", url)}${attr("title", hint)}${out}>${inner}</a>`;
+			},
 			...(untrusted && {
 				html: ({ text }: Tokens.HTML | Tokens.Tag) => cleanHtml(openTags, text),
-				link({ href, title: hint, tokens }: Tokens.Link) {
-					const inner = this.parser.parseInline(tokens);
-					const url = safeUrl(href, LINK_SCHEMES);
-					if (url === null) return inner;
-					const out = isExternal(url)
-						? ' rel="nofollow ugc noopener noreferrer" target="_blank"'
-						: "";
-					return `<a${attr("href", url)}${attr("title", hint)}${out}>${inner}</a>`;
-				},
 				image({ href, title: hint, text }: Tokens.Image) {
 					const url = safeUrl(href, IMAGE_SCHEMES);
 					if (url === null) return escapeHtml(text);
@@ -593,13 +652,23 @@ export const render = async (
 	// The notes' tokens, kept apart until the notes follow the page.
 	const trees = [tokens, ...notes.defined.values()];
 	const visit = (token: Token) => {
+		if (token.type === "link") {
+			const link = token as Tokens.Link;
+			const scheme = claim(link.href);
+			if (!scheme) return;
+			const seen = claimed.get(scheme.ext) ?? new Map<string, SchemeLink>();
+			claimed.set(scheme.ext, seen);
+			if (!seen.has(scheme.target))
+				seen.set(scheme.target, { target: scheme.target, text: link.text });
+			return;
+		}
 		if (token.type !== "code") return;
 		const code = token as Tokens.Code;
 		const info = parseInfo(code.lang ?? "");
 		const fence = fences.get(info.lang);
 		if (fence) {
 			custom.push(
-				Promise.resolve(fence.render(code.text, info.meta)).then((html) => {
+				Promise.resolve(fence.render(code.text, info.meta, context)).then((html) => {
 					fenced.set(code, html);
 				}),
 			);
@@ -612,8 +681,13 @@ export const render = async (
 	for (const tree of trees) void marked.walkTokens(tree, visit);
 	[shiki, found] = await Promise.all([
 		highlighter.load([...langs]),
-		applyInline(trees.flat(), inline),
+		applyInline(trees.flat(), inline, context),
 		Promise.all(custom),
+		Promise.all(
+			[...claimed].map(async ([ext, seen]) => {
+				if (ext.resolve) linkFound.set(ext, await ext.resolve([...seen.values()], context));
+			}),
+		),
 	]);
 
 	let html = marked.parser(tokens) + notes.section((note) => marked.parser(note));
