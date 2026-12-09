@@ -77,6 +77,7 @@ export const draw = Effect.fn("state.draw")(function* (diagram: StateDiagram, ct
 	}));
 
 	const layout = layoutGraph({
+		edgeStyle: ctx.edgeStyle,
 		direction: diagram.direction,
 		nodes: [
 			...leaves.map((s) => ({ id: s.id, ...sizes.get(s.id)!, parent: s.parent })),
@@ -143,7 +144,7 @@ export const draw = Effect.fn("state.draw")(function* (diagram: StateDiagram, ct
 		return el(
 			"g",
 			{ class: "diagram-transition" },
-			edgePath(pts, "", undefined, arrow),
+			edgePath(pts, ctx.edgeStyle, "", undefined, arrow),
 			e.t.label && e.label && route.label ? edgeLabel(e.t.label, route.label, e.label) : "",
 		);
 	});
@@ -151,7 +152,11 @@ export const draw = Effect.fn("state.draw")(function* (diagram: StateDiagram, ct
 	const noteSvg = notes.map((n) => {
 		const b = layout.nodes.get(n.id)!;
 		return (
-			edgePath(layout.edges.get(n.id)!.points, "diagram-edge-dotted diagram-note-link") +
+			edgePath(
+				layout.edges.get(n.id)!.points,
+				ctx.edgeStyle,
+				"diagram-edge-dotted diagram-note-link",
+			) +
 			el(
 				"g",
 				{ class: "diagram-note" },

@@ -67,6 +67,7 @@ export const draw = Effect.fn("requirement.draw")(function* (
 	const labels = diagram.links.map((l) => labelSize(measure, `«${l.kind}»`));
 
 	const layout = layoutGraph({
+		edgeStyle: ctx.edgeStyle,
 		direction: diagram.direction,
 		nodes: nodes.map((n) => ({ id: n.id, width: n.layout.width, height: n.layout.height })),
 		edges: diagram.links.map((l, i) => ({ id: `l${i}`, from: l.from, to: l.to, label: labels[i] })),
@@ -84,8 +85,14 @@ export const draw = Effect.fn("requirement.draw")(function* (
 			"g",
 			{ class: `diagram-link diagram-link-${l.kind}` },
 			contains
-				? edgePath(route.points, "", markerId(ctx.id, marker))
-				: edgePath(route.points, "diagram-edge-dotted", undefined, markerId(ctx.id, marker)),
+				? edgePath(route.points, ctx.edgeStyle, "", markerId(ctx.id, marker))
+				: edgePath(
+						route.points,
+						ctx.edgeStyle,
+						"diagram-edge-dotted",
+						undefined,
+						markerId(ctx.id, marker),
+					),
 			route.label ? edgeLabel(`«${l.kind}»`, route.label, labels[i]!) : "",
 		);
 	});

@@ -67,6 +67,39 @@ export const curve = (points: ReadonlyArray<Point>) => {
 	return d;
 };
 
+/** How graph edges are drawn: right-angled runs with rounded corners, or a smooth curve. */
+export type EdgeStyle = "smoothstep" | "bezier";
+
+/** The radius of a smoothstep edge's corners. */
+const CORNER = 8;
+
+/** Straight runs through points, each corner rounded (clamped to half the shorter run). */
+export const rounded = (points: ReadonlyArray<Point>, radius = CORNER) => {
+	const p = points;
+	if (p.length === 0) return "";
+	let d = `M${num(p[0]!.x)} ${num(p[0]!.y)}`;
+	for (let i = 1; i < p.length - 1; i++) {
+		const [a, b, c] = [p[i - 1]!, p[i]!, p[i + 1]!];
+		const l1 = Math.hypot(b.x - a.x, b.y - a.y);
+		const l2 = Math.hypot(c.x - b.x, c.y - b.y);
+		const r = Math.min(radius, l1 / 2, l2 / 2);
+		if (r < 0.5) {
+			d += `L${num(b.x)} ${num(b.y)}`;
+			continue;
+		}
+		const p1 = { x: b.x + ((a.x - b.x) / l1) * r, y: b.y + ((a.y - b.y) / l1) * r };
+		const p2 = { x: b.x + ((c.x - b.x) / l2) * r, y: b.y + ((c.y - b.y) / l2) * r };
+		d += `L${num(p1.x)} ${num(p1.y)}Q${num(b.x)} ${num(b.y)} ${num(p2.x)} ${num(p2.y)}`;
+	}
+	const last = p.at(-1)!;
+	if (p.length > 1) d += `L${num(last.x)} ${num(last.y)}`;
+	return d;
+};
+
+/** An edge's path data in the given style. */
+export const edgeLine = (points: ReadonlyArray<Point>, style: EdgeStyle) =>
+	style === "bezier" ? curve(points) : rounded(points);
+
 /**
  * Text centred on a point, one `tspan` per line. `anchor` picks horizontal alignment;
  * the block is always centred vertically on `y`.

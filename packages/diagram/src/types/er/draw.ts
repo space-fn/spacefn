@@ -38,6 +38,7 @@ export const draw = Effect.fn("er.draw")(function* (diagram: ErDiagram, ctx: Dra
 	const labels = diagram.relationships.map((r) => labelSize(measure, r.label));
 
 	const layout = layoutGraph({
+		edgeStyle: ctx.edgeStyle,
 		direction: diagram.direction,
 		nodes: diagram.entities.map((e) => ({
 			id: e.id,
@@ -66,6 +67,7 @@ export const draw = Effect.fn("er.draw")(function* (diagram: ErDiagram, ctx: Dra
 			{ class: "diagram-relationship" },
 			edgePath(
 				route.points,
+				ctx.edgeStyle,
 				r.identifying ? "" : "diagram-edge-dotted",
 				marker(r.fromCardinality),
 				marker(r.toCardinality),

@@ -1,6 +1,7 @@
 import dagre from "@dagrejs/dagre";
 
-import type { Box, Point } from "../svg.ts";
+import type { Box, EdgeStyle, Point } from "../svg.ts";
+import { orthogonal } from "./orthogonal.ts";
 
 export type Direction = "TB" | "BT" | "LR" | "RL";
 
@@ -35,6 +36,8 @@ export interface GraphInput {
 	readonly edges: ReadonlyArray<GraphEdge>;
 	readonly nodeGap?: number;
 	readonly rankGap?: number;
+	/** Smoothstep routes become horizontal and vertical runs; bezier keeps dagre's waypoints. */
+	readonly edgeStyle: EdgeStyle;
 }
 
 export interface GraphLayout {
@@ -116,6 +119,21 @@ export const layoutGraph = (input: GraphInput): GraphLayout => {
 			width,
 			height,
 		});
+	}
+
+	if (input.edgeStyle === "smoothstep") {
+		const vertical = input.direction === "TB" || input.direction === "BT";
+		for (const e of input.edges) {
+			const from = nodes.get(e.from) ?? boxes.get(e.from);
+			const to = nodes.get(e.to) ?? boxes.get(e.to);
+			const route = edges.get(e.id)!;
+			if (!from || !to) continue;
+			const r = orthogonal(route.points, from, to, vertical, route.label);
+			edges.set(
+				e.id,
+				r.label ? { points: [...r.points], label: r.label } : { points: [...r.points] },
+			);
+		}
 	}
 
 	return normalize(nodes, boxes, edges);

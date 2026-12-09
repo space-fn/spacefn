@@ -1,6 +1,7 @@
 import { Result } from "effect";
 
 import { ParseError } from "./errors.ts";
+import type { EdgeStyle } from "./svg.ts";
 
 /** One meaningful line of a diagram's source. */
 export interface Line {
@@ -17,6 +18,8 @@ export interface Line {
 /** A diagram's source split into lines, with front matter and comments removed. */
 export interface Source {
 	readonly title: string | undefined;
+	/** How graph edges are drawn: smoothstep unless the front matter asks for a curve. */
+	readonly edgeStyle: EdgeStyle;
 	/** The meaningful lines; the first is the header that names the diagram type. */
 	readonly lines: ReadonlyArray<Line>;
 }
@@ -42,11 +45,27 @@ const stripComment = (raw: string) => {
 	return raw;
 };
 
+/** Mermaid's `curve` names that draw a smooth curve; the rest (`linear`, `step`…) draw smoothstep. */
+const CURVED = new Set([
+	"bezier",
+	"basis",
+	"bumpX",
+	"bumpY",
+	"cardinal",
+	"catmullRom",
+	"monotoneX",
+	"monotoneY",
+	"natural",
+]);
+
+const edgeStyleOf = (curve: string): EdgeStyle => (CURVED.has(curve) ? "bezier" : "smoothstep");
+
 /** Splits source into lines, reading a `title:` from YAML front matter and skipping comments and `%%{init}%%` directives. */
 export const scan = (source: string): Source => {
 	const raw = source.replace(/\r\n?/g, "\n").split("\n");
 	let start = 0;
 	let title: string | undefined;
+	let edgeStyle: EdgeStyle = "smoothstep";
 	while (start < raw.length && raw[start]!.trim() === "") start++;
 	if (raw[start]?.trim() === "---") {
 		const end = raw.findIndex((line, i) => i > start && line.trim() === "---");
@@ -54,6 +73,8 @@ export const scan = (source: string): Source => {
 			for (const line of raw.slice(start + 1, end)) {
 				const m = /^\s*title:\s*(.*)$/.exec(line);
 				if (m) title = unquote(m[1]!.trim());
+				const c = /^\s*curve:\s*(.*)$/.exec(line);
+				if (c) edgeStyle = edgeStyleOf(unquote(c[1]!.trim()));
 			}
 			start = end + 1;
 		}
@@ -73,7 +94,7 @@ export const scan = (source: string): Source => {
 			column: stripped.length - stripped.trimStart().length + 1,
 		});
 	}
-	return { title, lines };
+	return { title, edgeStyle, lines };
 };
 
 /** Removes one pair of surrounding double quotes or backticks (Markdown strings). */

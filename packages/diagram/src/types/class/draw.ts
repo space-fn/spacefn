@@ -53,6 +53,7 @@ export const draw = Effect.fn("class.draw")(function* (diagram: ClassDiagram, ct
 	);
 
 	const layout = layoutGraph({
+		edgeStyle: ctx.edgeStyle,
 		direction: diagram.direction,
 		nodes: [
 			...diagram.classes.map((c) => ({
@@ -118,6 +119,7 @@ export const draw = Effect.fn("class.draw")(function* (diagram: ClassDiagram, ct
 			{ class: "diagram-relation" },
 			edgePath(
 				route.points,
+				ctx.edgeStyle,
 				r.dashed ? "diagram-edge-dotted" : "",
 				marker(r.fromEnd),
 				marker(r.toEnd),
@@ -131,7 +133,11 @@ export const draw = Effect.fn("class.draw")(function* (diagram: ClassDiagram, ct
 	const noteSvg = notes.map((n) => {
 		const b = layout.nodes.get(n.id)!;
 		const link = n.note.for
-			? edgePath(layout.edges.get(n.id)!.points, "diagram-edge-dotted diagram-note-link")
+			? edgePath(
+					layout.edges.get(n.id)!.points,
+					ctx.edgeStyle,
+					"diagram-edge-dotted diagram-note-link",
+				)
 			: "";
 		return (
 			link +

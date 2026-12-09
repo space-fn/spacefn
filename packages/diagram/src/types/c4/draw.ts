@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { frame, markers } from "../../frame.ts";
 import { layoutGraph } from "../../layout/graph.ts";
 import { FontSize, LINE_HEIGHT, TextMeasure } from "../../measure.ts";
-import { type Box, curve, el, num, textBlock } from "../../svg.ts";
+import { type Box, edgeLine, el, num, textBlock } from "../../svg.ts";
 import type { DrawContext } from "../types.ts";
 import type { C4, Element } from "./parse.ts";
 
@@ -110,6 +110,7 @@ export const draw = Effect.fn("c4.draw")(function* (model: C4, ctx: DrawContext)
 	});
 
 	const layout = layoutGraph({
+		edgeStyle: ctx.edgeStyle,
 		direction: "TB",
 		nodeGap: 48,
 		rankGap: 64,
@@ -168,7 +169,7 @@ export const draw = Effect.fn("c4.draw")(function* (model: C4, ctx: DrawContext)
 		const arrow = `url(#${ctx.id}-arrow)`;
 		const path = el("path", {
 			class: "diagram-edge diagram-c4-rel",
-			d: curve(route.points),
+			d: edgeLine(route.points, ctx.edgeStyle),
 			"marker-end": arrow,
 			"marker-start": r.direction === "both" ? arrow : undefined,
 		});

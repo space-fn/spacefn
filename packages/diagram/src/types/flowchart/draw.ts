@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { frame, markers } from "../../frame.ts";
 import { layoutGraph } from "../../layout/graph.ts";
 import { FontSize, LINE_HEIGHT, measureLines, TextMeasure } from "../../measure.ts";
-import { type Box, curve, el, type Point, polygon, textBlock } from "../../svg.ts";
+import { type Box, edgeLine, el, type Point, polygon, textBlock } from "../../svg.ts";
 import type { DrawContext } from "../types.ts";
 import type { FlowEdge, FlowNode, Flowchart, Shape } from "./parse.ts";
 
@@ -199,6 +199,7 @@ export const draw = Effect.fn("flowchart.draw")(function* (chart: Flowchart, ctx
 	);
 
 	const layout = layoutGraph({
+		edgeStyle: ctx.edgeStyle,
 		direction: chart.direction,
 		nodes: chart.nodes.map((n) => ({ id: n.id, ...sizes.get(n.id)!, parent: n.parent })),
 		clusters: chart.subgraphs.map((s) => ({
@@ -295,7 +296,7 @@ const drawEdge = (
 		head === "none" ? undefined : `url(#${ctx.id}-${head})`;
 	const path = el("path", {
 		class: `diagram-edge diagram-edge-${e.stroke}`,
-		d: curve(points),
+		d: edgeLine(points, ctx.edgeStyle),
 		"marker-start": marker(e.start),
 		"marker-end": marker(e.end),
 	});

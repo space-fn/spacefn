@@ -1,16 +1,17 @@
 import { FontSize, measureLines, type TextMeasure } from "./measure.ts";
-import { type Box, curve, el, type Point, textBlock } from "./svg.ts";
+import { type Box, type EdgeStyle, edgeLine, el, type Point, textBlock } from "./svg.ts";
 
 /** An edge's path; `start` and `end` are marker ids. */
 export const edgePath = (
 	points: ReadonlyArray<Point>,
+	style: EdgeStyle,
 	className: string,
 	start?: string,
 	end?: string,
 ) =>
 	el("path", {
 		class: `diagram-edge ${className}`.trim(),
-		d: curve(points),
+		d: edgeLine(points, style),
 		"marker-start": start ? `url(#${start})` : undefined,
 		"marker-end": end ? `url(#${end})` : undefined,
 	});
