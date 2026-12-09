@@ -126,6 +126,26 @@ describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("space dev and bui
 			await app.cleanup();
 		}
 	}, 60_000);
+
+	it("builds Observe into dist/observe/, beside the Stack's one App in dist/", async () => {
+		const app = await fixtureApp("starter-bun");
+		// Observe first: building the App after it must leave dist/observe/ alone.
+		const builds = [
+			["observe", "dist/observe"],
+			["web", "dist"],
+		] as const;
+		try {
+			for (const [name, dist] of builds) {
+				const build = space(app.root, ["build", "--app", name]);
+				expect(await build.exited, build.log()).toBe(0);
+				expect(build.log()).toContain(`wrote ${dist}/ (run bun install --cwd ${dist}/server`);
+			}
+			for (const [name, dist] of builds)
+				expect(existsSync(join(app.root, dist, "server/index.js")), name).toBe(true);
+		} finally {
+			await app.cleanup();
+		}
+	}, 120_000);
 });
 
 const docker = process.env.SPACE_TEST_DOCKER === "1" && spawnSync("docker", ["info"]).status === 0;

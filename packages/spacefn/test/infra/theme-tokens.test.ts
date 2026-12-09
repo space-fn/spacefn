@@ -61,6 +61,11 @@ describe("themeTokens", () => {
 		});
 	});
 
+	it("takes the Docs site tokens", () => {
+		const tokens = { "docs-accent": "light-dark(oklch(0.4 0 0), color(srgb 0.9 0.9 0.9))" };
+		expect(themeTokens({ tokens })).toEqual(tokens);
+	});
+
 	it.each([
 		["no tokens", {}],
 		["an empty set", { tokens: {} }],

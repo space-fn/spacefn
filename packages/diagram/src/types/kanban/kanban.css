@@ -1,0 +1,47 @@
+/* Cards are solid on a tinted lane with a real border, so they stand out in light mode too. */
+.diagram-kanban .diagram-kanban-column {
+	fill: color-mix(in srgb, var(--docs-diagram-line) 7%, transparent);
+	stroke: var(--docs-diagram-section-stroke);
+	rx: var(--radius, 0.625rem);
+}
+.diagram-kanban .diagram-kanban-column-title {
+	font-weight: 600;
+}
+.diagram-kanban .diagram-kanban-count,
+.diagram-kanban .diagram-kanban-meta {
+	fill: var(--docs-diagram-line);
+	font-size: 12px;
+}
+.diagram-kanban .diagram-kanban-accent {
+	fill: none;
+	stroke: var(--kanban-stroke);
+	stroke-width: 2.5;
+	stroke-linecap: round;
+}
+.diagram-kanban .diagram-kanban-card {
+	fill: var(--docs-diagram-label);
+	stroke: var(--docs-diagram-section-stroke);
+	rx: calc(var(--radius, 0.625rem) - 2px);
+}
+.diagram-kanban .diagram-kanban-bar {
+	fill: var(--kanban-stroke);
+}
+.diagram-kanban .diagram-kanban-hue-1,
+.diagram-kanban .diagram-kanban-priority-low {
+	--kanban-stroke: var(--docs-diagram-stroke);
+}
+.diagram-kanban .diagram-kanban-hue-2 {
+	--kanban-stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-kanban .diagram-kanban-hue-3,
+.diagram-kanban .diagram-kanban-priority-very-low {
+	--kanban-stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-kanban .diagram-kanban-hue-4,
+.diagram-kanban .diagram-kanban-priority-very-high {
+	--kanban-stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-kanban .diagram-kanban-hue-5,
+.diagram-kanban .diagram-kanban-priority-high {
+	--kanban-stroke: var(--docs-diagram-stroke-5);
+}

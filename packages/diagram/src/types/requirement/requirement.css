@@ -1,0 +1,9 @@
+.diagram-requirement .diagram-element .diagram-record-header {
+	fill: var(--docs-diagram-fill-4);
+}
+.diagram-requirement .diagram-element .diagram-record-box {
+	stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-requirement .diagram-record-kicker {
+	font-style: italic;
+}

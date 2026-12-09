@@ -1,6 +1,6 @@
 // The ClickHouse Telemetry store, over ClickHouse's HTTP interface with JSONEachRow:
 // no driver, so it runs wherever `fetch` does.
-import { Effect } from "effect";
+import { Effect, Schedule } from "effect";
 
 import { SpaceError } from "../errors.ts";
 import type { LogRow, MetricRow, SpanRow } from "./otlp.ts";
@@ -81,8 +81,17 @@ const quote = (value: unknown) =>
 			? String(value)
 			: `'${(typeof value === "string" ? value : JSON.stringify(value)).replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
 
-/** A ClickHouse store at `url`. */
-export const clickhouseStore = (url: string, ttlDays = 30): Store => {
+/**
+ * A ClickHouse store at `url`. Its tables can't share a transaction, so a batch
+ * one of them failed is written again whole: the copies the others took are
+ * dropped as repeats.
+ */
+export const clickhouseStore = (
+	url: string,
+	ttlDays = 30,
+	options: { readonly fetch?: typeof fetch } = {},
+): Store => {
+	const send = options.fetch ?? fetch;
 	const { base, database, auth } = parseUrl(url);
 	const failure = (cause: unknown) =>
 		cause instanceof SpaceError
@@ -92,11 +101,11 @@ export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 					message: `ClickHouse: ${cause instanceof Error ? cause.message : String(cause)}`,
 					hint: "Check the ClickHouse URL and that the server is up.",
 				});
-	const call = (sql: string, body?: string) =>
+	const call = (sql: string, body?: string, settings: Record<string, string> = {}) =>
 		Effect.tryPromise({
 			try: async () => {
-				const params = new URLSearchParams({ database, query: sql });
-				const response = await fetch(`${base}/?${params}`, {
+				const params = new URLSearchParams({ database, query: sql, ...settings });
+				const response = await send(`${base}/?${params}`, {
 					method: "POST",
 					headers: auth ? { authorization: auth } : {},
 					body: body ?? "",
@@ -140,7 +149,13 @@ export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 			catch: failure,
 		}),
 	);
-	const insert = (table: string, columns: readonly string[], rows: readonly unknown[][]) =>
+	// A batch with a key is known by it: a retry whose rows read differently is still dropped.
+	const insert = (
+		key: string | undefined,
+		table: string,
+		columns: readonly string[],
+		rows: readonly unknown[][],
+	) =>
 		rows.length === 0
 			? Effect.void
 			: call(
@@ -148,6 +163,7 @@ export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 					rows
 						.map((row) => JSON.stringify(Object.fromEntries(columns.map((c, i) => [c, row[i]]))))
 						.join("\n"),
+					key === undefined ? {} : { insert_deduplication_token: `${key}:${table}` },
 				);
 	const select = <A>(
 		table: string,
@@ -180,18 +196,19 @@ export const clickhouseStore = (url: string, ttlDays = 30): Store => {
 	};
 	return {
 		name: "clickhouse",
-		write: ({ spans, logs, metrics }) =>
+		write: ({ key, spans, logs, metrics }) =>
 			init.pipe(
 				Effect.andThen(
 					Effect.all(
 						[
-							insert("spans", SPAN_COLUMNS, spans.map(spanValues)),
-							insert("logs", LOG_COLUMNS, logs.map(logValues)),
-							insert("metrics", METRIC_COLUMNS, metrics.map(metricValues)),
+							insert(key, "spans", SPAN_COLUMNS, spans.map(spanValues)),
+							insert(key, "logs", LOG_COLUMNS, logs.map(logValues)),
+							insert(key, "metrics", METRIC_COLUMNS, metrics.map(metricValues)),
 						],
 						{ discard: true },
 					),
 				),
+				Effect.retry({ times: 3, schedule: Schedule.exponential("200 millis") }),
 			),
 		spans: (filter) => select<SpanRow>("spans", "start", filter, spanOf, "name"),
 		logs: (filter) => select<LogRow>("logs", "time", filter, logOf, "message"),

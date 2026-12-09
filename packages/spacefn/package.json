@@ -1,6 +1,6 @@
 {
 	"name": "spacefn",
-	"version": "0.13.0",
+	"version": "0.14.0",
 	"description": "Write the app, spacefn writes the wiring: the full-stack TypeScript framework on Effect, for Cloudflare Workers and Bun",
 	"keywords": [
 		"bun",
@@ -191,7 +191,8 @@
 		"interestfor": "^1.0.14",
 		"invokers-polyfill": "^1.0.5",
 		"lucide-static": "^1.87.0",
-		"postal-mime": "^4.2.1"
+		"postal-mime": "^4.2.1",
+		"spacefn-diagram": "workspace:*"
 	},
 	"devDependencies": {
 		"@alchemy.run/cloudflare": "catalog:",

@@ -156,7 +156,7 @@ const finish = ({ root, item, origin, next }: Move, drop: boolean) => {
 	focusable(item).focus({ preventScroll: true });
 	const input = root.querySelector<HTMLInputElement>(":scope > .ui-sortable-value");
 	if (input) {
-		input.value = "order" in detail ? detail.order.join(",") : JSON.stringify(detail);
+		input.value = detail.order?.join(",") ?? JSON.stringify(detail);
 		send(input, "input");
 		send(input, "change");
 	}

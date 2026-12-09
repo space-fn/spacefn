@@ -1,0 +1,65 @@
+{
+	"name": "spacefn-diagram",
+	"version": "0.14.0",
+	"description": "Mermaid-syntax diagrams drawn as themeable SVG, for spacefn's docs and Pages",
+	"keywords": [
+		"diagram",
+		"mermaid",
+		"spacefn"
+	],
+	"homepage": "https://github.com/space-fn/spacefn#readme",
+	"license": "Apache-2.0",
+	"author": "wai-lin",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/space-fn/spacefn.git",
+		"directory": "packages/diagram"
+	},
+	"files": [
+		"dist"
+	],
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./dom": "./src/dom.ts",
+		"./dom.css": "./src/diagram.css",
+		"./browser.js": "./dist/browser.js",
+		"./diagram.css": "./dist/diagram.css",
+		"./package.json": "./package.json"
+	},
+	"publishConfig": {
+		"exports": {
+			".": {
+				"types": "./dist/index.d.mts",
+				"import": "./dist/index.mjs",
+				"default": "./dist/index.mjs"
+			},
+			"./dom": {
+				"types": "./dist/dom.d.mts",
+				"import": "./dist/dom.mjs",
+				"default": "./dist/dom.mjs"
+			},
+			"./dom.css": "./dist/diagram.css",
+			"./browser.js": "./dist/browser.js",
+			"./diagram.css": "./dist/diagram.css",
+			"./package.json": "./package.json"
+		}
+	},
+	"scripts": {
+		"build": "tsdown",
+		"gallery": "vite gallery",
+		"typecheck": "tsrs --noEmit",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@dagrejs/dagre": "^3.1.4",
+		"effect": "catalog:"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.6",
+		"tsdown": "catalog:",
+		"typescript": "^7.0.2",
+		"vite": "catalog:",
+		"vitest": "catalog:"
+	}
+}

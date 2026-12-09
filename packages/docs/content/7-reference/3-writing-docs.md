@@ -38,7 +38,7 @@ icon: building-bridge
 # Architecture
 ```
 
-`icon` puts a [Tabler icon](https://tabler.io/icons) before the page in the sidebar: its name as on the site, such as `rocket`, or `heart-filled` for the filled one. A folder's `index.md` gives the folder its icon. A page without `icon` has none. The icons load from a CDN, like Mermaid, so they're missing offline.
+`icon` puts a [Tabler icon](https://tabler.io/icons) before the page in the sidebar: its name as on the site, such as `rocket`, or `heart-filled` for the filled one. A folder's `index.md` gives the folder its icon. A page without `icon` has none.
 
 Link between pages by their file names, as you would on GitHub: `[deploys](2-runbooks/1-deploys.md)`. The reader sends such a link to the page's URL. Put images next to the pages and link them the same way. Don't give two files in a folder the same name apart from the number, such as `deploys.md` and `1-deploys.md`: only the one without a number is reachable.
 
@@ -132,7 +132,7 @@ GitHub's alerts become callouts. Text after the kind names it:
 
 ## Diagrams
 
-A `mermaid` block draws a [Mermaid](https://mermaid.js.org) diagram, in the page's light or dark theme and the code font. The browser loads Mermaid when a page has one; offline, the diagram's source shows instead.
+A `mermaid` block draws a diagram in the page's light or dark theme. It reads Mermaid's syntax for 22 diagram types, as [Diagrams](6-diagrams.md) lists. The browser loads the renderer, served with the docs, only when a page has a diagram.
 
 ````md
 ```mermaid

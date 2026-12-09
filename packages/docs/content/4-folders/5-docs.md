@@ -20,6 +20,6 @@ docs/
     └── 2-incidents.md     /runbooks/incidents.md
 ```
 
-Every Markdown file is a page and every folder a group in the sidebar. A number before a name orders it and is left out of the URL and the label. Pages can have frontmatter (`title`, `order`, `description`, `icon`), code with file names and tabs, callouts, Mermaid diagrams and HTML. Edit a file and the open page reloads.
+Every Markdown file is a page and every folder a group in the sidebar. A number before a name orders it and is left out of the URL and the label. Pages can have frontmatter (`title`, `order`, `description`, `icon`), code with file names and tabs, callouts, diagrams and HTML. Edit a file and the open page reloads.
 
 Read more in [Writing docs](../7-reference/3-writing-docs.md).

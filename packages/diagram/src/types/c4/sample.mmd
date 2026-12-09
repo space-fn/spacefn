@@ -1,0 +1,15 @@
+C4Container
+  title Docs platform containers
+  Person(author, "Author", "Writes pages in Markdown")
+  Person_Ext(reader, "Reader", "Browses the published docs")
+  System_Boundary(platform, "Docs platform") {
+    Container(web, "Web app", "spacefn", "Renders pages and diagrams")
+    ContainerDb(db, "Content store", "SQLite", "Pages, assets and history")
+    ContainerQueue(jobs, "Build queue", "Durable Objects")
+  }
+  System_Ext(git, "Git host", "Holds the source repository")
+  Rel(author, git, "Pushes changes")
+  Rel(git, jobs, "Webhook", "HTTPS")
+  Rel(jobs, db, "Writes built pages")
+  Rel(web, db, "Reads", "SQL")
+  Rel(reader, web, "Visits", "HTTPS")

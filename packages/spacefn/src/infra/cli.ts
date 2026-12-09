@@ -6,7 +6,7 @@ import { formatSpaceError } from "spacefn";
 import { gen, genPlan, watchGen, type WriteResult } from "spacefn/internal/codegen";
 
 import { checkDevPort, runAlchemy } from "./alchemy.ts";
-import { build } from "./build.ts";
+import { build, distDir } from "./build.ts";
 import { checkProject, formatChecks } from "./check.ts";
 import { clean, KEPT } from "./clean.ts";
 import { featureActivateCommand, featureDeactivateCommand } from "./commands/feature.ts";
@@ -152,12 +152,17 @@ const buildCommand = Command.make("build", { app: appFlag }, ({ app: name }) =>
 		if (app.platform === "cloudflare")
 			return yield* Console.log("space build: the Worker is built and uploaded by space deploy");
 		yield* build(root, app);
-		// The bundle leaves the native packages out: dist/server/package.json names them.
+		// The bundle leaves the native packages out: <dist>/server/package.json names them.
+		const dist = distDir(app.out);
 		yield* Console.log(
-			"space build: wrote dist/ (run bun install --cwd dist/server once, then bun or node dist/server/index.js)",
+			`space build: wrote ${dist}/ (run bun install --cwd ${dist}/server once, then bun or node ${dist}/server/index.js)`,
 		);
 	}).pipe(Effect.catch(report)),
-).pipe(Command.withDescription("vite build with configs/vite.ts, into dist/ (one App on Bun)"));
+).pipe(
+	Command.withDescription(
+		"vite build with configs/vite.ts, into dist/ (dist/<app>/ in a Stack of several), for one App on Bun",
+	),
+);
 
 const deployCommand = Command.make("deploy", { stage: stageFlag, yes: yesFlag }, ({ stage, yes }) =>
 	Effect.gen(function* () {

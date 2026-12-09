@@ -3,6 +3,8 @@
 ARG BUN_VERSION=1.4.4
 
 FROM oven/bun:${BUN_VERSION} AS build
+# Which App of a Stack vite build builds; space deploy passes it.
+ARG SPACE_APP
 WORKDIR /app
 COPY . .
 # Without scripts: vite build generates .space/ itself. With a bun.lock, only the versions it names.
@@ -12,8 +14,10 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 	&& bunx vite build --config configs/vite.ts
 
 FROM oven/bun:${BUN_VERSION}-slim
+# In a Stack of several Apps, vite build writes each to dist/<app>/.
+ARG SPACE_APP
 WORKDIR /app
-COPY --from=build /app/dist .
+COPY --from=build /app/dist/${SPACE_APP} .
 # The server bundle is self-contained but for native packages, installed here for the image's platform.
 RUN --mount=type=cache,target=/root/.bun/install/cache \
 	cd server && bun install --production --no-save \

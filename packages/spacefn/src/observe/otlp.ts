@@ -130,6 +130,7 @@ const source = (resource: Json | undefined) => {
 	return {
 		app: str(attrs.app) ?? str(attrs["service.name"]) ?? "unknown",
 		platform: str(attrs.platform) ?? "unknown",
+		instance: str(attrs["service.instance.id"]),
 	};
 };
 
@@ -219,7 +220,10 @@ export const decodeLogs = (body: Json): LogRow[] => {
 export const decodeMetrics = (body: Json): MetricRow[] => {
 	const rows: MetricRow[] = [];
 	for (const resourceMetrics of body.resourceMetrics ?? []) {
-		const { app, platform } = source(resourceMetrics.resource);
+		const { app, platform, instance } = source(resourceMetrics.resource);
+		// Each instance sends its own cumulative totals: mixed into one series, they would
+		// read as a counter that jumps up and down.
+		const own: Attributes = instance === undefined ? {} : { "service.instance.id": instance };
 		for (const scope of resourceMetrics.scopeMetrics ?? [])
 			for (const metric of scope.metrics ?? []) {
 				const kind = metric.sum
@@ -242,7 +246,7 @@ export const decodeMetrics = (body: Json): MetricRow[] => {
 						kind,
 						value,
 						count: kind === "histogram" ? Number(point.count ?? 0) : 1,
-						attributes: attributes(point.attributes),
+						attributes: { ...attributes(point.attributes), ...own },
 					});
 				}
 			}
@@ -250,15 +254,11 @@ export const decodeMetrics = (body: Json): MetricRow[] => {
 	return rows;
 };
 
-/** A data point's value; a histogram's is its sum. `null`, as JSON writes NaN, is NaN. */
+/**
+ * A data point's value; a histogram's is its sum. One it doesn't have, as a histogram
+ * of negative values may not, or `null`, as JSON writes NaN, is NaN: no reading.
+ */
 const pointValue = (kind: MetricRow["kind"], point: Json) => {
-	const raw =
-		kind === "histogram"
-			? (point.sum ?? 0)
-			: "asDouble" in point
-				? point.asDouble
-				: "asInt" in point
-					? point.asInt
-					: 0;
-	return raw === null ? Number.NaN : Number(raw);
+	const raw = kind === "histogram" ? point.sum : "asDouble" in point ? point.asDouble : point.asInt;
+	return raw === null || raw === undefined ? Number.NaN : Number(raw);
 };

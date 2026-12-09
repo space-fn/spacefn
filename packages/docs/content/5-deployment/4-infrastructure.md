@@ -61,7 +61,7 @@ Each App gets only the variables it lists in `uses`, read from `.env.<stage>` an
 
 ## Data
 
-In the `prod` stage, what holds data is kept: `space destroy`, or taking a database, bucket or Kv out of `infra/`, leaves the D1 database, R2 bucket, KV namespace or Docker volume in the account, and the plan lists it as orphaned. Delete it by hand once you are sure. Other stages delete their data with the Stack. `retain` names the stages that keep theirs:
+In the `prod` stage, what holds data is kept: `space destroy`, or taking a database, bucket or Kv out of `infra/`, leaves the D1 database, R2 bucket, KV namespace or Docker volume in the account, and the plan lists it as orphaned. Delete it by hand once you are sure. Other stages delete their data with the Stack, emptying R2 buckets first. `retain` names the stages that keep theirs:
 
 ```ts [infra/app.ts]
 export default Stack.make("todo", { platform: Bun, apps: [Web], retain: ["prod", "staging"] });

@@ -1,0 +1,76 @@
+.diagram-gitgraph .diagram-git-hue-1 {
+	--git-fill: var(--docs-diagram-fill);
+	--git-stroke: var(--docs-diagram-stroke);
+}
+.diagram-gitgraph .diagram-git-hue-2 {
+	--git-fill: var(--docs-diagram-fill-2);
+	--git-stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-gitgraph .diagram-git-hue-3 {
+	--git-fill: var(--docs-diagram-fill-3);
+	--git-stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-gitgraph .diagram-git-hue-4 {
+	--git-fill: var(--docs-diagram-fill-4);
+	--git-stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-gitgraph .diagram-git-hue-5 {
+	--git-fill: var(--docs-diagram-fill-5);
+	--git-stroke: var(--docs-diagram-stroke-5);
+}
+.diagram-gitgraph .diagram-git-lane {
+	fill: none;
+	stroke: var(--git-stroke);
+	stroke-width: 2;
+	stroke-dasharray: 2 5;
+	stroke-linecap: round;
+	opacity: 0.7;
+}
+.diagram-gitgraph .diagram-git-link {
+	fill: none;
+	stroke: var(--git-stroke);
+	stroke-width: 3;
+	stroke-linecap: round;
+}
+.diagram-gitgraph .diagram-git-name-box {
+	fill: var(--git-fill);
+	stroke: var(--git-stroke);
+	stroke-width: 1.5;
+}
+.diagram-gitgraph .diagram-git-name {
+	font-size: 12px;
+	font-weight: 600;
+}
+.diagram-gitgraph .diagram-git-dot {
+	fill: var(--docs-diagram-label);
+	stroke: var(--git-stroke);
+	stroke-width: 3;
+}
+.diagram-gitgraph .diagram-git-highlight .diagram-git-dot {
+	fill: var(--git-stroke);
+	rx: 3px;
+}
+.diagram-gitgraph .diagram-git-mark {
+	fill: none;
+	stroke: var(--git-stroke);
+	stroke-width: 2;
+}
+.diagram-gitgraph .diagram-git-mark-dot {
+	fill: var(--git-stroke);
+}
+.diagram-gitgraph .diagram-git-label,
+.diagram-gitgraph .diagram-git-tag-text {
+	font-size: 12px;
+}
+.diagram-gitgraph .diagram-git-tag-box {
+	fill: var(--docs-diagram-label);
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1;
+	rx: 4px;
+}
+.diagram-gitgraph .diagram-git-label-box {
+	fill: var(--docs-diagram-chip);
+	stroke: var(--docs-diagram-chip-stroke);
+	stroke-width: 1;
+	rx: 4px;
+}

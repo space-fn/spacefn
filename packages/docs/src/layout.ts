@@ -1,30 +1,20 @@
 // The reader's HTML around a rendered page: top bar, sidebar, "On this page", pager.
+import { ASSETS, DIAGRAM_SCRIPT, DIAGRAM_STYLE, iconAsset } from "./assets.ts";
 import { escapeHtml, type TocEntry } from "./markdown.ts";
 import { type DocNode, type DocPage, flattenPages, groupOf, urlPath } from "./tree.ts";
 
-/** Where the reader's own files (styles, script, search index) are served, under its base. */
-export const ASSETS = "_/";
-
-/** The Mermaid build the browser loads: kept off disk, since it'd add 100+ MB to every app. */
-export const MERMAID_URL = "https://cdn.jsdelivr.net/npm/mermaid@12.3.0/dist/mermaid.esm.min.mjs";
-
-/** Tabler's icons, by name, from a CDN like Mermaid: offline, the sidebar shows no icons. */
-export const TABLER_URL = "https://cdn.jsdelivr.net/npm/@tabler/icons@3.50.0/icons/";
-
-/** A sidebar icon: the SVG as a mask, so it takes the link's color. `-filled` names the filled set. */
-const tabler = (name: string | null) => {
-	if (!name) return "";
-	const filled = name.endsWith("-filled");
-	const file = `${filled ? "filled" : "outline"}/${filled ? name.slice(0, -"-filled".length) : name}.svg`;
-	return `<span class="nav-icon" style="--icon:url(${TABLER_URL}${file})" aria-hidden="true"></span>`;
-};
+/** A sidebar icon: the SVG as a mask, so it takes the link's color. */
+const tabler = (base: string, name: string | null) =>
+	name
+		? `<span class="nav-icon" style="--icon:url(${base}${ASSETS}${iconAsset(name)})" aria-hidden="true"></span>`
+		: "";
 
 const icon = (body: string, extra = "") =>
 	`<svg class="icon${extra}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
 /**
  * The reader's own icons: Tabler's outline icons (MIT), by the name in the comment, inlined
- * so the top bar works offline, unlike the sidebar's icons from the CDN.
+ * so the top bar needs no requests.
  */
 const ICONS = {
 	// search
@@ -71,7 +61,8 @@ export interface PageInput {
 	readonly title: string;
 	readonly html: string;
 	readonly toc: readonly TocEntry[];
-	readonly mermaid: boolean;
+	/** Whether the page has diagrams, so it loads spacefn-diagram. */
+	readonly diagrams: boolean;
 	/** The reader's base URL, ending in `/`. */
 	readonly base: string;
 	readonly sources: readonly SourceView[];
@@ -85,6 +76,10 @@ export interface PageInput {
 	readonly head?: string;
 	/** Whether the page reloads when a docs file changes; true unless set. */
 	readonly live?: boolean;
+	/** CSS after the reader's styles, such as the App's Theme. Not escaped. */
+	readonly theme?: string;
+	/** Where to edit the page's file, linked at its foot. */
+	readonly edit?: string | null;
 }
 
 export const pageHref = (source: SourceView, rel: string): string => {
@@ -111,18 +106,23 @@ const folderState = (source: SourceView, rel: string, current: string) => {
 	return `${here ? " open data-current" : ""} data-nav="${escapeHtml(source.href + rel)}"`;
 };
 
-const navList = (source: SourceView, nodes: readonly DocNode[], current: string): string => {
+const navList = (
+	base: string,
+	source: SourceView,
+	nodes: readonly DocNode[],
+	current: string,
+): string => {
 	const items = nodes.map((node) => {
 		if (node.kind === "page")
-			return `<li><a href="${pageHref(source, node.rel)}"${active(node.rel === current)}>${tabler(node.icon)}${escapeHtml(node.title)}</a></li>`;
-		return `<li><details${folderState(source, node.rel, current)}><summary><span>${tabler(node.icon)}${escapeHtml(node.label)}</span></summary>${navList(source, node.children, current)}</details></li>`;
+			return `<li><a href="${pageHref(source, node.rel)}"${active(node.rel === current)}>${tabler(base, node.icon)}${escapeHtml(node.title)}</a></li>`;
+		return `<li><details${folderState(source, node.rel, current)}><summary><span>${tabler(base, node.icon)}${escapeHtml(node.label)}</span></summary>${navList(base, source, node.children, current)}</details></li>`;
 	});
 	return `<ul class="nav-list">${items.join("")}</ul>`;
 };
 
 /** The tree in reading order: each run of loose pages as a list, each folder as a titled group. */
 const sidebar = (input: PageInput): string => {
-	const { source, tree, rel } = input;
+	const { base, source, tree, rel } = input;
 	const parts: string[] = [];
 	let pages: DocPage[] = [];
 	const flush = () => {
@@ -131,7 +131,7 @@ const sidebar = (input: PageInput): string => {
 				`<ul class="nav-top">${pages
 					.map(
 						(page) =>
-							`<li><a href="${pageHref(source, page.rel)}"${active(page.rel === rel)}>${tabler(page.icon)}${escapeHtml(page.title)}</a></li>`,
+							`<li><a href="${pageHref(source, page.rel)}"${active(page.rel === rel)}>${tabler(base, page.icon)}${escapeHtml(page.title)}</a></li>`,
 					)
 					.join("")}</ul>`,
 			);
@@ -144,7 +144,7 @@ const sidebar = (input: PageInput): string => {
 		}
 		flush();
 		parts.push(
-			`<details class="nav-group"${folderState(source, node.rel, rel)}><summary class="nav-group-title">${tabler(node.icon)}${escapeHtml(node.label)}</summary>${navList(source, node.children, rel)}</details>`,
+			`<details class="nav-group"${folderState(source, node.rel, rel)}><summary class="nav-group-title">${tabler(base, node.icon)}${escapeHtml(node.label)}</summary>${navList(base, source, node.children, rel)}</details>`,
 		);
 	}
 	flush();
@@ -220,16 +220,24 @@ export const renderPage = (input: PageInput): string => {
 	const logo = logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="" width="28" height="28">` : "";
 	const icon = logoUrl ? `<link rel="icon" href="${escapeHtml(logoUrl)}">` : "";
 	const next = pager(input);
-	const foot = next ? `<footer class="page-foot">${next}</footer>` : "";
+	const edit = input.edit
+		? `<a class="edit-link" href="${escapeHtml(input.edit)}">Edit this page</a>`
+		: "";
+	const foot = next || edit ? `<footer class="page-foot">${edit}${next}</footer>` : "";
+	const theme = input.theme
+		? `<style>${input.theme.replace(/<\/style/gi, "<\\/style")}</style>`
+		: "";
 	const pageTitle = [name, `${name} docs`].includes(title)
 		? `${name} docs`
 		: `${title} · ${name} docs`;
 	const config = JSON.stringify({
 		base,
-		mermaid: input.mermaid ? MERMAID_URL : null,
+		diagram: input.diagrams
+			? { script: `${base}${ASSETS}${DIAGRAM_SCRIPT}`, style: `${base}${ASSETS}${DIAGRAM_STYLE}` }
+			: null,
 		live: input.live ?? true,
 	}).replace(/</g, "\\u003c");
-	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(pageTitle)}</title>${icon}${input.head ?? ""}<script>${THEME_BOOT}</script><link rel="stylesheet" href="${base}${ASSETS}reader.css"></head><body>
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(pageTitle)}</title>${icon}${input.head ?? ""}<script>${THEME_BOOT}</script><link rel="stylesheet" href="${base}${ASSETS}reader.css">${theme}</head><body>
 <header class="topbar">
 <button class="icon-btn menu-btn" type="button" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="false">${ICONS.menu}</button>
 <a class="brand" href="${input.sources[0]?.href ?? source.href}">${logo}<span>${escapeHtml(name)}</span><span class="brand-tag">docs</span></a>

@@ -1,5 +1,5 @@
 // The spacefn docs reader in the browser: theme, navigation, code tabs, search,
-// Mermaid, and a reload when a docs file changes.
+// diagrams, and a reload when a docs file changes.
 const d = document;
 const root = d.documentElement;
 const config = JSON.parse(d.getElementById("docs-config")?.textContent ?? "{}");
@@ -23,11 +23,9 @@ const store = {
 };
 
 // Theme
-const themeChanged = new Set();
 d.querySelector(".theme-toggle")?.addEventListener("click", () => {
 	const dark = root.classList.toggle("dark");
 	store.set("spacefn-docs-theme", dark ? "dark" : "light");
-	for (const listener of themeChanged) listener();
 });
 
 // Sidebar folders: remember which ones you opened or closed (see NAV_BOOT in layout.ts).
@@ -286,33 +284,21 @@ if (dialog && input && list) {
 	});
 }
 
-// Mermaid, from a CDN: offline, the diagram's source shows instead.
-if (config.mermaid) {
-	const blocks = [...d.querySelectorAll("pre.mermaid")];
-	const sources = blocks.map((block) => block.textContent);
-	import(config.mermaid)
-		.then(({ default: mermaid }) => {
-			// Diagrams set in the code font, like the source they're drawn from, a size below the text.
-			const fontFamily = getComputedStyle(root).getPropertyValue("--mono").trim();
-			const fontSize = 13;
-			const draw = () => {
-				blocks.forEach((block, i) => {
-					block.removeAttribute("data-processed");
-					block.textContent = sources[i];
-				});
-				mermaid.initialize({
-					startOnLoad: false,
-					theme: root.classList.contains("dark") ? "dark" : "default",
-					fontFamily,
-					fontSize,
-					themeVariables: { fontFamily, fontSize: `${fontSize}px` },
-				});
-				return mermaid.run({ nodes: blocks });
-			};
-			themeChanged.add(() => void draw());
-			return draw();
-		})
-		.catch((error) => console.warn("space docs: Mermaid didn't load", error));
+// Diagrams, drawn by spacefn-diagram served with the reader: until it loads, or if it fails,
+// the source shows instead. Its SVG is coloured by reader.css's `--docs-diagram-*`, so it
+// follows the theme without being drawn again.
+if (config.diagram) {
+	const blocks = [...d.querySelectorAll(".diagram-figure")];
+	const style = d.createElement("link");
+	style.rel = "stylesheet";
+	style.href = config.diagram.style;
+	d.head.append(style);
+	const script = d.createElement("script");
+	script.src = config.diagram.script;
+	script.onload = () =>
+		window.spacefnDiagram?.run(blocks.map((block) => block.querySelector("pre.diagram-source")));
+	script.onerror = (error) => console.warn("space docs: spacefn-diagram didn't load", error);
+	d.head.append(script);
 }
 
 // Reload when a docs file changes.

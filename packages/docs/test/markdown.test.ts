@@ -62,11 +62,18 @@ describe("renderMarkdown", () => {
 		expect(page.html).not.toContain("<p></p>");
 	});
 
-	test("leaves a mermaid block for the browser to draw", async () => {
+	test("leaves a mermaid block for spacefn-diagram to draw in the browser", async () => {
 		const page = await renderMarkdown("```mermaid\ngraph TD; A-->B\n```\n");
-		expect(page.mermaid).toBe(true);
-		expect(page.html).toContain('<pre class="mermaid">graph TD; A--&gt;B</pre>');
-		expect((await renderMarkdown("text")).mermaid).toBe(false);
+		expect(page.diagrams).toBe(true);
+		expect(page.html).toContain('<pre class="diagram-source">graph TD; A--&gt;B</pre>');
+		// The source again, highlighted, for the toggle to show in place of the drawing.
+		expect(page.html).toMatch(
+			/<div class="diagram-code" hidden><div class="code-block" data-lang="mermaid">.*class="shiki/s,
+		);
+		expect(page.html).toContain(
+			'<button type="button" class="diagram-toggle" aria-pressed="false">Source</button>',
+		);
+		expect((await renderMarkdown("text")).diagrams).toBe(false);
 	});
 
 	test("splits the page's text by heading for search", async () => {
@@ -95,6 +102,11 @@ describe("renderMarkdown", () => {
 
 test("parseInfo splits a fence's language, title and the rest", () => {
 	expect(parseInfo("TS [a b.ts] {1,3}")).toEqual({ lang: "ts", title: "a b.ts", meta: "{1,3}" });
+	expect(parseInfo("ts [app/routes/todos/[id].ts] {2}")).toEqual({
+		lang: "ts",
+		title: "app/routes/todos/[id].ts",
+		meta: "{2}",
+	});
 	expect(parseInfo("")).toEqual({ lang: "", title: null, meta: "" });
 });
 

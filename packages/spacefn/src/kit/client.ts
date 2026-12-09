@@ -1,3 +1,4 @@
+import { drawDiagrams } from "./client/diagrams.ts";
 import { polyfills } from "./client/polyfills.ts";
 import { onBannerDismiss } from "./components/banner/banner.client.ts";
 import {
@@ -108,7 +109,7 @@ let gestures = false;
 /**
  * Lets a drawer be dragged down to close, a resizable handle move, a select
  * open the Kit's list, a textarea grow with its text, a one-time code's
- * boxes show what's typed, a date field's boxes take digits, a copy button copy, a chart show its tooltip and hide a series, a banner's dismiss button hide it, a switcher pick, relative times stay current, sortable lists and kanban cards move, a message scroller follow new messages, a composer send on Enter and a native menu's items take the arrow keys. `defineUi()`
+ * boxes show what's typed, a date field's boxes take digits, a copy button copy, a chart show its tooltip and hide a series, a banner's dismiss button hide it, a switcher pick, relative times stay current, sortable lists and kanban cards move, a message scroller follow new messages, a composer send on Enter, a native menu's items take the arrow keys and Markdown's diagrams draw. `defineUi()`
  * calls it; a Page's generated browser entry calls it too, as these are the
  * behaviours a Page's Model can't hold. Calling it again does nothing.
  */
@@ -162,6 +163,7 @@ export const defineGestures = (): void => {
 	addEventListener("resize", onSelectReflow);
 	growTextareas();
 	followScrollers();
+	drawDiagrams();
 	refreshRelativeTimes();
 	setInterval(refreshRelativeTimes, 60_000);
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Option, Redacted } from "effect";
+import { ConfigProvider, Effect, Option, Redacted } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 
@@ -7,7 +7,15 @@ import { Auth } from "../../src/auth/auth.ts";
 import { Role } from "../../src/auth/role.ts";
 import { Env } from "../../src/env.ts";
 import { Observe } from "../../src/observe/resource.ts";
-import { backTo, digest, mayReport, mayView, signIn, signOut } from "../../src/observe/runtime.ts";
+import {
+	backTo,
+	digest,
+	mayReport,
+	mayView,
+	readToken,
+	signIn,
+	signOut,
+} from "../../src/observe/runtime.ts";
 import { ObserveRuntime } from "../../src/observe/service.ts";
 import { INFRA } from "../../src/resource.ts";
 import { RateLimiter } from "../../src/services/rate-limiter.ts";
@@ -38,6 +46,31 @@ const run = <A, E>(
 		),
 	);
 };
+
+describe("Observe's token at boot", () => {
+	const read = (dev: boolean, env: Record<string, string>) =>
+		readToken({ name: "observe", dev } as never, withToken[INFRA]).pipe(
+			Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))),
+		);
+
+	it.effect("fails with ENV_INVALID naming the variable outside dev when it is missing", () =>
+		Effect.gen(function* () {
+			for (const env of [{}, { OBSERVE_TOKEN: "" }]) {
+				const error = yield* Effect.flip(read(false, env));
+				expect(error.code).toBe("ENV_INVALID");
+				expect(error.message).toContain("OBSERVE_TOKEN");
+			}
+			const token = yield* read(false, { OBSERVE_TOKEN: "secret" });
+			expect(token && Redacted.value(token)).toBe("secret");
+		}),
+	);
+
+	it.effect("boots without it in dev", () =>
+		Effect.gen(function* () {
+			expect(yield* read(true, {})).toBeUndefined();
+		}),
+	);
+});
 
 describe("Observe's gate", () => {
 	it.effect("takes telemetry with the token as a bearer, and without a token only in dev", () =>

@@ -12,7 +12,8 @@ export type ResourceKind =
 	| "mailer"
 	| "inbox"
 	| "observe"
-	| "clickhouse";
+	| "clickhouse"
+	| "docs";
 
 /**
  * Type-level identity of a Resource's service: what an Effect that uses the

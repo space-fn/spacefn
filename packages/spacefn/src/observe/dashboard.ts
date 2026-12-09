@@ -227,13 +227,24 @@ const statementOf = (span: SpanRow) => {
 	return typeof text === "string" ? text : span.name;
 };
 
+/**
+ * Where a report read from `limit` rows, newest first, begins: `null` when they
+ * came in under it and cover the whole window, else the oldest row's time, as
+ * the limit cut the ones before it.
+ */
+export const coversFrom = <A>(rows: readonly A[], limit: number, time: (row: A) => number) =>
+	rows.length < limit ? null : rows.reduce((oldest, row) => Math.min(oldest, time(row)), Infinity);
+
+/** The most rows a report over the window reads. */
+const REPORT_LIMIT = 5000;
+
 export const sqlQueries = ({ hours }: { readonly hours: number }) =>
 	Effect.gen(function* () {
 		const { store } = yield* ObserveRuntime;
 		const spans = yield* store.spans({
 			since: sinceHours(hours),
 			namePrefix: "SQL ",
-			limit: 5000,
+			limit: REPORT_LIMIT,
 		});
 		const byStatement = new Map<
 			string,
@@ -275,6 +286,7 @@ export const sqlQueries = ({ hours }: { readonly hours: number }) =>
 				.toSorted((a, b) => b.total - a.total)
 				.slice(0, 100),
 			repeated: repeated.map((r) => ({ ...r, request: names.get(r.traceId) ?? "" })),
+			coversFrom: coversFrom(spans, REPORT_LIMIT, (span) => span.start),
 		};
 	});
 
@@ -407,7 +419,11 @@ export const logs = (input: {
 export const metrics = ({ hours }: { readonly hours: number }) =>
 	Effect.gen(function* () {
 		const { store } = yield* ObserveRuntime;
-		return seriesOf(yield* store.metrics({ since: sinceHours(hours), limit: 5000 }));
+		const rows = yield* store.metrics({ since: sinceHours(hours), limit: REPORT_LIMIT });
+		return {
+			series: seriesOf(rows),
+			coversFrom: coversFrom(rows, REPORT_LIMIT, (row) => row.time),
+		};
 	});
 
 /** A metric's attributes as one label, its keys in order: `route=/, status=200`. */
@@ -420,9 +436,14 @@ const labelsOf = (attributes: MetricRow["attributes"]) =>
 		})
 		.join(", ");
 
+/** The attribute an instance of an App marks its metrics with: Observe keeps it, a series doesn't. */
+const INSTANCE = "service.instance.id";
+
 /**
  * Metric rows as series, one per App, name and attributes: a counter per route
- * is a series per route, never one line that jumps between them.
+ * is a series per route, never one line that jumps between them. Each instance
+ * of an App sends its own cumulative totals, so a counter's or histogram's point
+ * adds up every instance's latest; a gauge's is the reading itself.
  */
 export const seriesOf = (rows: readonly MetricRow[]) => {
 	const series = new Map<
@@ -433,29 +454,48 @@ export const seriesOf = (rows: readonly MetricRow[]) => {
 			labels: string;
 			kind: string;
 			points: { time: number; value: number }[];
+			latest: Map<string, { value: number; count: number }>;
 		}
 	>();
-	for (const row of rows) {
-		const labels = labelsOf(row.attributes);
+	for (const row of rows.toSorted((a, b) => a.time - b.time)) {
+		const { [INSTANCE]: instance, ...attributes } = row.attributes;
+		const labels = labelsOf(attributes);
 		const key = JSON.stringify([row.app, row.name, labels]);
-		const s = series.get(key) ?? {
-			name: row.name,
-			app: row.app,
-			labels,
-			kind: row.kind,
-			points: [],
-		};
-		s.points.push({
-			time: row.time,
-			value: row.kind === "histogram" && row.count ? row.value / row.count : row.value,
-		});
-		series.set(key, s);
+		let s = series.get(key);
+		if (s === undefined) {
+			s = { name: row.name, app: row.app, labels, kind: row.kind, points: [], latest: new Map() };
+			series.set(key, s);
+		}
+		let value: number;
+		if (row.kind === "gauge") value = row.value;
+		else {
+			// A point with no reading leaves its instance's last one standing.
+			if (!Number.isNaN(row.value))
+				s.latest.set(JSON.stringify(instance ?? null), { value: row.value, count: row.count });
+			const readings = [...s.latest.values()];
+			const total = readings.reduce((sum, r) => sum + r.value, 0);
+			const count = readings.reduce((sum, r) => sum + r.count, 0);
+			value =
+				readings.length === 0
+					? Number.NaN
+					: row.kind === "histogram" && count
+						? total / count
+						: total;
+		}
+		// Instances reporting at one time make one point.
+		const last = s.points.at(-1);
+		if (last?.time === row.time && row.kind !== "gauge") last.value = value;
+		else s.points.push({ time: row.time, value });
 	}
 	return [...series.values()]
-		.map((s) => {
-			const points = s.points.toSorted((a, b) => a.time - b.time);
-			return { ...s, points, last: points.at(-1)?.value ?? 0 };
-		})
+		.map(({ name, app, labels, kind, points }) => ({
+			name,
+			app,
+			labels,
+			kind,
+			points,
+			last: points.at(-1)?.value ?? 0,
+		}))
 		.toSorted(
 			(a, b) => a.name.localeCompare(b.name, "en") || a.labels.localeCompare(b.labels, "en"),
 		);

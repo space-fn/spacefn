@@ -83,6 +83,16 @@ CREATE TABLE rollups (
 		sql: `CREATE TABLE written_batches (key TEXT PRIMARY KEY, time REAL NOT NULL);
 CREATE TABLE counted_batches (key TEXT PRIMARY KEY, time REAL NOT NULL);`,
 	},
+	{
+		id: "0004_exception_traces",
+		sql: `CREATE TABLE exception_traces (
+	fingerprint TEXT NOT NULL,
+	trace_id TEXT NOT NULL,
+	time REAL NOT NULL,
+	PRIMARY KEY (fingerprint, trace_id)
+);
+CREATE INDEX exception_traces_time ON exception_traces (time);`,
+	},
 ] as const;
 
 /** Observe's Database, `observe`: binding `DB_OBSERVE`, D1 on Cloudflare, libSQL elsewhere. */

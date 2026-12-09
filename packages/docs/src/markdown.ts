@@ -1,5 +1,5 @@
 // Markdown to HTML for the reader: GitHub-flavoured Markdown with raw HTML kept,
-// code highlighted by Shiki, `<code-group>` tabs, GitHub alerts and Mermaid blocks.
+// code highlighted by Shiki, `<code-group>` tabs, GitHub alerts and `mermaid` diagram blocks.
 import {
 	transformerMetaHighlight,
 	transformerNotationDiff,
@@ -29,8 +29,8 @@ export interface Rendered {
 	readonly title: string | null;
 	readonly toc: readonly TocEntry[];
 	readonly sections: readonly Section[];
-	/** Whether the page has a `mermaid` block, so the page loads Mermaid. */
-	readonly mermaid: boolean;
+	/** Whether the page has a `mermaid` block, so the page loads spacefn-diagram. */
+	readonly diagrams: boolean;
 	readonly frontmatter: Frontmatter;
 }
 
@@ -103,13 +103,27 @@ export const slugger = (): ((text: string) => string) => {
 export const parseInfo = (info: string): { lang: string; title: string | null; meta: string } => {
 	const [lang = "", ...rest] = info.trim().split(/\s+/);
 	const meta = rest.join(" ");
-	const title = /\[([^\]]+)\]/.exec(meta)?.[1] ?? null;
-	return { lang: lang.toLowerCase(), title, meta: meta.replace(/\[[^\]]*\]/, "").trim() };
+	// The title runs to the bracket that closes its own, so `[app/routes/todos/[id].ts]` keeps `[id]`.
+	const start = meta.indexOf("[");
+	let end = -1;
+	for (let i = start, depth = 0; start >= 0 && i < meta.length; i++) {
+		if (meta[i] === "[") depth++;
+		else if (meta[i] === "]" && --depth === 0) {
+			end = i;
+			break;
+		}
+	}
+	if (end < 0) return { lang: lang.toLowerCase(), title: null, meta };
+	return {
+		lang: lang.toLowerCase(),
+		title: meta.slice(start + 1, end) || null,
+		meta: (meta.slice(0, start) + meta.slice(end + 1)).trim(),
+	};
 };
 
 const THEMES = { light: "github-light", dark: "github-dark" } as const;
 const ALIASES: Record<string, string> = { sh: "bash", shell: "bash", zsh: "bash", console: "bash" };
-const PLAIN = new Set(["", "text", "txt", "plain", "mermaid"]);
+const PLAIN = new Set(["", "text", "txt", "plain"]);
 
 let highlighter: Promise<Highlighter> | undefined;
 const getHighlighter = () =>
@@ -147,6 +161,15 @@ const codeBlock = (lang: string, title: string | null, inner: string): string =>
 		: "";
 	return `${BLOCK}<div class="code-block" data-lang="${escapeHtml(lang)}"${title ? ` data-title="${escapeHtml(title)}"` : ""}>${head}${inner}</div>`;
 };
+
+/**
+ * A `mermaid` block: its source for spacefn-diagram to draw, and the same source highlighted,
+ * hidden until the toggle beside the drawing shows it.
+ */
+const diagramFigure = (text: string, highlighted: string): string =>
+	`<div class="diagram-figure"><pre class="diagram-source">${escapeHtml(text)}</pre>` +
+	`<div class="diagram-code" hidden>${codeBlock("mermaid", null, highlighted).replace(BLOCK, "")}</div>` +
+	`<div class="diagram-actions"><button type="button" class="diagram-toggle" aria-pressed="false">Source</button></div></div>`;
 
 /** `<code-group>` around fenced blocks: one tab per block, named by its `[title]` or language. */
 export const codeGroups = (html: string): string =>
@@ -220,13 +243,17 @@ const sectionsOf = (html: string): Section[] => {
 	return sections.filter((section) => section.heading || section.text);
 };
 
+/**
+ * Renders a docs page. Raw HTML and every link pass through unchanged, so give it
+ * Markdown you wrote, never what a user typed: that would be stored XSS.
+ */
 export const renderMarkdown = async (source: string): Promise<Rendered> => {
 	const { data, body } = frontmatter(source);
 	const shiki = await getHighlighter();
 	const slug = slugger();
 	const toc: TocEntry[] = [];
 	let title: string | null = data.title ?? null;
-	let mermaid = false;
+	let diagrams = false;
 
 	const marked = new Marked({ gfm: true });
 	marked.use({
@@ -234,8 +261,8 @@ export const renderMarkdown = async (source: string): Promise<Rendered> => {
 			code({ text, lang }: Tokens.Code) {
 				const info = parseInfo(lang ?? "");
 				if (info.lang === "mermaid") {
-					mermaid = true;
-					return `<div class="mermaid-block"><pre class="mermaid">${escapeHtml(text)}</pre></div>`;
+					diagrams = true;
+					return diagramFigure(text, highlight(shiki, text, info.lang, ""));
 				}
 				return codeBlock(info.lang, info.title, highlight(shiki, text, info.lang, info.meta));
 			},
@@ -267,5 +294,5 @@ export const renderMarkdown = async (source: string): Promise<Rendered> => {
 		await shiki.loadLanguage(...(missing as (keyof typeof bundledLanguages)[]));
 
 	const html = wrapTables(alerts(codeGroups(marked.parser(tokens)))).replaceAll(BLOCK, "");
-	return { html, title, toc, sections: sectionsOf(html), mermaid, frontmatter: data };
+	return { html, title, toc, sections: sectionsOf(html), diagrams, frontmatter: data };
 };

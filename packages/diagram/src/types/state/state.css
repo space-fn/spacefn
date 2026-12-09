@@ -1,0 +1,26 @@
+.diagram-state .diagram-state-box {
+	rx: calc(var(--radius, 0.625rem) + 2px);
+}
+.diagram-state .diagram-state-dot,
+.diagram-state .diagram-state-bar {
+	fill: var(--docs-diagram-text);
+	stroke: none;
+}
+.diagram-state .diagram-state-bar {
+	rx: 2px;
+}
+.diagram-state .diagram-state-ring {
+	fill: none;
+	stroke: var(--docs-diagram-text);
+	stroke-width: 1.5;
+}
+.diagram-state .diagram-state-name {
+	font-weight: 600;
+}
+.diagram-state .diagram-state-description {
+	font-size: 12px;
+}
+.diagram-state .diagram-node-choice .diagram-shape {
+	fill: var(--docs-diagram-fill-2);
+	stroke: var(--docs-diagram-stroke-2);
+}

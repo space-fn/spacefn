@@ -1,6 +1,6 @@
 // The Basin Telemetry store, on Cloudflare: rows go to a Pipeline per table, which
 // writes them to Iceberg tables on R2; reads go to R2 SQL over its HTTP API.
-// Checked by types only: nothing here has run against Cloudflare yet.
+// `space deploy` creates the bucket, catalog, Pipelines and tokens (infra/cloudflare.ts).
 import { Config, Context, Effect, Option } from "effect";
 
 import { SpaceError } from "../errors.ts";
@@ -29,6 +29,62 @@ export const BASIN_BINDINGS = {
 	logs: "OBSERVE_LOGS",
 	metrics: "OBSERVE_METRICS",
 } as const;
+
+/** A column of a Pipeline's stream, and of the Iceberg table its sink writes. */
+export interface BasinField {
+	readonly name: string;
+	readonly type: "int32" | "int64" | "float64" | "string";
+	readonly required?: boolean;
+}
+
+const text = (name: string, required = false): BasinField => ({ name, type: "string", required });
+/** Times are milliseconds since the epoch, as in Observe's Database, so a window compares numbers. */
+const millis = (name: string): BasinField => ({ name, type: "int64", required: true });
+
+/** Each table's columns, as its stream takes them: the store's columns, typed. */
+export const BASIN_FIELDS: { readonly [K in keyof typeof BASIN_BINDINGS]: readonly BasinField[] } =
+	{
+		spans: [
+			text("trace_id", true),
+			text("span_id", true),
+			text("parent_id"),
+			text("app", true),
+			text("platform", true),
+			text("name", true),
+			{ name: "kind", type: "int32", required: true },
+			millis("start"),
+			{ name: "duration", type: "float64", required: true },
+			{ name: "error", type: "int32", required: true },
+			text("error_type"),
+			text("error_message"),
+			text("stack"),
+			text("attributes", true),
+		],
+		logs: [
+			millis("time"),
+			text("app", true),
+			text("platform", true),
+			text("level", true),
+			text("message", true),
+			text("trace_id"),
+			text("span_id"),
+			text("attributes", true),
+		],
+		metrics: [
+			millis("time"),
+			text("app", true),
+			text("platform", true),
+			text("name", true),
+			text("kind", true),
+			// A point with no value is NaN, which JSON sends as null.
+			{ name: "value", type: "float64" },
+			{ name: "count", type: "float64", required: true },
+			text("attributes", true),
+		],
+	};
+
+/** The namespace Observe's tables are in, unless OBSERVE_NAMESPACE says another. */
+export const BASIN_NAMESPACE = "observe";
 
 /** The variables R2 SQL is read with. */
 export const BASIN_VARIABLES = {
@@ -88,7 +144,7 @@ const rowsOf = (body: unknown): Record<string, unknown>[] => {
 
 /** A Basin store: writes through `pipelines`, reads with R2 SQL. */
 export const basin = (options: BasinOptions): Store => {
-	const namespace = options.namespace ?? "observe";
+	const namespace = options.namespace ?? BASIN_NAMESPACE;
 	const send = (
 		table: keyof typeof BASIN_BINDINGS,
 		columns: readonly string[],

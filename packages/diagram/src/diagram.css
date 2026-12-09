@@ -1,0 +1,287 @@
+/* spacefn-diagram: every colour comes from the Theme through Prose's --docs-diagram-* tokens,
+   so a diagram follows light and dark mode without being drawn again.
+   Text sizes match FontSize in src/measure.ts. */
+
+@import "./types/flowchart/flowchart.css";
+@import "./types/class/class.css";
+@import "./types/state/state.css";
+@import "./types/er/er.css";
+@import "./types/requirement/requirement.css";
+@import "./types/sequence/sequence.css";
+@import "./types/journey/journey.css";
+@import "./types/gantt/gantt.css";
+@import "./types/timeline/timeline.css";
+@import "./types/gitgraph/gitgraph.css";
+@import "./types/mindmap/mindmap.css";
+@import "./types/kanban/kanban.css";
+@import "./types/block/block.css";
+@import "./types/c4/c4.css";
+@import "./types/architecture/architecture.css";
+@import "./types/packet/packet.css";
+@import "./types/pie/pie.css";
+@import "./types/quadrant/quadrant.css";
+@import "./types/radar/radar.css";
+@import "./types/sankey/sankey.css";
+@import "./types/treemap/treemap.css";
+@import "./types/xychart/xychart.css";
+
+.diagram {
+	overflow: visible;
+	font-family: inherit;
+	color: var(--docs-diagram-text);
+}
+/* On the page a diagram shrinks to fit; a full-screen copy outside the frame keeps its size. */
+.diagram-frame > .diagram {
+	max-width: 100%;
+	height: auto;
+}
+.diagram text {
+	fill: var(--docs-diagram-text);
+	font-size: 14px;
+}
+.diagram .diagram-title {
+	font-size: 16px;
+	font-weight: 600;
+}
+
+/* Shapes: one soft fill with a crisp stroke, flat, corners from the Kit's radius. */
+.diagram .diagram-shape {
+	fill: var(--docs-diagram-fill);
+	stroke: var(--docs-diagram-stroke);
+	stroke-width: 1.5;
+}
+.diagram .diagram-shape-line {
+	fill: none;
+	stroke: var(--docs-diagram-stroke);
+	stroke-width: 1.5;
+}
+
+/* Edges */
+.diagram .diagram-edge {
+	fill: none;
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1.5;
+}
+.diagram .diagram-edge-thick {
+	stroke-width: 3;
+}
+.diagram .diagram-edge-dotted {
+	stroke-dasharray: 3 4;
+}
+.diagram .diagram-marker {
+	fill: var(--docs-diagram-line);
+	stroke: none;
+}
+.diagram .diagram-marker-cross {
+	fill: none;
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1.5;
+}
+.diagram .diagram-edge-label-box {
+	fill: var(--docs-diagram-chip);
+	stroke: var(--docs-diagram-chip-stroke);
+	stroke-width: 1;
+	rx: calc(var(--radius, 0.625rem) - 4px);
+}
+.diagram .diagram-edge-label {
+	font-size: 12px;
+}
+
+/* Clusters (subgraphs, packages, boundaries) */
+.diagram .diagram-cluster-box {
+	fill: var(--docs-diagram-section);
+	stroke: var(--docs-diagram-section-stroke);
+	stroke-width: 1;
+	rx: var(--radius, 0.625rem);
+}
+.diagram .diagram-cluster-title {
+	font-size: 12px;
+	font-weight: 600;
+}
+
+/* A diagram that failed to parse shows the line at fault. */
+.diagram-error {
+	margin: 0;
+	color: var(--destructive);
+	font: 13px/1.6 var(--font-mono, monospace);
+	white-space: pre-wrap;
+	text-align: left;
+}
+
+/* Records: classes, entities and requirements; a header band over rows. */
+.diagram .diagram-record-box {
+	fill: var(--docs-diagram-fill);
+	stroke: var(--docs-diagram-stroke);
+	stroke-width: 1.5;
+	rx: calc(var(--radius, 0.625rem) - 2px);
+}
+.diagram .diagram-record-outline {
+	fill: none;
+	stroke: var(--docs-diagram-stroke);
+	stroke-width: 1.5;
+	rx: calc(var(--radius, 0.625rem) - 2px);
+}
+.diagram .diagram-record-header {
+	fill: var(--docs-diagram-fill-2);
+	stroke: none;
+}
+.diagram .diagram-record-divider {
+	fill: none;
+	stroke: var(--docs-diagram-stroke);
+	stroke-width: 1;
+}
+.diagram .diagram-record-title {
+	font-weight: 600;
+}
+.diagram .diagram-record-kicker,
+.diagram .diagram-record-cell,
+.diagram .diagram-end-label {
+	font-size: 12px;
+}
+
+/* Hollow and line-drawn edge ends: drawn with the line colour over the page. */
+.diagram .diagram-marker-open {
+	fill: var(--docs-diagram-label);
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1.5;
+}
+.diagram .diagram-marker-line {
+	fill: none;
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1.5;
+}
+.diagram .diagram-marker-hole {
+	fill: var(--docs-diagram-label);
+}
+
+/* Notes */
+.diagram .diagram-note-box {
+	fill: var(--docs-diagram-note);
+	stroke: var(--docs-diagram-note-stroke);
+	stroke-width: 1;
+	rx: calc(var(--radius, 0.625rem) - 4px);
+}
+.diagram .diagram-note-text {
+	font-size: 12px;
+}
+
+/* The Source toggle Markdown renders beside a diagram (and any button put with it):
+   it swaps the drawing for its highlighted source. */
+.diagram-actions {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	display: flex;
+	gap: 6px;
+}
+.diagram-actions button {
+	height: 28px;
+	padding: 0 0.6rem;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--background);
+	color: var(--muted-foreground);
+	font-size: 0.75rem;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 0.15s;
+}
+.diagram-figure:has(.diagram-host):hover .diagram-actions button,
+.diagram-showing-source .diagram-actions button,
+.diagram-actions button:focus-visible {
+	opacity: 1;
+}
+.diagram-actions button:hover {
+	color: var(--foreground);
+}
+@media (hover: none) {
+	.diagram-figure:has(.diagram-host) .diagram-actions button {
+		opacity: 1;
+	}
+}
+.diagram-showing-source .diagram-host {
+	display: none;
+}
+/* Room above the code block for the toggle. */
+.diagram-figure.diagram-showing-source {
+	padding-top: 44px;
+}
+.diagram-code {
+	text-align: left;
+}
+.diagram-code > .code-block {
+	margin: 0;
+}
+
+/* The full-screen viewer an Expand button (or a click on the drawing) opens. */
+.diagram-figure:has(.diagram-actions) .diagram-frame {
+	cursor: zoom-in;
+}
+.diagram-showing-source .diagram-open {
+	display: none;
+}
+.diagram-viewer {
+	width: 100vw;
+	max-width: none;
+	height: 100dvh;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background:
+		radial-gradient(var(--docs-diagram-dot) 1px, transparent 1.2px) 0 0 / 18px 18px,
+		var(--docs-diagram-canvas);
+	color: var(--docs-text);
+}
+.diagram-viewer::backdrop {
+	background: var(--docs-diagram-canvas);
+}
+.diagram-stage {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	cursor: grab;
+	touch-action: none;
+}
+.diagram-stage:active {
+	cursor: grabbing;
+}
+.diagram-canvas {
+	position: absolute;
+	top: 0;
+	left: 0;
+	transform-origin: 0 0;
+}
+.diagram-canvas svg {
+	display: block;
+	overflow: visible;
+}
+.diagram-tools {
+	position: absolute;
+	bottom: 1.25rem;
+	left: 50%;
+	display: flex;
+	gap: 2px;
+	padding: 4px;
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	background: var(--background);
+	box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.25);
+	transform: translateX(-50%);
+}
+.diagram-tools button {
+	min-width: 36px;
+	height: 36px;
+	padding: 0 0.6rem;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--docs-text);
+	font: 500 0.9rem/1 var(--font-sans);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+.diagram-tools button:hover {
+	background: var(--muted);
+	color: var(--foreground);
+}

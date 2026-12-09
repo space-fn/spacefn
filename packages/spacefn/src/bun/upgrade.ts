@@ -3,7 +3,12 @@ import { STATUS_CODES, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 
 import type { WebSocket, WebSocketServer } from "@effect/platform-node/NodeWS";
-import { claimSocket, type ChannelSocket, type SocketSession } from "spacefn/internal/runtime";
+import {
+	claimSocket,
+	MAX_FRAME_BYTES,
+	type ChannelSocket,
+	type SocketSession,
+} from "spacefn/internal/runtime";
 
 /** An answer that isn't an upgrade, written to the bare socket of an upgrade request. */
 const refuseUpgrade = async (response: Response, socket: Duplex) => {
@@ -42,6 +47,8 @@ export const channelUpgrades = () => {
 	const server = async () =>
 		(sockets ??= new (await import("@effect/platform-node/NodeWS")).WebSocketServer({
 			noServer: true,
+			// The most any Channel takes; the session holds each to its own limit.
+			maxPayload: MAX_FRAME_BYTES,
 		}));
 	return {
 		upgrade: async (

@@ -1,3 +1,6 @@
+// The `*.md` module type, for any App that imports spacefn.
+// oxlint-disable-next-line typescript/triple-slash-reference -- a wildcard module type is a script, which no import can load
+/// <reference path="./md.d.ts" />
 export {
 	BadRequest,
 	Conflict,
@@ -14,6 +17,14 @@ export {
 	UnsupportedMediaType,
 	type HttpError,
 } from "./errors.ts";
+export {
+	Docs,
+	type DocsBundle,
+	type DocsFile,
+	type DocsInfo,
+	type DocsOptions,
+	type DocsSite,
+} from "./docs.ts";
 export { Env, type EnvInfo, type EnvVar } from "./env.ts";
 export { Console, type ConsoleCommand, type ConsoleDefinition } from "./console.ts";
 export type { ResourceId, Resource, ResourceInfo, ResourceKind } from "./resource.ts";

@@ -51,7 +51,32 @@ const uiTagsOf = (ui: string[]) =>
 			.replace("export const uiTags =", "return"),
 	)() as () => string;
 
+/** The headers a `_headers` file gives a path: every matching rule's, in file order, as Cloudflare applies them. */
+const cloudflareHeaders = (file: string, path: string) => {
+	const headers: Record<string, string> = {};
+	for (const [pattern, ...lines] of file.split("\n\n").map((rule) => rule.trim().split("\n"))) {
+		if (!new RegExp(`^${pattern!.replaceAll("*", ".*")}$`).test(path)) continue;
+		for (const line of lines) {
+			const [name, value] = line.trim().split(/:\s*(.*)/, 2) as [string, string];
+			const key = name.toLowerCase();
+			headers[key] = headers[key] ? `${headers[key]}, ${value}` : value;
+		}
+	}
+	return headers;
+};
+
 describe("cloudflareAssetFiles", () => {
+	it("gives hashed assets Bun's immutable Cache-Control on top of the security headers", () => {
+		const file = cloudflareAssetFiles()._headers!;
+		const asset = cloudflareHeaders(file, "/assets/app-1a2b.js");
+		expect(asset["cache-control"]).toBe("public, max-age=31536000, immutable");
+		expect(asset["x-content-type-options"]).toBe("nosniff");
+		expect(asset["strict-transport-security"]).toBeDefined();
+		const page = cloudflareHeaders(file, "/index.html");
+		expect(page["cache-control"]).toBeUndefined();
+		expect(page["x-content-type-options"]).toBe("nosniff");
+	});
+
 	it("keeps every dotfile but .well-known/ out of the upload, read as Alchemy reads it", async () => {
 		// Alchemy's own parser of `.assetsignore`, which uploads the files.
 		const cloudflare = createRequire(import.meta.url).resolve("@alchemy.run/cloudflare");
@@ -263,6 +288,25 @@ describe("the Bun app", () => {
 		it("runs queue consumers in-process", async () => {
 			await fetch(`${base}/send`, { method: "POST" });
 			await until(async () => (await (await fetch(`${base}/`)).text()).includes("done in dev"));
+		});
+
+		it("renders an imported .md file to data, and again when it changes", async () => {
+			const file = join(app.root, "app", "about.md");
+			await writeFile(file, "---\ntitle: About\n---\n## Hi\n\n```ts\nconst a = 1;\n```\n");
+			const page = async () =>
+				((await server.ssrLoadModule(file)) as { default: Record<string, unknown> }).default;
+			expect(await page()).toEqual({
+				html: expect.stringContaining('<h2 id="hi">'),
+				toc: [{ depth: 2, text: "Hi", id: "hi" }],
+				frontmatter: { title: "About" },
+				title: "About",
+			});
+			// Highlighted when building: the module is data, with nothing to import.
+			const { code } = (await server.environments.ssr.transformRequest(file))!;
+			expect(code).toContain("shiki");
+			expect(code).not.toMatch(/\bimport\b/);
+			await writeFile(file, "# Changed\n");
+			await until(async () => (await page()).title === "Changed");
 		});
 
 		it("serves an edited server file on the next request", async () => {

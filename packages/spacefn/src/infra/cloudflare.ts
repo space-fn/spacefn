@@ -12,10 +12,14 @@
  */
 import * as CF from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
-import type * as Output from "alchemy/Output";
+import * as Output from "alchemy/Output";
 import { Effect, Redacted } from "effect";
 import { SpaceError } from "spacefn";
 import {
+	BASIN_BINDINGS,
+	BASIN_FIELDS,
+	BASIN_NAMESPACE,
+	BASIN_VARIABLES,
 	bucketUploadsBinding,
 	cloudflareCron,
 	failedQueue,
@@ -315,9 +319,10 @@ const deployApp = (
 		const rules = yield* wafRules(options, Boolean(process.env.ALCHEMY_DEV));
 		const stage = yield* Alchemy.Stage;
 		const bindings: Record<string, any> = {
-			// Kv and Blob. R2 must be enabled on the account.
+			// Kv and Blob. R2 must be enabled on the account. Buckets are emptied first when destroyed,
+			// since R2 won't delete one with files in it; retained stages never destroy them.
 			KV: yield* app.shared("KV", app.keep(CF.KV.Namespace("KV"))),
-			BLOB: yield* app.shared("BLOB", app.keep(CF.R2.Bucket("BLOB"))),
+			BLOB: yield* app.shared("BLOB", app.keep(CF.R2.Bucket("BLOB", { forceDestroy: true }))),
 			// The Durable Objects behind Bus and RateLimiter.
 			SPACE_BUS: CF.DurableObject("SpaceBus"),
 			SPACE_RATE_LIMITER: CF.DurableObject("SpaceRateLimiter"),
@@ -344,7 +349,12 @@ const deployApp = (
 		for (const { binding, directUploads } of app.buckets) {
 			const bucket = yield* app.shared(
 				binding,
-				app.keep(CF.R2.Bucket(binding, directUploads ? { cors: R2_UPLOAD_CORS } : {})),
+				app.keep(
+					CF.R2.Bucket(binding, {
+						forceDestroy: true,
+						...(directUploads ? { cors: R2_UPLOAD_CORS } : {}),
+					}),
+				),
 			);
 			bindings[binding] = bucket;
 			if (directUploads)
@@ -398,6 +408,10 @@ const deployApp = (
 			bindings[binding] = CF.DurableObject(className);
 		for (const { className, binding } of app.workflows)
 			bindings[binding] = CF.Workflow(className, { className });
+
+		// Observe on Cloudflare writes to Basin, unless it has a ClickHouse store. `space dev` keeps its Database.
+		if (app.observe && app.observe.store === undefined && !process.env.ALCHEMY_DEV)
+			Object.assign(bindings, yield* observeBasin(app));
 
 		yield* reservedBindings(app.name, app.bind, bindings);
 		for (const [name, resource] of Object.entries(app.bind)) bindings[name] = yield* resource;
@@ -470,6 +484,81 @@ const deployApp = (
 		}
 
 		return { url: worker.url };
+	});
+
+/** An account token that may do what `permissionGroups` name, on every resource of the account. */
+const accountToken = (
+	id: string,
+	accountId: string,
+	permissionGroups: CF.ApiToken.Policy["permissionGroups"],
+) =>
+	CF.ApiToken.AccountApiToken(id, {
+		policies: [
+			{
+				effect: "allow",
+				permissionGroups,
+				resources: { [`com.cloudflare.api.account.${accountId}`]: "*" },
+			},
+		],
+	});
+
+/**
+ * Observe's Basin store: an R2 bucket with its Data Catalog, and per table a
+ * stream the Worker sends rows to, a sink that writes them to an Iceberg
+ * table, and the pipeline between them. Returns the Worker's bindings and
+ * the variables it reads the tables with over R2 SQL.
+ */
+const observeBasin = (app: DeployApp) =>
+	Effect.gen(function* () {
+		const { accountId } = yield* yield* CF.CloudflareEnvironment;
+		// Emptied first when destroyed, since R2 won't delete a bucket with files in it. Retained
+		// stages never destroy it. The sinks leave multipart uploads open, which only an API token
+		// can abort on destroy, so R2 aborts them itself after a day.
+		const bucket = yield* app.keep(
+			CF.R2.Bucket("OBSERVE_BUCKET", {
+				forceDestroy: true,
+				lifecycleRules: [
+					{
+						id: "abort-stale-uploads",
+						abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: 60 * 60 * 24 } },
+					},
+				],
+			}),
+		);
+		const catalog = yield* CF.R2.DataCatalog("OBSERVE_CATALOG", { bucket });
+		// The sinks write Parquet files and commit them to the catalog; the Worker only reads.
+		const write = yield* accountToken("OBSERVE_SINK_TOKEN", accountId, [
+			"Workers R2 Data Catalog Write",
+			"Workers R2 Storage Write",
+		]);
+		const read = yield* accountToken("OBSERVE_READ_TOKEN", accountId, [
+			"Workers R2 SQL Read",
+			"Workers R2 Data Catalog Read",
+			"Workers R2 Storage Read",
+		]);
+		const bindings: Record<string, unknown> = {
+			[BASIN_VARIABLES.account]: accountId,
+			[BASIN_VARIABLES.bucket]: bucket.bucketName,
+			[BASIN_VARIABLES.token]: read.value,
+			[BASIN_VARIABLES.namespace]: BASIN_NAMESPACE,
+		};
+		for (const table of Object.keys(BASIN_BINDINGS) as (keyof typeof BASIN_BINDINGS)[]) {
+			const id = `OBSERVE_${table.toUpperCase()}`;
+			const stream = yield* CF.Pipelines.Stream(`${id}_STREAM`, {
+				schema: { fields: BASIN_FIELDS[table].map((field) => ({ ...field })) },
+			});
+			const sink = yield* CF.Pipelines.Sink(`${id}_SINK`, {
+				type: "r2_data_catalog",
+				catalog,
+				table: { namespace: BASIN_NAMESPACE, name: table },
+				token: write.value,
+			});
+			yield* CF.Pipelines.Pipeline(`${id}_PIPELINE`, {
+				sql: Output.interpolate`INSERT INTO ${sink.name} SELECT * FROM ${stream.name}`,
+			});
+			bindings[BASIN_BINDINGS[table]] = stream;
+		}
+		return bindings;
 	});
 
 const make = (options: CloudflareDeployOptions = {}): Platform => {
