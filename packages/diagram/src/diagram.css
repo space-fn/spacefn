@@ -4,6 +4,7 @@
 
 @import "./types/flowchart/flowchart.css";
 @import "./types/gitgraph/gitgraph.css";
+@import "./types/mindmap/mindmap.css";
 
 .diagram {
 	max-width: 100%;
