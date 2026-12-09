@@ -1,0 +1,63 @@
+.diagram-timeline .diagram-timeline-section-box,
+.diagram-timeline .diagram-timeline-period-box,
+.diagram-timeline .diagram-timeline-event-box {
+	stroke-width: 1.5;
+	rx: calc(var(--radius, 0.625rem) - 4px);
+}
+.diagram-timeline .diagram-timeline-section-text,
+.diagram-timeline .diagram-timeline-event-text {
+	font-size: 12px;
+}
+.diagram-timeline .diagram-timeline-section-text,
+.diagram-timeline .diagram-timeline-period-text {
+	font-weight: 600;
+}
+.diagram-timeline .diagram-timeline-event-box {
+	fill: var(--docs-diagram-canvas);
+}
+.diagram-timeline .diagram-timeline-connector {
+	fill: none;
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1;
+	stroke-dasharray: 3 3;
+}
+.diagram-timeline .diagram-timeline-colour-1 .diagram-timeline-section-box,
+.diagram-timeline .diagram-timeline-colour-1 .diagram-timeline-period-box {
+	fill: var(--docs-diagram-fill);
+	stroke: var(--docs-diagram-stroke);
+}
+.diagram-timeline .diagram-timeline-colour-1 .diagram-timeline-event-box {
+	stroke: var(--docs-diagram-stroke);
+}
+.diagram-timeline .diagram-timeline-colour-2 .diagram-timeline-section-box,
+.diagram-timeline .diagram-timeline-colour-2 .diagram-timeline-period-box {
+	fill: var(--docs-diagram-fill-2);
+	stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-timeline .diagram-timeline-colour-2 .diagram-timeline-event-box {
+	stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-timeline .diagram-timeline-colour-3 .diagram-timeline-section-box,
+.diagram-timeline .diagram-timeline-colour-3 .diagram-timeline-period-box {
+	fill: var(--docs-diagram-fill-3);
+	stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-timeline .diagram-timeline-colour-3 .diagram-timeline-event-box {
+	stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-timeline .diagram-timeline-colour-4 .diagram-timeline-section-box,
+.diagram-timeline .diagram-timeline-colour-4 .diagram-timeline-period-box {
+	fill: var(--docs-diagram-fill-4);
+	stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-timeline .diagram-timeline-colour-4 .diagram-timeline-event-box {
+	stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-timeline .diagram-timeline-colour-5 .diagram-timeline-section-box,
+.diagram-timeline .diagram-timeline-colour-5 .diagram-timeline-period-box {
+	fill: var(--docs-diagram-fill-5);
+	stroke: var(--docs-diagram-stroke-5);
+}
+.diagram-timeline .diagram-timeline-colour-5 .diagram-timeline-event-box {
+	stroke: var(--docs-diagram-stroke-5);
+}
