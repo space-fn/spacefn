@@ -127,7 +127,9 @@ export const entriesModule = (entries: Readonly<Record<string, string>>): string
 /**
  * What a Cloudflare client build carries beside its files. Workers Assets
  * answers a file before the Worker runs, so the app's own headers never reach
- * it: `_headers` gives every file the ones responses get. `.assetsignore`
+ * it: `_headers` gives every file the ones responses get, and the hashed
+ * `/assets/*` the long-lived `Cache-Control` Bun sends them (Cloudflare adds
+ * every matching rule's headers to a response). `.assetsignore`
  * keeps every dotfile but `.well-known/` out of the upload, as Bun
  * refuses them: a `.env` in `app/public/`, and Vite's manifest, which lists the
  * source files. Its patterns are gitignore's: `.*` at any depth, and nothing
@@ -138,7 +140,7 @@ export const cloudflareAssetFiles = (): Readonly<Record<string, string>> => ({
 	".assetsignore": ".*\n!.well-known\n",
 	_headers: `/*\n${Object.entries({ ...SECURITY_HEADERS, ...HSTS })
 		.map(([name, value]) => `  ${name}: ${value}\n`)
-		.join("")}`,
+		.join("")}\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n`,
 });
 
 export const ASSETS_ID = "spacefn/assets";
