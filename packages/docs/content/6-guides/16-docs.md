@@ -123,6 +123,38 @@ export default Endpoint.get({ access: "anyone" }).handle(({ params }) =>
 );
 ```
 
+#### In a Page
+
+A Page shows it with `Ui.prose(h, { html })`, which takes only `TrustedHtml`, the type of `render`'s `html`, so a visitor's string can't reach it by mistake. Render on the server, in a Query, and declare the field with spacefn's `TrustedHtml` Schema, which keeps the type in the browser:
+
+```ts [modules/notes/api.ts]
+import { Schema } from "effect";
+import { TrustedHtml } from "spacefn";
+import { Query } from "spacefn/ui";
+
+export const NoteBody = Query.make("NoteBody", {
+	payload: { id: Schema.String },
+	success: Schema.Struct({ html: TrustedHtml, title: Schema.NullOr(Schema.String) }),
+	access: "authenticated",
+	staleTime: "1 minute",
+});
+```
+
+```ts [modules/notes/api.server.ts]
+export default Api.handle({
+	NoteBody: ({ id }) =>
+		Notes.find(id).pipe(Effect.flatMap((note) => Effect.promise(() => md.render(note.body)))),
+});
+```
+
+In the Page's view, with the Query's result in hand:
+
+```ts
+Ui.prose(h, { html: note.html });
+```
+
+The server writes the markup with the Page, and the browser keeps it as the Page draws again. Diagrams and formulas are drawn by the Page's script, so they show once it runs.
+
 ### Untrusted by default
 
 `render` treats the Markdown as written by a stranger, unless you pass `{ trust: "trusted" }`:

@@ -39,9 +39,15 @@ export interface RenderOptions {
 	readonly idPrefix?: string;
 }
 
+/**
+ * HTML this renderer made, which spacefn's `Ui.prose(h, { html })` takes in a Page.
+ * It's a string, so an Endpoint can still send it with `raw(html)`.
+ */
+export type TrustedHtml = string & { readonly "~spacefn": "html" };
+
 export interface Rendered {
 	/** The HTML, for the Kit's `prose`. */
-	readonly html: string;
+	readonly html: TrustedHtml;
 	/** The first `# heading`, if there is one. */
 	readonly title: string | null;
 	/** Its `##` and `###` headings, with the ids their HTML carries. */
@@ -99,7 +105,12 @@ const make = <Ctx = unknown>(options: RendererOptions<Ctx> = {}): Renderer<Ctx> 
 				extensions: options.extensions ?? [],
 				context: given.context,
 			});
-			return { html: page.html, title: page.title, toc: page.toc, diagrams: page.diagrams };
+			return {
+				html: page.html as TrustedHtml,
+				title: page.title,
+				toc: page.toc,
+				diagrams: page.diagrams,
+			};
 		},
 	};
 };
