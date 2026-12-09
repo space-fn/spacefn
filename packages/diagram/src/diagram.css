@@ -5,6 +5,7 @@
 @import "./types/flowchart/flowchart.css";
 @import "./types/pie/pie.css";
 @import "./types/quadrant/quadrant.css";
+@import "./types/xychart/xychart.css";
 
 .diagram {
 	max-width: 100%;

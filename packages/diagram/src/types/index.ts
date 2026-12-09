@@ -2,7 +2,8 @@ import { flowchart } from "./flowchart/index.ts";
 import { pie } from "./pie/index.ts";
 import { quadrant } from "./quadrant/index.ts";
 import type { DiagramType } from "./types.ts";
+import { xychart } from "./xychart/index.ts";
 
 /** Every diagram type spacefn-diagram draws, one line each. */
 // biome-ignore lint/suspicious/noExplicitAny: each type keeps its own tree type; the registry only routes.
-export const types: ReadonlyArray<DiagramType<any>> = [flowchart, pie, quadrant];
+export const types: ReadonlyArray<DiagramType<any>> = [flowchart, pie, quadrant, xychart];

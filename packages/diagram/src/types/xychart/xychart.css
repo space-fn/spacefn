@@ -1,0 +1,55 @@
+.diagram-xychart .diagram-hue-1 {
+	--hue-fill: var(--docs-diagram-fill);
+	--hue-stroke: var(--docs-diagram-stroke);
+}
+.diagram-xychart .diagram-hue-2 {
+	--hue-fill: var(--docs-diagram-fill-2);
+	--hue-stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-xychart .diagram-hue-3 {
+	--hue-fill: var(--docs-diagram-fill-3);
+	--hue-stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-xychart .diagram-hue-4 {
+	--hue-fill: var(--docs-diagram-fill-4);
+	--hue-stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-xychart .diagram-hue-5 {
+	--hue-fill: var(--docs-diagram-fill-5);
+	--hue-stroke: var(--docs-diagram-stroke-5);
+}
+.diagram-xychart .diagram-xy-bar,
+.diagram-xychart .diagram-legend-swatch {
+	fill: var(--hue-fill);
+	stroke: var(--hue-stroke);
+	stroke-width: 1.5;
+}
+.diagram-xychart .diagram-legend-swatch {
+	rx: 3px;
+}
+.diagram-xychart .diagram-xy-line {
+	fill: none;
+	stroke: var(--hue-stroke);
+	stroke-width: 2.5;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+.diagram-xychart .diagram-xy-dot {
+	fill: var(--hue-stroke);
+	stroke: var(--docs-diagram-label);
+	stroke-width: 1.5;
+}
+.diagram-xychart .diagram-xy-grid {
+	fill: none;
+	stroke: var(--docs-diagram-section-stroke);
+	stroke-width: 1;
+	stroke-dasharray: 2 4;
+}
+.diagram-xychart .diagram-xy-axis {
+	fill: none;
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1.5;
+}
+.diagram-xychart .diagram-xy-tick {
+	font-size: 12px;
+}
