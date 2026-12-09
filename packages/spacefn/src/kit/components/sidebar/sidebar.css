@@ -11,7 +11,8 @@
 		color: var(--sidebar-foreground);
 		/* On a phone: a popover sliding in from the start edge. */
 		position: fixed;
-		inset: 0 auto 0 0;
+		inset-block: 0;
+		inset-inline: 0 auto;
 		margin: 0;
 		max-block-size: none;
 		box-shadow: var(--shadow-lg);
@@ -23,11 +24,15 @@
 				translate 0.2s,
 				overlay 0.2s allow-discrete,
 				display 0.2s allow-discrete;
-			translate: -100% 0;
+			--ui-sidebar-hidden: -100% 0;
+			translate: var(--ui-sidebar-hidden);
+			&:dir(rtl) {
+				--ui-sidebar-hidden: 100% 0;
+			}
 			&:popover-open {
 				translate: 0 0;
 				@starting-style {
-					translate: -100% 0;
+					translate: var(--ui-sidebar-hidden);
 				}
 			}
 		}
@@ -36,7 +41,8 @@
 			&,
 			&:popover-open {
 				position: sticky;
-				inset: 0 auto auto 0;
+				inset-block: 0 auto;
+				inset-inline: 0 auto;
 				display: flex;
 				translate: none;
 				box-shadow: none;
@@ -155,7 +161,14 @@
 		font-size: 0.75rem;
 		font-variant-numeric: tabular-nums;
 	}
+	/* The rail holds the start edge: before a sidebar, whatever order they come in. */
 	.ui-rail {
+		order: -1;
+		flex: none;
+		position: sticky;
+		inset-block-start: 0;
+		block-size: 100dvh;
+		overflow: auto;
 		inline-size: 4.5rem;
 		padding-block: calc(var(--spacing) * 2);
 		border-inline-end: 1px solid var(--sidebar-border);
