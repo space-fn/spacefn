@@ -1,0 +1,83 @@
+/* spacefn-diagram: every colour comes from the Theme through Prose's --docs-diagram-* tokens,
+   so a diagram follows light and dark mode without being drawn again.
+   Text sizes match FontSize in src/measure.ts. */
+
+@import "./types/flowchart/flowchart.css";
+
+.diagram {
+	max-width: 100%;
+	height: auto;
+	overflow: visible;
+	font-family: inherit;
+	color: var(--docs-diagram-text);
+}
+.diagram text {
+	fill: var(--docs-diagram-text);
+	font-size: 14px;
+}
+.diagram .diagram-title {
+	font-size: 16px;
+	font-weight: 600;
+}
+
+/* Shapes: one soft fill with a crisp stroke, flat, corners from the Kit's radius. */
+.diagram .diagram-shape {
+	fill: var(--docs-diagram-fill);
+	stroke: var(--docs-diagram-stroke);
+	stroke-width: 1.5;
+}
+.diagram .diagram-shape-line {
+	fill: none;
+	stroke: var(--docs-diagram-stroke);
+	stroke-width: 1.5;
+}
+
+/* Edges */
+.diagram .diagram-edge {
+	fill: none;
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1.5;
+}
+.diagram .diagram-edge-thick {
+	stroke-width: 3;
+}
+.diagram .diagram-edge-dotted {
+	stroke-dasharray: 3 4;
+}
+.diagram .diagram-marker {
+	fill: var(--docs-diagram-line);
+	stroke: none;
+}
+.diagram .diagram-marker-cross {
+	fill: none;
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1.5;
+}
+.diagram .diagram-edge-label-box {
+	fill: var(--docs-diagram-label);
+	rx: calc(var(--radius, 0.625rem) - 4px);
+}
+.diagram .diagram-edge-label {
+	font-size: 12px;
+}
+
+/* Clusters (subgraphs, packages, boundaries) */
+.diagram .diagram-cluster-box {
+	fill: var(--docs-diagram-section);
+	stroke: var(--docs-diagram-section-stroke);
+	stroke-width: 1;
+	rx: var(--radius, 0.625rem);
+}
+.diagram .diagram-cluster-title {
+	font-size: 12px;
+	font-weight: 600;
+}
+
+/* A diagram that failed to parse shows the line at fault. */
+.diagram-error {
+	margin: 0;
+	color: var(--destructive);
+	font: 13px/1.6 var(--font-mono, monospace);
+	white-space: pre-wrap;
+	text-align: left;
+}
