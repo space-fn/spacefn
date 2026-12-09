@@ -161,6 +161,15 @@ const NAMES: Record<string, string> = {
 	"sidebar-accent-foreground": "Text on sidebar hover",
 	"sidebar-border": "Sidebar borders",
 	"sidebar-ring": "Sidebar focus ring",
+	"docs-text": "Docs body text",
+	"docs-accent": "Docs links",
+	"docs-accent-soft": "Docs current page",
+	"docs-note": "Note callouts",
+	"docs-tip": "Tip callouts",
+	"docs-important": "Important callouts",
+	"docs-warning": "Warning callouts",
+	"docs-caution": "Caution callouts",
+	"docs-diagram-canvas": "Diagram background",
 };
 
 const both = ([light, dark]: Pair) => `light-dark(${light}, ${dark})`;
@@ -560,6 +569,16 @@ const toOklch = (css) => {
 		a: alpha < 255 ? Math.round((alpha / 255) * 100) + "%" : null,
 	};
 };
+// A value the canvas can't read, such as color-mix() of other tokens, as the colour it computes to.
+const sample = document.createElement("span");
+sample.hidden = true;
+editor.append(sample);
+const resolve = (css, which = scheme()) => {
+	if (!/var\\(|color-mix\\(|light-dark\\(/i.test(css)) return css;
+	sample.style.colorScheme = which;
+	sample.style.color = css;
+	return getComputedStyle(sample).color;
+};
 const round = (v, d) => +v.toFixed(d);
 const fromOklch = ({ l, c, h, a }) => "oklch(" + round(l, 3) + " " + round(c, 3) + " " + round(h, 1) + (a ? " / " + a : "") + ")";
 const part = (name) => pick.querySelector('[data-part="' + name + '"]');
@@ -581,7 +600,7 @@ const openPicker = (button) => {
 	for (const t of editor.querySelectorAll("[data-token]")) t.setAttribute("aria-expanded", String(t === button));
 	button.closest("li").after(pick);
 	pick.hidden = false;
-	const colour = pair(values[button.dataset.token])[half()];
+	const colour = resolve(pair(values[button.dataset.token])[half()]);
 	const o = toOklch(colour);
 	part("l").value = o.l;
 	part("c").value = o.c;
@@ -599,7 +618,8 @@ const closePicker = () => {
 };
 const setHalf = (colour) => {
 	const name = current.dataset.token;
-	const p = pair(values[name]);
+	// Both halves as plain colours, so the saved value doesn't carry the tokens it was mixed from.
+	const p = pair(values[name]).map((c, i) => resolve(c, i ? "dark" : "light"));
 	p[half()] = colour;
 	set(name, both(p));
 	syncPresets();

@@ -43,6 +43,37 @@ const typography: Section = {
 			),
 		),
 		specimen(
+			"Docs page",
+			["prose"],
+			Ui.prose(
+				{},
+				html`<p>
+						A Docs site's pages use the <code>--docs-*</code> tokens: body text,
+						<a href="#typography">links</a>, callouts and diagrams.
+					</p>
+					<blockquote class="callout callout-note">
+						<p class="callout-title">Note</p>
+						<p>Run <code>space gen</code> after adding a page.</p>
+					</blockquote>
+					<blockquote class="callout callout-tip">
+						<p class="callout-title">Tip</p>
+						<p>Number folders to order them.</p>
+					</blockquote>
+					<blockquote class="callout callout-important">
+						<p class="callout-title">Important</p>
+						<p>Each page needs a title.</p>
+					</blockquote>
+					<blockquote class="callout callout-warning">
+						<p class="callout-title">Warning</p>
+						<p>Links to missing pages fail the build.</p>
+					</blockquote>
+					<blockquote class="callout callout-caution">
+						<p class="callout-title">Caution</p>
+						<p>Deleting a page breaks links to it.</p>
+					</blockquote>`,
+			),
+		),
+		specimen(
 			"Keys and code",
 			["kbd", "codeBlock"],
 			html`<p class="ui-row">
