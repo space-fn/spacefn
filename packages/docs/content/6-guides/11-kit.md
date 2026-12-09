@@ -425,7 +425,16 @@ view: (h, model) =>
 	}).children(page),
 ```
 
-The palette finds the `nav` links by their label, group and `keywords`. To list the App's own search hits under them, run a Query on `shell.query` and pass its hits as `results`, each a `label`, `href` and optional `icon` and `hint`; `loading` says it's running. The arrow keys and Enter range over the Pages and the results together:
+A link's `children` nest under it in the sidebar, for a tree of pages: those around the current Page are open, and a chevron beside each shows or hides the rest, kept in `shell.toggled`. `sidebar` adds anything else under the links, such as a `Ui.tree` whose items have actions of their own:
+
+```ts
+nav: [
+	{ label: "Docs", href: "/docs", icon: "book", children: [{ label: "Setup", href: "/docs/setup" }] },
+],
+sidebar: Ui.tree(h, { items: model.drafts }),
+```
+
+The palette finds the `nav` links, nested ones too, by their label, group and `keywords`. To list the App's own search hits under them, run a Query on `shell.query` and pass its hits as `results`, each a `label`, `href` and optional `icon` and `hint`; `loading` says it's running. The arrow keys and Enter range over the Pages and the results together:
 
 ```ts
 Ui.Shell.view(h, {
