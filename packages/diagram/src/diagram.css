@@ -212,3 +212,76 @@
 .diagram-code > .code-block {
 	margin: 0;
 }
+
+/* The full-screen viewer an Expand button (or a click on the drawing) opens. */
+.diagram-figure:has(.diagram-actions) .diagram-frame {
+	cursor: zoom-in;
+}
+.diagram-showing-source .diagram-open {
+	display: none;
+}
+.diagram-viewer {
+	width: 100vw;
+	max-width: none;
+	height: 100dvh;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background:
+		radial-gradient(var(--docs-diagram-dot) 1px, transparent 1.2px) 0 0 / 18px 18px,
+		var(--docs-diagram-canvas);
+	color: var(--docs-text);
+}
+.diagram-viewer::backdrop {
+	background: var(--docs-diagram-canvas);
+}
+.diagram-stage {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	cursor: grab;
+	touch-action: none;
+}
+.diagram-stage:active {
+	cursor: grabbing;
+}
+.diagram-canvas {
+	position: absolute;
+	top: 0;
+	left: 0;
+	transform-origin: 0 0;
+}
+.diagram-canvas svg {
+	display: block;
+	overflow: visible;
+}
+.diagram-tools {
+	position: absolute;
+	bottom: 1.25rem;
+	left: 50%;
+	display: flex;
+	gap: 2px;
+	padding: 4px;
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	background: var(--background);
+	box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.25);
+	transform: translateX(-50%);
+}
+.diagram-tools button {
+	min-width: 36px;
+	height: 36px;
+	padding: 0 0.6rem;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--docs-text);
+	font: 500 0.9rem/1 var(--font-sans);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+.diagram-tools button:hover {
+	background: var(--muted);
+	color: var(--foreground);
+}
