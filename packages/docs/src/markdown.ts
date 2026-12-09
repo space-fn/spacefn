@@ -243,6 +243,10 @@ const sectionsOf = (html: string): Section[] => {
 	return sections.filter((section) => section.heading || section.text);
 };
 
+/**
+ * Renders a docs page. Raw HTML and every link pass through unchanged, so give it
+ * Markdown you wrote, never what a user typed: that would be stored XSS.
+ */
 export const renderMarkdown = async (source: string): Promise<Rendered> => {
 	const { data, body } = frontmatter(source);
 	const shiki = await getHighlighter();
