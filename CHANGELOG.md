@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.1
+
+### Fixed
+
+- **A Query that dies no longer blanks the Page:** when a Page's Query handler fails with an error its `errors` don't list, the browser gives that Query a failed `AsyncResult` and the rest of the Page keeps working, as the Pages guide says. Before, the Page rendered on the server and went blank after hydration. A broken connection is still a defect.
+
 ## 0.15.0
 
 ### Added
