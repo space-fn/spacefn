@@ -81,12 +81,20 @@ The styled UI pieces spacefn ships: one stylesheet and markup contract (`ui-<nam
 _Avoid_: design system, component library, widgets
 
 **Theme**:
-An **App**'s user-owned `theme.css` that holds only the **Kit**'s tokens, as `light-dark()` pairs with shadcn names, over the **Kit**'s shadcn neutral default, so each **App** changes its look without changing markup.
+An **App**'s user-owned `theme.css` that holds only the **Kit**'s tokens, as `light-dark()` pairs with shadcn names, over the **Kit**'s shadcn neutral default, so each **App** changes its look without changing markup. Its **Docs sites** read the same tokens.
 _Avoid_: skin, palette, design tokens file
+
+**Prose**:
+The **Kit**'s style for rendered Markdown (code blocks with titles, alerts, code groups, diagrams), shared by **Docs sites** and **Pages** that import `.md` files.
+_Avoid_: typography, markdown styles, content styles
 
 **Shell**:
 The **Kit**'s frame around signed-in **Pages**: sidebar, top bar, breadcrumbs, account menu, a ⌘K palette of the App's **Pages**, and toasts.
 _Avoid_: layout, chrome, app frame
+
+**Docs site**:
+A folder of Markdown an **App** serves as a docs reader (sidebar, search, each page also as Markdown), declared with `Docs.make(name, { dir })` and rendered when building.
+_Avoid_: content site, markdown site, blog
 
 ### Translation
 
