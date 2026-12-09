@@ -132,10 +132,29 @@ const remote = (client: FlatClient, service: ApiService) => (payload: unknown) =
 		);
 	if (service.info.kind === "query") return send(payload);
 	// Checked here first, so a bad form fails without a round trip.
-	return Schema.encodeUnknownEffect(service.info.payload as Schema.Codec<unknown, unknown>)(
-		payload,
-	).pipe(Effect.mapError(fieldErrorsOf), Effect.flatMap(send));
+	return Effect.flatMap(encodeCommand(service, payload), send);
 };
+
+/** `value` as JSON carries it: object keys holding `undefined` left out. */
+const withoutUndefined = (value: unknown): unknown => {
+	if (Array.isArray(value)) return value.map(withoutUndefined);
+	if (!Predicate.isObject(value) || Object.getPrototypeOf(value) !== Object.prototype) return value;
+	return Object.fromEntries(
+		Object.entries(value).flatMap(([key, field]) =>
+			field === undefined ? [] : [[key, withoutUndefined(field)]],
+		),
+	);
+};
+
+/**
+ * A Command's payload, encoded by its schema as the server decodes it. An
+ * optional field given as `undefined` is left out, as JSON can't carry it.
+ */
+export const encodeCommand = (service: ApiService, payload: unknown) =>
+	Schema.encodeUnknownEffect(service.info.payload as Schema.Codec<unknown, unknown>)(payload).pipe(
+		Effect.map(withoutUndefined),
+		Effect.mapError(fieldErrorsOf),
+	);
 
 /**
  * The RPC client's transport to `url`, exactly: Effect's adds a slash to the end of it,

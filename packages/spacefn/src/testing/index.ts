@@ -13,7 +13,6 @@ import {
 	Layer,
 	Option,
 	Predicate,
-	Schema,
 	type Scope,
 	type Stream,
 } from "effect";
@@ -41,8 +40,14 @@ import { generateKey } from "../services/crypt.ts";
 import { fake as fakeHttp, TestHttp, type HttpFake, type SentRequest } from "../services/http.ts";
 import { MailOutbox, type SentMail, MailDriver } from "../services/mail/index.ts";
 import type { User } from "../ui/access.ts";
-import { apiGroup, apiServices, RPC_PATH, rpcProtocol, type ApiService } from "../ui/api.ts";
-import { fieldErrorsOf } from "../ui/define.ts";
+import {
+	apiGroup,
+	apiServices,
+	encodeCommand,
+	RPC_PATH,
+	rpcProtocol,
+	type ApiService,
+} from "../ui/api.ts";
 
 export {
 	memoryCapabilities,
@@ -386,11 +391,7 @@ export const testApp = <R = never>(
 			const call = (service: ApiService, payload: unknown) =>
 				Effect.gen(function* () {
 					const sent =
-						service.info.kind === "command"
-							? yield* Schema.encodeUnknownEffect(
-									service.info.payload as Schema.Codec<unknown, unknown>,
-								)(payload).pipe(Effect.mapError(fieldErrorsOf))
-							: payload;
+						service.info.kind === "command" ? yield* encodeCommand(service, payload) : payload;
 					const client = yield* RpcClient.make(apiGroup([service]), { flatten: true });
 					const answer = (client as unknown as (tag: string, payload: unknown) => unknown)(
 						service.key,

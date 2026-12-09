@@ -86,10 +86,18 @@ const AddNote = Command.make("AddNote", {
 	access: "authenticated",
 });
 
-const shared = { CountNotes, AddNote };
+const TagNote = Command.make("TagNote", {
+	payload: { body: Schema.String, tag: Schema.optional(Schema.String) },
+	success: Schema.String,
+	access: "anyone",
+});
+
+const shared = { CountNotes, AddNote, TagNote };
 const server = Api.handle({
 	CountNotes: () => count,
 	AddNote: ({ body }: { readonly body: string }) => addNote(body),
+	TagNote: ({ body, tag }: { readonly body: string; readonly tag?: string | undefined }) =>
+		Effect.succeed(`${body}:${tag ?? "none"}`),
 });
 
 const manifest: SpaceManifest = {
@@ -172,6 +180,16 @@ describe("testApp", () => {
 
 			const empty = yield* ada.rpc(AddNote, { body: "" });
 			expect(Exit.isFailure(empty) && Cause.squash(empty.cause)).toBeInstanceOf(FieldErrors);
+		}),
+	);
+
+	it.effect("leaves an optional Command field given as undefined out of the payload", () =>
+		Effect.gen(function* () {
+			const app = yield* testApp(entry, { env });
+			expect(yield* app.rpc(TagNote, { body: "hi", tag: undefined })).toEqual(
+				Exit.succeed("hi:none"),
+			);
+			expect(yield* app.rpc(TagNote, { body: "hi", tag: "x" })).toEqual(Exit.succeed("hi:x"));
 		}),
 	);
 
