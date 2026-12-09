@@ -3,6 +3,7 @@
    Text sizes match FontSize in src/measure.ts. */
 
 @import "./types/flowchart/flowchart.css";
+@import "./types/class/class.css";
 
 .diagram {
 	max-width: 100%;
@@ -80,4 +81,55 @@
 	font: 13px/1.6 var(--font-mono, monospace);
 	white-space: pre-wrap;
 	text-align: left;
+}
+
+/* Records: classes, entities and requirements; a header band over rows. */
+.diagram .diagram-record-box {
+	fill: var(--docs-diagram-fill);
+	stroke: var(--docs-diagram-stroke);
+	stroke-width: 1.5;
+	rx: calc(var(--radius, 0.625rem) - 2px);
+}
+.diagram .diagram-record-header {
+	fill: var(--docs-diagram-fill-2);
+	stroke: none;
+}
+.diagram .diagram-record-divider {
+	fill: none;
+	stroke: var(--docs-diagram-stroke);
+	stroke-width: 1;
+}
+.diagram .diagram-record-title {
+	font-weight: 600;
+}
+.diagram .diagram-record-kicker,
+.diagram .diagram-record-cell,
+.diagram .diagram-end-label {
+	font-size: 12px;
+}
+
+/* Hollow and line-drawn edge ends: drawn with the line colour over the page. */
+.diagram .diagram-marker-open {
+	fill: var(--docs-diagram-label);
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1.5;
+}
+.diagram .diagram-marker-line {
+	fill: none;
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1.5;
+}
+.diagram .diagram-marker-hole {
+	fill: var(--docs-diagram-label);
+}
+
+/* Notes */
+.diagram .diagram-note-box {
+	fill: var(--docs-diagram-note);
+	stroke: var(--docs-diagram-note-stroke);
+	stroke-width: 1;
+	rx: calc(var(--radius, 0.625rem) - 4px);
+}
+.diagram .diagram-note-text {
+	font-size: 12px;
 }
