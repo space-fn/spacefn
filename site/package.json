@@ -4,16 +4,14 @@
 	"type": "module",
 	"imports": {
 		"#infra/*": "./infra/*",
-		"#modules/*": "./modules/*",
 		"#space/*": "./.space/*"
 	},
 	"scripts": {
-		"postinstall": "space gen && node scripts/prerender.ts",
-		"prerender": "node scripts/prerender.ts",
-		"dev": "node scripts/prerender.ts && space dev",
-		"build": "node scripts/prerender.ts && space build",
-		"deploy": "node scripts/prerender.ts && space deploy",
-		"test": "node scripts/prerender.ts && vitest run --config configs/vitest.ts",
+		"postinstall": "space gen",
+		"dev": "space dev",
+		"build": "space build",
+		"deploy": "space deploy",
+		"test": "space gen && vitest run --config configs/vitest.ts",
 		"typecheck": "tsrs --noEmit",
 		"deploy:ci": "alchemy deploy infra/ci.ts --stage prod"
 	},

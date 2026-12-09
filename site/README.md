@@ -2,11 +2,11 @@
 
 spacefn's docs as a website, built with spacefn itself.
 
-`scripts/prerender.ts` renders `packages/docs/content` with spacefn-docs' `renderSite` into `modules/docs/pages.gen.js`, and writes `app/public/`: the reader's styles, script and search index, and the icons from `docs/brand/`. Endpoints in `app/routes/` serve the pages with their canonical URL and description, `/sitemap.xml` and `/robots.txt`.
+`infra/docs.ts` declares `packages/docs/content` as a Docs site, and `app/routes/[[...path]].ts` serves it at `/`: each page with its canonical URL, description and social card, its `.md`, the search index, `sitemap.xml` and `llms.txt`. `space gen` renders it with spacefn-docs, a dev dependency. `app/public/` holds the icons, copied from `docs/brand/`.
 
 ```sh
-pnpm dev      # prerender, then space dev
-pnpm deploy   # prerender, then deploy the Worker
+pnpm dev      # space dev
+pnpm deploy   # deploy the Worker
 ```
 
-`SITE_URL` (default `https://spacefn.dev`) is the site's URL in canonical links, the sitemap and robots.txt. Add the custom domain to the Worker in Cloudflare's dashboard.
+Canonical links, the sitemap and robots.txt use the URL the site is served at. Add the custom domain to the Worker in Cloudflare's dashboard.
