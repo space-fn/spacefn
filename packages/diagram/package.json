@@ -21,7 +21,8 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
-		"./diagram.css": "./src/diagram.css"
+		"./browser.js": "./dist/browser.js",
+		"./diagram.css": "./dist/diagram.css"
 	},
 	"publishConfig": {
 		"exports": {
