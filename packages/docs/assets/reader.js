@@ -294,6 +294,18 @@ const rgb = (color) => {
 	return `rgba(${r}, ${g}, ${b}, ${srgb[4] ?? 1})`;
 };
 
+/** A colour as #rrggbb, for Mermaid settings that are comma-separated lists of colours. */
+const hex = (color) => {
+	const [r, g, b] = (rgb(color).match(/[\d.]+/g) ?? []).map(Number);
+	return `#${[r, g, b]
+		.map((c) =>
+			Math.round(c ?? 0)
+				.toString(16)
+				.padStart(2, "0"),
+		)
+		.join("")}`;
+};
+
 const SHAPES = ":is(rect, circle, ellipse, polygon, path.basic, path.outer-path)";
 const DIAGRAM_CSS = [
 	`.node ${SHAPES}, rect.actor, .note, rect.labelBox { stroke-width: 1.5px; filter: drop-shadow(0 2px 3px var(--docs-diagram-shadow)); }`,
@@ -311,6 +323,8 @@ const DIAGRAM_CSS = [
 	"span.edgeLabel { background: transparent; }",
 	".edgeLabel p { margin: 0; background: var(--docs-diagram-label); padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }",
 	".edgeLabel rect, .edgeLabel .label rect { fill: transparent; }",
+	// Sankey flows multiply into the canvas, which turns them black in dark mode.
+	"g.link { mix-blend-mode: normal !important; }",
 ].join("\n");
 
 // A diagram, full screen: drag or scroll to pan, pinch or Ctrl/⌘ + scroll to zoom, like a
@@ -464,6 +478,22 @@ if (config.mermaid) {
 					probe.style.color = `var(--docs-diagram-${name})`;
 					return rgb(getComputedStyle(probe).color);
 				};
+				// Mermaid's per-type palettes (mindmap, timeline and kanban's cScale, git branches,
+				// pie slices) come out near black in dark mode, so each cycles through the five fills.
+				const fills = ["fill", "fill-2", "fill-3", "fill-4", "fill-5"].map(color);
+				const strokes = ["stroke", "stroke-2", "stroke-3", "stroke-4", "stroke-5"].map(color);
+				const text = color("text");
+				const palette = {};
+				for (let i = 0; i < 12; i++) {
+					palette[`cScale${i}`] = fills[i % 5];
+					palette[`cScalePeer${i}`] = strokes[i % 5];
+					palette[`cScaleLabel${i}`] = text;
+					palette[`pie${i + 1}`] = fills[i % 5];
+				}
+				for (let i = 0; i < 8; i++) {
+					palette[`git${i}`] = strokes[i % 5];
+					palette[`gitBranchLabel${i}`] = text;
+				}
 				mermaid.initialize({
 					startOnLoad: false,
 					theme: "base",
@@ -497,6 +527,25 @@ if (config.mermaid) {
 						noteTextColor: color("text"),
 						activationBkgColor: color("fill-2"),
 						activationBorderColor: color("stroke"),
+						...palette,
+						commitLabelColor: text,
+						commitLabelBackground: color("label"),
+						pieStrokeColor: color("section-stroke"),
+						pieOuterStrokeColor: color("section-stroke"),
+						pieTitleTextColor: text,
+						pieSectionTextColor: text,
+						pieLegendTextColor: text,
+						rowOdd: fills[0],
+						rowEven: color("label"),
+						xyChart: { plotColorPalette: strokes.map(hex).join(", ") },
+						packet: {
+							blockFillColor: fills[0],
+							blockStrokeColor: strokes[0],
+							labelColor: text,
+							titleColor: text,
+							startByteColor: text,
+							endByteColor: text,
+						},
 					},
 					themeCSS: DIAGRAM_CSS,
 					flowchart: { curve: "basis", padding: 12, nodeSpacing: 40, rankSpacing: 48 },
