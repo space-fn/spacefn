@@ -76,6 +76,16 @@ describe("a websocket Channel on Node", () => {
 		bob.ws.close();
 	});
 
+	it("closes with 1009 on a frame over the Channel's limit", async () => {
+		const ann = open("1");
+		await ann.opened;
+		const closed = new Promise<number>((resolve) =>
+			ann.ws.addEventListener("close", (event) => resolve(event.code)),
+		);
+		ann.ws.send(JSON.stringify({ _tag: "Say", text: "x".repeat(2 * 1024 * 1024) }));
+		expect(await closed).toBe(1009);
+	});
+
 	it("refuses the upgrade when access does", async () => {
 		const response = await fetch(new URL(EchoChannel.url({ room: "secret" }), server.url));
 		expect(response.status).toBe(426);

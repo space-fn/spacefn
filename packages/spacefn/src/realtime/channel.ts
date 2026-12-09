@@ -31,6 +31,12 @@ export type Transport = "rpc" | "sse" | "websocket";
 /** Where `"sse"` and `"websocket"` Channels are served: `/_space/channels/<path>?<params>`. */
 export const CHANNELS_PATH = "/_space/channels";
 
+/** The largest frame a `"websocket"` Channel takes unless its `maxFrameBytes` says otherwise: 64 KiB. */
+export const DEFAULT_MAX_FRAME_BYTES = 64 * 1024;
+
+/** The most `maxFrameBytes` can be, and what the servers refuse above: 1 MiB, the HTTP body cap and a Worker's own. */
+export const MAX_FRAME_BYTES = 1024 * 1024;
+
 type Segment<P extends string> = P extends `${infer Head}/${infer Rest}` ? Head | Segment<Rest> : P;
 type ParamName<S> = S extends `:${infer Name}` ? Name : never;
 
@@ -101,6 +107,8 @@ export interface ChannelInfo {
 	readonly member?: (user: User) => unknown;
 	/** A `"websocket"` Channel's: what its clients send. */
 	readonly incoming?: Schema.Top;
+	/** A `"websocket"` Channel's: the largest text frame, in bytes, a client may send. */
+	readonly maxFrameBytes?: number;
 	/** A `"websocket"` Channel's: handles each message a client sends, in order. */
 	readonly receive?: (
 		message: unknown,
@@ -169,6 +177,11 @@ export interface WebSocketChannelOptions<
 	readonly transport: "websocket";
 	/** What a client sends, each a text frame of its JSON. One that isn't closes the socket. */
 	readonly incoming: Incoming;
+	/**
+	 * The largest text frame a client may send, in bytes: {@link DEFAULT_MAX_FRAME_BYTES}
+	 * (64 KiB) unless set, at most {@link MAX_FRAME_BYTES} (1 MiB). A larger one closes the socket with 1009.
+	 */
+	readonly maxFrameBytes?: number;
 	/**
 	 * Runs for each message a client sends, one at a time in the order they
 	 * came, with the request's services. A failure is logged; the socket stays open.
@@ -276,13 +289,21 @@ export const build = <Path extends string, Messages extends Schema.Top, T extend
 	};
 };
 
-const socketOptions = (options: object): Pick<ChannelInfo, "incoming" | "receive"> => {
-	const { incoming, receive } = options as Partial<
-		WebSocketChannelOptions<string, Schema.Top, Schema.Top, "anyone">
-	>;
+const socketOptions = (
+	options: object,
+): Pick<ChannelInfo, "incoming" | "receive" | "maxFrameBytes"> => {
+	const {
+		incoming,
+		receive,
+		maxFrameBytes = DEFAULT_MAX_FRAME_BYTES,
+	} = options as Partial<WebSocketChannelOptions<string, Schema.Top, Schema.Top, "anyone">>;
 	if ((options as { readonly transport?: Transport }).transport !== "websocket") return {};
 	if (!incoming || !receive) throw new Error('A "websocket" Channel needs incoming and receive');
-	return { incoming, receive: receive as NonNullable<ChannelInfo["receive"]> };
+	if (!Number.isInteger(maxFrameBytes) || maxFrameBytes < 1 || maxFrameBytes > MAX_FRAME_BYTES)
+		throw new Error(
+			`A "websocket" Channel's maxFrameBytes is a whole number from 1 to ${MAX_FRAME_BYTES}`,
+		);
+	return { incoming, receive: receive as NonNullable<ChannelInfo["receive"]>, maxFrameBytes };
 };
 
 /** The Channel `value` is, if it is one. */
