@@ -8,6 +8,7 @@ import { Cause, Effect, Exit } from "effect";
 import type { DiagramError } from "./errors.ts";
 import { render, TextMeasure } from "./index.ts";
 import { escape } from "./svg.ts";
+import { openDiagram } from "./viewer.ts";
 
 const describe = (error: DiagramError) =>
 	error._tag === "ParseError"
@@ -15,14 +16,28 @@ const describe = (error: DiagramError) =>
 		: `Line ${error.line}: ${error.message}`;
 
 /**
- * Wires a figure's Source toggle, if it has one: it swaps the drawing for the highlighted
- * source (`.diagram-code`) and back.
+ * Wires a figure's buttons, if it has the Source toggle Markdown renders: the toggle swaps the
+ * drawing for the highlighted source (`.diagram-code`) and back, and an Expand button beside
+ * it (or a click on the drawing) opens the drawing full screen.
  */
-const wireToggle = (figure: Element | null) => {
+const wireFigure = (figure: Element | null) => {
 	const toggle = figure?.querySelector<HTMLButtonElement>(".diagram-toggle");
 	const code = figure?.querySelector<HTMLElement>(".diagram-code");
 	if (!figure || !toggle || !code || toggle.dataset.wired) return;
 	toggle.dataset.wired = "";
+	const expand = document.createElement("button");
+	expand.type = "button";
+	expand.className = "diagram-open";
+	expand.textContent = "Expand";
+	expand.setAttribute("aria-label", "Open the diagram full screen");
+	toggle.insertAdjacentElement("afterend", expand);
+	figure.addEventListener("click", (event) => {
+		const svg = figure.querySelector<SVGSVGElement>("svg.diagram");
+		const target = event.target as Element;
+		if (!svg || !code.hidden) return;
+		if (target !== expand && target.closest("a, button")) return;
+		openDiagram(svg);
+	});
 	toggle.addEventListener("click", () => {
 		const showing = Boolean(code.hidden);
 		code.hidden = !showing;
@@ -34,11 +49,11 @@ const wireToggle = (figure: Element | null) => {
 
 /**
  * Replaces each element's text (a diagram's source) with its drawing, or with the error
- * naming the line, and wires its figure's Source toggle.
+ * naming the line, and wires its figure's buttons.
  */
 export const run = (elements: Iterable<Element>): void => {
 	for (const node of elements) {
-		wireToggle(node.parentElement);
+		wireFigure(node.parentElement);
 		const source = node.textContent ?? "";
 		// The drawing replaces the element, so its text takes the parent's font, not a <pre>'s.
 		const family = getComputedStyle(node.parentElement ?? node).fontFamily || "sans-serif";
