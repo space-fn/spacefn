@@ -9,6 +9,7 @@ import { createReader, type DocsSource, type Reader } from "./reader.ts";
 export { createReader, type DocsSource, type Reader, type ReaderOptions } from "./reader.ts";
 export { renderMarkdown, type Rendered, type TocEntry } from "./markdown.ts";
 export {
+	markdownHref,
 	renderSite,
 	type SearchEntry,
 	type Site,

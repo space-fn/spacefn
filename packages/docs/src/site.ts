@@ -4,8 +4,9 @@ import { readFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 
 import { cards, pageHref, renderPage, type SourceView } from "./layout.ts";
-import { escapeHtml, renderMarkdown, type Rendered } from "./markdown.ts";
+import { escapeHtml, frontmatter, renderMarkdown, type Rendered } from "./markdown.ts";
 import {
+	type DocDir,
 	type DocNode,
 	flattenPages,
 	groupOf,
@@ -31,6 +32,8 @@ export interface SitePage {
 	readonly title: string;
 	readonly description: string;
 	readonly html: string;
+	/** The page as Markdown, for agents, served at `markdownHref(path)`. */
+	readonly markdown: string;
 }
 
 export interface SearchEntry {
@@ -76,6 +79,18 @@ export const rewriteLinks = (html: string, rel: string, view: SourceView): strin
 		return `href="${pageHref(view, target)}${hash}"`;
 	});
 
+/** Where a page's Markdown is served: `/guides/routes.md`, and `/index.md` for `/`. */
+export const markdownHref = (path: string): string => `${path === "/" ? "/index" : path}.md`;
+
+/** Links to other pages, written as relative file paths, as the site's Markdown URLs. */
+const rewriteMarkdownLinks = (markdown: string, rel: string, view: SourceView): string =>
+	markdown.replace(/\]\(([^()\s#:?]+?\.md)(#[^)\s]*)?\)/g, (all, link: string, hash = "") => {
+		if (link.startsWith("/")) return all;
+		const target = posix.normalize(posix.join(posix.dirname(rel), link));
+		if (target.startsWith("..")) return all;
+		return `](${markdownHref(pageHref(view, target))}${hash})`;
+	});
+
 /** Every page and folder of `dir`, rendered, for a site served at `/`. */
 export const renderSite = async (options: SiteOptions): Promise<Site> => {
 	const view: SourceView = {
@@ -86,21 +101,23 @@ export const renderSite = async (options: SiteOptions): Promise<Site> => {
 		clean: true,
 	};
 	const tree = await scanDocs(options.dir);
-	const render = (rel: string) =>
-		readFile(join(options.dir, rel), "utf8").then((source) => renderMarkdown(source));
+	const read = (rel: string) => readFile(join(options.dir, rel), "utf8");
 
 	const page = (
 		rel: string,
 		title: string,
 		html: string,
 		rendered: Rendered | undefined,
+		markdown: string,
 	): SitePage => {
 		const path = pageHref(view, rel);
 		const description = describe(rendered, title);
+		const alternate = `<link rel="alternate" type="text/markdown" href="${markdownHref(path)}">`;
 		return {
 			path,
 			title,
 			description,
+			markdown,
 			html: renderPage({
 				title,
 				html: rewriteLinks(html, rel, view),
@@ -112,7 +129,7 @@ export const renderSite = async (options: SiteOptions): Promise<Site> => {
 				tree,
 				rel,
 				name: options.name,
-				head: options.head?.({ path, description }) ?? "",
+				head: alternate + (options.head?.({ path, description }) ?? ""),
 				live: false,
 			}),
 		};
@@ -121,9 +138,11 @@ export const renderSite = async (options: SiteOptions): Promise<Site> => {
 	const pages: SitePage[] = [];
 	const search: SearchEntry[] = [];
 	for (const doc of flattenPages(tree)) {
-		const rendered = await render(doc.rel);
+		const source = await read(doc.rel);
+		const rendered = await renderMarkdown(source);
 		const title = rendered.title ?? labelFromName(doc.rel.split("/").pop()!);
-		pages.push(page(doc.rel, title, rendered.html, rendered));
+		const markdown = rewriteMarkdownLinks(frontmatter(source).body.trim(), doc.rel, view);
+		pages.push(page(doc.rel, title, rendered.html, rendered, `${markdown}\n`));
 		search.push({
 			source: options.name,
 			title: doc.title,
@@ -135,6 +154,15 @@ export const renderSite = async (options: SiteOptions): Promise<Site> => {
 			})),
 		});
 	}
+	const folderMarkdown = (node: DocDir) =>
+		`# ${node.label}\n\n${node.children
+			.map((child) => {
+				const [title, description] =
+					child.kind === "dir" ? [child.label, undefined] : [child.title, child.description];
+				const href = markdownHref(pageHref(view, child.rel));
+				return `- [${title}](${href})${description ? `: ${description}` : ""}`;
+			})
+			.join("\n")}\n`;
 	// A folder without an index page shows its entries as cards.
 	const folders = (nodes: readonly DocNode[]): void => {
 		for (const node of nodes) {
@@ -149,6 +177,7 @@ export const renderSite = async (options: SiteOptions): Promise<Site> => {
 						node.label,
 						`<h1>${escapeHtml(node.label)}</h1>${cards(view, node.children)}`,
 						undefined,
+						folderMarkdown(node),
 					),
 				);
 			folders(node.children);

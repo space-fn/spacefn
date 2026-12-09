@@ -55,6 +55,18 @@ describe("renderSite", async () => {
 		expect(html).toContain('"live":false');
 	});
 
+	test("gives each page as Markdown, with links to the other pages' Markdown", () => {
+		expect(page("/").markdown).toBe(
+			"# Intro\n\nBuild apps. See [routes](/guides/routes.md#files).\n",
+		);
+		expect(page("/guides").markdown).toBe("# Guides\n");
+		expect(page("/guides/routes").markdown).toContain("Back [home](/index.md).");
+		expect(page("/notes").markdown).toBe("# Notes\n\n- [A](/notes/a.md)\n");
+		expect(page("/guides/routes").html).toContain(
+			'<link rel="alternate" type="text/markdown" href="/guides/routes.md">',
+		);
+	});
+
 	test("indexes every page for search", () => {
 		expect(site.search.map((entry) => entry.href)).toContain("/guides/routes");
 	});
