@@ -3,6 +3,7 @@
    Text sizes match FontSize in src/measure.ts. */
 
 @import "./types/flowchart/flowchart.css";
+@import "./types/packet/packet.css";
 @import "./types/pie/pie.css";
 @import "./types/quadrant/quadrant.css";
 @import "./types/sankey/sankey.css";
