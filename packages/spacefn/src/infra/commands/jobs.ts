@@ -8,7 +8,6 @@ import { gen } from "spacefn/internal/codegen";
 import { forgetFailedJobs, listFailedJobs, retryFailedJobs } from "spacefn/internal/runtime";
 
 import { runInApp } from "../console.ts";
-import { cloudflareFailedJobs } from "../failed-cloudflare.ts";
 import { loadInfra, pickApp } from "../load-infra.ts";
 import { appFlag, envStageFlag, exitWith, loadEnvOf, report } from "./kit.ts";
 
@@ -39,6 +38,10 @@ const inApp = (
 			const queue = Option.getOrUndefined(input.queue);
 			const id = input.id && Option.getOrUndefined(input.id);
 			const prefix = `${stack.name}-${stage.value}-`.toLowerCase();
+			// Loaded here: its Cloudflare packages are optional peers a Bun app doesn't install.
+			const { cloudflareFailedJobs } = yield* Effect.promise(
+				() => import("../failed-cloudflare.ts"),
+			);
 			return yield* cloud[command]({ id, queue }).pipe(
 				Effect.provide(cloudflareFailedJobs(prefix)),
 			);
