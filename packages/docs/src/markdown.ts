@@ -1,5 +1,5 @@
 // Markdown to HTML for the reader: GitHub-flavoured Markdown with raw HTML kept,
-// code highlighted by Shiki, `<code-group>` tabs, GitHub alerts and Mermaid blocks.
+// code highlighted by Shiki, `<code-group>` tabs, GitHub alerts and `mermaid` diagram blocks.
 import {
 	transformerMetaHighlight,
 	transformerNotationDiff,
@@ -29,8 +29,8 @@ export interface Rendered {
 	readonly title: string | null;
 	readonly toc: readonly TocEntry[];
 	readonly sections: readonly Section[];
-	/** Whether the page has a `mermaid` block, so the page loads Mermaid. */
-	readonly mermaid: boolean;
+	/** Whether the page has a `mermaid` block, so the page loads spacefn-diagram. */
+	readonly diagrams: boolean;
 	readonly frontmatter: Frontmatter;
 }
 
@@ -240,7 +240,7 @@ export const renderMarkdown = async (source: string): Promise<Rendered> => {
 	const slug = slugger();
 	const toc: TocEntry[] = [];
 	let title: string | null = data.title ?? null;
-	let mermaid = false;
+	let diagrams = false;
 
 	const marked = new Marked({ gfm: true });
 	marked.use({
@@ -248,8 +248,8 @@ export const renderMarkdown = async (source: string): Promise<Rendered> => {
 			code({ text, lang }: Tokens.Code) {
 				const info = parseInfo(lang ?? "");
 				if (info.lang === "mermaid") {
-					mermaid = true;
-					return `<div class="mermaid-block"><pre class="mermaid">${escapeHtml(text)}</pre></div>`;
+					diagrams = true;
+					return `<div class="diagram-block"><pre class="diagram-source">${escapeHtml(text)}</pre></div>`;
 				}
 				return codeBlock(info.lang, info.title, highlight(shiki, text, info.lang, info.meta));
 			},
@@ -281,5 +281,5 @@ export const renderMarkdown = async (source: string): Promise<Rendered> => {
 		await shiki.loadLanguage(...(missing as (keyof typeof bundledLanguages)[]));
 
 	const html = wrapTables(alerts(codeGroups(marked.parser(tokens)))).replaceAll(BLOCK, "");
-	return { html, title, toc, sections: sectionsOf(html), mermaid, frontmatter: data };
+	return { html, title, toc, sections: sectionsOf(html), diagrams, frontmatter: data };
 };

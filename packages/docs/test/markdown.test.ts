@@ -62,11 +62,11 @@ describe("renderMarkdown", () => {
 		expect(page.html).not.toContain("<p></p>");
 	});
 
-	test("leaves a mermaid block for the browser to draw", async () => {
+	test("leaves a mermaid block for spacefn-diagram to draw in the browser", async () => {
 		const page = await renderMarkdown("```mermaid\ngraph TD; A-->B\n```\n");
-		expect(page.mermaid).toBe(true);
-		expect(page.html).toContain('<pre class="mermaid">graph TD; A--&gt;B</pre>');
-		expect((await renderMarkdown("text")).mermaid).toBe(false);
+		expect(page.diagrams).toBe(true);
+		expect(page.html).toContain('<pre class="diagram-source">graph TD; A--&gt;B</pre>');
+		expect((await renderMarkdown("text")).diagrams).toBe(false);
 	});
 
 	test("splits the page's text by heading for search", async () => {

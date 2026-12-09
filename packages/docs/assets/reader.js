@@ -1,5 +1,5 @@
 // The spacefn docs reader in the browser: theme, navigation, code tabs, search,
-// Mermaid, and a reload when a docs file changes.
+// diagrams, and a reload when a docs file changes.
 const d = document;
 const root = d.documentElement;
 const config = JSON.parse(d.getElementById("docs-config")?.textContent ?? "{}");
@@ -23,11 +23,9 @@ const store = {
 };
 
 // Theme
-const themeChanged = new Set();
 d.querySelector(".theme-toggle")?.addEventListener("click", () => {
 	const dark = root.classList.toggle("dark");
 	store.set("spacefn-docs-theme", dark ? "dark" : "light");
-	for (const listener of themeChanged) listener();
 });
 
 // Sidebar folders: remember which ones you opened or closed (see NAV_BOOT in layout.ts).
@@ -286,103 +284,6 @@ if (dialog && input && list) {
 	});
 }
 
-/** A computed colour as rgba(), which Mermaid parses: browsers give color-mix() results as color(srgb r g b / a). */
-const rgb = (color) => {
-	const srgb = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)$/.exec(color);
-	if (!srgb) return color;
-	const [r, g, b] = srgb.slice(1, 4).map((c) => Math.round(Number(c) * 255));
-	return `rgba(${r}, ${g}, ${b}, ${srgb[4] ?? 1})`;
-};
-
-/** A colour as #rrggbb, for Mermaid settings that are comma-separated lists of colours. */
-const hex = (color) => {
-	const [r, g, b] = (rgb(color).match(/[\d.]+/g) ?? []).map(Number);
-	return `#${[r, g, b]
-		.map((c) =>
-			Math.round(c ?? 0)
-				.toString(16)
-				.padStart(2, "0"),
-		)
-		.join("")}`;
-};
-
-const roundedRect = (x, y, w, h, r) => {
-	const q = Math.min(r, w / 2, h / 2);
-	return `M${x + q} ${y} H${x + w - q} Q${x + w} ${y} ${x + w} ${y + q} V${y + h - q} Q${x + w} ${y + h} ${x + w - q} ${y + h} H${x + q} Q${x} ${y + h} ${x} ${y + h - q} V${y + q} Q${x} ${y} ${x + q} ${y} Z`;
-};
-
-// Class, ER, requirement and state-note boxes are drawn as square paths, and mindmap and
-// timeline nodes with a fixed 5px corner, none of which CSS can round: redraw each as a
-// rounded rectangle, clip its rows to it and lay the outline on top.
-const RECT = /^M(\S+) (\S+) L(\S+) \2 L\3 (\S+) L\1 \4( Z)?$/;
-const roundBoxes = (svg, r) => {
-	let n = 0;
-	for (const box of svg.querySelectorAll("g.node > g.outer-path, g.node > g.label-container")) {
-		const [fill, outline] = box.querySelectorAll(":scope > path");
-		const m = fill?.getAttribute("d")?.match(RECT);
-		if (!m) continue;
-		const [x, y] = [Math.min(+m[1], +m[3]), Math.min(+m[2], +m[4])];
-		const [w, h] = [Math.abs(m[3] - m[1]), Math.abs(m[4] - m[2])];
-		const d = roundedRect(x, y, w, h, r);
-		fill.setAttribute("d", d);
-		outline?.setAttribute("d", d);
-		const node = box.parentElement;
-		const rows = node.querySelectorAll(":scope > [class^=row-rect]");
-		if (rows.length) {
-			const clip = svg.ownerDocument.createElementNS(svg.namespaceURI, "clipPath");
-			clip.id = `${svg.id}-box-${n++}`;
-			clip.innerHTML = `<path d="${d}"/>`;
-			node.prepend(clip);
-			for (const row of rows) row.setAttribute("clip-path", `url(#${clip.id})`);
-		}
-		if (outline) {
-			// Out of its group, Mermaid's `.node path` rule would fill it over the labels.
-			outline.style.setProperty("fill", "none", "important");
-			node.append(outline);
-		}
-	}
-	for (const bkg of svg.querySelectorAll('path.node-bkg[d*="q"]')) {
-		const { x, y, width, height } = bkg.getBBox();
-		bkg.setAttribute("d", roundedRect(x, y, width, height, r));
-	}
-};
-
-const SHAPES = ":is(rect, circle, ellipse, polygon, path.basic, path.outer-path)";
-const DIAGRAM_CSS = [
-	// Flat, like a whiteboard: no shadows, Mermaid's own included.
-	"* { filter: none !important; }",
-	`.node ${SHAPES}, rect.actor, .note, rect.labelBox { stroke-width: 1.5px; }`,
-	// Corners follow Kit's --radius: boxes take it whole, small bars and tags its small step.
-	".node rect, rect.actor, rect.note, .note-cluster rect, .cluster rect, .statediagram-cluster rect, rect.task.task-type-0, rect.journey-section, .node-bkg { rx: var(--radius, 8px) !important; ry: var(--radius, 8px) !important; }",
-	"rect.task, rect.branchLabelBkg, rect.commit-label-bkg { rx: calc(var(--radius, 8px) - 4px) !important; ry: calc(var(--radius, 8px) - 4px) !important; }",
-	...[2, 3, 4, 5].map(
-		(n) =>
-			`.node:nth-of-type(5n + ${n % 5}) ${SHAPES} { fill: var(--docs-diagram-fill-${n}); stroke: var(--docs-diagram-stroke-${n}); }`,
-	),
-	".nodeLabel, .actor, .messageText, .noteText, .labelText, .loopText { font-weight: 500; }",
-	".cluster rect { stroke-dasharray: 6 4; }",
-	// A composite state's body sits inside its outline: a second outline would double it.
-	".statediagram-cluster rect.inner { stroke: none; }",
-	".cluster-label .nodeLabel { font-weight: 600; color: var(--muted-foreground); }",
-	".flowchart-link, .messageLine0, .messageLine1 { stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; }",
-	".actor-line { stroke-dasharray: 4 6; stroke-linecap: round; }",
-	".labelBkg { background: transparent; }",
-	"span.edgeLabel { background: transparent; }",
-	".edgeLabel p { margin: 0; background: var(--docs-diagram-label); padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }",
-	".edgeLabel rect, .edgeLabel .label rect { fill: transparent; }",
-	// Mindmap and timeline nodes: an outline in their section's hue (section n is filled with
-	// cScale n + 1), not a thick underline.
-	":is(.mindmap-node, .timeline-node) line { display: none; }",
-	":is(.mindmap-node, .timeline-node) .node-bkg { stroke-width: 1.5px; }",
-	...Array.from(
-		{ length: 13 },
-		(_, i) =>
-			`:is(.mindmap-node, .timeline-node).section-${i - 1} .node-bkg { stroke: var(--docs-diagram-stroke${i % 5 ? `-${(i % 5) + 1}` : ""}); }`,
-	),
-	// Sankey flows multiply into the canvas, which turns them black in dark mode.
-	"g.link { mix-blend-mode: normal !important; }",
-].join("\n");
-
 // A diagram, full screen: drag or scroll to pan, pinch or Ctrl/⌘ + scroll to zoom, like a
 // whiteboard. The buttons and + − 0 zoom too; Esc closes.
 const viewer = d.createElement("dialog");
@@ -491,171 +392,36 @@ stage.addEventListener("dblclick", (event) => {
 	zoom(2, event.clientX - rect.left, event.clientY - rect.top);
 });
 
-// Mermaid, served with the reader: until it loads, or if it fails, the source shows instead.
-if (config.mermaid) {
-	const blocks = [...d.querySelectorAll("pre.mermaid")];
-	const sources = blocks.map((block) => block.textContent);
+// Diagrams, drawn by spacefn-diagram served with the reader: until it loads, or if it fails,
+// the source shows instead. Its SVG is coloured by reader.css's `--docs-diagram-*`, so it
+// follows the theme without being drawn again.
+if (config.diagram) {
+	const blocks = [...d.querySelectorAll(".diagram-block")];
 	for (const block of blocks) {
 		const button = d.createElement("button");
 		button.type = "button";
 		button.className = "diagram-open";
 		button.textContent = "Expand";
 		button.setAttribute("aria-label", "Open the diagram full screen");
-		const show = () => {
-			const svg = block.querySelector("svg");
-			if (svg) openDiagram(svg);
+		const show = (event) => {
+			const svg = block.querySelector("svg.diagram");
+			if (!svg || (event.target !== button && event.target.closest("a"))) return;
+			openDiagram(svg);
 		};
 		button.addEventListener("click", show);
 		block.addEventListener("click", show);
-		block.parentElement.append(button);
+		block.append(button);
 	}
-	new Promise((done, fail) => {
-		const script = d.createElement("script");
-		script.src = config.mermaid;
-		script.onload = () => done(window.mermaid);
-		script.onerror = fail;
-		d.head.append(script);
-	})
-		.then((mermaid) => {
-			// Diagrams drawn like a whiteboard: the text font, soft pastel shapes with round
-			// corners, nodes cycling through the palette, and round connectors whose labels sit
-			// on chips. The colours are reader.css's `--docs-diagram-*`.
-			const fontFamily = getComputedStyle(root).getPropertyValue("--font-sans").trim();
-			const fontSize = 14;
-			const draw = () => {
-				blocks.forEach((block, i) => {
-					block.removeAttribute("data-processed");
-					block.textContent = sources[i];
-				});
-				// The tokens are color-mix() and light-dark(), which Mermaid can't parse, so each is
-				// resolved on a probe and handed over as rgba().
-				const probe = document.body.appendChild(document.createElement("span"));
-				const color = (name) => {
-					probe.style.color = `var(--docs-diagram-${name})`;
-					return rgb(getComputedStyle(probe).color);
-				};
-				// Mermaid's per-type palettes (mindmap, timeline and kanban's cScale, git branches,
-				// pie slices) come out near black in dark mode, so each cycles through the five fills.
-				const fills = ["fill", "fill-2", "fill-3", "fill-4", "fill-5"].map(color);
-				const strokes = ["stroke", "stroke-2", "stroke-3", "stroke-4", "stroke-5"].map(color);
-				const text = color("text");
-				probe.style.paddingLeft = "var(--radius, 8px)";
-				const radius = parseFloat(getComputedStyle(probe).paddingLeft);
-				const palette = {};
-				for (let i = 0; i < 12; i++) {
-					palette[`cScale${i}`] = fills[i % 5];
-					palette[`cScalePeer${i}`] = strokes[i % 5];
-					palette[`cScaleLabel${i}`] = text;
-					palette[`pie${i + 1}`] = fills[i % 5];
-				}
-				for (let i = 0; i < 8; i++) {
-					palette[`git${i}`] = strokes[i % 5];
-					palette[`gitBranchLabel${i}`] = text;
-				}
-				// C4 draws dark blues and greys under white text: give each kind a palette fill
-				// instead, and external ones the section's neutral.
-				const c4 = { rect_border_color: color("section-stroke") };
-				for (const [kind, n] of [
-					["person", 1],
-					["system", 0],
-					["container", 2],
-					["component", 3],
-				])
-					for (const shape of ["", "_db", "_queue"]) {
-						if (kind === "person" && shape) continue;
-						c4[`${kind}${shape}_bg_color`] = fills[n];
-						c4[`${kind}${shape}_border_color`] = strokes[n];
-						c4[`external_${kind}${shape}_bg_color`] = color("label");
-						c4[`external_${kind}${shape}_border_color`] = color("section-stroke");
-					}
-				mermaid.initialize({
-					startOnLoad: false,
-					theme: "base",
-					fontFamily,
-					fontSize,
-					darkMode: root.classList.contains("dark"),
-					themeVariables: {
-						fontFamily,
-						fontSize: `${fontSize}px`,
-						background: "transparent",
-						// Flat: no gradient borders or drop shadows.
-						useGradient: false,
-						dropShadow: "none",
-						radius,
-						primaryColor: color("fill"),
-						primaryBorderColor: color("stroke"),
-						primaryTextColor: color("text"),
-						secondaryColor: color("fill-2"),
-						tertiaryColor: color("section"),
-						lineColor: color("line"),
-						textColor: color("text"),
-						clusterBkg: color("section"),
-						clusterBorder: color("section-stroke"),
-						edgeLabelBackground: color("label"),
-						actorBkg: color("fill"),
-						actorBorder: color("stroke"),
-						actorTextColor: color("text"),
-						actorLineColor: color("section-stroke"),
-						signalColor: color("line"),
-						signalTextColor: color("text"),
-						labelBoxBkgColor: color("fill-2"),
-						labelBoxBorderColor: color("stroke"),
-						noteBkgColor: color("note"),
-						noteBorderColor: color("note-stroke"),
-						noteTextColor: color("text"),
-						activationBkgColor: color("fill-2"),
-						activationBorderColor: color("stroke"),
-						...palette,
-						commitLabelColor: text,
-						commitLabelBackground: color("label"),
-						pieStrokeColor: color("section-stroke"),
-						pieOuterStrokeColor: color("section-stroke"),
-						pieTitleTextColor: text,
-						pieSectionTextColor: text,
-						pieLegendTextColor: text,
-						rowOdd: fills[0],
-						rowEven: color("label"),
-						xyChart: { plotColorPalette: strokes.map(hex).join(", ") },
-						packet: {
-							blockFillColor: fills[0],
-							blockStrokeColor: strokes[0],
-							labelColor: text,
-							titleColor: text,
-							startByteColor: text,
-							endByteColor: text,
-						},
-					},
-					themeCSS: DIAGRAM_CSS,
-					c4,
-					// Each flow in its source's colour, not a gradient.
-					sankey: { linkColor: "source" },
-					flowchart: { curve: "basis", padding: 12, nodeSpacing: 40, rankSpacing: 48 },
-					sequence: { actorMargin: 64, boxMargin: 12, noteMargin: 12, messageMargin: 40 },
-				});
-				// C4 hard-codes 12px corners, white text that the palette's light fills can't carry,
-				// and grey lines with black arrowheads that vanish in dark mode.
-				const line = color("line");
-				probe.remove();
-				return mermaid.run({ nodes: blocks }).then(() => {
-					for (const svg of d.querySelectorAll("svg[aria-roledescription]"))
-						roundBoxes(svg, radius);
-					for (const svg of d.querySelectorAll('svg[aria-roledescription="c4"]')) {
-						for (const el of svg.querySelectorAll('rect[style*="rx:"]'))
-							for (const corner of ["rx", "ry"])
-								el.style.setProperty(corner, `${radius}px`, "important");
-						for (const el of svg.querySelectorAll('[style*="#FFFFFF"]'))
-							el.style.setProperty("fill", text, "important");
-						for (const el of svg.querySelectorAll('[stroke="#444444"], [stroke="#000000"]'))
-							el.setAttribute("stroke", line);
-						for (const el of svg.querySelectorAll('[fill="#444444"], [fill="black"]'))
-							el.setAttribute("fill", line);
-					}
-				});
-			};
-			themeChanged.add(() => void draw());
-			return draw();
-		})
-		.catch((error) => console.warn("space docs: Mermaid didn't load", error));
+	const style = d.createElement("link");
+	style.rel = "stylesheet";
+	style.href = config.diagram.style;
+	d.head.append(style);
+	const script = d.createElement("script");
+	script.src = config.diagram.script;
+	script.onload = () =>
+		window.spacefnDiagram?.run(blocks.map((block) => block.querySelector("pre.diagram-source")));
+	script.onerror = (error) => console.warn("space docs: spacefn-diagram didn't load", error);
+	d.head.append(script);
 }
 
 // Reload when a docs file changes.

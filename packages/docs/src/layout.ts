@@ -1,5 +1,5 @@
 // The reader's HTML around a rendered page: top bar, sidebar, "On this page", pager.
-import { ASSETS, iconAsset, MERMAID } from "./assets.ts";
+import { ASSETS, DIAGRAM_SCRIPT, DIAGRAM_STYLE, iconAsset } from "./assets.ts";
 import { escapeHtml, type TocEntry } from "./markdown.ts";
 import { type DocNode, type DocPage, flattenPages, groupOf, urlPath } from "./tree.ts";
 
@@ -61,7 +61,8 @@ export interface PageInput {
 	readonly title: string;
 	readonly html: string;
 	readonly toc: readonly TocEntry[];
-	readonly mermaid: boolean;
+	/** Whether the page has diagrams, so it loads spacefn-diagram. */
+	readonly diagrams: boolean;
 	/** The reader's base URL, ending in `/`. */
 	readonly base: string;
 	readonly sources: readonly SourceView[];
@@ -231,7 +232,9 @@ export const renderPage = (input: PageInput): string => {
 		: `${title} · ${name} docs`;
 	const config = JSON.stringify({
 		base,
-		mermaid: input.mermaid ? `${base}${ASSETS}${MERMAID}` : null,
+		diagram: input.diagrams
+			? { script: `${base}${ASSETS}${DIAGRAM_SCRIPT}`, style: `${base}${ASSETS}${DIAGRAM_STYLE}` }
+			: null,
 		live: input.live ?? true,
 	}).replace(/</g, "\\u003c");
 	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(pageTitle)}</title>${icon}${input.head ?? ""}<script>${THEME_BOOT}</script><link rel="stylesheet" href="${base}${ASSETS}reader.css">${theme}</head><body>
