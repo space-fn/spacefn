@@ -1,0 +1,81 @@
+.diagram-journey .diagram-journey-section-box,
+.diagram-journey .diagram-journey-task-box {
+	stroke-width: 1.5;
+	rx: calc(var(--radius, 0.625rem) - 4px);
+}
+.diagram-journey .diagram-journey-section-text {
+	font-size: 12px;
+	font-weight: 600;
+}
+.diagram-journey .diagram-journey-task-text,
+.diagram-journey .diagram-journey-legend-text {
+	font-size: 12px;
+}
+.diagram-journey .diagram-journey-stem {
+	fill: none;
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1;
+	stroke-dasharray: 3 3;
+}
+.diagram-journey .diagram-journey-face-head {
+	fill: var(--docs-diagram-canvas);
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1.5;
+}
+.diagram-journey .diagram-journey-face-eye {
+	fill: var(--docs-diagram-text);
+}
+.diagram-journey .diagram-journey-face-mouth {
+	fill: none;
+	stroke: var(--docs-diagram-text);
+	stroke-width: 1.5;
+	stroke-linecap: round;
+}
+.diagram-journey .diagram-journey-face-happy .diagram-journey-face-head {
+	fill: var(--docs-diagram-fill-3);
+	stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-journey .diagram-journey-face-sad .diagram-journey-face-head {
+	fill: var(--docs-diagram-fill-5);
+	stroke: var(--docs-diagram-stroke-5);
+}
+.diagram-journey .diagram-journey-section-1 .diagram-journey-section-box,
+.diagram-journey .diagram-journey-section-1 .diagram-journey-task-box {
+	fill: var(--docs-diagram-fill);
+	stroke: var(--docs-diagram-stroke);
+}
+.diagram-journey .diagram-journey-actor-1 {
+	fill: var(--docs-diagram-stroke);
+}
+.diagram-journey .diagram-journey-section-2 .diagram-journey-section-box,
+.diagram-journey .diagram-journey-section-2 .diagram-journey-task-box {
+	fill: var(--docs-diagram-fill-2);
+	stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-journey .diagram-journey-actor-2 {
+	fill: var(--docs-diagram-stroke-2);
+}
+.diagram-journey .diagram-journey-section-3 .diagram-journey-section-box,
+.diagram-journey .diagram-journey-section-3 .diagram-journey-task-box {
+	fill: var(--docs-diagram-fill-3);
+	stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-journey .diagram-journey-actor-3 {
+	fill: var(--docs-diagram-stroke-3);
+}
+.diagram-journey .diagram-journey-section-4 .diagram-journey-section-box,
+.diagram-journey .diagram-journey-section-4 .diagram-journey-task-box {
+	fill: var(--docs-diagram-fill-4);
+	stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-journey .diagram-journey-actor-4 {
+	fill: var(--docs-diagram-stroke-4);
+}
+.diagram-journey .diagram-journey-section-5 .diagram-journey-section-box,
+.diagram-journey .diagram-journey-section-5 .diagram-journey-task-box {
+	fill: var(--docs-diagram-fill-5);
+	stroke: var(--docs-diagram-stroke-5);
+}
+.diagram-journey .diagram-journey-actor-5 {
+	fill: var(--docs-diagram-stroke-5);
+}

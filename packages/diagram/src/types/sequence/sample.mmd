@@ -1,0 +1,24 @@
+---
+title: Checkout
+---
+sequenceDiagram
+  autonumber
+  actor U as Shopper
+  participant W as Web app
+  participant P as Payments
+  participant DB as Database
+  U->>+W: Place order
+  W->>DB: Reserve stock
+  Note over W,DB: One transaction
+  alt card accepted
+    W->>+P: Charge card
+    P-->>-W: Charged
+    W->>W: Send receipt
+  else declined
+    P--xW: Declined
+    Note right of P: Retried<br/>by the shopper
+  end
+  loop every 5 s
+    U-)W: Poll status
+  end
+  W-->>-U: Order confirmed

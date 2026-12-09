@@ -7,6 +7,10 @@
 @import "./types/state/state.css";
 @import "./types/er/er.css";
 @import "./types/requirement/requirement.css";
+@import "./types/sequence/sequence.css";
+@import "./types/journey/journey.css";
+@import "./types/gantt/gantt.css";
+@import "./types/timeline/timeline.css";
 
 .diagram {
 	max-width: 100%;

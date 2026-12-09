@@ -1,0 +1,65 @@
+.diagram-sequence .diagram-seq-participant .diagram-shape {
+	rx: calc(var(--radius, 0.625rem) - 2px);
+}
+.diagram-sequence .diagram-seq-lifeline {
+	fill: none;
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1;
+	stroke-dasharray: 4 4;
+	opacity: 0.6;
+}
+.diagram-sequence .diagram-seq-activation {
+	fill: var(--docs-diagram-fill-2);
+	stroke: var(--docs-diagram-stroke-2);
+	stroke-width: 1;
+}
+.diagram-sequence .diagram-seq-note-box {
+	fill: var(--docs-diagram-note);
+	stroke: var(--docs-diagram-note-stroke);
+	stroke-width: 1;
+	rx: calc(var(--radius, 0.625rem) - 4px);
+}
+.diagram-sequence .diagram-seq-note-text,
+.diagram-sequence .diagram-seq-block-text,
+.diagram-sequence .diagram-seq-block-kind,
+.diagram-sequence .diagram-seq-number-text {
+	font-size: 12px;
+}
+.diagram-sequence .diagram-seq-block {
+	fill: none;
+	stroke: var(--docs-diagram-section-stroke);
+	stroke-width: 1;
+}
+.diagram-sequence .diagram-seq-block-rect {
+	fill: var(--docs-diagram-section);
+	stroke: none;
+}
+.diagram-sequence .diagram-seq-block-tab {
+	fill: var(--docs-diagram-section);
+	stroke: var(--docs-diagram-section-stroke);
+	stroke-width: 1;
+}
+.diagram-sequence .diagram-seq-block-kind {
+	font-weight: 600;
+}
+.diagram-sequence .diagram-seq-block-divider {
+	fill: none;
+	stroke: var(--docs-diagram-section-stroke);
+	stroke-width: 1;
+	stroke-dasharray: 4 3;
+}
+.diagram-sequence .diagram-seq-number-dot {
+	fill: var(--docs-diagram-line);
+}
+.diagram-sequence .diagram-seq-number-text {
+	fill: var(--docs-diagram-canvas);
+	font-weight: 600;
+}
+/* Labels that cross a lifeline keep a halo in the canvas colour. */
+.diagram-sequence .diagram-edge-label,
+.diagram-sequence .diagram-seq-block-text {
+	paint-order: stroke;
+	stroke: var(--docs-diagram-canvas);
+	stroke-width: 4px;
+	stroke-linejoin: round;
+}

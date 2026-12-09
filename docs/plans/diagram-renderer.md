@@ -44,10 +44,10 @@ Wave 1 (the shared core, proven end to end on one type)
 
 Wave 2 (parallel)
 
-2. Graph types: class, state, ER, requirement → tests pass, each draws on the gallery in light and dark. Status: todo
-3. Time and sequence: sequence, journey, gantt (readable labels), timeline → same. Status: todo
-4. Structure: gitgraph, mindmap, kanban, block, C4, architecture → same. Status: todo
-5. Charts: pie, quadrant, xychart, sankey, packet, treemap, radar → same. Status: todo
+2. Graph types: class, state, ER, requirement → tests pass, each draws on the gallery in light and dark. Status: done (ec789287)
+3. Time and sequence: sequence, journey, gantt (readable labels), timeline → same. Status: running (diagram-time)
+4. Structure: gitgraph, mindmap, kanban, block, C4, architecture → same. Status: running (diagram-structure)
+5. Charts: pie, quadrant, xychart, sankey, packet, treemap, radar → same. Status: running (diagram-charts)
 
 Wave 3
 
