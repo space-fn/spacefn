@@ -1,0 +1,21 @@
+---
+title: Order lifecycle
+---
+stateDiagram-v2
+  [*] --> Draft
+  Draft --> Placed : submit
+  Placed : Waiting for payment
+  state check <<choice>>
+  Placed --> check
+  check --> Paid : paid
+  check --> Cancelled : timed out
+  state Fulfilment {
+    [*] --> Packing
+    Packing --> Shipped
+    Shipped --> [*]
+  }
+  Paid --> Fulfilment
+  Fulfilment --> Delivered
+  note right of Cancelled : Stock is released
+  Delivered --> [*]
+  Cancelled --> [*]

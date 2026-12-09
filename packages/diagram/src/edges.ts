@@ -1,5 +1,5 @@
 import { FontSize, measureLines, type TextMeasure } from "./measure.ts";
-import { curve, el, type Point, textBlock } from "./svg.ts";
+import { type Box, curve, el, type Point, textBlock } from "./svg.ts";
 
 /** An edge's path; `start` and `end` are marker ids. */
 export const edgePath = (
@@ -44,4 +44,18 @@ export const endLabel = (points: ReadonlyArray<Point>, atEnd: boolean, text: str
 		FontSize.small,
 		"diagram-end-label",
 	);
+};
+
+/** The point where a line from a box's centre toward `from` leaves its inscribed circle or diamond. */
+export const clipTo = (outline: "circle" | "diamond", b: Box, from: Point): Point => {
+	const c = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+	const dx = from.x - c.x;
+	const dy = from.y - c.y;
+	if (dx === 0 && dy === 0) return c;
+	if (outline === "circle") {
+		const len = Math.hypot(dx, dy);
+		return { x: c.x + (dx / len) * (b.width / 2), y: c.y + (dy / len) * (b.width / 2) };
+	}
+	const t = 1 / (Math.abs(dx) / (b.width / 2) + Math.abs(dy) / (b.height / 2));
+	return { x: c.x + dx * t, y: c.y + dy * t };
 };
