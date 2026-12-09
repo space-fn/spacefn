@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0
 
 Two Platforms remain: Cloudflare, the main one, and Bun, a server in Docker for self-hosting, down to a Raspberry Pi (ADR 0033).
 
