@@ -1,6 +1,7 @@
 import { classDiagram } from "./class/index.ts";
 import { erDiagram } from "./er/index.ts";
 import { flowchart } from "./flowchart/index.ts";
+import { requirementDiagram } from "./requirement/index.ts";
 import { stateDiagram } from "./state/index.ts";
 import type { DiagramType } from "./types.ts";
 
@@ -11,4 +12,5 @@ export const types: ReadonlyArray<DiagramType<any>> = [
 	classDiagram,
 	stateDiagram,
 	erDiagram,
+	requirementDiagram,
 ];

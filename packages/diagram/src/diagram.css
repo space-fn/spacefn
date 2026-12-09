@@ -6,6 +6,7 @@
 @import "./types/class/class.css";
 @import "./types/state/state.css";
 @import "./types/er/er.css";
+@import "./types/requirement/requirement.css";
 
 .diagram {
 	max-width: 100%;
