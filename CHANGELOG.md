@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.2
+
+### Fixed
+
+- **`space dev` Kit pages:** in an app that installs spacefn from npm, the Kit showcase and `/__space` pages no longer fail with "Package subpath './ui/client' is not defined by \"exports\"".
+
 ## 0.14.1
 
 ### Fixed

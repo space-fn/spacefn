@@ -1,6 +1,6 @@
 {
 	"name": "spacefn-diagram",
-	"version": "0.14.1",
+	"version": "0.14.2",
 	"description": "Mermaid-syntax diagrams drawn as themeable SVG, for spacefn's docs and Pages",
 	"keywords": [
 		"diagram",
