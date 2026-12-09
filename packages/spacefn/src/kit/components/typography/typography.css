@@ -1,106 +1,682 @@
+/* Prose: long-form content in the class "prose", such as a docs page or an article.
+   spacefn-docs ships a copy of this file in its reader.css; sync it there with
+   `pnpm --filter spacefn-docs prose` after a change. */
+
+/* Docs-only colours, derived from the Kit's tokens. A Theme may set any of them. */
+@layer ui.theme {
+	:root {
+		--docs-text: color-mix(in srgb, var(--foreground) 56%, var(--muted-foreground));
+		--docs-accent: light-dark(
+			color-mix(in srgb, var(--primary) 80%, black),
+			color-mix(in srgb, var(--primary) 74%, var(--foreground))
+		);
+		--docs-accent-soft: light-dark(
+			color-mix(in srgb, var(--primary) 8%, transparent),
+			color-mix(in srgb, var(--primary) 10%, transparent)
+		);
+		--docs-scroll-shadow: light-dark(
+			color-mix(in srgb, var(--foreground) 16%, transparent),
+			color-mix(in srgb, var(--muted-foreground) 25%, transparent)
+		);
+		/* Alerts need hues a neutral Theme doesn't have, so these are fixed. */
+		--docs-note: light-dark(#2563eb, #60a5fa);
+		--docs-tip: light-dark(#16a34a, #4ade80);
+		--docs-important: light-dark(#7c3aed, #a78bfa);
+		--docs-warning: light-dark(#d97706, #fbbf24);
+		--docs-caution: var(--destructive);
+
+		/* Diagrams: a dotted canvas with soft fills, each a hue mixed into the background. */
+		--docs-diagram-canvas: color-mix(in srgb, var(--muted) 54%, var(--card));
+		--docs-diagram-dot: color-mix(in srgb, var(--input) 79%, var(--background));
+		--docs-diagram-text: color-mix(in srgb, var(--foreground) 89%, var(--muted-foreground));
+		--docs-diagram-line: light-dark(
+			color-mix(in srgb, var(--foreground) 71%, var(--input)),
+			color-mix(in srgb, var(--foreground) 54%, var(--input))
+		);
+		--docs-diagram-label: light-dark(var(--background), var(--muted));
+		--docs-diagram-section: light-dark(
+			color-mix(in srgb, var(--background) 70%, transparent),
+			color-mix(in srgb, var(--foreground) 3%, transparent)
+		);
+		--docs-diagram-section-stroke: light-dark(
+			color-mix(in srgb, var(--input) 95%, var(--foreground)),
+			var(--input)
+		);
+		--docs-diagram-fill: light-dark(
+			color-mix(in srgb, var(--docs-note) 16%, var(--background)),
+			color-mix(in srgb, var(--docs-note) 25%, var(--background))
+		);
+		--docs-diagram-stroke: light-dark(
+			color-mix(in srgb, var(--docs-note) 59%, var(--background)),
+			color-mix(in srgb, var(--docs-note) 83%, var(--background))
+		);
+		--docs-diagram-fill-2: light-dark(
+			color-mix(in srgb, var(--primary) 19%, var(--background)),
+			color-mix(in srgb, var(--primary) 27%, var(--background))
+		);
+		--docs-diagram-stroke-2: light-dark(
+			color-mix(in srgb, var(--primary) 59%, var(--background)),
+			color-mix(in srgb, var(--primary) 83%, var(--background))
+		);
+		--docs-diagram-fill-3: color-mix(in srgb, var(--docs-tip) 20%, var(--background));
+		--docs-diagram-stroke-3: light-dark(
+			color-mix(in srgb, var(--docs-tip) 64%, var(--background)),
+			color-mix(in srgb, var(--docs-tip) 78%, var(--background))
+		);
+		--docs-diagram-fill-4: light-dark(
+			color-mix(in srgb, var(--docs-important) 15%, var(--background)),
+			color-mix(in srgb, var(--docs-important) 24%, var(--background))
+		);
+		--docs-diagram-stroke-4: light-dark(
+			color-mix(in srgb, var(--docs-important) 65%, var(--background)),
+			color-mix(in srgb, var(--docs-important) 80%, var(--background))
+		);
+		/* The fifth hue is a fixed yellow: --docs-warning mixes to peach, not yellow. */
+		--docs-diagram-fill-5: light-dark(
+			color-mix(in srgb, #e6bd3c 33%, var(--background)),
+			color-mix(in srgb, #e6bd3c 23%, var(--background))
+		);
+		--docs-diagram-stroke-5: light-dark(
+			#e6bd3c,
+			color-mix(in srgb, #e6bd3c 80%, var(--background))
+		);
+		--docs-diagram-note: var(--docs-diagram-fill-5);
+		--docs-diagram-note-stroke: var(--docs-diagram-stroke-5);
+		--docs-diagram-shadow: light-dark(
+			color-mix(in srgb, var(--foreground) 8%, transparent),
+			rgb(0 0 0 / 35%)
+		);
+	}
+}
+
+/* Selectors under :where(.prose) keep the weight they'd have without it. */
 @layer ui.components {
-	.ui-prose {
-		max-inline-size: 70ch;
-		line-height: 1.75;
-		& > * + * {
-			margin-block-start: 1.25em;
+	.prose {
+		--code-pad: 1.1rem;
+		max-width: 48rem;
+		color: var(--docs-text);
+		line-height: 1.7;
+	}
+	.prose > *:first-child {
+		margin-top: 0;
+	}
+	.prose h1 {
+		margin: 0 0 0.75rem;
+		font-size: 2.25rem;
+		line-height: 1.2;
+		font-weight: 700;
+		letter-spacing: -0.025em;
+		color: var(--foreground);
+	}
+	.prose h1 + p {
+		font-size: 1.125rem;
+		color: var(--muted-foreground);
+		margin: 0 0 2.25rem;
+	}
+	.prose h2,
+	.prose h3,
+	.prose h4 {
+		position: relative;
+		color: var(--foreground);
+		letter-spacing: -0.015em;
+		line-height: 1.35;
+	}
+	.prose h2 {
+		margin: 3rem 0 1rem;
+		padding-top: 1.5rem;
+		border-top: 1px solid var(--border);
+		font-size: 1.5rem;
+		font-weight: 650;
+	}
+	.prose h3 {
+		margin: 2.25rem 0 0.75rem;
+		font-size: 1.2rem;
+		font-weight: 600;
+	}
+	.prose h4 {
+		margin: 1.75rem 0 0.5rem;
+		font-size: 1rem;
+		font-weight: 600;
+	}
+	:where(.prose) .heading-anchor {
+		position: absolute;
+		left: -1.25em;
+		padding-right: 0.4em;
+		color: var(--primary);
+		opacity: 0;
+		font-weight: 500;
+		transition: opacity 0.12s;
+	}
+	.prose :is(h2, h3, h4):hover .heading-anchor {
+		opacity: 1;
+	}
+	.prose p,
+	.prose ul,
+	.prose ol {
+		margin: 1.1rem 0;
+	}
+	.prose ul,
+	.prose ol {
+		padding-left: 1.4rem;
+	}
+	.prose ul {
+		list-style: disc;
+	}
+	.prose ol {
+		list-style: decimal;
+	}
+	.prose :is(ul, ol) ul {
+		list-style-type: circle;
+	}
+	.prose :is(ul, ol) :is(ul, ol) ul {
+		list-style-type: square;
+	}
+	.prose li {
+		margin: 0.35rem 0;
+	}
+	.prose li::marker {
+		color: var(--muted-foreground);
+	}
+	.prose strong {
+		color: var(--foreground);
+		font-weight: 600;
+	}
+	.prose a {
+		color: var(--docs-accent);
+		font-weight: 500;
+		text-decoration: none;
+		border-bottom: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+		transition: border-color 0.12s;
+	}
+	.prose a:hover {
+		border-bottom-color: var(--primary);
+	}
+	.prose a.heading-anchor {
+		border: 0;
+	}
+	.prose hr {
+		border: 0;
+		border-top: 1px solid var(--border);
+		margin: 2.5rem 0;
+	}
+	.prose img,
+	.prose video {
+		max-width: 100%;
+		border-radius: var(--radius);
+	}
+	.prose :not(pre) > code {
+		font: 500 0.85em var(--font-mono);
+		padding: 0.15em 0.4em;
+		border-radius: 6px;
+		background: var(--muted);
+		border: 1px solid var(--border);
+		color: var(--foreground);
+		word-break: break-word;
+	}
+	.prose blockquote {
+		margin: 1.5rem 0;
+		padding: 0.25rem 1rem;
+		border-left: 3px solid var(--input);
+		color: var(--muted-foreground);
+	}
+	.prose blockquote > p {
+		margin: 0.6rem 0;
+	}
+	.prose .lead {
+		font-size: 1.125rem;
+		color: var(--muted-foreground);
+	}
+	.prose :is(small, .muted) {
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+	}
+
+	/* Code */
+	:where(.prose) .code-block {
+		position: relative;
+		margin: 1.5rem 0;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--card);
+		overflow: hidden;
+	}
+	:where(.prose) .code-head {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		height: 38px;
+		padding: 0 5rem 0 0.9rem;
+		border-bottom: 1px solid var(--border);
+		font: 500 0.75rem var(--font-mono);
+		color: var(--muted-foreground);
+	}
+	:where(.prose) .code-title {
+		color: var(--docs-text);
+	}
+	:where(.prose) .code-lang {
+		margin-left: auto;
+		opacity: 0.7;
+	}
+	:where(.prose) .code-block pre {
+		margin: 0;
+		padding: 1rem 0;
+		overflow-x: auto;
+		font: 13.5px/1.7 var(--font-mono);
+		background: transparent !important;
+		tab-size: 3;
+	}
+	:where(.prose) .code-block pre code {
+		display: block;
+		width: max-content;
+		min-width: 100%;
+		font: inherit;
+	}
+	:where(.prose) .code-block .line {
+		display: inline-block;
+		/* On the baseline, each line would add the font's descent below it. */
+		vertical-align: top;
+		width: 100%;
+		padding: 0 var(--code-pad);
+	}
+	:where(.prose) .shiki {
+		background-color: transparent !important;
+	}
+	:is(html.dark, :root:has(meta[name="color-scheme"][content="dark"])) :where(.prose) .shiki,
+	:is(html.dark, :root:has(meta[name="color-scheme"][content="dark"])) :where(.prose) .shiki span {
+		color: var(--shiki-dark) !important;
+		font-style: var(--shiki-dark-font-style) !important;
+		font-weight: var(--shiki-dark-font-weight) !important;
+	}
+	:where(.prose) .shiki .line.highlighted {
+		background: color-mix(in srgb, var(--docs-note) 12%, transparent);
+		box-shadow: inset 2px 0 var(--docs-note);
+	}
+	:where(.prose) .shiki .line.highlighted.error {
+		background: color-mix(in srgb, var(--docs-caution) 14%, transparent);
+		box-shadow: inset 2px 0 var(--docs-caution);
+	}
+	:where(.prose) .shiki .line.highlighted.warning {
+		background: color-mix(in srgb, var(--docs-warning) 14%, transparent);
+		box-shadow: inset 2px 0 var(--docs-warning);
+	}
+	:where(.prose) .shiki .line.diff {
+		position: relative;
+	}
+	:where(.prose) .shiki .line.diff::before {
+		position: absolute;
+		left: 0.35rem;
+	}
+	:where(.prose) .shiki .line.diff.add {
+		background: color-mix(in srgb, var(--docs-tip) 13%, transparent);
+	}
+	:where(.prose) .shiki .line.diff.add::before {
+		content: "+";
+		color: var(--docs-tip);
+	}
+	:where(.prose) .shiki .line.diff.remove {
+		background: color-mix(in srgb, var(--docs-caution) 12%, transparent);
+		opacity: 0.75;
+	}
+	:where(.prose) .shiki .line.diff.remove::before {
+		content: "-";
+		color: var(--docs-caution);
+	}
+	:where(.prose) .shiki.has-focused .line:not(.focused) {
+		opacity: 0.45;
+		filter: blur(0.5px);
+		transition:
+			opacity 0.2s,
+			filter 0.2s;
+	}
+	:where(.prose) .shiki.has-focused:hover .line:not(.focused) {
+		opacity: 1;
+		filter: none;
+	}
+	:where(.prose) .copy-btn {
+		position: absolute;
+		top: 4px;
+		right: 6px;
+		height: 30px;
+		padding: 0 0.55rem;
+		border: 0;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--muted-foreground);
+		font-size: 0.75rem;
+		cursor: pointer;
+		opacity: 0.75;
+	}
+	:where(.prose) .copy-btn:hover {
+		opacity: 1;
+		background: var(--muted);
+		color: var(--foreground);
+	}
+	:where(.prose) .copy-btn.copied {
+		color: var(--docs-tip);
+		opacity: 1;
+	}
+	:where(.prose) .code-block:not(:has(.code-head)) .copy-btn {
+		top: 8px;
+	}
+
+	/* Code groups */
+	:where(.prose) .code-group {
+		margin: 1.5rem 0;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--card);
+		overflow: hidden;
+	}
+	:where(.prose) .code-tabs {
+		display: flex;
+		overflow-x: auto;
+		border-bottom: 1px solid var(--border);
+		padding: 0 0.5rem;
+	}
+	:where(.prose) .code-tabs button {
+		position: relative;
+		flex: none;
+		padding: 0.55rem 0.7rem;
+		border: 0;
+		background: none;
+		font: 500 0.8125rem var(--font-mono);
+		color: var(--muted-foreground);
+		cursor: pointer;
+	}
+	:where(.prose) .code-tabs button:hover {
+		color: var(--foreground);
+	}
+	:where(.prose) .code-tabs button[aria-selected="true"] {
+		color: var(--docs-accent);
+	}
+	:where(.prose) .code-tabs button[aria-selected="true"]::after {
+		content: "";
+		position: absolute;
+		left: 0.5rem;
+		right: 0.5rem;
+		bottom: -1px;
+		height: 2px;
+		border-radius: 2px;
+		background: var(--primary);
+	}
+	:where(.prose) .code-group .code-block {
+		margin: 0;
+		border: 0;
+		border-radius: 0;
+	}
+	:where(.prose) .code-group .code-head {
+		display: none;
+	}
+	:where(.prose) .code-group .copy-btn {
+		top: 8px;
+	}
+
+	/* Mermaid, drawn like a whiteboard on a dotted canvas. spacefn-docs styles the
+	   shapes inside, since Mermaid's own styles are scoped to each diagram and would win. */
+	:where(.prose) .mermaid-block {
+		position: relative;
+		margin: 1.5rem 0;
+		padding: 1.75rem 1.25rem;
+		border: 1px solid var(--border);
+		border-radius: 14px;
+		background:
+			radial-gradient(var(--docs-diagram-dot) 1px, transparent 1.2px) 0 0 / 18px 18px,
+			var(--docs-diagram-canvas);
+		overflow-x: auto;
+		text-align: center;
+	}
+	:where(.prose) .mermaid-block pre.mermaid {
+		margin: 0;
+		font: 13px/1.6 var(--font-mono);
+		text-align: left;
+		white-space: pre;
+	}
+	:where(.prose) .mermaid-block pre.mermaid[data-processed] {
+		text-align: center;
+		white-space: normal;
+	}
+	:where(.prose) .mermaid-block svg {
+		max-width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+
+	/* Tables: wide ones scroll sideways, long ones keep their header row in view */
+	:where(.prose) .table-wrap {
+		margin: 1.5rem 0;
+		max-height: min(70vh, calc(100vh - var(--header-h, 0px) - 2rem));
+		overflow: auto;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		/* Scroll shadows: a shadow on each edge with more past it, under a cover that
+		   scrolls with the table and hides it once that edge is reached. Each cover sits
+		   just above its own shadow, so the bottom one isn't cut at the corners. The
+		   sticky header row covers the top edge, so it has none. */
+		--cover: linear-gradient(var(--background), var(--background));
+		background:
+			var(--cover) center bottom / 100% 1.5rem no-repeat local,
+			linear-gradient(to top, var(--docs-scroll-shadow), transparent) center bottom / 100% 0.75rem
+				no-repeat scroll,
+			var(--cover) right center / 1.5rem 100% no-repeat local,
+			linear-gradient(to left, var(--docs-scroll-shadow), transparent) right center / 0.75rem 100%
+				no-repeat scroll,
+			var(--cover) left center / 1.5rem 100% no-repeat local,
+			linear-gradient(to right, var(--docs-scroll-shadow), transparent) left center / 0.75rem 100%
+				no-repeat scroll,
+			var(--background);
+	}
+	.prose table {
+		width: 100%;
+		border-collapse: separate;
+		border-spacing: 0;
+		font-size: 0.875rem;
+	}
+	.prose th {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		text-align: left;
+		font-weight: 600;
+		white-space: nowrap;
+		color: var(--foreground);
+		background: var(--card);
+	}
+	.prose th,
+	.prose td {
+		min-width: 12rem;
+		padding: 0.6rem 0.9rem;
+		border-bottom: 1px solid var(--border);
+		vertical-align: top;
+	}
+	.prose td code {
+		white-space: nowrap;
+	}
+	.prose tr:last-child td {
+		border-bottom: 0;
+	}
+
+	/* Callouts: GitHub alerts, and <div class="callout tip"> in HTML */
+	.prose .callout {
+		--c: var(--docs-note);
+		margin: 1.5rem 0;
+		padding: 0.4rem 1rem;
+		border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+		border-left: 3px solid var(--c);
+		border-radius: var(--radius);
+		background: color-mix(in srgb, var(--c) 7%, transparent);
+		color: var(--docs-text);
+	}
+	.prose .callout > p {
+		margin: 0.5rem 0;
+	}
+	:where(.prose) .callout-title {
+		font-weight: 600;
+		color: var(--c);
+		margin-bottom: 0.25rem !important;
+	}
+	.prose :is(.callout-tip, .callout.tip) {
+		--c: var(--docs-tip);
+	}
+	.prose :is(.callout-important, .callout.important) {
+		--c: var(--docs-important);
+	}
+	.prose :is(.callout-warning, .callout.warning) {
+		--c: var(--docs-warning);
+	}
+	.prose :is(.callout-caution, .callout.caution) {
+		--c: var(--docs-caution);
+	}
+
+	/* <details> */
+	.prose details {
+		margin: 1.5rem 0;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--card);
+	}
+	.prose details > summary {
+		padding: 0.65rem 1rem;
+		font-weight: 600;
+		color: var(--foreground);
+		cursor: pointer;
+	}
+	.prose details[open] > summary {
+		border-bottom: 1px solid var(--border);
+	}
+	.prose details > :not(summary) {
+		margin-left: 1rem;
+		margin-right: 1rem;
+	}
+	.prose details > .code-block,
+	.prose details > .code-group {
+		margin: 1rem;
+	}
+
+	/* Badges: <span class="badge tip">new</span> */
+	:where(.prose) .badge {
+		--c: var(--docs-note);
+		display: inline-block;
+		margin: 0 0.15rem;
+		padding: 0 0.5rem;
+		border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--c) 10%, transparent);
+		color: var(--c);
+		font-size: 0.75rem;
+		font-weight: 600;
+		line-height: 1.6;
+		vertical-align: 0.15em;
+	}
+	:where(.prose) .badge.tip {
+		--c: var(--docs-tip);
+	}
+	:where(.prose) .badge.warning {
+		--c: var(--docs-warning);
+	}
+	:where(.prose) .badge.caution {
+		--c: var(--docs-caution);
+	}
+	:where(.prose) .badge.important {
+		--c: var(--docs-important);
+	}
+
+	/* Steps: <div class="steps"> around h3 sections */
+	.prose .steps {
+		margin: 1.5rem 0 1.5rem 0.75rem;
+		padding-left: 1.75rem;
+		border-left: 1px solid var(--border);
+		counter-reset: step;
+	}
+	.prose .steps h3 {
+		counter-increment: step;
+		margin-top: 2rem;
+	}
+	.prose .steps h3::before {
+		content: counter(step);
+		position: absolute;
+		left: -2.6rem;
+		top: -0.1rem;
+		display: grid;
+		place-items: center;
+		width: 1.7rem;
+		height: 1.7rem;
+		border: 1px solid var(--input);
+		border-radius: 50%;
+		background: var(--background);
+		font-size: 0.8rem;
+		font-weight: 600;
+	}
+	.prose .steps h3 .heading-anchor {
+		display: none;
+	}
+
+	/* Cards: an index page, or <div class="cards"> around a list of links */
+	:where(.prose) ul.cards,
+	.prose div.cards > ul {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+		gap: 1rem;
+		margin: 2rem 0;
+		padding: 0;
+		list-style: none;
+	}
+	:where(.prose) .card,
+	.prose .cards > ul > li {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		height: 100%;
+		margin: 0;
+		padding: 1.1rem 1.2rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--card);
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+		transition:
+			border-color 0.15s,
+			transform 0.15s;
+	}
+	.prose .cards > ul > li > a {
+		border: 0;
+		color: var(--foreground);
+		font-size: 0.9375rem;
+		font-weight: 600;
+	}
+	/* The whole card is the link. */
+	.prose .cards > ul > li > a::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+	}
+	.prose .cards > ul > li br {
+		display: none;
+	}
+	:where(.prose) .card:hover,
+	.prose .cards > ul > li:hover {
+		border-color: var(--primary);
+		transform: translateY(-1px);
+	}
+	:where(.prose) .card-title {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-weight: 600;
+		color: var(--foreground);
+	}
+	:where(.prose) .card-meta {
+		font-size: 0.8125rem;
+		font-weight: 400;
+		color: var(--muted-foreground);
+	}
+
+	@media (max-width: 899px) {
+		.prose h1 {
+			font-size: 1.85rem;
 		}
-		& :is(h1, h2, h3, h4) {
-			font-weight: 600;
-			line-height: 1.25;
-			letter-spacing: -0.015em;
-			text-wrap: balance;
-		}
-		& h1 {
-			font-size: 2.25rem;
-			font-weight: 800;
-		}
-		& h2 {
-			margin-block-start: 2em;
-			padding-block-end: calc(var(--spacing) * 2);
-			border-block-end: 1px solid var(--border);
-			font-size: 1.5rem;
-		}
-		& h3 {
-			margin-block-start: 1.75em;
-			font-size: 1.25rem;
-		}
-		& h4 {
-			margin-block-start: 1.5em;
-			font-size: 1.125rem;
-		}
-		& :is(h1, h2, h3, h4) + * {
-			margin-block-start: 0.75em;
-		}
-		& p {
-			text-wrap: pretty;
-		}
-		& a {
-			color: var(--primary);
-			font-weight: 500;
-			text-decoration: underline;
-			text-underline-offset: 4px;
-		}
-		& :is(ul, ol) {
-			padding-inline-start: 1.5em;
-			& > li + li {
-				margin-block-start: 0.5em;
-			}
-		}
-		& ul {
-			list-style: disc;
-		}
-		& ol {
-			list-style: decimal;
-		}
-		& blockquote {
-			padding-inline-start: 1.5em;
-			border-inline-start: 2px solid var(--border);
-			font-style: italic;
-		}
-		& :not(pre) > code {
-			padding: 0.2em 0.3em;
-			border-radius: var(--radius-sm);
-			background: var(--muted);
-			font-family: var(--font-mono);
-			font-size: 0.875em;
-			font-weight: 600;
-		}
-		& pre {
-			padding: calc(var(--spacing) * 4);
-			overflow-x: auto;
-			border-radius: var(--radius-md);
-			background: var(--muted);
-			font-size: 0.875em;
-			line-height: 1.6;
-		}
-		& table {
-			inline-size: 100%;
-			border-collapse: collapse;
-			font-size: 0.875rem;
-		}
-		& :is(th, td) {
-			padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
-			border: 1px solid var(--border);
-			text-align: start;
-		}
-		& th {
-			font-weight: 600;
-		}
-		& tbody tr:nth-child(even) {
-			background: var(--muted);
-		}
-		& hr {
-			border: 0;
-			border-block-start: 1px solid var(--border);
-		}
-		& .lead {
-			color: var(--muted-foreground);
-			font-size: 1.25rem;
-		}
-		& :is(small, .muted) {
-			color: var(--muted-foreground);
-			font-size: 0.875rem;
+		:where(.prose) .heading-anchor {
+			display: none;
 		}
 	}
 }

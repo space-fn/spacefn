@@ -286,22 +286,30 @@ if (dialog && input && list) {
 	});
 }
 
+/** A computed colour as rgba(), which Mermaid parses: browsers give color-mix() results as color(srgb r g b / a). */
+const rgb = (color) => {
+	const srgb = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)$/.exec(color);
+	if (!srgb) return color;
+	const [r, g, b] = srgb.slice(1, 4).map((c) => Math.round(Number(c) * 255));
+	return `rgba(${r}, ${g}, ${b}, ${srgb[4] ?? 1})`;
+};
+
 const SHAPES = ":is(rect, circle, ellipse, polygon, path.basic, path.outer-path)";
 const DIAGRAM_CSS = [
-	`.node ${SHAPES}, rect.actor, .note, rect.labelBox { stroke-width: 1.5px; filter: drop-shadow(0 2px 3px var(--diagram-shadow)); }`,
+	`.node ${SHAPES}, rect.actor, .note, rect.labelBox { stroke-width: 1.5px; filter: drop-shadow(0 2px 3px var(--docs-diagram-shadow)); }`,
 	".node rect, rect.actor, rect.note { rx: 12px; ry: 12px; }",
 	...[2, 3, 4, 5].map(
 		(n) =>
-			`.node:nth-of-type(5n + ${n % 5}) ${SHAPES} { fill: var(--diagram-fill-${n}); stroke: var(--diagram-stroke-${n}); }`,
+			`.node:nth-of-type(5n + ${n % 5}) ${SHAPES} { fill: var(--docs-diagram-fill-${n}); stroke: var(--docs-diagram-stroke-${n}); }`,
 	),
 	".nodeLabel, .actor, .messageText, .noteText, .labelText, .loopText { font-weight: 500; }",
 	".cluster rect { rx: 16px; ry: 16px; stroke-dasharray: 6 4; }",
-	".cluster-label .nodeLabel { font-weight: 600; color: var(--text-muted); }",
+	".cluster-label .nodeLabel { font-weight: 600; color: var(--muted-foreground); }",
 	".flowchart-link, .messageLine0, .messageLine1 { stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; }",
 	".actor-line { stroke-dasharray: 4 6; stroke-linecap: round; }",
 	".labelBkg { background: transparent; }",
 	"span.edgeLabel { background: transparent; }",
-	".edgeLabel p { margin: 0; background: var(--diagram-label); padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--text-muted); }",
+	".edgeLabel p { margin: 0; background: var(--docs-diagram-label); padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }",
 	".edgeLabel rect, .edgeLabel .label rect { fill: transparent; }",
 ].join("\n");
 
@@ -441,16 +449,21 @@ if (config.mermaid) {
 		.then((mermaid) => {
 			// Diagrams drawn like a whiteboard: the text font, soft pastel shapes with round
 			// corners, nodes cycling through the palette, and round connectors whose labels sit
-			// on chips. The colours are reader.css's `--diagram-*`.
-			const fontFamily = getComputedStyle(root).getPropertyValue("--font").trim();
+			// on chips. The colours are reader.css's `--docs-diagram-*`.
+			const fontFamily = getComputedStyle(root).getPropertyValue("--font-sans").trim();
 			const fontSize = 14;
 			const draw = () => {
 				blocks.forEach((block, i) => {
 					block.removeAttribute("data-processed");
 					block.textContent = sources[i];
 				});
-				const css = getComputedStyle(root);
-				const color = (name) => css.getPropertyValue(`--diagram-${name}`).trim();
+				// The tokens are color-mix() and light-dark(), which Mermaid can't parse, so each is
+				// resolved on a probe and handed over as rgba().
+				const probe = document.body.appendChild(document.createElement("span"));
+				const color = (name) => {
+					probe.style.color = `var(--docs-diagram-${name})`;
+					return rgb(getComputedStyle(probe).color);
+				};
 				mermaid.initialize({
 					startOnLoad: false,
 					theme: "base",
@@ -489,6 +502,7 @@ if (config.mermaid) {
 					flowchart: { curve: "basis", padding: 12, nodeSpacing: 40, rankSpacing: 48 },
 					sequence: { actorMargin: 64, boxMargin: 12, noteMargin: 12, messageMargin: 40 },
 				});
+				probe.remove();
 				return mermaid.run({ nodes: blocks });
 			};
 			themeChanged.add(() => void draw());
