@@ -26,7 +26,7 @@
  * ```
  */
 import { Effect, Schema, Stream } from "effect";
-import { Command, Component, Subscription } from "effect/ui";
+import { Command, Component, Subscription, type View } from "effect/ui";
 import { HtmlSubscription } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 
@@ -51,6 +51,11 @@ const state = Schema.Struct({
 	menu: Schema.Boolean,
 	/** The colour scheme the theme toggle shows. */
 	scheme: Schema.Literals(["system", "light", "dark"]),
+	/**
+	 * The hrefs of the sidebar links whose pages under them were shown or hidden by
+	 * hand: each is the other way from its default, open around the current Page.
+	 */
+	toggled: Schema.Array(Schema.String),
 });
 export type ShellState = typeof state.Type;
 
@@ -76,6 +81,8 @@ export interface ShellLink {
 	readonly badge?: string | undefined;
 	/** More words the palette finds it by. */
 	readonly keywords?: ReadonlyArray<string> | undefined;
+	/** The pages under it, drawn nested in the sidebar with a button to show or hide them. */
+	readonly children?: ReadonlyArray<ShellLink> | undefined;
 }
 
 /** A hit from the App's own search, in the palette under the matching Pages. */
@@ -120,14 +127,28 @@ export interface ShellOptions<M> {
 	readonly results?: ReadonlyArray<ShellResult> | undefined;
 	/** The search for `results` is running: the palette says so. */
 	readonly loading?: boolean | undefined;
+	/** More in the sidebar, under the links: such as a `Ui.tree` with actions of its own. */
+	readonly sidebar?: unknown;
 }
 
 const SIDEBAR = "ui-shell-sidebar";
 
+/** Every link and the links under it, in nav order, each under its top link's group. */
+const flatten = (nav: ReadonlyArray<ShellLink>, group?: string): ReadonlyArray<ShellLink> =>
+	nav.flatMap((link) => {
+		const own = group === undefined ? link : { ...link, group };
+		return [own, ...flatten(link.children ?? [], own.group)];
+	});
+
+/** Whether the link or one under it is the current Page. */
+const holds = (link: ShellLink, current: string | undefined): boolean =>
+	current !== undefined &&
+	(link.href === current || (link.children ?? []).some((child) => holds(child, current)));
+
 /** The links the palette's search finds, in nav order. */
 const paletteMatches = (nav: ReadonlyArray<ShellLink>, query: string) => {
 	const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-	return nav.filter((link) => {
+	return flatten(nav).filter((link) => {
 		const text = [link.label, link.group ?? "", ...(link.keywords ?? [])].join(" ").toLowerCase();
 		return words.every((word) => text.includes(word));
 	});
@@ -147,7 +168,14 @@ const TOAST_DURATION = 5000;
 /** For a Page that draws `Ui.Shell.view`: its state, the ⌘K key, the scheme and the toasts' time. */
 const helpers = {
 	state,
-	init: { palette: false, query: "", active: 0, menu: false, scheme: "system" } as ShellState,
+	init: {
+		palette: false,
+		query: "",
+		active: 0,
+		menu: false,
+		scheme: "system",
+		toggled: [],
+	} as ShellState,
 	/** ⌘K, or Ctrl+K, opens the palette: one of the Page's `subscriptions`. */
 	shortcut: <M>(state: ShellState, onChange: (state: ShellState) => M) =>
 		HtmlSubscription.shortcuts([
@@ -191,6 +219,59 @@ const helpers = {
 				),
 } as const;
 
+/** A sidebar link, and the pages under it with a button to show or hide them. */
+const linkView = <M>(h: H<M>, o: ShellOptions<M>, link: ShellLink): View.Input<M> => {
+	const plain = {
+		href: link.href,
+		label: link.label,
+		...(link.icon ? { icon: link.icon } : {}),
+		...(link.badge ? { badge: link.badge } : {}),
+		current: link.href === o.current,
+	};
+	if (link.children === undefined || link.children.length === 0)
+		return Ui.sidebarLink(h, plain).key(link.href);
+	const toggled = o.state.toggled.includes(link.href);
+	const open = holds(link, o.current) !== toggled;
+	const id = `${h.id("ui-shell-branch")}-${link.href}`;
+	return h.li
+		.class("ui-sidebar-menu-item")
+		.key(link.href)
+		.children(
+			h.div.class("ui-sidebar-branch").children(
+				h.button
+					.class("ui-sidebar-chevron")
+					.attrs({
+						type: "button",
+						"aria-expanded": open ? "true" : "false",
+						"aria-controls": id,
+						"aria-label": kitText("shell.pagesUnder", { label: link.label }),
+					})
+					.on(
+						"click",
+						o.onChange({
+							...o.state,
+							toggled: toggled
+								? o.state.toggled.filter((href) => href !== link.href)
+								: [...o.state.toggled, link.href],
+						}),
+					)
+					.children(Ui.icon(h, "chevron-right", { "aria-hidden": "true" })),
+				h.a
+					.class("ui-sidebar-link")
+					.attrs({ href: link.href, "aria-current": plain.current ? "page" : undefined })
+					.children(
+						link.icon ? Ui.icon(h, link.icon) : null,
+						h.span.children(link.label),
+						link.badge ? h.span.class("ui-sidebar-badge").children(link.badge) : null,
+					),
+			),
+			h.ul
+				.class("ui-sidebar-menu", "ui-sidebar-submenu")
+				.attrs({ id, hidden: open ? undefined : "" })
+				.children(...link.children.map((child) => linkView(h, o, child))),
+		);
+};
+
 const sidebarView = <M>(h: H<M>, o: ShellOptions<M>) => {
 	const groups = [...new Set(o.nav.map((link) => link.group))];
 	return Ui.sidebar(h, { id: SIDEBAR, label: o.app }).children(
@@ -199,20 +280,11 @@ const sidebarView = <M>(h: H<M>, o: ShellOptions<M>) => {
 			...groups.map((group) =>
 				Ui.sidebarGroup(h, group === undefined ? {} : { label: group }).children(
 					Ui.sidebarMenu(h).children(
-						...o.nav
-							.filter((link) => link.group === group)
-							.map((link) =>
-								Ui.sidebarLink(h, {
-									href: link.href,
-									label: link.label,
-									...(link.icon ? { icon: link.icon } : {}),
-									...(link.badge ? { badge: link.badge } : {}),
-									current: link.href === o.current,
-								}).key(link.href),
-							),
+						...o.nav.filter((link) => link.group === group).map((link) => linkView(h, o, link)),
 					),
 				),
 			),
+			(o.sidebar ?? null) as View.Input<M>,
 		),
 		o.user
 			? Ui.sidebarFooter(h).children(

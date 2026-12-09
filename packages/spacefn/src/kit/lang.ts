@@ -86,6 +86,7 @@ export const KIT_MESSAGES = {
 	"search.clear": "Clear",
 	"search.label": "Search",
 	"search.placeholder": "Search…",
+	"shell.pagesUnder": "Pages under {label}",
 	"shell.results": "Results",
 	"shell.searchPages": "Search pages",
 	"shell.searching": "Searching…",

@@ -98,6 +98,42 @@ describe("Ui.Shell.view", () => {
 		expect(out).not.toContain("No pages found.");
 	});
 
+	it("nests a link's pages, open around the current Page and as toggled", async () => {
+		const tree: ReadonlyArray<ShellLink> = [
+			{
+				label: "Docs",
+				href: "/docs",
+				group: "Wiki",
+				children: [
+					{
+						label: "Guide",
+						href: "/docs/guide",
+						children: [{ label: "Setup", href: "/docs/setup" }],
+					},
+				],
+			},
+			{ label: "Notes", href: "/notes", children: [{ label: "Ideas", href: "/notes/ideas" }] },
+		];
+		expect(Shell.matches(tree, "setup")).toEqual([
+			{ label: "Setup", href: "/docs/setup", group: "Wiki" },
+		]);
+		const out = await render((h) =>
+			Shell.view(h, {
+				app: "Wiki",
+				nav: tree,
+				current: "/docs/setup",
+				state: { ...Shell.init, toggled: ["/notes"] },
+				onChange: () => "changed",
+				sidebar: h.p.class("extra").children("More"),
+			}),
+		);
+		expect(out).toContain('href="/docs/setup" aria-current="page"');
+		expect(out.match(/class="ui-sidebar-chevron"[^>]*aria-expanded="true"/g)).toHaveLength(3);
+		expect(out).not.toMatch(/class="ui-sidebar-menu ui-sidebar-submenu"[^>]*hidden/);
+		expect(out).toContain('aria-label="Pages under Notes"');
+		expect(out).toContain('<p class="extra">More</p>');
+	});
+
 	it("lists a Page linked from two groups once in each", async () => {
 		const out = await render((h) =>
 			Shell.view(h, {
