@@ -155,6 +155,37 @@ export const md = Markdown.make({ languages: [typescript], extensions: [Mention,
 
 `render` returns HTML as it is, so escape what came from the user with `Markdown.escape`.
 
+`Markdown.link` claims the links of one scheme, so a mention can be stored the way GitHub shows it, as its link text. Its links render in untrusted Markdown too, and `resolve` gets each target once, with its text:
+
+```ts [lib/markdown.ts]
+// [@Ada Lovelace](mention:mem_01JF3Z8K…)
+const Member = Markdown.link<User>("mention", {
+	resolve: (links) => Users.byId(links.map((link) => link.target)),
+	render: (link, user) => `<a class="mention">@${Markdown.escape(user?.name ?? link.text)}</a>`,
+});
+```
+
+#### What a render looks things up in
+
+A renderer is costly to make, so make it once, but what it looks things up in often depends on the request, such as the tenant's database. Name that context's type on the extension, and each `resolve` gets it, as a fence's `render` does. `make` infers it from the extensions, and then `render` asks for it:
+
+```ts [lib/markdown.ts]
+interface Lookup {
+	readonly pages: (ids: readonly string[]) => Promise<ReadonlyMap<string, Page>>;
+}
+
+const PageLink = Markdown.inline<Page, Lookup>({
+	pattern: /\[\[(pag_\w+)\]\]/,
+	resolve: (matches, lookup) => lookup.pages(matches),
+	render: (match, page) => (page ? `<a href="/p/${page.id}">${Markdown.escape(page.title)}</a>` : Markdown.escape(match[0])),
+});
+
+export const md = Markdown.make({ extensions: [PageLink] });
+
+// For each request:
+await md.render(body, { context: { pages: (ids) => tenant.pages(ids) } });
+```
+
 ## Its look
 
 A Docs site, and `prose` anywhere in the App, take their colours and fonts from the App's `theme.css`. A handful of tokens are for docs only, each derived from the Kit's so a new Theme looks right without them:
