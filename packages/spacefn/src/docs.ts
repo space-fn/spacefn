@@ -20,6 +20,8 @@ export interface DocsOptions {
 	readonly title?: string;
 	/** The header's logo, a URL such as `/logo.svg`. */
 	readonly logo?: string;
+	/** The image a link to a page shows when shared, a URL such as `/og.png`. */
+	readonly image?: string;
 	/** Each page's "Edit this page" link, from its file's path from the app root. */
 	readonly edit?: (file: string) => string;
 	/** Serve `<base>sitemap.xml`, every page at the request's origin. */
@@ -48,6 +50,9 @@ export interface DocsBundle {
 }
 
 export const DOCS = "~spacefn/docs";
+
+/** Stands for the request's origin in a page's canonical and social links, filled in when it is served. */
+export const DOCS_ORIGIN = "%DOCS_ORIGIN%";
 
 /** A **Docs site**: list it in the App's `uses` and mount `.route` with a route file. */
 export interface DocsSite<Name extends string = string> extends Resource<DocsInfo<Name>> {
@@ -84,6 +89,8 @@ export const docsFile = (
 ): DocsFile | undefined => {
 	const path = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
 	const file = bundle.files[path] ?? bundle.files[`${path}/`];
+	if (file?.type.startsWith("text/html"))
+		return { ...file, body: file.body.replaceAll(DOCS_ORIGIN, origin) };
 	if (file) return file;
 	if (bundle.sitemap && path === `${bundle.base}sitemap.xml`)
 		return { type: "application/xml", body: sitemapXml(origin, bundle.sitemap) };

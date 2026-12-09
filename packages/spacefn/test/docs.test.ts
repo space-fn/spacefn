@@ -7,9 +7,9 @@ import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
 import { DbConnector, resources } from "../src/app-layer.ts";
-import { bundleOf, planDocs } from "../src/codegen/docs.ts";
+import { bundleOf, planDocs, seoHead } from "../src/codegen/docs.ts";
 import type { AppPlan } from "../src/codegen/plan.ts";
-import { Docs, type DocsBundle, docsFile, sitemapXml } from "../src/docs.ts";
+import { Docs, DOCS_ORIGIN, type DocsBundle, docsFile, sitemapXml } from "../src/docs.ts";
 import { httpLayer } from "../src/http/app.ts";
 import type { ManifestRoute } from "../src/manifest.ts";
 import { used } from "./codegen-fixtures.ts";
@@ -42,6 +42,23 @@ describe("docsFile", () => {
 		expect(xml?.body).toContain("<loc>https://a.test/docs/guide/start</loc>");
 		const { sitemap: _, ...plain } = bundle;
 		expect(docsFile(plain, "/docs/sitemap.xml", "https://a.test")).toBeUndefined();
+	});
+});
+
+describe("seoHead", () => {
+	it("links each page at the origin it is served from, filled in by docsFile", () => {
+		const head = seoHead({ title: "Hand & book", image: "/og.png" })({
+			path: "/docs/start",
+			description: 'Say "hi"',
+		});
+		const page = { base: "/docs/", files: { "/docs/start": html(head) } };
+		const served = docsFile(page, "/docs/start", "https://a.test")!.body;
+		expect(served).not.toContain(DOCS_ORIGIN);
+		expect(served).toContain('<link rel="canonical" href="https://a.test/docs/start">');
+		expect(served).toContain('<meta name="description" content="Say &quot;hi&quot;">');
+		expect(served).toContain('<meta property="og:site_name" content="Hand &amp; book">');
+		expect(served).toContain('<meta property="og:image" content="https://a.test/og.png">');
+		expect(seoHead({ title: "h" })({ path: "/", description: "" })).not.toContain("og:image");
 	});
 });
 

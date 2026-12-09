@@ -8,8 +8,9 @@ import { pathToFileURL } from "node:url";
 
 import { Effect } from "effect";
 
-import type { DocsBundle, DocsFile, DocsInfo } from "../docs.ts";
+import { DOCS_ORIGIN, type DocsBundle, type DocsFile, type DocsInfo } from "../docs.ts";
 import { SpaceError } from "../errors.ts";
+import { escapeHtml } from "../html.ts";
 import type { AppPlan } from "./plan.ts";
 import { GENERATED } from "./render-manifest.ts";
 import { GENERATED_JSON } from "./write.ts";
@@ -97,11 +98,33 @@ type RenderSite = (options: {
 	readonly name: string;
 	readonly base: string;
 	readonly logo?: string;
+	readonly head?: (page: { readonly path: string; readonly description: string }) => string;
 	readonly theme?: string;
 	readonly edit?: (file: string) => string;
 	readonly sitemap?: boolean;
 	readonly llms?: boolean;
 }) => Promise<RenderedSite>;
+
+/** A page's description, canonical link and social card, at the origin it is served from. */
+export const seoHead =
+	(info: Pick<DocsInfo, "title" | "image">) =>
+	({ path, description }: { readonly path: string; readonly description: string }): string => {
+		const url = escapeHtml(`${DOCS_ORIGIN}${path === "/" ? "" : path}`);
+		const text = escapeHtml(description);
+		const image = info.image
+			? escapeHtml(info.image.startsWith("/") ? DOCS_ORIGIN + info.image : info.image)
+			: undefined;
+		return [
+			`<meta name="description" content="${text}">`,
+			`<link rel="canonical" href="${url}">`,
+			`<meta property="og:type" content="website">`,
+			`<meta property="og:site_name" content="${escapeHtml(info.title)}">`,
+			`<meta property="og:url" content="${url}">`,
+			`<meta property="og:description" content="${text}">`,
+			...(image ? [`<meta property="og:image" content="${image}">`] : []),
+			`<meta name="twitter:card" content="summary">`,
+		].join("");
+	};
 
 const TYPES: Readonly<Record<string, string>> = {
 	html: "text/html; charset=utf-8",
@@ -201,6 +224,7 @@ export const renderDocs = Effect.fnUntraced(function* (
 							name: info.title,
 							base,
 							...(info.logo ? { logo: info.logo } : {}),
+							head: seoHead(info),
 							...(themeText ? { theme: themeText } : {}),
 							...(info.edit
 								? { edit: (rel: string) => info.edit!(posix.join(info.dir, rel)) }
