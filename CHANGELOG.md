@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.3
+
+### Fixed
+
+- **Commands with optional fields:** a Command whose payload has a `Schema.optional` field given as `undefined` no longer fails in the browser with "Expected JSON value". The field is left out of the request, and `testApp(...).rpc(...)` sends it the same way.
+
 ## 0.14.2
 
 ### Fixed
