@@ -7,6 +7,7 @@ import { app, type AppOptions, type SpaceApp } from "../app.ts";
 import { constantTimeEqual } from "../auth/encoding.ts";
 import { secretToken } from "../auth/signed-token.ts";
 import type { DbConnection } from "../db/connection.ts";
+import { SpaceError } from "../errors.ts";
 import { currentUser } from "../http/access.ts";
 import { MiB, readWith } from "../http/body.ts";
 import { middleware } from "../http/middleware.ts";
@@ -34,6 +35,24 @@ const optional = (name: string) =>
 /** The variable that holds the token, for Apps and Observe. */
 export const tokenVariable = (info: ObserveInfo) => info.token?.name ?? "OBSERVE_TOKEN";
 
+/**
+ * Observe's token. Outside `space dev` a missing one fails boot with
+ * ENV_INVALID: without it Observe takes no telemetry and opens to no one.
+ */
+export const readToken = (manifest: SpaceManifest, info: ObserveInfo) =>
+	Effect.gen(function* () {
+		const name = tokenVariable(info);
+		const token = yield* optional(name);
+		if (token) return Redacted.make(token);
+		if (manifest.dev) return undefined;
+		return yield* new SpaceError({
+			code: "ENV_INVALID",
+			message: `Missing environment variable ${name}: Observe needs its token outside space dev.`,
+			file: "infra/observe.ts",
+			hint: "Make one with `openssl rand -hex 24` and set it in .env.<stage> (a Worker secret on Cloudflare, process env on Bun).",
+		});
+	});
+
 /** Which store: SQLite in `space dev`, else ClickHouse when its URL is set, else Basin, else SQLite. */
 const pickStore = (manifest: SpaceManifest, info: ObserveInfo, connection: DbConnection) =>
 	Effect.gen(function* () {
@@ -54,13 +73,13 @@ const runtimeLayer = (manifest: SpaceManifest, observe: Observe) =>
 		Effect.gen(function* () {
 			const info = observe[INFRA];
 			const connection = observeConnection(yield* ObserveDb);
-			const token = yield* optional(tokenVariable(info));
+			const token = yield* readToken(manifest, info);
 			return {
 				info,
 				access: observe.access,
 				connection,
 				store: yield* pickStore(manifest, info, connection),
-				token: token ? Redacted.make(token) : undefined,
+				token,
 				dev: manifest.dev === true,
 				platform: manifest.platform ?? "bun",
 			};
