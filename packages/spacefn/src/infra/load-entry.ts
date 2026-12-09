@@ -32,8 +32,9 @@ const CLOUDFLARE = "\0space:cloudflare-stub:";
 
 /**
  * Stands in for what only exists in the App's own build: `spacefn/platform`
- * (the Vite plugin's) and `cloudflare:*` (workerd's). Reading the entry only
- * needs its `jobs` and `schedule`, not services that work.
+ * (the Vite plugin's), `cloudflare:*` (workerd's) and a `.md` import's page
+ * (rendered by spacefn-docs). Reading the entry only needs its `jobs` and
+ * `schedule`, not services that work or pages to show.
  */
 export const stubs: Plugin = {
 	name: "spacefn:entry-stubs",
@@ -47,16 +48,18 @@ export const stubs: Plugin = {
 	load: (id) =>
 		id === PLATFORM
 			? 'import { Layer } from "effect";\nexport const platform = () => Layer.empty;\n'
-			: id.startsWith(CLOUDFLARE)
-				? [
-						"export class DurableObject {}",
-						"export class WorkerEntrypoint {}",
-						"export class WorkflowEntrypoint {}",
-						"export class RpcTarget {}",
-						"export const env = {};",
-						"export default {};",
-					].join("\n")
-				: undefined,
+			: id.endsWith(".md")
+				? 'export default { html: "", toc: [], frontmatter: {}, title: undefined };\n'
+				: id.startsWith(CLOUDFLARE)
+					? [
+							"export class DurableObject {}",
+							"export class WorkerEntrypoint {}",
+							"export class WorkflowEntrypoint {}",
+							"export class RpcTarget {}",
+							"export const env = {};",
+							"export default {};",
+						].join("\n")
+					: undefined,
 };
 
 const isSpaceApp = (value: unknown): value is SpaceApp =>

@@ -85,6 +85,8 @@ export default Endpoint.get({ access: "anyone" }).handle(() =>
 
 `Ui.prose(h)` is the same block in an Effect UI page. Only import Markdown you wrote: its HTML is kept as written.
 
+Its `mermaid` blocks draw there too, once the page runs the Kit's client: any Effect UI page does, and an Endpoint's page does when its assets call `defineUi()` from `spacefn/ui/client`. The diagram code loads only on a page that shows one; until then, its source shows.
+
 ## Its look
 
 A Docs site, and `prose` anywhere in the App, take their colours and fonts from the App's `theme.css`. A handful of tokens are for docs only, each derived from the Kit's so a new Theme looks right without them:

@@ -32,7 +32,7 @@ const squarify = (items: ReadonlyArray<Weighted>, box: Box) => {
 	if (total <= 0 || box.width <= 0 || box.height <= 0) return out;
 	const scale = (box.width * box.height) / total;
 	let { x, y, width: w, height: h } = box;
-	const queue = items.toSorted((a, b) => b.value - a.value);
+	const queue = [...items].sort((a, b) => b.value - a.value);
 	while (queue.length) {
 		const side = Math.min(w, h);
 		const row = [queue.shift()!];

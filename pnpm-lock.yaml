@@ -643,6 +643,9 @@ importers:
       postal-mime:
         specifier: ^4.2.1
         version: 4.2.1
+      spacefn-diagram:
+        specifier: workspace:*
+        version: link:../diagram
     devDependencies:
       '@alchemy.run/cloudflare':
         specifier: 'catalog:'

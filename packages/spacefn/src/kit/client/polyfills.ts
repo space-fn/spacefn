@@ -1,3 +1,5 @@
+// oxlint-disable-next-line typescript/triple-slash-reference -- an ambient module type is a script, which no import can load
+/// <reference path="./interestfor.d.ts" />
 /**
  * Loads a polyfill only where the browser lacks the feature: popovers,
  * invoker commands (`command`/`commandfor`) and `interestfor`. Pages on
