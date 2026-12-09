@@ -37,6 +37,7 @@
 		"build": "tsdown",
 		"prepack": "node scripts/examples.ts",
 		"postpack": "node -e \"fs.rmSync('examples', { recursive: true, force: true })\"",
+		"prose": "node scripts/prose.ts",
 		"typecheck": "tsrs --noEmit",
 		"test": "vitest run"
 	},
