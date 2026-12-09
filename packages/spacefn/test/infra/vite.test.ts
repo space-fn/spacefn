@@ -265,6 +265,25 @@ describe("the Bun app", () => {
 			await until(async () => (await (await fetch(`${base}/`)).text()).includes("done in dev"));
 		});
 
+		it("renders an imported .md file to data, and again when it changes", async () => {
+			const file = join(app.root, "app", "about.md");
+			await writeFile(file, "---\ntitle: About\n---\n## Hi\n\n```ts\nconst a = 1;\n```\n");
+			const page = async () =>
+				((await server.ssrLoadModule(file)) as { default: Record<string, unknown> }).default;
+			expect(await page()).toEqual({
+				html: expect.stringContaining('<h2 id="hi">'),
+				toc: [{ depth: 2, text: "Hi", id: "hi" }],
+				frontmatter: { title: "About" },
+				title: "About",
+			});
+			// Highlighted when building: the module is data, with nothing to import.
+			const { code } = (await server.environments.ssr.transformRequest(file))!;
+			expect(code).toContain("shiki");
+			expect(code).not.toMatch(/\bimport\b/);
+			await writeFile(file, "# Changed\n");
+			await until(async () => (await page()).title === "Changed");
+		});
+
 		it("serves an edited server file on the next request", async () => {
 			const file = join(app.root, "app", "routes", "version.ts");
 			const source = await readFile(file, "utf8");

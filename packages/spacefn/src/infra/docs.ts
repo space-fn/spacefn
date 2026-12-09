@@ -17,6 +17,16 @@ export const DOCS_BASE = "/__space/docs/";
 /** What spacefn uses of spacefn-docs. */
 export interface DocsModule {
 	readonly version: string;
+	readonly renderMarkdown: (source: string) => Promise<{
+		readonly html: string;
+		readonly title: string | null;
+		readonly toc: ReadonlyArray<{
+			readonly depth: 2 | 3;
+			readonly text: string;
+			readonly id: string;
+		}>;
+		readonly frontmatter: Readonly<Record<string, string>>;
+	}>;
 	readonly appDocs: (options: { readonly root: string; readonly base: string }) => {
 		readonly handle: (
 			req: IncomingMessage,
