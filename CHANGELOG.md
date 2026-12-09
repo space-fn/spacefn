@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.1
+
+### Fixed
+
+- **The rail holds the start edge:** `Ui.rail` always shows before a sidebar, at the left in left-to-right pages and the right in right-to-left ones, whatever order they are written in, and stays full height as the page scrolls.
+- **The sidebar follows the page's direction:** on a phone it slides in from the right in a right-to-left page, not from the left.
+
 ## 0.16.0
 
 ### Added
