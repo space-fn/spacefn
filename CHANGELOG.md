@@ -10,12 +10,28 @@ Two Platforms remain: Cloudflare, the main one, and Bun, a server in Docker for 
 - **Node is Bun:** `spacefn/node` is `spacefn/bun` (and `spacefn/bun/runtime`), the `Node` Platform is `Bun`, the App option `node` is `bun`, and the platform name `"node"` is `"bun"`. The image runs on Bun only. `create-spacefn --platform node` still works as an alias for `bun`.
 - **Postgres:** the `neon` driver is removed, and no Platform creates Neon projects. A `postgres` database takes its `DB_<NAME>_URL`; on Cloudflare it goes through a Hyperdrive connection made from that URL. Bind a Neon project as a raw Alchemy resource to keep one in the deploy.
 - **Observe on Bun:** telemetry goes to Observe's own SQLite Database by default. ClickHouse is opt-in: `ClickHouse.make` with no URL runs a container, with a `url` it is your own server.
+- **Observe token:** outside `space dev`, Observe fails at boot with `ENV_INVALID` unless `OBSERVE_TOKEN` is set.
+- **Build output:** in a Stack of several Apps, `space build` and `vite build` write each Bun App to `dist/<app>/`; a Stack of one App still writes to `dist/`. A Dockerfile of your own copies `dist/${SPACE_APP}` into its runtime stage, as the generated ones now do.
+- **Channel WebSockets:** a handshake from another site gets 403. A frame over 64 KiB closes the socket with 1009 (raise it per Channel with `maxFrameBytes`, up to 1 MiB), and a client that floods the queue is closed with 1008.
+- **`db:seed --stage`:** it names the databases and asks first, like `migrate:fresh`; without a terminal, pass `--yes`.
 
 ### Added
 
 - `Bun.make({ context, platform })`: deploy to another machine's Docker, such as `"ssh://pi@raspberrypi.local"`, and build the images for `"linux/arm64"` or `"linux/amd64"`.
 - `Bun.make({ domains })`: HTTPS through a Caddy container, one domain per App in Stack order, with certificates from Let's Encrypt.
 - CI builds a scaffolded Bun app's image for `linux/arm64`.
+
+### Fixed
+
+- `make:auth` sign-in redirects stay on the site: `//evil.test`, `/\evil.test` and paths with control characters go to `/`.
+- Hashed Cloudflare assets under `/assets/*` get `Cache-Control: public, max-age=31536000, immutable`.
+- Every generated Dockerfile declares the `SPACE_APP` build argument.
+- A fresh Cloudflare app from `create-spacefn` installs under pnpm without stopping to ask about workerd's build script.
+- Tests of an app inline spacefn, so they get the Vite plugin's entries.
+- The `space` CLI runs in a Bun app: the Cloudflare failed-jobs backend, whose packages a Bun app doesn't install, loads only on Cloudflare.
+- spacefn-docs finds its diagram assets before spacefn-diagram is built.
+- The mini-saas example's `pnpm build` builds both its Apps.
+- `renderMarkdown` says it is for Markdown you wrote: it keeps raw HTML and links as they are.
 
 ## 0.13.0
 
