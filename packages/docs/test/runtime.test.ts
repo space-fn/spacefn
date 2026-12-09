@@ -1,5 +1,5 @@
 import typescript from "shiki/langs/typescript.mjs";
-import { describe, expect, test } from "vitest";
+import { describe, expect, expectTypeOf, test } from "vitest";
 
 import { Markdown } from "../src/runtime.ts";
 
@@ -238,8 +238,8 @@ describe("Markdown link extensions and context", () => {
 
 	test("ask for the context their extensions need", () => {
 		// @ts-expect-error: Member and Tag need a Tenant
-		 (() => md.render("x"));
-		 (() =>
-			Markdown.make({ extensions: [Markdown.fence("x", { render: (code) => code })] }).render("x"));
+		expectTypeOf(md.render).toBeCallableWith("x");
+		const plain = Markdown.make({ extensions: [Markdown.fence("x", { render: (c) => c })] });
+		expectTypeOf(plain.render).toBeCallableWith("x");
 	});
 });
