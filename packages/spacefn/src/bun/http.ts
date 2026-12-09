@@ -2,7 +2,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 
-import { claimSocket, SECURITY_HEADERS, type SocketSession } from "spacefn/internal/runtime";
+import {
+	claimSocket,
+	MAX_FRAME_BYTES,
+	SECURITY_HEADERS,
+	type SocketSession,
+} from "spacefn/internal/runtime";
 
 import { channelUpgrades } from "./upgrade.ts";
 
@@ -210,6 +215,8 @@ export const bunServer = async (options: WebServerOptions): Promise<WebServer> =
 			// Channels with a server's keepalive don't need Bun's idle close.
 			idleTimeout: 0,
 			sendPings: true,
+			// The most any Channel takes; the session holds each to its own limit.
+			maxPayloadLength: MAX_FRAME_BYTES,
 		},
 	});
 	return { url: String(server.url), stop: (force) => server.stop(force) };

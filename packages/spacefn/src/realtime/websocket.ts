@@ -11,7 +11,7 @@ import { Cause, Effect, Queue, Schema, Scope, Stream } from "effect";
 import { HttpServerResponse } from "effect/http";
 
 import type { User } from "../ui/access.ts";
-import { messageCodec, type ChannelInfo } from "./channel.ts";
+import { DEFAULT_MAX_FRAME_BYTES, messageCodec, type ChannelInfo } from "./channel.ts";
 import { channelMessages } from "./subscribe.ts";
 
 /** The header of the App's answer that names the session to upgrade to. Never sent to the client. */
@@ -20,8 +20,18 @@ export const SOCKET_HEADER = "x-space-socket";
 /** How long a session waits for its server to upgrade the connection. */
 const CLAIM_MILLIS = 30_000;
 
+/** How many frames a session holds while `receive` works through them. One more closes the socket. */
+export const MAX_PENDING_FRAMES = 64;
+
 /** Close codes a session sends (RFC 6455, 7.4.1). */
 const INVALID_PAYLOAD = 1007;
+const POLICY_VIOLATION = 1008;
+const TOO_BIG = 1009;
+
+const encoder = new TextEncoder();
+/** The UTF-8 length of `text` is over `max`; it is at most three bytes a UTF-16 unit. */
+const overBytes = (text: string, max: number) =>
+	text.length * 3 > max && encoder.encode(text).length > max;
 
 /** A server's WebSocket, as a session uses it. */
 export interface ChannelSocket {
@@ -74,12 +84,18 @@ export const openSocket = (
 		const scope = yield* Scope.make();
 		const run = Effect.runForkWith(context);
 		const messages = yield* channelMessages(info, params, user).pipe(Scope.provide(scope));
-		const incoming = yield* Queue.unbounded<string>();
+		const incoming = yield* Queue.dropping<string>(MAX_PENDING_FRAMES);
+		const maxFrameBytes = info.maxFrameBytes ?? DEFAULT_MAX_FRAME_BYTES;
+		let socket: ChannelSocket | undefined;
 		const decode: (text: string) => Effect.Effect<unknown, unknown> = info.incoming
 			? Schema.decodeEffect(messageCodec(info.incoming))
 			: () => Effect.fail("This Channel takes no messages");
 		const receive = info.receive ?? (() => Effect.void);
 		let closed = false;
+		const refuse = (code: number, reason: string) => {
+			socket?.close(code, reason);
+			close();
+		};
 		const close = () => {
 			if (closed) return;
 			closed = true;
@@ -89,8 +105,9 @@ export const openSocket = (
 		const fork = (effect: Effect.Effect<unknown, unknown, any>) =>
 			run(Effect.forkIn(effect, scope, { startImmediately: true }));
 		const session: SocketSession = {
-			open: (socket) => {
-				fork(Stream.runForEach(messages, (json) => Effect.sync(() => socket.send(json))));
+			open: (opened) => {
+				socket = opened;
+				fork(Stream.runForEach(messages, (json) => Effect.sync(() => opened.send(json))));
 				// One at a time, in the order they came.
 				fork(
 					Effect.forever(
@@ -99,7 +116,7 @@ export const openSocket = (
 								Effect.matchCauseEffect({
 									onFailure: () =>
 										Effect.sync(() =>
-											socket.close(INVALID_PAYLOAD, "Not a message of this Channel"),
+											opened.close(INVALID_PAYLOAD, "Not a message of this Channel"),
 										),
 									onSuccess: (message) =>
 										receive(message, { user, params }).pipe(
@@ -114,7 +131,10 @@ export const openSocket = (
 				);
 			},
 			message: (text) => {
-				if (!closed) Queue.offerUnsafe(incoming, text);
+				if (closed) return;
+				if (overBytes(text, maxFrameBytes))
+					return refuse(TOO_BIG, `Frames are at most ${maxFrameBytes} bytes`);
+				if (!Queue.offerUnsafe(incoming, text)) refuse(POLICY_VIOLATION, "Too many messages");
 			},
 			close,
 		};
