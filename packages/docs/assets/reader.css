@@ -436,7 +436,7 @@
 
 	/* Diagrams, drawn like a whiteboard on a dotted canvas. spacefn-diagram's stylesheet
 	   colours the drawing with the --docs-diagram-* tokens. */
-	:where(.prose) .diagram-block {
+	:where(.prose) .diagram-figure {
 		position: relative;
 		margin: 1.5rem 0;
 		padding: 1.75rem 1.25rem;
@@ -448,13 +448,13 @@
 		overflow-x: auto;
 		text-align: center;
 	}
-	:where(.prose) .diagram-block pre.diagram-source {
+	:where(.prose) .diagram-figure pre.diagram-source {
 		margin: 0;
 		font: 13px/1.6 var(--font-mono);
 		text-align: left;
 		white-space: pre;
 	}
-	:where(.prose) .diagram-block svg {
+	:where(.prose) .diagram-figure svg {
 		max-width: 100%;
 		height: auto;
 		overflow: visible;
@@ -1020,7 +1020,7 @@
 		font-weight: 550;
 		color: var(--docs-accent);
 	}
-	.diagram-block .diagram-frame {
+	.diagram-figure .diagram-frame {
 		cursor: zoom-in;
 	}
 	.diagram-open {
@@ -1038,7 +1038,7 @@
 		opacity: 0;
 		transition: opacity 0.15s;
 	}
-	.diagram-block:has(svg):hover .diagram-open,
+	.diagram-figure:has(svg):hover .diagram-open,
 	.diagram-open:focus-visible {
 		opacity: 1;
 	}
@@ -1046,7 +1046,7 @@
 		color: var(--foreground);
 	}
 	@media (hover: none) {
-		.diagram-block:has(svg) .diagram-open {
+		.diagram-figure:has(svg) .diagram-open {
 			opacity: 1;
 		}
 	}

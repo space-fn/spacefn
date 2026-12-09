@@ -396,7 +396,7 @@ stage.addEventListener("dblclick", (event) => {
 // the source shows instead. Its SVG is coloured by reader.css's `--docs-diagram-*`, so it
 // follows the theme without being drawn again.
 if (config.diagram) {
-	const blocks = [...d.querySelectorAll(".diagram-block")];
+	const blocks = [...d.querySelectorAll(".diagram-figure")];
 	for (const block of blocks) {
 		const button = d.createElement("button");
 		button.type = "button";

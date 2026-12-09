@@ -249,7 +249,7 @@ export const renderMarkdown = async (source: string): Promise<Rendered> => {
 				const info = parseInfo(lang ?? "");
 				if (info.lang === "mermaid") {
 					diagrams = true;
-					return `<div class="diagram-block"><pre class="diagram-source">${escapeHtml(text)}</pre></div>`;
+					return `<div class="diagram-figure"><pre class="diagram-source">${escapeHtml(text)}</pre></div>`;
 				}
 				return codeBlock(info.lang, info.title, highlight(shiki, text, info.lang, info.meta));
 			},
