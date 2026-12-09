@@ -77,3 +77,10 @@ body:not(:has(.ui-shell)) {
 		text-decoration: underline;
 	}
 }
+
+/* /about: Markdown in the Kit's prose. */
+.about {
+	max-width: 48rem;
+	margin: 0 auto;
+	padding: calc(var(--spacing) * 10) calc(var(--spacing) * 6);
+}
