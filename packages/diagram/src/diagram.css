@@ -26,11 +26,14 @@
 @import "./types/xychart/xychart.css";
 
 .diagram {
-	max-width: 100%;
-	height: auto;
 	overflow: visible;
 	font-family: inherit;
 	color: var(--docs-diagram-text);
+}
+/* On the page a diagram shrinks to fit; a full-screen copy outside the frame keeps its size. */
+.diagram-frame > .diagram {
+	max-width: 100%;
+	height: auto;
 }
 .diagram text {
 	fill: var(--docs-diagram-text);

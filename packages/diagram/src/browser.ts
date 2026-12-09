@@ -13,7 +13,8 @@ const describe = (error: DiagramError) =>
 const run = (elements: Iterable<Element>) => {
 	for (const node of elements) {
 		const source = node.textContent ?? "";
-		const family = getComputedStyle(node).fontFamily || "sans-serif";
+		// The drawing replaces the element, so its text takes the parent's font, not a <pre>'s.
+		const family = getComputedStyle(node.parentElement ?? node).fontFamily || "sans-serif";
 		const program = render(source).pipe(
 			Effect.match({
 				onSuccess: (svg) => `<div class="diagram-frame">${svg}</div>`,
