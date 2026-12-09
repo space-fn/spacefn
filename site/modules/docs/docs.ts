@@ -11,10 +11,20 @@ import { pages } from "./pages.gen.js";
 // Pages change only with a deploy; caches may keep them a few minutes.
 const CACHE = { "cache-control": "public, max-age=300" };
 
-/** The page at `path`, with the site's URL filled in. */
+/**
+ * The page at `path`, with the site's URL filled in. With `.md` (`/guides/routes.md`, or
+ * `/index.md` for `/`), its Markdown instead, for agents.
+ */
 export const page = Effect.fn("Docs.page")(function* (path: string) {
-	const found = Object.hasOwn(pages, path) ? pages[path] : undefined;
+	const markdown = path.endsWith(".md");
+	const at = markdown ? path.slice(0, -".md".length).replace(/^\/index$/, "/") : path;
+	const found = Object.hasOwn(pages, at) ? pages[at] : undefined;
 	if (!found) return yield* new NotFound({ message: `No page at ${path}` });
+	if (markdown)
+		return HttpServerResponse.text(found.markdown, {
+			contentType: "text/markdown; charset=utf-8",
+			headers: CACHE,
+		});
 	const origin = yield* SiteUrl;
 	return HttpServerResponse.text(found.html.replaceAll(ORIGIN, origin), {
 		contentType: "text/html; charset=utf-8",

@@ -5,6 +5,8 @@ export interface DocsPage {
 	readonly description: string;
 	/** The whole page, with the site's URL as ORIGIN. */
 	readonly html: string;
+	/** The page as Markdown, served at the page's path with `.md` (`/index.md` for `/`). */
+	readonly markdown: string;
 }
 
 /** Every page, by its URL path: `/`, `/guides`, `/guides/routes`. */

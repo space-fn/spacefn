@@ -36,6 +36,17 @@ describe("the docs site", () => {
 		}),
 	);
 
+	it.effect("serves each page as Markdown at its path with .md", () =>
+		Effect.gen(function* () {
+			const { response, body } = yield* get("/folders/app/routes.md");
+			expect(response.status).toBe(200);
+			expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+			expect(body).toMatch(/^# /);
+			expect((yield* get("/index.md")).body).toMatch(/^# /);
+			expect((yield* get("/nope.md")).response.status).toBe(404);
+		}),
+	);
+
 	it.effect("lists every page in the sitemap, which robots.txt names", () =>
 		Effect.gen(function* () {
 			const sitemap = (yield* get("/sitemap.xml")).body;

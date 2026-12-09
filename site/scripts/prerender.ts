@@ -23,7 +23,10 @@ const started = performance.now();
 const site = await renderSite({ dir: contentDir, name: NAME, version, logo: "/logo.svg", head });
 
 const pages = Object.fromEntries(
-	site.pages.map(({ path, title, description, html }) => [path, { title, description, html }]),
+	site.pages.map(({ path, title, description, html, markdown }) => [
+		path,
+		{ title, description, html, markdown },
+	]),
 );
 writeFileSync(
 	join(root, "modules", "docs", "pages.gen.js"),
