@@ -109,10 +109,6 @@
 		);
 		--docs-diagram-note: var(--docs-diagram-fill-5);
 		--docs-diagram-note-stroke: var(--docs-diagram-stroke-5);
-		--docs-diagram-shadow: light-dark(
-			color-mix(in srgb, var(--foreground) 8%, transparent),
-			rgb(0 0 0 / 35%)
-		);
 	}
 }
 
