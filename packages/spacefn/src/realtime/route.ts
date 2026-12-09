@@ -5,12 +5,28 @@
 import { Effect, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { BadRequest, NotFound } from "../errors.ts";
+import { BadRequest, Forbidden, NotFound } from "../errors.ts";
+import { isSameSite } from "../http/csrf.ts";
 import { handleErrors } from "../http/respond.ts";
 import { CHANNELS_PATH, type ChannelInfo } from "./channel.ts";
 import { sseResponse } from "./sse.ts";
 import { admit } from "./subscribe.ts";
 import { openSocket } from "./websocket.ts";
+
+/**
+ * The handshake came from a page of this site, by `csrf`'s rule. One with
+ * neither header isn't from a browser, so no page could have forged it.
+ */
+const sameSiteHandshake = (request: HttpServerRequest.HttpServerRequest) => {
+	const signals = {
+		origin: request.headers["origin"],
+		secFetchSite: request.headers["sec-fetch-site"],
+	};
+	if (signals.origin === undefined && signals.secFetchSite === undefined) return true;
+	const own = new URL(request.originalUrl, `http://${request.headers["host"] ?? "localhost"}`)
+		.origin;
+	return isSameSite(signals, own, []);
+};
 
 /** The Channels' route, when the App has any that aren't `"rpc"`. */
 export const channelsRoute = (channels: readonly ChannelInfo[]) =>
@@ -36,6 +52,9 @@ export const channelsRoute = (channels: readonly ChannelInfo[]) =>
 							status: 426,
 							headers: { upgrade: "websocket" },
 						});
+					// A browser sends the user's cookies with any page's handshake: only this site's may open one.
+					if (info.transport === "websocket" && !sameSiteHandshake(request))
+						return yield* new Forbidden({ message: "Cross-site WebSocket refused" });
 					const params = (yield* Schema.decodeUnknownEffect(info.params)(
 						Object.fromEntries(url.searchParams),
 					).pipe(
