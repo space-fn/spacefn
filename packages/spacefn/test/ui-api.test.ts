@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Context, Effect, Layer, Option, Ref, Schema } from "effect";
+import { Cause, Context, Effect, Exit, Layer, Option, Ref, Schema, Stream } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { Route } from "effect/ui";
 import { Html } from "effect/ui/html";
@@ -10,7 +10,7 @@ import { Api, RPC_MAX_BYTES } from "../src/http/api.ts";
 import { Endpoint } from "../src/http/route.ts";
 import { clientAddress } from "../src/services/rate-limiter.ts";
 import { pageView } from "../src/ui-internal.ts";
-import { apiServices, RPC_PATH } from "../src/ui/api.ts";
+import { apiServices, remote, RPC_PATH } from "../src/ui/api.ts";
 import { Command, FieldErrors, Query } from "../src/ui/define.ts";
 import { decodeSearch, Page } from "../src/ui/page.ts";
 import { serve } from "./serve.ts";
@@ -45,6 +45,12 @@ const WhoAmI = Query.make("WhoAmI", {
 	success: Schema.String,
 	access: "anyone",
 	staleTime: "1 second",
+});
+
+const Live = Query.make("Live", {
+	success: Schema.Number,
+	access: "anyone",
+	refreshOn: [],
 });
 
 const shared = { ListTodos, FindTodo, AddTodo, Explode, WhoAmI, notAService: 1 };
@@ -192,6 +198,30 @@ describe("Query and Command", () => {
 		// Not signed in: access is not a declared error, so the page sees a defect.
 		expect(await failure("AddTodo", { title: "Ship" })).toMatchObject({ _tag: "Defect" });
 		expect(await failure("Explode", {})).toMatchObject({ _tag: "Defect" });
+	});
+
+	it("gives the browser a Query's server defect as a failure, and a broken connection as a defect", async () => {
+		const services = apiServices([shared, { Live }]);
+		const service = (key: string) => services.find((found) => found.key === key)!;
+		const boom = new Error("boom");
+		const broken = { _tag: "RpcClientError" };
+		const dies = () => Effect.die(boom);
+		const run = (effect: unknown) =>
+			Effect.runPromiseExit(effect as Effect.Effect<unknown, unknown>);
+		const reasons = (exit: Exit.Exit<unknown, unknown>) =>
+			Exit.isFailure(exit) ? exit.cause.reasons.map((reason) => reason._tag) : [];
+
+		const query = await run(remote(dies, service("ListTodos"))({}));
+		expect(reasons(query)).toEqual(["Fail"]);
+		expect(Exit.isFailure(query) && Cause.squash(query.cause)).toBe(boom);
+		const live = await run(
+			Stream.runDrain(remote(() => Stream.die(boom), service("Live"))({}) as never),
+		);
+		expect(reasons(live)).toEqual(["Fail"]);
+		expect(reasons(await run(remote(() => Effect.fail(broken), service("ListTodos"))({})))).toEqual(
+			["Die"],
+		);
+		expect(reasons(await run(remote(dies, service("Explode"))({})))).toEqual(["Die"]);
 	});
 
 	it("makes field errors from a payload's schema", () => {

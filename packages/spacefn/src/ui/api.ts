@@ -120,19 +120,32 @@ const isClientError = (error: unknown) => Predicate.isTagged(error, "RpcClientEr
 
 type FlatClient = (tag: string, payload: unknown) => any;
 
-/** A service's browser implementation: the RPC, with a broken connection as a defect. */
-const remote = (client: FlatClient, service: ApiService) => (payload: unknown) => {
-	const send = (sent: unknown) =>
-		Effect.catchIf(client(service.key, sent), isClientError, (e) => Effect.die(e));
+/**
+ * A service's browser implementation: the RPC, with a broken connection as a
+ * defect. A Query's defect from the server, an error its handler doesn't
+ * declare, is a failure, so the Query's result fails and the Page keeps drawing.
+ */
+export const remote = (client: FlatClient, service: ApiService) => (payload: unknown) => {
 	if (service.live)
 		return Stream.catchIf(
-			client(service.key, payload) as Stream.Stream<unknown, unknown>,
+			Stream.catchDefect(
+				client(service.key, payload) as Stream.Stream<unknown, unknown>,
+				Stream.fail,
+			),
 			isClientError,
 			(e) => Stream.die(e),
 		);
-	if (service.info.kind === "query") return send(payload);
+	const send = (sent: unknown, query: boolean) =>
+		Effect.catchIf(
+			query
+				? Effect.catchDefect(client(service.key, sent), Effect.fail)
+				: client(service.key, sent),
+			isClientError,
+			(e) => Effect.die(e),
+		);
+	if (service.info.kind === "query") return send(payload, true);
 	// Checked here first, so a bad form fails without a round trip.
-	return Effect.flatMap(encodeCommand(service, payload), send);
+	return Effect.flatMap(encodeCommand(service, payload), (sent) => send(sent, false));
 };
 
 /** `value` as JSON carries it: object keys holding `undefined` left out. */
