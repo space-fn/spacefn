@@ -14,9 +14,31 @@ const describe = (error: DiagramError) =>
 		? `Line ${error.line}, column ${error.column}: ${error.message}`
 		: `Line ${error.line}: ${error.message}`;
 
-/** Replaces each element's text (a diagram's source) with its drawing, or with the error naming the line. */
+/**
+ * Wires a figure's Source toggle, if it has one: it swaps the drawing for the highlighted
+ * source (`.diagram-code`) and back.
+ */
+const wireToggle = (figure: Element | null) => {
+	const toggle = figure?.querySelector<HTMLButtonElement>(".diagram-toggle");
+	const code = figure?.querySelector<HTMLElement>(".diagram-code");
+	if (!figure || !toggle || !code || toggle.dataset.wired) return;
+	toggle.dataset.wired = "";
+	toggle.addEventListener("click", () => {
+		const showing = Boolean(code.hidden);
+		code.hidden = !showing;
+		figure.classList.toggle("diagram-showing-source", showing);
+		toggle.textContent = showing ? "Diagram" : "Source";
+		toggle.setAttribute("aria-pressed", String(showing));
+	});
+};
+
+/**
+ * Replaces each element's text (a diagram's source) with its drawing, or with the error
+ * naming the line, and wires its figure's Source toggle.
+ */
 export const run = (elements: Iterable<Element>): void => {
 	for (const node of elements) {
+		wireToggle(node.parentElement);
 		const source = node.textContent ?? "";
 		// The drawing replaces the element, so its text takes the parent's font, not a <pre>'s.
 		const family = getComputedStyle(node.parentElement ?? node).fontFamily || "sans-serif";

@@ -123,7 +123,7 @@ export const parseInfo = (info: string): { lang: string; title: string | null; m
 
 const THEMES = { light: "github-light", dark: "github-dark" } as const;
 const ALIASES: Record<string, string> = { sh: "bash", shell: "bash", zsh: "bash", console: "bash" };
-const PLAIN = new Set(["", "text", "txt", "plain", "mermaid"]);
+const PLAIN = new Set(["", "text", "txt", "plain"]);
 
 let highlighter: Promise<Highlighter> | undefined;
 const getHighlighter = () =>
@@ -161,6 +161,15 @@ const codeBlock = (lang: string, title: string | null, inner: string): string =>
 		: "";
 	return `${BLOCK}<div class="code-block" data-lang="${escapeHtml(lang)}"${title ? ` data-title="${escapeHtml(title)}"` : ""}>${head}${inner}</div>`;
 };
+
+/**
+ * A `mermaid` block: its source for spacefn-diagram to draw, and the same source highlighted,
+ * hidden until the toggle beside the drawing shows it.
+ */
+const diagramFigure = (text: string, highlighted: string): string =>
+	`<div class="diagram-figure"><pre class="diagram-source">${escapeHtml(text)}</pre>` +
+	`<div class="diagram-code" hidden>${codeBlock("mermaid", null, highlighted).replace(BLOCK, "")}</div>` +
+	`<div class="diagram-actions"><button type="button" class="diagram-toggle" aria-pressed="false">Source</button></div></div>`;
 
 /** `<code-group>` around fenced blocks: one tab per block, named by its `[title]` or language. */
 export const codeGroups = (html: string): string =>
@@ -249,7 +258,7 @@ export const renderMarkdown = async (source: string): Promise<Rendered> => {
 				const info = parseInfo(lang ?? "");
 				if (info.lang === "mermaid") {
 					diagrams = true;
-					return `<div class="diagram-figure"><pre class="diagram-source">${escapeHtml(text)}</pre></div>`;
+					return diagramFigure(text, highlight(shiki, text, info.lang, ""));
 				}
 				return codeBlock(info.lang, info.title, highlight(shiki, text, info.lang, info.meta));
 			},
