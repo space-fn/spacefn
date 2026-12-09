@@ -413,7 +413,7 @@ stage.addEventListener("dblclick", (event) => {
 	zoom(2, event.clientX - rect.left, event.clientY - rect.top);
 });
 
-// Mermaid, from a CDN: offline, the diagram's source shows instead.
+// Mermaid, served with the reader: until it loads, or if it fails, the source shows instead.
 if (config.mermaid) {
 	const blocks = [...d.querySelectorAll("pre.mermaid")];
 	const sources = blocks.map((block) => block.textContent);
@@ -431,8 +431,14 @@ if (config.mermaid) {
 		block.addEventListener("click", show);
 		block.parentElement.append(button);
 	}
-	import(config.mermaid)
-		.then(({ default: mermaid }) => {
+	new Promise((done, fail) => {
+		const script = d.createElement("script");
+		script.src = config.mermaid;
+		script.onload = () => done(window.mermaid);
+		script.onerror = fail;
+		d.head.append(script);
+	})
+		.then((mermaid) => {
 			// Diagrams drawn like a whiteboard: the text font, soft pastel shapes with round
 			// corners, nodes cycling through the palette, and round connectors whose labels sit
 			// on chips. The colours are reader.css's `--diagram-*`.

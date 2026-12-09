@@ -548,9 +548,15 @@ importers:
 
   packages/docs:
     dependencies:
+      '@mermaid-js/tiny':
+        specifier: 12.4.1
+        version: 12.4.1
       '@shikijs/transformers':
         specifier: ^4.6.0
         version: 4.6.0
+      '@tabler/icons':
+        specifier: 3.56.0
+        version: 3.56.0
       marked:
         specifier: ^18.2.1
         version: 18.2.1
@@ -1502,6 +1508,10 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@mermaid-js/tiny@12.4.1':
+    resolution: {integrity: sha512-7J/PqHLNKM3ElSIHuhnmGXZ+Qca9OAQVubhKvAD+6Rd+9OM7mdCBPH6uw4/TcmTqRTThIcOxgwl8WEL/WLdDQA==}
+    engines: {node: '>=22.12.0'}
+
   '@napi-rs/keyring-darwin-arm64@1.3.0':
     resolution: {integrity: sha512-pl76hJvdYUBn6I24bXiOBMA9nbDapo3I5B+f3OorjDU4dUMSypXeKbOVehJe8fhgTiH24flMyTS3aAIy43xegQ==}
     engines: {node: '>= 10'}
@@ -2312,6 +2322,9 @@ packages:
     resolution: {integrity: sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ==}
     peerDependencies:
       acorn: ^8.9.0
+
+  '@tabler/icons@3.56.0':
+    resolution: {integrity: sha512-kQ5lou/qy7PxE6DekLxGWC/DV9F2OXEwDBQ/RhSc7NbB/XvZijZBLFGLHvPJRcKabqjKgCkR3VhbasZe1eaM9w==}
 
   '@tailwindcss/node@4.3.5':
     resolution: {integrity: sha512-yT53FzV4ke0cr/BguDxhWMpm5MJu1O2muzk+tKw6lKHjODAsYArBbWwFbJiaksfzFv1tpkO9QHGzmfs1hJT66g==}
@@ -4630,6 +4643,8 @@ snapshots:
   '@libsql/win32-x64-msvc@0.5.29':
     optional: true
 
+  '@mermaid-js/tiny@12.4.1': {}
+
   '@napi-rs/keyring-darwin-arm64@1.3.0':
     optional: true
 
@@ -5099,6 +5114,8 @@ snapshots:
     dependencies:
       acorn: 8.19.0
     optional: true
+
+  '@tabler/icons@3.56.0': {}
 
   '@tailwindcss/node@4.3.5':
     dependencies:
