@@ -319,9 +319,10 @@ const deployApp = (
 		const rules = yield* wafRules(options, Boolean(process.env.ALCHEMY_DEV));
 		const stage = yield* Alchemy.Stage;
 		const bindings: Record<string, any> = {
-			// Kv and Blob. R2 must be enabled on the account.
+			// Kv and Blob. R2 must be enabled on the account. Buckets are emptied first when destroyed,
+			// since R2 won't delete one with files in it; retained stages never destroy them.
 			KV: yield* app.shared("KV", app.keep(CF.KV.Namespace("KV"))),
-			BLOB: yield* app.shared("BLOB", app.keep(CF.R2.Bucket("BLOB"))),
+			BLOB: yield* app.shared("BLOB", app.keep(CF.R2.Bucket("BLOB", { forceDestroy: true }))),
 			// The Durable Objects behind Bus and RateLimiter.
 			SPACE_BUS: CF.DurableObject("SpaceBus"),
 			SPACE_RATE_LIMITER: CF.DurableObject("SpaceRateLimiter"),
@@ -348,7 +349,12 @@ const deployApp = (
 		for (const { binding, directUploads } of app.buckets) {
 			const bucket = yield* app.shared(
 				binding,
-				app.keep(CF.R2.Bucket(binding, directUploads ? { cors: R2_UPLOAD_CORS } : {})),
+				app.keep(
+					CF.R2.Bucket(binding, {
+						forceDestroy: true,
+						...(directUploads ? { cors: R2_UPLOAD_CORS } : {}),
+					}),
+				),
 			);
 			bindings[binding] = bucket;
 			if (directUploads)
