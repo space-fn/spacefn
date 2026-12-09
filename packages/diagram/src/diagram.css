@@ -17,6 +17,13 @@
 @import "./types/block/block.css";
 @import "./types/c4/c4.css";
 @import "./types/architecture/architecture.css";
+@import "./types/packet/packet.css";
+@import "./types/pie/pie.css";
+@import "./types/quadrant/quadrant.css";
+@import "./types/radar/radar.css";
+@import "./types/sankey/sankey.css";
+@import "./types/treemap/treemap.css";
+@import "./types/xychart/xychart.css";
 
 .diagram {
 	max-width: 100%;

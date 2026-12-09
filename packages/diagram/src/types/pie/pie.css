@@ -1,0 +1,34 @@
+.diagram-pie .diagram-hue-1 {
+	--hue-fill: var(--docs-diagram-fill);
+	--hue-stroke: var(--docs-diagram-stroke);
+}
+.diagram-pie .diagram-hue-2 {
+	--hue-fill: var(--docs-diagram-fill-2);
+	--hue-stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-pie .diagram-hue-3 {
+	--hue-fill: var(--docs-diagram-fill-3);
+	--hue-stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-pie .diagram-hue-4 {
+	--hue-fill: var(--docs-diagram-fill-4);
+	--hue-stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-pie .diagram-hue-5 {
+	--hue-fill: var(--docs-diagram-fill-5);
+	--hue-stroke: var(--docs-diagram-stroke-5);
+}
+.diagram-pie .diagram-pie-wedge,
+.diagram-pie .diagram-legend-swatch {
+	fill: var(--hue-fill);
+	stroke: var(--hue-stroke);
+	stroke-width: 1.5;
+	stroke-linejoin: round;
+}
+.diagram-pie .diagram-legend-swatch {
+	rx: 3px;
+}
+.diagram-pie .diagram-pie-percent {
+	font-size: 12px;
+	font-weight: 600;
+}

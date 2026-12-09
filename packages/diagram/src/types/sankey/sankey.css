@@ -1,0 +1,36 @@
+.diagram-sankey .diagram-hue-1 {
+	--hue-fill: var(--docs-diagram-fill);
+	--hue-stroke: var(--docs-diagram-stroke);
+}
+.diagram-sankey .diagram-hue-2 {
+	--hue-fill: var(--docs-diagram-fill-2);
+	--hue-stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-sankey .diagram-hue-3 {
+	--hue-fill: var(--docs-diagram-fill-3);
+	--hue-stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-sankey .diagram-hue-4 {
+	--hue-fill: var(--docs-diagram-fill-4);
+	--hue-stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-sankey .diagram-hue-5 {
+	--hue-fill: var(--docs-diagram-fill-5);
+	--hue-stroke: var(--docs-diagram-stroke-5);
+}
+.diagram-sankey .diagram-sankey-node {
+	fill: var(--hue-stroke);
+	stroke: none;
+}
+.diagram-sankey .diagram-sankey-link {
+	fill: var(--hue-stroke);
+	fill-opacity: 0.3;
+	stroke: none;
+}
+.diagram-sankey .diagram-sankey-label {
+	font-size: 12px;
+	stroke: var(--docs-diagram-canvas);
+	stroke-width: 3px;
+	stroke-linejoin: round;
+	paint-order: stroke;
+}
