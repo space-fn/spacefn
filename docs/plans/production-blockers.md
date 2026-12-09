@@ -18,7 +18,7 @@ Constraints:
    - `space jobs` failed-job commands still work for Cloudflare apps;
    - a test guards it.
 
-   Status: todo
+   Status: done (90ac05c5)
 
 2. **Every Dockerfile declares `ARG SPACE_APP`.** Area:
    - the build stage of `packages/create-spacefn/platforms/bun/configs/Dockerfile`;
@@ -29,11 +29,11 @@ Constraints:
    - `docker build --build-arg SPACE_APP=observe` reaches `vite build` with the value set (a minimal probe is fine if a full image can't install workspace dependencies);
    - the new test passes.
 
-   Status: todo
+   Status: done (6ee66897, merged 5ffcf67e)
 
 3. **A fresh clone installs before any package is built.** Area: `packages/docs/src/assets.ts` and the docs render path that resolves `spacefn-diagram/browser.js` and `diagram.css`. If needed, also `packages/diagram/package.json` exports, and `.github/workflows/ci.yml` only as a last resort. Done when, with `packages/diagram/dist` removed, `pnpm install --frozen-lockfile` exits 0 and the built site still serves the diagram script and style.
 
-   Status: todo
+   Status: done (ee1663b8, merged 1c7585c6)
 
 4. **Cloudflare scaffolds install and pass their own tests.** Area:
    - the Cloudflare Vite plugin in `packages/spacefn/src/infra/vite.ts`, so Vitest inlines `spacefn` (the Bun plugin already sets `noExternal`), or the scaffold's `configs/vitest.ts`;
@@ -41,7 +41,7 @@ Constraints:
 
    Done when a Cloudflare app scaffolded from packed tarballs in `$TMPDIR` passes `pnpm install`, `typecheck`, `test` and `build`.
 
-   Status: todo
+   Status: done (d2871355, 2c9a88e9, merged aa638507)
 
 ## Wave 2
 
@@ -50,6 +50,6 @@ Constraints:
    - scaffold a Bun app and a Cloudflare app from packed tarballs, and run install, typecheck, test and build in each;
    - a fresh install with `packages/diagram/dist` removed.
 
-   Status: todo
+   Status: done (check, test, Bun and Cloudflare tarball scaffolds, fresh clone install all pass)
 
 Landing: merge
