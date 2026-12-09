@@ -133,7 +133,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] ||
-            ! git diff --quiet "$BASE" HEAD -- site packages/docs packages/spacefn/src packages/spacefn/package.json pnpm-lock.yaml; then
+            ! git diff --quiet "$BASE" HEAD -- site packages/docs packages/diagram packages/spacefn/src packages/spacefn/package.json pnpm-lock.yaml; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
             echo "The site's sources haven't changed since the last release"
@@ -147,6 +147,9 @@ jobs:
           node-version: 26.13.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        if: steps.check.outputs.deploy == 'true'
+      # The site bundles spacefn-diagram's dist/browser.js for its diagrams.
+      - run: pnpm --filter spacefn-diagram build
         if: steps.check.outputs.deploy == 'true'
       - name: Deploy the site
         if: steps.check.outputs.deploy == 'true'
