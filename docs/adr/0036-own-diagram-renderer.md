@@ -1,6 +1,6 @@
 # Diagrams use our own parser and renderer, not Mermaid
 
-Theming Mermaid meant overriding its output after it drew (id-scoped CSS beaten with `!important`, boxes redrawn in JS, a full redraw on every theme toggle), and each fix left contrast gaps in other diagram types. So spacefn-diagram reads a documented subset of Mermaid syntax for all 22 diagram types with its own parser, lays out graphs with @dagrejs/dagre, and draws SVG in the browser that carries only classes, coloured by **Prose** from the **Theme**'s tokens. It is written with Effect for robustness: Schema-typed trees, tagged parse errors with line numbers, and services for what differs between browser and tests (text measuring). Mermaid stays until every type is covered, then is removed in one switch.
+Theming Mermaid meant overriding its output after it drew (id-scoped CSS beaten with `!important`, boxes redrawn in JS, a full redraw on every theme toggle), and each fix left contrast gaps in other diagram types. So spacefn-diagram reads a documented subset of Mermaid syntax for all 22 diagram types with its own parser, lays out graphs with @dagrejs/dagre, and draws SVG in the browser that carries only classes, coloured by **Prose** from the **Theme**'s tokens. It is written with Effect for robustness: Schema-typed trees, tagged parse errors with line numbers, and services for what differs between browser and tests (text measuring). Mermaid was removed in one switch once every type was covered.
 
 ## Considered options
 
