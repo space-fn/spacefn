@@ -1,0 +1,15 @@
+---
+title: Request flow
+---
+flowchart LR
+  user([Visitor]) --> edge{Cached?}
+  edge -->|yes| hit[Serve from cache]
+  edge -- no --> app[[App server]]
+  subgraph backend [Back end]
+    app --> db[(Database)]
+    app -.-> queue>Queue]
+  end
+  queue --> worker((Worker))
+  worker ==> db
+  hit --- done(((Done)))
+  app --> done

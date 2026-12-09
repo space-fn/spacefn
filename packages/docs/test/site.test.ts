@@ -99,16 +99,19 @@ describe("renderSite under a base, with every option", async () => {
 		expect(page("/docs").markdown).toContain("[b](/docs/b.md)");
 	});
 
-	test("serves Mermaid and the used icons itself, not from a CDN", () => {
+	test("serves spacefn-diagram and the used icons itself, not from a CDN", () => {
 		expect(names).toEqual([
 			"reader.css",
 			"reader.js",
 			"search.json",
-			"mermaid.js",
+			"diagram.js",
+			"diagram.css",
 			"icons/outline/rocket.svg",
 			"icons/filled/heart.svg",
 		]);
-		expect(page("/docs/b").html).toContain('"mermaid":"/docs/_/mermaid.js"');
+		expect(page("/docs/b").html).toContain(
+			'"diagram":{"script":"/docs/_/diagram.js","style":"/docs/_/diagram.css"}',
+		);
 		expect(site.pages.map((p) => p.html).join("")).not.toContain("cdn.jsdelivr.net");
 		for (const asset of site.assets) if ("file" in asset) expect(existsSync(asset.file)).toBe(true);
 	});
@@ -128,7 +131,7 @@ describe("renderSite under a base, with every option", async () => {
 	});
 });
 
-test("renderSite leaves out the sitemap, llms.txt, Mermaid and edit links unless asked", async () => {
+test("renderSite leaves out the sitemap, llms.txt, diagrams and edit links unless asked", async () => {
 	const site = await renderSite({ dir: docs({ "index.md": "# A\n" }), name: "A" });
 	expect(site.sitemap).toBeUndefined();
 	expect(site.llms).toBeUndefined();

@@ -203,7 +203,7 @@ export const createReader = (options: ReaderOptions): Reader => {
 				title: content.title,
 				html: content.html,
 				toc: content.rendered?.toc ?? [],
-				mermaid: content.rendered?.mermaid ?? false,
+				diagrams: content.rendered?.diagrams ?? false,
 				base,
 				sources: await Promise.all(shown.map(viewOf)),
 				source: view,

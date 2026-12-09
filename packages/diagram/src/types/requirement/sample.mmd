@@ -1,0 +1,33 @@
+---
+title: Checkout requirements
+---
+requirementDiagram
+  requirement checkout {
+    id: 1
+    text: A visitor can pay for a cart
+    risk: High
+    verifymethod: Test
+  }
+  performanceRequirement fast_pay {
+    id: 1.1
+    text: Payment confirms in under 2s
+    risk: Medium
+    verifymethod: Analysis
+  }
+  designConstraint pci {
+    id: 1.2
+    text: Card data never touches our servers
+    risk: High
+    verifymethod: Inspection
+  }
+  element payment_form {
+    type: Component
+    docref: src/checkout/form.ts
+  }
+  element e2e {
+    type: Test suite
+  }
+  checkout - contains -> fast_pay
+  checkout - contains -> pci
+  payment_form - satisfies -> checkout
+  e2e - verifies -> fast_pay

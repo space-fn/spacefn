@@ -1,4 +1,4 @@
-// The reader's own files, served under its base at `_/`: its styles and script, Mermaid,
+// The reader's own files, served under its base at `_/`: its styles and script, spacefn-diagram's,
 // and the sidebar's Tabler icons, all from this package's install, so nothing loads from a CDN.
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 /** Where the reader's own files are served, under its base. */
 export const ASSETS = "_/";
 
-/** Mermaid's served name: its full single-file build, so every diagram type draws. */
-export const MERMAID = "mermaid.js";
+/** spacefn-diagram's served script and stylesheet, which draw a page's `mermaid` blocks. */
+export const DIAGRAM_SCRIPT = "diagram.js";
+export const DIAGRAM_STYLE = "diagram.css";
 
 const require = createRequire(import.meta.url);
 const ASSET_DIR = fileURLToPath(new URL("../assets/", import.meta.url));
@@ -25,7 +26,8 @@ const ICON = /^icons\/(outline|filled)\/[a-z0-9-]+\.svg$/;
 /** The file on disk for a served name, or null for a name that isn't one of the reader's. */
 export const assetFile = (name: string): string | null => {
 	if (name === "reader.css" || name === "reader.js") return join(ASSET_DIR, name);
-	if (name === MERMAID) return require.resolve("mermaid/dist/mermaid.min.js");
+	if (name === DIAGRAM_SCRIPT) return require.resolve("spacefn-diagram/browser.js");
+	if (name === DIAGRAM_STYLE) return require.resolve("spacefn-diagram/diagram.css");
 	if (ICON.test(name)) return join(TABLER_DIR, name.slice("icons/".length));
 	return null;
 };

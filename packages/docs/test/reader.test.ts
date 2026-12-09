@@ -73,7 +73,7 @@ describe("an app with docs/", () => {
 		const html = await (await get(`${server.url}spacefn/reference/writing-docs.md`)).text();
 		expect(html).toContain('class="source-tab active" href="/spacefn/"');
 		expect(html).toContain('<div class="code-group">');
-		expect(html).toContain('"mermaid":"/_/mermaid.js"');
+		expect(html).toContain('"diagram":{"script":"/_/diagram.js","style":"/_/diagram.css"}');
 	});
 
 	test("serves images, the reader's own files and the search index", async () => {
@@ -82,7 +82,8 @@ describe("an app with docs/", () => {
 		expect((await get(`${server.url}_/reader.js`)).headers.get("content-type")).toContain(
 			"javascript",
 		);
-		expect((await get(`${server.url}_/mermaid.js`)).status).toBe(200);
+		expect((await get(`${server.url}_/diagram.js`)).status).toBe(200);
+		expect((await get(`${server.url}_/diagram.css`)).headers.get("content-type")).toContain("css");
 		expect((await get(`${server.url}_/icons/outline/rocket.svg`)).headers.get("content-type")).toBe(
 			"image/svg+xml",
 		);

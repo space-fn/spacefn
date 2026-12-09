@@ -1,0 +1,14 @@
+gantt
+  title Diagram renderer
+  dateFormat YYYY-MM-DD
+  axisFormat %b %e
+  section Wave 1
+    Measure and lay out text      :done,   m1, 2026-11-02, 4d
+    Flowcharts                    :done,   f1, after m1, 5d
+  section Wave 2
+    Sequence and journey          :active, s1, after f1, 6d
+    Gantt with a very long task name that must stay readable :crit, g1, after f1, 8d
+    Timeline                      :        t1, after s1, 3d
+  section Ship
+    Swap Mermaid out of the docs  :crit,   after g1, 2026-12-01
+    Release                       :milestone, after t1, 0d

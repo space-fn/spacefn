@@ -1,0 +1,56 @@
+/* One hue per element kind; anything external is grey. Boundaries are dashed outlines. */
+.diagram-c4 .diagram-c4-element {
+	--c4-fill: var(--docs-diagram-fill);
+	--c4-stroke: var(--docs-diagram-stroke);
+}
+.diagram-c4 .diagram-c4-person {
+	--c4-fill: var(--docs-diagram-fill-4);
+	--c4-stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-c4 .diagram-c4-container {
+	--c4-fill: var(--docs-diagram-fill-3);
+	--c4-stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-c4 .diagram-c4-component {
+	--c4-fill: var(--docs-diagram-fill-5);
+	--c4-stroke: var(--docs-diagram-stroke-5);
+}
+.diagram-c4 .diagram-c4-external {
+	--c4-fill: var(--docs-diagram-fill-2);
+	--c4-stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-c4 .diagram-c4-shape,
+.diagram-c4 .diagram-c4-head {
+	fill: var(--c4-fill);
+	stroke: var(--c4-stroke);
+	stroke-width: 1.5;
+}
+.diagram-c4 rect.diagram-c4-shape {
+	rx: calc(var(--radius, 0.625rem) - 2px);
+}
+.diagram-c4 .diagram-c4-person-box {
+	rx: calc(var(--radius, 0.625rem) + 6px);
+}
+.diagram-c4 .diagram-c4-rim {
+	fill: none;
+	stroke: var(--c4-stroke);
+	stroke-width: 1.5;
+}
+.diagram-c4 .diagram-c4-name,
+.diagram-c4 .diagram-c4-boundary-title {
+	font-weight: 600;
+}
+.diagram-c4 .diagram-c4-type,
+.diagram-c4 .diagram-c4-desc {
+	font-size: 12px;
+}
+.diagram-c4 .diagram-c4-type {
+	fill: var(--docs-diagram-line);
+}
+.diagram-c4 .diagram-c4-boundary-box {
+	fill: var(--docs-diagram-section);
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1;
+	stroke-dasharray: 6 4;
+	rx: var(--radius, 0.625rem);
+}

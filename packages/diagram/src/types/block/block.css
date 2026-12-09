@@ -1,0 +1,24 @@
+.diagram-block .diagram-block-rect {
+	rx: calc(var(--radius, 0.625rem) - 4px);
+}
+.diagram-block .diagram-block-round {
+	rx: calc(var(--radius, 0.625rem) + 6px);
+}
+.diagram-block .diagram-block-node-diamond .diagram-shape,
+.diagram-block .diagram-block-node-hexagon .diagram-shape {
+	fill: var(--docs-diagram-fill-2);
+	stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-block .diagram-block-node-cylinder .diagram-shape,
+.diagram-block .diagram-block-node-cylinder .diagram-shape-line {
+	fill: var(--docs-diagram-fill-3);
+	stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-block .diagram-block-node-cylinder .diagram-shape-line {
+	fill: none;
+}
+.diagram-block .diagram-block-node-circle .diagram-shape,
+.diagram-block .diagram-block-node-stadium .diagram-shape {
+	fill: var(--docs-diagram-fill-4);
+	stroke: var(--docs-diagram-stroke-4);
+}

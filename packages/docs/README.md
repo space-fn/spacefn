@@ -7,7 +7,7 @@ npm run docs        # space docs: http://localhost:4321/
 npm run dev         # also serves the reader at /__space/docs/
 ```
 
-The reader renders Markdown with Shiki, `<code-group>` tabs, GitHub alerts, Mermaid diagrams and raw HTML, and reloads the page when a file changes. See `content/writing-docs.md`.
+The reader renders Markdown with Shiki, `<code-group>` tabs, GitHub alerts, diagrams (spacefn-diagram) and raw HTML, and reloads the page when a file changes. See `content/writing-docs.md`.
 
 Coding agents can read the docs as Markdown in `node_modules/spacefn-docs/content/`.
 

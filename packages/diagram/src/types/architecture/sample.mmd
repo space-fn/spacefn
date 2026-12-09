@@ -1,0 +1,15 @@
+architecture-beta
+  title Docs hosting
+  service web(internet)[Readers]
+  group edge(cloud)[Edge]
+  service cdn(cloud)[CDN] in edge
+  service app(server)[Worker] in edge
+  group data(database)[Storage]
+  service db(database)[D1] in data
+  service files(disk)[R2] in data
+  junction fork in data
+  web:R --> L:cdn
+  cdn:R --> L:app
+  app:B -- T:fork
+  fork:L --> R:db
+  fork:R --> L:files

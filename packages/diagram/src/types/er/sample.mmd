@@ -1,0 +1,27 @@
+---
+title: Shop schema
+---
+erDiagram
+  CUSTOMER ||--o{ ORDER : places
+  ORDER ||--|{ LINE_ITEM : contains
+  PRODUCT ||--o{ LINE_ITEM : "appears in"
+  CUSTOMER }o..o| COUPON : redeems
+  CUSTOMER {
+    uuid id PK
+    string email UK "login name"
+    string name
+  }
+  ORDER {
+    uuid id PK
+    uuid customer_id FK
+    timestamp placed_at
+  }
+  LINE_ITEM {
+    uuid order_id PK, FK
+    uuid product_id PK, FK
+    int quantity
+  }
+  PRODUCT["Product"] {
+    uuid id PK
+    decimal(10,2) price
+  }

@@ -3,7 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 
-import { assetFile, iconAsset, MERMAID } from "./assets.ts";
+import { assetFile, DIAGRAM_SCRIPT, DIAGRAM_STYLE, iconAsset } from "./assets.ts";
 import { cards, pageHref, renderPage, type SourceView } from "./layout.ts";
 import { escapeHtml, frontmatter, renderMarkdown, type Rendered } from "./markdown.ts";
 import {
@@ -64,7 +64,7 @@ export interface Site {
 	readonly pages: readonly SitePage[];
 	/** What the reader's search loads from `<base>_/search.json`. */
 	readonly search: readonly SearchEntry[];
-	/** What to serve under `<base>_/`: the reader's styles and script, search, Mermaid, icons. */
+	/** What to serve under `<base>_/`: the reader's styles and script, search, diagrams, icons. */
 	readonly assets: readonly SiteAsset[];
 	/** With `sitemap`, every page's URL path, for a sitemap at the request's origin. */
 	readonly sitemap?: readonly string[];
@@ -150,7 +150,7 @@ export const renderSite = async (options: SiteOptions): Promise<Site> => {
 				title,
 				html: rewriteLinks(html, rel, view),
 				toc: rendered?.toc ?? [],
-				mermaid: rendered?.mermaid ?? false,
+				diagrams: rendered?.diagrams ?? false,
 				base,
 				sources: [view],
 				source: view,
@@ -167,11 +167,11 @@ export const renderSite = async (options: SiteOptions): Promise<Site> => {
 
 	const pages: SitePage[] = [];
 	const search: SearchEntry[] = [];
-	let mermaid = false;
+	let diagrams = false;
 	for (const doc of flattenPages(tree)) {
 		const source = await read(doc.rel);
 		const rendered = await renderMarkdown(source);
-		mermaid ||= rendered.mermaid;
+		diagrams ||= rendered.diagrams;
 		const title = rendered.title ?? labelFromName(doc.rel.split("/").pop()!);
 		const markdown = rewriteMarkdownLinks(frontmatter(source).body.trim(), doc.rel, view);
 		pages.push(page(doc.rel, title, rendered.html, rendered, `${markdown}\n`, doc.rel));
@@ -222,7 +222,7 @@ export const renderSite = async (options: SiteOptions): Promise<Site> => {
 		reader("reader.css"),
 		reader("reader.js"),
 		{ name: "search.json", text: JSON.stringify(search) },
-		...(mermaid ? [reader(MERMAID)] : []),
+		...(diagrams ? [reader(DIAGRAM_SCRIPT), reader(DIAGRAM_STYLE)] : []),
 		...[...new Set(icons(tree))].map((name) => reader(iconAsset(name))),
 	];
 	return {

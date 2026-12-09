@@ -49,11 +49,11 @@ The site is rendered when building, never on a request: `space gen` and `space b
 
 Each page has a canonical link and the `og:` and `twitter:` tags a shared link reads, from its title and `description`. Their URLs, and the sitemap's, use the origin the request came to, so the same build is right on a preview URL and on your domain.
 
-Each page is served as Markdown too: add `.md` to its URL. The reader's own files, its script, Mermaid and the icons, are served under the site at `_/`, so a site works without any CDN. Don't name a folder `_`.
+Each page is served as Markdown too: add `.md` to its URL. The reader's own files, its script, the diagram renderer and the icons, are served under the site at `_/`, so a site works without any CDN. Don't name a folder `_`.
 
 ### Diagrams
 
-A `mermaid` block draws a diagram, as in the reader: every Mermaid type, from flowcharts and sequences to ER, C4, architecture and mindmaps.
+A `mermaid` block draws a diagram, from flowcharts and sequences to ER, C4, architecture and mindmaps: [Diagrams](../7-reference/6-diagrams.md) lists the 22 types and the syntax each reads.
 
 ## Markdown in a Page
 

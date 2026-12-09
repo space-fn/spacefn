@@ -1,0 +1,18 @@
+---
+title: Request path
+---
+block-beta
+  columns 3
+  browser(["Browser"]) space:1 cdn{{"CDN edge"}}
+  space:3
+  block:app:3
+    columns 3
+    router["Router"] pages["Page renderer"] api["API routes"]
+  end
+  space:3
+  cache[("Cache")] db[("Database")] queue[["Job queue"]]
+  browser --> cdn
+  cdn -- "miss" --> pages
+  api --> db
+  pages --> cache
+  api --> queue

@@ -2,7 +2,7 @@ name: Release
 
 # Publishes every package whose version isn't out yet and skips the rest, so a
 # release only needs a version bump. Each job is tokenless (GitHub OIDC):
-# - npm: spacefn, spacefn-docs and create-spacefn each need a trusted publisher on
+# - npm: spacefn, spacefn-diagram, spacefn-docs and create-spacefn each need a trusted publisher on
 #   npmjs.com for this repository, workflow release-pkg.yml and environment npm.
 # - vscode: the wai-lin publisher needs a trusted publishing policy on the
 #   Marketplace for this repository, workflow release-pkg.yml and environment production.

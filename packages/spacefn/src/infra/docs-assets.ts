@@ -1,4 +1,4 @@
-// The files of an App's Docs sites served as they are (the reader's styles and script, Mermaid,
+// The files of an App's Docs sites served as they are (the reader's styles and script, diagrams,
 // the icons): `space gen` lists them in `.space/<app>/docs/assets.json` by URL path.
 import { createReadStream, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";

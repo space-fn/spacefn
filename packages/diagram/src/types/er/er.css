@@ -1,0 +1,13 @@
+.diagram-er .diagram-entity .diagram-record-box {
+	fill: var(--docs-diagram-label);
+	stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-er .diagram-entity .diagram-record-header {
+	fill: var(--docs-diagram-fill-3);
+}
+.diagram-er .diagram-entity .diagram-record-divider {
+	stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-er .diagram-er-key {
+	font-weight: 600;
+}

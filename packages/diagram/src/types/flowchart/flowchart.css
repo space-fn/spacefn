@@ -1,0 +1,29 @@
+.diagram-flowchart .diagram-shape-rect,
+.diagram-flowchart .diagram-shape-subroutine {
+	rx: calc(var(--radius, 0.625rem) - 2px);
+}
+.diagram-flowchart .diagram-shape-round {
+	rx: calc(var(--radius, 0.625rem) + 6px);
+}
+.diagram-flowchart .diagram-node-diamond .diagram-shape,
+.diagram-flowchart .diagram-node-hexagon .diagram-shape {
+	fill: var(--docs-diagram-fill-2);
+	stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-flowchart .diagram-node-cylinder .diagram-shape,
+.diagram-flowchart .diagram-node-cylinder .diagram-shape-line {
+	fill: var(--docs-diagram-fill-3);
+	stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-flowchart .diagram-node-cylinder .diagram-shape-line {
+	fill: none;
+}
+.diagram-flowchart .diagram-node-circle .diagram-shape,
+.diagram-flowchart .diagram-node-double-circle .diagram-shape {
+	fill: var(--docs-diagram-fill-4);
+	stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-flowchart .diagram-node-flag .diagram-shape {
+	fill: var(--docs-diagram-fill-5);
+	stroke: var(--docs-diagram-stroke-5);
+}

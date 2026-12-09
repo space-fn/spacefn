@@ -1,0 +1,6 @@
+.diagram-class .diagram-member-static {
+	text-decoration: underline;
+}
+.diagram-class .diagram-member-abstract {
+	font-style: italic;
+}

@@ -184,7 +184,7 @@ const rendered = new Map<
 
 /**
  * `.space/<app>/docs/<name>.ts` for each Docs site the Apps list, and
- * `docs/assets.json`: the reader's styles and script, Mermaid and the icons,
+ * `docs/assets.json`: the reader's styles and script, diagrams and the icons,
  * served as files rather than from the Worker.
  */
 export const renderDocs = Effect.fnUntraced(function* (

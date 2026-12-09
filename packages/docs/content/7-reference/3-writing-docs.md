@@ -132,7 +132,7 @@ GitHub's alerts become callouts. Text after the kind names it:
 
 ## Diagrams
 
-A `mermaid` block draws a [Mermaid](https://mermaid.js.org) diagram, in the page's light or dark theme and the code font. The browser loads Mermaid, served with the docs, only when a page has a diagram.
+A `mermaid` block draws a diagram in the page's light or dark theme. It reads Mermaid's syntax for 22 diagram types, as [Diagrams](6-diagrams.md) lists. The browser loads the renderer, served with the docs, only when a page has a diagram.
 
 ````md
 ```mermaid

@@ -1,0 +1,31 @@
+.diagram-quadrant .diagram-quadrant-box {
+	stroke: none;
+}
+.diagram-quadrant .diagram-quadrant-1 {
+	fill: var(--docs-diagram-fill-3);
+}
+.diagram-quadrant .diagram-quadrant-2 {
+	fill: var(--docs-diagram-fill);
+}
+.diagram-quadrant .diagram-quadrant-3 {
+	fill: var(--docs-diagram-fill-4);
+}
+.diagram-quadrant .diagram-quadrant-4 {
+	fill: var(--docs-diagram-fill-5);
+}
+.diagram-quadrant .diagram-quadrant-divider {
+	fill: none;
+	stroke: var(--docs-diagram-section-stroke);
+	stroke-width: 1.5;
+}
+.diagram-quadrant .diagram-quadrant-label {
+	font-weight: 600;
+}
+.diagram-quadrant .diagram-quadrant-dot {
+	fill: var(--docs-diagram-stroke-2);
+	stroke: var(--docs-diagram-label);
+	stroke-width: 1.5;
+}
+.diagram-quadrant .diagram-quadrant-point-label {
+	font-size: 12px;
+}

@@ -1,0 +1,12 @@
+.diagram-packet .diagram-packet-box {
+	fill: var(--docs-diagram-fill);
+	stroke: var(--docs-diagram-stroke);
+	stroke-width: 1.5;
+}
+.diagram-packet .diagram-packet-label {
+	font-size: 12px;
+}
+.diagram-packet .diagram-packet-bit {
+	font-size: 10px;
+	fill: var(--docs-diagram-label);
+}

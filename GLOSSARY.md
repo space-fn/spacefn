@@ -88,6 +88,10 @@ _Avoid_: skin, palette, design tokens file
 The **Kit**'s style for rendered Markdown (code blocks with titles, alerts, code groups, diagrams), shared by **Docs sites** and **Pages** that import `.md` files.
 _Avoid_: typography, markdown styles, content styles
 
+**Diagram**:
+A `mermaid` code block in Markdown, written in the documented subset of Mermaid syntax and drawn as SVG by spacefn-diagram in the browser, coloured by **Prose** from the **Theme**.
+_Avoid_: chart, Mermaid diagram, graph
+
 **Shell**:
 The **Kit**'s frame around signed-in **Pages**: sidebar, top bar, breadcrumbs, account menu, a ⌘K palette of the App's **Pages**, and toasts.
 _Avoid_: layout, chrome, app frame
