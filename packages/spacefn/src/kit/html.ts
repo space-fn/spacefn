@@ -388,8 +388,9 @@ const AUTH = [
 	"providers",
 	"footer",
 	"submit",
+	"sending",
 ] as const;
-export const login = helper(loginNode, [...AUTH, "remember", "forgotHref"]);
+export const login = helper(loginNode, [...AUTH, "remember", "forgotHref", "password", "sent"]);
 export const signup = helper(signupNode, [...AUTH, "askName", "confirm", "terms"]);
 export const field = helper(fieldNode, ["orientation", "invalid"]);
 export const fieldLabel = helper(fieldLabelNode, ["for"]);

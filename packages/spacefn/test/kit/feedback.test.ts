@@ -91,6 +91,24 @@ describe("the auth blocks", () => {
 		expect(login({ remember: false }).toString()).not.toContain('name="remember"');
 	});
 
+	it("leaves the password out for a sign-in link", () => {
+		const out = login({ password: false, forgotHref: "/forgot" }).toString();
+		expect(out).toContain('name="email"');
+		expect(out).not.toContain('name="password"');
+		expect(out).not.toContain('name="remember"');
+		expect(out).not.toContain("/forgot");
+		expect(out).toContain("Email me a sign-in link");
+	});
+
+	it("shows its sent words in place of the form, and turns the button off while sending", () => {
+		const sent = login({ password: false, sent: true }).toString();
+		expect(sent).toContain('role="status"');
+		expect(sent).toContain("we sent you a link");
+		expect(sent).not.toContain('name="email"');
+		expect(login({ sent: "Look in a@b.c" }).toString()).toContain("Look in a@b.c");
+		expect(login({ sending: true }).toString()).toMatch(/<button[^>]* disabled/);
+	});
+
 	it("post a sign-up's usual field names", () => {
 		const out = signup({ confirm: true, terms: "I agree" }).toString();
 		for (const name of ["name", "email", "password", "password_confirmation", "terms"])

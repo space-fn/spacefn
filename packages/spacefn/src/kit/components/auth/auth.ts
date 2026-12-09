@@ -1,4 +1,4 @@
-import { el, slot, type Node } from "../../core/node.ts";
+import { el, slot, type Child, type Node } from "../../core/node.ts";
 import { kitText } from "../../lang.ts";
 import { checkboxNode } from "../checkbox/checkbox.ts";
 import { fieldLabelNode, fieldNode, inputNode } from "../field/field.ts";
@@ -21,6 +21,8 @@ interface AuthOptions {
 	readonly footer?: unknown;
 	/** The submit button's words. */
 	readonly submit?: string;
+	/** While the form is being sent: the button is turned off. */
+	readonly sending?: boolean;
 }
 
 export interface LoginOptions extends AuthOptions {
@@ -28,6 +30,16 @@ export interface LoginOptions extends AuthOptions {
 	readonly remember?: boolean;
 	/** Where `Forgot password?` leads; no link without it. */
 	readonly forgotHref?: string;
+	/**
+	 * `false` leaves the password out, with `Remember me` and `Forgot password?`:
+	 * an email-only card, for a sign-in link.
+	 */
+	readonly password?: boolean;
+	/**
+	 * The link was sent: the card shows these words, or `Check your email…` for
+	 * `true`, in place of its fields and button.
+	 */
+	readonly sent?: boolean | string;
 }
 
 export interface SignupOptions extends AuthOptions {
@@ -39,7 +51,7 @@ export interface SignupOptions extends AuthOptions {
 	readonly terms?: unknown;
 }
 
-const field = (id: string, label: string, control: Node, extra?: Node | false) => {
+const field = (id: string, label: string, control: Child, extra?: Node | false) => {
 	const text = el("label", fieldLabelNode({ for: id }).attrs, label);
 	return el(
 		"div",
@@ -57,6 +69,7 @@ const form = (
 	o: AuthOptions,
 	defaults: { readonly title: string; readonly submit: string },
 	fields: ReadonlyArray<Node | false>,
+	sent?: string,
 ): Node =>
 	el(
 		"form",
@@ -76,53 +89,83 @@ const form = (
 			),
 		],
 		o.error !== undefined && el("p", { class: "ui-auth-error", role: "alert" }, o.error),
-		el("div", { class: "ui-auth-fields" }, fields),
-		el(
-			"button",
-			{ type: "submit", class: "ui-button ui-auth-submit" },
-			o.submit ?? defaults.submit,
-		),
+		sent === undefined
+			? [
+					el("div", { class: "ui-auth-fields" }, fields),
+					el(
+						"button",
+						{
+							type: "submit",
+							class: "ui-button ui-auth-submit",
+							disabled: o.sending === true,
+							"aria-busy": o.sending === true ? "true" : undefined,
+						},
+						o.submit ?? defaults.submit,
+					),
+				]
+			: el("p", { class: "ui-auth-sent", role: "status" }, sent),
 		o.footer !== undefined && el("div", { class: "ui-auth-footer" }, slot(o.footer)),
 	);
 
-const emailField = (id: string, o: AuthOptions) =>
+/** The email `<input>`'s attributes, for a Page to draw it with its own events. */
+export const authEmailInputNode = (id: string, o: AuthOptions): Node =>
+	inputNode({
+		type: "email",
+		name: "email",
+		id: `${id}-email`,
+		...(o.email === undefined ? {} : { value: o.email }),
+		placeholder: "you@example.com",
+		autocomplete: "email",
+		required: true,
+		invalid: o.error !== undefined,
+	});
+
+const emailField = (id: string, o: AuthOptions, input?: unknown) =>
 	field(
 		`${id}-email`,
 		kitText("auth.email"),
-		inputNode({
-			type: "email",
-			name: "email",
-			id: `${id}-email`,
-			...(o.email === undefined ? {} : { value: o.email }),
-			placeholder: "you@example.com",
-			autocomplete: "email",
-			required: true,
-			invalid: o.error !== undefined,
-		}),
+		input === undefined ? authEmailInputNode(id, o) : slot(input),
 	);
 
 /**
  * A sign-in card: email, password with a show button, `Remember me` and a
- * `Forgot password?` link, posting `email`, `password` and `remember`. It's
- * markup only: the App checks the password.
+ * `Forgot password?` link, posting `email`, `password` and `remember`; or, with
+ * `password: false`, the email alone. It's markup only: the App checks the
+ * password. A Page passes its own email `<input>` as `input`.
  */
-export const loginNode = (o: LoginOptions = {}): Node => {
+export const loginNode = (o: LoginOptions = {}, input?: unknown): Node => {
 	const id = o.id ?? "login";
-	return form("login", o, { title: kitText("auth.signIn"), submit: kitText("auth.signIn") }, [
-		emailField(id, o),
-		field(
-			`${id}-password`,
-			kitText("auth.password"),
-			passwordNode({ name: "password", id: `${id}-password`, required: true }),
-			o.forgotHref !== undefined &&
-				el("a", { class: "ui-auth-link", href: o.forgotHref }, kitText("auth.forgotPassword")),
-		),
-		o.remember !== false &&
-			check(
-				checkboxNode({ name: "remember", id: `${id}-remember`, value: "1" }),
-				kitText("auth.rememberMe"),
-			),
-	]);
+	const withPassword = o.password !== false;
+	return form(
+		"login",
+		o,
+		{
+			title: kitText("auth.signIn"),
+			submit: withPassword ? kitText("auth.signIn") : kitText("auth.emailLink"),
+		},
+		[
+			emailField(id, o, input),
+			withPassword &&
+				field(
+					`${id}-password`,
+					kitText("auth.password"),
+					passwordNode({ name: "password", id: `${id}-password`, required: true }),
+					o.forgotHref !== undefined &&
+						el("a", { class: "ui-auth-link", href: o.forgotHref }, kitText("auth.forgotPassword")),
+				),
+			withPassword &&
+				o.remember !== false &&
+				check(
+					checkboxNode({ name: "remember", id: `${id}-remember`, value: "1" }),
+					kitText("auth.rememberMe"),
+				),
+		],
+		o.sent === undefined || o.sent === false
+			? undefined
+			: o.sent === true
+				? kitText("auth.linkSent")
+				: o.sent,
+	);
 };
 
 /**
