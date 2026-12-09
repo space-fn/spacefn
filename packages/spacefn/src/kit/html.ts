@@ -601,7 +601,7 @@ export const toggle = helper(toggleNode, ["pressed", "variant", "size"]);
 export const toggleGroup = helper(toggleGroupNode, ["type", "label"]);
 export const tooltip = helper(tooltipNode, ["id"]);
 export const trace = helper(traceNode, ["spans", "label"]);
-export const tree = helper(treeNode, ["items", "label"]);
+export const tree = helper(treeNode, ["items", "label", "move"]);
 export const pageHeader = helper(pageHeaderNode, [
 	"title",
 	"description",

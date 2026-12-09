@@ -302,7 +302,12 @@ import { toggleGroupNode, type ToggleGroupOptions } from "./components/toggle/to
 import { toggleNode, type ToggleOptions } from "./components/toggle/toggle.ts";
 import { toolbarNode, type ToolbarOptions } from "./components/toolbar/toolbar.ts";
 import { traceNode, type TraceSpan } from "./components/trace/trace.ts";
-import { treeNode, type TreeItem } from "./components/tree/tree.ts";
+import {
+	treeNode,
+	treeValueNode,
+	type TreeMove,
+	type TreeOptions,
+} from "./components/tree/tree.ts";
 import { proseChildren } from "./components/typography/prose-html.ts";
 import { proseNode } from "./components/typography/typography.ts";
 import { apply, type H } from "./core/effect.ts";
@@ -851,10 +856,20 @@ export const trace = <M>(
 	h: H<M>,
 	o: { readonly spans: ReadonlyArray<TraceSpan>; readonly label?: string },
 ) => apply(h, h.ol, traceNode(o));
-export const tree = <M>(
-	h: H<M>,
-	o: { readonly items: ReadonlyArray<TreeItem>; readonly label?: string },
-) => apply(h, h.ul, treeNode(o));
+export type { TreeItem, TreeMove } from "./components/tree/tree.ts";
+export interface TreePageOptions<M> extends TreeOptions {
+	/** An item dropped somewhere new. The Model keeps the items: move it there. */
+	readonly onMove?: ((move: TreeMove) => M) | undefined;
+}
+/** A nested list; with `onMove`, items are dragged, or moved with Space and the arrow keys, before, after or into another. */
+export const tree = <M>(h: H<M>, o: TreePageOptions<M>) => {
+	const onMove = o.onMove;
+	if (!onMove) return o.move ? apply(h, h.div, treeNode(o)) : apply(h, h.ul, treeNode(o));
+	const input = apply(h, h.input, treeValueNode()).on("change", ({ value }) =>
+		onMove(JSON.parse(value) as TreeMove),
+	);
+	return apply(h, h.div, treeNode(o, slot(input)));
+};
 /** The scheme button; `ThemeToggle` is the component that runs it on a Page. */
 export const themeToggleButton = <M>(h: H<M>, o: { readonly scheme?: Scheme } = {}) =>
 	apply(h, h.button, themeToggleNode(o));
