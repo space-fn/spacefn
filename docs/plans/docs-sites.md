@@ -21,14 +21,14 @@ Constraints: no free-form string keys in public APIs (ADR 0029); declarations fo
 
 ### Wave 1 (parallel)
 
-1. **Optional catch-all routes**: `packages/spacefn/src/codegen/route-path.ts`, its router registration, tests → `app/routes/docs/[[...path]].ts` matches `/docs` and `/docs/a/b`; `[[...path]].ts` at the root matches `/` too. Status: todo
-2. **Docs site renderer API**: `packages/docs/src/{site,layout,index}.ts`, `packages/docs/assets/reader.js` (asset URLs only), tests → `renderSite` takes `{ base, theme (CSS text), sitemap, llms, edit }` and returns one serializable bundle (pages, `.md` versions, search, `sitemap.xml`, `llms.txt`, assets) with Mermaid and the used icons under `<base>/_/`. Status: todo
+1. **Optional catch-all routes**: `packages/spacefn/src/codegen/route-path.ts`, its router registration, tests → `app/routes/docs/[[...path]].ts` matches `/docs` and `/docs/a/b`; `[[...path]].ts` at the root matches `/` too. Status: done (e47fde6b)
+2. **Docs site renderer API**: `packages/docs/src/{site,layout,index}.ts`, `packages/docs/assets/reader.js` (asset URLs only), tests → `renderSite` takes `{ base, theme (CSS text), sitemap, llms, edit }` and returns one serializable bundle (pages, `.md` versions, search, `sitemap.xml`, `llms.txt`, assets) with Mermaid and the used icons under `<base>/_/`. Status: done (76e17185; Mermaid is `@mermaid-js/tiny`: no mindmap/architecture diagrams)
 
 ### Wave 2 (parallel)
 
-3. **Docs.make + codegen + `.route`**: new `packages/spacefn/src/docs.ts`, `infra/load-infra.ts`, codegen; not `infra/vite.ts` → an example App serves a Docs site in `space dev` and after `space build`, on Cloudflare and Bun, with tests; the App's `theme.css` inlined. Status: todo
-4. **`.md` imports**: `packages/spacefn/src/infra/vite.ts`, a `*.md` module type → typed `{ html, toc, frontmatter, title }` in dev (hot reload) and build, with tests. Status: todo
-5. **Prose + Theme tokens**: `packages/spacefn/src/kit/components/typography/*`, `kit.css`, `packages/docs/assets/reader.css` → reader content styles become the Kit's Prose; `reader.css` reads Kit tokens with derived `--docs-*`; same look on the default Theme. Status: todo
+3. **Docs.make + codegen + `.route`**: new `packages/spacefn/src/docs.ts`, `infra/load-infra.ts`, codegen; not `infra/vite.ts` → an example App serves a Docs site in `space dev` and after `space build`, on Cloudflare and Bun, with tests; the App's `theme.css` inlined. Status: running (here)
+4. **`.md` imports**: `packages/spacefn/src/infra/vite.ts`, a `*.md` module type → typed `{ html, toc, frontmatter, title }` in dev (hot reload) and build, with tests. Status: running (md-imports)
+5. **Prose + Theme tokens**: `packages/spacefn/src/kit/components/typography/*`, `kit.css`, `packages/docs/assets/reader.css` → reader content styles become the Kit's Prose; `reader.css` reads Kit tokens with derived `--docs-*`; same look on the default Theme. Status: running (prose-tokens)
 
 ### Wave 3 (parallel)
 
