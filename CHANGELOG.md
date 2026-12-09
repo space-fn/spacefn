@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.1
+
+### Fixed
+
+- **`space dev` and `space deploy` with Observe:** in an app that installs spacefn from npm, reading Observe's entry no longer fails with "spacefn/platform is provided by the spacefn Vite plugin". `space console` and `space repl` get their platform the same way.
+
 ## 0.14.0
 
 Two Platforms remain: Cloudflare, the main one, and Bun, a server in Docker for self-hosting, down to a Raspberry Pi (ADR 0033).
