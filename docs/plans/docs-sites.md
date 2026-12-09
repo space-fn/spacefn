@@ -32,9 +32,9 @@ Constraints: no free-form string keys in public APIs (ADR 0029); declarations fo
 
 ### Wave 3 (parallel)
 
-6. **Theme editor**: `packages/spacefn/src/kit/showcase/{editor,tokens,page}.ts` → `/__space/ui` has a Docs token group and a reader preview; Save writes `--docs-*` into `theme.css`. Status: todo
-7. **spacefn.dev on Docs.make**: `site/infra`, `site/app/routes`, `site/package.json`; delete `site/scripts/prerender.ts` and `site/modules/docs` → pages, `.md`, OG/head, logo, sitemap and robots unchanged. Status: todo
-8. **User docs**: `packages/docs/content/` → a Docs sites guide, `.md` imports, Prose and theming, each with an example. Status: todo
+6. **Theme editor**: `packages/spacefn/src/kit/showcase/{editor,tokens,page}.ts` → `/__space/ui` has a Docs token group and a reader preview; Save writes `--docs-*` into `theme.css`. Status: done (4aa998af)
+7. **spacefn.dev on Docs.make**: `site/infra`, `site/app/routes`, `site/package.json`; delete `site/scripts/prerender.ts` and `site/modules/docs` → pages, `.md`, OG/head, logo, sitemap and robots unchanged. Status: done (339b9ac4; with f620ccd1 for the canonical link and social card, 58151f93 for the Cloudflare assets)
+8. **User docs**: `packages/docs/content/` → a Docs sites guide, `.md` imports, Prose and theming, each with an example. Status: done (see the docs commits after bd18c91a; also 37b94e2c, so `space dev` renders a site again when a page changes)
 
 ### Wave 4
 
