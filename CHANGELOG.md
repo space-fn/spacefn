@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.0
+
+### Added
+
+- **Links by scheme in Markdown:** `Markdown.link("mention", { resolve, render })` claims the links of one scheme, such as `[@Ada](mention:mem_…)`, in trusted and untrusted Markdown, and `resolve` gets each target once, with its text (#19).
+- **A render's own context:** a Markdown extension names the type of what it looks things up in, and `md.render(source, { context })` passes it to each `resolve` and fence `render`, so one renderer serves every tenant (#21).
+- **Rendered HTML on a Page:** `Ui.prose(h, { html })` draws a `TrustedHtml` string, such as `md.render(...)`'s `html` sent by a Query, with its diagrams and math (#20).
+- **Email-only sign-in:** `Ui.login` with `password: false` asks only for the email, `sent` shows that the link went out, and `sending` holds the button. On a Page, `value`, `onEmail` and `onSubmit` go through the Model (#18).
+- **Search results in the Shell palette:** `results` lists what the App found for the palette's text, under the links, with `loading` while it looks (#17).
+- **Nested Shell links:** a link's `children` nest under it in the sidebar, open around the current Page and toggled with a chevron, and `sidebar` adds anything under the links, such as a `Ui.tree` (#23).
+- **Moving tree items:** `Ui.tree` with `onMove` lets an item be dragged, or moved with Space and the arrow keys, before, after or into another, and gets `{ id, parent, index }`. `TreeItem` takes an `id` (#22).
+
 ## 0.15.1
 
 ### Fixed
