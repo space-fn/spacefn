@@ -43,4 +43,27 @@
 			rotate: 90deg;
 		}
 	}
+	/* A movable tree: the item being moved fades, and where it goes shows a line or a ring. */
+	.ui-tree-mover {
+		& .ui-tree-label {
+			touch-action: none;
+			user-select: none;
+		}
+		& .ui-tree-item[data-moving] > :is(.ui-tree-label, details) {
+			opacity: 0.5;
+		}
+		/* On the item itself, so "after" an open branch is past its nested items. */
+		& .ui-tree-item[data-drop="before"] {
+			box-shadow: inset 0 2px 0 var(--primary);
+		}
+		& .ui-tree-item[data-drop="after"] {
+			box-shadow: inset 0 -2px 0 var(--primary);
+		}
+		& .ui-tree-item[data-drop="inside"] > .ui-tree-label,
+		& .ui-tree-item[data-drop="inside"] > details > .ui-tree-label {
+			background: var(--accent);
+			outline: 2px solid var(--primary);
+			outline-offset: -2px;
+		}
+	}
 }

@@ -97,6 +97,7 @@ import {
 import { onThemeToggle, syncThemeToggles } from "./components/theme-toggle/theme-toggle.client.ts";
 import { onToastClose, showServerToasts } from "./components/toast/toast.client.ts";
 import { onToggleClick } from "./components/toggle/toggle.client.ts";
+import { onTreeFocusOut, onTreeKey, onTreePointerDown } from "./components/tree/tree.client.ts";
 
 export { polyfills } from "./client/polyfills.ts";
 export { openContextMenu } from "./components/context-menu/context-menu.client.ts";
@@ -109,7 +110,7 @@ let gestures = false;
 /**
  * Lets a drawer be dragged down to close, a resizable handle move, a select
  * open the Kit's list, a textarea grow with its text, a one-time code's
- * boxes show what's typed, a date field's boxes take digits, a copy button copy, a chart show its tooltip and hide a series, a banner's dismiss button hide it, a switcher pick, relative times stay current, sortable lists and kanban cards move, a message scroller follow new messages, a composer send on Enter, a native menu's items take the arrow keys and Markdown's diagrams draw. `defineUi()`
+ * boxes show what's typed, a date field's boxes take digits, a copy button copy, a chart show its tooltip and hide a series, a banner's dismiss button hide it, a switcher pick, relative times stay current, sortable lists, kanban cards and tree items move, a message scroller follow new messages, a composer send on Enter, a native menu's items take the arrow keys and Markdown's diagrams draw. `defineUi()`
  * calls it; a Page's generated browser entry calls it too, as these are the
  * behaviours a Page's Model can't hold. Calling it again does nothing.
  */
@@ -125,6 +126,7 @@ export const defineGestures = (): void => {
 		onDateFieldPointerDown(event);
 		onChartPointer(event);
 		onSortablePointerDown(event);
+		onTreePointerDown(event);
 	});
 	document.addEventListener("pointermove", onChartPointer);
 	document.addEventListener("pointerout", onChartPointer);
@@ -141,6 +143,7 @@ export const defineGestures = (): void => {
 		onDateFieldKey(event);
 		onTimeListKey(event);
 		onSortableKey(event);
+		onTreeKey(event);
 		onComposerKey(event);
 	});
 	document.addEventListener("click", onMenuPick);
@@ -152,6 +155,7 @@ export const defineGestures = (): void => {
 	document.addEventListener("click", onSwitcherPick);
 	document.addEventListener("focusout", onDateFieldBlur);
 	document.addEventListener("focusout", onSortableFocusOut);
+	document.addEventListener("focusout", onTreeFocusOut);
 	for (const type of ["dragenter", "dragleave", "drop"] as const)
 		document.addEventListener(type, onDropzoneDrag);
 	// `toggle` doesn't bubble: listen while it's captured.
