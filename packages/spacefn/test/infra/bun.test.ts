@@ -119,5 +119,14 @@ describe("Image build args", () => {
 				expect(stage).toMatch(new RegExp(`^ARG ${key}\\b`, "m"));
 	});
 
+	// vite build writes a Stack's Apps to dist/<app>/, so the image takes the one it built.
+	it.each(dockerfiles)("%s runs the App it built", (file) => {
+		const runner = readFileSync(root + file, "utf8")
+			.split(/^FROM /m)
+			.at(-1)!;
+		expect(runner).toMatch(/^ARG SPACE_APP\b/m);
+		expect(runner).toMatch(/^COPY (--from=build \/app\/)?dist\/\$\{SPACE_APP\} \.$/m);
+	});
+
 	it("finds the Dockerfiles", () => expect(dockerfiles.length).toBeGreaterThanOrEqual(7));
 });

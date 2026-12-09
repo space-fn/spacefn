@@ -65,9 +65,9 @@ Every hour Observe drops raw rows older than `retain.raw` and rollups older than
 
 ## Who may open it
 
-Give it one or both of these:
+Give it a token, and `access` too if signed-in users should open it:
 
-- `token: Env.secret("OBSERVE_TOKEN")`: the Apps send it with their telemetry, and without `access` the dashboard asks for it. Make one with `openssl rand -hex 24`. Outside `space dev`, Observe takes no telemetry without a token.
+- `token: Env.secret("OBSERVE_TOKEN")`: the Apps send it with their telemetry, and without `access` the dashboard asks for it. Make one with `openssl rand -hex 24`. Outside `space dev` the token is required: without `OBSERVE_TOKEN` set, Observe stops at boot with `ENV_INVALID`.
 - `access: Role.has("admin")`: with [Auth](8-auth.md), signed-in users the Check allows, as on a Query or Command; `"authenticated"` lets in any signed-in user. Observe then runs your Auth: write `app/observe/entry.ts` as you write `app/entry.ts`, and list in Observe's `uses` the Resources your Auth reads. Give `token` too, so the Apps can report.
 
 With a token, the Overview has a Sign out button. It clears the cookie in that browser; the cookie lasts 30 days otherwise, and a new `OBSERVE_TOKEN` ends every sign-in at once.
