@@ -22,18 +22,39 @@ Settled in the grill:
 - The pipeline per diagram is `parse → layout → draw` as `Effect`s. Hot loops (tokenizing lines, walking nodes) stay plain synchronous code returning `Result`, so parsing stays fast.
 - The browser bundle's size is measured in wave 1; if Effect makes it unreasonable (well over Mermaid's 5.5 MB would be absurd; aim for under 300 KB minified), stop and revisit.
 
+## Adding a type
+
+Wave 1 settled the shape every type follows. Read `src/types/flowchart/` as the example.
+
+- `src/types/<type>/parse.ts`: `parse(source: Source) → Result<Tree, ParseError>`. Use `scan`'s lines (`text`, `number`, `indent`, `column`), `label()` for display text and `fail(line, message, offset)` for errors. The tree is a `Schema.TaggedClass`; drafts may be mutable while parsing.
+- `src/types/<type>/draw.ts`: `Effect.fn` that yields `TextMeasure`, lays out (dagre through `layoutGraph`, or by hand for charts and timelines) and returns `frame({ type, title, width, height, defs, body })`. Use `el`, `textBlock`, `curve`, `polygon`. **Classes only**: never `fill`, `stroke` or `style` attributes (the shared test asserts this). Colours come from `--docs-diagram-*` (fill/stroke 1–5, section, note, line, label, text); radii from `--radius`.
+- `src/types/<type>/index.ts`: `diagramType({ keywords, parse, draw })`.
+- `src/types/<type>/<type>.css`, scoped under `.diagram-<type>`, imported with one line in `src/diagram.css`.
+- `src/types/<type>/<type>.test.ts`: parser tests (tree, ignored directives, error line and column) and one draw test that asserts the classes and no inline colours. Helpers in `test/helpers.ts`.
+- `src/types/<type>/sample.mmd`: a sample using most of the subset; the gallery picks it up (`pnpm --dir packages/diagram gallery`, or the `diagram-gallery` launch config) with a light/dark toggle.
+- One line in `src/types/index.ts`. That line and the `@import` in `diagram.css` are the only shared lines; parallel branches add theirs and the wave's merge resolves them.
+
 Per-type layout: `packages/diagram/src/types/<type>/` holds `parse.ts`, `draw.ts` (layout + SVG), `<type>.css` and `<type>.test.ts`. The registry (`src/types/index.ts`) gets one line per type; parallel branches merge those lines by hand.
 
 ## Waves
 
 Wave 1 (the shared core, proven end to end on one type)
 
-1. Core + flowchart: packages/diagram with the line-aware parser base, Schema trees, tagged errors, the SVG builder, the text-measure service, dagre layout, the registry and a browser build; flowchart parse, layout and draw; diagram tokens and `diagram.css` in the Kit; a dev gallery page in the docs → flowchart tests pass, bundle size measured, flowchart draws in light and dark on the gallery next to Mermaid's. Status: todo
+1. Core + flowchart → flowchart tests pass, bundle size measured, flowchart draws in light and dark on the gallery. Status: done (9ecb6c1e). Browser bundle 160 KB minified, 53 KB gzipped. The gallery lives in `packages/diagram/gallery` (vite), not the docs; the `--docs-diagram-*` tokens stay in Prose and `diagram.css` reads them. No side-by-side with Mermaid.
 
-Wave 2 (parallel) 2. Graph types: class, state, ER, requirement → tests pass, each draws on the gallery. Status: todo 3. Time and sequence: sequence, journey, gantt (readable labels), timeline → same. Status: todo 4. Structure: gitgraph, mindmap, kanban, block, C4, architecture → same. Status: todo 5. Charts: pie, quadrant, xychart, sankey, packet, treemap, radar → same. Status: todo
+Wave 2 (parallel)
 
-Wave 3 6. The switch: the reader draws `mermaid` blocks with spacefn-diagram; remove the mermaid dependency, its asset, themeCSS and every override in reader.js; Pages importing `.md` load it; the gallery becomes a reference page listing each type's accepted syntax; ADR 0035's note updated → no Mermaid code left, the 13 existing docs diagrams draw. Status: todo
+2. Graph types: class, state, ER, requirement → tests pass, each draws on the gallery in light and dark. Status: todo
+3. Time and sequence: sequence, journey, gantt (readable labels), timeline → same. Status: todo
+4. Structure: gitgraph, mindmap, kanban, block, C4, architecture → same. Status: todo
+5. Charts: pie, quadrant, xychart, sankey, packet, treemap, radar → same. Status: todo
 
-Wave 4 7. Final check: `pnpm check`, `pnpm test`, all 22 types in light and dark, including the five contrast cases. Status: todo
+Wave 3
+
+6. The switch: the reader draws `mermaid` blocks with spacefn-diagram; remove the mermaid dependency, its asset, themeCSS and every override in reader.js; Pages importing `.md` load it; the gallery becomes a reference page listing each type's accepted syntax; ADR 0035's note updated → no Mermaid code left, the 13 existing docs diagrams draw. Status: todo
+
+Wave 4
+
+7. Final check: `pnpm check`, `pnpm test`, all 22 types in light and dark, including the five contrast cases. Status: todo
 
 Landing: merge
