@@ -3,6 +3,7 @@
    Text sizes match FontSize in src/measure.ts. */
 
 @import "./types/flowchart/flowchart.css";
+@import "./types/sequence/sequence.css";
 
 .diagram {
 	max-width: 100%;
