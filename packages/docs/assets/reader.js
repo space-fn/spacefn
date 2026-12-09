@@ -306,18 +306,63 @@ const hex = (color) => {
 		.join("")}`;
 };
 
+const roundedRect = (x, y, w, h, r) => {
+	const q = Math.min(r, w / 2, h / 2);
+	return `M${x + q} ${y} H${x + w - q} Q${x + w} ${y} ${x + w} ${y + q} V${y + h - q} Q${x + w} ${y + h} ${x + w - q} ${y + h} H${x + q} Q${x} ${y + h} ${x} ${y + h - q} V${y + q} Q${x} ${y} ${x + q} ${y} Z`;
+};
+
+// Class, ER, requirement and state-note boxes are drawn as square paths, and mindmap and
+// timeline nodes with a fixed 5px corner, none of which CSS can round: redraw each as a
+// rounded rectangle, clip its rows to it and lay the outline on top.
+const RECT = /^M(\S+) (\S+) L(\S+) \2 L\3 (\S+) L\1 \4( Z)?$/;
+const roundBoxes = (svg, r) => {
+	let n = 0;
+	for (const box of svg.querySelectorAll("g.node > g.outer-path, g.node > g.label-container")) {
+		const [fill, outline] = box.querySelectorAll(":scope > path");
+		const m = fill?.getAttribute("d")?.match(RECT);
+		if (!m) continue;
+		const [x, y] = [Math.min(+m[1], +m[3]), Math.min(+m[2], +m[4])];
+		const [w, h] = [Math.abs(m[3] - m[1]), Math.abs(m[4] - m[2])];
+		const d = roundedRect(x, y, w, h, r);
+		fill.setAttribute("d", d);
+		outline?.setAttribute("d", d);
+		const node = box.parentElement;
+		const rows = node.querySelectorAll(":scope > [class^=row-rect]");
+		if (rows.length) {
+			const clip = svg.ownerDocument.createElementNS(svg.namespaceURI, "clipPath");
+			clip.id = `${svg.id}-box-${n++}`;
+			clip.innerHTML = `<path d="${d}"/>`;
+			node.prepend(clip);
+			for (const row of rows) row.setAttribute("clip-path", `url(#${clip.id})`);
+		}
+		if (outline) {
+			// Out of its group, Mermaid's `.node path` rule would fill it over the labels.
+			outline.style.setProperty("fill", "none", "important");
+			node.append(outline);
+		}
+	}
+	for (const bkg of svg.querySelectorAll('path.node-bkg[d*="q"]')) {
+		const { x, y, width, height } = bkg.getBBox();
+		bkg.setAttribute("d", roundedRect(x, y, width, height, r));
+	}
+};
+
 const SHAPES = ":is(rect, circle, ellipse, polygon, path.basic, path.outer-path)";
 const DIAGRAM_CSS = [
 	// Flat, like a whiteboard: no shadows, Mermaid's own included.
 	"* { filter: none !important; }",
 	`.node ${SHAPES}, rect.actor, .note, rect.labelBox { stroke-width: 1.5px; }`,
-	".node rect, rect.actor, rect.note { rx: 12px; ry: 12px; }",
+	// Corners follow Kit's --radius: boxes take it whole, small bars and tags its small step.
+	".node rect, rect.actor, rect.note, .note-cluster rect, .cluster rect, .statediagram-cluster rect, rect.task.task-type-0, rect.journey-section, .node-bkg { rx: var(--radius, 8px) !important; ry: var(--radius, 8px) !important; }",
+	"rect.task, rect.branchLabelBkg, rect.commit-label-bkg { rx: calc(var(--radius, 8px) - 4px) !important; ry: calc(var(--radius, 8px) - 4px) !important; }",
 	...[2, 3, 4, 5].map(
 		(n) =>
 			`.node:nth-of-type(5n + ${n % 5}) ${SHAPES} { fill: var(--docs-diagram-fill-${n}); stroke: var(--docs-diagram-stroke-${n}); }`,
 	),
 	".nodeLabel, .actor, .messageText, .noteText, .labelText, .loopText { font-weight: 500; }",
-	".cluster rect { rx: 16px; ry: 16px; stroke-dasharray: 6 4; }",
+	".cluster rect { stroke-dasharray: 6 4; }",
+	// A composite state's body sits inside its outline: a second outline would double it.
+	".statediagram-cluster rect.inner { stroke: none; }",
 	".cluster-label .nodeLabel { font-weight: 600; color: var(--muted-foreground); }",
 	".flowchart-link, .messageLine0, .messageLine1 { stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; }",
 	".actor-line { stroke-dasharray: 4 6; stroke-linecap: round; }",
@@ -325,13 +370,14 @@ const DIAGRAM_CSS = [
 	"span.edgeLabel { background: transparent; }",
 	".edgeLabel p { margin: 0; background: var(--docs-diagram-label); padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }",
 	".edgeLabel rect, .edgeLabel .label rect { fill: transparent; }",
-	// Mindmap nodes: an outline in their section's hue (section n is filled with cScale n + 1), not a thick underline.
-	".mindmap-node line { display: none; }",
-	".mindmap-node .node-bkg { stroke-width: 1.5px; }",
+	// Mindmap and timeline nodes: an outline in their section's hue (section n is filled with
+	// cScale n + 1), not a thick underline.
+	":is(.mindmap-node, .timeline-node) line { display: none; }",
+	":is(.mindmap-node, .timeline-node) .node-bkg { stroke-width: 1.5px; }",
 	...Array.from(
-		{ length: 12 },
+		{ length: 13 },
 		(_, i) =>
-			`.mindmap-node.section-${i} .node-bkg { stroke: var(--docs-diagram-stroke${(i + 1) % 5 ? `-${((i + 1) % 5) + 1}` : ""}); }`,
+			`:is(.mindmap-node, .timeline-node).section-${i - 1} .node-bkg { stroke: var(--docs-diagram-stroke${i % 5 ? `-${(i % 5) + 1}` : ""}); }`,
 	),
 	// Sankey flows multiply into the canvas, which turns them black in dark mode.
 	"g.link { mix-blend-mode: normal !important; }",
@@ -493,6 +539,8 @@ if (config.mermaid) {
 				const fills = ["fill", "fill-2", "fill-3", "fill-4", "fill-5"].map(color);
 				const strokes = ["stroke", "stroke-2", "stroke-3", "stroke-4", "stroke-5"].map(color);
 				const text = color("text");
+				probe.style.paddingLeft = "var(--radius, 8px)";
+				const radius = parseFloat(getComputedStyle(probe).paddingLeft);
 				const palette = {};
 				for (let i = 0; i < 12; i++) {
 					palette[`cScale${i}`] = fills[i % 5];
@@ -533,6 +581,7 @@ if (config.mermaid) {
 						// Flat: no gradient borders or drop shadows.
 						useGradient: false,
 						dropShadow: "none",
+						radius,
 						primaryColor: color("fill"),
 						primaryBorderColor: color("stroke"),
 						primaryTextColor: color("text"),
@@ -583,12 +632,17 @@ if (config.mermaid) {
 					flowchart: { curve: "basis", padding: 12, nodeSpacing: 40, rankSpacing: 48 },
 					sequence: { actorMargin: 64, boxMargin: 12, noteMargin: 12, messageMargin: 40 },
 				});
-				// C4 hard-codes white text, which the palette's light fills can't carry, and grey
-				// lines with black arrowheads, which vanish in dark mode.
+				// C4 hard-codes 12px corners, white text that the palette's light fills can't carry,
+				// and grey lines with black arrowheads that vanish in dark mode.
 				const line = color("line");
 				probe.remove();
 				return mermaid.run({ nodes: blocks }).then(() => {
+					for (const svg of d.querySelectorAll("svg[aria-roledescription]"))
+						roundBoxes(svg, radius);
 					for (const svg of d.querySelectorAll('svg[aria-roledescription="c4"]')) {
+						for (const el of svg.querySelectorAll('rect[style*="rx:"]'))
+							for (const corner of ["rx", "ry"])
+								el.style.setProperty(corner, `${radius}px`, "important");
 						for (const el of svg.querySelectorAll('[style*="#FFFFFF"]'))
 							el.style.setProperty("fill", text, "important");
 						for (const el of svg.querySelectorAll('[stroke="#444444"], [stroke="#000000"]'))
