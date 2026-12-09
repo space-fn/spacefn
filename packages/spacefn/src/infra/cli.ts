@@ -3,9 +3,9 @@ import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, Fiber, Option, Result, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
 import { formatSpaceError } from "spacefn";
-import { gen, genPlan, watchGen, type WriteResult } from "spacefn/internal/codegen";
+import { gen, genPlan, watchGen, type AppConfig, type WriteResult } from "spacefn/internal/codegen";
 
-import { checkDevPort, runAlchemy } from "./alchemy.ts";
+import { checkDevPort, envFileValues, runAlchemy } from "./alchemy.ts";
 import { build, distDir } from "./build.ts";
 import { checkProject, formatChecks } from "./check.ts";
 import { clean, KEPT } from "./clean.ts";
@@ -34,12 +34,13 @@ import { newCommand } from "./commands/new.ts";
 import { replCommand } from "./commands/repl.ts";
 import { routeListCommand } from "./commands/route-list.ts";
 import { consoleCommands, consoleFiles, formatList } from "./console.ts";
-import { devNode, devNodeWithObserve, observePort } from "./dev.ts";
+import { devNode, devNodeWithObserve, observePort, workerDevPort } from "./dev.ts";
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
 import { devApp, INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
 import { generators, makeCommand } from "./make/index.ts";
 import { migrate } from "./upgrade-code.ts";
 import { upgrade } from "./upgrade.ts";
+import { appUrlMismatch } from "./vite.ts";
 
 const summary = (result: WriteResult) => {
 	const changes = [
@@ -96,7 +97,7 @@ const devCommand = Command.make(
 		port: Flag.Int("port").pipe(
 			Flag.withAlias("p"),
 			Flag.withDescription(
-				"Port for the dev server, which must be free. Default: 1337 on Cloudflare, Vite's on Bun",
+				"Port for the dev server, which must be free. Default: 5173, with Observe on 4318",
 			),
 			Flag.optional,
 		),
@@ -130,11 +131,14 @@ const devCommand = Command.make(
 				? observe && reports
 					? devNodeWithObserve(root, app, observe, asked)
 					: devNode(root, app, asked)
-				: runAlchemy(root, "dev", {
-						stage: Option.getOrUndefined(stage),
-						port: asked,
-						app: Option.getOrUndefined(name),
-					});
+				: Effect.andThen(
+						warnAppUrl(root, stack.apps, asked, Option.getOrUndefined(stage)),
+						runAlchemy(root, "dev", {
+							stage: Option.getOrUndefined(stage),
+							port: asked,
+							app: Option.getOrUndefined(name),
+						}),
+					);
 			yield* Fiber.interrupt(watcher);
 			yield* exitCode(code);
 		}).pipe(Effect.catch(report)),
@@ -143,6 +147,21 @@ const devCommand = Command.make(
 		"Run the app locally: the Stack in workerd via Alchemy on Cloudflare, one App in Vite on Bun",
 	),
 );
+
+/** Warns when `APP_URL`, where links in mail point, isn't where `space dev` serves an App on Cloudflare. */
+const warnAppUrl = (
+	root: string,
+	apps: readonly AppConfig[],
+	asked: number | undefined,
+	stage: string | undefined,
+) =>
+	Effect.suspend(() => {
+		const served = apps
+			.filter((app) => !app.observe)
+			.map((_, rank, all) => `http://localhost:${workerDevPort(asked, all.length, rank)}/`);
+		const mismatch = appUrlMismatch(envFileValues(root, "dev", stage ?? "dev").APP_URL, served);
+		return mismatch ? Console.warn(`space dev: ${mismatch}`) : Effect.void;
+	});
 
 const buildCommand = Command.make("build", { app: appFlag }, ({ app: name }) =>
 	Effect.gen(function* () {
