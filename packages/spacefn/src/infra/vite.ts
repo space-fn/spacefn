@@ -19,6 +19,7 @@ import {
 	type ViteDevServer,
 } from "vite";
 
+import { distDir } from "./build.ts";
 import { docsAssets, serveDocsAsset } from "./docs-assets.ts";
 import { DOCS_BASE, docsMismatch, loadDocs } from "./docs.ts";
 import { loadInfra, pickApp } from "./load-infra.ts";
@@ -381,10 +382,13 @@ const watchDocs = (dev: ViteDevServer, app: App, render: () => Promise<unknown>)
 	for (const event of ["add", "change", "unlink"] as const) dev.watcher.on(event, changed);
 };
 
+/** The App's build folder: its own on Bun, so a Stack's Apps don't overwrite each other; `dist/` on Cloudflare, where Alchemy deploys from. */
+const dist = (app: App) => join(app.root, distDir(app.platform === "bun" ? app.out : ""));
+
 /** The parts every Platform shares: root, output folders, assets, client-first build, reloads. */
 const core = (options: SpaceViteOptions, app: App): Plugin => {
 	const hasClient = () => app.assets.length > 0 || app.ui;
-	const clientOut = () => join(app.root, "dist", "client");
+	const clientOut = () => join(dist(app), "client");
 	let config: ResolvedConfig;
 	let server: ViteDevServer | undefined;
 	/** The App the config picked, to render its Docs sites again with. */
@@ -436,7 +440,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 				root,
 				// The App's <dir>/public/: served as they are at /, before the app, and copied into the client build.
 				publicDir: join(root, plan.dir, "public"),
-				build: { outDir: join(root, "dist") },
+				build: { outDir: dist(app) },
 				environments: {
 					client: {
 						build: {
@@ -607,11 +611,11 @@ declare module "node:http" {
  * Bun: the dev server answers with `.space/[<app>/]app.ts`, loaded through
  * the `ssr` environment so server edits apply on the next request, and runs its
  * Jobs and schedule in-process (production gives them their own processes). A
- * build bundles `.space/[<app>/]server.ts` into `dist/server/index.js`.
+ * build bundles `.space/[<app>/]server.ts` into `dist/[<app>/]server/index.js`.
  */
 const bun = (app: App): Plugin => {
 	const isBun = () => app.platform === "bun";
-	const serverOut = () => join(app.root, "dist", "server");
+	const serverOut = () => join(dist(app), "server");
 	const require = createRequire(import.meta.url);
 	return {
 		name: "spacefn:bun",
