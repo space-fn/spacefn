@@ -1129,6 +1129,16 @@
 		max-width: 48rem;
 		margin-top: 3rem;
 	}
+	.edit-link {
+		display: inline-block;
+		margin-bottom: 1rem;
+		font-size: 0.875rem;
+		color: var(--muted-foreground);
+	}
+	.edit-link:hover {
+		color: var(--foreground);
+		text-decoration: underline;
+	}
 	.pager {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
