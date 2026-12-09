@@ -1,0 +1,70 @@
+.diagram-gantt .diagram-gantt-band {
+	fill: var(--docs-diagram-section);
+	opacity: 0.5;
+}
+.diagram-gantt .diagram-gantt-section:nth-child(even) .diagram-gantt-band {
+	opacity: 0;
+}
+.diagram-gantt .diagram-gantt-section-text {
+	font-size: 12px;
+	font-weight: 600;
+}
+.diagram-gantt .diagram-gantt-task-text,
+.diagram-gantt .diagram-gantt-tick-text {
+	font-size: 12px;
+}
+.diagram-gantt .diagram-gantt-grid,
+.diagram-gantt .diagram-gantt-divider {
+	fill: none;
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1;
+	opacity: 0.25;
+}
+.diagram-gantt .diagram-gantt-divider {
+	opacity: 0.6;
+}
+.diagram-gantt .diagram-gantt-bar,
+.diagram-gantt .diagram-gantt-milestone {
+	stroke-width: 1.5;
+}
+.diagram-gantt .diagram-gantt-bar {
+	rx: 4px;
+}
+.diagram-gantt .diagram-gantt-done {
+	opacity: 0.5;
+}
+.diagram-gantt .diagram-gantt-active {
+	stroke-width: 2;
+	stroke-dasharray: 4 2;
+}
+.diagram-gantt .diagram-gantt-section-1 .diagram-gantt-bar,
+.diagram-gantt .diagram-gantt-section-1 .diagram-gantt-milestone {
+	fill: var(--docs-diagram-fill);
+	stroke: var(--docs-diagram-stroke);
+}
+.diagram-gantt .diagram-gantt-section-2 .diagram-gantt-bar,
+.diagram-gantt .diagram-gantt-section-2 .diagram-gantt-milestone {
+	fill: var(--docs-diagram-fill-2);
+	stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-gantt .diagram-gantt-section-3 .diagram-gantt-bar,
+.diagram-gantt .diagram-gantt-section-3 .diagram-gantt-milestone {
+	fill: var(--docs-diagram-fill-3);
+	stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-gantt .diagram-gantt-section-4 .diagram-gantt-bar,
+.diagram-gantt .diagram-gantt-section-4 .diagram-gantt-milestone {
+	fill: var(--docs-diagram-fill-4);
+	stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-gantt .diagram-gantt-section-5 .diagram-gantt-bar,
+.diagram-gantt .diagram-gantt-section-5 .diagram-gantt-milestone {
+	fill: var(--docs-diagram-fill-5);
+	stroke: var(--docs-diagram-stroke-5);
+}
+.diagram-gantt .diagram-gantt-section .diagram-gantt-bar.diagram-gantt-crit,
+.diagram-gantt .diagram-gantt-section .diagram-gantt-milestone.diagram-gantt-crit {
+	fill: var(--docs-diagram-fill-5);
+	stroke: var(--docs-diagram-stroke-5);
+	stroke-width: 2;
+}

@@ -5,6 +5,7 @@
 @import "./types/flowchart/flowchart.css";
 @import "./types/sequence/sequence.css";
 @import "./types/journey/journey.css";
+@import "./types/gantt/gantt.css";
 @import "./types/timeline/timeline.css";
 
 .diagram {
