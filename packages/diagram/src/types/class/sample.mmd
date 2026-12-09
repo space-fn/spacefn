@@ -1,0 +1,31 @@
+---
+title: Orders
+---
+classDiagram
+  direction LR
+  class Order {
+    +String id
+    +Date placedAt
+    +total() Money
+    +cancel(reason) void
+  }
+  class LineItem {
+    +int quantity
+    +Money price
+  }
+  class Customer
+  Customer : +String email
+  Customer : +orders() List~Order~
+  class Payable {
+    <<interface>>
+    +pay(amount) Receipt
+  }
+  class Shape~T~ {
+    +area()$ float
+    +draw()*
+  }
+  Customer "1" --> "*" Order : places
+  Order *-- "1..*" LineItem
+  Payable <|.. Order
+  Order o-- Shape~T~
+  note for Order "Totals include tax"
