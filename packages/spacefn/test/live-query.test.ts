@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Context, Effect, Layer, Ref, Schema, Stream } from "effect";
 
 import { Api, firstOf, type HandlerOf } from "../src/http/api.ts";
+import { topic } from "../src/jobs/event-topic.ts";
 import * as Event from "../src/jobs/event.ts";
 import { Bus, liveTopic } from "../src/services/bus.ts";
 import { Command, Query } from "../src/ui/define.ts";
@@ -113,6 +114,68 @@ describe("refreshOn", () => {
 		await app.rpc(Poke, { room: "b" });
 		await app.rpc(Poke, { room: "a" });
 		expect(await next()).toMatchObject({ _tag: "Chunk", values: [1] });
+	});
+
+	it("watches one value of a scoped Event's topic field", async () => {
+		class IssuesChanged extends Event.Class<IssuesChanged>("IssuesChanged")(
+			{ workspace: Schema.String, issue: Schema.Number },
+			{ topic: "workspace" },
+		) {}
+		const CountIssues = Query.make("CountIssues", {
+			payload: { workspace: Schema.String },
+			success: Schema.Number,
+			access: "anyone",
+			refreshOn: ({ payload }) => [topic(IssuesChanged, payload.workspace)],
+		});
+		const Touch = Command.make("Touch", {
+			payload: { workspace: Schema.String },
+			access: "anyone",
+		});
+		let runs = 0;
+		const handlers = Api.handle({
+			CountIssues: () => Effect.sync(() => runs++),
+			Touch: ({ workspace }: { readonly workspace: string }) =>
+				IssuesChanged.dispatch({ workspace, issue: 1 }),
+		} as never);
+		await using app = serve(
+			{
+				api: [
+					{
+						file: "app/api.server.ts",
+						shared: { CountIssues, Touch },
+						server: { default: handlers },
+					},
+				],
+			},
+			Bus.memory,
+		);
+		const next = await open(app, "CountIssues", { workspace: "acme" });
+		expect(await next()).toMatchObject({ _tag: "Chunk", values: [0] });
+
+		// Another workspace's change doesn't rerun it; its own does.
+		await app.rpc(Touch, { workspace: "globex" });
+		await app.rpc(Touch, { workspace: "acme" });
+		expect(await next()).toMatchObject({ _tag: "Chunk", values: [1] });
+	});
+
+	it("keys a topic by its value, its tag, or a row's primary key", () => {
+		class Row {
+			static readonly primaryKey = "id";
+			readonly id: number;
+			constructor(id: number) {
+				this.id = id;
+			}
+		}
+		const Shipped = Event.Class<never>("Shipped")({ shop: Schema.String }, { topic: "shop" });
+		expect(topic(Shipped, "s1")).toEqual(liveTopic("event:Shipped:s1"));
+		expect(topic("Shipped" as never, 7)).toEqual(liveTopic("event:Shipped:7"));
+		expect(topic({ tag: "Shipped" }, new Row(3))).toEqual(liveTopic("event:Shipped:3"));
+		// @ts-expect-error: a scoped Event's key has its topic field's type.
+		topic(Shipped, 1);
+		expect(() =>
+			// @ts-expect-error: the topic is one of the Event's fields.
+			Event.Class<never>("Bad")({ shop: Schema.String }, { topic: "nope" }),
+		).toThrow(/isn't one of its fields/);
 	});
 
 	it.effect("gives a live Query's first result where one is wanted", () =>

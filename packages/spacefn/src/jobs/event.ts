@@ -1,7 +1,9 @@
 import { Cause, Context, Effect, Exit, Option, Predicate, Schema } from "effect";
 
+import type { ModelRef } from "../db/model/ref.ts";
 import { Bus, eventTopic } from "../services/bus.ts";
 import type { QueueError } from "../services/queue.ts";
+import { keyedEventTopic, type TopicKey } from "./event-topic.ts";
 import {
 	isJob,
 	JobTypeId,
@@ -20,11 +22,31 @@ export class ListenerError extends Schema.TaggedError<ListenerError>()("Listener
 
 const EventTypeId = "~spacefn/Event";
 
+/** What a key of an Event's `topic` field may be: its value, or for a row, its primary key too. */
+type KeyOf<F extends PayloadFields, K extends keyof F> = [K] extends [never]
+	? never
+	: Payload<F>[K & keyof Payload<F>] | (F[K] extends ModelRef ? string | number : never);
+
+/** An Event's options, beside its fields. */
+export interface EventOptions<K> {
+	/**
+	 * The field each dispatch is also published under, for live Queries that
+	 * watch one value of it: `Event.topic(IssuesChanged, workspace)`.
+	 */
+	readonly topic?: K;
+}
+
 /** An Event class, from `Event.Class`. */
-export interface EventClass<Self, F extends PayloadFields> {
+export interface EventClass<Self, F extends PayloadFields, K extends keyof F = never> {
 	new (payload: Payload<F>): Payload<F>;
-	readonly [EventTypeId]: { readonly tag: string; readonly fields: F };
+	readonly [EventTypeId]: {
+		readonly tag: string;
+		readonly fields: F;
+		readonly topic: string | undefined;
+	};
 	readonly tag: string;
+	/** For `Event.topic`: the key its `topic` field takes. */
+	readonly "~spacefn/topicKey"?: KeyOf<F, K>;
 	/**
 	 * Tells the Event's listeners, from the App's `listen`: plain ones run now,
 	 * in order; Jobs are queued. Fails with the listeners' failures after all
@@ -52,7 +74,7 @@ export interface EventClass<Self, F extends PayloadFields> {
 	readonly "~spacefn/self"?: Self;
 }
 
-export type AnyEvent = EventClass<any, any>;
+export type AnyEvent = EventClass<any, any, any>;
 
 /** A listener that runs inline: an Effect, or a function of the Event. */
 export type InlineListener<P, E = unknown, R = unknown> =
@@ -120,13 +142,22 @@ const runListener = (listener: unknown, event: object): Effect.Effect<void, unkn
  *
  * yield* ShopCreated.dispatch({ shop });
  * ```
+ *
+ * With `{ topic: "shop" }`, each dispatch is also published for its shop, so
+ * a live Query can watch one: `refreshOn: ({ payload }) => [Event.topic(ShopCreated, payload.shop)]`.
  */
 export const Class =
 	<Self = never>(tag: string) =>
-	<const F extends PayloadFields>(fields: F): EventClass<Self, F> => {
+	<const F extends PayloadFields, K extends keyof F & string = never>(
+		fields: F,
+		options?: EventOptions<K>,
+	): EventClass<Self, F, K> => {
 		const { encode } = payloadCodec(fields);
+		const topicField = options?.topic;
+		if (topicField !== undefined && !(topicField in fields))
+			throw new Error(`Event ${tag}: its topic, ${topicField}, isn't one of its fields`);
 		class Event {
-			static readonly [EventTypeId] = { tag, fields };
+			static readonly [EventTypeId] = { tag, fields, topic: topicField };
 			static readonly tag = tag;
 			static listen(listeners: readonly unknown[]): Listening {
 				return { [ListeningTypeId]: { event: tag, listeners } };
@@ -149,14 +180,18 @@ export const Class =
 					}
 					// Live Queries with this Event in their `refreshOn` run again; a lost notice only delays them.
 					const bus = yield* Effect.serviceOption(Bus);
-					if (Option.isSome(bus))
-						yield* bus.value
-							.publish(eventTopic(tag), "")
-							.pipe(
-								Effect.catchCause((cause) =>
-									Effect.logWarning(`${tag}: live Queries not told`, cause),
-								),
-							);
+					if (Option.isSome(bus)) {
+						const topics = [eventTopic(tag)];
+						if (topicField !== undefined)
+							topics.push(keyedEventTopic(tag, (payload as Record<string, TopicKey>)[topicField]!));
+						yield* Effect.forEach(topics, (topic) => bus.value.publish(topic, ""), {
+							discard: true,
+						}).pipe(
+							Effect.catchCause((cause) =>
+								Effect.logWarning(`${tag}: live Queries not told`, cause),
+							),
+						);
+					}
 					if (failures.length > 0)
 						return yield* new ListenerError({
 							event: tag,

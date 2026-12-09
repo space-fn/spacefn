@@ -31,6 +31,9 @@ export * as Channel from "./realtime/channel-ns.ts";
 import { topic as notificationTopic } from "./notifications/topic.ts";
 /** For a live Query's `refreshOn`: `({ user }) => [Notification.topic(user)]`. */
 export const Notification = { topic: notificationTopic } as const;
+import { topic as eventTopic } from "./jobs/event-topic.ts";
+/** For a live Query's `refreshOn`: `({ payload }) => [Event.topic("IssuesChanged", payload.workspace)]`. */
+export const Event = { topic: eventTopic } as const;
 export { Form, type FormOptions } from "./ui/form.ts";
 export { Page, type PageBuilder, type PageTranslations } from "./ui/page.ts";
 export { Locale, Translation, type Translate } from "./lang/lang.ts";
