@@ -11,7 +11,14 @@ export {
 	type FailedJobsShape,
 	type FailedJobsWhich,
 } from "./jobs/failed.ts";
-export { BasinPipelines, pipelinesOf } from "./observe/basin.ts";
+export {
+	BASIN_BINDINGS,
+	BASIN_FIELDS,
+	BASIN_NAMESPACE,
+	BASIN_VARIABLES,
+	BasinPipelines,
+	pipelinesOf,
+} from "./observe/basin.ts";
 export { bucketBinding, bucketUploadsBinding } from "./services/bucket.ts";
 export { Images, ImagesError, type Image, type ImageTransform } from "./services/images.ts";
 export { httpLayer, routerConfig, webHandler } from "./http/app.ts";
