@@ -728,6 +728,105 @@ html.dark .shiki span {
 	overflow: visible;
 }
 
+.mermaid-block {
+	position: relative;
+}
+.mermaid-block pre.mermaid[data-processed] {
+	cursor: zoom-in;
+}
+.diagram-open {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	height: 28px;
+	padding: 0 0.6rem;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--bg);
+	color: var(--text-muted);
+	font-size: 0.75rem;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 0.15s;
+}
+.mermaid-block:has(svg):hover .diagram-open,
+.diagram-open:focus-visible {
+	opacity: 1;
+}
+.diagram-open:hover {
+	color: var(--text-strong);
+}
+@media (hover: none) {
+	.mermaid-block:has(svg) .diagram-open {
+		opacity: 1;
+	}
+}
+.diagram-viewer {
+	width: 100vw;
+	max-width: none;
+	height: 100dvh;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background:
+		radial-gradient(var(--diagram-dot) 1px, transparent 1.2px) 0 0 / 18px 18px,
+		var(--diagram-canvas);
+	color: var(--text);
+}
+.diagram-viewer::backdrop {
+	background: var(--diagram-canvas);
+}
+.diagram-stage {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	cursor: grab;
+	touch-action: none;
+}
+.diagram-stage:active {
+	cursor: grabbing;
+}
+.diagram-canvas {
+	position: absolute;
+	top: 0;
+	left: 0;
+	transform-origin: 0 0;
+}
+.diagram-canvas svg {
+	display: block;
+	overflow: visible;
+}
+.diagram-tools {
+	position: absolute;
+	bottom: 1.25rem;
+	left: 50%;
+	display: flex;
+	gap: 2px;
+	padding: 4px;
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	background: var(--bg);
+	box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.25);
+	transform: translateX(-50%);
+}
+.diagram-tools button {
+	min-width: 36px;
+	height: 36px;
+	padding: 0 0.6rem;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--text);
+	font: 500 0.9rem/1 var(--font);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+.diagram-tools button:hover {
+	background: var(--bg-muted);
+	color: var(--text-strong);
+}
+
 /* Tables: wide ones scroll sideways, long ones keep their header row in view */
 .table-wrap {
 	margin: 1.5rem 0;
