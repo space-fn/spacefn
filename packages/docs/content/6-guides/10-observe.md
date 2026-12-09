@@ -31,6 +31,38 @@ An App that doesn't list it sends nothing to it. `telemetry(manifest)` in `app/e
 
 `space dev` runs Observe beside your Apps, at `http://localhost:4318/`, or on the port after the one you give `--port`. It keeps every trace there, in a SQLite file in `.space/`, and opens without a token while `OBSERVE_TOKEN` isn't set. Its Mail screen shows the mail an App without a Mail driver sent, in dev only, and each mail's log line says where: `Mail to ada@example.com: Reset your password (preview at http://localhost:4318/mail)`.
 
+## How it works
+
+Each App that uses Observe sends it OpenTelemetry over HTTP every few seconds, with `OBSERVE_TOKEN`. Pages send their browser errors to their own App, which passes them on. Observe keeps two kinds of data: counts it owns (exception groups and hourly rollups) in its own Database, and the raw spans, logs and metrics in a Telemetry store. The dashboard reads both.
+
+```mermaid
+flowchart LR
+  browser["Browser"] -->|errors| app["Your App<br/>telemetry(manifest)"]
+  app -->|"OTLP: /v1/traces, /v1/logs, /v1/metrics"| observe["Observe App"]
+  observe -->|"exception groups, hourly rollups"| db[("Observe's Database")]
+  observe -->|"sampled spans, logs, metrics"| store[("Telemetry store")]
+  db --> dashboard["Dashboard"]
+  store --> dashboard
+```
+
+A batch is counted before it is sampled, so the Overview's totals and the exception groups see every request, even with `sample: 0.1`:
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant Observe
+  participant DB as Observe's Database
+  participant Store as Telemetry store
+  App->>Observe: a batch of spans, logs or metrics
+  Observe->>Observe: group exceptions, roll spans up by the hour
+  Observe->>DB: add the counts, once per batch however often it's sent
+  Observe->>Observe: sample traces, and the logs outside them
+  Observe->>Store: write what's kept
+  Observe-->>App: 200, even when the store is down
+```
+
+Every hour Observe drops raw rows older than `retain.raw` and rollups older than `retain.rollups` (see [Options](#options)).
+
 ## Who may open it
 
 Give it one or both of these:
@@ -90,6 +122,16 @@ Exception groups live in Observe's own Database. Spans, logs and metrics go to a
 | Cloudflare  | Basin: Pipelines into Iceberg tables on R2, read with R2 SQL |
 | Bun         | SQLite, Observe's own Database on the data volume            |
 
+```mermaid
+flowchart TD
+  start{"space dev?"} -->|yes| sqlite["SQLite in .space/"]
+  start -->|no| ch{"store: ClickHouse?"}
+  ch -->|yes| clickhouse["ClickHouse"]
+  ch -->|no| cf{"On Cloudflare?"}
+  cf -->|yes| basin["Basin: Pipelines → Iceberg on R2,<br/>read with R2 SQL"]
+  cf -->|no| own["SQLite: Observe's own Database"]
+```
+
 SQLite suits a small host, such as a Raspberry Pi. For more telemetry than it keeps up with, give Observe a ClickHouse `store`: with no URL, the deploy runs a ClickHouse container on a network only Observe reaches; with a URL, given as a secret, it is a server of your own:
 
 ```ts [infra/observe.ts]
@@ -103,4 +145,4 @@ export const Dashboard = Observe.make("observe", { token: Env.secret("OBSERVE_TO
 
 ClickHouse wants a few gigabytes of memory. The URL is `http://user:password@host:8123/database`. Observe creates its tables, and their TTL drops old rows.
 
-On Cloudflare, Observe writes through three Pipeline bindings, `OBSERVE_SPANS`, `OBSERVE_LOGS` and `OBSERVE_METRICS`, and reads with `CLOUDFLARE_ACCOUNT_ID`, `OBSERVE_BUCKET` and an R2 SQL token in `OBSERVE_R2_SQL_TOKEN` (`OBSERVE_NAMESPACE` if the tables aren't in `observe`). Until those are set, it keeps telemetry in its own D1 Database.
+On Cloudflare, `space deploy` sets Basin up for you: an R2 bucket with its Data Catalog, a Stream, Sink and Pipeline for each of `spans`, `logs` and `metrics` in the `observe` namespace, and two account tokens, one the Sinks write with and one Observe reads with through R2 SQL. Observe writes through the Pipeline bindings `OBSERVE_SPANS`, `OBSERVE_LOGS` and `OBSERVE_METRICS`. A Sink writes its rows out every five minutes, so the Requests, Logs and Metrics screens run up to five minutes behind; the Overview and Exceptions screens read Observe's own D1 Database and are current. The bucket is kept on retained stages, like any Database. On other stages `space destroy` can't remove it while it holds data: empty it in the Cloudflare dashboard, then run `space destroy` again. The deploy's Cloudflare login needs to be allowed to create Pipelines, R2 Data Catalogs and account API tokens.
