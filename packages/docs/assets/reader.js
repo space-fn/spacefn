@@ -338,8 +338,12 @@ viewer.querySelector(".diagram-tools").addEventListener("click", (event) => {
 	else if (action === "fit") fit();
 	else if (action === "close") viewer.close();
 });
-viewer.addEventListener("keydown", (event) => {
-	if (event.key === "+" || event.key === "=") zoom(1.25);
+// On the document, not the dialog: keys still reach it once a click on the stage takes focus
+// away, and Esc closes it in browsers whose own Esc on a dialog needs a fresh user activation.
+d.addEventListener("keydown", (event) => {
+	if (!viewer.open) return;
+	if (event.key === "Escape") viewer.close();
+	else if (event.key === "+" || event.key === "=") zoom(1.25);
 	else if (event.key === "-") zoom(0.8);
 	else if (event.key === "0") fit();
 	else return;
