@@ -1,6 +1,8 @@
 # In the spacefn repo, spacefn is a workspace link, which an image can't install, so this
 # Dockerfile takes the dist/ that `space build` wrote. A new app's builds from source.
 FROM oven/bun:1.4.4-slim
+# space deploy passes it; `space build` already picked the App.
+ARG SPACE_APP
 WORKDIR /app
 COPY dist .
 RUN cd server && bun install --production --no-save \
