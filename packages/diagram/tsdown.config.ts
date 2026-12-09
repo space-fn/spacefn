@@ -25,8 +25,14 @@ const stylesheet: TsdownPlugin = {
 };
 
 export default defineConfig([
-	// The library, for building and tests.
-	{ entry: ["src/index.ts"], format: "esm", dts: true, suppressWarnings, clean: true },
+	// The library, and the DOM runner a bundler loads (`spacefn-diagram/dom`).
+	{
+		entry: ["src/index.ts", "src/dom.ts"],
+		format: "esm",
+		dts: true,
+		suppressWarnings,
+		clean: true,
+	},
 	// The script and stylesheet docs pages load: everything bundled and minified.
 	{
 		entry: { browser: "src/browser.ts" },

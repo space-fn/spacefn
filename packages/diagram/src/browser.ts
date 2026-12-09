@@ -1,38 +1,5 @@
-import { Cause, Effect, Exit } from "effect";
-
-import type { DiagramError } from "./errors.ts";
-import { render, TextMeasure } from "./index.ts";
-import { escape } from "./svg.ts";
-
-const describe = (error: DiagramError) =>
-	error._tag === "ParseError"
-		? `Line ${error.line}, column ${error.column}: ${error.message}`
-		: `Line ${error.line}: ${error.message}`;
-
-/** Replaces each element's text (a diagram's source) with its drawing, or with the error naming the line. */
-const run = (elements: Iterable<Element>) => {
-	for (const node of elements) {
-		const source = node.textContent ?? "";
-		// The drawing replaces the element, so its text takes the parent's font, not a <pre>'s.
-		const family = getComputedStyle(node.parentElement ?? node).fontFamily || "sans-serif";
-		const program = render(source).pipe(
-			Effect.match({
-				onSuccess: (svg) => `<div class="diagram-frame">${svg}</div>`,
-				onFailure: (e) => `<pre class="diagram-error">${escape(describe(e))}</pre>`,
-			}),
-			Effect.provide(TextMeasure.canvas(family)),
-		);
-		// A bug in a drawer fails this diagram only, never the page's other diagrams.
-		const exit = Effect.runSyncExit(program);
-		const html = Exit.isSuccess(exit)
-			? exit.value
-			: `<pre class="diagram-error">${escape(`Couldn't draw this diagram: ${String(Cause.squash(exit.cause))}`)}</pre>`;
-		const host = document.createElement("div");
-		host.className = "diagram-host";
-		host.innerHTML = html;
-		node.replaceWith(host);
-	}
-};
+// The script docs pages load: `spacefn-diagram/dom`'s `run` as `window.spacefnDiagram.run`.
+import { run } from "./dom.ts";
 
 declare global {
 	interface Window {

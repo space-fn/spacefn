@@ -21,6 +21,8 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./dom": "./src/dom.ts",
+		"./dom.css": "./src/diagram.css",
 		"./browser.js": "./dist/browser.js",
 		"./diagram.css": "./dist/diagram.css"
 	},
@@ -31,6 +33,12 @@
 				"import": "./dist/index.mjs",
 				"default": "./dist/index.mjs"
 			},
+			"./dom": {
+				"types": "./dist/dom.d.mts",
+				"import": "./dist/dom.mjs",
+				"default": "./dist/dom.mjs"
+			},
+			"./dom.css": "./dist/diagram.css",
 			"./browser.js": "./dist/browser.js",
 			"./diagram.css": "./dist/diagram.css"
 		}
