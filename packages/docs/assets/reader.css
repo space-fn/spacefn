@@ -18,6 +18,27 @@
 	--warning: #d97706;
 	--caution: #dc2626;
 	--scroll-shadow: rgba(24, 24, 27, 0.16);
+	/* Diagrams: a whiteboard's pastel shapes, cycled node by node */
+	--diagram-canvas: #f7f7f8;
+	--diagram-dot: #dcdce0;
+	--diagram-text: #1e1e24;
+	--diagram-line: #4b4b55;
+	--diagram-label: #ffffff;
+	--diagram-section: rgba(255, 255, 255, 0.7);
+	--diagram-section-stroke: #c9c9d1;
+	--diagram-note: #fff1b8;
+	--diagram-note-stroke: #f2c94c;
+	--diagram-fill: #d9e8ff;
+	--diagram-stroke: #7aa7f0;
+	--diagram-fill-2: #fde2cf;
+	--diagram-stroke-2: #f0a46e;
+	--diagram-fill-3: #d6f2df;
+	--diagram-stroke-3: #6cc48a;
+	--diagram-fill-4: #ece0ff;
+	--diagram-stroke-4: #a98ae8;
+	--diagram-fill-5: #fff1b8;
+	--diagram-stroke-5: #e6bd3c;
+	--diagram-shadow: rgba(30, 30, 40, 0.08);
 	--header-h: 64px;
 	--radius: 8px;
 	--font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -44,6 +65,26 @@ html.dark {
 	--warning: #fbbf24;
 	--caution: #f87171;
 	--scroll-shadow: rgba(148, 160, 200, 0.2);
+	--diagram-canvas: #141724;
+	--diagram-dot: #2e3349;
+	--diagram-text: #eceef4;
+	--diagram-line: #9aa0b4;
+	--diagram-label: #1c2030;
+	--diagram-section: rgba(255, 255, 255, 0.03);
+	--diagram-section-stroke: #383e55;
+	--diagram-note: #3d3620;
+	--diagram-note-stroke: #9c8436;
+	--diagram-fill: #1f3150;
+	--diagram-stroke: #5b86cc;
+	--diagram-fill-2: #4a2f20;
+	--diagram-stroke-2: #c47a48;
+	--diagram-fill-3: #1d3b2a;
+	--diagram-stroke-3: #4f9d6c;
+	--diagram-fill-4: #34284f;
+	--diagram-stroke-4: #8a6fc9;
+	--diagram-fill-5: #3d3620;
+	--diagram-stroke-5: #b79a3a;
+	--diagram-shadow: rgba(0, 0, 0, 0.35);
 	color-scheme: dark;
 }
 *,
@@ -658,13 +699,16 @@ html.dark .shiki span {
 	top: 8px;
 }
 
-/* Mermaid */
+/* Mermaid, drawn like a whiteboard on a dotted canvas. The shapes inside are styled by
+   reader.js, since Mermaid's own styles are scoped to each diagram and would win. */
 .mermaid-block {
 	margin: 1.5rem 0;
-	padding: 1.25rem;
+	padding: 1.75rem 1.25rem;
 	border: 1px solid var(--border);
-	border-radius: var(--radius);
-	background: var(--bg-soft);
+	border-radius: 14px;
+	background:
+		radial-gradient(var(--diagram-dot) 1px, transparent 1.2px) 0 0 / 18px 18px,
+		var(--diagram-canvas);
 	overflow-x: auto;
 	text-align: center;
 }
@@ -681,6 +725,7 @@ html.dark .shiki span {
 .mermaid-block svg {
 	max-width: 100%;
 	height: auto;
+	overflow: visible;
 }
 
 /* Tables: wide ones scroll sideways, long ones keep their header row in view */

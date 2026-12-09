@@ -286,26 +286,79 @@ if (dialog && input && list) {
 	});
 }
 
+const SHAPES = ":is(rect, circle, ellipse, polygon, path.basic, path.outer-path)";
+const DIAGRAM_CSS = [
+	`.node ${SHAPES}, rect.actor, .note, rect.labelBox { stroke-width: 1.5px; filter: drop-shadow(0 2px 3px var(--diagram-shadow)); }`,
+	".node rect, rect.actor, rect.note { rx: 12px; ry: 12px; }",
+	...[2, 3, 4, 5].map(
+		(n) =>
+			`.node:nth-of-type(5n + ${n % 5}) ${SHAPES} { fill: var(--diagram-fill-${n}); stroke: var(--diagram-stroke-${n}); }`,
+	),
+	".nodeLabel, .actor, .messageText, .noteText, .labelText, .loopText { font-weight: 500; }",
+	".cluster rect { rx: 16px; ry: 16px; stroke-dasharray: 6 4; }",
+	".cluster-label .nodeLabel { font-weight: 600; color: var(--text-muted); }",
+	".flowchart-link, .messageLine0, .messageLine1 { stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; }",
+	".actor-line { stroke-dasharray: 4 6; stroke-linecap: round; }",
+	".labelBkg { background: transparent; }",
+	".edgeLabel p, span.edgeLabel { background: var(--diagram-label); padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--text-muted); }",
+	".edgeLabel rect { fill: transparent; }",
+].join("\n");
+
 // Mermaid, from a CDN: offline, the diagram's source shows instead.
 if (config.mermaid) {
 	const blocks = [...d.querySelectorAll("pre.mermaid")];
 	const sources = blocks.map((block) => block.textContent);
 	import(config.mermaid)
 		.then(({ default: mermaid }) => {
-			// Diagrams set in the code font, like the source they're drawn from, a size below the text.
-			const fontFamily = getComputedStyle(root).getPropertyValue("--mono").trim();
-			const fontSize = 13;
+			// Diagrams drawn like a whiteboard: the text font, soft pastel shapes with round
+			// corners, nodes cycling through the palette, and round connectors whose labels sit
+			// on chips. The colours are reader.css's `--diagram-*`.
+			const fontFamily = getComputedStyle(root).getPropertyValue("--font").trim();
+			const fontSize = 14;
 			const draw = () => {
 				blocks.forEach((block, i) => {
 					block.removeAttribute("data-processed");
 					block.textContent = sources[i];
 				});
+				const css = getComputedStyle(root);
+				const color = (name) => css.getPropertyValue(`--diagram-${name}`).trim();
 				mermaid.initialize({
 					startOnLoad: false,
-					theme: root.classList.contains("dark") ? "dark" : "default",
+					theme: "base",
 					fontFamily,
 					fontSize,
-					themeVariables: { fontFamily, fontSize: `${fontSize}px` },
+					darkMode: root.classList.contains("dark"),
+					themeVariables: {
+						fontFamily,
+						fontSize: `${fontSize}px`,
+						background: "transparent",
+						primaryColor: color("fill"),
+						primaryBorderColor: color("stroke"),
+						primaryTextColor: color("text"),
+						secondaryColor: color("fill-2"),
+						tertiaryColor: color("section"),
+						lineColor: color("line"),
+						textColor: color("text"),
+						clusterBkg: color("section"),
+						clusterBorder: color("section-stroke"),
+						edgeLabelBackground: color("label"),
+						actorBkg: color("fill"),
+						actorBorder: color("stroke"),
+						actorTextColor: color("text"),
+						actorLineColor: color("section-stroke"),
+						signalColor: color("line"),
+						signalTextColor: color("text"),
+						labelBoxBkgColor: color("fill-2"),
+						labelBoxBorderColor: color("stroke"),
+						noteBkgColor: color("note"),
+						noteBorderColor: color("note-stroke"),
+						noteTextColor: color("text"),
+						activationBkgColor: color("fill-2"),
+						activationBorderColor: color("stroke"),
+					},
+					themeCSS: DIAGRAM_CSS,
+					flowchart: { curve: "basis", padding: 12, nodeSpacing: 40, rankSpacing: 48 },
+					sequence: { actorMargin: 64, boxMargin: 12, noteMargin: 12, messageMargin: 40 },
 				});
 				return mermaid.run({ nodes: blocks });
 			};
