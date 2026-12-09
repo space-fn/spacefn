@@ -512,8 +512,19 @@ const observeBasin = (app: DeployApp) =>
 	Effect.gen(function* () {
 		const { accountId } = yield* yield* CF.CloudflareEnvironment;
 		// Emptied first when destroyed, since R2 won't delete a bucket with files in it. Retained
-		// stages never destroy it.
-		const bucket = yield* app.keep(CF.R2.Bucket("OBSERVE_BUCKET", { forceDestroy: true }));
+		// stages never destroy it. The sinks leave multipart uploads open, which only an API token
+		// can abort on destroy, so R2 aborts them itself after a day.
+		const bucket = yield* app.keep(
+			CF.R2.Bucket("OBSERVE_BUCKET", {
+				forceDestroy: true,
+				lifecycleRules: [
+					{
+						id: "abort-stale-uploads",
+						abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: 60 * 60 * 24 } },
+					},
+				],
+			}),
+		);
 		const catalog = yield* CF.R2.DataCatalog("OBSERVE_CATALOG", { bucket });
 		// The sinks write Parquet files and commit them to the catalog; the Worker only reads.
 		const write = yield* accountToken("OBSERVE_SINK_TOKEN", accountId, [
