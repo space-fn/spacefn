@@ -11,6 +11,12 @@
 @import "./types/journey/journey.css";
 @import "./types/gantt/gantt.css";
 @import "./types/timeline/timeline.css";
+@import "./types/gitgraph/gitgraph.css";
+@import "./types/mindmap/mindmap.css";
+@import "./types/kanban/kanban.css";
+@import "./types/block/block.css";
+@import "./types/c4/c4.css";
+@import "./types/architecture/architecture.css";
 
 .diagram {
 	max-width: 100%;

@@ -1,8 +1,14 @@
+import { architecture } from "./architecture/index.ts";
+import { block } from "./block/index.ts";
+import { c4 } from "./c4/index.ts";
 import { classDiagram } from "./class/index.ts";
 import { erDiagram } from "./er/index.ts";
 import { flowchart } from "./flowchart/index.ts";
 import { gantt } from "./gantt/index.ts";
+import { gitgraph } from "./gitgraph/index.ts";
 import { journey } from "./journey/index.ts";
+import { kanban } from "./kanban/index.ts";
+import { mindmap } from "./mindmap/index.ts";
 import { requirementDiagram } from "./requirement/index.ts";
 import { sequence } from "./sequence/index.ts";
 import { stateDiagram } from "./state/index.ts";
@@ -21,4 +27,10 @@ export const types: ReadonlyArray<DiagramType<any>> = [
 	journey,
 	gantt,
 	timeline,
+	gitgraph,
+	mindmap,
+	kanban,
+	block,
+	c4,
+	architecture,
 ];

@@ -1,0 +1,61 @@
+.diagram-mindmap .diagram-mind-root {
+	--mind-fill: var(--docs-diagram-fill-2);
+	--mind-stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-mindmap .diagram-mind-hue-1 {
+	--mind-fill: var(--docs-diagram-fill);
+	--mind-stroke: var(--docs-diagram-stroke);
+}
+.diagram-mindmap .diagram-mind-hue-2 {
+	--mind-fill: var(--docs-diagram-fill-3);
+	--mind-stroke: var(--docs-diagram-stroke-3);
+}
+.diagram-mindmap .diagram-mind-hue-3 {
+	--mind-fill: var(--docs-diagram-fill-4);
+	--mind-stroke: var(--docs-diagram-stroke-4);
+}
+.diagram-mindmap .diagram-mind-hue-4 {
+	--mind-fill: var(--docs-diagram-fill-5);
+	--mind-stroke: var(--docs-diagram-stroke-5);
+}
+.diagram-mindmap .diagram-mind-hue-5 {
+	--mind-fill: var(--docs-diagram-fill-2);
+	--mind-stroke: var(--docs-diagram-stroke-2);
+}
+.diagram-mindmap .diagram-mind-shape {
+	fill: var(--mind-fill);
+	stroke: var(--mind-stroke);
+	stroke-width: 1.5;
+}
+.diagram-mindmap .diagram-mind-square {
+	rx: 3px;
+}
+.diagram-mindmap .diagram-mind-default {
+	rx: calc(var(--radius, 0.625rem) - 4px);
+	stroke: none;
+}
+.diagram-mindmap .diagram-mind-underline {
+	fill: none;
+	stroke: var(--mind-stroke);
+	stroke-width: 2.5;
+	stroke-linecap: round;
+}
+.diagram-mindmap .diagram-mind-root .diagram-mind-label {
+	font-size: 14px;
+	font-weight: 600;
+}
+.diagram-mindmap .diagram-mind-edge {
+	fill: none;
+	stroke: var(--mind-stroke);
+	stroke-linecap: round;
+}
+.diagram-mindmap .diagram-mind-depth-1 {
+	stroke-width: 3.5;
+}
+.diagram-mindmap .diagram-mind-depth-2 {
+	stroke-width: 2.5;
+}
+.diagram-mindmap .diagram-mind-depth-3,
+.diagram-mindmap .diagram-mind-depth-4 {
+	stroke-width: 1.5;
+}

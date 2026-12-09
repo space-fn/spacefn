@@ -1,0 +1,31 @@
+/* Icon tiles and dashed group outlines. Glyphs use the text colour so they stay legible in dark mode. */
+.diagram-architecture .diagram-arch-tile {
+	fill: var(--docs-diagram-fill-3);
+	stroke: var(--docs-diagram-stroke-3);
+	stroke-width: 1.5;
+	rx: calc(var(--radius, 0.625rem) - 2px);
+}
+.diagram-architecture .diagram-arch-glyph {
+	fill: none;
+	stroke: var(--docs-diagram-text);
+	stroke-width: 1.5;
+	stroke-linejoin: round;
+}
+.diagram-architecture .diagram-arch-dot,
+.diagram-architecture .diagram-arch-junction {
+	fill: var(--docs-diagram-text);
+}
+.diagram-architecture .diagram-arch-label {
+	font-size: 12px;
+}
+.diagram-architecture .diagram-arch-group-box {
+	fill: var(--docs-diagram-section);
+	stroke: var(--docs-diagram-line);
+	stroke-width: 1;
+	stroke-dasharray: 6 4;
+	rx: var(--radius, 0.625rem);
+}
+.diagram-architecture .diagram-arch-group-title {
+	font-size: 12px;
+	font-weight: 600;
+}
