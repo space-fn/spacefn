@@ -95,6 +95,11 @@ describe("renderMarkdown", () => {
 
 test("parseInfo splits a fence's language, title and the rest", () => {
 	expect(parseInfo("TS [a b.ts] {1,3}")).toEqual({ lang: "ts", title: "a b.ts", meta: "{1,3}" });
+	expect(parseInfo("ts [app/routes/todos/[id].ts] {2}")).toEqual({
+		lang: "ts",
+		title: "app/routes/todos/[id].ts",
+		meta: "{2}",
+	});
 	expect(parseInfo("")).toEqual({ lang: "", title: null, meta: "" });
 });
 

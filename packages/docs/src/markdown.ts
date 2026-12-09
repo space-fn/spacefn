@@ -103,8 +103,22 @@ export const slugger = (): ((text: string) => string) => {
 export const parseInfo = (info: string): { lang: string; title: string | null; meta: string } => {
 	const [lang = "", ...rest] = info.trim().split(/\s+/);
 	const meta = rest.join(" ");
-	const title = /\[([^\]]+)\]/.exec(meta)?.[1] ?? null;
-	return { lang: lang.toLowerCase(), title, meta: meta.replace(/\[[^\]]*\]/, "").trim() };
+	// The title runs to the bracket that closes its own, so `[app/routes/todos/[id].ts]` keeps `[id]`.
+	const start = meta.indexOf("[");
+	let end = -1;
+	for (let i = start, depth = 0; start >= 0 && i < meta.length; i++) {
+		if (meta[i] === "[") depth++;
+		else if (meta[i] === "]" && --depth === 0) {
+			end = i;
+			break;
+		}
+	}
+	if (end < 0) return { lang: lang.toLowerCase(), title: null, meta };
+	return {
+		lang: lang.toLowerCase(),
+		title: meta.slice(start + 1, end) || null,
+		meta: (meta.slice(0, start) + meta.slice(end + 1)).trim(),
+	};
 };
 
 const THEMES = { light: "github-light", dark: "github-dark" } as const;
