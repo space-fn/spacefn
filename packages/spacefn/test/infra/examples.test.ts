@@ -72,7 +72,7 @@ describe("the CSS examples build", () => {
 });
 
 describe("a Cloudflare client build", () => {
-	it("datastar: keeps dotfiles out of the upload and gives files the security headers", async () => {
+	it("datastar: keeps dotfiles out of the upload and gives files the security headers and assets a long cache", async () => {
 		const root = await buildCopy("datastar");
 		const client = join(root, "dist", "client");
 		expect(await readFile(join(client, ".assetsignore"), "utf8")).toBe(".*\n!.well-known\n");
@@ -85,6 +85,9 @@ describe("a Cloudflare client build", () => {
 				"  cross-origin-opener-policy: same-origin",
 				"  x-permitted-cross-domain-policies: none",
 				"  strict-transport-security: max-age=31536000; includeSubDomains",
+				"",
+				"/assets/*",
+				"  Cache-Control: public, max-age=31536000, immutable",
 				"",
 			].join("\n"),
 		);

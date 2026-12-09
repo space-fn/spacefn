@@ -51,7 +51,32 @@ const uiTagsOf = (ui: string[]) =>
 			.replace("export const uiTags =", "return"),
 	)() as () => string;
 
+/** The headers a `_headers` file gives a path: every matching rule's, in file order, as Cloudflare applies them. */
+const cloudflareHeaders = (file: string, path: string) => {
+	const headers: Record<string, string> = {};
+	for (const [pattern, ...lines] of file.split("\n\n").map((rule) => rule.trim().split("\n"))) {
+		if (!new RegExp(`^${pattern!.replaceAll("*", ".*")}$`).test(path)) continue;
+		for (const line of lines) {
+			const [name, value] = line.trim().split(/:\s*(.*)/, 2) as [string, string];
+			const key = name.toLowerCase();
+			headers[key] = headers[key] ? `${headers[key]}, ${value}` : value;
+		}
+	}
+	return headers;
+};
+
 describe("cloudflareAssetFiles", () => {
+	it("gives hashed assets Bun's immutable Cache-Control on top of the security headers", () => {
+		const file = cloudflareAssetFiles()._headers!;
+		const asset = cloudflareHeaders(file, "/assets/app-1a2b.js");
+		expect(asset["cache-control"]).toBe("public, max-age=31536000, immutable");
+		expect(asset["x-content-type-options"]).toBe("nosniff");
+		expect(asset["strict-transport-security"]).toBeDefined();
+		const page = cloudflareHeaders(file, "/index.html");
+		expect(page["cache-control"]).toBeUndefined();
+		expect(page["x-content-type-options"]).toBe("nosniff");
+	});
+
 	it("keeps every dotfile but .well-known/ out of the upload, read as Alchemy reads it", async () => {
 		// Alchemy's own parser of `.assetsignore`, which uploads the files.
 		const cloudflare = createRequire(import.meta.url).resolve("@alchemy.run/cloudflare");
