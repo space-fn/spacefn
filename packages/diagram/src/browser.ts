@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect, Exit } from "effect";
 
 import type { DiagramError } from "./errors.ts";
 import { render, TextMeasure } from "./index.ts";
@@ -21,7 +21,11 @@ const run = (elements: Iterable<Element>) => {
 			}),
 			Effect.provide(TextMeasure.canvas(family)),
 		);
-		const html = Effect.runSync(program);
+		// A bug in a drawer fails this diagram only, never the page's other diagrams.
+		const exit = Effect.runSyncExit(program);
+		const html = Exit.isSuccess(exit)
+			? exit.value
+			: `<pre class="diagram-error">${escape(`Couldn't draw this diagram: ${String(Cause.squash(exit.cause))}`)}</pre>`;
 		const host = document.createElement("div");
 		host.className = "diagram-host";
 		host.innerHTML = html;
