@@ -53,6 +53,17 @@ const changes = (root: string, folders: readonly string[]): Stream.Stream<void> 
 		),
 	);
 
+/** The folders of the Docs sites the Apps list, which `space dev` renders again when they change. */
+const docsDirs = (stack: StackConfig) => [
+	...new Set(
+		stack.apps.flatMap((app) =>
+			app.uses.flatMap(({ info }) =>
+				info.kind === "docs" && typeof info.dir === "string" ? [info.dir] : [],
+			),
+		),
+	),
+];
+
 /**
  * `space gen --watch`: runs {@link gen} once, then again after each burst of
  * changes (debounced), reading the Stack again with `load` each time.
@@ -66,8 +77,14 @@ export const watchGen = (
 	debounce: DurationInput = Duration.millis(50),
 ): Stream.Stream<Result.Result<WriteResult, SpaceError>> =>
 	Stream.unwrap(
-		// The code folders as package.json has them when the watch starts.
-		Effect.promise(() => loadFolders(root)).pipe(Effect.map((folders) => changes(root, folders))),
+		// The code folders as package.json has them when the watch starts, and the Docs sites' folders.
+		Effect.all([
+			Effect.promise(() => loadFolders(root)),
+			load.pipe(
+				Effect.map(docsDirs),
+				Effect.orElseSucceed(() => []),
+			),
+		]).pipe(Effect.map(([folders, docs]) => changes(root, [...folders, ...docs]))),
 	).pipe(
 		Stream.debounce(debounce),
 		Stream.mapEffect(() => Effect.result(Effect.flatMap(load, (stack) => gen(root, mode, stack)))),

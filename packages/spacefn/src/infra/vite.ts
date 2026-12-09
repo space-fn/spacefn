@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
@@ -19,6 +19,7 @@ import {
 	type ViteDevServer,
 } from "vite";
 
+import { docsAssets, serveDocsAsset } from "./docs-assets.ts";
 import { DOCS_BASE, docsMismatch, loadDocs } from "./docs.ts";
 import { loadInfra, pickApp } from "./load-infra.ts";
 import { kit } from "./vite-kit.ts";
@@ -443,7 +444,11 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 				);
 		},
 		generateBundle() {
-			if (this.environment.name !== "client" || app.platform !== "cloudflare") return;
+			if (this.environment.name !== "client") return;
+			// The Docs sites' assets, served as files beside the client's.
+			for (const [path, file] of Object.entries(docsAssets(app.root, app.out)))
+				this.emitFile({ type: "asset", fileName: path.slice(1), source: readFileSync(file) });
+			if (app.platform !== "cloudflare") return;
 			// The App's own, in <dir>/public/, is copied over these.
 			for (const [fileName, source] of Object.entries(cloudflareAssetFiles()))
 				if (!existsSync(join(app.root, app.dir, "public", fileName)))
@@ -455,6 +460,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			announce(dev, "Space", `${SPACE_PATH}/`);
 			checkAppUrl(dev, app.root);
 			await serveDocs(dev, app.root);
+			dev.middlewares.use(serveDocsAsset(app.root, () => app.out));
 		},
 		resolveId: (id) => {
 			if (id === ASSETS_ID) return RESOLVED_ASSETS_ID;
