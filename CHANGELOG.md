@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.4
+
+### Fixed
+
+- **`space dev` ports on Cloudflare:** the App serves on `http://localhost:5173` and Observe on `http://localhost:4318`, as documented, instead of both trying 1337. `--port` moves the Apps, and Observe takes the port after them. `space dev` warns when `APP_URL` in `.env` points elsewhere.
+
 ## 0.14.3
 
 ### Fixed
