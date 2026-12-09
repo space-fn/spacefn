@@ -105,7 +105,7 @@ Things to know:
 
 - **It owns the zone's custom rules.** Cloudflare keeps one list of WAF custom rules per zone, and the deploy writes the whole list: rules added in the dashboard, or by another Stack, are replaced. Add yours in `paths` and `rules` instead. Destroying the Stack, or dropping `waf`, removes only the rules it made.
 - **One WAF per zone.** `shop.example.com` and `admin.example.com` are one zone, `example.com`. In one Stack, a second App with `waf` on the same zone stops the deploy. Across Stacks nothing can check it, and each deploy would replace the other's rules, so turn it on in one of them.
-- **A CI token** needs **Zone WAF: Edit** too; see [CI/CD](5-ci-cd.md#cloudflare-credentials).
+- **A CI token** needs **Zone WAF Write** too; see [CI/CD](5-ci-cd.md#cloudflare-credentials).
 
 ## Locally
 

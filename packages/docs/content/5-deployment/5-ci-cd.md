@@ -17,25 +17,94 @@ npx space deploy --stage prod --yes
 
 ## Cloudflare credentials
 
-On your machine, the first deploy signs you in through the browser. CI can't, so give it an API token:
+On your machine, the first deploy signs you in through the browser. CI can't, so it needs an API token. Cloudflare has no OIDC for deploys, so make the token with a second Alchemy Stack rather than in the dashboard: its permissions are in git, a deploy of the Stack changes them, and destroying it revokes the token.
 
-1. In the Cloudflare dashboard, **My Profile → API Tokens → Create Token**, start from the **Edit Cloudflare Workers** template.
-2. Keep what the template has, and add:
+```ts [infra/ci.ts]
+// The token CI deploys with. Run with your own login: `npx alchemy deploy infra/ci.ts --stage prod`.
+// Again to change its permissions; `npx alchemy destroy infra/ci.ts --stage prod` revokes it.
+import * as CF from "@alchemy.run/cloudflare";
+import * as Alchemy from "alchemy";
+import { Effect } from "effect";
 
-   | Permission                        | For                                          |
-   | --------------------------------- | -------------------------------------------- |
-   | Account → **Secrets Store: Edit** | every app: the key to Alchemy's deploy state |
-   | Account → **D1: Edit**            | D1 databases, as the scaffolded app has      |
-   | Account → **Queues: Edit**        | `Queue.make` queues                          |
-   | Account → **Hyperdrive: Edit**    | Postgres databases                           |
-   | Zone → **Zone WAF: Edit**         | `waf` in `Cloudflare.make`                   |
+export default Alchemy.Stack(
+  "my-app-ci",
+  { providers: CF.providers(), state: CF.state() },
+  Effect.gen(function* () {
+    const { accountId } = yield* yield* CF.CloudflareEnvironment;
+    const account = `com.cloudflare.api.account.${accountId}`;
+    const token = yield* CF.ApiToken.AccountApiToken("deploy", {
+      name: "my-app deploy (CI)",
+      policies: [
+        {
+          effect: "allow",
+          permissionGroups: [
+            "Workers Scripts Write",
+            "Workers KV Storage Write",
+            "Workers R2 Storage Write",
+            "Account Settings Read",
+            "Secrets Store Write",
+            "D1 Write",
+          ],
+          resources: { [account]: "*" },
+        },
+        {
+          effect: "allow",
+          permissionGroups: ["Zone Read", "DNS Write", "Workers Routes Write", "SSL and Certificates Write"],
+          resources: { [account]: { "com.cloudflare.api.account.zone.*": "*" } },
+        },
+      ],
+    });
+    // Where CI reads the token from: see below.
+    return { accountId, tokenId: token.tokenId };
+  }),
+);
+```
 
-   Secrets Store needs **Edit** even to read the key: Alchemy reads it through a temporary Worker bound to it.
+Keep the groups the app needs:
 
-3. Under **Account Resources** pick the account.
-4. Store the token as `CLOUDFLARE_API_TOKEN` in the CI's secrets, and your account's ID (on the **Workers & Pages** overview) as `CLOUDFLARE_ACCOUNT_ID`.
+| Permission groups                                                                      | For                                                                           |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Workers Scripts, Workers KV Storage, Workers R2 Storage: Write; Account Settings: Read | every app                                                                     |
+| Secrets Store Write                                                                    | every app: the key to Alchemy's deploy state, read through a temporary Worker |
+| D1 Write                                                                               | D1 databases, as the scaffolded app has                                       |
+| Queues Write                                                                           | `Queue.make` queues                                                           |
+| Hyperdrive Write                                                                       | Postgres databases                                                            |
+| Pipelines Write, Workers R2 Data Catalog Write, Account API Tokens Write               | [Observe](../6-guides/10-observe.md)'s Basin store                            |
+| Zone Read, DNS Write, Workers Routes Write, SSL and Certificates Write                 | a `domain` in `Cloudflare.make`                                               |
+| Zone WAF Write                                                                         | `waf` in `Cloudflare.make`                                                    |
 
-Alchemy keeps the deploy state in the account too, so CI and your machine see the same deploys and either can deploy next.
+Deploy the Stack from your machine, signed in as yourself. Alchemy keeps its state, and the app's, in the account, so CI and your machine see the same deploys and either can deploy next.
+
+### Into GitHub
+
+Alchemy's GitHub provider stores the token in the repository, so it never leaves the Stack. Add `@alchemy.run/github`, sign in with `gh auth login` or set `GITHUB_TOKEN`, and in the Stack:
+
+```ts [infra/ci.ts]
+import * as GitHub from "@alchemy.run/github";
+import { Layer } from "effect";
+
+const repo = { owner: "my-org", repository: "my-app" };
+
+// providers: Layer.mergeAll(CF.providers(), GitHub.providers()),
+const env = yield* GitHub.Environment("environment", { ...repo, name: "prod" });
+yield* GitHub.Secret("api-token", { ...repo, environment: env, name: "CLOUDFLARE_API_TOKEN", value: token.value });
+yield* GitHub.Variable("account-id", { ...repo, environment: env, name: "CLOUDFLARE_ACCOUNT_ID", value: accountId });
+```
+
+A job reads them with `environment: prod`, as `${{ secrets.CLOUDFLARE_API_TOKEN }}` and `${{ vars.CLOUDFLARE_ACCOUNT_ID }}`; see [GitHub](#github). An environment can also require a reviewer or limit the branches that deploy. For the [preview workflow](#a-stage-per-pull-request), add a `preview` environment with the same secret and variable.
+
+### Into another CI
+
+For Workers Builds, GitLab or any CI Alchemy has no provider for, have the Stack show the token once and paste it into the CI's secrets:
+
+```ts [infra/ci.ts]
+import * as Output from "alchemy/Output";
+import { Redacted } from "effect";
+
+return { accountId, token: Output.map(token.value, Redacted.value) };
+```
+
+Deploy the Stack, copy `token` into the CI as the secret `CLOUDFLARE_API_TOKEN`, and `accountId` as `CLOUDFLARE_ACCOUNT_ID`. Then return `tokenId` instead of `token` and deploy the Stack again, so the value isn't printed on later deploys. Changing the permissions keeps the token, so the CI needs no new value; only a destroyed and recreated Stack does.
 
 ## Cloudflare dashboard
 
@@ -51,18 +120,18 @@ Alchemy keeps the deploy state in the account too, so CI and your machine see th
 
 3. Set the build:
 
-   | Setting            | Value                                                                                                          |
-   | ------------------ | -------------------------------------------------------------------------------------------------------------- |
-   | **Git branch**     | `main`                                                                                                         |
-   | **Build command**  | `npm test`, or empty: the deploy builds the app                                                                |
-   | **Deploy command** | `npx space deploy --stage prod --yes`                                                                          |
-   | **Preview builds** | off: their default, `wrangler preview`, needs a Wrangler file                                                  |
-   | **Root directory** | the app's folder, if it isn't the repository's root                                                            |
-   | **API token**      | the token from [Cloudflare credentials](#cloudflare-credentials), not a generated one, which lacks permissions |
+   | Setting            | Value                                                                                                                                         |
+   | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+   | **Git branch**     | `main`                                                                                                                                        |
+   | **Build command**  | `npm test`, or empty: the deploy builds the app                                                                                               |
+   | **Deploy command** | `npx space deploy --stage prod --yes`                                                                                                         |
+   | **Preview builds** | off: their default, `wrangler preview`, needs a Wrangler file                                                                                 |
+   | **Root directory** | the app's folder, if it isn't the repository's root                                                                                           |
+   | **API token**      | the Stack's token, `my-app deploy (CI)`, from [Cloudflare credentials](#cloudflare-credentials), not a generated one, which lacks permissions |
 
 4. Under **Build variables and secrets**, add:
 
-   - `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_API_TOKEN` as a secret, with the same token;
+   - `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_API_TOKEN` as a secret, with the Stack's token, as in [Into another CI](#into-another-ci);
    - what `.env.prod` has, as it isn't committed: the variables of `infra/env.ts`, and any `DB_<NAME>_*` and `OTEL_*` variables, with secrets as secrets.
 
 5. Push to `main`. The build installs the dependencies, which runs `space gen`, then runs the two commands.
@@ -90,6 +159,7 @@ concurrency: deploy-prod
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: prod
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -101,7 +171,7 @@ jobs:
       - run: npx space deploy --stage prod --yes
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           # infra/env.ts's variables:
           APP_URL: ${{ vars.APP_URL }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
@@ -125,9 +195,10 @@ concurrency: preview-${{ github.event.number }}
 jobs:
   preview:
     runs-on: ubuntu-latest
+    environment: preview
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       APP_URL: https://pr-${{ github.event.number }}.example.com
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
     steps:
@@ -169,7 +240,7 @@ deploy:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 ```
 
-Set `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and the app's variables in **Settings → CI/CD → Variables**, masked and protected for the secrets. `resource_group` keeps two deploys of the stage from running at once.
+Set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from [Into another CI](#into-another-ci), and the app's variables, in **Settings → CI/CD → Variables**, masked and protected for the secrets. `resource_group` keeps two deploys of the stage from running at once.
 
 ## A Bun app from CI
 
