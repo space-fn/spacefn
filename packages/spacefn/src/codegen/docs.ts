@@ -2,13 +2,14 @@
 // rendered by spacefn-docs, the app's dev dependency.
 import { existsSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join, posix } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { Effect } from "effect";
 
 import type { DocsBundle, DocsFile, DocsInfo } from "../docs.ts";
 import { SpaceError } from "../errors.ts";
-import { DOCS_PACKAGE, installDocs, loadDocs } from "../infra/docs.ts";
 import type { AppPlan } from "./plan.ts";
 import { GENERATED } from "./render-manifest.ts";
 import { GENERATED_JSON } from "./write.ts";
@@ -231,17 +232,17 @@ export const renderDocs = Effect.fnUntraced(function* (
 	return out;
 });
 
+/** spacefn-docs' `renderSite`, from the app's own install: a dev dependency, which renders while building. */
 const loadRenderSite = (root: string) =>
-	Effect.flatMap(
-		Effect.promise(() => loadDocs(root)),
-		(docs) =>
-			docs
-				? Effect.succeed((docs as unknown as { renderSite: RenderSite }).renderSite)
-				: Effect.fail(
-						docsError(
-							"DOCS_PACKAGE",
-							`A Docs site needs ${DOCS_PACKAGE}, which renders it while building`,
-							`Install it: ${installDocs(root)}`,
-						),
-					),
-	);
+	Effect.tryPromise({
+		try: async () => {
+			const entry = createRequire(join(root, "noop.js")).resolve("spacefn-docs");
+			return ((await import(pathToFileURL(entry).href)) as { renderSite: RenderSite }).renderSite;
+		},
+		catch: () =>
+			docsError(
+				"DOCS_PACKAGE",
+				"A Docs site needs spacefn-docs, which renders it while building",
+				"Add spacefn-docs to the app's devDependencies, at spacefn's version.",
+			),
+	});
