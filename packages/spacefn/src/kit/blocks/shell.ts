@@ -92,6 +92,14 @@ export interface ShellRailLink {
 	readonly icon: IconName;
 	/** More words the palette finds it by. */
 	readonly keywords?: ReadonlyArray<string> | undefined;
+	/**
+	 * More hrefs whose Pages are this section's, such as `/w/acme/issues` for
+	 * Issues at `/w/acme/projects`. The section whose href or `match` is the
+	 * longest prefix of the current Page is marked.
+	 */
+	readonly match?: ReadonlyArray<string> | undefined;
+	/** Marks it current, or not, whatever the current Page is. */
+	readonly current?: boolean | undefined;
 }
 
 /** A hit from the App's own search, in the palette under the matching Pages. */
@@ -142,6 +150,15 @@ export interface ShellOptions<M> {
 	/** The account menu's items, such as "Sign out". */
 	readonly account?: ReadonlyArray<MenuEntry> | undefined;
 	readonly onAccount?: ((value: string) => M) | undefined;
+	/**
+	 * Where the account menu's trigger goes: an icon in the top bar (the
+	 * default), or the user's avatar at the rail's foot, with a `rail`.
+	 */
+	readonly accountAt?: "top" | "rail" | undefined;
+	/** More in the top bar, before the theme toggle: such as `Ui.notifications`. */
+	readonly actions?: unknown;
+	/** More at the rail's foot, above the account menu: such as a help link. */
+	readonly railFooter?: unknown;
 	readonly state: ShellState;
 	readonly onChange: (state: ShellState) => M;
 	readonly toasts?: ReadonlyArray<ShellToast> | undefined;
@@ -169,10 +186,30 @@ const flatten = (
 		return [own, ...flatten(link.children ?? [], own.group)];
 	});
 
-/** Whether the rail's section holds the current Page: its href, or a Page under it. */
-const inSection = (href: string, current: string | undefined): boolean =>
-	current !== undefined &&
-	(current === href || (href !== "/" && current.startsWith(`${href.replace(/\/$/, "")}/`)));
+/** How long a prefix of the current Page `href` is: its length, or -1 when it isn't one. */
+const prefixLength = (href: string, current: string): number => {
+	const base = href.replace(/\/$/, "");
+	return current === href || href === "/" || current.startsWith(`${base}/`) ? base.length : -1;
+};
+
+/** The rail's current section: its own `current`, else the longest href or `match` prefix. */
+const currentSection = (
+	rail: ReadonlyArray<ShellRailLink>,
+	current: string | undefined,
+): ShellRailLink | undefined => {
+	const marked = rail.find((link) => link.current === true);
+	if (marked !== undefined || current === undefined) return marked;
+	let best: ShellRailLink | undefined;
+	let length = -1;
+	for (const link of rail) {
+		if (link.current === false) continue;
+		for (const href of [link.href, ...(link.match ?? [])]) {
+			const own = prefixLength(href, current);
+			if (own > length) [best, length] = [link, own];
+		}
+	}
+	return best;
+};
 
 /** Whether the shell draws a sidebar: for its links, or for the content put in it. */
 const hasSidebar = <M>(o: ShellOptions<M>): boolean =>
@@ -505,11 +542,12 @@ const topBarView = <M>(h: H<M>, o: ShellOptions<M>) => {
 					h.span.children("Search"),
 					Ui.kbd(h).children("⌘K"),
 				),
+			(o.actions ?? null) as View.Input<M>,
 			Ui.themeToggleButton(h, { scheme: state.scheme }).on(
 				"click",
 				o.onChange({ ...state, scheme: nextScheme(state.scheme) }),
 			),
-			o.user && o.account && o.onAccount
+			o.user && o.account && o.onAccount && !accountOnRail(o)
 				? menu(h, {
 						key: "ui-shell-account",
 						open: state.menu,
@@ -522,6 +560,49 @@ const topBarView = <M>(h: H<M>, o: ShellOptions<M>) => {
 				: null,
 		),
 	);
+};
+
+/** Whether the account menu's trigger is the avatar at the rail's foot. */
+const accountOnRail = <M>(o: ShellOptions<M>): boolean =>
+	o.accountAt === "rail" && o.rail !== undefined;
+
+const railView = <M>(h: H<M>, o: ShellOptions<M>, rail: ReadonlyArray<ShellRailLink>) => {
+	const state = o.state;
+	const section = currentSection(rail, o.current);
+	const account =
+		o.user && o.account && o.onAccount && accountOnRail(o)
+			? menu(h, {
+					key: "ui-shell-account",
+					open: state.menu,
+					items: o.account,
+					trigger: {
+						avatar: { fallback: initials(o.user.name), size: "sm" },
+						label: `Account: ${o.user.name}`,
+					},
+					header: [
+						h.div.class("ui-shell-user-name").children(o.user.name),
+						o.user.email ? h.div.class("ui-shell-user-email").children(o.user.email) : null,
+					],
+					onOpenChange: (open) => o.onChange({ ...state, menu: open }),
+					onPick: o.onAccount,
+				})
+			: null;
+	const footer =
+		o.railFooter == null && account === null
+			? undefined
+			: ([
+					...(Array.isArray(o.railFooter) ? o.railFooter : [o.railFooter ?? null]),
+					account,
+				] as View.Children<M, never>);
+	return Ui.rail(h, {
+		items: rail.map((link) => ({
+			href: link.href,
+			label: link.label,
+			icon: link.icon,
+			current: link === section,
+		})),
+		...(footer === undefined ? {} : { footer }),
+	});
 };
 
 const toastsView = <M>(h: H<M>, o: ShellOptions<M>) =>
@@ -571,23 +652,16 @@ const view = <M>(h: H<M>, o: ShellOptions<M>) =>
 		.class("ui-shell-main")
 		.attrs({ id: "main", tabindex: "-1" })
 		.forward((main) =>
-			h.div.class("ui-shell").children(
-				h.a.class("ui-shell-skip").attrs({ href: "#main" }).children("Skip to content"),
-				o.rail === undefined
-					? null
-					: Ui.rail(h, {
-							items: o.rail.map((link) => ({
-								href: link.href,
-								label: link.label,
-								icon: link.icon,
-								current: inSection(link.href, o.current),
-							})),
-						}),
-				hasSidebar(o) ? sidebarView(h, o) : null,
-				h.div.class("ui-shell-body").children(topBarView(h, o), main),
-				paletteView(h, o),
-				toastsView(h, o),
-			),
+			h.div
+				.class("ui-shell")
+				.children(
+					h.a.class("ui-shell-skip").attrs({ href: "#main" }).children("Skip to content"),
+					o.rail === undefined ? null : railView(h, o, o.rail),
+					hasSidebar(o) ? sidebarView(h, o) : null,
+					h.div.class("ui-shell-body").children(topBarView(h, o), main),
+					paletteView(h, o),
+					toastsView(h, o),
+				),
 		);
 
 /**

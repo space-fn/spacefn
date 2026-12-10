@@ -454,6 +454,25 @@ rail: [
 nav: [{ label: "Inbox", href: "/mail/inbox" }], // the current section's Pages; leave it out for a rail alone
 ```
 
+The section whose `href` is the longest prefix of `current` is marked, so `/w/acme` doesn't win over `/w/acme/mail`. `match` lists more hrefs whose Pages are a section's own, and `current: true` or `false` decides it outright:
+
+```ts
+rail: [
+	{ label: "Pages", href: "/w/acme", icon: "file-text" },
+	{ label: "Issues", href: "/w/acme/projects", icon: "circle-dot", match: ["/w/acme/issues"] },
+],
+```
+
+`actions` adds the App's own controls to the top bar, before the theme toggle, such as `Ui.notifications`. With a rail, `accountAt: "rail"` moves the account menu from the top bar to the rail's foot, its trigger the user's avatar and its top their name and email; `railFooter` puts more there, above it:
+
+```ts
+actions: Ui.notifications(h, { /* ...the items */ }),
+accountAt: "rail",
+railFooter: h.a.attrs({ href: "/help" }).children("Help"),
+```
+
+`Ui.rail` takes the same `footer` of its own, and `Ui.menu` an avatar for its `trigger` (`{ avatar: { fallback: "AL" }, label: "Account" }`) and a `header` above its items.
+
 `logo` puts the App's mark, an image's URL, beside its name at the top of the sidebar, and `header` adds anything under it, such as a switcher of the user's workspaces:
 
 ```ts

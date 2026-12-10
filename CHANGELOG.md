@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **A rail section's own Pages (#31):** `ShellRailLink` takes `match`, more hrefs whose Pages are its own, and `current` to decide it outright. Only the section with the longest matching prefix is marked.
+- **Top bar actions (#32):** `Ui.Shell.view` takes `actions`, drawn in the top bar before the theme toggle, such as `Ui.notifications`.
+- **An account menu at the rail's foot (#33):** `accountAt: "rail"` draws the account menu as the user's avatar at the rail's foot, with their name and email at its top, and `railFooter` adds more there. `Ui.rail` takes a `footer`, and `Ui.menu` an avatar `trigger` and a `header`.
+
 ## 0.19.0
 
 ### Added

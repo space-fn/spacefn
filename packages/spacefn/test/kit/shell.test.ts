@@ -89,6 +89,72 @@ describe("Ui.Shell.view", () => {
 		expect(out).not.toContain("ui-sidebar-trigger");
 	});
 
+	it("marks only the rail section with the longest href or `match` prefix", async () => {
+		const rail = [
+			{ label: "Pages", href: "/w/acme", icon: "file-text" },
+			{ label: "Issues", href: "/w/acme/projects", icon: "circle-dot", match: ["/w/acme/issues"] },
+			{ label: "Mail", href: "/w/acme/mail", icon: "inbox" },
+		] as const;
+		const marked = async (current: string, links: typeof rail | ReadonlyArray<object> = rail) => {
+			const out = await render((h) =>
+				Shell.view(h, {
+					app: "Acme",
+					rail: links as never,
+					current,
+					state: Shell.init,
+					onChange: () => "changed",
+				}),
+			);
+			return [...out.matchAll(/href="([^"]+)"[^>]*aria-current="page"/g)].map((m) => m[1]);
+		};
+		expect(await marked("/w/acme/mail")).toEqual(["/w/acme/mail"]);
+		expect(await marked("/w/acme/issues/OUT-12")).toEqual(["/w/acme/projects"]);
+		expect(await marked("/w/acme/doc-1")).toEqual(["/w/acme"]);
+		expect(
+			await marked("/w/acme/mail", [rail[0], rail[1], { ...rail[2], current: false }]),
+		).toEqual(["/w/acme"]);
+		expect(await marked("/elsewhere", [{ ...rail[0], current: true }, rail[1], rail[2]])).toEqual([
+			"/w/acme",
+		]);
+	});
+
+	it("puts the App's own actions in the top bar, before the theme toggle", async () => {
+		const out = await render((h) =>
+			Shell.view(h, {
+				app: "Acme",
+				nav,
+				actions: h.button.class("bell").children("Bell"),
+				state: Shell.init,
+				onChange: () => "changed",
+			}),
+		);
+		expect(out).toMatch(/class="ui-shell-actions"[\s\S]*class="bell"[\s\S]*ui-theme-toggle/);
+	});
+
+	it("puts the account menu at the rail's foot as the user's avatar", async () => {
+		const out = await render((h) =>
+			Shell.view(h, {
+				app: "Acme",
+				rail: [{ label: "Mail", href: "/mail", icon: "mail" }],
+				user: { name: "Ada Lovelace", email: "ada@example.com" },
+				account: [{ value: "sign-out", label: "Sign out" }],
+				onAccount: (value) => value,
+				accountAt: "rail",
+				railFooter: h.a.class("help").attrs({ href: "/help" }).children("Help"),
+				state: { ...Shell.init, menu: true },
+				onChange: () => "changed",
+			}),
+		);
+		const top = out.slice(out.indexOf('class="ui-shell-top"'));
+		const foot = out.slice(
+			out.indexOf('class="ui-rail-footer"'),
+			out.indexOf('class="ui-shell-body"'),
+		);
+		expect(foot).toMatch(/class="help"[\s\S]*aria-label="Account: Ada Lovelace"[\s\S]*ui-avatar/);
+		expect(foot).toMatch(/ui-menu-label[\s\S]*Ada Lovelace[\s\S]*ada@example.com[\s\S]*Sign out/);
+		expect(top).not.toContain("Account: Ada Lovelace");
+	});
+
 	it("puts the App's mark and its own header at the top of the sidebar", async () => {
 		const out = await render((h) =>
 			Shell.view(h, {
