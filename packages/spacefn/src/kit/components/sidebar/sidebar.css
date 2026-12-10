@@ -181,9 +181,13 @@
 		z-index: 20;
 		padding-block-end: env(safe-area-inset-bottom);
 		border-block-start: 1px solid var(--sidebar-border);
+		display: flex;
+		align-items: center;
 		background: var(--sidebar);
 		& > ul {
 			display: flex;
+			flex: 1;
+			min-inline-size: 0;
 			& > li {
 				flex: 1;
 				min-inline-size: 0;
@@ -200,10 +204,26 @@
 			padding-block: calc(var(--spacing) * 2);
 			border-block-start: 0;
 			border-inline-end: 1px solid var(--sidebar-border);
+			flex-direction: column;
+			align-items: stretch;
 			& > ul {
+				flex: none;
 				flex-direction: column;
 				gap: calc(var(--spacing) * 1);
 			}
+		}
+	}
+	/* The rail's foot on a wide screen, its end on a phone: such as the account menu. */
+	.ui-rail-footer {
+		display: flex;
+		flex: none;
+		align-items: center;
+		gap: calc(var(--spacing) * 1);
+		padding-inline: calc(var(--spacing) * 2);
+		@media (width >= 48rem) {
+			flex-direction: column;
+			margin-block-start: auto;
+			padding-block-start: calc(var(--spacing) * 2);
 		}
 	}
 	.ui-rail-item {

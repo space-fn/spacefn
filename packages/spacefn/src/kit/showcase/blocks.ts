@@ -18,6 +18,7 @@ const shell: Section = {
 						{ href: "#", label: "Home", icon: "house", current: true },
 						{ href: "#", label: "Orders", icon: "package" },
 					],
+					footer: Ui.avatar({ fallback: "AL", size: "sm" }),
 				})}
 				${Ui.sidebar(
 					{ id: "sidebar", label: "Shop" },

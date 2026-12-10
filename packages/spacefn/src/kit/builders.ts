@@ -1,3 +1,5 @@
+import type { View } from "effect/ui";
+
 import type { TrustedHtml } from "../html.ts";
 /**
  * The Kit's Effect UI builders, `Ui.<name>(h, options)`. Each draws its
@@ -747,7 +749,12 @@ export const progress = <M>(h: H<M>, o: ProgressOptions = {}) =>
 	apply(h, h.progress, progressNode(o));
 export const rail = <M>(
 	h: H<M>,
-	o: { readonly items: ReadonlyArray<RailItem>; readonly label?: string },
+	o: {
+		readonly items: ReadonlyArray<RailItem>;
+		readonly label?: string;
+		/** At the rail's foot on a wide screen and its end on a phone, such as an account menu. */
+		readonly footer?: View.Input<M>;
+	},
 ) => apply(h, h.nav, railNode(o));
 export const resizable = <M>(h: H<M>, o: ResizableOptions = {}) =>
 	apply(h, h.div, resizableNode(o));

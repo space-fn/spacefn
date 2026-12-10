@@ -1,4 +1,4 @@
-import { el, iconNode, type Node } from "../../core/node.ts";
+import { el, iconNode, slot, type Node } from "../../core/node.ts";
 import { kitText } from "../../lang.ts";
 
 export interface SidebarOptions {
@@ -75,11 +75,18 @@ export interface RailItem {
 	readonly current?: boolean;
 }
 
-/** A narrow bar of icon links, each labelled under its icon. */
-export const railNode = (o: {
+export interface RailOptions {
 	readonly items: ReadonlyArray<RailItem>;
 	readonly label?: string;
-}): Node =>
+	/**
+	 * At the rail's foot on a wide screen and its end on a phone: such as the
+	 * signed-in user's avatar, opening their account menu.
+	 */
+	readonly footer?: unknown;
+}
+
+/** A narrow bar of icon links, each labelled under its icon. */
+export const railNode = (o: RailOptions): Node =>
 	el(
 		"nav",
 		{ class: "ui-rail", "aria-label": o.label ?? kitText("nav.main") },
@@ -103,4 +110,5 @@ export const railNode = (o: {
 				),
 			),
 		),
+		o.footer != null && el("div", { class: "ui-rail-footer" }, slot(o.footer)),
 	);

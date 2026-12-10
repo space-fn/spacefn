@@ -137,6 +137,8 @@ body { margin: 0; }
 	color: var(--muted-foreground); font-size: 0.875rem; }
 /* contain: a phone's bottom rail stays in the specimen. */
 .sc-shell { display: flex; contain: layout; block-size: 18rem; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+/* The rail fills the specimen, not the screen, so its foot shows. */
+@media (width >= 48rem) { .sc-shell > .ui-rail { block-size: auto; } }
 @media (max-width: 56rem) {
 	.sc { grid-template-columns: minmax(0, 1fr); }
 	.sc-nav { position: static; block-size: auto; flex-direction: row; flex-wrap: wrap; border-inline-end: 0; border-block-end: 1px solid var(--border); }

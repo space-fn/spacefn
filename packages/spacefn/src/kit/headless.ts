@@ -18,6 +18,7 @@ import {
 	Tabs,
 } from "effect/ui/kit";
 
+import { avatarNode, type AvatarOptions } from "./components/avatar/avatar.ts";
 import { buttonNode } from "./components/button/button.ts";
 import { caption, clampMonth, type YearMonth } from "./components/calendar/dates.ts";
 import { selectNode } from "./components/select/select.ts";
@@ -46,9 +47,14 @@ export interface MenuOptions<M> {
 	readonly key?: string | undefined;
 	readonly open: boolean;
 	readonly items: ReadonlyArray<MenuEntry>;
-	/** The trigger's text, or an icon for an icon-only trigger. */
-	readonly trigger: string | { readonly icon: IconName; readonly label: string };
+	/** The trigger's text, an icon for an icon-only trigger, or an avatar, such as the user's. */
+	readonly trigger:
+		| string
+		| { readonly icon: IconName; readonly label: string }
+		| { readonly avatar: AvatarOptions; readonly label: string };
 	readonly variant?: "default" | "outline" | "secondary" | "ghost" | undefined;
+	/** At the menu's top, above its items: such as who is signed in. */
+	readonly header?: View.Input<M> | undefined;
 	readonly onOpenChange: (open: boolean) => M;
 	readonly onPick: (value: string) => M;
 }
@@ -93,11 +99,13 @@ export const menu = <M>(h: H<M>, o: MenuOptions<M>) =>
 		},
 		view: (parts) => {
 			const iconOnly = typeof o.trigger !== "string";
+			const avatar =
+				typeof o.trigger === "string" || !("avatar" in o.trigger) ? undefined : o.trigger.avatar;
 			const trigger = apply(
 				h,
 				h.button,
 				buttonNode({
-					variant: o.variant ?? "outline",
+					variant: o.variant ?? (avatar ? "ghost" : "outline"),
 					...(iconOnly ? { size: "icon" as const } : {}),
 				}),
 			);
@@ -109,12 +117,28 @@ export const menu = <M>(h: H<M>, o: MenuOptions<M>) =>
 							: trigger,
 					})
 					.children(
-						typeof o.trigger === "string" ? o.trigger : icon(h, o.trigger.icon),
+						typeof o.trigger === "string"
+							? o.trigger
+							: "icon" in o.trigger
+								? icon(h, o.trigger.icon)
+								: apply(h, h.span, avatarNode(o.trigger.avatar)),
 						...(iconOnly ? [] : [icon(h, "chevron-down")]),
 					),
 				parts
 					.positioner(h.div.class("ui-positioner"))
-					.children(parts.popup(h.div.class("ui-menu")).children(menuItems(h, parts, o.items))),
+					.children(
+						parts
+							.popup(h.div.class("ui-menu"))
+							.children(
+								...(o.header == null
+									? []
+									: [
+											h.div.class("ui-menu-label").attrs({ role: "none" }).children(o.header),
+											h.div.class("ui-menu-separator").attrs({ role: "none" }),
+										]),
+								...menuItems(h, parts, o.items),
+							),
+					),
 			);
 		},
 	});
