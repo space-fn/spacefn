@@ -102,8 +102,15 @@
 		flex: 1;
 		padding: calc(var(--spacing) * 4);
 		outline: none;
+		/* Clear of the rail, a bar along the bottom on a phone. */
+		.ui-shell:has(> .ui-rail) & {
+			padding-block-end: calc(var(--spacing) * 4 + 4rem + env(safe-area-inset-bottom));
+		}
 		@media (width >= 48rem) {
-			padding: calc(var(--spacing) * 6);
+			&,
+			.ui-shell:has(> .ui-rail) & {
+				padding: calc(var(--spacing) * 6);
+			}
 		}
 	}
 	.ui-shell-brand {
@@ -169,5 +176,11 @@
 	}
 	.ui-shell-toaster {
 		z-index: 60;
+		/* Above the rail, a bar along the bottom on a phone. */
+		@media (width < 48rem) {
+			.ui-shell:has(> .ui-rail) & {
+				inset-block-end: calc(var(--spacing) * 4 + 4rem + env(safe-area-inset-bottom));
+			}
+		}
 	}
 }

@@ -444,6 +444,16 @@ nav: [
 sidebar: Ui.tree(h, { items: model.drafts }),
 ```
 
+`rail` adds a narrow bar of icons at the start edge, for the App's sections, before the sidebar. With `nav` too, the sidebar lists the current section's Pages beside it; leave `nav` out for a rail alone. The section holding the current Page is marked, and the palette finds the sections as well. On a phone, where the sidebar is a sheet, the rail is a bar of tabs along the bottom:
+
+```ts
+rail: [
+	{ label: "Mail", href: "/mail", icon: "mail" },
+	{ label: "Calendar", href: "/calendar", icon: "calendar" },
+],
+nav: [{ label: "Inbox", href: "/mail/inbox" }], // the current section's Pages; leave it out for a rail alone
+```
+
 `logo` puts the App's mark, an image's URL, beside its name at the top of the sidebar, and `header` adds anything under it, such as a switcher of the user's workspaces:
 
 ```ts

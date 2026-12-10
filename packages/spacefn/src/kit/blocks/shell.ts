@@ -85,6 +85,15 @@ export interface ShellLink {
 	readonly children?: ReadonlyArray<ShellLink> | undefined;
 }
 
+/** A section of the App, an icon on the rail: such as Mail beside Calendar. */
+export interface ShellRailLink {
+	readonly label: string;
+	readonly href: string;
+	readonly icon: IconName;
+	/** More words the palette finds it by. */
+	readonly keywords?: ReadonlyArray<string> | undefined;
+}
+
 /** A hit from the App's own search, in the palette under the matching Pages. */
 export interface ShellResult {
 	readonly label: string;
@@ -114,7 +123,17 @@ export interface ShellOptions<M> {
 	 * `Ui.switcher` of the user's workspaces.
 	 */
 	readonly header?: unknown;
-	readonly nav: ReadonlyArray<ShellLink>;
+	/**
+	 * The sidebar's links. Leave it out, with a `rail`, for a rail alone: the
+	 * sidebar is then drawn only for its `header` or `sidebar` content.
+	 */
+	readonly nav?: ReadonlyArray<ShellLink> | undefined;
+	/**
+	 * The App's sections, as a narrow bar of icons at the start edge, before
+	 * the sidebar: the one holding the current Page is marked. With `nav`, the
+	 * sidebar lists the current section's Pages beside it.
+	 */
+	readonly rail?: ReadonlyArray<ShellRailLink> | undefined;
 	/** The current Page's href: its link is marked current. */
 	readonly current?: string | undefined;
 	readonly breadcrumbs?: ReadonlyArray<Crumb> | undefined;
@@ -141,11 +160,30 @@ export interface ShellOptions<M> {
 const SIDEBAR = "ui-shell-sidebar";
 
 /** Every link and the links under it, in nav order, each under its top link's group. */
-const flatten = (nav: ReadonlyArray<ShellLink>, group?: string): ReadonlyArray<ShellLink> =>
-	nav.flatMap((link) => {
+const flatten = (
+	nav: ReadonlyArray<ShellLink | ShellRailLink>,
+	group?: string,
+): ReadonlyArray<ShellLink> =>
+	nav.flatMap((link: ShellLink) => {
 		const own = group === undefined ? link : { ...link, group };
 		return [own, ...flatten(link.children ?? [], own.group)];
 	});
+
+/** Whether the rail's section holds the current Page: its href, or a Page under it. */
+const inSection = (href: string, current: string | undefined): boolean =>
+	current !== undefined &&
+	(current === href || (href !== "/" && current.startsWith(`${href.replace(/\/$/, "")}/`)));
+
+/** Whether the shell draws a sidebar: for its links, or for the content put in it. */
+const hasSidebar = <M>(o: ShellOptions<M>): boolean =>
+	o.rail === undefined || (o.nav ?? []).length > 0 || o.header != null || o.sidebar != null;
+
+/** The Pages the palette finds: the rail's sections, then the sidebar's links. */
+const paletteLinks = <M>(o: ShellOptions<M>): ReadonlyArray<ShellLink | ShellRailLink> => {
+	const nav = o.nav ?? [];
+	const hrefs = new Set(flatten(nav).map((link) => link.href));
+	return [...(o.rail ?? []).filter((link) => !hrefs.has(link.href)), ...nav];
+};
 
 /** Whether the link or one under it is the current Page. */
 const holds = (link: ShellLink, current: string | undefined): boolean =>
@@ -153,7 +191,7 @@ const holds = (link: ShellLink, current: string | undefined): boolean =>
 	(link.href === current || (link.children ?? []).some((child) => holds(child, current)));
 
 /** The links the palette's search finds, in nav order. */
-const paletteMatches = (nav: ReadonlyArray<ShellLink>, query: string) => {
+const paletteMatches = (nav: ReadonlyArray<ShellLink | ShellRailLink>, query: string) => {
 	const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 	return flatten(nav).filter((link) => {
 		const text = [link.label, link.group ?? "", ...(link.keywords ?? [])].join(" ").toLowerCase();
@@ -280,7 +318,8 @@ const linkView = <M>(h: H<M>, o: ShellOptions<M>, link: ShellLink): View.Input<M
 };
 
 const sidebarView = <M>(h: H<M>, o: ShellOptions<M>) => {
-	const groups = [...new Set(o.nav.map((link) => link.group))];
+	const nav = o.nav ?? [];
+	const groups = [...new Set(nav.map((link) => link.group))];
 	return Ui.sidebar(h, { id: SIDEBAR, label: o.app }).children(
 		Ui.sidebarHeader(h).children(
 			h.a
@@ -298,7 +337,7 @@ const sidebarView = <M>(h: H<M>, o: ShellOptions<M>) => {
 			...groups.map((group) =>
 				Ui.sidebarGroup(h, group === undefined ? {} : { label: group }).children(
 					Ui.sidebarMenu(h).children(
-						...o.nav.filter((link) => link.group === group).map((link) => linkView(h, o, link)),
+						...nav.filter((link) => link.group === group).map((link) => linkView(h, o, link)),
 					),
 				),
 			),
@@ -322,7 +361,7 @@ const sidebarView = <M>(h: H<M>, o: ShellOptions<M>) => {
 
 const paletteView = <M>(h: H<M>, o: ShellOptions<M>) => {
 	const state = o.state;
-	const matches = paletteMatches(o.nav, state.query);
+	const matches = paletteMatches(paletteLinks(o), state.query);
 	const results = o.results ?? [];
 	const entries: ReadonlyArray<ShellResult> = [...matches, ...results];
 	const active = Math.min(state.active, Math.max(0, entries.length - 1));
@@ -452,7 +491,7 @@ const paletteView = <M>(h: H<M>, o: ShellOptions<M>) => {
 const topBarView = <M>(h: H<M>, o: ShellOptions<M>) => {
 	const state = o.state;
 	return h.header.class("ui-shell-top").children(
-		Ui.sidebarTrigger(h, { sidebar: SIDEBAR }),
+		hasSidebar(o) ? Ui.sidebarTrigger(h, { sidebar: SIDEBAR }) : null,
 		o.breadcrumbs && o.breadcrumbs.length > 0
 			? Ui.breadcrumb(h, { items: o.breadcrumbs })
 			: h.span.class("ui-shell-spacer"),
@@ -532,15 +571,23 @@ const view = <M>(h: H<M>, o: ShellOptions<M>) =>
 		.class("ui-shell-main")
 		.attrs({ id: "main", tabindex: "-1" })
 		.forward((main) =>
-			h.div
-				.class("ui-shell")
-				.children(
-					h.a.class("ui-shell-skip").attrs({ href: "#main" }).children("Skip to content"),
-					sidebarView(h, o),
-					h.div.class("ui-shell-body").children(topBarView(h, o), main),
-					paletteView(h, o),
-					toastsView(h, o),
-				),
+			h.div.class("ui-shell").children(
+				h.a.class("ui-shell-skip").attrs({ href: "#main" }).children("Skip to content"),
+				o.rail === undefined
+					? null
+					: Ui.rail(h, {
+							items: o.rail.map((link) => ({
+								href: link.href,
+								label: link.label,
+								icon: link.icon,
+								current: inSection(link.href, o.current),
+							})),
+						}),
+				hasSidebar(o) ? sidebarView(h, o) : null,
+				h.div.class("ui-shell-body").children(topBarView(h, o), main),
+				paletteView(h, o),
+				toastsView(h, o),
+			),
 		);
 
 /**

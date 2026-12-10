@@ -49,6 +49,46 @@ describe("Ui.Shell.view", () => {
 		expect(out).toContain("Saved");
 	});
 
+	it("draws a rail of the App's sections before the sidebar, marking the current one", async () => {
+		const out = await render((h) =>
+			Shell.view(h, {
+				app: "Acme",
+				rail: [
+					{ label: "Mail", href: "/mail", icon: "mail" },
+					{ label: "Calendar", href: "/calendar", icon: "calendar" },
+				],
+				nav: [{ label: "Inbox", href: "/mail/inbox" }],
+				current: "/mail/inbox",
+				state: { ...Shell.init, palette: true },
+				onChange: () => "changed",
+			}),
+		);
+		expect(out.indexOf('class="ui-rail"')).toBeGreaterThan(-1);
+		expect(out.indexOf('class="ui-rail"')).toBeLessThan(out.indexOf('class="ui-sidebar"'));
+		expect(out).toMatch(/class="ui-rail-item" href="\/mail" aria-current="page"/);
+		expect(out).toMatch(/class="ui-rail-item" href="\/calendar">/);
+		expect(out).toContain('href="/mail/inbox" aria-current="page"');
+		expect(out).toContain("ui-sidebar-trigger");
+		// The palette finds the sections too, before the sidebar's links.
+		const options = [...out.matchAll(/role="option" href="([^"]+)"/g)].map((m) => m[1]);
+		expect(options).toEqual(["/mail", "/calendar", "/mail/inbox"]);
+	});
+
+	it("draws a rail alone, with no sidebar or its trigger, when it has no links", async () => {
+		const out = await render((h) =>
+			Shell.view(h, {
+				app: "Acme",
+				rail: [{ label: "Mail", href: "/mail", icon: "mail" }],
+				current: "/mail",
+				state: Shell.init,
+				onChange: () => "changed",
+			}),
+		);
+		expect(out).toContain('class="ui-rail"');
+		expect(out).not.toContain('class="ui-sidebar"');
+		expect(out).not.toContain("ui-sidebar-trigger");
+	});
+
 	it("puts the App's mark and its own header at the top of the sidebar", async () => {
 		const out = await render((h) =>
 			Shell.view(h, {

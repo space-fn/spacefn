@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **The Shell's rail:** `Ui.Shell.view` takes a `rail` of the App's sections, drawn before the sidebar; with `nav` the sidebar lists the current section's Pages, and without it the rail stands alone. On a phone, `Ui.rail` is a bar of tabs along the bottom.
+
 ## 0.18.0
 
 ### Added
