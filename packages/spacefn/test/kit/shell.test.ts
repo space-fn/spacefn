@@ -136,6 +136,7 @@ describe("Ui.Shell.view", () => {
 			Shell.view(h, {
 				app: "Acme",
 				rail: [{ label: "Mail", href: "/mail", icon: "mail" }],
+				nav,
 				user: { name: "Ada Lovelace", email: "ada@example.com" },
 				account: [{ value: "sign-out", label: "Sign out" }],
 				onAccount: (value) => value,
@@ -153,6 +154,10 @@ describe("Ui.Shell.view", () => {
 		expect(foot).toMatch(/class="help"[\s\S]*aria-label="Account: Ada Lovelace"[\s\S]*ui-avatar/);
 		expect(foot).toMatch(/ui-menu-label[\s\S]*Ada Lovelace[\s\S]*ada@example.com[\s\S]*Sign out/);
 		expect(top).not.toContain("Account: Ada Lovelace");
+		// The sidebar is there, but the user shows once (#36).
+		expect(out).toContain("ui-sidebar");
+		expect(out).not.toContain("ui-sidebar-footer");
+		expect(out.match(/ada@example\.com/g)).toHaveLength(1);
 	});
 
 	it("puts the App's mark and its own header at the top of the sidebar", async () => {

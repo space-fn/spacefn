@@ -380,7 +380,8 @@ const sidebarView = <M>(h: H<M>, o: ShellOptions<M>) => {
 			),
 			(o.sidebar ?? null) as View.Input<M>,
 		),
-		o.user
+		// The rail's account menu shows the user already.
+		o.user && !railAccount(o)
 			? Ui.sidebarFooter(h).children(
 					h.div
 						.class("ui-shell-user")
@@ -565,6 +566,10 @@ const topBarView = <M>(h: H<M>, o: ShellOptions<M>) => {
 /** Whether the account menu's trigger is the avatar at the rail's foot. */
 const accountOnRail = <M>(o: ShellOptions<M>): boolean =>
 	o.accountAt === "rail" && o.rail !== undefined;
+
+/** Whether the rail draws the account menu, user and all. */
+const railAccount = <M>(o: ShellOptions<M>): boolean =>
+	Boolean(o.user && o.account && o.onAccount) && accountOnRail(o);
 
 const railView = <M>(h: H<M>, o: ShellOptions<M>, rail: ReadonlyArray<ShellRailLink>) => {
 	const state = o.state;
