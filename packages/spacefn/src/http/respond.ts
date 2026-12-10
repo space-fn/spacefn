@@ -264,11 +264,9 @@ export const errorPage: ErrorHandler = (cause) => {
 		if (error) {
 			if (!html) return errorResponse(error);
 			const page = yield* pages.render(httpStatus(error), {
-				// A 503's page keeps the Kit's words, in the request's Locale.
+				// With no message of its own, the page shows the Kit's words, in the request's Locale.
 				message:
-					error._tag === "ServiceUnavailable" || !("message" in error)
-						? undefined
-						: (error.message as string | undefined),
+					"message" in error ? (error.message as string | undefined) || undefined : undefined,
 			});
 			return withRetryAfter(page, error);
 		}

@@ -47,7 +47,11 @@ describe("public exports", () => {
 			"Conflict",
 			"Forbidden",
 			"NotFound",
+			"PayloadTooLarge",
+			"ServiceUnavailable",
+			"TooManyRequests",
 			"Unauthorized",
+			"UnsupportedMediaType",
 			"Role",
 		] as const)
 			expect(ui[name], name).toBeDefined();

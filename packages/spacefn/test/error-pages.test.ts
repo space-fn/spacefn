@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
-import { NotFound } from "../src/errors.ts";
+import { NotFound, ServiceUnavailable } from "../src/errors.ts";
 import { html } from "../src/html.ts";
 import { httpLayer, routerConfig } from "../src/http/app.ts";
 import { Endpoint } from "../src/http/route.ts";
@@ -31,6 +31,12 @@ const routes = [
 		"/missing",
 		Endpoint.get({ access: "anyone" }).handle(() =>
 			Effect.fail(new NotFound({ message: "No todo" })),
+		),
+	),
+	route(
+		"/upstream",
+		Endpoint.get({ access: "anyone" }).handle(() =>
+			Effect.fail(new ServiceUnavailable({ message: "GitHub is down", retryAfterSeconds: 30 })),
 		),
 	),
 ];
@@ -69,6 +75,18 @@ describe("Error pages", () => {
 		expect(answer.status).toBe(404);
 		expect(answer.type).toContain("text/html");
 		expect(answer.body).toContain("Page not found");
+	});
+
+	it("words a 503 with the handler's message, else the Kit's", async () => {
+		await using app = serve({ routes });
+		const json = await app.fetch("/upstream");
+		expect(json.status).toBe(503);
+		expect(json.headers.get("retry-after")).toBe("30");
+		expect(await json.json()).toEqual({ error: "ServiceUnavailable", message: "GitHub is down" });
+		const answer = await read(await app.fetch("/upstream", { headers: browser }));
+		expect(answer.status).toBe(503);
+		expect(answer.body).toContain("GitHub is down");
+		expect(new ServiceUnavailable({}).message).toBe("");
 	});
 
 	it("answers an unhandled failure with _500, keeping the details out", async () => {

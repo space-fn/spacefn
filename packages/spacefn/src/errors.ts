@@ -82,16 +82,19 @@ export class TooManyRequests extends Schema.TaggedError<TooManyRequests>()(
 	}
 }
 
-/** The App is down for maintenance (`space down`): try again after `retryAfterSeconds`. */
+/**
+ * The App, or a service it calls, is unavailable: try again after
+ * `retryAfterSeconds`. `space down` answers with one; a handler can too, with a
+ * `message` naming what is down. Without one, a page shows the Kit's words.
+ */
 export class ServiceUnavailable extends Schema.TaggedError<ServiceUnavailable>()(
 	"ServiceUnavailable",
-	{ retryAfterSeconds: Schema.optional(Schema.Number) },
+	{
+		message: Schema.optional(Schema.String),
+		retryAfterSeconds: Schema.optional(Schema.Number),
+	},
 	{ httpApiStatus: 503 },
-) {
-	override get message() {
-		return "Down for maintenance. Try again soon.";
-	}
-}
+) {}
 
 export type HttpError =
 	| BadRequest

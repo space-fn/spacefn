@@ -138,6 +138,8 @@ Fail with spacefn's errors and they become their status:
 
 The body is JSON, `{ "error": "NotFound", "message": "No todo 7" }`. A browser navigating to a page gets an HTML [error page](#error-pages) with the same status instead. They're schema-backed tagged errors, so `Effect.catchTag("NotFound", ...)` works. Each class carries its status in Effect's `httpApiStatus` annotation.
 
+A handler that calls an outside service can fail with `ServiceUnavailable` when it is down, naming it: `new ServiceUnavailable({ message: "GitHub is down", retryAfterSeconds: 30 })`. Without a `message`, the error page shows the Kit's words, as `space down` does. A Query or Command lists any of these in its `errors`; `api.ts` imports them from `spacefn/ui`.
+
 For an error of your own, give its class an `httpApiStatus` and list it in the Endpoint's `errors`. It is answered with that status and its fields as JSON, `{ "error": "OutOfStock", "sku": "A1" }`:
 
 ```ts

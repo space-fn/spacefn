@@ -43,8 +43,11 @@ export {
 	Conflict,
 	Forbidden,
 	NotFound,
+	PayloadTooLarge,
+	ServiceUnavailable,
 	TooManyRequests,
 	Unauthorized,
+	UnsupportedMediaType,
 } from "./errors.ts";
 
 /** The Schema of a page of rows, for a Query's `success`: `Paginated.schema(IssueRow)`. */

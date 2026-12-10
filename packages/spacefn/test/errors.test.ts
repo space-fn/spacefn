@@ -10,6 +10,7 @@ import {
 	isHttpError,
 	NotFound,
 	PayloadTooLarge,
+	ServiceUnavailable,
 	SpaceError,
 	TooManyRequests,
 	Unauthorized,
@@ -28,8 +29,9 @@ describe("httpStatus", () => {
 				new PayloadTooLarge({ limitBytes: 1 }),
 				new UnsupportedMediaType({ message: "x" }),
 				new TooManyRequests({}),
+				new ServiceUnavailable({ message: "GitHub is down" }),
 			].map(httpStatus),
-		).toEqual([400, 401, 403, 404, 409, 413, 415, 429]);
+		).toEqual([400, 401, 403, 404, 409, 413, 415, 429, 503]);
 	});
 
 	it("words the errors that carry no message from their fields", () => {
