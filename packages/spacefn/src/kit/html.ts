@@ -447,7 +447,7 @@ export const numberField = framed<NumberFieldOptions>(numberFieldNode, numberInp
 	"step",
 ]);
 export const inputGroupAddon = helper(inputGroupAddonNode, ["align"]);
-export const item = helper(itemNode, ["variant", "size"]);
+export const item = helper(itemNode, ["variant", "size", "href"]);
 export const itemMedia = plain(itemMediaNode);
 export const itemContent = plain(itemContentNode);
 export const itemTitle = plain(itemTitleNode);

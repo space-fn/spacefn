@@ -6,6 +6,7 @@ import {
 	avatarGroup,
 	copyButton,
 	descriptionList,
+	item,
 	meter,
 	relativeTime,
 	stat,
@@ -134,5 +135,12 @@ describe("a description list", () => {
 		expect(descriptionList({ items: [{ term: "Status", detail: "Paid" }] }).toString()).toContain(
 			"<dt>Status</dt><dd>Paid</dd>",
 		);
+	});
+});
+
+describe("an item", () => {
+	it("is a row, or with href a link the whole row opens", () => {
+		expect(item({ variant: "outline" }).toString()).toMatch(/^<div class="ui-item"/);
+		expect(item({ href: "/mail/1" }).toString()).toMatch(/^<a class="ui-item" href="\/mail\/1"/);
 	});
 });

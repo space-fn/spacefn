@@ -611,7 +611,12 @@ export const search = <M>(h: H<M>, o: SearchOptions & FieldInput<M> = {}) =>
 /** A number between a minus and a plus button. */
 export const numberField = <M>(h: H<M>, o: NumberFieldOptions & FieldInput<M> = {}) =>
 	apply(h, h.div, numberFieldNode(o, fieldInput(h, numberInputNode(o), o)));
-export const item = <M>(h: H<M>, o: ItemOptions = {}) => apply(h, h.div, itemNode(o));
+/** A row; with `href`, the whole row is a link. */
+export function item<M>(h: H<M>, o: ItemOptions & { readonly href: string }): H<M>["a"];
+export function item<M>(h: H<M>, o?: ItemOptions): H<M>["div"];
+export function item<M>(h: H<M>, o: ItemOptions = {}): unknown {
+	return o.href === undefined ? apply(h, h.div, itemNode(o)) : apply(h, h.a, itemNode(o));
+}
 export const itemMedia = <M>(h: H<M>) => apply(h, h.div, itemMediaNode());
 export const itemContent = <M>(h: H<M>) => apply(h, h.div, itemContentNode());
 export const itemTitle = <M>(h: H<M>) => apply(h, h.div, itemTitleNode());
