@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.20.1
+
+### Added
+
+- **A 503 for an outside service (#34):** `ServiceUnavailable` takes an optional `message`, so a handler can name what is down. `spacefn/ui` exports it, `PayloadTooLarge` and `UnsupportedMediaType`, so a Query or Command can declare them.
+
+### Fixed
+
+- **A bare `Ui.icon` is drawn 300px wide (#35):** an icon outside a Kit component is now `1em` square, the size of the text around it.
+
 ## 0.20.0
 
 ### Added
