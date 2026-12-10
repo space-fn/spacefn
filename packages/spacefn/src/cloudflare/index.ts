@@ -5,3 +5,4 @@ export { connectFor, d1, durableObjectSql } from "./db.ts";
 export { LOCK_BINDING, lockLayer, SpaceLock } from "./lock.ts";
 export { RATE_LIMITER_BINDING, rateLimiterLayer, SpaceRateLimiter } from "./rate-limiter.ts";
 export { platform, QUEUE_PREFIX_VAR, worker } from "./worker.ts";
+export { forward } from "./forward.ts";

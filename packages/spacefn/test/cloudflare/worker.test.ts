@@ -12,6 +12,7 @@ import {
 	type SpaceManifest,
 } from "spacefn";
 
+import { FORWARD_HEADER, forward } from "../../src/cloudflare/forward.ts";
 import { platform, worker } from "../../src/cloudflare/worker.ts";
 import { captureLogs, REQUEST_LOG } from "../logs.ts";
 import { fakeContext, fakeKv, fakeMessage, fakeQueue } from "./fakes.ts";
@@ -38,6 +39,9 @@ class SendEmail extends Job.Class<SendEmail>("SendEmail")(
 
 const at = (path: `/${string}`) => ({ path, params: [], file: `app/routes${path}.ts` }) as const;
 
+/** What a Durable Object answers an upgrade with; a 101 can't be made outside workerd. */
+const roomAnswer = new Response("room", { status: 202, headers: { "x-room": "1" } });
+
 const manifest = {
 	name: "todo",
 	routes: [
@@ -59,6 +63,14 @@ const manifest = {
 						}),
 					),
 				],
+			},
+		},
+		{
+			...at("/room"),
+			module: {
+				default: Endpoint.get({ access: "anyone" }).handle(() =>
+					Effect.succeed(forward(roomAnswer)),
+				),
 			},
 		},
 	],
@@ -109,6 +121,15 @@ describe("worker", () => {
 				options: { delaySeconds: 90 },
 			},
 		]);
+	});
+
+	it("answers an Endpoint's forwarded response as it is, such as a Durable Object's upgrade", async () => {
+		const { app, env } = setup();
+		const { ctx, settle } = fakeContext();
+		const response = await app.fetch!(new Request("https://app.test/room") as any, env, ctx);
+		await settle();
+		expect(response).toBe(roomAnswer);
+		expect(response.headers.get(FORWARD_HEADER)).toBeNull();
 	});
 
 	it("logs a request as one line of JSON, unless the entry turns the request log off", async () => {

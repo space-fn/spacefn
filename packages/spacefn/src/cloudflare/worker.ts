@@ -32,6 +32,7 @@ import {
 import { binding, CloudflareEnv, configProvider, type WorkerEnv } from "./bindings.ts";
 import { busLayer } from "./bus.ts";
 import { connectFor } from "./db.ts";
+import { claimForward } from "./forward.ts";
 import { imagesLayer } from "./images.ts";
 import { lockLayer } from "./lock.ts";
 import { rateLimiterLayer } from "./rate-limiter.ts";
@@ -176,6 +177,8 @@ export const worker = (space: SpaceApp): ExportedHandler<WorkerEnv> => {
 				// Cloudflare sets this header at its edge and drops a client's own.
 				const ip = request.headers.get("cf-connecting-ip") ?? undefined;
 				const response = await app.http.handler(request as unknown as Request, ip);
+				const forwarded = claimForward(response);
+				if (forwarded) return forwarded;
 				const session = claimSocket(response);
 				return session ? acceptSocket(session) : response;
 			} catch (error) {
