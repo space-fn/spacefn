@@ -444,6 +444,13 @@ nav: [
 sidebar: Ui.tree(h, { items: model.drafts }),
 ```
 
+`logo` puts the App's mark, an image's URL, beside its name at the top of the sidebar, and `header` adds anything under it, such as a switcher of the user's workspaces:
+
+```ts
+logo: "/logo.svg",
+header: Ui.switcher(h, { /* ...the workspaces */ }),
+```
+
 The palette finds the `nav` links, nested ones too, by their label, group and `keywords`. To list the App's own search hits under them, run a Query on `shell.query` and pass its hits as `results`, each a `label`, `href` and optional `icon` and `hint`; `loading` says it's running. The arrow keys and Enter range over the Pages and the results together:
 
 ```ts

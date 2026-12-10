@@ -107,6 +107,13 @@ export interface ShellToast {
 export interface ShellOptions<M> {
 	/** The App's name, at the top of the sidebar. */
 	readonly app: string;
+	/** The App's mark, an image's URL, beside its name at the top of the sidebar. */
+	readonly logo?: string | undefined;
+	/**
+	 * More at the top of the sidebar, under the App's name: such as a
+	 * `Ui.switcher` of the user's workspaces.
+	 */
+	readonly header?: unknown;
 	readonly nav: ReadonlyArray<ShellLink>;
 	/** The current Page's href: its link is marked current. */
 	readonly current?: string | undefined;
@@ -275,7 +282,18 @@ const linkView = <M>(h: H<M>, o: ShellOptions<M>, link: ShellLink): View.Input<M
 const sidebarView = <M>(h: H<M>, o: ShellOptions<M>) => {
 	const groups = [...new Set(o.nav.map((link) => link.group))];
 	return Ui.sidebar(h, { id: SIDEBAR, label: o.app }).children(
-		Ui.sidebarHeader(h).children(h.a.class("ui-shell-brand").attrs({ href: "/" }).children(o.app)),
+		Ui.sidebarHeader(h).children(
+			h.a
+				.class("ui-shell-brand")
+				.attrs({ href: "/" })
+				.children(
+					o.logo === undefined
+						? null
+						: h.img.class("ui-shell-logo").attrs({ src: o.logo, alt: "" }),
+					h.span.children(o.app),
+				),
+			(o.header ?? null) as View.Input<M>,
+		),
 		Ui.sidebarContent(h).children(
 			...groups.map((group) =>
 				Ui.sidebarGroup(h, group === undefined ? {} : { label: group }).children(

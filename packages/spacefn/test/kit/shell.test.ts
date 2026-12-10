@@ -49,6 +49,23 @@ describe("Ui.Shell.view", () => {
 		expect(out).toContain("Saved");
 	});
 
+	it("puts the App's mark and its own header at the top of the sidebar", async () => {
+		const out = await render((h) =>
+			Shell.view(h, {
+				app: "Acme",
+				logo: "/logo.svg",
+				header: h.div.class("workspaces").children("Switch"),
+				nav,
+				state: Shell.init,
+				onChange: () => "changed",
+			}),
+		);
+		expect(out).toMatch(
+			/class="ui-shell-brand" href="\/">\s*<img class="ui-shell-logo" src="\/logo.svg" alt(="")?>\s*<span>Acme<\/span>/,
+		);
+		expect(out).toMatch(/<\/a>\s*<div class="workspaces">Switch<\/div>/);
+	});
+
 	it("lists the Pages the palette's search finds, the active one selected", async () => {
 		expect(Shell.matches(nav, "cata").map((link) => link.href)).toEqual(["/products"]);
 		expect(Shell.matches(nav, "shop").map((link) => link.href)).toEqual(["/orders", "/products"]);

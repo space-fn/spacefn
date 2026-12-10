@@ -107,9 +107,18 @@
 		}
 	}
 	.ui-shell-brand {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 2);
 		padding: calc(var(--spacing) * 2);
 		font-weight: 600;
 		text-decoration: none;
+	}
+	.ui-shell-logo {
+		inline-size: 1.5rem;
+		block-size: 1.5rem;
+		flex: none;
+		object-fit: contain;
 	}
 	.ui-shell-user {
 		display: flex;
