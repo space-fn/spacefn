@@ -105,6 +105,31 @@ export const addToRoom = (room: string, title: string) =>
 
 An Endpoint or a Command then calls `addToRoom(...)` like any function of the feature.
 
+## A WebSocket per room
+
+For live editing, Cloudflare's advice is an object per room that holds the room's state and accepts its WebSockets with the [hibernation API](https://developers.cloudflare.com/durable-objects/best-practices/websockets/). An Endpoint checks who may join, then hands the upgrade to the room with `forward`. The Endpoint's answer is otherwise rebuilt, and the object's socket would be lost on the way:
+
+```ts [app/routes/rooms/[room]/live.ts]
+import { Effect, Schema } from "effect";
+import { HttpServerRequest } from "effect/http";
+import { Endpoint } from "spacefn";
+import { CloudflareEnv, forward } from "spacefn/cloudflare/runtime";
+
+const params = { room: Schema.String };
+
+export default Endpoint.get({ access: "authenticated", params }).handle(({ params }) =>
+	Effect.gen(function* () {
+		const request = yield* HttpServerRequest.HttpServerRequest;
+		const rooms = (yield* CloudflareEnv).DO_TODO_ROOM as DurableObjectNamespace;
+		const stub = rooms.get(rooms.idFromName(params.room));
+		const upgrade = yield* HttpServerRequest.toWeb(request);
+		return forward(yield* Effect.promise(() => stub.fetch(upgrade)));
+	}),
+);
+```
+
+The object answers the upgrade as Cloudflare shows, with `ctx.acceptWebSocket(server)` and a `101` holding the client's end. `forward` answers any web `Response` as it is, so it also fits a stream or a file the object sends.
+
 spacefn's own `Bus` and `RateLimiter` are Durable Objects too, `SpaceBus` and `SpaceRateLimiter`. The Cloudflare Platform binds them beside yours, as `SPACE_BUS` and `SPACE_RATE_LIMITER`.
 
 Read more in [Database](../../6-guides/5-database.md#drivers) and [Cloudflare](../../5-deployment/1-cloudflare.md).
