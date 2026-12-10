@@ -36,6 +36,12 @@
 				}
 			}
 		}
+		/* Closed on a phone, it's hidden, so its links leave the tab order. */
+		@media (width < 48rem) {
+			&:not(:popover-open) {
+				display: none;
+			}
+		}
 		/* On a wide screen it stays in the page, whatever the popover's state. */
 		@media (width >= 48rem) {
 			&,
