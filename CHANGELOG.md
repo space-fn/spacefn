@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.18.0
+
+### Added
+
+- **A Durable Object's WebSocket, through an Endpoint:** `forward(response)` from `spacefn/cloudflare/runtime` answers a web `Response` as it is, so an Endpoint can check access and then hand the upgrade to a room's Durable Object, `webSocket` and all (#26).
+- **The Shell's brand and header:** `Ui.Shell.view` takes a `logo`, shown beside the App's name, and a `header` under it, such as a `Ui.switcher` of workspaces (#27).
+- **Items as links:** `Ui.item(h, { href })` draws the whole row as a link (#28).
+
+### Fixed
+
+- **The closed sidebar leaves the tab order on a phone:** its links are no longer focused off-screen before the page's content (#29).
+
 ## 0.17.0
 
 ### Added
