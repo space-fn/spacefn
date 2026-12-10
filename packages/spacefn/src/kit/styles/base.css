@@ -53,6 +53,12 @@
 		display: block;
 		max-width: 100%;
 	}
+	/* A bare Ui.icon is as big as the text around it; components size their own. */
+	.ui-icon {
+		inline-size: 1em;
+		block-size: 1em;
+		flex-shrink: 0;
+	}
 	input,
 	button,
 	textarea,
