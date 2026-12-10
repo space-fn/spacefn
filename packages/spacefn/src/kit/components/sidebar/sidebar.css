@@ -167,22 +167,43 @@
 		font-size: 0.75rem;
 		font-variant-numeric: tabular-nums;
 	}
-	/* The rail holds the start edge: before a sidebar, whatever order they come in. */
+	/*
+	 * On a wide screen the rail holds the start edge: before a sidebar, whatever
+	 * order they come in. On a phone, where the sidebar is a sheet, it's a bar
+	 * of tabs along the bottom.
+	 */
 	.ui-rail {
 		order: -1;
 		flex: none;
-		position: sticky;
-		inset-block-start: 0;
-		block-size: 100dvh;
-		overflow: auto;
-		inline-size: 4.5rem;
-		padding-block: calc(var(--spacing) * 2);
-		border-inline-end: 1px solid var(--sidebar-border);
+		position: fixed;
+		inset-inline: 0;
+		inset-block-end: 0;
+		z-index: 20;
+		padding-block-end: env(safe-area-inset-bottom);
+		border-block-start: 1px solid var(--sidebar-border);
 		background: var(--sidebar);
 		& > ul {
 			display: flex;
-			flex-direction: column;
-			gap: calc(var(--spacing) * 1);
+			& > li {
+				flex: 1;
+				min-inline-size: 0;
+			}
+		}
+		@media (width >= 48rem) {
+			position: sticky;
+			inset-block: 0 auto;
+			inset-inline: auto;
+			z-index: auto;
+			block-size: 100dvh;
+			overflow: auto;
+			inline-size: 4.5rem;
+			padding-block: calc(var(--spacing) * 2);
+			border-block-start: 0;
+			border-inline-end: 1px solid var(--sidebar-border);
+			& > ul {
+				flex-direction: column;
+				gap: calc(var(--spacing) * 1);
+			}
 		}
 	}
 	.ui-rail-item {
@@ -195,6 +216,12 @@
 		border-radius: var(--radius-md);
 		font-size: 0.6875rem;
 		text-decoration: none;
+		& > span {
+			max-inline-size: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
 		&:hover,
 		&[aria-current="page"] {
 			background: var(--sidebar-accent);
