@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.2
+
+### Fixed
+
+- **The user shows twice with a rail account (#36):** with `accountAt: "rail"`, the sidebar no longer draws the user block in its footer, since the rail's account menu shows them.
+
 ## 0.20.1
 
 ### Added
