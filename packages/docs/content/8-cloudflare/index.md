@@ -7,7 +7,8 @@ icon: brand-cloudflare
 A spacefn app runs on Bun by default. It can run on Cloudflare Workers instead, with D1, KV, R2, Queues, Durable Objects and Workflows, deployed by `space deploy` through [Alchemy](https://alchemy.run). `bun create spacefn` asks which, and everything Cloudflare needs is in `spacefn/cloudflare`:
 
 ```ts [infra/app.ts]
-import { App, Cloudflare, Stack } from "spacefn/cloudflare";
+import { App } from "spacefn";
+import { Cloudflare, Stack } from "spacefn/cloudflare";
 
 import { Main } from "./db.ts";
 

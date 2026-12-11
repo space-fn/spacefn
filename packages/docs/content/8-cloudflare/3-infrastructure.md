@@ -9,7 +9,8 @@ icon: building-factory-2
 Its default export, `Stack.make(...)`, is an [Alchemy](https://alchemy.run) stack. `space deploy` generates `.space/`, then runs `alchemy deploy infra/app.ts`. The file stays in your app on purpose: when you need a resource spacefn doesn't make, you can see where it goes.
 
 ```ts [infra/app.ts]
-import { App, Cloudflare, Stack } from "spacefn/cloudflare";
+import { App } from "spacefn";
+import { Cloudflare, Stack } from "spacefn/cloudflare";
 
 import { Main } from "./db.ts";
 import { AppUrl, ResendKey } from "./env.ts";

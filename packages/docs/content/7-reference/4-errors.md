@@ -137,7 +137,7 @@ Raised when the App starts or while it runs.
 | `GEN_WRITE`            | `space gen` could not write into `.space/`.                                                                              |
 | `MAKE`                 | A `make:` command can't write what was asked: the name can't be used or is taken, or the module or database isn't there. |
 | `CONSOLE_LOAD`         | A file in `console/` threw while it was loaded.                                                                          |
-| `CONSOLE_DEFAULT`      | A file in `console/` doesn't default-export a `Console.command`.                                                         |
+| `CONSOLE_DEFAULT`      | A file in `console/` doesn't default-export a `Console.make`.                                                            |
 | `CONSOLE_ARGS`         | A console command got arguments that don't fit its flags.                                                                |
 | `JOBS_FAILED`          | `space jobs:retry` or `jobs:forget` wasn't told which Jobs, or found no failed Job with that id.                         |
 | `SCHEDULE_RUN`         | `space schedule:run` got a task name or number the App doesn't schedule.                                                 |

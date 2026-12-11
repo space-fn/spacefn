@@ -343,7 +343,7 @@ It loads only the polyfills the browser lacks, and it handles markup that Datast
 
 Three blocks cover the most common screens.
 
-**`Ui.form`** draws a form from a Command's payload: a control per field from its schema, a label and its error. The Page keeps `Form.of(Command)`'s state in its Model, as with a hand-made form ([Frontend](4-frontend.md)).
+**`Ui.form`** draws a form from a Command's payload: a control per field from its schema, a label and its error. The Page keeps `Form.make(Command)`'s state in its Model, as with a hand-made form ([Frontend](4-frontend.md)).
 
 ```ts
 Ui.form(h, SignUpForm, {

@@ -30,15 +30,14 @@ A password is NFKC-normalized before it is hashed or checked, so the same passwo
 `space make:auth` writes a users module your app owns: the `User` Model and its migration (users and sessions), sign-up, sign-in, sign-out and password-reset Commands with their Pages, email verification through a Job and Mail, and a test. It never overwrites a file, and it prints what to add to the files that are yours:
 
 ```ts [app/entry.ts]
-import { app, Auth, resources, Schedule } from "spacefn";
-import { platform } from "spacefn/platform";
+import { App, Auth, Schedule } from "spacefn";
 
 import { SendPasswordReset, SendVerification } from "#modules/users/jobs.ts";
 import { User } from "#modules/users/models.ts";
 import { manifest } from "#space/manifest.ts";
 
-export default app(manifest, {
-	services: [platform(manifest), resources(manifest), Auth.session({ user: User })],
+export default App.entry(manifest, {
+	services: [Auth.session({ user: User })],
 	jobs: [SendVerification, SendPasswordReset],
 	schedule: [Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)],
 	// ...
@@ -111,9 +110,9 @@ A rule about one row, such as who may edit a post, belongs in the Model's [Polic
 A Page with `"authenticated"` sends a visitor who isn't signed in to `/login` with a `303`, and `?to=` the page they asked for: `/login?to=%2Finvites%2F42`. The login Page that `make:auth` writes goes back there after sign-in, if it's a path on this site. For a whole folder, put the `authenticated` middleware in its `_middleware.ts`; it redirects a `GET` to `/login` and answers anything else with `401`:
 
 ```ts [app/routes/admin/_middleware.ts]
-import { authenticated } from "spacefn";
+import { Middleware } from "spacefn";
 
-export default authenticated;
+export default Middleware.authenticated;
 ```
 
 ### Verification and reset mail
@@ -274,13 +273,13 @@ const SignIn = RateLimit.make("sign-in", {
 const SignInByEmail = RateLimit.make("sign-in-by-email", { key: Schema.String, limit: 50, window });
 const SignInByNetwork = RateLimit.make("sign-in-by-network", { key: Schema.String, limit: 20, window });
 
-const network = yield* clientNetwork;
+const network = yield* Input.clientNetwork;
 yield* SignIn.hit({ email, network });
 yield* SignInByEmail.hit(email);
 yield* SignInByNetwork.hit(network);
 ```
 
-Past the limit it fails with `TooManyRequests`, a `429` with `Retry-After`. Limit by what you protect: the account and the address. Keep the small count on the two together: a small count on the email alone lets anyone lock its owner out with wrong guesses. Key these by `clientNetwork` yourself rather than leaving out `key`: without it, a signed-in user counts by their id, and signing up signs a new user in each time. See [Services](6-services.md).
+Past the limit it fails with `TooManyRequests`, a `429` with `Retry-After`. Limit by what you protect: the account and the address. Keep the small count on the two together: a small count on the email alone lets anyone lock its owner out with wrong guesses. Key these by `Input.clientNetwork` yourself rather than leaving out `key`: without it, a signed-in user counts by their id, and signing up signs a new user in each time. See [Services](6-services.md).
 
 ## Two-factor codes (TOTP)
 
@@ -353,6 +352,6 @@ import { signIn } from "#modules/users/google.ts";
 export default Endpoint.get({ access: "anyone" }).handle(() => signIn);
 ```
 
-The code flow with PKCE and a state cookie, so a callback only completes a sign-in this browser started. `OAuth.github` and `OAuth.facebook` work the same, and `oauthProvider(spec, client)` builds others. Match existing accounts by email only when `emailVerified` is true; Facebook never says so.
+The code flow with PKCE and a state cookie, so a callback only completes a sign-in this browser started. `OAuth.github` and `OAuth.facebook` work the same, and `OAuth.provider(spec, client)` builds others. Match existing accounts by email only when `emailVerified` is true; Facebook never says so.
 
 The provider gets 10 seconds to answer the code exchange and 10 more for the profile (`timeout` on the client changes it); past that `finish` fails with an `OAuthError`. `OAuth.facebook` calls Graph API `v23.0`. Facebook retires a version about two years after it comes out, so pass a newer `graphVersion` when it nears its end.

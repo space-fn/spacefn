@@ -11,16 +11,14 @@ Why a file, and not settings hidden in spacefn? So you can read what your app ru
 A new app's entry is short:
 
 ```ts [app/entry.ts]
-import { app, errorPage, resources, staticFiles, telemetry } from "spacefn";
-import { platform } from "spacefn/platform";
+import { App, Middleware } from "spacefn";
 
 import { manifest } from "#space/manifest.ts";
 
-export default app(manifest, {
-	services: [platform(manifest), resources(manifest), telemetry(manifest)],
-	before: [staticFiles()],
+export default App.entry(manifest, {
+	before: [Middleware.staticFiles()],
 	routes: [],
-	onError: errorPage,
+	onError: Middleware.errorPage,
 });
 ```
 
@@ -29,24 +27,20 @@ export default app(manifest, {
 As the todo app grows, its entry adds real mail, a Job and a nightly cleanup:
 
 ```ts [app/entry.ts]
-import { app, errorPage, Mail, resources, Schedule, staticFiles, telemetry } from "spacefn";
-import { platform } from "spacefn/platform";
+import { App, Mail, Middleware, Schedule } from "spacefn";
 
 import { CompleteTodo } from "#modules/todos/jobs.ts";
 import * as Todos from "#modules/todos/todos.ts";
 import { manifest } from "#space/manifest.ts";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	services: [
-		platform(manifest),
-		resources(manifest),
-		telemetry(manifest),
 		Mail.resend(),
 	],
 	jobs: [CompleteTodo],
 	schedule: [Schedule.dailyAt("03:00").run(Todos.clearDone)],
-	before: [staticFiles()],
-	onError: errorPage,
+	before: [Middleware.staticFiles()],
+	onError: Middleware.errorPage,
 });
 ```
 
@@ -54,19 +48,19 @@ The rest of this page goes through each option.
 
 ## `services`
 
-The app's services, in order. Each layer can use the ones listed before it, and routes, pages, Jobs and scheduled tasks can use them all.
+The app's own services, in order. Each layer can use the ones listed before it, and routes, pages, Jobs and scheduled tasks can use them all.
 
-| Piece                 | What it gives                                                                                                                                                                                 |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `platform(manifest)`  | The Platform's `Kv`, `Bucket`, `Queue`, `Bus`, `RateLimitStore`, an `HttpClient`, and how databases connect. On Cloudflare also the Worker's vars and secrets as config, and `CloudflareEnv`. |
-| `resources(manifest)` | Every Resource the App uses: env variables from `config/env.ts`, read and checked when the app starts; databases from `config/db.ts`, migrated as `Database.make` says; queues.               |
-| `telemetry(manifest)` | Traces, logs and metrics to [Observe](10-observe.md) when the App uses it, and over OTLP once `OTEL_EXPORTER_OTLP_ENDPOINT` is set.                                                           |
+`App.entry` puts three pieces under them, so you never list these:
 
-Your own services go after them, so they can use everything above, as `Mail.resend()` does above. See [Your own services](6-services.md#your-own-services).
+| Piece         | What it gives                                                                                                                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Platform  | The Platform's `Kv`, `Bucket`, `Queue`, `Bus`, `RateLimitStore`, an `HttpClient`, and how databases connect. On Cloudflare also the Worker's vars and secrets as config, and `CloudflareEnv`. |
+| The Resources | Every Resource the App uses: env variables from `config/env.ts`, read and checked when the app starts; databases from `config/db.ts`, migrated as `Database.make` says; queues.               |
+| Telemetry     | Traces, logs and metrics to [Observe](10-observe.md) when the App uses it, and over OTLP once `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Without either, nothing is exported.                      |
 
-Leave a piece out and it's gone: without `telemetry(...)` nothing is exported, and without `resources(manifest)` no env variable is read and no database connects.
+Your own services can use everything above, as `Mail.resend()` does above. See [Your own services](6-services.md#your-own-services).
 
-`spacefn/platform` is the same import on every Platform. The spacefn Vite plugin points it at `spacefn/internal/bun`, or `spacefn/internal/cloudflare` for a Cloudflare app.
+The Platform comes from `.space/manifest.ts`, which imports it from `spacefn/platform`: the same import on every Platform. The spacefn Vite plugin points it at `spacefn/internal/bun`, or `spacefn/internal/cloudflare` for a Cloudflare app.
 
 ## `jobs`, `listen` and `schedule`
 
@@ -78,7 +72,7 @@ See [Jobs, Events and the schedule](7-jobs.md).
 
 ## `before`
 
-Middleware around every request, outside `app/routes/_middleware.ts`. `staticFiles()` serves `app/public/` and the client build on Bun. On Cloudflare those are served before the Worker runs, so it lets every request through.
+Middleware around every request, outside `app/routes/_middleware.ts`. `Middleware.staticFiles()` serves `app/public/` and the client build on Bun. On Cloudflare those are served before the Worker runs, so it lets every request through.
 
 ## `routes`
 
@@ -88,7 +82,7 @@ Effect `HttpRouter` layers beside the file routes, for what a file per URL doesn
 import { Effect } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	routes: [HttpRouter.add("GET", "/version", Effect.succeed(HttpServerResponse.text("1.4.0")))],
 });
 ```
@@ -97,24 +91,24 @@ They get the same services, `before` and `app/routes/_middleware.ts` as file rou
 
 ## `onError`
 
-What a failed request answers with, given its `Cause`. `errorPage`, the default, answers the HTTP errors (`NotFound`, `Unauthorized`, ...) with their status: an HTML page for a browser navigation, JSON otherwise. Anything else is logged and answered with an opaque `500`, so no detail of the failure reaches the visitor. A URL nothing serves arrives as `NotFound`. The HTML page is plain, with a link back to `/`; for one in the App's own look, answer `NotFound` yourself.
+What a failed request answers with, given its `Cause`. `Middleware.errorPage`, the default, answers the HTTP errors (`NotFound`, `Unauthorized`, ...) with their status: an HTML page for a browser navigation, JSON otherwise. Anything else is logged and answered with an opaque `500`, so no detail of the failure reaches the visitor. A URL nothing serves arrives as `NotFound`. The HTML page is plain, with a link back to `/`; for one in the App's own look, answer `NotFound` yourself.
 
-To answer one error your own way, match it and hand the rest to `errorPage`:
+To answer one error your own way, match it and hand the rest to `Middleware.errorPage`:
 
 ```ts [app/entry.ts]
 import { Cause, Effect, Option } from "effect";
 import { HttpServerResponse } from "effect/http";
-import { errorPage } from "spacefn";
+import { App, Middleware } from "spacefn";
 import { NotFound } from "spacefn/errors";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	onError: (cause) =>
 		Option.match(Cause.findErrorOption(cause), {
 			onSome: (error) =>
 				error instanceof NotFound
 					? Effect.succeed(HttpServerResponse.text("Nothing here", { status: 404 }))
-					: errorPage(cause),
-			onNone: () => errorPage(cause),
+					: Middleware.errorPage(cause),
+			onNone: () => Middleware.errorPage(cause),
 		}),
 });
 ```
@@ -133,7 +127,7 @@ Set `trustProxy` to the number of proxies you control, such as `1` behind a reve
 Another site may post to the app only when `csrf` lists its origin:
 
 ```ts [app/entry.ts]
-export default app(manifest, {
+export default App.entry(manifest, {
 	csrf: { origins: ["https://admin.example.com"] },
 	trustProxy: 1,
 });
@@ -146,7 +140,7 @@ Turn `trustTraceParent` on only for an App that nothing but your own services ca
 `node` and `cloudflare` hold what only one Platform reads, so the file stays the same on all of them:
 
 ```ts [app/entry.ts]
-export default app(manifest, {
+export default App.entry(manifest, {
 	bun: { port: 8080, hostname: "127.0.0.1", idleTimeout: "2 minutes", drainTimeout: "20 seconds" },
 	cloudflare: {
 		handlers: {

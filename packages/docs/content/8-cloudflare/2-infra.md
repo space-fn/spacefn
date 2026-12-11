@@ -114,7 +114,8 @@ See [Observe](../6-guides/10-observe.md).
 The **Stack**: its Apps, and the Platform they run on. Each App lists in `uses` every Resource its code reads, and it gets only those. An App that doesn't list `AuthSecret` never receives its value.
 
 ```ts [infra/app.ts]
-import { App, Cloudflare, Stack } from "spacefn/cloudflare";
+import { App } from "spacefn";
+import { Cloudflare, Stack } from "spacefn/cloudflare";
 
 import { Main } from "./db.ts";
 import { AppUrl, AuthSecret, Greeting } from "./env.ts";

@@ -39,7 +39,7 @@ export const Main = Database.make("main", { driver: "d1", migrateOn: "startup" }
 - `dialect`: `sqlite`, the default, or `postgres`; see [Postgres](#postgres).
 - `driver`: `d1`, `durable-object` or `libsql` for SQLite, `postgres` for Postgres; see [Drivers](#drivers). Left out, it's `d1` on Cloudflare, `libsql` elsewhere, and `postgres` for a Postgres database. A driver the Platform doesn't have stops `space gen`.
 - `migrateOn`: `startup` applies pending migrations as the app starts. `call` never migrates by itself: your code calls `MainDb.migrate()`, or you run `space migrate`.
-- `open` (optional): `startup`, the default, has `resources(manifest)` in `app/entry.ts` open the database once. `manual` leaves it to your code, for a database per tenant; see [Databases the app opens](#databases-the-app-opens).
+- `open` (optional): `startup`, the default, has `App.entry` open the database once, at startup. `manual` leaves it to your code, for a database per tenant; see [Databases the app opens](#databases-the-app-opens).
 
 A folder in `database/` with no `Database.make` stops `space gen` with `DB_UNDECLARED`. That way every database's settings are written down in one place.
 
@@ -537,7 +537,7 @@ export const Team = Database.make("team", {
 });
 ```
 
-`space gen` types `TeamDb`'s queries as usual. But `resources(manifest)` doesn't open it, a deploy creates nothing for it, and `space migrate` skips it unless `--db team` names it. Open each database yourself with `TeamDb.layer(connection)`, which applies the migrations when it builds, and provide it where it's used:
+`space gen` types `TeamDb`'s queries as usual. But `App.entry` doesn't open it, a deploy creates nothing for it, and `space migrate` skips it unless `--db team` names it. Open each database yourself with `TeamDb.layer(connection)`, which applies the migrations when it builds, and provide it where it's used:
 
 ```ts
 import { libsql } from "spacefn/libsql";

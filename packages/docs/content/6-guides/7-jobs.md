@@ -71,7 +71,7 @@ The entry of the App that runs it lists it in `jobs`:
 ```ts [app/entry.ts]
 import { CompleteTodo, SendDueMail } from "#modules/todos/jobs.ts";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	// ...
 	jobs: [CompleteTodo, SendDueMail],
 });
@@ -195,7 +195,7 @@ import { Effect } from "effect";
 import { TodoCompleted } from "#modules/todos/events.ts";
 import { PostToSlack } from "#modules/todos/notify.ts";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	// ...
 	jobs: [PostToSlack],
 	listen: [
@@ -227,17 +227,17 @@ export class SendDueMails extends Job.Class<SendDueMails>("SendDueMails")(
 ```
 
 ```ts [app/entry.ts]
-import { Schedule } from "spacefn";
+import { App, Schedule } from "spacefn";
 
 import { SendDueMails } from "#modules/todos/jobs.ts";
 import * as Todos from "#modules/todos/todos.ts";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	// ...
 	jobs: [SendDueMails],
 	schedule: [
 		Schedule.dailyAt("03:00").run(Todos.clearDone),
-		Schedule.dailyAt("08:00").timezone("Asia/Yangon").dispatch(SendDueMails, {}),
+		Schedule.dailyAt("08:00").timezone("Asia/Yangon").dispatch(SendDueMails),
 	],
 });
 ```
@@ -282,14 +282,11 @@ An address is `ada@example.com` or `Ada <ada@example.com>`. A recipient or sende
 Until you add a driver, the Platforms send nothing: in `space dev` each message is logged and shown on Observe's Mail screen, and in a deployed App each send fails with a `MailError`, so a mail that went nowhere is never taken for one that left. Add a driver after `platform(manifest)` in the entry's `services` to send for real:
 
 ```ts [app/entry.ts]
-import { Mail } from "spacefn";
+import { App, Mail } from "spacefn";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	services: [
-		platform(manifest),
-		resources(manifest),
-		telemetry(manifest),
-		// Uses the HttpClient that platform(manifest) gives.
+		// Uses the HttpClient the Platform gives.
 		Mail.resend(),
 	],
 });
@@ -369,10 +366,8 @@ import { Mailer } from "spacefn/cloudflare/runtime";
 
 import { Outgoing } from "#config/mail.ts";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	services: [
-		platform(manifest),
-		resources(manifest),
 		Mailer.mail(Outgoing),
 	],
 });
@@ -443,7 +438,7 @@ const support = Support.handle((mail) =>
 	}),
 );
 
-export default app(manifest, { services: [...], inboxes: [support] });
+export default App.entry(manifest, { services: [...], inboxes: [support] });
 ```
 
 The handler gets the mail parsed: `from`, `to`, `subject`, `text`, `html`, `attachments`, `headers`, and `recipient`, the Inbox address it was delivered to. `help+order-7@in.example.com` reaches the `help@` handler, with the `+order-7` still in `recipient`. `From` alone can be forged, so `auth` gives the receiving server's SPF, DKIM and DMARC verdicts from `Authentication-Results`.

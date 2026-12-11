@@ -201,9 +201,9 @@ The one in `app/routes/` wraps every request, even the 404 for a URL nothing ans
 ```ts [app/routes/admin/_middleware.ts]
 import { Effect } from "effect";
 import { HttpServerResponse } from "effect/http";
-import { middleware } from "spacefn";
+import { Middleware } from "spacefn";
 
-export default middleware((next) =>
+export default Middleware.make((next) =>
 	Effect.map(next, HttpServerResponse.setHeader("x-frame-options", "DENY")),
 );
 ```

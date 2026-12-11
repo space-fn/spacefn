@@ -9,7 +9,8 @@ On Cloudflare, each App is a Worker: it serves the pages and routes, and runs it
 Pick it in `infra/app.ts`:
 
 ```ts [infra/app.ts]
-import { App, Cloudflare, Stack } from "spacefn/cloudflare";
+import { App } from "spacefn";
+import { Cloudflare, Stack } from "spacefn/cloudflare";
 
 import { Main } from "./db.ts";
 

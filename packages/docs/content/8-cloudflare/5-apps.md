@@ -52,7 +52,8 @@ Each App is an `App.make` in `infra/app.ts`, and the Stack lists them all:
 
 ```ts [infra/app.ts]
 import { Locale } from "spacefn/ui";
-import { App, Cloudflare, Stack } from "spacefn/cloudflare";
+import { App } from "spacefn";
+import { Cloudflare, Stack } from "spacefn/cloudflare";
 
 import { Main } from "./db.ts";
 import { AdminToken, ResendKey } from "./env.ts";
@@ -103,14 +104,12 @@ A Resource two Apps list is declared once, in any file in `infra/`, and imported
 Every App has its own `entry.ts`, in its folder. Its generated files are in `.space/<name>/`, so it imports its manifest from there:
 
 ```ts [app/admin/entry.ts]
-import { app, errorPage, resources } from "spacefn";
-import { platform } from "spacefn/platform";
+import { App, Middleware } from "spacefn";
 
 import { manifest } from "#space/admin/manifest.ts";
 
-export default app(manifest, {
-	services: [platform(manifest), resources(manifest)],
-	onError: errorPage,
+export default App.entry(manifest, {
+	onError: Middleware.errorPage,
 });
 ```
 

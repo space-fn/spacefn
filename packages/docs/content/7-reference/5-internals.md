@@ -22,7 +22,7 @@ flowchart LR
     C[".space/ manifest.ts, db/, ui/, entry"]
   end
   subgraph runtime ["Runtime"]
-    D["app/entry.ts: app(manifest, …)"]
+    D["app/entry.ts: App.entry(manifest, …)"]
     E["Worker on Cloudflare / serve() on Bun"]
   end
   A --> B --> C --> D --> E
@@ -92,10 +92,9 @@ flowchart TB
 `.space/` gives you a manifest. `app/entry.ts` says what runs with it:
 
 ```ts [app/entry.ts]
-export default app(manifest, {
-	services: [platform(manifest), resources(manifest), telemetry(manifest)],
-	before: [staticFiles()],
-	onError: errorPage,
+export default App.entry(manifest, {
+	before: [Middleware.staticFiles()],
+	onError: Middleware.errorPage,
 });
 ```
 
@@ -103,7 +102,7 @@ export default app(manifest, {
 
 ```mermaid
 flowchart TB
-  E["app/entry.ts<br/>app(manifest, options)"] --> CFE[".space/entry.ts<br/>export default worker(entry)"]
+  E["app/entry.ts<br/>App.entry(manifest, options)"] --> CFE[".space/entry.ts<br/>export default worker(entry)"]
   E --> BNE[".space/server.ts<br/>await serve(entry)"]
   CFE --> RT
   BNE --> RT
@@ -112,7 +111,7 @@ flowchart TB
   MR --> J["Jobs and schedule<br/>the same services, outside a request"]
 ```
 
-`services` are Effect Layers, built in order: each can use the ones before it. `platform(manifest)` provides Kv, Bucket, Queue, Bus, RateLimitStore, Lock, Mail and how databases connect, backed on Bun by Redis, Postgres and object storage (memory, PGlite and a folder without them), or by Cloudflare bindings. `resources(manifest)` provides what `config/` exports. `telemetry(manifest)` adds the tracer, logger and metrics exporter.
+`services` are Effect Layers, built in order: each can use the ones before it. Under them, `App.entry` puts three: the Platform, which `.space/manifest.ts` names as its `capabilities`, provides Kv, Bucket, Queue, Bus, RateLimitStore, Lock, Mail and how databases connect, backed on Bun by Redis, Postgres and object storage (memory, PGlite and a folder without them), or by Cloudflare bindings. The Resources provide what `config/` exports. Telemetry adds the tracer, logger and metrics exporter.
 
 All of it is built once into a `ManagedRuntime`: once per Worker isolate on the first event, or once per Bun process at start. Every request, Job and scheduled task then runs on that one runtime, so a database pool or an HTTP client is shared, never made per request.
 
@@ -135,7 +134,7 @@ sequenceDiagram
   M->>M: canonical URL? else 308 redirect
   M->>M: maintenance, Locale
   M->>M: cross-site check (CSRF)
-  M->>M: entry's before: staticFiles() on Bun
+  M->>M: entry's before: Middleware.staticFiles() on Bun
   M->>M: app/routes/_middleware.ts
   M->>R: match path and method
   R->>H: folder _middleware.ts, then the route
@@ -154,7 +153,7 @@ Step by step:
 6. **The router matches.** Static paths win over ones with params. Paths are case-sensitive, so a firewall rule in front and the App agree on what a path is.
 7. **The route runs.** The `_middleware.ts` of each folder above it wraps it. Then its `access` runs: no signed-in user where one is needed is `401` (or a redirect to `/login` for a Page), params are decoded and loaded, and the Check's `false` is `403`.
 8. **The answer goes back.** A Page renders HTML with its asset tags. An Endpoint encodes its result. Queries and Commands from the browser come in over one RPC route and run the same way.
-9. **Anything that fails is answered.** A typed error becomes its status code. `onError` (`errorPage` by default) renders HTML for browsers and JSON for the rest. A defect is logged with the request's trace and answered `500`, without its details in production.
+9. **Anything that fails is answered.** A typed error becomes its status code. `onError` (`Middleware.errorPage` by default) renders HTML for browsers and JSON for the rest. A defect is logged with the request's trace and answered `500`, without its details in production.
 10. **Telemetry is flushed.** On Cloudflare it's sent with `waitUntil`, after the response has gone, so it never slows the visitor down.
 
 A WebSocket for a Channel follows the same path. Its route answers with an upgrade, and the Platform hands the socket over: to the Worker on Cloudflare, or to `Bun.serve` on Bun.

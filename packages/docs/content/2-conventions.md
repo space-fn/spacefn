@@ -194,10 +194,10 @@ export default [
 ```ts [app/routes/admin/_middleware.ts]
 import { Effect } from "effect";
 import { HttpServerResponse } from "effect/http";
-import { middleware } from "spacefn";
+import { Middleware } from "spacefn";
 
 // Every page and Endpoint under /admin refuses to be shown in a frame.
-export default middleware((next) =>
+export default Middleware.make((next) =>
 	Effect.map(next, HttpServerResponse.setHeader("x-frame-options", "DENY")),
 );
 ```

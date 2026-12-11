@@ -214,7 +214,7 @@ Every Platform keeps Kv across restarts, so a cache entry does too: Redis on Bun
 For effect's `PersistedCache`, with an in-memory cache in front and concurrent lookups of a key run once, add `Cache.persistence` to the entry's `services`: it backs `effect/persistence` with the same Kv.
 
 ```ts [app/entry.ts]
-services: [platform(manifest), resources(manifest), Cache.persistence, ...],
+services: [Cache.persistence, ...],
 ```
 
 ```ts [modules/todos/holidays.ts]
@@ -341,7 +341,7 @@ export const SignIn = RateLimit.make("sign-in", { key: Schema.String, limit: 5, 
 yield* SignIn.hit(email);
 ```
 
-With `key`, there is one count per value; any Schema works, so `Schema.Struct({ email: Schema.String, network: Schema.String })` counts the two together. Without `key`, `hit()` counts the client: the signed-in user's id, else their `clientNetwork`, plus the route's path, so each route counts apart.
+With `key`, there is one count per value; any Schema works, so `Schema.Struct({ email: Schema.String, network: Schema.String })` counts the two together. Without `key`, `hit()` counts the client: the signed-in user's id, else their `Input.clientNetwork`, plus the route's path, so each route counts apart.
 
 To limit every route in a folder, export `RateLimit.guard(...)` from its `_middleware.ts`:
 
@@ -358,9 +358,9 @@ Counts are fixed windows, and every process and instance agrees on them.
 
 On Cloudflare each key is a Durable Object: a hit is a request to it with a storage read and write, and an alarm clears it when its window ends. That is what makes the count exact everywhere, and it is billed per hit, so a flood from many addresses costs as many objects. Put a Cloudflare WAF rate limiting rule in front for floods, and keep `RateLimit` for the limits that have to be exact (a login, a password reset). A window ends and the count starts again, so a burst across the boundary can pass up to twice the limit: set limits with that in mind. A window starts at the first hit. A `window` has to be above zero and finite, or `hit` dies.
 
-`clientNetwork` is the key to count a client by: `clientAddress`, with an IPv6 address as its /64 (`2001:db8:1:2::/64`), since one IPv6 connection has that many addresses to send from. `clientAddress` is Cloudflare's `cf-connecting-ip`, else the connection's address. When the server doesn't know the address, both are `"unknown"`, so those requests share one count.
+`Input.clientNetwork` is the key to count a client by: `Input.clientAddress`, with an IPv6 address as its /64 (`2001:db8:1:2::/64`), since one IPv6 connection has that many addresses to send from. `Input.clientAddress` is Cloudflare's `cf-connecting-ip`, else the connection's address. When the server doesn't know the address, both are `"unknown"`, so those requests share one count.
 
-Behind your own reverse proxy that is the proxy's address, so every visitor would share one limit: set `trustProxy` in the entry to the number of proxies in front (`app(manifest, { trustProxy: 1 })`) and the address comes from that many entries from the end of `X-Forwarded-For`. Never set it higher than the proxies you run, or a client can pick its own address.
+Behind your own reverse proxy that is the proxy's address, so every visitor would share one limit: set `trustProxy` in the entry to the number of proxies in front (`App.entry(manifest, { trustProxy: 1 })`) and the address comes from that many entries from the end of `X-Forwarded-For`. Never set it higher than the proxies you run, or a client can pick its own address.
 
 ## Lock
 
@@ -391,7 +391,7 @@ if (Option.isSome(lock)) {
 
 A service of your own is an Effect `Context.Service` with a layer. Put it in `lib/` when every feature can use it, or in its feature's `modules/` folder. Why a service and not a plain function? A test can swap it for a fake, and the type says which code needs it.
 
-Here the todo app posts to a Slack channel, over the `HttpClient` that `platform(manifest)` gives. The webhook URL is `Env.secret("SLACK_WEBHOOK_URL")` in `config/env.ts`:
+Here the todo app posts to a Slack channel, over the `HttpClient` that the Platform gives. The webhook URL is `Env.secret("SLACK_WEBHOOK_URL")` in `config/env.ts`:
 
 ```ts [lib/slack.ts]
 import { Context, Effect, Layer, Redacted } from "effect";
@@ -430,8 +430,8 @@ List the layer in the entry's `services`, after spacefn's. It can use the App's 
 ```ts [app/entry.ts]
 import { Slack } from "#lib/slack.ts";
 
-export default app(manifest, {
-	services: [platform(manifest), resources(manifest), telemetry(manifest), Slack.layer],
+export default App.entry(manifest, {
+	services: [Slack.layer],
 });
 ```
 

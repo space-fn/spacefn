@@ -117,10 +117,10 @@ A Page lists its queries, which run on the server for the first render, and runs
 
 ### Live validation
 
-`Form.of(Command)` checks a form bound to a Command with the Schema the server decodes, in the browser, when a field is left. A field is required unless optional; each shows its Schema's message.
+`Form.make(Command)` checks a form bound to a Command with the Schema the server decodes, in the browser, when a field is left. A field is required unless optional; each shows its Schema's message.
 
 ```ts [app/routes/register.ts]
-const SignUpForm = Form.of(SignUp, {
+const SignUpForm = Form.make(SignUp, {
 	required: { email: "Enter an email address" },
 	precheck: ["email"],
 });
