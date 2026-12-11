@@ -2,14 +2,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { testApp } from "spacefn/testing";
 
-import { Team as TeamApp } from "#infra/app.ts";
-
+import entry from "../../app/entry.ts";
 import * as Team from "./team.ts";
 
 describe("the team page", () => {
 	it.effect("lists everyone as cards, under the team's name", () =>
 		Effect.gen(function* () {
-			const app = yield* testApp(TeamApp);
+			const app = yield* testApp(entry);
 			const response = yield* app.fetch("/");
 			const page = yield* Effect.promise(() => response.text());
 			expect(page).toContain(">The team</h1>");

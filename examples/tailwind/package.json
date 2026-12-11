@@ -4,7 +4,7 @@
 	"description": "Tailwind CSS v4 through its Vite plugin: design tokens in lib/ui/theme.css, components from utility classes, an Effect UI page with a search.",
 	"type": "module",
 	"imports": {
-		"#infra/*": "./infra/*",
+		"#config/*": "./config/*",
 		"#lib/*": "./lib/*",
 		"#modules/*": "./modules/*",
 		"#space/*": "./.space/*"
@@ -13,7 +13,7 @@
 		"postinstall": "space gen",
 		"dev": "space dev",
 		"build": "space build",
-		"deploy": "space deploy",
+		"start": "space serve",
 		"docs": "space docs",
 		"test": "vitest run --config configs/vitest.ts",
 		"typecheck": "tsrs --noEmit"
@@ -23,10 +23,8 @@
 		"spacefn": "workspace:*"
 	},
 	"devDependencies": {
-		"@alchemy.run/docker": "catalog:",
 		"@effect/vitest": "catalog:",
 		"@tailwindcss/vite": "4.3.5",
-		"alchemy": "catalog:",
 		"spacefn-docs": "workspace:*",
 		"tailwindcss": "4.3.5",
 		"tsrs": "catalog:",

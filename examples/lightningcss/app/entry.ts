@@ -10,7 +10,7 @@ export default app(manifest, {
 	services: [
 		// This Platform's Kv, Blob, Queue, Bus, RateLimiter, HttpClient and database connections.
 		platform(manifest),
-		// What infra/app.ts lists in this App's `uses`: none yet; env variables and databases go there.
+		// The env variables and databases config/ declares, migrated as Database.make says.
 		resources(manifest),
 		// Traces, logs and metrics over OTLP, once OTEL_EXPORTER_OTLP_ENDPOINT is set.
 		telemetry(manifest),

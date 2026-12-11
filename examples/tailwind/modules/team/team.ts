@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 
-import { TeamName } from "#infra/env.ts";
+import { TeamName } from "#config/env.ts";
 
 import type { Member } from "./api.ts";
 
@@ -12,7 +12,7 @@ const MEMBERS: readonly Member[] = [
 	{ name: "Katherine", role: "Research", lead: false },
 ];
 
-/** The team's name, from infra/env.ts. */
+/** The team's name, from config/env.ts. */
 export const title = Effect.gen(function* () {
 	return yield* TeamName;
 });
