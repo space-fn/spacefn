@@ -95,14 +95,20 @@ Rules settled in the audit, which become ADRs in step 9:
   - A Job with no fields takes an optional payload.
   - Remove the `memoryPlatform` alias.
 - **Done when:** the root has no lowercase helpers except where step 1 put them.
+- **As built:**
+  - The Platform reaches `App.entry` as the generated manifest's `capabilities` (imported from `spacefn/platform`), so spacefn never imports its own `spacefn/platform`.
+  - `oauthProvider` became `OAuth.provider`, next to the rest of OAuth, not a `Middleware` member.
+  - `Role.of` keeps its name: it reads a Role, it doesn't declare one.
+  - `Input.clientAddress`, `Input.clientNetwork` and `Totp.base32Encode`/`Totp.base32Decode` left the root too.
+  - `space upgrade:code` rewrites `Console.command` and `Form.of`. The other changes are in the CHANGELOG.
 
-**7. One handle per database (#12)** · status: running (step7-db)
+**7. One handle per database (#12)** · status: todo
 
 - **Area:** `db/`, codegen for `#space/db/*`, the models in the examples and docs.
 - **Change:** models take `db: Main`, the `Database.make` value. Whatever the generated module adds moves onto that value.
 - **Done when:** no `#space/db/` import remains in app code.
 
-**8. Page options (#16)** · status: running (step8-page)
+**8. Page options (#16)** · status: todo
 
 - **Area:** `ui/page.ts`, the routes in the examples and docs.
 - **Change:** `Page.make({ access, params, search, init, update, view })`.
