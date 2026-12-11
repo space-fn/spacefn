@@ -3,7 +3,7 @@ import { Effect, ManagedRuntime, Option, Schema, Stream } from "effect";
 import {
 	Api,
 	app,
-	Blob,
+	Bucket,
 	Bus,
 	Input,
 	Job,
@@ -23,6 +23,7 @@ import { platform, worker } from "../../../src/cloudflare/index.ts";
 import { CloudflareEnv, durableObjectSql } from "../../../src/cloudflare/runtime.ts";
 
 const Emails = Queue.make("emails");
+const Files = Bucket.make("files");
 const Sync = Lock.make("sync", { key: Schema.String, ttl: "1 minute" });
 const Said = Schema.TaggedStruct("Said", { text: Schema.String });
 const EchoChannel = Channel.make("echo/:room", {
@@ -139,7 +140,7 @@ const manifest = {
 					Effect.gen(function* () {
 						const kv = yield* Kv;
 						yield* kv.set("greeting", "hi", { ttl: "5 seconds" });
-						const blob = yield* Blob;
+						const blob = yield* Files;
 						yield* blob.put("files/a.txt", "hello", { contentType: "text/plain" });
 						const file = Option.getOrThrow(yield* blob.get("files/a.txt"));
 						return {
@@ -229,7 +230,7 @@ const manifest = {
 		},
 	],
 	middleware: [],
-	resources: [Emails],
+	resources: [Emails, Files],
 	db: [{ name: "notes", driver: "d1", binding: "DB_NOTES", module: { default: NotesDb } }],
 } as const satisfies SpaceManifest;
 

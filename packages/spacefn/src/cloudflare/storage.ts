@@ -1,6 +1,5 @@
 import { Effect, Layer, Option, Schema, Stream } from "effect";
 import {
-	Blob,
 	BlobError,
 	Bucket,
 	Kv,
@@ -11,11 +10,14 @@ import {
 	type OpenedBlob,
 } from "spacefn";
 import {
+	blobListLimit,
 	bucketBinding,
 	bucketUploadsBinding,
+	checkBlobKey,
 	delayMillis,
 	encodeBody,
 	queueBinding,
+	sizedBlobStream,
 } from "spacefn/internal/runtime";
 
 import { binding, type WorkerEnv } from "./bindings.ts";
@@ -23,8 +25,6 @@ import { presignR2Put, R2S3Credentials } from "./r2-presign.ts";
 
 /** The Workers KV namespace `Kv` uses. */
 export const KV_BINDING = "KV";
-/** The R2 bucket `Blob` uses. */
-export const BLOB_BINDING = "BLOB";
 
 /** Workers KV refuses shorter expiries, so shorter TTLs are raised to this. */
 const MIN_KV_TTL_SECONDS = 60;
@@ -69,7 +69,7 @@ const r2 = (bucket: () => R2Bucket): BlobShape => {
 	return {
 		put: (key, body, options) =>
 			Effect.gen(function* () {
-				yield* Blob.checkKey(key);
+				yield* checkBlobKey(key);
 				const metadata = options?.contentType
 					? { httpMetadata: { contentType: options.contentType } }
 					: {};
@@ -81,7 +81,7 @@ const r2 = (bucket: () => R2Bucket): BlobShape => {
 					return;
 				}
 				// R2 takes a stream only when it knows the length up front.
-				const source = Stream.toReadableStream(Blob.sizedStream(key, body, options));
+				const source = Stream.toReadableStream(sizedBlobStream(key, body, options));
 				yield* Effect.tryPromise({
 					try: () => {
 						const fixed = new FixedLengthStream(options?.size ?? 0);
@@ -133,7 +133,7 @@ const r2 = (bucket: () => R2Bucket): BlobShape => {
 			Effect.tryPromise({
 				try: async () => {
 					const keys: string[] = [];
-					const limit = Blob.listLimit(options);
+					const limit = blobListLimit(options);
 					let cursor: string | undefined;
 					while (keys.length < limit) {
 						const page = await bucket().list({
@@ -151,10 +151,6 @@ const r2 = (bucket: () => R2Bucket): BlobShape => {
 			}),
 	};
 };
-
-/** `Blob` on R2. */
-export const blobLayer = (env: WorkerEnv): Layer.Layer<Blob> =>
-	Layer.sync(Blob, () => r2(() => binding<R2Bucket>(env, BLOB_BINDING, "R2")));
 
 const decodeCredentials = Schema.decodeUnknownEffect(R2S3Credentials);
 

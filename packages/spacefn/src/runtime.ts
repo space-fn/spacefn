@@ -19,6 +19,7 @@ export {
 	BasinPipelines,
 	pipelinesOf,
 } from "./observe/basin.ts";
+export { blobBytes, blobListLimit, checkBlobKey, sizedBlobStream } from "./services/blob.ts";
 export { bucketBinding, bucketUploadsBinding } from "./services/bucket.ts";
 export { Images, ImagesError, type Image, type ImageTransform } from "./services/images.ts";
 export { presignS3Put, type S3Target } from "./services/s3-presign.ts";

@@ -1,5 +1,5 @@
 export { bunApp, platform, type BunApp } from "./app.ts";
-export { blobLayer, bucketLayer, bucketS3 } from "./blob.ts";
+export { bucketLayer, bucketS3 } from "./blob.ts";
 export type { S3Native } from "./s3.ts";
 export { busLayer } from "./bus.ts";
 export { connect, libsqlFromConfig } from "./db.ts";

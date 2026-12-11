@@ -1,4 +1,4 @@
-import { Context, Duration, Effect, Layer, type Option } from "effect";
+import { Config, Context, Duration, Effect, Layer, Option } from "effect";
 
 import type { DurationInput } from "../duration.ts";
 import {
@@ -11,10 +11,11 @@ import {
 import { signedBlobUrl } from "./blob-url.ts";
 import {
 	BlobError,
+	download,
 	memoryBlob,
+	type Blob,
 	type BlobBody,
 	type BlobListOptions,
-	type BlobObject,
 	type BlobPut,
 	type BlobPutOptions,
 	type BlobShape,
@@ -78,7 +79,7 @@ export type BucketResource<Name extends string> = Context.Service<Id<Name>, Blob
 		/** Bytes, text, or a stream with its `size`: a large upload streams to the store. */
 		readonly put: BlobPut<Id<Name>>;
 		/** The whole object in memory. */
-		readonly get: (key: string) => Effect.Effect<Option.Option<BlobObject>, BlobError, Id<Name>>;
+		readonly get: (key: string) => Effect.Effect<Option.Option<Blob>, BlobError, Id<Name>>;
 		/** The object as a stream with its size, for large ones. */
 		readonly open: (key: string) => Effect.Effect<Option.Option<OpenedBlob>, BlobError, Id<Name>>;
 		readonly delete: (key: string) => Effect.Effect<void, BlobError, Id<Name>>;
@@ -89,19 +90,25 @@ export type BucketResource<Name extends string> = Context.Service<Id<Name>, Blob
 		 * A link to `key` that works without a session until `expiresIn` has
 		 * passed: the App's own `/_space/blob/<bucket>/<key>?exp=…&sig=…`, signed
 		 * with `APP_KEY`, relative to the App's origin. The route serves the
-		 * object as {@link Blob.download} does.
+		 * object as {@link Bucket.download} does.
 		 */
 		readonly signedUrl: (
 			key: string,
 			options: BucketSignedUrlOptions,
 		) => Effect.Effect<string, never, Id<Name>>;
+		/**
+		 * The public URL of `key`, for a bucket the world may read: `AWS_URL`
+		 * (Laravel Cloud sets it for a public bucket), then the bucket's name and the key.
+		 * Fails when `AWS_URL` is unset: use {@link signedUrl} for private files.
+		 */
+		readonly url: (key: string) => Effect.Effect<string, BlobError>;
 		readonly layer: Layer.Layer<Id<Name>, never, Bucket>;
 	};
 
 export interface BucketSignedUrlOptions {
 	/** How long the link works, e.g. `"15 minutes"`. */
 	readonly expiresIn: DurationInput;
-	/** Show it in the page when its type allows (`Blob.download`'s `inline`), instead of saving it. */
+	/** Show it in the page when its type allows (`Bucket.download`'s `inline`), instead of saving it. */
 	readonly inline?: boolean;
 }
 
@@ -125,7 +132,7 @@ const presignUpload = (
 			new BlobError({
 				operation: "put",
 				key,
-				cause: new Error(key === "" ? "A Blob key can't be empty" : `Not a size: ${size}`),
+				cause: new Error(key === "" ? "An object key can't be empty" : `Not a size: ${size}`),
 			}),
 		);
 	const headers = { "content-type": contentType, "content-length": String(size) };
@@ -138,6 +145,24 @@ const presignUpload = (
 		(url) => ({ url, headers }),
 	);
 };
+
+/** `key`'s path in a URL: each segment escaped, the slashes kept. */
+const urlPath = (key: string) => key.split("/").map(encodeURIComponent).join("/");
+
+/** `key` under `AWS_URL`, where each bucket keeps its objects under `<name>/`. */
+const publicUrl = (name: string, key: string): Effect.Effect<string, BlobError> =>
+	Effect.gen(function* () {
+		const base = yield* Config.option(Config.String("AWS_URL")).pipe(
+			Effect.mapError((cause) => new BlobError({ operation: "url", key, cause })),
+		);
+		if (Option.isNone(base))
+			return yield* new BlobError({
+				operation: "url",
+				key,
+				cause: new Error("AWS_URL is not set: give a private file a signedUrl instead"),
+			});
+		return `${base.value.replace(/\/+$/, "")}/${name}/${urlPath(key)}`;
+	});
 
 /** `uploads` gives `BUCKET_UPLOADS`. */
 export const bucketBinding = (name: string) =>
@@ -173,6 +198,7 @@ export class Bucket extends Context.Service<Bucket, BucketShape>()("spacefn/Buck
 			open: (key: string) => service.use((bucket) => bucket.open(key)),
 			delete: (key: string) => service.use((bucket) => bucket.delete(key)),
 			list: (options?: BlobListOptions) => service.use((bucket) => bucket.list(options)),
+			url: (key: string) => publicUrl(name, key),
 			signedUrl: (key: string, options: BucketSignedUrlOptions) =>
 				service.use(() =>
 					Effect.map(signedBlobUrl(name, key, options.expiresIn, { method: "GET" }), (url) =>
@@ -193,6 +219,13 @@ export class Bucket extends Context.Service<Bucket, BucketShape>()("spacefn/Buck
 			),
 		}) as unknown as BucketResource<Name> & DirectUploads<Name, Options>;
 	};
+
+	/**
+	 * The response that serves a stored object to a browser without letting
+	 * it run: a download unless `inline` asks to show a type a browser only
+	 * displays, with a sandbox policy. See {@link download}.
+	 */
+	static readonly download = download;
 
 	/** A Map per bucket. */
 	static readonly memory: Layer.Layer<Bucket> = Layer.sync(Bucket, () => {

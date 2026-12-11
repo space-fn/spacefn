@@ -13,7 +13,6 @@ import { applyMigrations, type MigrationScript } from "../db/migrate.ts";
 import { pglite } from "../db/pglite.ts";
 import { dialectOf } from "../db/resource.ts";
 import type { ManifestDb, SpaceManifest, Unchecked } from "../manifest.ts";
-import { Blob } from "../services/blob.ts";
 import { Bucket } from "../services/bucket.ts";
 import { Bus } from "../services/bus.ts";
 import { testClientLayer } from "../services/http.ts";
@@ -24,9 +23,8 @@ import { MailDriver } from "../services/mail/index.ts";
 import { Queue } from "../services/queue.ts";
 import { RateLimiter } from "../services/rate-limiter.ts";
 
-/** Kv, Blob, Bucket, Queue, Bus, RateLimiter, Lock and Mail, in memory. */
+/** Kv, Bucket, Queue, Bus, RateLimiter, Lock and Mail, in memory. */
 export const memoryCapabilities = Layer.mergeAll(
-	Blob.memory,
 	Bucket.memory,
 	Bus.memory,
 	Kv.memory,

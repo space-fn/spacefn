@@ -36,7 +36,7 @@ beforeAll(async () => {
 		compatibilityFlags: ["nodejs_compat"],
 		d1Databases: ["DB_NOTES"],
 		kvNamespaces: ["KV"],
-		r2Buckets: ["BLOB"],
+		r2Buckets: ["BUCKET_FILES"],
 		durableObjects: {
 			SPACE_BUS: "SpaceBus",
 			SPACE_RATE_LIMITER: { className: "SpaceRateLimiter", useSQLite: true },

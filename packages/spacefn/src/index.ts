@@ -87,12 +87,11 @@ export {
 	type SchemaBuilder,
 } from "./sql/schema/index.ts";
 export {
-	Blob,
 	BlobError,
+	type Blob,
 	type BlobBody,
 	type BlobDownloadOptions,
 	type BlobListOptions,
-	type BlobObject,
 	type BlobPut,
 	type BlobPutOptions,
 	type BlobShape,
