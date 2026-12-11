@@ -4,62 +4,33 @@ icon: rocket
 
 # Deployment
 
-One command deploys the app to the Platform named in `infra/app.ts`. Nothing else is set up by hand: the databases, queues and buckets the Apps `use` are created by the same command.
-
-## Your first deploy
-
-<div class="steps">
-
-1. **Check the setup.** `space check --stage prod` checks the tools the Platform needs, the config, and that every variable the Apps use is set for `prod`.
-2. **Give production its values.** Write them in `.env.prod`, or set them in CI. See [`.env`](../4-folders/8-env.md).
-3. **On Cloudflare, enable R2** on the account once. Every App gets an R2 bucket for `Blob`, so a deploy needs it.
-4. **Deploy.** `space deploy` shows what it will create and asks before it does.
-
-</div>
+A spacefn app is a Bun server: build it, run its migrations, start it. [Laravel Cloud](1-laravel-cloud.md) does all three from your Git repository, and gives the app Postgres, Redis and object storage by setting the variables spacefn reads. Any other host that runs Bun works the same way.
 
 ```bash
-space deploy                    # stage prod
-space deploy --stage staging    # another copy, with its own resources
-space destroy --stage staging   # delete that copy, its data included (prod keeps its data)
+bun space build     # dist/server and dist/client
+bun space migrate   # each database's pending migrations
+bun space serve     # the server on $PORT, with Jobs and the schedule
+bun space work      # Jobs and the schedule alone, for a worker process
 ```
-
-`space deploy` generates `.space/` for production and runs `alchemy deploy infra/app.ts --stage <stage>`. [Alchemy](https://alchemy.run) creates or updates what the Stack declares and shows you the plan to approve; `--yes` skips the question, for CI.
-
-```mermaid
-flowchart LR
-  app["app/"] -->|space gen --prod| space[".space/"]
-  space --> infra["infra/app.ts"]
-  env[".env.stage"] --> infra
-  infra -->|alchemy deploy| target["Worker or container"]
-```
-
-## Stages
-
-A stage is a separate copy of the app: its own Worker or container, databases, queues and state. `prod` is the default. Use one per environment (`staging`, `prod`) or per pull request (`pr-42`), and `space destroy` the ones you're done with.
-
-Each stage reads its variables from `.env.<stage>` and from the environment, never from `.env`. See [`.env`](../4-folders/8-env.md). A deploy stops before it changes anything when a variable an App needs is set in neither, and names it.
-
-`space migrate`, `migrate:status`, `migrate:fresh` and `db:seed` take `--stage` too, and then read `.env.<stage>` instead of `.env`.
 
 ## Where it runs
 
-| Platform                      | What a deploy creates                                                         |
-| ----------------------------- | ----------------------------------------------------------------------------- |
-| [Cloudflare](1-cloudflare.md) | A Worker per App, with D1, KV, R2, Queues, Durable Objects and Cron Triggers  |
-| [Bun](2-bun.md)               | A Docker image per App, and a container running it with a volume for its data |
+| Target                                            | How it deploys                                                                   |
+| ------------------------------------------------- | -------------------------------------------------------------------------------- |
+| [Laravel Cloud](1-laravel-cloud.md)               | From Git, with the commands above; Postgres, Redis and object storage attached   |
+| Any Bun host                                      | The same commands, under a process manager, with your own Postgres and Redis     |
+| [Cloudflare Workers](../8-cloudflare/1-deploy.md) | `space deploy`, through Alchemy, from `infra/app.ts`: an app made for Cloudflare |
 
-What the Stack creates from each App's Resources is in [Infrastructure](4-infrastructure.md). Deploying from GitHub, GitLab or Cloudflare's own builds is in [CI/CD](5-ci-cd.md).
+An app is made for one or the other when it is created: `bun create spacefn` asks. A Cloudflare app declares its Resources in `infra/` and deploys with `space deploy`; see [Cloudflare](../8-cloudflare/index.md).
+
+## Production values
+
+Deployed, the app reads its variables from the environment, never from `.env`. Set each one that `.env.example` lists on the host, and `APP_KEY` if the app uses [Crypt](../6-guides/6-services.md#encryption). A missing or invalid one stops the app as it starts, with an `ENV_INVALID` error naming it. See [`.env`](../4-folders/8-env.md).
 
 ## Health
 
-Every App answers `GET /up` with 200 while it serves requests, for a load balancer or an uptime check. `GET /up?deep` also pings each database (`select 1`) and bucket the App started with, and answers 503 when one is down. Anyone can ask `/up`, so a deployed App answers `{ "status": "down" }` and names the Resource in its log (`Health: bucket:uploads is down`). Under `space dev` the answer has each one's status:
-
-```json
-{ "status": "down", "checks": { "database:main": "up", "bucket:uploads": "down" } }
-```
-
-No middleware runs around `/up`, so it needs no session. The pings run at most once every 5 seconds; requests in between get the last answer, so asking often doesn't load the databases. On Bun, the Dockerfile's `HEALTHCHECK` asks `/up`, and Docker marks the container unhealthy while it doesn't answer; `space deploy` waits for that check, and fails when the new container doesn't pass it. Cloudflare and Lambda have no health checks of their own; point an uptime check at `/up?deep`.
+Every app answers `GET /up` with 200 while it serves requests, for a load balancer or an uptime check. `GET /up?deep` also pings each database and bucket, and answers 503 when one is down. See [Laravel Cloud](1-laravel-cloud.md#health).
 
 ## Telemetry
 
-An App whose `uses` lists [Observe](../6-guides/10-observe.md) sends its traces, logs and metrics there; the Stack sets the URL. They also go over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (with `OTEL_EXPORTER_OTLP_HEADERS` for the key), to any OpenTelemetry backend. Requests and queries are traced already; add spans with `Effect.withSpan`. The service name is the app's name unless `OTEL_SERVICE_NAME` says otherwise. `telemetry(manifest)` in `app/entry.ts` turns it on.
+Logs go to stdout, one JSON object per line. Traces, logs and metrics also go over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (with `OTEL_EXPORTER_OTLP_HEADERS` for the key), to any OpenTelemetry backend. Requests and queries are traced already; add spans with `Effect.withSpan`. The service name is the app's name unless `OTEL_SERVICE_NAME` says otherwise. [Observe](../6-guides/10-observe.md) is the opt-in dashboard of the same, inside your app.
