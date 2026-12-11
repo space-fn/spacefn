@@ -289,6 +289,14 @@ const unsupported = (name: string, type: string, types: readonly string[]) =>
 
 const randomId = () => crypto.randomUUID().replaceAll("-", "");
 
+/**
+ * A new object's key under `prefix`, ending in its file's name. `.html` gets
+ * a `_` after it, since Laravel Cloud deletes `.html` objects; the
+ * Attachment keeps the name as it was.
+ */
+const newKey = (prefix: string, filename: string) =>
+	`${prefix}${randomId()}/${filename}${/\.html?$/i.test(filename) ? "_" : ""}`;
+
 /** How long a claim token from `presignUpload` lasts. */
 const CLAIM_EXPIRES_IN: DurationInput = "1 day";
 
@@ -310,7 +318,7 @@ export const presignUpload = (
 			return yield* new PayloadTooLarge({ limitBytes: config.maxBytes });
 		if (!accepts(config.types, upload.contentType))
 			return yield* unsupported(upload.filename, upload.contentType, config.types);
-		const key = `${prefix}${randomId()}/${safeName(upload.filename)}`;
+		const key = newKey(prefix, safeName(upload.filename));
 		const resource = config.resource as unknown as BucketResource<string> & {
 			readonly presignUpload: (
 				key: string,
@@ -371,7 +379,7 @@ export const resolve = (
 			const type = trustedType(bytes.subarray(0, 16), file.type);
 			if (!accepts(config.types, type)) return yield* unsupported(file.name, type, config.types);
 			const filename = safeName(file);
-			const key = `${prefix}${randomId()}/${filename}`;
+			const key = newKey(prefix, filename);
 			yield* blob.put(key, bytes, { contentType: type });
 			const stored = { key, filename, size: bytes.byteLength, contentType: type };
 			return { value: input({ _tag: "Stored", stored }), written: key };
