@@ -4,8 +4,8 @@ Apps that show spacefn's conventions in full: `app/` only wires, the code is in 
 
 | Example               | Target     | What it shows                                                                        |
 | --------------------- | ---------- | ------------------------------------------------------------------------------------ |
-| `starter-cloudflare`  | Cloudflare | What `npm create spacefn` makes: todos with D1, a live list on an Effect UI page     |
-| `starter-bun`         | Bun        | The same app on Bun, deployed to Docker                                              |
+| `starter`             | Bun        | What `bun create spacefn` makes: todos on Postgres, a live list on an Effect UI page |
+| `starter-cloudflare`  | Cloudflare | The same app on Cloudflare Workers, with D1                                          |
 | `services-cloudflare` | Cloudflare | Every binding a deploy creates in use: D1, KV, R2, a queue, a cron, the rate limiter |
 | `services-bun`        | Bun        | KV, a queue, a cron, `public/` and the client build, deployed to Docker              |
 | `datastar`            | Cloudflare | A live poll: html components with fixed ids, signals under `poll.`, a Rocket element |

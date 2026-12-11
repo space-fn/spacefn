@@ -59,11 +59,11 @@ pnpm check        # format, lint, typecheck
 pnpm test
 ```
 
-`examples/` holds apps on the workspace packages. `examples/starter-cloudflare` and `examples/starter-bun` are copies of the `create-spacefn` template: `cd examples/starter-bun && pnpm dev`. After changing the template, make the same change in them (a test fails until you do). Set `SPACE_TEST_DOCKER=1` to include the test that deploys to local Docker.
+`examples/` holds apps on the workspace packages. `examples/starter` and `examples/starter-cloudflare` are copies of the `create-spacefn` template: `cd examples/starter && pnpm dev`. After changing the template, make the same change in them (a test fails until you do). Set `SPACE_TEST_DOCKER=1` to include the test that deploys to local Docker.
 
 Config for the repo's tools lives in `configs/`. Commits follow conventional commits.
 
-The docs are in `packages/docs/content/`. `cd examples/starter-bun && pnpm docs` shows them as you write them, and their edit links open the files in your editor.
+The docs are in `packages/docs/content/`. `cd examples/starter && pnpm docs` shows them as you write them, and their edit links open the files in your editor.
 
 `pnpm run publish` lints and tests `spacefn`, `spacefn-docs` and `create-spacefn`, logs in to npm and publishes them. GitHub Actions publishes `vscode-spacefn` when a pull request into `release` is merged.
 
