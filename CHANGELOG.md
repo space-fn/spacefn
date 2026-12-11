@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.21.0
+
+spacefn now runs on Bun and deploys to Laravel Cloud by default. Cloudflare stays, behind `spacefn/cloudflare`. See [Deployment](packages/docs/content/5-deployment/1-laravel-cloud.md) and [Cloudflare](packages/docs/content/8-cloudflare/index.md).
+
+### Changed
+
+- **Imports moved:** `App`, its `uses` and `Stack` come from `spacefn/cloudflare`, beside `Cloudflare`. `spacefn` keeps `Locale`, `Env`, `Database`, `Queue`, `Bucket` and `Schedule`. `alchemy` and `@alchemy.run/cloudflare` are optional peers that only a Cloudflare app installs.
+- **A Bun app is one App:** its Resources are exported from `config/*.ts`, with no `infra/`, no `App.make` and no `uses`. Its name comes from `package.json`, and `.env.example` is written from what `config/` declares. A project with `infra/app.ts` is a Cloudflare app, as before.
+- **Settings from `.env`:** a Bun app reads `.env` and Laravel Cloud's keys as they are: `APP_KEY`, `APP_URL`, `DATABASE_URL`, `DATABASE_URL_<NAME>`, `REDIS_URL`, `AWS_*`, `PORT`, `OTEL_*`. A missing required key fails at boot, with every missing key named at once.
+- **Postgres by default:** a Bun database is Postgres at `DATABASE_URL`, and PGlite in `.space/` without it. libSQL stays, at `DB_<NAME>_URL`. `migrate:rollback` is gone: migrations go forward only.
+- **Redis for the Capabilities:** Kv, Cache, Lock, RateLimiter, the Bus, Presence and the queues use Redis at `REDIS_URL`, and memory without it. The libSQL state database is gone.
+- **The Worker:** `bun space work` runs the queues and the schedule; `bun space serve` runs the web server on `PORT`, on `::`. `SPACE_ROLE` takes `work`. Failed Jobs are kept in Postgres (`space_failed_jobs`).
+- **Logs are JSON:** a deployed app writes one JSON line per log to stdout, with the trace ids and a failure's stack, as Laravel Cloud's Logs tab reads them. The "is listening" line is one of them, and `/up` is left out of the request log.
+- **Bucket on S3:** a Bun Bucket is a folder of `AWS_BUCKET` through Bun's S3 client, and the local file system without it.
+- **`ClickHouse.make` takes a required `url`**, an Env, since nothing provisions one.
+- **The generators write `config/`** in a Bun app, and `make:auth` prints the `APP_KEY` line for `config/env.ts`.
+- **`bun create spacefn`** asks Bun (Laravel Cloud, the default) or Cloudflare. The Bun starter has `config/`, `console/` and `.env.example`, and its README gives the Laravel Cloud settings.
+- **The VS Code extension** starts in any folder with `configs/vite.ts`, so it finds Bun apps too.
+
+### Added
+
+- **Inbound mail on Bun:** `POST /_space/inbox`, signed the Standard Webhooks way with `INBOX_SECRET`.
+- **Observe on Bun:** `Observe.make` in `config/` adds the dashboard as a second app, its store in Postgres at `DATABASE_URL_OBSERVE`.
+- **Channels across servers:** Channels fan out through Redis, SSE by default and WebSocket opt-in, and a deploy's SIGTERM ends every stream so clients reconnect.
+- **Native clients:** a database's `SqlClient` (`PgClient` on Postgres), `Redis` and a Bucket's `S3Client`, reached from their declarations.
+
+### Removed
+
+- `spacefn/bun` (the Docker Platform), `spacefn/infra` and the Docker deploy. `space deploy` and `space destroy` are for Cloudflare apps only.
+- A Bun app can't set `locale` yet: its default Locale is `en`, picked from the `lang` cookie, then `Accept-Language`. On Cloudflare, `locale` on `App.make` still sets both.
+
 ## 0.20.2
 
 ### Fixed
