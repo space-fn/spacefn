@@ -1,4 +1,4 @@
-import { html } from "spacefn";
+import { html } from "spacefn/html";
 
 export const statusView = (status: {
 	readonly greeting: string;

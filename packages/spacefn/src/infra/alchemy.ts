@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 
 import { Effect } from "effect";
-import { SpaceError } from "spacefn";
+import { SpaceError } from "spacefn/internal/runtime";
 
 import { INFRA_FILE } from "./load-infra.ts";
 import { packageDir, run } from "./process.ts";

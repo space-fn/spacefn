@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { BadRequest, NotFound, TooManyRequests } from "../src/errors.ts";
+import { BadRequest, NotFound, TooManyRequests } from "../src/http/errors.ts";
 import { badRequestFrom, handleErrors, redirect, toResponse } from "../src/http/respond.ts";
 
 const web = (response: HttpServerResponse.HttpServerResponse) => HttpServerResponse.toWeb(response);

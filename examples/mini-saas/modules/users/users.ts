@@ -1,14 +1,7 @@
 // The users module's server side: what api.server.ts and the verify-email route run.
 import { Effect, Option, Schema } from "effect";
-import {
-	Auth,
-	BadRequest,
-	clientNetwork,
-	Conflict,
-	Password,
-	RateLimit,
-	Unauthorized,
-} from "spacefn";
+import { Auth, Input, Password, RateLimit } from "spacefn";
+import { BadRequest, Conflict, Unauthorized } from "spacefn/errors";
 
 import { challengeFor } from "#modules/account/account.ts";
 
@@ -72,18 +65,18 @@ const SignUpCheck = RateLimit.make("sign-up-check", { key: Schema.String, limit:
 const limitSignIn = (email: string) =>
 	Effect.gen(function* () {
 		const account = normalize(email);
-		const network = yield* clientNetwork;
+		const network = yield* Input.clientNetwork;
 		yield* SignIn.hit({ email: account, network });
 		yield* SignInByEmail.hit(account);
 		yield* SignInByNetwork.hit(network);
-	}).pipe(Effect.catchTag("RateLimiterError", Effect.die));
+	}).pipe(Effect.catchTag("RateLimitStoreError", Effect.die));
 
 /** Counts reset mail to an email, failing with TooManyRequests past either limit. */
 const limitResetMail = (email: string) =>
 	Effect.gen(function* () {
 		yield* ResetMail.hit(normalize(email));
-		yield* ResetMailByNetwork.hit(yield* clientNetwork);
-	}).pipe(Effect.catchTag("RateLimiterError", Effect.die));
+		yield* ResetMailByNetwork.hit(yield* Input.clientNetwork);
+	}).pipe(Effect.catchTag("RateLimitStoreError", Effect.die));
 
 /** The signed-in user's name and email, or `null`. */
 export const current = Effect.map(Auth.userOption, (user) =>
@@ -140,7 +133,9 @@ export const signUp = (input: {
 	readonly password: string;
 }) =>
 	Effect.gen(function* () {
-		yield* SignUp.hit(yield* clientNetwork).pipe(Effect.catchTag("RateLimiterError", Effect.die));
+		yield* SignUp.hit(yield* Input.clientNetwork).pipe(
+			Effect.catchTag("RateLimitStoreError", Effect.die),
+		);
 		const email = normalize(input.email);
 		if (Option.isSome(yield* byEmail(email))) return yield* new Conflict({ message: TAKEN });
 		const password = yield* hashOrBadRequest(input.password);
@@ -164,8 +159,8 @@ export const signUp = (input: {
 export const checkSignUp = ({ email }: { readonly email?: string }) =>
 	Effect.gen(function* () {
 		if (email === undefined) return {};
-		yield* SignUpCheck.hit(yield* clientNetwork).pipe(
-			Effect.catchTag("RateLimiterError", Effect.die),
+		yield* SignUpCheck.hit(yield* Input.clientNetwork).pipe(
+			Effect.catchTag("RateLimitStoreError", Effect.die),
 		);
 		if (Option.isNone(yield* byEmail(normalize(email)))) return {};
 		return { email: [TAKEN] };

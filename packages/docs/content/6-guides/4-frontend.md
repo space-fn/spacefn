@@ -117,10 +117,10 @@ A Page lists its queries, which run on the server for the first render, and runs
 
 ### Live validation
 
-`Form.of(Command)` checks a form bound to a Command with the Schema the server decodes, in the browser, when a field is left. A field is required unless optional; each shows its Schema's message.
+`Form.make(Command)` checks a form bound to a Command with the Schema the server decodes, in the browser, when a field is left. A field is required unless optional; each shows its Schema's message.
 
 ```ts [app/routes/register.ts]
-const SignUpForm = Form.of(SignUp, {
+const SignUpForm = Form.make(SignUp, {
 	required: { email: "Enter an email address" },
 	precheck: ["email"],
 });
@@ -182,7 +182,7 @@ An Effect UI page needs nothing here: it gets `site`, and the browser code that 
 `assets(...)` from `spacefn/assets` gives the `<script>` and `<link>` tags of the entries you name, in that order. The layout loads what every page needs; a page that needs more passes its own, so a heavy script is only downloaded where it's used:
 
 ```ts [lib/ui/layout.ts]
-import { html, type HtmlValue } from "spacefn";
+import { html, type HtmlValue } from "spacefn/html";
 import { assets } from "spacefn/assets";
 
 export const layout = (title: string, body: HtmlValue, head: HtmlValue = "") =>
@@ -224,7 +224,7 @@ Files in `app/public/` (`app/<name>/public/` with several Apps) are served as th
 
 Plain CSS works as it is: Vite bundles each stylesheet entry and its `@import`s.
 
-For components and a Theme, load the [Kit](11-kit.md) first: `@import "spacefn/ui/kit.css";`, then your `theme.css`.
+For components and a Theme, load the [Kit](11-kit.md) first: `@import "spacefn/kit.css";`, then your `theme.css`.
 
 **Lightning CSS.** Set it as Vite's CSS transformer in `configs/vite.ts` to write nesting, custom media and `light-dark()`, lowered for the browsers you target. See `examples/lightningcss`.
 
@@ -265,7 +265,7 @@ export default defineConfig({ plugins: [tailwindcss(), space()] });
 **Components are functions from props to `html`**, in `modules/<feature>/views.ts`, or `lib/ui/` when every feature uses them. They take what they show and the URLs they call as props, so a live update can render them too:
 
 ```ts [modules/todos/views.ts]
-import { html, js } from "spacefn/datastar";
+import { html, js } from "spacefn/html";
 
 import type { Todo } from "./models.ts";
 

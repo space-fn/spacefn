@@ -56,8 +56,6 @@ export default Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed({ 
 ````
 
 ```ts [app/routes/health.ts] {4}
-import { Effect } from "effect";
-import { Endpoint } from "spacefn";
 
 export default Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed({ ok: true }));
 ```
@@ -219,7 +217,7 @@ Add `database/main/queries/todos/mark-done.sql`; `space gen` types it.
 
 ### Call it
 
-`yield* MainDb.todos.markDone({ id })` in an Endpoint or a Command's handler.
+`yield* Main.todos.markDone({ id })` in an Endpoint or a Command's handler.
 
 </div>
 

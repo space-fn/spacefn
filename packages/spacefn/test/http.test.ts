@@ -3,13 +3,13 @@ import { Cause, Effect, Exit, Fiber, Metric } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 
-import { app } from "../src/app.ts";
+import { App } from "../src/apps.ts";
 import { Http, type SpaceManifest } from "../src/index.ts";
 import { BREAKER_STATE, breakerState } from "../src/services/http.ts";
 import { memoryPlatform, testApp } from "../src/testing/index.ts";
 
 const manifest: SpaceManifest = { name: "web", routes: [], middleware: [], resources: [], db: [] };
-const entry = app(manifest, { services: [memoryPlatform(manifest)] });
+const entry = App.entry({ ...manifest, capabilities: memoryPlatform });
 
 const charge = Effect.gen(function* () {
 	const client = yield* HttpClient.HttpClient;

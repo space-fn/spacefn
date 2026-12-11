@@ -1,19 +1,19 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 
-import { app } from "../src/app.ts";
 import { App } from "../src/apps.ts";
 import { Console, Env } from "../src/index.ts";
 import { describeConsoleCommand, runConsoleCommand } from "../src/runtime.ts";
+import { memoryPlatform } from "../src/testing/platform.ts";
 import { captureLogs } from "./logs.ts";
 
 const Token = Env.string("TOKEN");
 const Admin = App.make("admin", { uses: [Token] });
 const Bare = App.make("bare", { uses: [] });
 
-describe("Console.command", () => {
+describe("Console.make", () => {
 	it("describes its flags from the args struct", () => {
-		const command = Console.command({
+		const command = Console.make({
 			description: "Sums the day",
 			args: Schema.Struct({
 				dryRun: Schema.Boolean,
@@ -41,9 +41,9 @@ describe("Console.command", () => {
 	});
 
 	it("needs the App's uses to list what run needs", () => {
-		const ok = Console.command({ app: Admin, run: () => Effect.asVoid(Token) });
+		const ok = Console.make({ app: Admin, run: () => Effect.asVoid(Token) });
 		// @ts-expect-error Bare's uses leaves out TOKEN
-		const missing = Console.command({ app: Bare, run: () => Effect.asVoid(Token) });
+		const missing = Console.make({ app: Bare, run: () => Effect.asVoid(Token) });
 		expect(describeConsoleCommand(ok)?.app).toBe("admin");
 		expect(missing).toBeDefined();
 	});
@@ -51,9 +51,17 @@ describe("Console.command", () => {
 
 describe("runConsoleCommand", () => {
 	const lines = captureLogs(/"Command failed"/);
-	const failing = Console.command({ run: () => Effect.die(new Error("ledger locked")) });
+	const failing = Console.make({ run: () => Effect.die(new Error("ledger locked")) });
 	const entry = (dev: boolean) =>
-		app({ name: "app", routes: [], middleware: [], resources: [], db: [], dev });
+		App.entry({
+			name: "app",
+			routes: [],
+			middleware: [],
+			resources: [],
+			db: [],
+			dev,
+			capabilities: memoryPlatform,
+		});
 
 	it("logs a deployed command's failure as a JSON error line", async () => {
 		const exit = await runConsoleCommand(failing, entry(false), {});

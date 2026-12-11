@@ -10,7 +10,7 @@ import { sendTestMail } from "../../src/observe/dashboard.ts";
 import { Observe } from "../../src/observe/resource.ts";
 import { ObserveRuntime } from "../../src/observe/service.ts";
 import { INFRA } from "../../src/resource.ts";
-import { MailDriver, Inbox } from "../../src/services/mail/index.ts";
+import { Mail, Inbox } from "../../src/services/mail/index.ts";
 import { dir } from "../bun/helpers.ts";
 
 const observe = Observe.make("observe", { access: "authenticated" });
@@ -52,9 +52,7 @@ describe("Observe's test mail", () => {
 			);
 			const app = HttpRouter.toWebHandler(
 				Layer.effectDiscard(inboxRoute([handler], { dev: true })).pipe(
-					HttpRouter.provideRequest(
-						Layer.merge(bucketLayer(join(dir, "test-mail")), MailDriver.memory),
-					),
+					HttpRouter.provideRequest(Layer.merge(bucketLayer(join(dir, "test-mail")), Mail.memory)),
 					Layer.provide(HttpServer.layerServices),
 				),
 				{ disableLogger: true },

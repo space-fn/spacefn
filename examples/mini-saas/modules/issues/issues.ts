@@ -1,14 +1,15 @@
 // The issues module's server side: what api.server.ts and the v1 API run.
 import { DateTime, Effect, Option, Schema } from "effect";
-import { Blob, Cache, Conflict, Forbidden, Model, NotFound, Upload } from "spacefn";
+import { Bucket, Cache, Model, Upload } from "spacefn";
+import { Conflict, Forbidden, NotFound } from "spacefn/errors";
 
+import { Main } from "#config/db.ts";
 import { FreeProjects } from "#config/env.ts";
 import { Attachments } from "#config/storage.ts";
 import { User } from "#modules/users/models.ts";
 import { Board } from "#modules/workspaces/features.ts";
 import { Member, type Workspace } from "#modules/workspaces/models.ts";
 import { manager, membership } from "#modules/workspaces/workspaces.ts";
-import Db from "#space/db/main.ts";
 
 import type * as Api from "./api.ts";
 import { CommentAdded, IssueAssigned, IssueChanged } from "./events.ts";
@@ -124,7 +125,7 @@ export const counts = (user: User, slug: string) =>
 		const { workspace } = yield* membership(user, slug);
 		return yield* CountsCache.remember(
 			workspace.id,
-			Effect.map(Db.statusCounts({ workspaceId: workspace.id }), (found) => {
+			Effect.map(Main.statusCounts({ workspaceId: workspace.id }), (found) => {
 				const total = (status: Status) => found.find((row) => row.status === status)?.total ?? 0;
 				return { todo: total("todo"), doing: total("doing"), done: total("done") };
 			}),
@@ -184,7 +185,7 @@ export const find = (user: User, slug: string, ref: string) =>
 /** What happens after any change to an issue: the cache, the live Queries and the webhook. */
 const changed = (workspace: Workspace, issue: Issue) =>
 	Effect.gen(function* () {
-		yield* CountsCache.forget(workspace.id).pipe(Effect.ignore);
+		yield* CountsCache.delete(workspace.id).pipe(Effect.ignore);
 		yield* IssueChanged.dispatch({ workspace, issue });
 		yield* PostWebhook.dispatch({ issue });
 	});
@@ -208,7 +209,7 @@ export const create = (
 		if (Option.isNone(project))
 			return yield* new NotFound({ message: `There's no project ${input.project}` });
 		// The number and the issue together, so two at once don't get the same number.
-		const issue = yield* Db.transaction(
+		const issue = yield* Main.transaction(
 			Effect.gen(function* () {
 				const fresh = yield* Project.findOrFail(project.value.id);
 				yield* fresh.update({ nextNumber: fresh.nextNumber + 1 });
@@ -310,5 +311,5 @@ export const download = (user: User, slug: string, id: number) =>
 		if (project.workspaceId !== workspace.id) return yield* missing;
 		const object = yield* Attachments.get(file.value.key);
 		if (Option.isNone(object)) return yield* missing;
-		return Blob.download(object.value, { filename: file.value.name, inline: true });
+		return Bucket.download(object.value, { filename: file.value.name, inline: true });
 	});

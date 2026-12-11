@@ -9,7 +9,7 @@ import { Model as EffectModel, type VariantSchema } from "effect/schema";
 
 import { fromBase64Url } from "../../auth/encoding.ts";
 import type { DurationInput } from "../../duration.ts";
-import { BadRequest, PayloadTooLarge, UnsupportedMediaType } from "../../errors.ts";
+import { BadRequest, PayloadTooLarge, UnsupportedMediaType } from "../../http/errors.ts";
 import { safeName, trustedType } from "../../http/multipart.ts";
 import { INFRA } from "../../resource.ts";
 import { blobPath, signBlob, signedBlobUrl, verifyBlob } from "../../services/blob-url.ts";

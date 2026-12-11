@@ -9,7 +9,8 @@ On Cloudflare, each App is a Worker: it serves the pages and routes, and runs it
 Pick it in `infra/app.ts`:
 
 ```ts [infra/app.ts]
-import { App, Cloudflare, Stack } from "spacefn/cloudflare";
+import { App } from "spacefn";
+import { Cloudflare, Stack } from "spacefn/cloudflare";
 
 import { Main } from "./db.ts";
 
@@ -43,8 +44,9 @@ The first deploy asks you to sign in to Cloudflare in the browser. In CI, set `C
 | the entry's `schedule`                | a Cron Trigger on the Worker for each time, in UTC                                           |
 | `app/durable-objects/`                | a Durable Object binding per class                                                           |
 | `app/workflows/`                      | a Workflow per class                                                                         |
-| `Kv`, `Blob`                          | a KV namespace and an R2 bucket for every App, so R2 must be on in your account              |
-| `Bus`, `RateLimiter`                  | the Durable Objects behind them                                                              |
+| `Kv`                                  | a KV namespace for every App                                                                 |
+| `Bucket` in `uses`                    | an R2 bucket each, so R2 must be on in your account                                          |
+| `Bus`, `RateLimitStore`               | the Durable Objects behind them                                                              |
 | `Env.*` in `uses`                     | vars, and Worker secrets for `Env.secret()`                                                  |
 
 Queue names are unique per account, so they carry the Stack and the stage.

@@ -1,7 +1,7 @@
 import { Effect, LayerMap, Option } from "effect";
-import { Conflict } from "spacefn";
+import { Conflict } from "spacefn/errors";
 
-import ShopDb from "#space/db/shop.ts";
+import { ShopDb } from "#config/db.ts";
 
 import type * as Api from "./api.ts";
 import { ShopCreated } from "./events.ts";

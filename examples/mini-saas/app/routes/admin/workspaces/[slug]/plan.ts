@@ -1,7 +1,8 @@
 // POST /admin/workspaces/:slug/plan: the plan button on /admin. The entry listens for
 // PlanChanged, so the owner gets the receipt.
 import { Effect, Option, Schema } from "effect";
-import { Endpoint, NotFound, redirect } from "spacefn";
+import { Endpoint, redirect } from "spacefn";
+import { NotFound } from "spacefn/errors";
 
 import { Plan, Workspace } from "#modules/workspaces/models.ts";
 import { setPlan } from "#modules/workspaces/workspaces.ts";

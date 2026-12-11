@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { Crypt, Model } from "spacefn";
 
-import PlatformDb from "#space/db/platform.ts";
+import { PlatformDb } from "#config/db.ts";
 
 /** A shop, in the platform's database: its address, and where its own database is. */
 export class Shop extends Model.Class<Shop>("Shop")(

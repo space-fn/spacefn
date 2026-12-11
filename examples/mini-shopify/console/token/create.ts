@@ -4,7 +4,7 @@ import { ApiToken, Console } from "spacefn";
 import { User } from "#modules/users/models.ts";
 
 // space token:create --email ada@example.com: an API token for GET /api/shops, printed once.
-export default Console.command({
+export default Console.make({
 	description: "Issue an API token that may read the shops",
 	args: Schema.Struct({ email: Schema.String, name: Schema.optional(Schema.String) }),
 	run: ({ email, name = "cli" }) =>

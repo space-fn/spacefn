@@ -14,8 +14,9 @@ import { JobDispatcher, runEnvelope, type AnyJob } from "../src/jobs/job.ts";
 import { Notification } from "../src/notifications/index.ts";
 import { NotificationRecorder, type SentNotification } from "../src/notifications/recorder.ts";
 import { queuedNotificationJobs } from "../src/notifications/send.ts";
+import { topic as notificationsTopic } from "../src/notifications/topic.ts";
 import { Bus, topicOf } from "../src/services/bus.ts";
-import { Mailable, MailOutbox, MailDriver } from "../src/services/mail/index.ts";
+import { Mail, Mailable, MailOutbox } from "../src/services/mail/index.ts";
 import { Queue } from "../src/services/queue.ts";
 
 const migrations = [
@@ -130,7 +131,7 @@ const Db = AppDb.layer(Effect.map(SqlClient.SqlClient, transactional)).pipe(
 	Layer.fresh,
 );
 const notices = Notices.layer.pipe(Layer.provide(Queue.memory));
-const services = Layer.mergeAll(Db, MailDriver.memory, Bus.memory, inline, notices);
+const services = Layer.mergeAll(Db, Mail.memory, Bus.memory, inline, notices);
 
 describe("Notification", () => {
 	it.effect("queues one run per Delivery via picks, and each delivers once", () =>
@@ -241,12 +242,12 @@ describe("Notification", () => {
 			const ada = yield* User.create({ email: "ada@example.com", wantsMail: false });
 			const bob = yield* User.create({ email: "bob@example.com", wantsMail: false });
 			const told = yield* Stream.runCollect(
-				Stream.take(yield* Bus.subscribe(topicOf(Notification.topic(ada))), 1),
+				Stream.take(yield* Bus.subscribe(topicOf(notificationsTopic(ada))), 1),
 			).pipe(Effect.forkScoped);
 			yield* Notification.queue(new Welcome({ name: "Bob" }), { to: bob });
 			yield* Notification.queue(new Welcome({ name: "Ada" }), { to: ada });
 			expect(yield* Fiber.join(told)).toEqual([""]);
-			expect(topicOf(Notification.topic(ada))).toBe(`notifications:User:${ada.id}`);
+			expect(topicOf(notificationsTopic(ada))).toBe(`notifications:User:${ada.id}`);
 		}).pipe(Effect.scoped, Effect.provide(services)),
 	);
 
@@ -301,7 +302,7 @@ describe("Notification", () => {
 			yield* Notification.send(new InvoicePaid({ invoice }), { to: ada });
 			expect(yield* (yield* MailOutbox).sent).toHaveLength(1);
 			expect(yield* Notification.unread(ada)).toHaveLength(1);
-		}).pipe(Effect.provide(Layer.mergeAll(Db, MailDriver.memory))),
+		}).pipe(Effect.provide(Layer.mergeAll(Db, Mail.memory))),
 	);
 
 	it.effect("posts the webhook, and a run that fails is tried again under one key", () => {

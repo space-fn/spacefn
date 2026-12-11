@@ -1,8 +1,9 @@
 import { Effect, Schema } from "effect";
 import { HttpRouter, HttpServerRequest } from "effect/http";
 
-import { NotFound, type BadRequest } from "../errors.ts";
+import { clientAddress, clientNetwork } from "../services/rate-limit.ts";
 import { mediaType, readSimpleBody, type BodyError } from "./body.ts";
+import { NotFound, type BadRequest } from "./errors.ts";
 import { readMultipart, type UploadLimits } from "./multipart.ts";
 import { badRequestFrom } from "./respond.ts";
 import { CurrentRoute } from "./route.ts";
@@ -69,5 +70,8 @@ const body = <A, I, RD>(
 		);
 	});
 
-/** Typed access to the request inside a route handler. */
-export const Input = { params, query, body } as const;
+/**
+ * Typed access to the request inside a route handler, and who sent it:
+ * `clientAddress` to log, `clientNetwork` (an IPv6 address as its /64) to count by.
+ */
+export const Input = { params, query, body, clientAddress, clientNetwork } as const;

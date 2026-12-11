@@ -5,10 +5,10 @@ import { Route } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { Auth } from "../src/auth/auth.ts";
-import { Conflict, NotFound } from "../src/errors.ts";
 import { Api, RPC_MAX_BYTES } from "../src/http/api.ts";
+import { Conflict, NotFound } from "../src/http/errors.ts";
 import { Endpoint } from "../src/http/route.ts";
-import { clientAddress } from "../src/services/rate-limiter.ts";
+import { clientAddress } from "../src/services/rate-limit.ts";
 import { pageView } from "../src/ui-internal.ts";
 import { apiServices, remote, RPC_PATH } from "../src/ui/api.ts";
 import { Command, FieldErrors, Query } from "../src/ui/define.ts";

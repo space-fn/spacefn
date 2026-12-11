@@ -9,8 +9,8 @@ import { pathToFileURL } from "node:url";
 import { Effect } from "effect";
 
 import { DOCS_ORIGIN, type DocsBundle, type DocsFile, type DocsInfo } from "../docs.ts";
-import { SpaceError } from "../errors.ts";
 import { escapeHtml } from "../html.ts";
+import { SpaceError } from "../http/errors.ts";
 import type { AppPlan } from "./plan.ts";
 import { GENERATED } from "./render-manifest.ts";
 import { GENERATED_JSON } from "./write.ts";

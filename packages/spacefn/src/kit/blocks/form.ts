@@ -2,7 +2,7 @@
  * `Ui.form(h, Form, options)`: a form drawn from a Command's payload. Each
  * field gets a control from its schema (text, email, password, number,
  * checkbox or a select of literals), a label and its error. The Page keeps
- * the `Form.of(Command)` state in its Model, as with a hand-made form, so the
+ * the `Form.make(Command)` state in its Model, as with a hand-made form, so the
  * 422's `FieldErrors` show with `Form.reject(state, error.fields)` and the
  * precheck's answer on blur.
  *
@@ -77,7 +77,7 @@ export interface FormBlockOptions<In extends Fields, M> {
 	/** Tells two forms on one Page apart, for their ids. */
 	readonly key?: string;
 	readonly state: Validation.State<Values<In>>;
-	/** The precheck query, as `h.queries.<name>`, for the fields `Form.of` names. */
+	/** The precheck query, as `h.queries.<name>`, for the fields `Form.make` names. */
 	readonly precheck?: AsyncResult.AsyncResult<
 		{ readonly [x: string]: ReadonlyArray<string> },
 		unknown

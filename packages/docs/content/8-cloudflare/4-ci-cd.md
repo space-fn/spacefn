@@ -174,7 +174,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           # config/env.ts's variables:
           APP_URL: ${{ vars.APP_URL }}
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_KEY: ${{ secrets.RESEND_KEY }}
 ```
 
 `concurrency` keeps two deploys of the same stage from running at once.
@@ -200,7 +200,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       APP_URL: https://pr-${{ github.event.number }}.example.com
-      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      RESEND_KEY: ${{ secrets.RESEND_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

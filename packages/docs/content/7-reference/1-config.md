@@ -29,7 +29,7 @@ export const Greeting = Env.string("GREETING", { default: "Hello" });
 export const MaxTodos = Env.int("MAX_TODOS", { default: 100 });
 export const Debug = Env.boolean("DEBUG", { optional: true });
 export const AppUrl = Env.url("APP_URL");
-export const ResendKey = Env.secret("RESEND_API_KEY");
+export const ResendKey = Env.secret("RESEND_KEY");
 ```
 
 Why a Resource per variable, and not `process.env`? So a typo is a type error, a missing value fails at start instead of mid-request, and `space gen` lists each one in `.env.example`.

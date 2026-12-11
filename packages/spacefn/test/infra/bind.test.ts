@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { App, APP } from "../../src/apps.ts";
-import { SpaceError } from "../../src/errors.ts";
+import { SpaceError } from "../../src/http/errors.ts";
 import { reservedBindings } from "../../src/infra/cloudflare.ts";
 import { bindVariables } from "../../src/infra/stack.ts";
 

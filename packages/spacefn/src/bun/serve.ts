@@ -20,7 +20,7 @@ import { staticFile } from "./static.ts";
 export const ROLE_VAR = "SPACE_ROLE";
 
 export interface ServeOptions {
-	/** The client build, for the entry's `staticFiles()`. Default `dist/client`. */
+	/** The client build, for the entry's `Middleware.staticFiles()`. Default `dist/client`. */
 	readonly client?: string;
 }
 
@@ -163,7 +163,7 @@ const runWork = async (app: BunApp, work: Work) => {
 
 /**
  * Runs `app/entry.ts` in production: what `.space/server.ts` calls. By default this
- * process serves HTTP (with the client build for `staticFiles()`) and runs the Jobs and
+ * process serves HTTP (with the client build for `Middleware.staticFiles()`) and runs the Jobs and
  * the schedule in child processes, so a slow or crashing Job never blocks a
  * request; without `REDIS_URL` they run in this process instead, since their queues
  * and locks live in its memory. Set `SPACE_ROLE` to `web`, `jobs`, `schedule` or
@@ -203,7 +203,7 @@ export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void
 		case "web":
 			if (!process.env.REDIS_URL)
 				console.warn(
-					`REDIS_URL is unset, so the queues, Kv, Lock, RateLimiter and Bus live in this process's memory: a ${ROLE_VAR}=jobs, schedule or work process can't reach them. Set REDIS_URL.`,
+					`REDIS_URL is unset, so the queues, Kv, Lock, RateLimitStore and Bus live in this process's memory: a ${ROLE_VAR}=jobs, schedule or work process can't reach them. Set REDIS_URL.`,
 				);
 			return serveWeb(app, []);
 		case "jobs":

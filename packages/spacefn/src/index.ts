@@ -2,22 +2,6 @@
 // oxlint-disable-next-line typescript/triple-slash-reference -- a wildcard module type is a script, which no import can load
 /// <reference path="./md.d.ts" />
 export {
-	BadRequest,
-	Conflict,
-	Forbidden,
-	formatSpaceError,
-	httpStatus,
-	isHttpError,
-	NotFound,
-	PayloadTooLarge,
-	SpaceError,
-	ServiceUnavailable,
-	TooManyRequests,
-	Unauthorized,
-	UnsupportedMediaType,
-	type HttpError,
-} from "./errors.ts";
-export {
 	Docs,
 	type DocsBundle,
 	type DocsFile,
@@ -38,20 +22,12 @@ export {
 	Inbox,
 	Mail,
 	Mailable,
-	MailDriver,
-	Mailer,
 	MailError,
-	MailOutbox,
 	type AttachFromOptions,
 	type AttachOptions,
-	type CloudflareMailOptions,
 	type MailableOptions,
 	type MailableQueue,
-	type MailerInfo,
-	type MailerResource,
-	type MailerShape,
 	type MailMessage,
-	type MailOutboxShape,
 	type MailShape,
 	type Recipients,
 	type ResendOptions,
@@ -91,9 +67,9 @@ export {
 	type DatabaseResource,
 	type DbDriver,
 } from "./db/resource.ts";
+export type { DatabaseId, DatabaseOf, DatabaseRegistry } from "./db/database.ts";
 export * as Model from "./db/model/index.ts";
 /** The Schema of a page of rows, for a Query's `success`: `Paginated.schema(Row)`. */
-export { Paginated } from "./db/model/paginated.ts";
 export * as Statement from "./db/statement.ts";
 export {
 	Migration,
@@ -104,12 +80,11 @@ export {
 	type SchemaBuilder,
 } from "./sql/schema/index.ts";
 export {
-	Blob,
 	BlobError,
+	type Blob,
 	type BlobBody,
 	type BlobDownloadOptions,
 	type BlobListOptions,
-	type BlobObject,
 	type BlobPut,
 	type BlobPutOptions,
 	type BlobShape,
@@ -128,19 +103,14 @@ export {
 	type BucketShape,
 	type DirectUploads,
 } from "./services/bucket.ts";
-export {
-	Bus,
-	BusError,
-	type BusShape,
-	type PresenceEntry,
-	type PresenceSignal,
-} from "./services/bus.ts";
-export * as Channel from "./realtime/channel-ns.ts";
+export { BusError } from "./services/bus.ts";
+export { Bus, type BusDeclaration, type BusOptions } from "./services/bus-make.ts";
 export { Cache, type CacheDeclaration, type CacheOptions } from "./services/cache.ts";
 export { Feature } from "./services/feature.ts";
 export { Crypt, DecryptError } from "./services/crypt.ts";
 export { Http, type HttpFake, type SentRequest } from "./services/http.ts";
-export { Kv, KvError, type KvSetOptions, type KvShape } from "./services/kv.ts";
+export { KvError, type KvSetOptions } from "./services/kv.ts";
+export { Kv, type KvDeclaration, type KvOptions } from "./services/kv-make.ts";
 export {
 	Queue,
 	QueueError,
@@ -151,21 +121,14 @@ export {
 	type QueueSendOptions,
 	type QueueShape,
 } from "./services/queue.ts";
-export { cors, type CorsOptions } from "./http/cors.ts";
-export { csrf, type CsrfOptions } from "./http/csrf.ts";
+export type { CorsOptions } from "./http/cors.ts";
+export type { CsrfOptions } from "./http/csrf.ts";
 export { Input } from "./http/input.ts";
-export { middleware, type HttpApp, type Middleware } from "./http/middleware.ts";
-export {
-	app,
-	type AppOptions,
-	type CloudflareOptions,
-	type BunOptions,
-	type SpaceApp,
-} from "./app.ts";
-export { resources } from "./app-layer.ts";
-export { errorPage, type ErrorHandler } from "./http/respond.ts";
-export { staticFiles } from "./http/static.ts";
-export { telemetry } from "./telemetry.ts";
+export { Middleware } from "./http/middleware-ns.ts";
+export type { HttpApp } from "./http/middleware.ts";
+export type { AppOptions, CloudflareOptions, BunOptions, SpaceApp } from "./app.ts";
+export { App } from "./apps.ts";
+export type { ErrorHandler } from "./http/respond.ts";
 export { Upload, type UploadLimits } from "./http/multipart.ts";
 export { Endpoint, type EndpointInput, type EndpointOptions, type Method } from "./http/route.ts";
 export {
@@ -176,19 +139,8 @@ export {
 	type HandlerContext,
 	type HandlerOf,
 } from "./http/api.ts";
-export { authenticated } from "./http/access.ts";
-export {
-	CurrentLocale,
-	type KeyOf,
-	Locale,
-	type LocaleName,
-	type Translate,
-	Translation,
-	type TranslationRegistry,
-} from "./lang/lang.ts";
+export { CurrentLocale } from "./lang/lang.ts";
 export type { DurationInput } from "./duration.ts";
-export type { LocaleSource } from "./lang/locale.ts";
-export { escapeHtml, html, Html, once, raw, TrustedHtml, type HtmlValue } from "./html.ts";
 export { redirect, type RedirectOptions } from "./http/respond.ts";
 export {
 	Password,
@@ -207,14 +159,11 @@ export {
 } from "./auth/auth.ts";
 export { ApiToken } from "./auth/api-token.ts";
 export {
-	clientAddress,
-	clientNetwork,
 	RateLimit,
-	rateLimited,
-	RateLimiterError,
+	RateLimitStoreError,
 	type RateLimitDeclaration,
 	type RateLimitOptions,
-} from "./services/rate-limiter.ts";
+} from "./services/rate-limit.ts";
 export {
 	Lock,
 	LockError,
@@ -233,13 +182,11 @@ export {
 	type ForUser,
 	type Rules,
 } from "./auth/policy.ts";
-export { Role } from "./auth/role.ts";
 export { InvalidToken, SignedToken, type TokenClaims } from "./auth/signed-token.ts";
-export { base32Decode, base32Encode, Totp, type TotpCheck } from "./auth/totp.ts";
+export { Totp, type TotpCheck } from "./auth/totp.ts";
 export {
 	OAuth,
 	OAuthError,
-	oauthProvider,
 	type OAuthClient,
 	type OAuthProfile,
 	type OAuthProvider,

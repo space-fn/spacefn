@@ -3,7 +3,7 @@
  * `renderMarkdown`, into `{ html, toc, frontmatter, title }`. Only that data ships;
  * Shiki and the docs stay in the build. An edit reloads like any server file.
  */
-import { formatSpaceError, SpaceError } from "spacefn";
+import { formatSpaceError, SpaceError } from "spacefn/internal/runtime";
 import type { Plugin } from "vite";
 
 import { DOCS_PACKAGE, type DocsModule, installDocs, loadDocs } from "./docs.ts";

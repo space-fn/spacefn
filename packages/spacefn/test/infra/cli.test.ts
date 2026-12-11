@@ -78,7 +78,7 @@ describe("space dev on Cloudflare (alchemy dev)", () => {
 		await until(async () => (await text(`${base}/`)).includes("done in workerd"), 20_000);
 	});
 
-	it("binds R2, since the app imports Blob", async () => {
+	it("binds R2 for the bucket the app uses", async () => {
 		expect(await (await fetch(`${base}/files`)).json()).toEqual({
 			text: "stored in r2",
 			type: "text/plain",
@@ -90,7 +90,7 @@ describe("space dev on Cloudflare (alchemy dev)", () => {
 		expect(await text(`${base}/`)).toContain('<script type="module" src="/app/assets/main.ts">');
 	});
 
-	it("binds the Durable Objects behind RateLimiter", async () => {
+	it("binds the Durable Objects behind RateLimitStore", async () => {
 		const statuses = [];
 		for (let i = 0; i < 3; i++) statuses.push((await fetch(`${base}/limited`)).status);
 		expect(statuses).toEqual([200, 200, 429]);

@@ -162,7 +162,7 @@ export const kvBacking = Layer.effect(
  * like: what they store survives restarts and is shared by every instance.
  *
  * ```ts
- * services: [platform(manifest), resources(manifest), Cache.persistence],
+ * services: [Cache.persistence],
  * // then, in a Layer of the App's:
  * const rates = yield* PersistedCache.make(fetchRate, { storeId: "rates", timeToLive: () => "1 hour" });
  * ```

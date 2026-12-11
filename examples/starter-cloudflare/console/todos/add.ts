@@ -4,7 +4,7 @@ import { Console } from "spacefn";
 import * as Todos from "#modules/todos/todos.ts";
 
 // space todos:add --title "Write docs": a command of the app's own, with the app's services.
-export default Console.command({
+export default Console.make({
 	description: "Add a todo",
 	args: Schema.Struct({ title: Schema.String }),
 	run: ({ title }) =>

@@ -1,5 +1,5 @@
 /**
- * What the Kit offers, read from the App's own `spacefn/ui/kit.css` (ADR 0014): its `ui-*`
+ * What the Kit offers, read from the App's own `spacefn/kit.css` (ADR 0014): its `ui-*`
  * classes with their `data-variant` and `data-size` values, and its theme tokens. Nothing here
  * is hardcoded, so the editor follows whichever spacefn version the App installed.
  */
@@ -187,10 +187,10 @@ export function loadKit(kitCss: string): KitCatalog {
 	return { classes, tokens };
 }
 
-/** Where `spacefn/ui/kit.css` resolves from `appRoot`, if spacefn is installed there. */
+/** Where `spacefn/kit.css` resolves from `appRoot`, if spacefn is installed there. */
 export function resolveKitCss(appRoot: string): string | null {
 	try {
-		return createRequire(path.join(appRoot, "package.json")).resolve("spacefn/ui/kit.css");
+		return createRequire(path.join(appRoot, "package.json")).resolve("spacefn/kit.css");
 	} catch {
 		// Older resolvers ignore a CSS export; look in node_modules ourselves.
 	}

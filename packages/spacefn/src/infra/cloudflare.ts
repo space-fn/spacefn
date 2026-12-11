@@ -3,7 +3,8 @@
  * by Vite. Its runtime half is `spacefn/cloudflare/runtime`.
  *
  * ```ts
- * import { App, Cloudflare, Stack } from "spacefn/cloudflare";
+ * import { App } from "spacefn";
+ * import { Cloudflare, Stack } from "spacefn/cloudflare";
  * export default Stack.make("shop", { platform: Cloudflare, apps: [Web] });
  * ```
  *
@@ -14,7 +15,7 @@ import * as CF from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import { Effect, Redacted } from "effect";
-import { SpaceError } from "spacefn";
+import { SpaceError } from "spacefn/internal/runtime";
 import {
 	BASIN_BINDINGS,
 	BASIN_FIELDS,
@@ -319,11 +320,9 @@ const deployApp = (
 		const rules = yield* wafRules(options, Boolean(process.env.ALCHEMY_DEV));
 		const stage = yield* Alchemy.Stage;
 		const bindings: Record<string, any> = {
-			// Kv and Blob. R2 must be enabled on the account. Buckets are emptied first when destroyed,
-			// since R2 won't delete one with files in it; retained stages never destroy them.
+			// Kv.
 			KV: yield* app.shared("KV", app.keep(CF.KV.Namespace("KV"))),
-			BLOB: yield* app.shared("BLOB", app.keep(CF.R2.Bucket("BLOB", { forceDestroy: true }))),
-			// The Durable Objects behind Bus and RateLimiter.
+			// The Durable Objects behind Bus and RateLimitStore.
 			SPACE_BUS: CF.DurableObject("SpaceBus"),
 			SPACE_RATE_LIMITER: CF.DurableObject("SpaceRateLimiter"),
 			// One object per Lock key.
@@ -587,9 +586,8 @@ export const Cloudflare: Platform & {
 	readonly make: typeof make;
 } = { ...make(), make };
 
-// A Bun app is one App, its Resources in config/ (ADR 0006): App, its `uses` and the Stack are Cloudflare's.
+// A Bun app is one App, its Resources in config/ (ADR 0006): `App.make`, its `uses` and the Stack are Cloudflare's.
 export {
-	App,
 	type AppDefinition,
 	type AppRequirements,
 	type MissingResources,

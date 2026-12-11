@@ -1,7 +1,8 @@
 // Projects, issues and comments, as the pages see them. The browser imports this file
 // too, so it only declares them: api.server.ts beside it implements them.
 import { Schema } from "effect";
-import { Channel, Command, Conflict, Forbidden, NotFound, Paginated, Query } from "spacefn/ui";
+import { Conflict, Forbidden, NotFound } from "spacefn/errors";
+import { Channel, Command, Paginated, Query } from "spacefn/ui";
 
 export const StatusName = Schema.Literals(["todo", "doing", "done"]);
 export type StatusName = typeof StatusName.Type;
@@ -170,7 +171,7 @@ export const AddComment = Command.make("AddComment", {
  * member is only an id, so a signed-in user who guesses an issue's path learns
  * no more than how many look at it; FindIssue still guards the issue itself.
  */
-export const IssueViewers = Channel.presence("issues/:workspace/:ref", {
+export const IssueViewers = Channel.make("issues/:workspace/:ref", {
 	access: "authenticated",
-	member: (user) => ({ id: user.id }),
+	presence: (user) => ({ id: user.id }),
 });

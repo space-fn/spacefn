@@ -19,7 +19,7 @@ console/
 
 ## A command
 
-Its default export is a `Console.command`. This one deletes the todos that are done:
+Its default export is a `Console.make`. This one deletes the todos that are done:
 
 ```ts [console/todos/prune.ts]
 import { Effect, Schema } from "effect";
@@ -27,7 +27,7 @@ import { Console } from "spacefn";
 
 import { Todo } from "#modules/todos/models.ts";
 
-export default Console.command({
+export default Console.make({
 	description: "Delete todos that are done",
 	args: Schema.Struct({
 		limit: Schema.optional(Schema.Number),

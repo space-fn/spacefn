@@ -5,7 +5,8 @@ import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import { passphraseEncryption } from "alchemy/State/PassphraseEncryption";
 import { Effect, Layer, type Config, type Redacted } from "effect";
-import { SpaceError, type DbDriver } from "spacefn";
+import { type DbDriver } from "spacefn";
+import { SpaceError } from "spacefn/internal/runtime";
 import type { PlatformName, PlatformRef } from "spacefn/internal/runtime";
 import {
 	APP,

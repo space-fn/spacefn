@@ -1,10 +1,10 @@
 import { Schema } from "effect";
 import { Model } from "spacefn";
 
-import MainDb from "#space/db/main.ts";
+import { Main } from "#config/db.ts";
 
 /** A todo, in the `todos` table its migration creates. */
 export class Todo extends Model.Class<Todo>("Todo")(
 	{ id: Model.Id, title: Schema.String, done: Model.Bool },
-	{ table: "todos", db: MainDb },
+	{ table: "todos", db: Main },
 ) {}

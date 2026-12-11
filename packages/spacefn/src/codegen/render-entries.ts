@@ -14,7 +14,7 @@ export const renderEntries = (plan: AppPlan): Record<string, string> => {
 	const entry = `import entry from ${str(fromSpace(plan.entry, plan.out))};`;
 	const devApp = [
 		GENERATED,
-		'import { bunApp } from "spacefn/bun/runtime";',
+		'import { bunApp } from "spacefn/internal/bun";',
 		entry,
 		"",
 		"export default bunApp(entry);",
@@ -28,7 +28,7 @@ export const renderEntries = (plan: AppPlan): Record<string, string> => {
 				'import { dirname, join } from "node:path";',
 				'import { fileURLToPath } from "node:url";',
 				"",
-				'import { serve } from "spacefn/bun/runtime";',
+				'import { serve } from "spacefn/internal/bun";',
 				entry,
 				"",
 				"// Built to dist/server/index.js, beside dist/client.",
@@ -44,12 +44,12 @@ export const renderEntries = (plan: AppPlan): Record<string, string> => {
 	return {
 		"entry.ts": [
 			GENERATED,
-			'import { worker } from "spacefn/cloudflare/runtime";',
+			'import { worker } from "spacefn/internal/cloudflare";',
 			entry,
 			"",
 			"export default worker(entry);",
-			"// The Durable Objects behind Bus, RateLimiter and Lock.",
-			'export { SpaceBus, SpaceLock, SpaceRateLimiter } from "spacefn/cloudflare/runtime";',
+			"// The Durable Objects behind Bus, RateLimitStore and Lock.",
+			'export { SpaceBus, SpaceLock, SpaceRateLimiter } from "spacefn/internal/cloudflare";',
 			...classes,
 			"",
 		].join("\n"),
@@ -65,14 +65,12 @@ export const renderObserveEntry = (plan: AppPlan): Record<string, string> =>
 		? {
 				"observe.ts": [
 					GENERATED,
-					'import { resources } from "spacefn";',
-					'import { observe } from "spacefn/observe/runtime";',
-					'import { platform } from "spacefn/platform";',
+					'import { observe } from "spacefn/internal/observe";',
 					"",
 					`import { ${plan.observe.exportName} } from ${str(fromSpace(plan.observe.file, plan.out))};`,
 					'import { manifest } from "./manifest.ts";',
 					"",
-					`export default observe(manifest, ${plan.observe.exportName}, { services: [platform(manifest), resources(manifest)] });`,
+					`export default observe(manifest, ${plan.observe.exportName});`,
 					"",
 				].join("\n"),
 			}

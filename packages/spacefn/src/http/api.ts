@@ -9,7 +9,6 @@ import {
 } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
-import { PayloadTooLarge, SpaceError } from "../errors.ts";
 import {
 	ChannelOpened,
 	channelRpc,
@@ -32,6 +31,7 @@ import {
 import { fieldErrorsOf } from "../ui/define.ts";
 import { checkAccess } from "./access.ts";
 import { MiB } from "./body.ts";
+import { PayloadTooLarge, SpaceError } from "./errors.ts";
 import { handleErrors } from "./respond.ts";
 
 /**
@@ -380,7 +380,7 @@ export const buildApi = (
 let addressHeader: string | undefined;
 const ADDRESS_HEADER = () => (addressHeader ??= `x-space-address-${crypto.randomUUID()}`);
 
-/** A request carrying the RPC call's headers and the client's address, so `access` and `clientAddress` work. */
+/** A request carrying the RPC call's headers and the client's address, so `access` and `Input.clientAddress` work. */
 const requestFrom = (headers: Readonly<Record<string, string>>) => {
 	const { [ADDRESS_HEADER()]: address, ...rest } = headers;
 	return HttpServerRequest.fromWeb(

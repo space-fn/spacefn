@@ -18,7 +18,7 @@ const Invite = Command.make("Invite", {
 	access: "anyone",
 });
 
-const InviteForm = Form.of(Invite);
+const InviteForm = Form.make(Invite);
 
 const render = async (view: (h: EffectHtml.H<string>) => unknown) => {
 	const C = EffectHtml.component({ name: "Case", model: Schema.Null, message: Schema.String }).make(

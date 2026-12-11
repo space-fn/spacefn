@@ -5,7 +5,7 @@ import type { PlatformName } from "../apps.ts";
 import { RESERVED_QUERY_NAMES, type DbOpen, type MigrateOn } from "../db/database.ts";
 import type { MigrationScript } from "../db/migrate.ts";
 import type { DatabaseInfo, DbDialect, DbDriver } from "../db/resource.ts";
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 import type { ErrorPageStatus } from "../manifest.ts";
 import type { AnalyzedQuery } from "../sql/index.ts";
 import { compileScript, replay, type SchemaSnapshot } from "../sql/schema/index.ts";
@@ -73,9 +73,12 @@ export interface PlannedDb {
 	readonly name: string;
 	readonly driver: DbDriver;
 	readonly migrateOn: MigrateOn;
-	/** `startup`: `resources(manifest)` opens it. `manual`: the app opens it, with `<Name>Db.layer(...)`. */
+	/** `startup`: `App.entry` opens it. `manual`: the app opens it, with `Main.layer(...)`. */
 	readonly open: DbOpen;
 	readonly binding: string;
+	/** Where `Database.make` declares it, e.g. `config/db.ts`, and its export there, e.g. `Main`. */
+	readonly file: string;
+	readonly exportName: string;
 	/** Each migration compiled for the database's dialect. */
 	readonly migrations: readonly MigrationScript[];
 	/** The schema the migrations leave, which Models are checked against. */
@@ -232,8 +235,12 @@ export const langNamespaces = (source: string): string[] => {
 	return [...new Set([...list.matchAll(/["']([a-z][a-z0-9-]*)["']/g)].map((m) => m[1]!))];
 };
 
-/** A file that imports Effect UI or `spacefn/ui` (where `Page` is) is a page of the app's Effect UI app. */
-const UI_IMPORT = /\bfrom\s*["'](?:effect|spacefn)\/ui(?:\/[^"']*)?["']/;
+/**
+ * A file that imports Effect UI, the Effect UI kit or `Page` is a page of the app's Effect UI
+ * app. Other names in `spacefn/ui`, such as `Locale`, serve endpoints too.
+ */
+const UI_IMPORT =
+	/\bfrom\s*["'](?:effect\/ui(?:\/[^"']*)?|spacefn\/kit)["']|\{[^}]*\bPage\b[^}]*\}\s*from\s*["']spacefn\/ui["']/;
 
 const pascal = (text: string) =>
 	text
@@ -507,10 +514,11 @@ const checkDbFolders = (tree: AppTree, declared: readonly DatabaseInfo[]) =>
 
 /** The databases the App lists, each with its folder of `database/`. */
 const planDb = Effect.fnUntraced(function* (tree: AppTree, app: AppConfig) {
-	const used = app.uses
-		.map((resource) => resource.info)
-		.filter((info): info is DatabaseInfo & typeof info => info.kind === "database");
-	return yield* Effect.forEach(used, (info) =>
+	const used = app.uses.filter(
+		(resource): resource is typeof resource & { info: DatabaseInfo } =>
+			resource.info.kind === "database",
+	);
+	return yield* Effect.forEach(used, ({ info, file, exportName }) =>
 		Effect.gen(function* () {
 			const folder = tree.db.find((db) => db.name === info.name);
 			const driver = info.driver ?? defaultDriver(app.platform, info.dialect);
@@ -527,6 +535,8 @@ const planDb = Effect.fnUntraced(function* (tree: AppTree, app: AppConfig) {
 				migrateOn: info.migrateOn,
 				open: info.open,
 				binding: info.binding,
+				file,
+				exportName,
 				migrations: yield* Effect.forEach(folder?.migrations ?? [], (migration) =>
 					Effect.try({
 						try: () => ({
@@ -596,7 +606,7 @@ export const planApp = Effect.fnUntraced(function* (
 		return yield* fail(
 			"ENTRY_MISSING",
 			`${dir}/entry.ts is missing`,
-			'Every App has one: export default app(manifest, { services: [platform(manifest), resources(manifest)] }), with manifest from "#space/manifest.ts" and platform from "spacefn/platform". See the docs on the entry.',
+			'Every App has one: export default App.entry(manifest), with App from "spacefn" and manifest from "#space/manifest.ts". See the docs on the entry.',
 			`${dir}/entry.ts`,
 		);
 	const durableObjects = yield* planClasses(dir, "durable-objects", tree.durableObjects, "DO");

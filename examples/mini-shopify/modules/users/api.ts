@@ -1,7 +1,8 @@
 // Signing up, in and out, and resetting a password, as the pages see them. The browser
 // imports this file too, so it only declares them: api.server.ts beside it implements them.
 import { Schema } from "effect";
-import { BadRequest, Command, Conflict, Query, TooManyRequests, Unauthorized } from "spacefn/ui";
+import { BadRequest, Conflict, TooManyRequests, Unauthorized } from "spacefn/errors";
+import { Command, Query } from "spacefn/ui";
 
 const Email = Schema.String.pipe(
 	Schema.check(Schema.isPattern(/^[^\s@]+@[^\s@]+$/, { message: "Enter an email address" })),

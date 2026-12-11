@@ -1,13 +1,8 @@
 import { ConfigProvider, Duration, Effect, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { OtlpExporter } from "effect/observability";
-import {
-	formatSpaceError,
-	MailDriver,
-	SpaceError,
-	type SpaceApp,
-	type SpaceManifest,
-} from "spacefn";
+import type { SpaceApp, SpaceManifest } from "spacefn";
+import { formatSpaceError, platformMail, SpaceError } from "spacefn/internal/runtime";
 import {
 	appServices,
 	BasinPipelines,
@@ -35,8 +30,8 @@ import { connectFor } from "./db.ts";
 import { claimForward } from "./forward.ts";
 import { imagesLayer } from "./images.ts";
 import { lockLayer } from "./lock.ts";
-import { rateLimiterLayer } from "./rate-limiter.ts";
-import { blobLayer, bucketLayer, kvLayer, MAX_DELAY_MILLIS, queueLayer } from "./storage.ts";
+import { rateLimitStoreLayer } from "./rate-limiter.ts";
+import { bucketLayer, kvLayer, MAX_DELAY_MILLIS, queueLayer } from "./storage.ts";
 
 /**
  * What the Stack puts before each queue's name (`todo-prod-` for
@@ -48,8 +43,8 @@ export const QUEUE_PREFIX_VAR = "SPACE_QUEUE_PREFIX";
 
 /**
  * The Cloudflare Platform's Capabilities, for the entry's `services` (through
- * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus, RateLimiter and Lock on the Worker's
- * bindings, Mail that logs (put a real driver after it) and the `send_email` bindings `MailDriver.cloudflare` sends through, an `HttpClient`, how databases connect (D1 or libSQL), and the
+ * `spacefn/platform`): Kv, Bucket, Queue, Bus, RateLimitStore and Lock on the Worker's
+ * bindings, Mail that logs (put a real driver after it) and the `send_email` bindings `Mailer.mail` sends through, an `HttpClient`, how databases connect (D1 or libSQL), and the
  * Worker's vars and secrets as config. It reads the bindings from
  * `CloudflareEnv`, which the Worker provides.
  */
@@ -59,15 +54,14 @@ export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 			const env = yield* CloudflareEnv;
 			return Layer.mergeAll(
 				kvLayer(env),
-				blobLayer(env),
 				bucketLayer(env),
 				imagesLayer(env, manifest.dev === true),
 				queueLayer(env),
 				busLayer(env),
-				rateLimiterLayer(env),
+				rateLimitStoreLayer(env),
 				lockLayer(env),
-				MailDriver.platform(manifest),
-				// What MailDriver.cloudflare sends through.
+				platformMail(manifest),
+				// What Mailer.mail sends through.
 				Layer.succeed(SendEmailBindings, (name: string) => binding(env, name, "send_email")),
 				FetchHttpClient.layer,
 				Layer.succeed(DbConnector, connectFor(env)),

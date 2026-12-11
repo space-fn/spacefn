@@ -28,27 +28,20 @@ export type { Ability, Access, Check, EventTag, ModuleName, Register, User } fro
 export { Role } from "./auth/role.ts";
 export { Command, FieldErrors, Query } from "./ui/define.ts";
 export * as Channel from "./realtime/channel-ns.ts";
-import { topic as notificationTopic } from "./notifications/topic.ts";
-/** For a live Query's `refreshOn`: `({ user }) => [Notification.topic(user)]`. */
-export const Notification = { topic: notificationTopic } as const;
-import { topic as eventTopic } from "./jobs/event-topic.ts";
-/** For a live Query's `refreshOn`: `({ payload }) => [Event.topic("IssuesChanged", payload.workspace)]`. */
-export const Event = { topic: eventTopic } as const;
+/** For a live Query's `refreshOn`: `Live.event("IssuesChanged", payload.workspace)`, `Live.notifications(user)`. */
+export * as Live from "./ui/live-ns.ts";
 export { Form, type FormOptions } from "./ui/form.ts";
 export { Page, type PageBuilder, type PageTranslations } from "./ui/page.ts";
-export { Locale, Translation, type Translate } from "./lang/lang.ts";
-/** The errors a Query or Command can declare: browser-safe, so `api.ts` imports them from here. */
 export {
-	BadRequest,
-	Conflict,
-	Forbidden,
-	NotFound,
-	PayloadTooLarge,
-	ServiceUnavailable,
-	TooManyRequests,
-	Unauthorized,
-	UnsupportedMediaType,
-} from "./errors.ts";
+	Locale,
+	Translation,
+	type KeyOf,
+	type LocaleName,
+	type Translate,
+	type TranslationRegistry,
+} from "./lang/lang.ts";
+export type { LocaleSource } from "./lang/locale.ts";
+/** The errors a Query or Command can declare: browser-safe, so `api.ts` imports them from here. */
 
 /** The Schema of a page of rows, for a Query's `success`: `Paginated.schema(IssueRow)`. */
 export { Paginated } from "./db/model/paginated.ts";

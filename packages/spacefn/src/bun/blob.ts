@@ -12,7 +12,8 @@ import {
 import { join } from "node:path";
 
 import { Clock, type Config, type Context, Effect, Layer, Option, Stream } from "effect";
-import { Blob, BlobError, Bucket, type BlobObject, type BlobShape, type OpenedBlob } from "spacefn";
+import { BlobError, Bucket, type Blob, type BlobShape, type OpenedBlob } from "spacefn";
+import { blobListLimit, checkBlobKey, sizedBlobStream } from "spacefn/internal/runtime";
 
 import { dataDir } from "./db.ts";
 import { S3_NATIVE, s3Blob, s3Client, s3Config, type S3Native } from "./s3.ts";
@@ -176,14 +177,14 @@ const blobAt = (root: string): BlobShape => {
 	return {
 		put: (key, body, options) =>
 			Effect.gen(function* () {
-				yield* Blob.checkKey(key);
+				yield* checkBlobKey(key);
 				const now = yield* Clock.currentTimeMillis;
 				const meta: Meta = { key, contentType: options?.contentType, uploadedAt: now };
 				yield* write(
 					key,
 					meta,
 					Stream.isStream(body)
-						? Blob.sizedStream(key, body, options)
+						? sizedBlobStream(key, body, options)
 						: Stream.succeed(typeof body === "string" ? new TextEncoder().encode(body) : body),
 				);
 			}),
@@ -219,7 +220,7 @@ const blobAt = (root: string): BlobShape => {
 				});
 			}),
 		get: (key) =>
-			attempt("get", key, async (): Promise<Option.Option<BlobObject>> => {
+			attempt("get", key, async (): Promise<Option.Option<Blob>> => {
 				const found = await read(key);
 				if (!found) return Option.none();
 				return Option.some({
@@ -256,7 +257,7 @@ const blobAt = (root: string): BlobShape => {
 					}
 				}
 				const sorted = [...keys].filter((key) => key.startsWith(options?.prefix ?? "")).sort();
-				return sorted.slice(0, Blob.listLimit(options));
+				return sorted.slice(0, blobListLimit(options));
 			}),
 	};
 };
@@ -282,36 +283,6 @@ const refuseHtml = <B extends BlobShape>(blob: B): B => ({
 	}),
 });
 
-/** Opens a store at `place` (a bucket's name, or the Blob's): in `AWS_BUCKET` when it is set, else on disk at `dir`. */
-const stores = (dir: (data: string) => string, prefixOf: (place: string) => string) =>
-	Effect.gen(function* () {
-		const target = yield* s3Config;
-		if (Option.isSome(target)) {
-			const client = s3Client(target.value);
-			return (place: string) => refuseHtml(s3Blob(client, target.value, prefixOf(place)));
-		}
-		const root = dir(yield* dataDir);
-		return (place: string) => refuseHtml(blobAt(place === "" ? root : `${root}/${place}`));
-	});
-
-/**
- * Blob: under `_blob/` in `AWS_BUCKET` when it is set, else in a directory,
- * `<SPACE_DATA_DIR>/blob` unless `dir` is given (which means disk).
- */
-export const blobLayer = (dir?: string): Layer.Layer<Blob, Config.ConfigError> =>
-	Layer.effect(
-		Blob,
-		dir === undefined
-			? Effect.map(
-					stores(
-						(data) => `${data}/blob`,
-						() => "_blob/",
-					),
-					(open) => open(""),
-				)
-			: Effect.succeed(refuseHtml(blobAt(dir))),
-	);
-
 /**
  * Bucket: each bucket under `<name>/` in `AWS_BUCKET` when it is set (one
  * Laravel Cloud bucket holds them all), else in directories,
@@ -320,15 +291,17 @@ export const blobLayer = (dir?: string): Layer.Layer<Blob, Config.ConfigError> =
 export const bucketLayer = (dir?: string): Layer.Layer<Bucket, Config.ConfigError> =>
 	Layer.effect(
 		Bucket,
-		Effect.map(
-			dir === undefined
-				? stores(
-						(data) => `${data}/buckets`,
-						(name) => `${name}/`,
-					)
-				: Effect.succeed((name: string) => refuseHtml(blobAt(`${dir}/${name}`))),
-			(open) => ({ open }),
-		),
+		Effect.gen(function* () {
+			if (dir !== undefined)
+				return { open: (name: string) => refuseHtml(blobAt(`${dir}/${name}`)) };
+			const target = yield* s3Config;
+			if (Option.isSome(target)) {
+				const client = s3Client(target.value);
+				return { open: (name: string) => refuseHtml(s3Blob(client, target.value, `${name}/`)) };
+			}
+			const root = `${yield* dataDir}/buckets`;
+			return { open: (name: string) => refuseHtml(blobAt(`${root}/${name}`)) };
+		}),
 	);
 
 /**

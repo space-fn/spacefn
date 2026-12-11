@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
-import { Unauthorized } from "../src/errors.ts";
 import { httpLayer } from "../src/http/app.ts";
+import { Unauthorized } from "../src/http/errors.ts";
 import { healthRoute } from "../src/http/health.ts";
 import { middleware } from "../src/http/middleware.ts";
 import type { ManifestMiddleware } from "../src/manifest.ts";

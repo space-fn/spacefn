@@ -7,17 +7,53 @@ import { describe, expect, it } from "vitest";
 import { migrate, migrateSource } from "../../src/infra/upgrade-code.ts";
 
 describe("migrateSource", () => {
-	it("moves page names, with the html helpers, to spacefn/datastar", () => {
+	it("moves each name to where it is now", () => {
 		expect(
-			migrateSource('import { action, Datastar, html, page, redirect, route } from "spacefn";'),
+			migrateSource('import { Datastar, html, NotFound, redirect, Role, route } from "spacefn";'),
 		).toBe(
-			'import { route } from "spacefn";\nimport { action, Datastar, html, page, redirect } from "spacefn/datastar";',
+			[
+				'import { redirect, route } from "spacefn";',
+				'import { Datastar } from "spacefn/datastar";',
+				'import { html } from "spacefn/html";',
+				'import { NotFound } from "spacefn/errors";',
+				'import { Role } from "spacefn/ui";',
+			].join("\n"),
+		);
+	});
+
+	it("moves the html helpers and redirect out of spacefn/datastar, and the errors out of spacefn/ui", () => {
+		expect(migrateSource('import { Datastar, html, redirect } from "spacefn/datastar";')).toBe(
+			'import { Datastar } from "spacefn/datastar";\nimport { html } from "spacefn/html";\nimport { redirect } from "spacefn";',
+		);
+		expect(migrateSource('import { NotFound, Query } from "spacefn/ui";')).toBe(
+			'import { Query } from "spacefn/ui";\nimport { NotFound } from "spacefn/errors";',
 		);
 	});
 
 	it("rewrites the whole import when everything moves", () => {
 		expect(migrateSource("import { html, js } from 'spacefn'")).toBe(
-			"import { html, js } from 'spacefn/datastar'",
+			"import { html, js } from 'spacefn/html'",
+		);
+	});
+
+	it("renames BlobObject to Blob, keeping the old name as an alias", () => {
+		expect(migrateSource('import { Bucket, type BlobObject } from "spacefn";')).toBe(
+			'import { Bucket, type Blob as BlobObject } from "spacefn";',
+		);
+	});
+
+	it("renames RateLimiterError to RateLimitStoreError", () => {
+		expect(migrateSource('import { RateLimit, RateLimiterError } from "spacefn";')).toBe(
+			'import { RateLimit, RateLimitStoreError as RateLimiterError } from "spacefn";',
+		);
+	});
+
+	it("renames the kit paths, keeping a renamed name as an alias", () => {
+		expect(
+			migrateSource('import "spacefn/ui/kit.css";\nimport { toast } from "spacefn/ui/client";'),
+		).toBe('import "spacefn/kit.css";\nimport { showToast as toast } from "spacefn/kit/client";');
+		expect(migrateSource('import { button } from "spacefn/ui/html";')).toBe(
+			'import { button } from "spacefn/kit/html";',
 		);
 	});
 
@@ -27,15 +63,24 @@ describe("migrateSource", () => {
 		).toBe(
 			'import type { SpaceManifest } from "spacefn";\nimport type { PageContext as Ctx } from "spacefn/datastar";',
 		);
-		expect(migrateSource('import { type Page, route } from "spacefn";')).toBe(
-			'import { route } from "spacefn";\nimport { type Page } from "spacefn/datastar";',
+		expect(migrateSource('import { type HtmlValue, route } from "spacefn";')).toBe(
+			'import { route } from "spacefn";\nimport { type HtmlValue } from "spacefn/html";',
+		);
+	});
+
+	it("renames Console.command and Form.of to make", () => {
+		const source =
+			"export default Console.command({ run });\nconst SignUpForm = Form.of(SignUp);\n";
+		expect(migrateSource(source)).toBe(
+			"export default Console.make({ run });\nconst SignUpForm = Form.make(SignUp);\n",
 		);
 	});
 
 	it("leaves imports without moved names alone, and is idempotent", () => {
-		const source =
-			'import { html, route } from "spacefn";\nimport { page } from "spacefn/datastar";';
+		const source = 'import { route } from "spacefn";\nimport { html } from "spacefn/html";';
 		expect(migrateSource(source)).toBe(source);
+		const once = migrateSource('import { html, NotFound, route } from "spacefn";');
+		expect(migrateSource(once)).toBe(once);
 	});
 });
 

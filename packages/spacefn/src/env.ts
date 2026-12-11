@@ -10,7 +10,7 @@ import {
 	type Schema,
 } from "effect";
 
-import { SpaceError } from "./errors.ts";
+import { SpaceError } from "./http/errors.ts";
 import {
 	INFRA,
 	resourceInfo,

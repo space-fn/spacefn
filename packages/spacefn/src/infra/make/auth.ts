@@ -6,7 +6,7 @@ import { Effect, Option } from "effect";
 import { Flag } from "effect/cli";
 
 import { AUTH_TEMPLATES } from "./auth-templates.ts";
-import { generator, makeError, resourceDir, type Written } from "./generator.ts";
+import { dbExport, generator, makeError, pascal, resourceDir, type Written } from "./generator.ts";
 import { dbOption, timestamp } from "./migration.ts";
 
 /** The template that becomes `database/<db>/migrations/<timestamp>_create_users.ts`. */
@@ -77,14 +77,16 @@ export const testedApp = async (root: string, folder: string | undefined) => {
 };
 
 /**
- * The template files for `db` and the App `app`, at their paths from the app root. With
- * several Apps, `folder` is the App's folder in `app/`, for its routes.
+ * The template files for `db`, exported as `Db` from `config/db.ts`, and the App `app`, at
+ * their paths from the app root. With several Apps, `folder` is the App's folder in `app/`,
+ * for its routes.
  */
 export const renderAuth = (
 	db: string,
 	app: string | undefined,
 	now = new Date(),
 	folder?: string,
+	Db = pascal(db),
 ): Readonly<Record<string, string>> =>
 	Object.fromEntries(
 		Object.entries(AUTH_TEMPLATES).map(([path, text]) => [
@@ -94,6 +96,7 @@ export const renderAuth = (
 						.replaceAll("{{db}}", db)
 						.replace(/^app\//, folder === undefined ? "app/" : `app/${folder}/`),
 			(app === undefined ? text : onCloudflare(text, app))
+				.replaceAll("{{Db}}", Db)
 				.replaceAll("{{db}}", db)
 				.replaceAll(
 					"app/entry.ts",
@@ -121,7 +124,7 @@ const nextSteps = (
     import { SendPasswordReset, SendVerification } from "#modules/users/jobs.ts";
     import { User } from "#modules/users/models.ts";
 
-    services: [..., resources(manifest), Auth.session({ user: User, tokens: true }), ...],
+    services: [..., Auth.session({ user: User, tokens: true }), ...],
     jobs: [SendVerification, SendPasswordReset],
     schedule: [Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)],
 
@@ -165,7 +168,7 @@ export const makeAuth = async (
 	const written: string[] = [];
 	const skipped: string[] = [];
 	for (const [path, text] of Object.entries(
-		renderAuth(db, await testedApp(root, folder), options.now, folder),
+		renderAuth(db, await testedApp(root, folder), options.now, folder, dbExport(root, db).name),
 	)) {
 		const target = join(root, path);
 		if (existsSync(target) || (hasUsers && path.endsWith("_create_users.ts"))) {

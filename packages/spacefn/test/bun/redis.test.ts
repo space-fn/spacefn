@@ -1,18 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Context, Effect, Exit, Fiber, Layer, Option, Scope, Stream } from "effect";
-import { Bus, Kv, Lock } from "spacefn";
-import { RateLimiter } from "spacefn/internal/runtime";
+import { Lock } from "spacefn";
+import { BusService as Bus, KvService as Kv, RateLimitStore } from "spacefn/internal/runtime";
 
 import { BUFFER } from "../../src/bun/bus.ts";
 import { redisCapabilities, redisClient, stateLayer } from "../../src/bun/redis.ts";
 import { build } from "./helpers.ts";
 
-type State = Kv | Lock | RateLimiter | Bus;
+type State = Kv | Lock | RateLimitStore | Bus;
 
 // A real server, when one is given: SPACE_TEST_REDIS_URL=redis://localhost:6379.
 const url = process.env.SPACE_TEST_REDIS_URL;
 
-/** Kv, Lock, RateLimiter and Bus as one process opens them. */
+/** Kv, Lock, RateLimitStore and Bus as one process opens them. */
 const stores: ReadonlyArray<readonly [name: string, open: () => Layer.Layer<State, unknown>]> = [
 	[
 		"memory",
@@ -46,9 +46,9 @@ describe.each(stores)("state on %s", (_, open) => {
 		}).pipe(Effect.scoped),
 	);
 
-	it.live("RateLimiter counts in fixed windows", () =>
+	it.live("RateLimitStore counts in fixed windows", () =>
 		Effect.gen(function* () {
-			const limiter = yield* get(RateLimiter, open());
+			const limiter = yield* get(RateLimitStore, open());
 			const key = fresh();
 			const first = yield* limiter.hit(key, 300);
 			expect(first.count).toBe(1);
@@ -93,6 +93,23 @@ describe.each(stores)("state on %s", (_, open) => {
 
 describe.skipIf(!url)("state on redis across processes", () => {
 	const process = () => Layer.provide(redisCapabilities, redisClient(url!));
+
+	it.live("keeps Apps with different REDIS_PREFIX apart", () =>
+		Effect.gen(function* () {
+			const under = (REDIS_PREFIX: string) =>
+				stateLayer.pipe(
+					Layer.provide(
+						ConfigProvider.layer(ConfigProvider.fromUnknown({ REDIS_URL: url, REDIS_PREFIX })),
+					),
+				);
+			const a = yield* get(Kv, under(`${fresh()}:`));
+			const b = yield* get(Kv, under(`${fresh()}:`));
+			const key = fresh();
+			yield* a.set(key, "a");
+			expect(yield* b.get(key)).toEqual(Option.none());
+			expect(yield* a.get(key)).toEqual(Option.some("a"));
+		}).pipe(Effect.scoped),
+	);
 
 	it.live("Bus delivers across processes", () =>
 		Effect.gen(function* () {

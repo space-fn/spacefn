@@ -5,10 +5,8 @@ import type { DispatchOptions } from "../../jobs/job.ts";
 import type { ResourceId } from "../../resource.ts";
 import type { QueueError } from "../queue.ts";
 import { attach, attachFrom } from "./attachment.ts";
-import { cloudflare, type CloudflareMailOptions, type SendEmailBindings } from "./cloudflare.ts";
 import { inbox, type InboxOptions, type InboxResource } from "./inbox.ts";
 import { mailJobs, queueMail } from "./job.ts";
-import { make as makeMailer, type MailerResource, sender } from "./mailer.ts";
 import { MailError, type MailMessage, type MailShape } from "./message.ts";
 import { infoOf, type MailableQueue, type NeedsOf, type Recipients, renderMail } from "./render.ts";
 import { resend, type ResendOptions } from "./resend.ts";
@@ -30,7 +28,6 @@ export {
 	type Recipients,
 } from "./render.ts";
 export type { ResendOptions } from "./resend.ts";
-export type { CloudflareMailOptions } from "./cloudflare.ts";
 export type { SesOptions } from "./ses.ts";
 export type { SmtpOptions } from "./smtp.ts";
 export {
@@ -43,7 +40,6 @@ export {
 	type ReceivedHeader,
 	type ReceivedMail,
 } from "./inbox.ts";
-export { mailerBinding, type MailerInfo, type MailerResource, type MailerShape } from "./mailer.ts";
 
 export interface SendOptions extends Recipients {
 	/**
@@ -64,7 +60,7 @@ export interface MailOutboxShape {
 	readonly sent: Effect.Effect<ReadonlyArray<SentMail>>;
 }
 
-/** What `MailDriver.memory` recorded, for assertions in tests. */
+/** @internal What `Mail.memory` recorded: tests read it as `app.mail.sent`. */
 export class MailOutbox extends Context.Service<MailOutbox, MailOutboxShape>()(
 	"spacefn/MailOutbox",
 ) {}
@@ -123,16 +119,16 @@ const missing: MailShape = {
 	send: (message) =>
 		Effect.fail(
 			new MailError({
-				message: `${message.mailable ?? "Mail"} wasn't sent: the App has no Mail driver. Put one, such as MailDriver.resend(...), after platform(manifest) in the entry's services, or MailDriver.log to send nothing on purpose`,
+				message: `${message.mailable ?? "Mail"} wasn't sent: the App has no Mail driver. Put one, such as Mail.resend(), in the entry's services, or Mail.log to send nothing on purpose`,
 			}),
 		),
 };
 
 /**
  * The Mail Capability: renders Mailables and hands them to a driver. The
- * Platforms send nothing on their own (see `MailDriver.platform`); put a real
- * driver such as `MailDriver.resend(...)` after `platform(manifest)` in the
- * entry's `services` to send for real.
+ * Platforms send nothing on their own: in `space dev` they log each message,
+ * deployed each send fails. Put a driver such as `Mail.resend()` in
+ * the entry's `services` to send for real.
  */
 export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 	/**
@@ -180,137 +176,65 @@ export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 	): Effect.Effect<void, MailError | QueueError, ResourceId<`queue:${M["~spacefn/mailQueue"]}`>> =>
 		queueMail(mail, options, sendQueued);
 
-	/** @deprecated Use `Inbox.make(name, options)`. */
-	static get inbox() {
-		return Inbox.make;
-	}
-
 	/** A file to send with a Mailable, from its `attachments` option. */
 	static readonly attach = attach;
 
 	/** A file read from a Bucket when the Mailable is rendered: `Mail.attachFrom(Invoices, key)`. */
 	static readonly attachFrom = attachFrom;
 
-	/** @deprecated Use `Mailer.make(name, { domain })`. */
-	// oxlint-disable-next-line typescript/no-deprecated
-	static readonly sender = sender;
+	/** A driver that logs each message's recipients and subject instead of sending it. */
+	static readonly log: Layer.Layer<Mail> = Layer.succeed(Mail, logged({ preview: false }));
 
-	/** @deprecated Use `MailDriver.log`. */
-	static get log() {
-		return MailDriver.log;
-	}
-
-	/** @deprecated Use `MailDriver.platform`. */
-	static get platform() {
-		return MailDriver.platform;
-	}
-
-	/** @deprecated Use `MailDriver.memory`. */
-	static get memory() {
-		return MailDriver.memory;
-	}
-
-	/** @deprecated Use `MailDriver.cloudflare`. */
-	static get cloudflare() {
-		return MailDriver.cloudflare;
-	}
-
-	/** @deprecated Use `MailDriver.ses`. */
-	static get ses() {
-		return MailDriver.ses;
-	}
-
-	/** @deprecated Use `MailDriver.smtp`. */
-	static get smtp() {
-		return MailDriver.smtp;
-	}
-
-	/** @deprecated Use `MailDriver.resend`. */
-	static get resend() {
-		return MailDriver.resend;
-	}
-}
-
-/**
- * The Mail drivers: the Layers that provide the Mail Capability. Put one
- * after `platform(manifest)` in the entry's `services`.
- */
-export const MailDriver = {
-	/** Logs each message's recipients and subject instead of sending it. */
-	log: Layer.succeed(Mail, logged({ preview: false })),
-
-	/**
-	 * What the Platforms provide until a real driver follows. In `space dev` it
-	 * logs each message and keeps it for Observe's Mail previews; deployed, each
-	 * send fails with a `MailError` that says the App has no driver.
-	 */
-	platform: (manifest: { readonly dev?: boolean | undefined }): Layer.Layer<Mail> =>
-		Layer.succeed(Mail, manifest.dev === true ? logged({ preview: true }) : missing),
-
-	/** Records each message in `MailOutbox` instead of sending it. */
-	memory: Layer.effectContext(
+	/** A driver that keeps each message, for tests: `app.mail.sent` reads them. */
+	static readonly memory: Layer.Layer<Mail | MailOutbox> = Layer.effectContext(
 		Effect.sync(() => {
 			const sent: SentMail[] = [];
 			return Context.make(Mail, {
 				send: (message) => Effect.sync(() => void sent.push(message)),
 			}).pipe(Context.add(MailOutbox, { sent: Effect.sync(() => [...sent]) }));
 		}),
-	),
+	);
 
 	/**
-	 * Sends through Cloudflare Email Service from the Mailer's domain, on
-	 * Cloudflare: the Mailer's `send_email` binding. `space dev` sends to
-	 * Alchemy's local stand-in.
-	 */
-	cloudflare: <Name extends string>(
-		mailer: MailerResource<Name>,
-		options?: CloudflareMailOptions,
-	): Layer.Layer<Mail, never, ResourceId<`mailer:${Name}`> | SendEmailBindings> =>
-		Layer.effect(
-			Mail,
-			Effect.gen(function* () {
-				return yield* cloudflare(yield* mailer, options);
-			}),
-		),
-
-	/**
-	 * Sends through Amazon SES from the Mailer's domain, on any Platform. Set
-	 * `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION`.
-	 */
-	ses: <Name extends string>(
-		mailer: MailerResource<Name>,
-		options?: SesOptions,
-	): Layer.Layer<Mail, never, ResourceId<`mailer:${Name}`> | HttpClient.HttpClient> =>
-		Layer.effect(
-			Mail,
-			Effect.gen(function* () {
-				return yield* ses(yield* mailer, options);
-			}),
-		),
-
-	/**
-	 * Sends through an SMTP server, on Bun and in `space dev`: not on
-	 * Workers, which have no node:net.
+	 * A driver that sends through an SMTP server, on Bun and in `space dev`:
+	 * not on Workers, which have no node:net. With no options it reads
+	 * `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`,
+	 * `MAIL_FROM_ADDRESS` and `MAIL_FROM_NAME` when it sends.
 	 *
 	 * ```ts
-	 * MailDriver.smtp({ host: "smtp.example.com", auth: { user: "shop", password: Env.secret("SMTP_PASSWORD") }, from: "hello@example.com" })
+	 * Mail.smtp({ host: "localhost", port: 1025, tls: "none" }) // Mailpit
 	 * ```
 	 */
-	smtp: <E = never, R = never>(options: SmtpOptions<E, R>): Layer.Layer<Mail, E, R> =>
-		Layer.effect(Mail, smtp(options)),
+	static readonly smtp = <E = never, R = never>(
+		options?: SmtpOptions<E, R>,
+	): Layer.Layer<Mail, E, R> => Layer.effect(Mail, smtp(options));
 
 	/**
-	 * Sends through Resend's HTTP API. A send that fails for a while (a 429, a
-	 * 5xx, a network error) is tried again, under one `Idempotency-Key` so Resend
-	 * mails it once.
+	 * A driver that sends through Resend's HTTP API. With no options it reads
+	 * `RESEND_KEY`, `MAIL_FROM_ADDRESS` and `MAIL_FROM_NAME` when it sends. A
+	 * send that fails for a while (a 429, a 5xx, a network error) is tried
+	 * again, under one `Idempotency-Key` so Resend mails it once.
 	 */
-	resend: <E = never, R = never>(
-		options: ResendOptions<E, R>,
-	): Layer.Layer<Mail, E, R | HttpClient.HttpClient> => Layer.effect(Mail, resend(options)),
-} as const;
+	static readonly resend = <E = never, R = never>(
+		options?: ResendOptions<E, R>,
+	): Layer.Layer<Mail, E, R | HttpClient.HttpClient> => Layer.effect(Mail, resend(options));
 
-/** Declares a **Mailer**, the Resource a Mail driver sends from. */
-export const Mailer = { make: makeMailer } as const;
+	/**
+	 * A driver that sends through Amazon SES, on any Platform. With no options
+	 * it reads `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`,
+	 * `MAIL_FROM_ADDRESS` and `MAIL_FROM_NAME` when it sends.
+	 */
+	static readonly ses = (options?: SesOptions): Layer.Layer<Mail, never, HttpClient.HttpClient> =>
+		Layer.effect(Mail, ses(options));
+}
+
+/**
+ * @internal What the Platforms provide until a real driver follows. In `space
+ * dev` it logs each message and keeps it for Observe's Mail previews;
+ * deployed, each send fails with a `MailError` that says the App has no driver.
+ */
+export const platformMail = (manifest: { readonly dev?: boolean | undefined }): Layer.Layer<Mail> =>
+	Layer.succeed(Mail, manifest.dev === true ? logged({ preview: true }) : missing);
 
 /** Declares an **Inbox**, the Resource that receives mail. */
 export const Inbox = {

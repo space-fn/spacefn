@@ -9,7 +9,6 @@ import {
 } from "effect/http";
 
 import type { SpaceApp } from "../app.ts";
-import type { SpaceError } from "../errors.ts";
 import { chainOverrides, CurrentLocale, CurrentLocalePath, LangModules } from "../lang/lang.ts";
 import { DEFAULT_SOURCES, resolveLocale, setAppLocales, splitLocalePath } from "../lang/locale.ts";
 import { OVERRIDES_PATH, overridesOf } from "../lang/overrides.ts";
@@ -34,6 +33,7 @@ import { buildApi, serveRpc } from "./api.ts";
 import { blobRoute } from "./blob-route.ts";
 import { csrf } from "./csrf.ts";
 import { errorPagesOf, htmlErrorPages } from "./error-pages.ts";
+import type { SpaceError } from "./errors.ts";
 import { healthRoute, pingsOf } from "./health.ts";
 import { inboxRoute } from "./inbox-route.ts";
 import { maintenance } from "./maintenance.ts";
@@ -333,7 +333,7 @@ export const outerMiddleware = (options: SpaceApp["options"]): readonly Middlewa
 	...(options.before ?? []),
 ];
 
-/** The client's address, when the server knows it, for `clientAddress`. */
+/** The client's address, when the server knows it, for `Input.clientAddress`. */
 class ClientIp extends Context.Service<ClientIp, string | undefined>()("spacefn/ClientIp") {}
 
 /**

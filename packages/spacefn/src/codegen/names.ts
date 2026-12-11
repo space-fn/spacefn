@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 import { CODE_FILE } from "./route-path.ts";
 
 const UNIT_NAME = /^[a-z][a-z0-9-]*$/;

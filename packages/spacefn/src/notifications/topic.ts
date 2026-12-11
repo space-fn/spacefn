@@ -18,7 +18,7 @@ export const recipientOf = (to: object): { readonly type: string; readonly id: s
 
 /**
  * The topic a Recipient's stored notifications change on: a live Query with
- * `refreshOn: ({ user }) => [Notification.topic(user)]` runs again for that
+ * `refreshOn: ({ user }) => [Live.notifications(user)]` runs again for that
  * Recipient only, when one is stored or read.
  */
 export const topic = (to: object): LiveTopic => {

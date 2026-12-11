@@ -11,8 +11,15 @@ import {
 	Stream,
 } from "effect";
 import * as Redis from "effect/persistence/Redis";
-import { Bus, BusError, type BusShape } from "spacefn";
-import { joinOver, presenceTopic } from "spacefn/internal/runtime";
+import { BusError } from "spacefn";
+import {
+	BusService as Bus,
+	type BusShape,
+	joinOver,
+	presenceTopic,
+} from "spacefn/internal/runtime";
+
+import { RedisPrefix } from "./redis-prefix.ts";
 
 /**
  * How many messages of a topic wait for a subscriber that reads slower than they
@@ -26,9 +33,6 @@ export const PRESENCE_REFRESH = Duration.seconds(15);
 export const PRESENCE_GONE_MILLIS = 30_000;
 /** A topic's Presence hash outlives its last refresh by this long, then Redis drops it. */
 const PRESENCE_KEEP_MILLIS = 2 * PRESENCE_GONE_MILLIS;
-
-const channel = (topic: string) => `space:bus:${topic}`;
-const presenceKey = (topic: string) => `space:presence:${topic}`;
 
 interface Topic {
 	readonly pubsub: PubSub.PubSub<string>;
@@ -60,6 +64,9 @@ export const busLayer: Layer.Layer<Bus, never, Redis.Redis> = Layer.effect(
 	Bus,
 	Effect.gen(function* () {
 		const redis = yield* Redis.Redis;
+		const prefix = yield* RedisPrefix;
+		const channel = (topic: string) => `${prefix}bus:${topic}`;
+		const presenceKey = (topic: string) => `${prefix}presence:${topic}`;
 		const topics = new Map<string, Topic>();
 		const lock = yield* Semaphore.make(1);
 
@@ -166,8 +173,8 @@ export const busLayer: Layer.Layer<Bus, never, Redis.Redis> = Layer.effect(
 			);
 
 		const join = joinOver(bus, {
-			add: (topic, { conn, member }) => store(topic, conn, member),
-			remove: (topic, { conn }) => remove(topic, conn),
+			join: (topic, { conn, member }) => store(topic, conn, member),
+			leave: (topic, { conn }) => remove(topic, conn),
 			list: (topic) =>
 				Effect.flatMap(Clock.currentTimeMillis, (now) =>
 					Effect.map(entries(topic), (all) =>

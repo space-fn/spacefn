@@ -19,6 +19,12 @@ export const renderManifest = (plan: AppPlan): string => {
 	};
 	const from = (file: string) => fromSpace(file, plan.out);
 
+	// The databases first: each puts its queries on its config/db.ts export, which a
+	// route may call as it loads.
+	const db = plan.db.map(
+		(d, i) =>
+			`\t\t{ name: ${str(d.name)}, driver: ${str(d.driver)}, binding: ${str(d.binding)}, ${d.open === "manual" ? 'open: "manual", ' : ""}module: ${use(`db${i}`, `./db/${d.name}.ts`)} },`,
+	);
 	const routes = plan.routes.map((route, i) => {
 		const fields = [
 			`path: ${str(route.path)}`,
@@ -50,13 +56,9 @@ export const renderManifest = (plan: AppPlan): string => {
 	);
 	const resources = plan.resources.map(({ exportName }) => `\t\t${exportName},`);
 	const queued = plan.queued.map((file, i) => `\t\t${use(`queued${i}`, from(file))},`);
-	const db = plan.db.map(
-		(d, i) =>
-			`\t\t{ name: ${str(d.name)}, driver: ${str(d.driver)}, binding: ${str(d.binding)}, ${d.open === "manual" ? 'open: "manual", ' : ""}module: ${use(`db${i}`, `./db/${d.name}.ts`)} },`,
-	);
 	// Observe's own Database, whose class is written by hand in spacefn.
 	if (plan.observe) {
-		imports.push('import { ObserveDb } from "spacefn/observe/runtime";');
+		imports.push('import { ObserveDb } from "spacefn/internal/observe";');
 		db.unshift(
 			`\t\t{ name: "observe", driver: ${str(plan.observe.driver)}, binding: "DB_OBSERVE", module: { default: ObserveDb } },`,
 		);
@@ -97,6 +99,7 @@ export const renderManifest = (plan: AppPlan): string => {
 		"export const manifest = {",
 		`\tname: ${str(plan.name)},`,
 		`\tplatform: ${str(plan.platform)},`,
+		"\tcapabilities: platform,",
 		`\tdev: ${plan.mode === "dev"},`,
 		...list("routes", routes),
 		...ui,
@@ -123,6 +126,8 @@ export const renderManifest = (plan: AppPlan): string => {
 		`/// <reference path="${plan.out ? "../" : "./"}lang.d.ts" />`,
 		`/// <reference path="${plan.out ? "../" : "./"}register.d.ts" />`,
 		'import type { SpaceManifest } from "spacefn";',
+		// The spacefn Vite plugin points it at the App's Platform; App.entry provides it.
+		'import { platform } from "spacefn/platform";',
 		...resourceImports,
 		...imports,
 		"",
@@ -135,16 +140,40 @@ const union = (names: readonly string[]) =>
 	names.length === 0 ? "never" : names.map((name) => str(name)).join(" | ");
 
 /**
- * The names the project declares, as `Register` unions: Event tags, which a
+ * The databases, by name, as `DatabaseRegistry`, and the names the project
+ * declares, as `Register` unions: Event tags, which a
  * Live Query's `refreshOn` may name, and the folders of `modules/`, which
  * `App.make({ modules })` may list.
  */
 export const renderRegister = (plans: readonly AppPlan[]): string => {
 	const events = [...new Set(plans.flatMap((plan) => plan.events ?? []))].sort();
 	const modules = [...new Set(plans.flatMap((plan) => plan.modules ?? []))].sort();
+	// A database several Apps use is the same in each: the first App's types it.
+	const databases = new Map<string, { db: AppPlan["db"][number]; out: string }>();
+	for (const plan of plans)
+		for (const db of plan.db)
+			if (!databases.has(db.name)) databases.set(db.name, { db, out: plan.out });
+	const dbs = [...databases.values()].map(({ db, out }, i) => ({
+		db,
+		from: `./${out ? `${out}/` : ""}db/${db.name}.ts`,
+		alias: `Db${i}`,
+	}));
 	return [
 		GENERATED,
+		...dbs.map(
+			({ from, alias }) =>
+				`import type { Queries as ${alias}Queries, Tables as ${alias}Tables } from ${str(from)};`,
+		),
 		"export {};",
+		"",
+		'declare module "spacefn" {',
+		"\tinterface DatabaseRegistry {",
+		...dbs.map(
+			({ db, alias }) =>
+				`\t\t${str(db.name)}: { queries: ${alias}Queries; tables: ${alias}Tables; driver: ${str(db.driver)} };`,
+		),
+		"\t}",
+		"}",
 		"",
 		'declare module "spacefn/ui" {',
 		"\tinterface Register {",

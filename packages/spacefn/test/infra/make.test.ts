@@ -67,8 +67,8 @@ describe("addImports", () => {
 	});
 
 	it("adds a default import, and imports to a file without any", () => {
-		expect(addImports("const x = 1;\n", [{ from: "#space/db/main.ts", default: "MainDb" }])).toBe(
-			'import MainDb from "#space/db/main.ts";\n\nconst x = 1;\n',
+		expect(addImports("const x = 1;\n", [{ from: "#config/db.ts", names: ["Main"] }])).toBe(
+			'import { Main } from "#config/db.ts";\n\nconst x = 1;\n',
 		);
 	});
 });

@@ -1,10 +1,12 @@
 /**
  * The contract between generated code and the Platforms. `space gen` writes
  * `.space/manifest.ts` (`.space/<app>/manifest.ts` with several Apps) as a
- * value of this type; `spacefn/cloudflare/runtime` and `spacefn/bun/runtime`
+ * value of this type; `spacefn/internal/cloudflare` and `spacefn/internal/bun`
  * turn it into a running App. Module types make a wrong export a type error
  * in the generated file, so the editor flags it.
  */
+import type { Layer } from "effect";
+
 import type { DatabaseClass, DbOpen } from "./db/database.ts";
 import type { DbDriver } from "./db/resource.ts";
 import type { DocsBundle } from "./docs.ts";
@@ -90,7 +92,7 @@ export interface ManifestDb {
 	readonly name: string;
 	readonly driver: DbDriver;
 	readonly binding: string;
-	/** `manual`: `resources(manifest)` leaves it to the app to open. Default `startup`. */
+	/** `manual`: `App.entry` leaves it to the app to open. Default `startup`. */
 	readonly open?: DbOpen;
 	/** The generated `.space/db/<name>.ts` module; its default export is the database class. */
 	readonly module: { readonly default: DatabaseClass };
@@ -109,6 +111,11 @@ export interface SpaceManifest {
 	readonly name: string;
 	/** Its Platform's name, for telemetry. */
 	readonly platform?: string;
+	/**
+	 * Its Platform's Capabilities: `platform` from `spacefn/platform`, which the
+	 * spacefn Vite plugin points at the App's Platform. `App.entry` provides them.
+	 */
+	readonly capabilities?: (manifest: SpaceManifest) => Layer.Any;
 	/** Whether `space gen` wrote it for `space dev`. */
 	readonly dev?: boolean;
 	readonly routes: readonly ManifestRoute[];

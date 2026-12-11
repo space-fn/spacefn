@@ -31,6 +31,8 @@ const main: PlannedDb = {
 	migrateOn: "startup",
 	open: "startup",
 	binding: "DB_MAIN",
+	file: "config/db.ts",
+	exportName: "Main",
 	migrations: [
 		{ id: "0001_todos", sql: "CREATE TABLE todos (id INTEGER PRIMARY KEY);" },
 		{ id: "0002_tags", sql: "CREATE TABLE tags (id INTEGER PRIMARY KEY);" },

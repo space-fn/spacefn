@@ -8,7 +8,7 @@ import { Form, Page } from "spacefn/ui";
 import { SignUp } from "#modules/users/api.ts";
 import { backTo, Visit, withTo } from "#modules/users/visit.ts";
 
-const SignUpForm = Form.of(SignUp, {
+const SignUpForm = Form.make(SignUp, {
 	required: { name: "Enter your name", email: "Enter your email", password: "Pick a password" },
 	precheck: ["email"],
 });

@@ -1,11 +1,11 @@
 import { Effect, Schema } from "effect";
 import { Bus } from "spacefn";
 
+import { Main } from "#infra/db.ts";
 import { Question } from "#infra/env.ts";
-import MainDb from "#space/db/main.ts";
 
-/** The Bus topic each vote is announced on. */
-export const TOPIC = "poll";
+/** Where each vote is announced, for the open pages. */
+export const Voted = Bus.make("poll", { message: Schema.Literal("voted") });
 
 /** The poll's question, from infra/env.ts. */
 export const question = Effect.gen(function* () {
@@ -40,9 +40,8 @@ export interface Result {
 }
 
 /** Each answer with its votes, in the order of {@link CHOICES}. */
-export const results: Effect.Effect<readonly Result[], unknown, MainDb> = Effect.map(
-	MainDb.tally(),
-	(rows) => {
+export const results: Effect.Effect<readonly Result[], unknown, typeof Main.Identifier> =
+	Effect.map(Main.tally(), (rows) => {
 		const votes = new Map(rows.map((row) => [row.choice, row.n]));
 		const total = rows.reduce((sum, row) => sum + row.n, 0);
 		return choiceIds.map((id) => {
@@ -54,9 +53,8 @@ export const results: Effect.Effect<readonly Result[], unknown, MainDb> = Effect
 				percent: total === 0 ? 0 : Math.round((n / total) * 100),
 			};
 		});
-	},
-);
+	});
 
 /** Counts a vote, and tells every open page. */
 export const vote = (choice: Choice) =>
-	MainDb.addVote({ choice }).pipe(Effect.andThen(Bus.publish(TOPIC, "voted")));
+	Main.addVote({ choice }).pipe(Effect.andThen(Voted.publish("voted")));

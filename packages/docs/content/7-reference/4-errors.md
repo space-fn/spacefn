@@ -83,7 +83,7 @@ Found by `space gen` and the `migrate` commands, or when a database opens.
 | `DB_EXPORT`              | The generated database module is out of date: run `space gen`.                                              |
 | `DB_TRANSACTION`         | A transaction was asked of a D1 database, which has none.                                                   |
 | `DB_PARAM_TYPE`          | A query's `@param` has an unknown type.                                                                     |
-| `DB_QUERY_RESERVED`      | A query file or folder has a name the database class already uses.                                          |
+| `DB_QUERY_RESERVED`      | A query file or folder has a name the database already uses.                                                |
 | `MIGRATION_NAME`         | A migration file is not named `YYYY_MM_DD_HHMMSS_name.ts`.                                                  |
 | `MIGRATION_LOAD`         | A migration file threw while it was loaded.                                                                 |
 | `MIGRATION_EXPORT`       | A migration file has no `Migration.make(...)` default export.                                               |
@@ -137,7 +137,7 @@ Raised when the App starts or while it runs.
 | `GEN_WRITE`            | `space gen` could not write into `.space/`.                                                                              |
 | `MAKE`                 | A `make:` command can't write what was asked: the name can't be used or is taken, or the module or database isn't there. |
 | `CONSOLE_LOAD`         | A file in `console/` threw while it was loaded.                                                                          |
-| `CONSOLE_DEFAULT`      | A file in `console/` doesn't default-export a `Console.command`.                                                         |
+| `CONSOLE_DEFAULT`      | A file in `console/` doesn't default-export a `Console.make`.                                                            |
 | `CONSOLE_ARGS`         | A console command got arguments that don't fit its flags.                                                                |
 | `JOBS_FAILED`          | `space jobs:retry` or `jobs:forget` wasn't told which Jobs, or found no failed Job with that id.                         |
 | `SCHEDULE_RUN`         | `space schedule:run` got a task name or number the App doesn't schedule.                                                 |
@@ -149,8 +149,8 @@ Raised when the App starts or while it runs.
 | `DEV_PORT_UNAVAILABLE` | `space dev` can't listen on the port: something else has it.                                                             |
 | `BUILD_TEST_MODE`      | A build was started with `--mode test`, which would ship the memory Platform.                                            |
 | `DEPLOY_ENV_INVALID`   | A deploy was stopped because the App can't start with the stage's variables.                                             |
-| `DEPLOY_ENV_RESERVED`  | On Cloudflare, a variable has the name of one of the Worker's bindings (`KV`, `BLOB`, a database's or a queue's).        |
-| `DEPLOY_BIND_RESERVED` | On Cloudflare, an App's `bind` names a binding spacefn makes (`KV`, `BLOB`, a database's or a queue's).                  |
+| `DEPLOY_ENV_RESERVED`  | On Cloudflare, a variable has the name of one of the Worker's bindings (`KV`, a bucket's, a database's or a queue's).    |
+| `DEPLOY_BIND_RESERVED` | On Cloudflare, an App's `bind` names a binding spacefn makes (`KV`, a bucket's, a database's or a queue's).              |
 | `DEPLOY_BIND_VALUE`    | On Bun, an App's `bind` gives something other than a string: bind its URL.                                               |
 | `DEPLOY_DOMAIN_SHARED` | On Cloudflare, two Apps would deploy to the `domain` of one Platform: give each App its own.                             |
 | `DEPLOY_WAF_DOMAIN`    | On Cloudflare, `waf` is set on a Platform with no `domain` to protect.                                                   |

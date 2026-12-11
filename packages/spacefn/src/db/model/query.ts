@@ -1,7 +1,7 @@
 import { Effect, Option, Schema, Stream } from "effect";
 import type { SqlError, Statement } from "effect/sql";
 
-import { NotFound } from "../../errors.ts";
+import { NotFound } from "../../http/errors.ts";
 import { counted, withStatement, type Statement as AtomicStatement } from "../atomic.ts";
 import { guarded } from "../connection.ts";
 import { connectionOf } from "../database.ts";

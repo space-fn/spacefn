@@ -126,7 +126,7 @@ export interface LiveQueryOptions<
 	 * the Bus Capability. Each run checks `access` again. Fresh while open.
 	 *
 	 * A function picks them for each caller, once `access` has let them in:
-	 * `({ user }) => [Notification.topic(user)]` runs again only for the
+	 * `({ user }) => [Live.notifications(user)]` runs again only for the
 	 * user a notification was sent to.
 	 */
 	readonly refreshOn:
@@ -251,7 +251,7 @@ export interface CommandOptions<
 	/**
 	 * Gives it a `precheck` Query: the server validates some fields of a
 	 * payload, e.g. "that email is taken", and never runs the handler. A
-	 * `Form.of` form asks it, debounced, as the user fills those fields in.
+	 * `Form.make` form asks it, debounced, as the user fills those fields in.
 	 */
 	readonly precheck?: Pre;
 }
@@ -329,7 +329,7 @@ export const makeCommand = <
 > & {
 	readonly [ApiTypeId]: ApiInfo;
 	readonly access: A;
-	/** The fields the payload has, for `Form.of`. */
+	/** The fields the payload has, for `Form.make`. */
 	readonly fields: In;
 } & (Pre extends true ? { readonly precheck: Precheck<Name, In> } : {}) => {
 	if (isKitCommandName(name)) throw new Error(`Command ${name} is the Kit's: give it another name`);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Fiber, Ref, Stream } from "effect";
+import { Effect, Fiber, Ref, Schema, Stream } from "effect";
 
+import { Bus as Typed } from "../src/services/bus-make.ts";
 import { Bus } from "../src/services/bus.ts";
 
 describe("Bus.memory", () => {
@@ -55,5 +56,31 @@ describe("Bus.memory", () => {
 			);
 			expect(seen).toEqual([1, 2, 3]);
 		}).pipe(Effect.provide(Bus.memory)),
+	);
+});
+
+describe("Bus.make", () => {
+	const Moved = Typed.make("moved", {
+		message: Schema.Struct({ x: Schema.Number, at: Schema.Date }),
+	});
+
+	it.effect("publishes and subscribes through the message's Schema", () =>
+		Effect.gen(function* () {
+			const messages = yield* Moved.subscribe;
+			const at = new Date("2026-01-02T03:04:05.000Z");
+			yield* Moved.publish({ x: 1, at });
+			expect(yield* Stream.runCollect(Stream.take(messages, 1))).toEqual([{ x: 1, at }]);
+		}).pipe(Effect.scoped, Effect.provide(Bus.memory)),
+	);
+
+	it.effect("skips a message that doesn't decode", () =>
+		Effect.gen(function* () {
+			const messages = yield* Moved.subscribe;
+			yield* Bus.publish("bus:moved", "{}");
+			yield* Moved.publish({ x: 2, at: new Date(0) });
+			expect(yield* Stream.runCollect(Stream.take(messages, 1))).toEqual([
+				{ x: 2, at: new Date(0) },
+			]);
+		}).pipe(Effect.scoped, Effect.provide(Bus.memory)),
 	);
 });

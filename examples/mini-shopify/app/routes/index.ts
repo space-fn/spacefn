@@ -3,8 +3,8 @@
 import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Router, UiSchema } from "effect/ui";
+import { Ui } from "spacefn/kit";
 import { Form, Page } from "spacefn/ui";
-import { Ui } from "spacefn/ui/kit";
 
 import { frame, shopHref } from "#lib/ui/frame.ts";
 import { CreateShop, ListShops } from "#modules/shops/api.ts";
@@ -14,7 +14,7 @@ import { AppRoute } from "#space/ui/routes.ts";
 
 const Navigation = Router.navigable(AppRoute);
 
-const ShopForm = Form.of(CreateShop, {
+const ShopForm = Form.make(CreateShop, {
 	required: { name: "Give the shop a name", slug: "Give the shop an address" },
 });
 

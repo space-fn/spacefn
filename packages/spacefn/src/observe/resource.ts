@@ -5,7 +5,7 @@ import { Duration } from "effect";
 import { APP, type App } from "../apps.ts";
 import type { DurationInput } from "../duration.ts";
 import type { EnvInfo } from "../env.ts";
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 import { INFRA, resourceInfo, type Resource, type ResourceInfo } from "../resource.ts";
 import type { Check, User } from "../ui/access.ts";
 

@@ -22,9 +22,9 @@ import { RpcClient, RpcSerialization } from "effect/rpc";
 import { appServices, type SpaceApp } from "../app.ts";
 import { APP, type App } from "../apps.ts";
 import { Auth } from "../auth/auth.ts";
-import { SpaceError } from "../errors.ts";
 import { firstOf } from "../http/api.ts";
 import { httpLayer, outerMiddleware, routerConfig } from "../http/app.ts";
+import { SpaceError } from "../http/errors.ts";
 import { EventListeners } from "../jobs/event.ts";
 import {
 	JobDispatcher,
@@ -38,7 +38,7 @@ import type { AnyNotification } from "../notifications/notification.ts";
 import { NotificationRecorder, type SentNotification } from "../notifications/recorder.ts";
 import { generateKey } from "../services/crypt.ts";
 import { fake as fakeHttp, TestHttp, type HttpFake, type SentRequest } from "../services/http.ts";
-import { MailOutbox, type SentMail, MailDriver } from "../services/mail/index.ts";
+import { Mail, MailOutbox, type SentMail } from "../services/mail/index.ts";
 import type { User } from "../ui/access.ts";
 import {
 	apiGroup,
@@ -49,12 +49,7 @@ import {
 	type ApiService,
 } from "../ui/api.ts";
 
-export {
-	memoryCapabilities,
-	memoryDatabase,
-	memoryPostgres,
-	platform as memoryPlatform,
-} from "./platform.ts";
+export { memoryCapabilities, memoryDatabase, memoryPostgres, memoryPlatform } from "./platform.ts";
 export type { SentMail } from "../services/mail/index.ts";
 
 const ORIGIN = "http://app.test";
@@ -195,8 +190,8 @@ const entryOf = (app: App): Effect.Effect<SpaceApp, SpaceError> =>
 		const module = yield* Effect.promise(load);
 		if (!isSpaceApp(module.default))
 			return yield* testError(
-				`The entry.ts of the App "${name}" doesn't export app(manifest, ...) by default`,
-				"Export the App with: export default app(manifest, { ... })",
+				`The entry.ts of the App "${name}" doesn't export App.entry(manifest, ...) by default`,
+				"Export the App with: export default App.entry(manifest, { ... })",
 			);
 		return module.default;
 	});
@@ -315,7 +310,7 @@ export const testApp = <R = never>(
 			notifications.push(sent);
 		});
 		const fakes = Layer.mergeAll(
-			MailDriver.memory,
+			Mail.memory,
 			dispatcher,
 			recordEvents,
 			recordNotifications,

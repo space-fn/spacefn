@@ -51,7 +51,7 @@ const BOUNDARIES: Record<Area, Boundary> = {
 	core: {
 		forbid: [ALCHEMY, CLOUDFLARE, NODE_PLATFORM, PLATFORM, INFRA],
 		runtimeForbid: [NODE],
-		// MailDriver.smtp loads node:net only when it sends, so it never runs on a Worker.
+		// Mail.smtp loads node:net only when it sends, so it never runs on a Worker.
 		nodeOnly: /^(codegen\/|services\/mail\/smtp\.ts$)/,
 		reaches: ["sql"],
 	},
@@ -103,7 +103,7 @@ describe("importsOf", () => {
 			`const m = await import("alchemy");`,
 			`const n = require("node:fs");`,
 			`import {\n  multi,\n  line,\n} from "@effect/platform-bun";`,
-			`const template = 'import { worker } from "spacefn/cloudflare/runtime";';`,
+			`const template = 'import { worker } from "spacefn/internal/cloudflare";';`,
 		].join("\n");
 		expect(importsOf(source).sort()).toEqual(
 			[

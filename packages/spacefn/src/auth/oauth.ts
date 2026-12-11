@@ -351,5 +351,5 @@ const facebook = (client: OAuthClient & { readonly graphVersion?: string }) => {
 	);
 };
 
-/** Sign-in with Google, GitHub and Facebook. `oauthProvider` builds others. */
-export const OAuth = { google, github, facebook } as const;
+/** Sign-in with Google, GitHub and Facebook. `OAuth.provider` builds others. */
+export const OAuth = { google, github, facebook, provider: oauthProvider } as const;

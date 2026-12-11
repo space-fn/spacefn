@@ -1,6 +1,12 @@
 import { Config, Effect, Option, Redacted, Stream } from "effect";
-import { Blob, BlobError, type BlobObject, type BlobShape, type OpenedBlob } from "spacefn";
-import { presignS3Put, type S3Target } from "spacefn/internal/runtime";
+import { BlobError, type Blob, type BlobShape, type OpenedBlob } from "spacefn";
+import {
+	blobListLimit,
+	checkBlobKey,
+	presignS3Put,
+	sizedBlobStream,
+	type S3Target,
+} from "spacefn/internal/runtime";
 
 /** Object storage from Laravel Cloud's keys, or `None` when `AWS_BUCKET` is unset. */
 export const s3Config = Effect.gen(function* () {
@@ -89,7 +95,7 @@ export const s3Blob = (
 		[S3_NATIVE]: { client, prefix },
 		put: (key, body, options) =>
 			Effect.gen(function* () {
-				yield* Blob.checkKey(key);
+				yield* checkBlobKey(key);
 				const type = options?.contentType ? { type: options.contentType } : {};
 				if (!Stream.isStream(body))
 					return yield* attempt("put", key, () =>
@@ -100,7 +106,7 @@ export const s3Blob = (
 						),
 					);
 				// A stream that fails, or comes up short of its size, aborts the upload: the old object stays.
-				const stream = Stream.toReadableStream(Blob.sizedStream(key, body, options));
+				const stream = Stream.toReadableStream(sizedBlobStream(key, body, options));
 				yield* attempt("put", key, () => client.write(prefix + key, new Response(stream), type));
 			}).pipe(Effect.asVoid),
 		open: (key) =>
@@ -121,12 +127,12 @@ export const s3Blob = (
 				const response = await fetchObject(key);
 				if (!response) return Option.none();
 				const body = new Uint8Array(await response.arrayBuffer());
-				return Option.some<BlobObject>({ ...about(key, response), body, size: body.byteLength });
+				return Option.some<Blob>({ ...about(key, response), body, size: body.byteLength });
 			}),
 		delete: (key) => attempt("delete", key, () => client.delete(prefix + key)),
 		list: (options) =>
 			attempt("list", options?.prefix ?? "", async () => {
-				const limit = Blob.listLimit(options);
+				const limit = blobListLimit(options);
 				const keys: string[] = [];
 				let continuationToken: string | undefined;
 				while (keys.length < limit) {

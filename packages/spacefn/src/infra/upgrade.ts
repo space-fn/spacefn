@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { Console, Effect, Exit } from "effect";
-import { SpaceError } from "spacefn";
+import { SpaceError } from "spacefn/internal/runtime";
 
 import { DOCS_PACKAGE } from "./docs.ts";
 import { findLockfile, installCommand, type PackageManager } from "./package-manager.ts";

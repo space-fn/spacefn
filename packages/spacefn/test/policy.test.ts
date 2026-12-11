@@ -4,8 +4,8 @@ import { Effect, Exit, Layer, Option, Schema } from "effect";
 import { Auth } from "../src/auth/auth.ts";
 import { Policy } from "../src/auth/policy.ts";
 import { Role } from "../src/auth/role.ts";
-import { Forbidden, NotFound, Unauthorized } from "../src/errors.ts";
 import { runCheck } from "../src/http/access.ts";
+import { Forbidden, NotFound, Unauthorized } from "../src/http/errors.ts";
 import type { Access } from "../src/ui/access.ts";
 import { Command } from "../src/ui/define.ts";
 

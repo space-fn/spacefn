@@ -54,7 +54,7 @@ Each takes `{ default }`, or `{ optional: true }` for a value that is `undefined
 
 ## `db.ts`
 
-One Resource per database. Its migrations, queries and seed are in [`database/<name>/`](1-database.md):
+One Resource per database. Its migrations, queries and seed are in [`database/<name>/`](1-database.md), and `space gen` puts its queries on the export, so code calls `Main.listTodos()`:
 
 ```ts [config/db.ts]
 import { Database } from "spacefn";
@@ -64,11 +64,11 @@ export const Main = Database.make("main", { dialect: "postgres" });
 
 A Postgres database is at `DATABASE_URL`, which Laravel Cloud sets when you attach one, and another one at `DATABASE_URL_<NAME>` (`DATABASE_URL_ANALYTICS`). Without one, it is [PGlite](https://pglite.dev) in `.space/`, so local work and tests need no server.
 
-| Option      | Values                                                                                                          |
-| ----------- | --------------------------------------------------------------------------------------------------------------- |
-| `dialect`   | `postgres`, or `sqlite` (the default, through libSQL at `DB_<NAME>_URL`, a file in `.space/data` without one)   |
-| `migrateOn` | `startup` (the default): pending migrations run as the app starts. `call`: only when you run `MainDb.migrate()` |
-| `open`      | `startup` (the default): the entry opens it. `manual`: your code opens it, as for one database per tenant       |
+| Option      | Values                                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------- |
+| `dialect`   | `postgres`, or `sqlite` (the default, through libSQL at `DB_<NAME>_URL`, a file in `.space/data` without one) |
+| `migrateOn` | `startup` (the default): pending migrations run as the app starts. `call`: only when you run `Main.migrate()` |
+| `open`      | `startup` (the default): the entry opens it. `manual`: your code opens it, as for one database per tenant     |
 
 A name is lowercase letters, digits and `-`, starting with a letter.
 

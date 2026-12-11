@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { HttpServerRequest } from "effect/http";
 
-import { Forbidden } from "../errors.ts";
+import { Forbidden } from "./errors.ts";
 import { middleware, type Middleware } from "./middleware.ts";
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -60,7 +60,7 @@ export const isSameSite = (
  *
  * ```ts
  * // app/entry.ts
- * export default app(manifest, { csrf: { cookie: "__Host-session" } });
+ * export default App.entry(manifest, { csrf: { cookie: "__Host-session" } });
  * ```
  */
 export const csrf = (options: CsrfOptions = {}): Middleware =>

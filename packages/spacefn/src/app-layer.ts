@@ -4,7 +4,7 @@ import type { DbConnection } from "./db/connection.ts";
 import type { DatabaseClass } from "./db/database.ts";
 import { DOCS, type DocsBundle, type DocsSite } from "./docs.ts";
 import { Env, type AnyEnvVar } from "./env.ts";
-import { SpaceError } from "./errors.ts";
+import { SpaceError } from "./http/errors.ts";
 import type { ManifestDb, ManifestDocs, Unchecked } from "./manifest.ts";
 import { INFRA, type Resource } from "./resource.ts";
 import type { Queue } from "./services/queue.ts";
@@ -131,7 +131,7 @@ const isEnvVar = (resource: Resource): resource is AnyEnvVar => resource[INFRA].
 /**
  * The services of every Resource the App lists in `infra/app.ts`: its env
  * variables, queues and databases, and only those. For the entry's
- * `services`, after the Platform's `platform(manifest)`.
+ * `services`, after the Platform `App.entry` puts first.
  */
 export const resources = (manifest: {
 	readonly resources: readonly Resource[];

@@ -9,7 +9,7 @@ import {
 	MailError,
 	MailOutbox,
 	renderMail,
-	MailDriver,
+	platformMail,
 } from "../src/services/mail/index.ts";
 import { MiB } from "../src/services/mail/message.ts";
 
@@ -154,7 +154,7 @@ describe("Mail attachments", () => {
 			yield* send;
 			const sent = yield* (yield* MailOutbox).sent;
 			expect(sent[0]!.attachments).toHaveLength(2);
-		}).pipe(Effect.provide([invoices, MailDriver.memory])),
+		}).pipe(Effect.provide([invoices, Mail.memory])),
 	);
 
 	it.effect("keeps the attachments' names on the span in space dev", () =>
@@ -178,7 +178,7 @@ describe("Mail attachments", () => {
 			expect(JSON.parse(attributes["mail.attachments"] as string)).toEqual([
 				{ filename: "a.pdf", contentType: "application/pdf", size: 3 },
 			]);
-		}).pipe(Effect.withSpan("Mail Test"), Effect.provide(MailDriver.platform({ dev: true }))),
+		}).pipe(Effect.withSpan("Mail Test"), Effect.provide(platformMail({ dev: true }))),
 	);
 
 	it.effect("sends cc, bcc, reply_to and base64 attachments to Resend", () =>
@@ -201,7 +201,7 @@ describe("Mail attachments", () => {
 				bcc: ["audit@example.com"],
 			}).pipe(
 				Effect.provide(
-					MailDriver.resend({ apiKey: Redacted.make("re_test"), from: "hello@example.com" }).pipe(
+					Mail.resend({ apiKey: Redacted.make("re_test"), from: "hello@example.com" }).pipe(
 						Layer.provide(client),
 					),
 				),

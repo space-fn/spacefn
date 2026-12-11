@@ -1,6 +1,10 @@
 import { Cause, Context, Effect, Option, Schema, SchemaIssue } from "effect";
 import { HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http";
 
+import { escapeHtml, Html } from "../html.ts";
+import { errorPageNode } from "../kit/components/error-page/error-page.ts";
+import { render } from "../kit/core/html.ts";
+import { kitLocale, kitText } from "../kit/lang.ts";
 import {
 	BadRequest,
 	httpStatus,
@@ -8,11 +12,7 @@ import {
 	NotFound,
 	SpaceError,
 	type HttpError,
-} from "../errors.ts";
-import { escapeHtml, Html } from "../html.ts";
-import { errorPageNode } from "../kit/components/error-page/error-page.ts";
-import { render } from "../kit/core/html.ts";
-import { kitLocale, kitText } from "../kit/lang.ts";
+} from "./errors.ts";
 
 /** An HTML response. */
 export const htmlResponse = (

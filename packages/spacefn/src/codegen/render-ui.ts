@@ -115,7 +115,7 @@ const renderClient = (lang: boolean, pathPrefix: boolean) =>
 		lang
 			? 'import { apiClient, translationLayer } from "spacefn/internal/ui";'
 			: 'import { apiClient } from "spacefn/internal/ui";',
-		'import { defineGestures } from "spacefn/ui/client";',
+		'import { defineGestures } from "spacefn/kit/client";',
 		"",
 		...(lang ? ['import * as lang from "../lang/index.ts";'] : []),
 		'import { api } from "./api.ts";',

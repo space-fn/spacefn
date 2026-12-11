@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { HttpServerRequest } from "effect/http";
 
-import { BadRequest, PayloadTooLarge, UnsupportedMediaType } from "../errors.ts";
+import { BadRequest, PayloadTooLarge, UnsupportedMediaType } from "./errors.ts";
 
 export interface BodyLimits {
 	/** Largest accepted body, in bytes. Default 1 MiB, or the largest file plus 1 MiB for multipart. */

@@ -3,7 +3,8 @@
 // call Locale.switch in the browser.
 import { Effect, Schema } from "effect";
 import { HttpServerRequest } from "effect/http";
-import { Endpoint, Locale, redirect } from "spacefn";
+import { Endpoint, redirect } from "spacefn";
+import { Locale } from "spacefn/ui";
 
 import { backTo } from "#modules/users/visit.ts";
 import { locales } from "#space/lang/index.ts";

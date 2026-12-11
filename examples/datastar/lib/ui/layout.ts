@@ -1,5 +1,5 @@
-import { html, type HtmlValue } from "spacefn";
 import { assets } from "spacefn/assets";
+import { html, type HtmlValue } from "spacefn/html";
 
 /**
  * Datastar with Rocket, from the CDN: the bundle includes Datastar, so it loads

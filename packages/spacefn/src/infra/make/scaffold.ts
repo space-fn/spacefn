@@ -9,18 +9,19 @@ import { dirname, join } from "node:path";
 
 import { Effect, Option } from "effect";
 import { Argument, Flag } from "effect/cli";
-import { dbClassName } from "spacefn/internal/codegen";
 
 import { pickFolder, testedApp } from "./auth.ts";
 import {
 	addImports,
 	className,
+	dbExport,
 	generator,
 	type Import,
 	makeError,
 	moduleName,
 	pascal,
 	pickDb,
+	resourceDir,
 	tableName,
 	words,
 	type Written,
@@ -244,7 +245,11 @@ const findRelated = (
 		const db =
 			declared === null
 				? undefined
-				: new RegExp(`import ${declared[2]} from "#space/db/(\\w+)\\.ts"`).exec(source)?.[1];
+				: new RegExp(`export const ${declared[2]} = Database\\.make\\(\\s*["']([\\w-]+)["']`).exec(
+						yield* Effect.promise(() =>
+							readFile(join(root, resourceDir(root), "db.ts"), "utf8").catch(() => ""),
+						),
+					)?.[1];
 		return {
 			Model,
 			module,
@@ -267,9 +272,15 @@ export interface Names {
 	readonly Plural: string;
 	readonly table: string;
 	readonly db: string;
+	/** The database's export, e.g. `Main`, and where code imports it from. */
+	readonly Db: { readonly name: string; readonly from: string };
 }
 
-export const namesOf = (Name: string, db: string): Names => {
+export const namesOf = (
+	Name: string,
+	db: string,
+	Db: Names["Db"] = { name: pascal(db), from: "#config/db.ts" },
+): Names => {
 	const module = moduleName(Name);
 	return {
 		Name,
@@ -278,6 +289,7 @@ export const namesOf = (Name: string, db: string): Names => {
 		Plural: pascal(module),
 		table: tableName(Name),
 		db,
+		Db,
 	};
 };
 
@@ -300,12 +312,11 @@ export const modelsSource = (
 	fields: readonly Field[],
 	related: ReadonlyMap<string, Related>,
 ) => {
-	const Db = dbClassName(names.db);
 	const imports: Import[] = [];
 	if (fields.some((f) => f.kind === "belongsTo" || MAPPINGS[f.type].model.startsWith("Schema")))
 		imports.push({ from: "effect", names: ["Schema"] });
 	imports.push({ from: "spacefn", names: ["Model"] });
-	imports.push({ from: `#space/db/${names.db}.ts`, default: Db });
+	imports.push({ from: names.Db.from, names: [names.Db.name] });
 	for (const target of related.values())
 		if (target.module !== undefined && target.module !== names.module)
 			imports.push({ from: `#modules/${target.module}/models.ts`, names: [target.Model] });
@@ -320,6 +331,7 @@ export const modelsSource = (
 		modelCode({
 			Name: names.Name,
 			db: names.db,
+			Db: names.Db.name,
 			table: names.table,
 			fields: [
 				"id: Model.Id",
@@ -374,8 +386,9 @@ export const apiSource = (names: Names, fields: readonly Field[]) => {
 	return source(
 		[
 			{ from: "effect", names: ["Schema"] },
-			{ from: "spacefn/ui", names: ["Command", "NotFound", "Query"] },
-			{ from: "spacefn/ui/kit", names: ["Ui"] },
+			{ from: "spacefn/errors", names: ["NotFound"] },
+			{ from: "spacefn/ui", names: ["Command", "Query"] },
+			{ from: "spacefn/kit", names: ["Ui"] },
 			{ from: "./models.ts", names: [Name] },
 			{ from: "./policies.ts", names: [`${Name}Policy`] },
 		],
@@ -720,11 +733,11 @@ export const indexPageSource = (names: Names, fields: readonly Field[]) => {
 			{ from: "effect", names: ["Option", "Schema"] },
 			{ from: "effect/ui", names: ["Command", "UiSchema"] },
 			{ from: "spacefn/ui", names: ["Form", "Page"] },
-			{ from: "spacefn/ui/kit", names: ["Ui"] },
+			{ from: "spacefn/kit", names: ["Ui"] },
 			{ from: `#modules/${module}/api.ts`, names: [q.create, q.delete, q.list] },
 		],
 		[
-			`const ${Form} = Form.of(${q.create});`,
+			`const ${Form} = Form.make(${q.create});`,
 			"",
 			`const empty = ${Form}.init({ ${fields.map((field) => `${keyOf(field)}: ${blank(field)}`).join(", ")} });`,
 			"",
@@ -813,11 +826,11 @@ export const showPageSource = (names: Names, fields: readonly Field[]) => {
 			{ from: "effect", names: ["Option", "Schema"] },
 			{ from: "effect/ui", names: ["Command", "UiSchema"] },
 			{ from: "spacefn/ui", names: ["Form", "Page"] },
-			{ from: "spacefn/ui/kit", names: ["Ui"] },
+			{ from: "spacefn/kit", names: ["Ui"] },
 			{ from: `#modules/${module}/api.ts`, names: [`${Name}View`, q.show, q.update].sort() },
 		],
 		[
-			`const ${Form} = Form.of(${q.update});`,
+			`const ${Form} = Form.make(${q.update});`,
 			"",
 			`/** The form for a ${Name}: its fields as the server sends them. */`,
 			`const formOf = (${name}: ${Name}View) => ${Form}.init(Schema.encodeSync(${Name}View)(${name}));`,
@@ -1013,7 +1026,7 @@ export default generator({
 			const Name = yield* className(input.name, "Model");
 			const fields = yield* parseFields(input.fields);
 			const db = yield* pickDb(root, Option.getOrUndefined(input.db));
-			const names = namesOf(Name, db);
+			const names = namesOf(Name, db, dbExport(root, db));
 			const related = new Map<string, Related>();
 			for (const field of fields)
 				if (field.kind === "belongsTo" && !related.has(field.Model))

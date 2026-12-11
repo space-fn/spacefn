@@ -194,10 +194,10 @@ export default [
 ```ts [app/routes/admin/_middleware.ts]
 import { Effect } from "effect";
 import { HttpServerResponse } from "effect/http";
-import { middleware } from "spacefn";
+import { Middleware } from "spacefn";
 
 // Every page and Endpoint under /admin refuses to be shown in a frame.
-export default middleware((next) =>
+export default Middleware.make((next) =>
 	Effect.map(next, HttpServerResponse.setHeader("x-frame-options", "DENY")),
 );
 ```
@@ -230,14 +230,13 @@ Imports from the app's root use [subpath imports](https://nodejs.org/api/package
 ```
 
 ```ts [modules/todos/todos.ts]
+import { Main } from "#config/db.ts"; // the database for database/main/
 import { Greeting } from "#config/env.ts"; // a Resource from config/
 import { formatDate } from "#lib/format.ts"; // shared code
-import MainDb from "#space/db/main.ts"; // the generated database for database/main/
 
 import { Todo } from "./models.ts"; // inside the feature: a relative import
 ```
 
-- `#space/db/<name>.ts` is the generated database for `database/<name>/`.
 - `#config/...` is a Resource, such as `Greeting` or `Main`.
 - `#modules/...` and `#lib/...` are your own code. Add a line for another folder if you need one, such as `"#ui/*": "./src/ui/*"`.
 - `spacefn/assets` gives `assets("site", ...)`, the `<script>` and `<link>` tags of `app/assets/` entries, for a Datastar page (see [Frontend](6-guides/4-frontend.md#loading-entries)). The Vite plugin provides it.

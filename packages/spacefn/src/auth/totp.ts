@@ -136,4 +136,12 @@ const uri = (options: {
 };
 
 /** Time-based one-time codes (RFC 6238) for authenticator-app 2FA. */
-export const Totp = { newSecret, code, verify, uri, recoveryCodes } as const;
+export const Totp = {
+	newSecret,
+	code,
+	verify,
+	uri,
+	recoveryCodes,
+	base32Encode,
+	base32Decode,
+} as const;

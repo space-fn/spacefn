@@ -5,8 +5,8 @@
 import { Effect, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { BadRequest, Forbidden, NotFound } from "../errors.ts";
 import { isSameSite } from "../http/csrf.ts";
+import { BadRequest, Forbidden, NotFound } from "../http/errors.ts";
 import { handleErrors } from "../http/respond.ts";
 import { CHANNELS_PATH, type ChannelInfo } from "./channel.ts";
 import { sseResponse } from "./sse.ts";

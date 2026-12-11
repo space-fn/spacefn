@@ -19,8 +19,8 @@ describe("spacefnFile", () => {
 				name: "spacefn",
 				type: "module",
 				exports: {
-					"./ui/client": { types: "./dist/kit/client.d.mts", import: "./dist/kit/client.mjs" },
-					"./ui/kit.css": "./dist/kit/kit.css",
+					"./kit/client": { types: "./dist/kit/client.d.mts", import: "./dist/kit/client.mjs" },
+					"./kit.css": "./dist/kit/kit.css",
 				},
 			}),
 		);
@@ -29,8 +29,8 @@ describe("spacefnFile", () => {
 
 	it("finds an import-only export and a plain one of an installed spacefn", () => {
 		const file = spacefnFile(root);
-		expect(file("spacefn/ui/client")).toMatch(/node_modules\/spacefn\/dist\/kit\/client\.mjs$/);
-		expect(file("spacefn/ui/kit.css")).toMatch(/node_modules\/spacefn\/dist\/kit\/kit\.css$/);
+		expect(file("spacefn/kit/client")).toMatch(/node_modules\/spacefn\/dist\/kit\/client\.mjs$/);
+		expect(file("spacefn/kit.css")).toMatch(/node_modules\/spacefn\/dist\/kit\/kit\.css$/);
 		expect(() => file("spacefn/nope")).toThrow("spacefn does not export spacefn/nope");
 	});
 });

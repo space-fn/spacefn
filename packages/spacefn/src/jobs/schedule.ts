@@ -1,6 +1,6 @@
 import { Cron, Effect, Exit, Option, Predicate, Result } from "effect";
 
-import { RateLimiter } from "../services/rate-limiter.ts";
+import { RateLimitStore } from "../services/rate-limit.ts";
 import type { AnyJob, DispatchOptions } from "./job.ts";
 
 /**
@@ -79,13 +79,15 @@ export interface ScheduleBuilder {
 		effect: Effect.Effect<void, E, R>,
 		options?: { readonly name?: string },
 	) => Scheduled<R>;
-	/** Queues `job` on the schedule, with `payload`. */
+	/** Queues `job` on the schedule, with `payload`; a Job with no fields takes none. */
 	readonly dispatch: <J extends AnyJob>(
 		job: J,
-		...payload: J extends { dispatch(payload: infer P, options?: DispatchOptions): any }
-			? {} extends P
-				? [payload?: P]
-				: [payload: P]
+		...payload: J extends { dispatch(...args: infer A): any }
+			? A extends [payload: infer P, options?: DispatchOptions]
+				? [payload: P]
+				: A extends [payload?: infer P, options?: DispatchOptions]
+					? [payload?: P]
+					: never
 			: never
 	) => Scheduled<
 		J extends { dispatch(...args: any[]): Effect.Effect<any, any, infer R> } ? R : never
@@ -340,8 +342,8 @@ const CLAIM_MILLIS = 60 * 60_000;
 /**
  * {@link runSchedule}, once for the trigger of `cron` at `at`: a Platform may
  * deliver a trigger twice, and the second finds the first's claim in the
- * RateLimiter and runs nothing. `at` must be the time the trigger was for, the
- * same on each delivery. With no RateLimiter, or one that can't answer, the
+ * RateLimitStore and runs nothing. `at` must be the time the trigger was for, the
+ * same on each delivery. With no RateLimitStore, or one that can't answer, the
  * tasks run: twice is better than never.
  */
 export const runScheduleOnce = (
@@ -350,7 +352,7 @@ export const runScheduleOnce = (
 	at: Date,
 ): Effect.Effect<void, never, any> =>
 	Effect.gen(function* () {
-		const limiter = yield* Effect.serviceOption(RateLimiter);
+		const limiter = yield* Effect.serviceOption(RateLimitStore);
 		if (Option.isSome(limiter)) {
 			const key = `space:schedule:${cron}:${at.getTime()}`;
 			const hit = yield* Effect.exit(limiter.value.hit(key, CLAIM_MILLIS));

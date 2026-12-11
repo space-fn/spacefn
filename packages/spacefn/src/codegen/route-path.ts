@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 
 /** Which `space` mode a file is limited to, from a `.dev.ts` / `.prod.ts` suffix. */
 export type Mode = "dev" | "prod";

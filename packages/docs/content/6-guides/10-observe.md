@@ -21,7 +21,7 @@ export const Dashboard = Observe.make("observe", { token: Env.secret("OBSERVE_TO
 
 The app reports to it, and Observe is an App of its own: build it with `bun space build --app observe`, into `dist/observe/`, and deploy it as a second Laravel Cloud application from the same repository. Set `OBSERVE_TOKEN` on both, and `SPACE_OBSERVE_URL` on the App to Observe's URL. Observe keeps its Database in the Postgres at `DATABASE_URL_OBSERVE`, or in PGlite in the data folder without one. Laravel Cloud's own Logs and Metrics work without it.
 
-In a Cloudflare Stack, list it in the Stack's `apps` and in the `uses` of each App that should report to it; an App that doesn't list it sends nothing to it. `telemetry(manifest)` in `app/entry.ts` does the sending; it still honours `OTEL_EXPORTER_OTLP_ENDPOINT`, so you can report to Observe and another OpenTelemetry backend at once.
+In a Cloudflare Stack, list it in the Stack's `apps` and in the `uses` of each App that should report to it; an App that doesn't list it sends nothing to it. The telemetry `App.entry` puts under every App does the sending; it still honours `OTEL_EXPORTER_OTLP_ENDPOINT`, so you can report to Observe and another OpenTelemetry backend at once.
 
 `space dev` runs Observe beside your Apps, at `http://localhost:4318/`, or on the port after the one you give `--port`. It keeps every trace there, in a SQLite file in `.space/`, and opens without a token while `OBSERVE_TOKEN` isn't set. Its Mail screen shows the mail an App without a Mail driver sent, in dev only, and each mail's log line says where: `Mail to ada@example.com: Reset your password (preview at http://localhost:4318/mail)`.
 
@@ -31,7 +31,7 @@ Each App that uses Observe sends it OpenTelemetry over HTTP every few seconds, w
 
 ```mermaid
 flowchart LR
-  browser["Browser"] -->|errors| app["Your App<br/>telemetry(manifest)"]
+  browser["Browser"] -->|errors| app["Your App<br/>App.entry telemetry"]
   app -->|"OTLP: /v1/traces, /v1/logs, /v1/metrics"| observe["Observe App"]
   observe -->|"exception groups, hourly rollups"| db[("Observe's Database")]
   observe -->|"sampled spans, logs, metrics"| store[("Telemetry store")]
@@ -76,7 +76,7 @@ A request span holds the request's URL with the values of query parameters that 
 import { Layer } from "effect";
 import { UrlParams } from "effect/http";
 
-app(manifest, {
+App.entry(manifest, {
 	services: [Layer.succeed(UrlParams.CurrentRedactedNames, ["invite", /_key$/])],
 });
 ```

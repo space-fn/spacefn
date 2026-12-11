@@ -8,7 +8,7 @@ import { Context, Effect, Option } from "effect";
 import { HttpServerResponse } from "effect/http";
 
 import type { Translations } from "../db/model/translated.ts";
-import type { SpaceError } from "../errors.ts";
+import type { SpaceError } from "../http/errors.ts";
 import type { Kv, KvError } from "../services/kv.ts";
 import { activeLang, type LoadedLang, type Messages } from "./active.ts";
 import { format, type Values } from "./format.ts";

@@ -1,8 +1,8 @@
 /*
- * spacefn/ui/kit.css: the Kit's stylesheet. Import it first, then the App's
+ * spacefn/kit.css: the Kit's stylesheet. Import it first, then the App's
  * theme.css, both unlayered after it, so the App's CSS wins:
  *
- *   @import "spacefn/ui/kit.css";
+ *   @import "spacefn/kit.css";
  *   @import "./theme.css";
  */
 @layer ui.fonts, ui.theme, ui.base, ui.components, ui.utilities;

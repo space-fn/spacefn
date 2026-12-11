@@ -1,8 +1,8 @@
 // A Page: the server renders it and the browser hydrates it.
 import { Schema } from "effect";
 import { Head, UiSchema } from "effect/ui";
+import { Ui } from "spacefn/kit";
 import { Page } from "spacefn/ui";
-import { Ui } from "spacefn/ui/kit";
 
 const Message = UiSchema.TaggedEnum({ ClickedIncrement: {}, ClickedDecrement: {} });
 

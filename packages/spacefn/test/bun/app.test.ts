@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { app, clientAddress, Endpoint, resources, type SpaceManifest } from "spacefn";
+import { App, Endpoint, Input, type SpaceManifest } from "spacefn";
 import { database } from "spacefn/internal/runtime";
 
 import { bunApp, platform } from "../../src/bun/app.ts";
@@ -13,8 +13,7 @@ process.env.SPACE_DATA_DIR = `${dir}/app`;
 const empty = { name: "t", middleware: [], resources: [], db: [] } as const;
 
 /** The manifest run as the scaffolded app/entry.ts runs it. */
-const run = (manifest: SpaceManifest) =>
-	bunApp(app(manifest, { services: [platform(manifest), resources(manifest)] }));
+const run = (manifest: SpaceManifest) => bunApp(App.entry({ ...manifest, capabilities: platform }));
 
 class CfDb extends database<CfDb, {}>()({ name: "cf", migrations: [], queries: {} }) {}
 
@@ -29,7 +28,7 @@ describe("app", () => {
 					file: "app/routes/ip.ts",
 					module: {
 						default: Endpoint.get({ access: "anyone" }).handle(() =>
-							Effect.map(clientAddress, (ip) => ({ ip })),
+							Effect.map(Input.clientAddress, (ip) => ({ ip })),
 						),
 					},
 				},

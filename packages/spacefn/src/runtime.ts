@@ -1,6 +1,6 @@
-// For generated code and the Platforms' runtimes (spacefn/cloudflare/runtime, spacefn/bun/runtime), not for app code.
+// For generated code and the Platforms' runtimes (spacefn/internal/cloudflare, spacefn/internal/bun), not for app code.
 export { delayMillis, encodeBody, queueBinding } from "./services/queue.ts";
-export { RateLimiter, type RateHit, type RateLimiterShape } from "./services/rate-limiter.ts";
+export { RateLimitStore, type RateHit, type RateLimitStoreShape } from "./services/rate-limit.ts";
 export {
 	describeFailed,
 	FailedJobs,
@@ -19,12 +19,14 @@ export {
 	BasinPipelines,
 	pipelinesOf,
 } from "./observe/basin.ts";
+export { blobBytes, blobListLimit, checkBlobKey, sizedBlobStream } from "./services/blob.ts";
 export { bucketBinding, bucketUploadsBinding } from "./services/bucket.ts";
 export { Images, ImagesError, type Image, type ImageTransform } from "./services/images.ts";
 export { presignS3Put, type S3Target } from "./services/s3-presign.ts";
 export { httpLayer, routerConfig, webHandler } from "./http/app.ts";
 export { databases, DbConnector, StartupMigrations } from "./app-layer.ts";
 export { appServices } from "./app.ts";
+export { formatSpaceError, SpaceError } from "./http/errors.ts";
 export { HSTS, SECURITY_HEADERS } from "./http/middleware.ts";
 export { OnError } from "./http/respond.ts";
 export { internalError } from "./http/middleware.ts";
@@ -67,7 +69,7 @@ export type { DatabaseInfo } from "./db/resource.ts";
 export type { AnyEnvVar, EnvInfo } from "./env.ts";
 export { envExample } from "./env.ts";
 export type { BucketInfo } from "./services/bucket.ts";
-export { mailerBinding, type MailerInfo } from "./services/mail/mailer.ts";
+export { mailerBinding, type MailerInfo, type MailerResource } from "./services/mail/mailer.ts";
 export {
 	handlerFor,
 	receiveMail,
@@ -75,7 +77,12 @@ export {
 	type InboxHandler,
 	type InboxInfo,
 } from "./services/mail/inbox.ts";
-export { SendEmailBindings } from "./services/mail/cloudflare.ts";
+export {
+	Mailer,
+	SendEmailBindings,
+	type CloudflareMailOptions,
+} from "./services/mail/cloudflare.ts";
+export { platformMail } from "./services/mail/index.ts";
 export type { QueueInfo } from "./services/queue.ts";
 export type { Unchecked } from "./manifest.ts";
 export {
@@ -91,6 +98,7 @@ export {
 } from "./db/connection.ts";
 export {
 	database,
+	defineDatabase,
 	makeDatabase,
 	type Database,
 	type DatabaseLayerOptions,
@@ -140,7 +148,16 @@ export {
 	type Observe,
 	type ObserveInfo,
 } from "./observe/resource.ts";
-export { joinOver, presenceTopic, type PresenceStore } from "./services/bus.ts";
+export {
+	Bus as BusService,
+	joinOver,
+	presenceTopic,
+	type BusShape,
+	type PresenceEntry,
+	type PresenceSignal,
+	type PresenceStore,
+} from "./services/bus.ts";
+export { Kv as KvService, type KvShape } from "./services/kv.ts";
 export { claimSocket, type ChannelSocket, type SocketSession } from "./realtime/websocket.ts";
 export { MAX_FRAME_BYTES } from "./realtime/channel.ts";
 export { CHANNELS_PATH } from "./realtime/channel.ts";

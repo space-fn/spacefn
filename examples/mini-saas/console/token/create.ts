@@ -5,7 +5,7 @@ import { User } from "#modules/users/models.ts";
 
 // space token:create --email ada@example.com [--write]: an API token for /api/v1, printed
 // once. It may read issues, and change them with --write. The account page makes them too.
-export default Console.command({
+export default Console.make({
 	description: "Issue an API token for /api/v1",
 	args: Schema.Struct({
 		email: Schema.String,

@@ -1,9 +1,10 @@
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { Effect, Layer, Option, Schema } from "effect";
 import { HttpServerRequest } from "effect/http";
 
-import { Feature, Kv, KvError } from "../src/index.ts";
+import { Feature, KvError } from "../src/index.ts";
 import { setByName } from "../src/services/feature.ts";
+import { Kv } from "../src/services/kv.ts";
 
 class User extends Schema.Class<User>("User")({ id: Schema.Number, email: Schema.String }) {}
 
@@ -59,16 +60,17 @@ describe("Feature", () => {
 		}).pipe(Effect.provide(Kv.memory)),
 	);
 
-	it.effect("activates per scope or for everyone, and forgets", () =>
+	it.effect("activates per scope or for everyone, and deletes", () =>
 		Effect.gen(function* () {
 			const Search = Feature.make("search", { per: User, key: (user) => user.email });
+			expectTypeOf(Search.name).toEqualTypeOf<"search">();
 			yield* Search.activate(bob);
 			expect(yield* Search.active(bob)).toBe(true);
 			expect(yield* Search.active(ada)).toBe(false);
 
 			yield* Search.deactivate();
 			expect(yield* Search.active(bob)).toBe(false);
-			yield* Search.forget();
+			yield* Search.delete();
 			expect(yield* Search.active(bob)).toBe(true);
 
 			// What `space feature:activate search --for ada@acme.test` does.
@@ -91,7 +93,7 @@ describe("Feature", () => {
 				expect(yield* Beta.active(ada)).toBe(false);
 				yield* Beta.deactivate();
 				yield* Beta.activate(bob);
-				yield* Beta.forget();
+				yield* Beta.delete();
 				expect(yield* Beta.active(bob)).toBe(true);
 			}).pipe(inRequest);
 			// Outside a request, each check reads the store.

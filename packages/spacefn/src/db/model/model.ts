@@ -2,7 +2,7 @@ import { DateTime, Effect, Option, Schema, type Context } from "effect";
 import { Model as EffectModel, type VariantSchema } from "effect/schema";
 import type { SqlError, Statement } from "effect/sql";
 
-import { NotFound, type PayloadTooLarge, type UnsupportedMediaType } from "../../errors.ts";
+import { NotFound, type PayloadTooLarge, type UnsupportedMediaType } from "../../http/errors.ts";
 import { defaultLocale } from "../../lang/lang.ts";
 import type { BlobError, PresignedUpload } from "../../services/blob.ts";
 import { AfterCommit } from "../after-commit.ts";
@@ -97,7 +97,7 @@ export interface ModelOptions<
 > {
 	/** The table its rows live in. */
 	readonly table: T;
-	/** The generated database class it belongs to, e.g. `PlatformDb` from `#space/db/platform`. */
+	/** The database it belongs to, e.g. `Main` from `#config/db.ts`. */
 	readonly db: D;
 	/** The field that identifies a row. Default `id`. */
 	readonly primaryKey?: P;

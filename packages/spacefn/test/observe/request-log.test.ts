@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { app, Endpoint, resources, type SpaceManifest } from "spacefn";
+import { App, Endpoint, type SpaceManifest } from "spacefn";
 
 import { bunApp, platform } from "../../src/bun/app.ts";
 import { Observe } from "../../src/observe/resource.ts";
@@ -60,7 +60,7 @@ const post = (body: string) =>
 describe("Observe's request log", () => {
 	it("leaves out the batches it takes, and keeps refused ones and other requests", async () => {
 		const handle = bunApp(
-			app(manifest, { services: [platform(manifest), resources(manifest), runtime] as never }),
+			App.entry({ ...manifest, capabilities: platform }, { services: [runtime] as never }),
 		);
 		expect((await handle.fetch(post(JSON.stringify({ resourceMetrics: [] })))).status).toBe(200);
 		expect(logged).toEqual([]);

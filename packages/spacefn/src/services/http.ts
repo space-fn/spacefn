@@ -14,7 +14,7 @@ import {
 import { CircuitBreaker } from "effect/persistence";
 
 import type { DurationInput } from "../duration.ts";
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 
 /** What a fake answers: a Response, or a function of the request. */
 export type FakeAnswer = Response | ((request: Request) => Response | Promise<Response>);
@@ -233,7 +233,7 @@ export interface BreakerOptions {
 	readonly reset: DurationInput;
 }
 
-/** How long `Http.client` and `MailDriver.resend` wait for a response's headers, unless told otherwise. */
+/** How long `Http.client` and `Mail.resend` wait for a response's headers, unless told otherwise. */
 export const DEFAULT_TIMEOUT: DurationInput = "30 seconds";
 
 export interface ClientOptions {

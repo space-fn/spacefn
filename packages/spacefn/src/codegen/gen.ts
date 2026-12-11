@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 
 import type { StackConfig } from "../app-config.ts";
-import type { SpaceError } from "../errors.ts";
+import type { SpaceError } from "../http/errors.ts";
 import { planDocs, renderDocs } from "./docs.ts";
 import { planApp, type AppPlan } from "./plan.ts";
 import { renderApp } from "./render.ts";

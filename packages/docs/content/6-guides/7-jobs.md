@@ -71,7 +71,7 @@ The entry of the App that runs it lists it in `jobs`:
 ```ts [app/entry.ts]
 import { CompleteTodo, SendDueMail } from "#modules/todos/jobs.ts";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	// ...
 	jobs: [CompleteTodo, SendDueMail],
 });
@@ -195,7 +195,7 @@ import { Effect } from "effect";
 import { TodoCompleted } from "#modules/todos/events.ts";
 import { PostToSlack } from "#modules/todos/notify.ts";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	// ...
 	jobs: [PostToSlack],
 	listen: [
@@ -204,7 +204,7 @@ export default app(manifest, {
 });
 ```
 
-A Job listener is queued with the Event's payload, so it must take the same fields. Any other listener, an Effect or a function of the Event, runs inline in the code that dispatched it. Every listener runs even when one fails; then `dispatch` fails with a `ListenerError` that holds each failure. The payload is checked against the Event's fields first: one that doesn't fit is a defect, and no listener runs. Each dispatch also reruns the [live Queries](3-pages.md#live-queries) that list the Event; with `{ topic: "workspace" }` after the fields, it reruns those that watch its workspace with `Event.topic` too.
+A Job listener is queued with the Event's payload, so it must take the same fields. Any other listener, an Effect or a function of the Event, runs inline in the code that dispatched it. Every listener runs even when one fails; then `dispatch` fails with a `ListenerError` that holds each failure. The payload is checked against the Event's fields first: one that doesn't fit is a defect, and no listener runs. Each dispatch also reruns the [live Queries](3-pages.md#live-queries) that list the Event; with `{ topic: "workspace" }` after the fields, it reruns those that watch its workspace with `Live.event` too.
 
 ## The schedule
 
@@ -227,17 +227,17 @@ export class SendDueMails extends Job.Class<SendDueMails>("SendDueMails")(
 ```
 
 ```ts [app/entry.ts]
-import { Schedule } from "spacefn";
+import { App, Schedule } from "spacefn";
 
 import { SendDueMails } from "#modules/todos/jobs.ts";
 import * as Todos from "#modules/todos/todos.ts";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	// ...
 	jobs: [SendDueMails],
 	schedule: [
 		Schedule.dailyAt("03:00").run(Todos.clearDone),
-		Schedule.dailyAt("08:00").timezone("Asia/Yangon").dispatch(SendDueMails, {}),
+		Schedule.dailyAt("08:00").timezone("Asia/Yangon").dispatch(SendDueMails),
 	],
 });
 ```
@@ -253,7 +253,7 @@ On Cloudflare these are Cron Triggers on the Worker. On Bun the schedule process
 What keeps a task from running twice differs by Platform:
 
 - **Bun** claims each minute in Redis, so processes that share it run a task once between them, and a task still running when it is due again skips that run, with a warning.
-- **Cloudflare** runs a trigger that is delivered twice once: the first delivery claims it in the RateLimiter. A task slower than its interval does run beside itself.
+- **Cloudflare** runs a trigger that is delivered twice once: the first delivery claims it in the RateLimitStore. A task slower than its interval does run beside itself.
 
 So keep a task shorter than its interval and safe to run twice, or have it only dispatch a Job.
 
@@ -282,41 +282,46 @@ An address is `ada@example.com` or `Ada <ada@example.com>`. A recipient or sende
 Until you add a driver, the Platforms send nothing: in `space dev` each message is logged and shown on Observe's Mail screen, and in a deployed App each send fails with a `MailError`, so a mail that went nowhere is never taken for one that left. Add a driver after `platform(manifest)` in the entry's `services` to send for real:
 
 ```ts [app/entry.ts]
-import { MailDriver } from "spacefn";
+import { App, Mail } from "spacefn";
 
-import { ResendKey } from "#config/env.ts";
-
-export default app(manifest, {
+export default App.entry(manifest, {
 	services: [
-		platform(manifest),
-		resources(manifest),
-		telemetry(manifest),
-		// Uses the HttpClient that platform(manifest) gives.
-		MailDriver.resend({ apiKey: ResendKey, from: "Todos <hello@example.com>" }),
+		// Uses the HttpClient the Platform gives.
+		Mail.resend(),
 	],
 });
 ```
 
-| Driver                                | Sends                                                    | Runs on    | Attachments up to |
-| ------------------------------------- | -------------------------------------------------------- | ---------- | ----------------- |
-| `MailDriver.log`                      | nothing: logs the recipients and subject                 | any        | any size          |
-| none, in `space dev`                  | nothing: logs it, and Observe shows a preview            | any        | any size          |
-| none, deployed                        | nothing: the send fails with a `MailError`               | any        |                   |
-| `MailDriver.memory`                   | nothing: records each message in `MailOutbox`, for tests | any        | any size          |
-| `MailDriver.resend({...})`            | through [Resend](https://resend.com)'s HTTP API          | any        | 28 MiB            |
-| `MailDriver.cloudflare(Outgoing)`     | through Cloudflare Email Service, from a Mailer          | Cloudflare | 18 MiB            |
-| `MailDriver.ses(Outgoing)`            | through Amazon SES, from a Mailer                        | any        | 28 MiB            |
-| `MailDriver.smtp({ host, from, ...})` | through an SMTP server                                   | Bun        | 18 MiB, or yours  |
+| Driver                  | Sends                                                       | Runs on    | Attachments up to |
+| ----------------------- | ----------------------------------------------------------- | ---------- | ----------------- |
+| `Mail.log`              | nothing: logs the recipients and subject                    | any        | any size          |
+| none, in `space dev`    | nothing: logs it, and Observe shows a preview               | any        | any size          |
+| none, deployed          | nothing: the send fails with a `MailError`                  | any        |                   |
+| `Mail.memory`           | nothing: records each message, for tests                    | any        | any size          |
+| `Mail.resend()`         | through [Resend](https://resend.com)'s HTTP API             | any        | 28 MiB            |
+| `Mail.ses()`            | through Amazon SES                                          | any        | 28 MiB            |
+| `Mail.smtp()`           | through an SMTP server                                      | Bun        | 18 MiB, or yours  |
+| `Mailer.mail(Outgoing)` | through Cloudflare Email Service, from a [Mailer](#mailers) | Cloudflare | 18 MiB            |
 
-The drivers were `Mail.log`, `Mail.resend` and so on; those names still work, deprecated, for one minor version.
+With no options, the drivers read the App's environment, as Laravel names it:
 
-After a 429, a 5xx or a network error `MailDriver.resend` tries twice more (`retries` changes it), then fails with a `MailError`. A send has 30 seconds in all (`timeout` changes it). Each send carries an `Idempotency-Key`, so Resend mails it once however often it is tried. The key is new for each `Mail.send`: in a Job, which can run again after a failure, pass your own, as `SendDueMail` does with ``idempotencyKey: `due/${todo.id}/${todo.dueOn}` ``, and Resend drops a repeat for 24 hours.
+| Variable                                                                        | Read by       | For                                      |
+| ------------------------------------------------------------------------------- | ------------- | ---------------------------------------- |
+| `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`                                           | all three     | the sender, when the Mailable names none |
+| `RESEND_KEY`                                                                    | `Mail.resend` | the API key                              |
+| `MAIL_HOST`, `MAIL_PORT`                                                        | `Mail.smtp`   | the server; the port defaults to 587     |
+| `MAIL_USERNAME`, `MAIL_PASSWORD`                                                | `Mail.smtp`   | signing in, when the server asks         |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_REGION` | `Mail.ses`    | the credentials and region               |
+
+An option given in code wins over its variable. They are read on each send, not when the App starts, so an App that never sends, such as one under test, needs none of them; a send without one fails with a `MailError` that names it.
+
+After a 429, a 5xx or a network error `Mail.resend` tries twice more (`retries` changes it), then fails with a `MailError`. A send has 30 seconds in all (`timeout` changes it). Each send carries an `Idempotency-Key`, so Resend mails it once however often it is tried. The key is new for each `Mail.send`: in a Job, which can run again after a failure, pass your own, as `SendDueMail` does with ``idempotencyKey: `due/${todo.id}/${todo.dueOn}` ``, and Resend drops a repeat for 24 hours.
 
 The limit counts a mail's attachments before base64 grows them by a third. A mail over its driver's fails at render with a `MailError` that names the file that takes it over, and the limit, before anything is sent.
 
 ### Recipients and attachments
 
-Beside `to`, the send options take `cc` and `bcc`, and a Mailable's class options take `replyTo`, each one address or a list. Every address gets the same check as `to`. A Bcc recipient gets the mail, but no header names them. Cloudflare takes one Reply-To address, so `MailDriver.cloudflare` fails a mail with more.
+Beside `to`, the send options take `cc` and `bcc`, and a Mailable's class options take `replyTo`, each one address or a list. Every address gets the same check as `to`. A Bcc recipient gets the mail, but no header names them. Cloudflare takes one Reply-To address, so `Mailer.mail` fails a mail with more.
 
 ```ts
 yield* Mail.send(new ExportMail({ key }), { to: user.email, cc: "archive@example.com" });
@@ -348,39 +353,34 @@ export class ExportMail extends Mailable.Class<ExportMail>("ExportMail")(
 
 ### Mailers
 
-`MailDriver.cloudflare` and `MailDriver.ses` send from your own domain, which a **Mailer** declares, in `config/`, with a name of its own:
+On Cloudflare, mail goes out from your own domain, which a **Mailer** declares, in `config/`, with a name of its own:
 
 ```ts [config/mail.ts]
-import { Mailer } from "spacefn";
+import { Mailer } from "spacefn/cloudflare/runtime";
 
 export const Outgoing = Mailer.make("outgoing", { domain: "mail.example.com" });
 ```
 
 ```ts [app/entry.ts]
+import { Mailer } from "spacefn/cloudflare/runtime";
+
 import { Outgoing } from "#config/mail.ts";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	services: [
-		platform(manifest),
-		resources(manifest),
-		// On Cloudflare:
-		MailDriver.cloudflare(Outgoing),
-		// Anywhere with the AWS_* variables:
-		// MailDriver.ses(Outgoing),
+		Mailer.mail(Outgoing),
 	],
 });
 ```
 
-The sender is `no-reply@<domain>` unless the driver's `from` or the Mailable's names another, which must be on the Mailer's domain. `Mail.sender({ domain })`, the old way to declare one, still works, deprecated, for one minor version. Deploying a Mailer:
+The sender is `no-reply@<domain>` unless `Mailer.mail`'s `from` or the Mailable's names another, which must be on the Mailer's domain. Deploying a Mailer turns on Email Service sending for the domain, in the zone it belongs to, and gives the App a `send_email` binding. Under `space dev` nothing is delivered: Alchemy's local email simulator keeps each message as a `.eml` file under `.alchemy/local/email`.
 
-- On Cloudflare, it turns on Email Service sending for the domain, in the zone it belongs to, and gives the App a `send_email` binding.
+`Mail.ses` signs its requests with the `AWS_*` variables, or takes `region` and `credentials` as options, and sends from `MAIL_FROM_ADDRESS` or `from`. Verify the sender's domain as an SES identity in your AWS account yourself, and add its DKIM records to your DNS.
 
-`MailDriver.ses` signs its requests with the `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` variables, and sends in `AWS_REGION`, or takes `region` and `credentials` as options. With SES, verify the domain as an SES identity in your AWS account yourself, and add its DKIM records to your DNS.
-
-`MailDriver.smtp` needs no Mailer: it signs in to any SMTP server, such as your provider's or a local Mailpit. It speaks TLS from the start on port 465, upgrades with STARTTLS elsewhere and fails when the server can't, and won't send a password without TLS. It needs `node:net`, so it doesn't run on Cloudflare.
+`Mail.smtp` signs in to any SMTP server, such as your provider's or a local Mailpit. It speaks TLS from the start on port 465, upgrades with STARTTLS elsewhere and fails when the server can't, and won't send a password without TLS. It needs `node:net`, so it doesn't run on Cloudflare.
 
 ```ts [app/entry.ts]
-MailDriver.smtp({
+Mail.smtp({
 	host: "smtp.example.com",
 	auth: { user: "todos", password: SmtpPassword },
 	from: "Todos <hello@example.com>",
@@ -438,7 +438,7 @@ const support = Support.handle((mail) =>
 	}),
 );
 
-export default app(manifest, { services: [...], inboxes: [support] });
+export default App.entry(manifest, { services: [...], inboxes: [support] });
 ```
 
 The handler gets the mail parsed: `from`, `to`, `subject`, `text`, `html`, `attachments`, `headers`, and `recipient`, the Inbox address it was delivered to. `help+order-7@in.example.com` reaches the `help@` handler, with the `+order-7` still in `recipient`. `From` alone can be forged, so `auth` gives the receiving server's SPF, DKIM and DMARC verdicts from `Authentication-Results`.
@@ -451,7 +451,7 @@ Each mail's original bytes are kept first, in a bucket the Inbox brings along (`
 
 `apex: true` receives on the zone itself (`example.com`). Its MX records then send every mail of the domain to the Inbox, so mail to the people there stops reaching them; without it, an Inbox on a zone's own domain fails the deploy.
 
-`Mail.inbox(...)` is the deprecated old name of `Inbox.make(...)`. Deploying an Inbox:
+Deploying an Inbox:
 
 - On Cloudflare, it turns on Email Routing for the zone, and for the subdomain when the Inbox has one, and routes each address to the App's Worker. The Worker's `email` handler runs the Inbox's handler.
 - On Bun, the App takes mail at `POST /_space/inbox?to=<address>&from=<address>`, whose body is the raw message, once `INBOX_SECRET` is set: a relay that receives your MX (Resend, Postmark, an SES rule calling a small forwarder) posts each mail there, signed as [Standard Webhooks](https://www.standardwebhooks.com) or Svix sign them with that `whsec_` secret. An unsigned post, or one more than five minutes old, gets a 401; without `INBOX_SECRET` the route doesn't exist. The answer says what the handler did, `{ rejected, forwarded }`, for the relay to act on.
@@ -524,9 +524,8 @@ The `database` Delivery stores rows in the `notifications` table of the Recipien
 | `Notification.markRead(user, id)`                    | marks one read; an id of another Recipient's does nothing                           |
 | `Notification.markAllRead(user)`                     | marks all of them read                                                              |
 | `Notification.prune(User, { olderThan: "30 days" })` | deletes read ones older than that; schedule it yourself                             |
-| `Notification.topic(user)`                           | the user's live topic, for a Query's `refreshOn`                                    |
 
-Storing or marking one tells the Recipient's topic on the [Bus](6-services.md#bus), so a live Query that watches it updates the open bells at once; see [Pages](3-pages.md#live-queries).
+Storing or marking one tells the Recipient's topic on the [Bus](6-services.md#bus), so a live Query that watches it with `Live.notifications(user)` from `spacefn/ui` updates the open bells at once; see [Pages](3-pages.md#live-queries).
 
 `list` is for the bell's "see all" page. It reads through the ORM's [`paginate`](5-database.md#pagination), so it gives `{ rows, total, page, perPage, pages }`, which a pager needs:
 

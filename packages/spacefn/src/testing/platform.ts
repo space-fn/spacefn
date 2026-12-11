@@ -13,27 +13,25 @@ import { applyMigrations, type MigrationScript } from "../db/migrate.ts";
 import { pglite } from "../db/pglite.ts";
 import { dialectOf } from "../db/resource.ts";
 import type { ManifestDb, SpaceManifest, Unchecked } from "../manifest.ts";
-import { Blob } from "../services/blob.ts";
 import { Bucket } from "../services/bucket.ts";
 import { Bus } from "../services/bus.ts";
 import { testClientLayer } from "../services/http.ts";
 import { Images } from "../services/images.ts";
 import { Kv } from "../services/kv.ts";
 import { Lock } from "../services/lock.ts";
-import { MailDriver } from "../services/mail/index.ts";
+import { Mail } from "../services/mail/index.ts";
 import { Queue } from "../services/queue.ts";
-import { RateLimiter } from "../services/rate-limiter.ts";
+import { RateLimitStore } from "../services/rate-limit.ts";
 
-/** Kv, Blob, Bucket, Queue, Bus, RateLimiter, Lock and Mail, in memory. */
+/** Kv, Bucket, Queue, Bus, RateLimitStore, Lock and Mail, in memory. */
 export const memoryCapabilities = Layer.mergeAll(
-	Blob.memory,
 	Bucket.memory,
 	Bus.memory,
 	Kv.memory,
 	Queue.memory,
-	RateLimiter.memory,
+	RateLimitStore.memory,
 	Lock.memory,
-	MailDriver.memory,
+	Mail.memory,
 	Images.unchanged,
 );
 
@@ -79,6 +77,6 @@ const connect = (db: Unchecked<ManifestDb>) => {
 		: memoryDatabase(migrations);
 };
 
-/** The memory Platform's Capabilities, for the entry's `services`: `platform(manifest)` in tests. */
-export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
+/** The memory Platform's Capabilities: what `spacefn/platform` is in tests. */
+export const memoryPlatform = (_manifest: Pick<SpaceManifest, "resources">) =>
 	Layer.mergeAll(memoryCapabilities, testClientLayer, Layer.succeed(DbConnector, connect));

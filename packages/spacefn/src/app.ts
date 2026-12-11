@@ -1,6 +1,7 @@
 import { Layer } from "effect";
 import { Statement } from "effect/sql";
 
+import { resources } from "./app-layer.ts";
 import type { DurationInput } from "./duration.ts";
 import type { CsrfOptions } from "./http/csrf.ts";
 import type { Middleware } from "./http/middleware.ts";
@@ -20,6 +21,7 @@ import { queuedNotificationJobs } from "./notifications/send.ts";
 import { INFRA } from "./resource.ts";
 import type { InboxHandler, InboxRequirements } from "./services/mail/inbox.ts";
 import { queuedMailJobs } from "./services/mail/index.ts";
+import { telemetry } from "./telemetry.ts";
 
 /** Options only the Bun Platform reads. */
 export interface BunOptions {
@@ -50,10 +52,9 @@ export interface CloudflareOptions {
 
 export interface AppOptions {
 	/**
-	 * The App's services, in order: each layer can use the ones before it, and
-	 * routes, pages, Jobs, schedules and listeners can use them all. Start with
-	 * the Platform's `platform(manifest)`, then `resources(manifest)`,
-	 * telemetry and your own.
+	 * The App's own services, in order: each layer can use the ones before it, and
+	 * routes, pages, Jobs, schedules and listeners can use them all. The Platform's
+	 * Capabilities, the Resources the App lists and telemetry come first, from the manifest.
 	 */
 	readonly services?: readonly Layer.Any[];
 	/**
@@ -67,18 +68,18 @@ export interface AppOptions {
 	readonly listen?: readonly Listening[];
 	/** What runs on each mail an Inbox receives: `Support.handle(mail => ...)`. */
 	readonly inboxes?: readonly InboxHandler[];
-	/** Middleware around every request, outside `app/routes/_middleware.ts`: `staticFiles()`, ... */
+	/** Middleware around every request, outside `app/routes/_middleware.ts`: `Middleware.staticFiles()`, ... */
 	readonly before?: readonly Middleware[];
 	/** Effect `HttpRouter` layers beside the file routes, e.g. an `HttpApi`. */
 	readonly routes?: readonly Layer.Any[];
 	/**
-	 * The cross-site check on every request that changes something (`csrf()`), which is on
+	 * The cross-site check on every request that changes something (`Middleware.csrf()`), which is on
 	 * unless this is `false`. Give its options here: the session `cookie`, and other
 	 * `origins` that may post to the App. Turn it off only for an App that browsers on other
 	 * sites are meant to call and that signs nobody in with a cookie.
 	 */
 	readonly csrf?: CsrfOptions | false;
-	/** What a failed request answers with. Default `errorPage`. */
+	/** What a failed request answers with. Default `Middleware.errorPage`. */
 	readonly onError?: ErrorHandler;
 	/**
 	 * How many reverse proxies you run in front of the App (nginx, a load
@@ -123,19 +124,21 @@ export interface SpaceApp<R = any> {
 
 /**
  * Describes the App, in its `entry.ts`: the file conventions (`manifest`)
- * and what runs with them. The generated Worker or Bun server runs it.
+ * and what runs with them. The generated Worker or Bun server runs it. Its
+ * services start with the Platform's Capabilities, the Resources the App
+ * lists (env variables, queues, databases) and telemetry, in that order.
  *
  * ```ts
- * export default app(manifest, {
- *   services: [platform(manifest), resources(manifest), telemetry(manifest)],
+ * export default App.entry(manifest, {
+ *   services: [Auth.session({ user: User })],
  *   jobs: [SendWelcome],
  *   schedule: [Schedule.dailyAt("03:00").run(Sessions.deleteExpired)],
  *   listen: [ShopCreated.listen([SendWelcome])],
- *   before: [staticFiles()],
+ *   before: [Middleware.staticFiles()],
  * });
  * ```
  */
-export const app = <
+export const entry = <
 	L extends Layer.Any = never,
 	J extends AnyJob = never,
 	S extends Scheduled = never,
@@ -158,8 +161,19 @@ export const app = <
 	| InboxRequirements<I>
 > => ({
 	manifest,
-	options: { ...options, jobs: [...(options?.jobs ?? []), ...queuedJobs(manifest)] },
+	options: {
+		...options,
+		services: [...manifestLayers(manifest), ...(options?.services ?? [])],
+		jobs: [...(options?.jobs ?? []), ...queuedJobs(manifest)],
+	},
 });
+
+/** What every App runs on: its Platform's Capabilities, its Resources and telemetry. */
+const manifestLayers = (manifest: SpaceManifest): Layer.Any[] => [
+	...(manifest.capabilities ? [manifest.capabilities(manifest)] : []),
+	resources(manifest),
+	telemetry(manifest),
+];
 
 /**
  * The Jobs the framework builds, one per queue that a loaded Mailable or

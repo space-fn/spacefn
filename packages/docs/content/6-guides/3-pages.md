@@ -118,7 +118,8 @@ Queries and Commands are declared in a module's `api.ts`, which the browser impo
 
 ```ts [modules/todos/api.ts]
 import { Schema } from "effect";
-import { Command, NotFound, Query } from "spacefn/ui";
+import { Command, Query } from "spacefn/ui";
+import { NotFound } from "spacefn/errors";
 
 export const Todo = Schema.Struct({
 	id: Schema.Number,
@@ -199,16 +200,16 @@ When the topics depend on who is asking, `refreshOn` is a function of `{ user, p
 Here a bell shows its user's unread [Notifications](7-jobs.md#notifications), and updates when one is stored or read:
 
 ```ts [modules/users/api.ts]
-import { Notification, Query } from "spacefn/ui";
+import { Live, Query } from "spacefn/ui";
 
 export const Bell = Query.make("Bell", {
 	success: BellItems,
 	access: "authenticated",
-	refreshOn: ({ user }) => [Notification.topic(user)],
+	refreshOn: ({ user }) => [Live.notifications(user)],
 });
 ```
 
-For a Query about one record or tenant, scope the Event by a field with `topic`, and watch that field's value with `Event.topic`. A dispatch then reruns only the pages that show its workspace, though the Event's plain tag still reaches every Query that lists it:
+For a Query about one record or tenant, scope the Event by a field with `topic`, and watch that field's value with `Live.event`. A dispatch then reruns only the pages that show its workspace, though the Event's plain tag still reaches every Query that lists it:
 
 ```ts [modules/issues/events.ts]
 export class IssuesChanged extends Event.Class<IssuesChanged>("IssuesChanged")(
@@ -218,17 +219,17 @@ export class IssuesChanged extends Event.Class<IssuesChanged>("IssuesChanged")(
 ```
 
 ```ts [modules/issues/api.ts]
-import { Event, Query } from "spacefn/ui";
+import { Live, Query } from "spacefn/ui";
 
 export const Issues = Query.make("Issues", {
 	payload: { workspace: Schema.String },
 	success: IssueList,
 	access: "authenticated",
-	refreshOn: ({ payload }) => [Event.topic("IssuesChanged", payload.workspace)],
+	refreshOn: ({ payload }) => [Live.event("IssuesChanged", payload.workspace)],
 });
 ```
 
-`Event.topic` takes the Event class or its tag, and the field's value: for a `Model.ref` field, the row or its primary key. Given the class, the key is type-checked against the field.
+`Live.event` takes the Event class or its tag, and the field's value: for a `Model.ref` field, the row or its primary key. Given the class, the key is type-checked against the field.
 
 A live Query takes no `staleTime`: it's fresh while the page is open.
 
@@ -284,7 +285,7 @@ const datePicker = (name: string) =>
 
 ### Live updates
 
-An Endpoint that returns `Datastar.watch(topics, render)` keeps part of the page current:
+An Endpoint that returns `Datastar.watch(buses, render)` keeps part of the page current:
 
 ```ts [app/routes/todos/live.ts]
 import { Effect } from "effect";
@@ -296,7 +297,7 @@ import { todoList } from "#modules/todos/views.ts";
 
 export default Endpoint.get({ access: "anyone" }).handle(() =>
 	Datastar.watch(
-		["todos"],
+		[Todos.TodosChanged],
 		Effect.map(Todos.list, (todos) => todoList({ todos })),
 	),
 );
@@ -306,10 +307,10 @@ export default Endpoint.get({ access: "anyone" }).handle(() =>
 html`<main data-init="@get(${js(props.live)})">${todoList({ todos })}</main>`;
 ```
 
-When the page loads, Datastar opens the Endpoint. `watch` subscribes to the `todos` topic on the [Bus](6-services.md), sends `todoList`'s HTML, and sends it again after each message, until the tab closes. Datastar swaps elements in by `id`, so give the rendered elements one. Anything that changes the todos publishes the topic:
+When the page loads, Datastar opens the Endpoint. `watch` subscribes to `TodosChanged` on the [Bus](6-services.md#bus), sends `todoList`'s HTML, and sends it again after each message, until the tab closes. Datastar swaps elements in by `id`, so give the rendered elements one. Anything that changes the todos publishes on it:
 
 ```ts
-yield* Bus.publish("todos", "changed");
+yield* TodosChanged.publish("changed");
 ```
 
 A burst of messages causes one re-render. How to name the ids and signals, and split the markup into components, is in [Frontend](4-frontend.md#datastar). For more control, `Datastar.sse(events)` sends your own events, built with `Datastar.patchElements`, `removeElements`, `patchSignals` and `executeScript`. `Datastar.signals(schema)` decodes the signals a request sent, and `Datastar.isRequest` tells a Datastar request from a plain one.

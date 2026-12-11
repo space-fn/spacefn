@@ -1,6 +1,8 @@
-import { Context, Effect } from "effect";
+import { Context, Effect, Layer } from "effect";
 
-import { senderOn, type MailerShape } from "./mailer.ts";
+import type { ResourceId } from "../../resource.ts";
+import { Mail } from "./index.ts";
+import { make, senderOn, type MailerResource, type MailerShape } from "./mailer.ts";
 import { MailError, type MailShape, MiB, threadHeaders } from "./message.ts";
 
 export interface CloudflareMailOptions {
@@ -31,7 +33,7 @@ export interface SendEmail {
 
 /**
  * The Worker's `send_email` bindings by name, which the Cloudflare Platform's
- * `platform(manifest)` gives: `MailDriver.cloudflare` runs nowhere else.
+ * the Cloudflare Platform gives: `Mailer.mail` runs nowhere else.
  */
 export class SendEmailBindings extends Context.Service<
 	SendEmailBindings,
@@ -90,3 +92,30 @@ export const cloudflare = (
 				}),
 		};
 	});
+
+/** Declares a **Mailer**, the Resource Cloudflare Email Service sends from. */
+export const Mailer = {
+	make,
+
+	/**
+	 * The Mail driver that sends through Cloudflare Email Service from the
+	 * Mailer's domain, with its `send_email` binding. Put it in the
+	 * entry's `services`. Under `space dev` nothing
+	 * is delivered: Alchemy's local email simulator keeps each message as a
+	 * `.eml` file under `.alchemy/local/email`.
+	 *
+	 * ```ts
+	 * services: [Mailer.mail(Outgoing)],
+	 * ```
+	 */
+	mail: <Name extends string>(
+		mailer: MailerResource<Name>,
+		options?: CloudflareMailOptions,
+	): Layer.Layer<Mail, never, ResourceId<`mailer:${Name}`> | SendEmailBindings> =>
+		Layer.effect(
+			Mail,
+			Effect.gen(function* () {
+				return yield* cloudflare(yield* mailer, options);
+			}),
+		),
+} as const;

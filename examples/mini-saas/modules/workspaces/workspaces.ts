@@ -1,10 +1,11 @@
 // The workspaces module's server side: what api.server.ts, the issues module and the
 // admin App run.
-import { Effect, Option } from "effect";
-import { BadRequest, Conflict, Forbidden, Kv, NotFound } from "spacefn";
+import { Effect, Option, Schema } from "effect";
+import { Kv } from "spacefn";
+import { BadRequest, Conflict, Forbidden, NotFound } from "spacefn/errors";
 
+import { Main } from "#config/db.ts";
 import { User } from "#modules/users/models.ts";
-import Db from "#space/db/main.ts";
 
 import type * as Api from "./api.ts";
 import { MemberJoined, PlanChanged } from "./events.ts";
@@ -47,11 +48,11 @@ export const manager = (user: User, slug: string, roles: readonly Role[] = ["own
 
 // The workspace a user opened last, which their list puts first. A hint, so a Kv
 // failure only loses it.
-const lastOpened = (user: User) => `workspaces:last:${user.id}`;
+const LastOpened = Kv.make("workspaces:last", { key: Schema.Number, value: Schema.String });
 
 export const list = (user: User) =>
 	Effect.gen(function* () {
-		const last = yield* Kv.get(lastOpened(user)).pipe(
+		const last = yield* LastOpened.get(user.id).pipe(
 			Effect.orElseSucceed(() => Option.none<string>()),
 		);
 		const members = yield* Member.query()
@@ -75,7 +76,7 @@ export const list = (user: User) =>
 export const find = (user: User, slug: string) =>
 	Effect.gen(function* () {
 		const { workspace, member } = yield* membership(user, slug);
-		yield* Kv.set(lastOpened(user), slug, { ttl: "30 days" }).pipe(Effect.ignore);
+		yield* LastOpened.set(user.id, slug, { ttl: "30 days" }).pipe(Effect.ignore);
 		return view(workspace, member.role);
 	});
 
@@ -85,7 +86,7 @@ export const create = (user: User, input: { readonly slug: string; readonly name
 		const taken = () => new Conflict({ message: `There's a workspace at ${input.slug} already` });
 		if (Option.isSome(yield* Workspace.query().where(Workspace.slug.eq(input.slug)).first()))
 			return yield* taken();
-		return yield* Db.transaction(
+		return yield* Main.transaction(
 			Effect.gen(function* () {
 				const workspace = yield* Workspace.create({ ...input, plan: "free" });
 				yield* Member.create({ workspaceId: workspace.id, userId: user.id, role: "owner" });
@@ -138,7 +139,7 @@ export const invite = (
 			.first();
 		if (Option.isSome(pending))
 			return yield* new Conflict({ message: `${email} has an invite already` });
-		yield* Db.transaction(
+		yield* Main.transaction(
 			Effect.gen(function* () {
 				const row = yield* Invite.create({
 					workspaceId: workspace.id,
@@ -179,7 +180,7 @@ export const accept = (user: User, token: string) =>
 			.first();
 		if (row.acceptedAt !== null && Option.isNone(already)) return yield* EXPIRED();
 		if (Option.isNone(already))
-			yield* Db.transaction(
+			yield* Main.transaction(
 				Effect.gen(function* () {
 					yield* Member.create({ workspaceId: workspace.id, userId: user.id, role: row.role });
 					yield* row.update({ acceptedAt: Date.now() });

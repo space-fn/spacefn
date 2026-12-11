@@ -1,6 +1,7 @@
 // The link in the verification mail, /verify-email/:token: marks the email verified and goes home.
 import { Effect, Schema } from "effect";
-import { BadRequest, Endpoint, redirect } from "spacefn";
+import { Endpoint, redirect } from "spacefn";
+import { BadRequest } from "spacefn/errors";
 
 import { verifyEmail } from "#modules/users/users.ts";
 

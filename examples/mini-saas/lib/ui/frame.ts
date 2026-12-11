@@ -2,7 +2,7 @@
 // sidebar and the ⌘K palette, the open workspace's own pages, and the account menu.
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { type H, Ui } from "spacefn/ui/kit";
+import { type H, Ui } from "spacefn/kit";
 
 import type { WorkspaceView } from "#modules/workspaces/api.ts";
 

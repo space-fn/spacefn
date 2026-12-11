@@ -7,8 +7,8 @@ import { join, relative } from "node:path";
 
 import { Console, Effect, Option } from "effect";
 import { Command, Flag, Prompt } from "effect/cli";
-import { SpaceError } from "spacefn";
 import { gen, loadPlan, type AppPlan, type PlannedDb } from "spacefn/internal/codegen";
+import { SpaceError } from "spacefn/internal/runtime";
 import type { ConsoleExit } from "spacefn/internal/runtime";
 
 import { importOf, runnerModule } from "../console.ts";
@@ -63,7 +63,7 @@ const SESSION = "__spacefnRepl";
 const replPlatformPlugin = platformModule(
 	"repl",
 	[
-		'import { replPlatform } from "spacefn/bun/runtime";',
+		'import { replPlatform } from "spacefn/internal/bun";',
 		`export const platform = replPlatform(globalThis[${JSON.stringify(SESSION)}].session);`,
 	].join("\n"),
 );
@@ -155,7 +155,7 @@ export const replCommand = Command.make(
 				entry,
 				[
 					'import { Effect } from "effect";',
-					'import { runRepl } from "spacefn/bun/runtime";',
+					'import { runRepl } from "spacefn/internal/bun";',
 					`import entry from ${importOf(root, entry)};`,
 					...files.map((file, i) => `import * as m${i} from ${importOf(root, file)};`),
 					`const modules = [${files.map((file, i) => `[${JSON.stringify(file)}, m${i}]`).join(", ")}];`,

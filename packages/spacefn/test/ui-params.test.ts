@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
 
-import { NotFound } from "../src/errors.ts";
+import { NotFound } from "../src/http/errors.ts";
 import { Query } from "../src/ui/define.ts";
 import { bindParams } from "../src/ui/params.ts";
 

@@ -2,31 +2,26 @@
 import { Effect, ManagedRuntime, Option, Schema, Stream } from "effect";
 import {
 	Api,
-	app,
-	Blob,
+	App,
+	Bucket,
 	Bus,
-	Channel,
+	Endpoint,
 	Input,
 	Job,
-	Kv,
 	Lock,
 	Queue,
 	RateLimit,
 	Schedule,
-	resources,
-	Endpoint,
 	type SpaceManifest,
 } from "spacefn";
-import { database } from "spacefn/internal/runtime";
+import { database, KvService as Kv } from "spacefn/internal/runtime";
+import { Channel } from "spacefn/ui";
 
-import {
-	CloudflareEnv,
-	durableObjectSql,
-	platform,
-	worker,
-} from "../../../src/cloudflare/index.ts";
+import { platform, worker } from "../../../src/cloudflare/index.ts";
+import { CloudflareEnv, durableObjectSql } from "../../../src/cloudflare/runtime.ts";
 
 const Emails = Queue.make("emails");
+const Files = Bucket.make("files");
 const Sync = Lock.make("sync", { key: Schema.String, ttl: "1 minute" });
 const Said = Schema.TaggedStruct("Said", { text: Schema.String });
 const EchoChannel = Channel.make("echo/:room", {
@@ -37,6 +32,7 @@ const EchoChannel = Channel.make("echo/:room", {
 	receive: (message, { params }): Effect.Effect<void, unknown, Bus> =>
 		EchoChannel.broadcast(params, { _tag: "Said", text: message.text }),
 });
+const News = Bus.make("news", { message: Schema.String });
 const Limited = RateLimit.make("test", { limit: 2, window: "1 minute" });
 
 class SendEmail extends Job.Class<SendEmail>("SendEmail")(
@@ -143,7 +139,7 @@ const manifest = {
 					Effect.gen(function* () {
 						const kv = yield* Kv;
 						yield* kv.set("greeting", "hi", { ttl: "5 seconds" });
-						const blob = yield* Blob;
+						const blob = yield* Files;
 						yield* blob.put("files/a.txt", "hello", { contentType: "text/plain" });
 						const file = Option.getOrThrow(yield* blob.get("files/a.txt"));
 						return {
@@ -184,10 +180,9 @@ const manifest = {
 				default: Endpoint.get({ access: "anyone" }).handle(() =>
 					Effect.scoped(
 						Effect.gen(function* () {
-							const bus = yield* Bus;
-							const messages = yield* bus.subscribe("news");
-							yield* bus.publish("news", "first");
-							yield* bus.publish("news", "second");
+							const messages = yield* News.subscribe;
+							yield* News.publish("first");
+							yield* News.publish("second");
 							return yield* Stream.runCollect(Stream.take(messages, 2));
 						}),
 					),
@@ -233,14 +228,16 @@ const manifest = {
 		},
 	],
 	middleware: [],
-	resources: [Emails],
+	resources: [Emails, Files],
 	db: [{ name: "notes", driver: "d1", binding: "DB_NOTES", module: { default: NotesDb } }],
 } as const satisfies SpaceManifest;
 
 export default worker(
-	app(manifest, {
-		services: [platform(manifest), resources(manifest)],
-		jobs: [SendEmail],
-		schedule: [Schedule.dailyAt("03:00").run(Kv.set("cron", "ran"))],
-	}),
+	App.entry(
+		{ ...manifest, capabilities: platform },
+		{
+			jobs: [SendEmail],
+			schedule: [Schedule.dailyAt("03:00").run(Kv.set("cron", "ran"))],
+		},
+	),
 );

@@ -1,7 +1,7 @@
 // Signing in with Observe's token, when it is opened with `token` rather than `access`.
 import { Effect, Schema } from "effect";
 import { Endpoint } from "spacefn";
-import { signIn, signInPage } from "spacefn/observe/runtime";
+import { signIn, signInPage } from "spacefn/internal/observe";
 
 export default [
 	Endpoint.get({

@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 
 import { createClient } from "@libsql/client";
 import { Config, Effect, Layer, Option, Redacted, type Scope } from "effect";
-import { dbClassName, type PlannedDb } from "spacefn/internal/codegen";
+import type { PlannedDb } from "spacefn/internal/codegen";
 import type { PlatformName } from "spacefn/internal/runtime";
 import {
 	applyMigrations,
@@ -138,6 +138,8 @@ export type DbReport =
 	| {
 			readonly db: string;
 			readonly kind: "skipped";
+			/** Its export in `config/db.ts`, e.g. `Main`. */
+			readonly exportName: string;
 			readonly driver: string;
 			readonly migrateOn: "startup" | "call";
 	  }
@@ -168,6 +170,7 @@ const each = <A>(
 			return Effect.succeed<DbReport>({
 				db: db.name,
 				kind: "skipped",
+				exportName: db.exportName,
 				driver: db.driver,
 				migrateOn: db.migrateOn,
 			});
@@ -345,7 +348,7 @@ export const formatReport = (report: DbReport): string => {
 			return `${report.db} (${report.driver}): the CLI can't reach it; it migrates ${
 				report.migrateOn === "startup"
 					? "when the app starts"
-					: `when the app calls ${dbClassName(report.db)}.migrate()`
+					: `when the app calls ${report.exportName}.migrate()`
 			}`;
 		case "applied":
 			if (report.ids.length === 0) return `${report.db}: up to date`;

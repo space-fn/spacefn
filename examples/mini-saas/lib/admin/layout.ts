@@ -1,5 +1,5 @@
 // The admin pages are plain HTML from Endpoints: a back office needs no client code.
-import { html, type HtmlValue } from "spacefn";
+import { html, type HtmlValue } from "spacefn/html";
 
 export const layout = (title: string, body: HtmlValue) =>
 	html`<!doctype html>

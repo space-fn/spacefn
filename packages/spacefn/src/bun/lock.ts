@@ -2,7 +2,7 @@ import { Effect, Layer } from "effect";
 import * as Redis from "effect/persistence/Redis";
 import { Lock, LockError } from "spacefn";
 
-const key = (name: string) => `space:lock:${name}`;
+import { RedisPrefix } from "./redis-prefix.ts";
 
 /** Deletes the key only while `token` holds it, so a holder whose time passed can't free the next one's Lock. */
 const release = Redis.script((key: string, token: string) => [key, token], {
@@ -15,6 +15,8 @@ export const lockLayer: Layer.Layer<Lock, never, Redis.Redis> = Layer.effect(
 	Lock,
 	Effect.gen(function* () {
 		const redis = yield* Redis.Redis;
+		const prefix = yield* RedisPrefix;
+		const key = (name: string) => `${prefix}lock:${name}`;
 		const releaseKey = redis.eval(release);
 		const fail = (name: string) => (error: Redis.RedisError) =>
 			new LockError({ key: name, cause: error.cause });

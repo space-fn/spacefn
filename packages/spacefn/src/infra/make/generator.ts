@@ -1,12 +1,12 @@
 // What a `make:*` generator is, and what generators share: names, and writing
 // files without overwriting anything.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { Effect } from "effect";
 import { Flag, type Command } from "effect/cli";
-import { SpaceError } from "spacefn";
+import { SpaceError } from "spacefn/internal/runtime";
 
 /** A file a generator created or added to, or left as it was. */
 export interface Written {
@@ -122,6 +122,23 @@ export const pickModule = (root: string, name: string | undefined) =>
 /** Where the app declares Resources: `infra/` beside a Cloudflare Stack's `infra/app.ts`, else `config/`. */
 export const resourceDir = (root: string): "infra" | "config" =>
 	existsSync(join(root, "infra", "app.ts")) ? "infra" : "config";
+
+/**
+ * Database `db` as code imports it: its `Database.make` export in `config/db.ts`
+ * (or `infra/db.ts`), e.g. `{ name: "Main", from: "#config/db.ts" }`. Before
+ * it is declared, the name it would have.
+ */
+export const dbExport = (root: string, db: string) => {
+	const dir = resourceDir(root);
+	let source = "";
+	try {
+		source = readFileSync(join(root, dir, "db.ts"), "utf8");
+	} catch {}
+	const declared = new RegExp(`export const (\\w+) = Database\\.make\\(\\s*["']${db}["']`).exec(
+		source,
+	)?.[1];
+	return { name: declared ?? pascal(db), from: `#${dir}/db.ts` };
+};
 
 /** The database a Model or migration is for: `--db`, or the only folder in `database/`. */
 export const pickDb = (root: string, name: string | undefined) =>

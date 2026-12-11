@@ -1,6 +1,6 @@
 // What the dashboard's Queries and Commands run on the server.
 import { Api } from "spacefn";
-import { Dashboard } from "spacefn/observe/runtime";
+import { Dashboard } from "spacefn/internal/observe";
 
 export default Api.handle({
 	About: () => Dashboard.about,

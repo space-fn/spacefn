@@ -11,7 +11,7 @@ export const consoleSource = (name: string) =>
 		'import { Effect, Schema } from "effect";',
 		'import { Console } from "spacefn";',
 		"",
-		"export default Console.command({",
+		"export default Console.make({",
 		'\tdescription: "What it does, for space list and --help",',
 		"\t// Each field is a flag: --dry-run.",
 		"\targs: Schema.Struct({ dryRun: Schema.Boolean }),",

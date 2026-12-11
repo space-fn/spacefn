@@ -1,5 +1,5 @@
 /**
- * Draws a {@link Node} with Effect UI's `h` builders, for `spacefn/ui/kit`.
+ * Draws a {@link Node} with Effect UI's `h` builders, for `spacefn/kit`.
  * The root goes onto a builder the caller picks, such as `h.button`, so the
  * result keeps that builder's type and `.on`, `.attrs` and `.children` keep
  * chaining.

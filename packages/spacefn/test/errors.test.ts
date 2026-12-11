@@ -15,7 +15,7 @@ import {
 	TooManyRequests,
 	Unauthorized,
 	UnsupportedMediaType,
-} from "../src/errors.ts";
+} from "../src/http/errors.ts";
 
 describe("httpStatus", () => {
 	it("maps each HTTP error to its status", () => {

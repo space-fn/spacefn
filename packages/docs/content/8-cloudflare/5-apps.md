@@ -51,8 +51,9 @@ Everything outside `app/` is shared: `infra/`, `modules/`, `lib/`, `database/`, 
 Each App is an `App.make` in `infra/app.ts`, and the Stack lists them all:
 
 ```ts [infra/app.ts]
-import { Locale } from "spacefn";
-import { App, Cloudflare, Stack } from "spacefn/cloudflare";
+import { Locale } from "spacefn/ui";
+import { App } from "spacefn";
+import { Cloudflare, Stack } from "spacefn/cloudflare";
 
 import { Main } from "./db.ts";
 import { AdminToken, ResendKey } from "./env.ts";
@@ -103,18 +104,16 @@ A Resource two Apps list is declared once, in any file in `infra/`, and imported
 Every App has its own `entry.ts`, in its folder. Its generated files are in `.space/<name>/`, so it imports its manifest from there:
 
 ```ts [app/admin/entry.ts]
-import { app, errorPage, resources } from "spacefn";
-import { platform } from "spacefn/platform";
+import { App, Middleware } from "spacefn";
 
 import { manifest } from "#space/admin/manifest.ts";
 
-export default app(manifest, {
-	services: [platform(manifest), resources(manifest)],
-	onError: errorPage,
+export default App.entry(manifest, {
+	onError: Middleware.errorPage,
 });
 ```
 
-The other generated imports move the same way, such as `#space/admin/ui/routes.ts`. A database is the exception: `#space/db/main.ts` is the same for every App, so a Model in `modules/` imports it whichever Apps use it. Its Jobs, Event listeners and schedule are listed in this entry, and only this App runs them. See [The entry](../6-guides/1-entry.md).
+The other generated imports move the same way, such as `#space/admin/ui/routes.ts`. A database is the exception: it is `Main` from `#config/db.ts` in every App, so a Model in `modules/` imports it whichever Apps use it. Its Jobs, Event listeners and schedule are listed in this entry, and only this App runs them. See [The entry](../6-guides/1-entry.md).
 
 An App's `theme.css` is `app/<name>/theme.css`. An App without one uses `app/theme.css`, so Apps that look alike can share it.
 

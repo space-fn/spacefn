@@ -145,12 +145,12 @@ Use WebSockets only when clients send often. For a form or a button, a Command i
 
 ## Presence
 
-`Channel.presence` is a Channel whose subscribers see each other. Each one joins as what `member` returns for their user:
+A Channel with `presence` is a Presence Channel: its subscribers see each other. Each one joins as what `presence` returns for their user:
 
 ```ts [modules/todos/api.ts]
-export const ListViewers = Channel.presence("lists/:id/viewers", {
+export const ListViewers = Channel.make("lists/:id/viewers", {
 	access: { authenticated: ListPolicy.can("view", ({ params }) => List.find(Number(params.id))) },
-	member: (user) => ({ id: user.id, name: user.name }),
+	presence: (user) => ({ id: user.id, name: user.name }),
 });
 ```
 

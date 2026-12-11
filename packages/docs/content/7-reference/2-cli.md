@@ -146,7 +146,7 @@ An exact version stays exact. If the install fails or you stop it, `package.json
 > [!IMPORTANT]
 > In spacefn 0.11.0, `space upgrade` updates only spacefn. From that version, upgrade with the latest one's instead: `bun spacefn@latest upgrade`.
 >
-> From 0.12, `Datastar` and `js` are in `spacefn/datastar`. If you upgrade by hand, run `bun space upgrade:code`.
+> From 0.22, the html helpers are in `spacefn/html`, the HTTP errors in `spacefn/errors`, and the kit in `spacefn/kit`. If you upgrade by hand, run `bun space upgrade:code`: it moves each import to where the name is now.
 
 ## Errors
 

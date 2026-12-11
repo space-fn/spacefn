@@ -35,7 +35,7 @@ const assetsOf = (tags: Record<string, string[]>) =>
 	new Function(
 		assetsModule(tags)
 			.replace(
-				'import { html, once, raw } from "spacefn";',
+				'import { html, once, raw } from "spacefn/html";',
 				"const raw = (text) => text, once = raw, html = (_, list) => list.join('');",
 			)
 			.replace(/^export const uiTags = .*$/m, "")

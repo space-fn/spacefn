@@ -14,7 +14,7 @@ import {
 import { AfterCommit } from "../db/after-commit.ts";
 import { isModelRef, refModel, type ModelRef, type RefRequirements } from "../db/model/ref.ts";
 import type { DurationInput } from "../duration.ts";
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 import { INFRA, type ResourceId } from "../resource.ts";
 import { Lock, LockError } from "../services/lock.ts";
 import { Queue, QueueError, type QueueResource } from "../services/queue.ts";
@@ -230,11 +230,13 @@ export interface JobClass<
 	/**
 	 * Queues the Job. The App needs the queue in its `uses`. Rows are queued by
 	 * their key; the payload is encoded now, so a bad one fails here. `false`
-	 * when a Unique job's key is held, and the dispatch was dropped.
+	 * when a Unique job's key is held, and the dispatch was dropped. A Job
+	 * with no fields takes no payload: `Prune.dispatch()`.
 	 */
 	dispatch(
-		payload: Payload<F>,
-		options?: DispatchOptions,
+		...args: {} extends Payload<F>
+			? [payload?: Payload<F>, options?: DispatchOptions]
+			: [payload: Payload<F>, options?: DispatchOptions]
 	): Effect.Effect<
 		boolean,
 		QueueError | (Unique extends true ? LockError : never),
@@ -473,7 +475,7 @@ export const Class =
 			static readonly [JobTypeId] = info;
 			static readonly tag = tag;
 			static readonly queue = info.queue;
-			static dispatch(payload: unknown, dispatch: DispatchOptions = {}) {
+			static dispatch(payload: unknown = {}, dispatch: DispatchOptions = {}) {
 				return dispatchJob(payload, dispatch, undefined);
 			}
 			constructor(payload: object) {

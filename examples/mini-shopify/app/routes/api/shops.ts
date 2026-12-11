@@ -1,5 +1,6 @@
 import { Effect } from "effect";
-import { ApiToken, Endpoint, Forbidden } from "spacefn";
+import { ApiToken, Endpoint } from "spacefn";
+import { Forbidden } from "spacefn/errors";
 
 import { PublicApi } from "#modules/shops/features.ts";
 import { list } from "#modules/shops/shops.ts";

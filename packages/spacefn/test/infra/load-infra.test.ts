@@ -180,16 +180,16 @@ it("refuses a Resource declared in infra/app.ts, which the App's code would impo
 	try {
 		const file = join(app.root, "infra/app.ts");
 		const stack = (await readFile(file, "utf8"))
+			.replace('import { App } from "spacefn";', 'import { App, Env } from "spacefn";')
 			.replace(
-				'import { App, Cloudflare, Stack } from "spacefn/cloudflare";',
-				'import { App, Cloudflare, Stack } from "spacefn/cloudflare";\nimport { Env } from "spacefn";',
+				"uses: [Greeting, ApiKey, Main, Jobs, Files]",
+				"uses: [Farewell, ApiKey, Main, Jobs, Files]",
 			)
-			.replace("uses: [Greeting, ApiKey, Main, Jobs]", "uses: [Farewell, ApiKey, Main, Jobs]")
 			.replace(
 				"export const Services",
 				'export const Farewell = Env.string("FAREWELL");\nexport const Services',
 			);
-		expect(stack).toContain("uses: [Farewell, ApiKey, Main, Jobs]");
+		expect(stack).toContain("uses: [Farewell, ApiKey, Main, Jobs, Files]");
 		await writeFile(file, stack);
 		const error = await Effect.runPromise(Effect.flip(loadInfra(app.root)));
 		expect(error.code).toBe("INFRA_RESOURCE_FILE");

@@ -31,7 +31,7 @@ type KeyOf<F extends PayloadFields, K extends keyof F> = [K] extends [never]
 export interface EventOptions<K> {
 	/**
 	 * The field each dispatch is also published under, for live Queries that
-	 * watch one value of it: `Event.topic(IssuesChanged, workspace)`.
+	 * watch one value of it: `Live.event(IssuesChanged, workspace)`.
 	 */
 	readonly topic?: K;
 }
@@ -45,7 +45,7 @@ export interface EventClass<Self, F extends PayloadFields, K extends keyof F = n
 		readonly topic: string | undefined;
 	};
 	readonly tag: string;
-	/** For `Event.topic`: the key its `topic` field takes. */
+	/** For `Live.event`: the key its `topic` field takes. */
 	readonly "~spacefn/topicKey"?: KeyOf<F, K>;
 	/**
 	 * Tells the Event's listeners, from the App's `listen`: plain ones run now,
@@ -144,7 +144,7 @@ const runListener = (listener: unknown, event: object): Effect.Effect<void, unkn
  * ```
  *
  * With `{ topic: "shop" }`, each dispatch is also published for its shop, so
- * a live Query can watch one: `refreshOn: ({ payload }) => [Event.topic(ShopCreated, payload.shop)]`.
+ * a live Query can watch one: `refreshOn: ({ payload }) => [Live.event(ShopCreated, payload.shop)]`.
  */
 export const Class =
 	<Self = never>(tag: string) =>

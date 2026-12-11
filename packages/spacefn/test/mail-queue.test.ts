@@ -2,13 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Schema } from "effect";
 
 import { runEnvelope } from "../src/jobs/job.ts";
-import {
-	Mail,
-	Mailable,
-	MailOutbox,
-	queuedMailJobs,
-	MailDriver,
-} from "../src/services/mail/index.ts";
+import { Mail, Mailable, MailOutbox, queuedMailJobs } from "../src/services/mail/index.ts";
 import { Queue, QueueInbox } from "../src/services/queue.ts";
 
 const Emails = Queue.make("emails");
@@ -27,10 +21,7 @@ class NowMail extends Mailable.Class<NowMail>("NowMail")(
 	{ subject: () => "Now", view: (h) => h.p("Now") },
 ) {}
 
-const services = Layer.mergeAll(
-	Emails.layer.pipe(Layer.provideMerge(Queue.memory)),
-	MailDriver.memory,
-);
+const services = Layer.mergeAll(Emails.layer.pipe(Layer.provideMerge(Queue.memory)), Mail.memory);
 
 describe("Mail.queue", () => {
 	it.effect(
@@ -81,6 +72,6 @@ describe("Mail.queue", () => {
 			yield* Mail.send(new NowMail({}), { to: "ada@example.com", cc: ["bo@example.com"] });
 			const [sent] = yield* (yield* MailOutbox).sent;
 			expect(sent).toMatchObject({ to: ["ada@example.com"], cc: ["bo@example.com"] });
-		}).pipe(Effect.provide(MailDriver.memory)),
+		}).pipe(Effect.provide(Mail.memory)),
 	);
 });

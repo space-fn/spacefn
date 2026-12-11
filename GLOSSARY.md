@@ -5,7 +5,7 @@ The full-stack TypeScript framework on Effect: you write the app in folders of c
 ## Language
 
 **Capability**:
-Something the app uses without caring where it runs, such as Kv, Blob, Queue, Db, Bus or Mail, each an Effect service.
+Something the app uses without caring where it runs, such as Kv, Bucket, Queue, Database, Bus or Mail, each an Effect service.
 _Avoid_: feature, driver, adapter
 
 **Platform**:
@@ -93,7 +93,7 @@ A personal access token a user creates for callers that have no session, stored 
 _Avoid_: API key, bearer, PAT
 
 **Kit**:
-The styled UI pieces spacefn ships: one stylesheet and markup contract (`ui-<name>` classes, `data-variant`, CSS layers), drawn by Effect UI builders in **Pages** (`spacefn/ui/kit`) and by `html` helpers in Datastar pages (`spacefn/ui/html`).
+The styled UI pieces spacefn ships: one stylesheet and markup contract (`ui-<name>` classes, `data-variant`, CSS layers), drawn by Effect UI builders in **Pages** (`spacefn/kit`) and by `html` helpers in Datastar pages (`spacefn/kit/html`).
 _Avoid_: design system, component library, widgets
 
 **Theme**:
@@ -183,7 +183,7 @@ A Schema class for one kind of email, carrying its fields, subject, view and att
 _Avoid_: email template, message
 
 **Mailer**:
-The **Resource** an **App** sends mail through from its own domain: Resend or SES over HTTP on **Bun**, a sending subdomain and `send_email` binding on **Cloudflare**, or the log in `space dev`.
+The **Resource** a **Cloudflare** **App** sends mail through from its own domain: a sending subdomain and its `send_email` binding, which `Mailer.mail` sends through. Resend, SES and SMTP need none.
 _Avoid_: sender, mail domain, transport
 
 **Inbox**:
@@ -230,7 +230,7 @@ _Avoid_: group, permission, team role (a team member's role lives on the App's o
 
 **Attachment**:
 A **Model** field that points at one object in a Bucket, stored as one JSON column with its key, filename, size and content type.
-_Avoid_: file, upload, blob (the **Capability**)
+_Avoid_: file, upload, blob (the stored object's type)
 
 **Variant**:
 An image made from an **Attachment** under a name its field declares, such as `thumb`, made on its first request and kept beside the original.
@@ -275,7 +275,7 @@ The state of an **App** that `space down` takes down, where it answers 503 to ev
 _Avoid_: downtime, offline mode
 
 **Rate limit**:
-A cap on how many hits a key may make in a window, declared with `RateLimit.make` and enforced by its `hit` in code or `rateLimited` in a `_middleware.ts`, over which a request gets a 429.
+A cap on how many hits a key may make in a window, declared with `RateLimit.make` and enforced by its `hit` in code or `RateLimit.guard` in a `_middleware.ts`, over which a request gets a 429.
 _Avoid_: throttle, quota
 
 ### Realtime
@@ -289,7 +289,7 @@ A named, typed stream of messages that clients subscribe to behind an `access`, 
 _Avoid_: topic (the Bus's word), room, socket
 
 **Presence**:
-Who is subscribed to a presence **Channel** right now, each shown as what its `member` returns.
+Who is subscribed to a presence **Channel** right now, each shown as what its `presence` returns.
 _Avoid_: online users, roster
 
 ### CLI

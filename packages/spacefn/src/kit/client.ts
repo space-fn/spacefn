@@ -11,14 +11,14 @@ import {
 } from "./components/calendar/calendar.client.ts";
 import { onChartLegendClick, onChartPointer } from "./components/chart/chart.client.ts";
 /**
- * `spacefn/ui/client`: the browser script for pages drawn with
- * `spacefn/ui/html`. Call `defineUi()` once from the page's script: it loads
+ * `spacefn/kit/client`: the browser script for pages drawn with
+ * `spacefn/kit/html`. Call `defineUi()` once from the page's script: it loads
  * any polyfill the browser needs and handles the Kit's behaviour through a
  * few listeners on the document, so markup Datastar morphs in works too. It
  * imports neither spacefn nor effect.
  *
  * ```ts
- * import { defineUi } from "spacefn/ui/client";
+ * import { defineUi } from "spacefn/kit/client";
  * defineUi();
  * ```
  */
@@ -102,7 +102,7 @@ import { onTreeFocusOut, onTreeKey, onTreePointerDown } from "./components/tree/
 export { polyfills } from "./client/polyfills.ts";
 export { openContextMenu } from "./components/context-menu/context-menu.client.ts";
 export { applyScheme, type Scheme } from "./components/theme-toggle/theme-toggle.client.ts";
-export { toast, type ToastInput } from "./components/toast/toast.client.ts";
+export { showToast, type ToastInput } from "./components/toast/toast.client.ts";
 
 let defined = false;
 let gestures = false;

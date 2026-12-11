@@ -336,7 +336,7 @@ describe("the Kit's renderers", () => {
 		const helper = (
 			html as unknown as Record<string, (o: object, c?: string) => { toString(): string }>
 		)[HTML_NAME[name] ?? name];
-		expect(helper, `spacefn/ui/html has no ${name}`).toBeDefined();
+		expect(helper, `spacefn/kit/html has no ${name}`).toBeDefined();
 		expect(effect).toBe(
 			normalize(helper!(options, takesChildren(name) ? "child" : undefined).toString()),
 		);

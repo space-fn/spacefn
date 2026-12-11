@@ -168,7 +168,8 @@ Each one's default export is a GET Endpoint anyone may see, and spacefn sets its
 
 ```ts [app/routes/_404.ts]
 import { Effect } from "effect";
-import { Endpoint, html } from "spacefn";
+import { Endpoint } from "spacefn";
+import { html } from "spacefn/html";
 
 export default Endpoint.get({ access: "anyone" }).handle(() =>
 	Effect.succeed(html`<h1>Nothing here</h1><a href="/">Home</a>`),
@@ -184,17 +185,17 @@ A `_middleware.ts` file wraps requests. `next` is the rest of the request: run c
 ```ts [app/routes/_middleware.ts]
 import { Effect } from "effect";
 import { HttpServerResponse } from "effect/http";
-import { middleware } from "spacefn";
+import { Middleware } from "spacefn";
 
 export default [
-	middleware((next) => Effect.tap(next, () => Effect.logDebug("answered"))),
-	middleware((next) => Effect.map(next, HttpServerResponse.setHeader("x-frame-options", "DENY"))),
+	Middleware.make((next) => Effect.tap(next, () => Effect.logDebug("answered"))),
+	Middleware.make((next) => Effect.map(next, HttpServerResponse.setHeader("x-frame-options", "DENY"))),
 ];
 ```
 
 Export one middleware, or an array that runs in order, the first outermost.
 
-CSRF protection needs no middleware: it is on in every App by default, and `csrf` in the entry's `app()` configures it. See [CSRF](#csrf).
+CSRF protection needs no middleware: it is on in every App by default, and `csrf` in the entry's `App.entry` configures it. See [CSRF](#csrf).
 
 Every response already has these headers, unless it sets its own:
 
@@ -210,7 +211,7 @@ Every response already has these headers, unless it sets its own:
 
 The `Strict-Transport-Security` default covers the host's subdomains too. If one of them is still served over plain http, set your own value here.
 
-There is no default `Content-Security-Policy`, because it depends on what the App loads: set one in a middleware. For a policy that allows scripts by nonce, give the response's nonce to what spacefn writes: `assets("site", { nonce })` and `Ui.themeHead({ nonce })`. Datastar runs the expressions in `data-*` attributes as code, so a Datastar page needs `'unsafe-eval'` in `script-src`, and a script sent with `Datastar.executeScript` is an inline script the policy must allow. The document of an Effect UI page takes no nonce yet.
+There is no default `Content-Security-Policy`, because it depends on what the App loads: set one in a middleware. For a policy that allows scripts by nonce, give the response's nonce to what spacefn writes: `assets("site", { nonce })` and `themeHead({ nonce })` from `spacefn/kit/html`. Datastar runs the expressions in `data-*` attributes as code, so a Datastar page needs `'unsafe-eval'` in `script-src`, and a script sent with `Datastar.executeScript` is an inline script the policy must allow. The document of an Effect UI page takes no nonce yet.
 
 Escaping keeps a value from breaking out of its attribute; it does not make a URL safe. `html` writes an `href` or `src` as you give it, so a link to a URL a visitor typed, such as a website field, can be `javascript:…`, which runs as your page when clicked. Check such a URL before you save or draw it: parse it with `new URL` and keep only `http:` and `https:` (and `mailto:` where you mean it). The Kit's components write `#` in place of a `javascript:` or `vbscript:` URL in `href`, `src`, `action` and `formaction`; attributes you add yourself are written as given.
 
@@ -220,7 +221,7 @@ Escaping keeps a value from breaking out of its attribute; it does not make a UR
 ```ts [lib/auth/admin.ts]
 import { Effect, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
-import { Unauthorized } from "spacefn";
+import { Unauthorized } from "spacefn/errors";
 
 import { AdminKey } from "#config/env.ts";
 
@@ -234,11 +235,11 @@ export const requireAdmin = Effect.gen(function* () {
 
 ```ts [app/routes/admin/_middleware.ts]
 import { Effect } from "effect";
-import { middleware } from "spacefn";
+import { Middleware } from "spacefn";
 
 import { requireAdmin } from "#lib/auth/admin.ts";
 
-export default middleware((next) => Effect.andThen(requireAdmin, next));
+export default Middleware.make((next) => Effect.andThen(requireAdmin, next));
 ```
 
 A `(group)` folder works too, so `(account)/_middleware.ts` covers its pages without adding to their URLs.
@@ -249,27 +250,26 @@ Middleware is per folder. To guard a single Endpoint, give it an `access` Check;
 
 ### CSRF
 
-On by default; `csrf` in the entry's `app()` configures it. Every App checks for cross-site requests, around all its Pages, Endpoints, Queries and Commands, with no middleware to add. It refuses state-changing requests (anything but `GET`, `HEAD` and `OPTIONS`) that a browser marks as cross-site, through `Origin` or `Sec-Fetch-Site`, with a `403`. Browsers always send one of them, so that covers login CSRF too. Requests with neither header come from other clients and pass, unless they carry the session cookie: `session`, Auth's default, or the name in `csrf({ cookie })`. `origins` lists other origins allowed to post, such as an admin site.
+On by default; `csrf` in the entry's `App.entry` configures it. Every App checks for cross-site requests, around all its Pages, Endpoints, Queries and Commands, with no middleware to add. It refuses state-changing requests (anything but `GET`, `HEAD` and `OPTIONS`) that a browser marks as cross-site, through `Origin` or `Sec-Fetch-Site`, with a `403`. Browsers always send one of them, so that covers login CSRF too. Requests with neither header come from other clients and pass, unless they carry the session cookie: `session`, Auth's default, or the name in `csrf({ cookie })`. `origins` lists other origins allowed to post, such as an admin site.
 
 The options go in the entry, and `csrf: false` turns the check off, for an App that browsers on other sites are meant to call and that signs nobody in with a cookie:
 
 ```ts [app/entry.ts]
-export default app(manifest, {
-	services: [platform(manifest), resources(manifest)],
+export default App.entry(manifest, {
 	csrf: { cookie: "__Host-session", origins: ["https://admin.example.com"] },
 });
 ```
 
-`csrf(...)` is also a middleware, only for a folder that needs stricter options than the rest: in `_middleware.ts` it runs a second check, inside the App's.
+`Middleware.csrf(...)` is also a middleware, only for a folder that needs stricter options than the rest: in `_middleware.ts` it runs a second check, inside the App's.
 
 ### CORS
 
-A browser doesn't let a page on another origin read your responses unless the App says it may. `cors` is the middleware that says so, for a folder: it answers the browser's preflight (`OPTIONS`) and adds the `access-control-*` headers.
+A browser doesn't let a page on another origin read your responses unless the App says it may. `Middleware.cors` is the middleware that says so, for a folder: it answers the browser's preflight (`OPTIONS`) and adds the `access-control-*` headers.
 
 ```ts [app/routes/api/_middleware.ts]
-import { cors } from "spacefn";
+import { Middleware } from "spacefn";
 
-export default cors({ origins: ["https://admin.example.com"] });
+export default Middleware.cors({ origins: ["https://admin.example.com"] });
 ```
 
 `origins: "*"` allows any origin; `credentials: true` lets the page send cookies and needs the origins named. `methods`, `headers`, `exposedHeaders` and `maxAge` (such as `"10 minutes"`) narrow or extend what a preflight allows.

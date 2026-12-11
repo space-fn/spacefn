@@ -1,13 +1,14 @@
-import { Clock, Context, Effect, Layer, Option, Schema, Stream } from "effect";
+import { Clock, Effect, Option, Schema, Stream } from "effect";
 import { HttpServerResponse } from "effect/http";
 
 export class BlobError extends Schema.TaggedError<BlobError>()("BlobError", {
-	operation: Schema.Literals(["get", "put", "delete", "list"]),
+	operation: Schema.Literals(["get", "put", "delete", "list", "url"]),
 	key: Schema.String,
 	cause: Schema.optional(Schema.Defect()),
 }) {}
 
-export interface BlobObject {
+/** A stored object, read whole: what a Bucket's `get` gives. */
+export interface Blob {
 	readonly key: string;
 	readonly body: Uint8Array;
 	readonly size: number;
@@ -69,7 +70,7 @@ export interface BlobShape {
 		options?: BlobPutOptions & { readonly size?: number },
 	) => Effect.Effect<void, BlobError>;
 	/** The whole object in memory. */
-	readonly get: (key: string) => Effect.Effect<Option.Option<BlobObject>, BlobError>;
+	readonly get: (key: string) => Effect.Effect<Option.Option<Blob>, BlobError>;
 	/** The object as a stream, for large ones and for serving them. */
 	readonly open: (key: string) => Effect.Effect<Option.Option<OpenedBlob>, BlobError>;
 	readonly delete: (key: string) => Effect.Effect<void, BlobError>;
@@ -129,7 +130,7 @@ const ACTIVE_TYPES =
  * policy keeps whatever is shown from running script.
  */
 export const download = (
-	object: BlobObject | OpenedBlob,
+	object: Blob | OpenedBlob,
 	options: BlobDownloadOptions = {},
 ): HttpServerResponse.HttpServerResponse => {
 	const stored = (object.contentType ?? "").split(";")[0]!.trim().toLowerCase();
@@ -203,14 +204,14 @@ const encoder = new TextEncoder();
 
 /** Objects in a Map, for tests and `Bucket.memory`. */
 export const memoryBlob = (): BlobShape => {
-	const objects = new Map<string, BlobObject>();
+	const objects = new Map<string, Blob>();
 	return {
 		put: (key, body, options) =>
 			Effect.gen(function* () {
-				yield* Blob.checkKey(key);
+				yield* checkBlobKey(key);
 				// A copy, so later changes to the caller's buffer don't reach the store.
 				const bytes = Stream.isStream(body)
-					? yield* Blob.bytesOf(key, body, options)
+					? yield* blobBytes(key, body, options)
 					: typeof body === "string"
 						? encoder.encode(body)
 						: body.slice();
@@ -240,74 +241,54 @@ export const memoryBlob = (): BlobShape => {
 				const keys = [...objects.keys()]
 					.filter((key) => key.startsWith(options?.prefix ?? ""))
 					.sort();
-				return keys.slice(0, Blob.listLimit(options));
+				return keys.slice(0, blobListLimit(options));
 			}),
 	};
 };
 
-/** Object storage for files and uploads. R2 on Cloudflare, a directory on Bun, a Map in tests. */
-export class Blob extends Context.Service<Blob, BlobShape>()("spacefn/Blob") {
-	/**
-	 * For drivers: refuses an empty key on `put`, which the stores disagree
-	 * about (R2 takes one, a file system can't).
-	 */
-	static readonly checkKey = (key: string): Effect.Effect<void, BlobError> =>
-		key === ""
-			? Effect.fail(
-					new BlobError({ operation: "put", key, cause: new Error("A Blob key can't be empty") }),
-				)
-			: Effect.void;
-	/**
-	 * For drivers: how many keys `list` returns. A limit that is not a whole
-	 * number above zero lists nothing, on every Platform alike.
-	 */
-	static readonly listLimit = (options: BlobListOptions | undefined): number => {
-		if (options?.limit === undefined) return Number.POSITIVE_INFINITY;
-		return options.limit >= 1 ? Math.floor(options.limit) : 0;
-	};
-	/**
-	 * For drivers: a stream body's chunks, failing the put when they don't
-	 * add up to `options.size`, or when there is no size.
-	 */
-	static readonly sizedStream = (
-		key: string,
-		stream: Stream.Stream<Uint8Array, unknown>,
-		options: { readonly size?: number } | undefined,
-	): Stream.Stream<Uint8Array, BlobError> =>
-		options?.size === undefined || !Number.isSafeInteger(options.size) || options.size < 0
-			? Stream.fail(
-					new BlobError({
-						operation: "put",
-						key,
-						cause: new Error("A stream body needs its size, in bytes"),
-					}),
-				)
-			: sized(key, stream, options.size);
-	/** For drivers: a stream body read whole, checked against `options.size`. */
-	static readonly bytesOf = (
-		key: string,
-		stream: Stream.Stream<Uint8Array, unknown>,
-		options: { readonly size?: number } | undefined,
-	): Effect.Effect<Uint8Array, BlobError> =>
-		Effect.map(Stream.runCollect(Blob.sizedStream(key, stream, options)), joined);
-	static readonly put: BlobPut<Blob> = (
-		key: string,
-		body: BlobBody,
-		options?: BlobPutOptions & { readonly size?: number },
-	) => Blob.use((blob) => blob.put(key, body, options));
-	static readonly get = (key: string): Effect.Effect<Option.Option<BlobObject>, BlobError, Blob> =>
-		Blob.use((blob) => blob.get(key));
-	static readonly open = (key: string): Effect.Effect<Option.Option<OpenedBlob>, BlobError, Blob> =>
-		Blob.use((blob) => blob.open(key));
-	static readonly delete = (key: string): Effect.Effect<void, BlobError, Blob> =>
-		Blob.use((blob) => blob.delete(key));
-	static readonly list = (
-		options?: BlobListOptions,
-	): Effect.Effect<ReadonlyArray<string>, BlobError, Blob> =>
-		Blob.use((blob) => blob.list(options));
+/**
+ * For drivers: refuses an empty key on `put`, which the stores disagree
+ * about (R2 takes one, a file system can't).
+ */
+export const checkBlobKey = (key: string): Effect.Effect<void, BlobError> =>
+	key === ""
+		? Effect.fail(
+				new BlobError({ operation: "put", key, cause: new Error("An object key can't be empty") }),
+			)
+		: Effect.void;
 
-	/** The safe response for a stored object, from `Blob` or a `Bucket`: see {@link download}. */
-	static readonly download = download;
+/**
+ * For drivers: how many keys `list` returns. A limit that is not a whole
+ * number above zero lists nothing, on every Platform alike.
+ */
+export const blobListLimit = (options: BlobListOptions | undefined): number => {
+	if (options?.limit === undefined) return Number.POSITIVE_INFINITY;
+	return options.limit >= 1 ? Math.floor(options.limit) : 0;
+};
 
-	static readonly memory: Layer.Layer<Blob> = Layer.sync(Blob, memoryBlob);
-}
+/**
+ * For drivers: a stream body's chunks, failing the put when they don't
+ * add up to `options.size`, or when there is no size.
+ */
+export const sizedBlobStream = (
+	key: string,
+	stream: Stream.Stream<Uint8Array, unknown>,
+	options: { readonly size?: number } | undefined,
+): Stream.Stream<Uint8Array, BlobError> =>
+	options?.size === undefined || !Number.isSafeInteger(options.size) || options.size < 0
+		? Stream.fail(
+				new BlobError({
+					operation: "put",
+					key,
+					cause: new Error("A stream body needs its size, in bytes"),
+				}),
+			)
+		: sized(key, stream, options.size);
+
+/** For drivers: a stream body read whole, checked against `options.size`. */
+export const blobBytes = (
+	key: string,
+	stream: Stream.Stream<Uint8Array, unknown>,
+	options: { readonly size?: number } | undefined,
+): Effect.Effect<Uint8Array, BlobError> =>
+	Effect.map(Stream.runCollect(sizedBlobStream(key, stream, options)), joined);

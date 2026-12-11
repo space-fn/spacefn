@@ -3,8 +3,8 @@
 import { Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Head, UiSchema } from "effect/ui";
+import { Ui } from "spacefn/kit";
 import { Page } from "spacefn/ui";
-import { Ui } from "spacefn/ui/kit";
 
 import { refusal } from "#lib/ui/refusal.ts";
 import { CurrentUser } from "#modules/users/api.ts";

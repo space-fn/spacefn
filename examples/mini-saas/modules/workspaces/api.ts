@@ -1,7 +1,8 @@
 // The workspaces' Queries and Commands, as the pages see them. The browser imports this
 // file too, so it only declares them: api.server.ts beside it implements them.
 import { Schema } from "effect";
-import { BadRequest, Command, Conflict, Forbidden, NotFound, Query } from "spacefn/ui";
+import { BadRequest, Conflict, Forbidden, NotFound } from "spacefn/errors";
+import { Command, Query } from "spacefn/ui";
 
 /** A workspace's address, `/w/<slug>`. */
 export const Slug = Schema.String.pipe(

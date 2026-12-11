@@ -1,5 +1,5 @@
 /**
- * Draws a {@link Node} as `html` markup, for `spacefn/ui/html`. Every helper
+ * Draws a {@link Node} as `html` markup, for `spacefn/kit/html`. Every helper
  * there is `(props, children)`: `props` holds the component's options and any
  * extra attributes, such as Datastar's `"data-on:click"`. Extra classes are
  * added after the Kit's, and other attributes win over the Kit's.
@@ -22,7 +22,7 @@ export type Props<O> = O & { readonly [attribute: string]: AttrValue | O[keyof O
 const NAME = /^[a-zA-Z_:@][a-zA-Z0-9_:.@-]*$/;
 
 const attribute = ([name, value]: readonly [string, string]) => {
-	if (!NAME.test(name)) throw new Error(`spacefn/ui/html: not an attribute name: ${name}`);
+	if (!NAME.test(name)) throw new Error(`spacefn/kit/html: not an attribute name: ${name}`);
 	return value === "" ? ` ${name}` : ` ${name}="${escapeHtml(value)}"`;
 };
 

@@ -16,6 +16,7 @@ import { Effect, Predicate, Schema } from "effect";
 
 import { Bus, type BusError } from "../services/bus.ts";
 import type { Access, User, UserFor } from "../ui/access.ts";
+import type { PresenceChannel, PresenceOptions } from "./presence.ts";
 
 export const ChannelTypeId = "~spacefn/Channel";
 
@@ -234,9 +235,19 @@ export const messageCodec = (messages: Schema.Top) =>
 
 /**
  * A Channel at `path`, whose `:params` pick who hears a broadcast: a page
- * subscribed to `orders/42` gets what's broadcast to `{ id: "42" }`.
+ * subscribed to `orders/42` gets what's broadcast to `{ id: "42" }`. With
+ * `presence`, its subscribers see each other: see {@link PresenceOptions}.
  */
 export const make: {
+	<
+		const Path extends string,
+		Member,
+		Messages extends Schema.Top = typeof Schema.Never,
+		T extends "rpc" | "sse" = "rpc",
+	>(
+		path: Path,
+		options: PresenceOptions<Path, Member, Messages, T>,
+	): PresenceChannel<Path, Member, Messages, T>;
 	<
 		const Path extends string,
 		Messages extends Schema.Top,
@@ -250,33 +261,36 @@ export const make: {
 		path: Path,
 		options: ChannelOptions<Path, Messages, T>,
 	): Channel<Path, Messages, T>;
-} = (path: string, options: ChannelOptions<string, Schema.Top, Transport>) =>
-	build(path, options) as never;
-
-/** @internal A Channel, a Presence Channel when it has a `member`. */
-export const build = <Path extends string, Messages extends Schema.Top, T extends Transport>(
-	path: Path,
-	options: ChannelOptions<Path, Messages, T>,
-	member?: (user: User) => unknown,
-): Channel<Path, Messages, T> => {
+} = (
+	path: string,
+	options: Omit<ChannelOptions<string, Schema.Top, Transport>, "messages"> & {
+		readonly messages?: Schema.Top;
+		readonly presence?: (user: User) => unknown;
+	},
+) => {
+	const member = options.presence;
+	const messages = options.messages ?? Schema.Never;
 	const names = paramsOfPath(path);
-	const transport = (options.transport ?? "rpc") as T;
-	const encode = Schema.encodeEffect(messageCodec(options.messages));
+	const transport = options.transport ?? "rpc";
+	if (member && transport === "websocket")
+		throw new Error('A Presence Channel is "rpc" or "sse", not "websocket"');
+	const encode = Schema.encodeEffect(messageCodec(messages));
 	const info: ChannelInfo = {
 		path,
 		transport,
 		params: Schema.Struct(Object.fromEntries(names.map((name) => [name, Schema.String]))),
-		messages: options.messages,
+		messages,
 		access: options.access as Access<any, any>,
 		...(member ? { member } : {}),
 		...socketOptions(options),
 	};
-	const fields = (params: ParamsOf<Path>) => params as Readonly<Record<string, string>>;
+	const fields = (params: Readonly<Record<string, string>>) => params;
 	return {
 		[ChannelTypeId]: info,
 		path,
 		transport,
-		messages: options.messages,
+		messages,
+		...(member ? { members: Schema.Array(Schema.Unknown) } : {}),
 		broadcast: (params, message) =>
 			encode(message).pipe(
 				Effect.orDie,
@@ -286,7 +300,7 @@ export const build = <Path extends string, Messages extends Schema.Top, T extend
 			const query = new URLSearchParams(fields(params)).toString();
 			return `${CHANNELS_PATH}/${path}${query ? `?${query}` : ""}`;
 		},
-	};
+	} satisfies Channel & { readonly members?: Schema.Top } as never;
 };
 
 const socketOptions = (

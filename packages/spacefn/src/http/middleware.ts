@@ -1,8 +1,8 @@
 import { Context, Effect, Layer, Predicate } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { BadRequest, SpaceError } from "../errors.ts";
 import type { ManifestMiddleware, Unchecked } from "../manifest.ts";
+import { BadRequest, SpaceError } from "./errors.ts";
 import { UP_PATH } from "./health.ts";
 import { errorPageResponse, handleErrors, INTERNAL, wantsHtml } from "./respond.ts";
 

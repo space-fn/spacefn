@@ -94,7 +94,7 @@ Four folders do most of the work:
 - **`modules/<feature>/`** holds the code of one feature: its logic, its data and its tests.
 - **`database/<name>/`** holds one database: its migrations and its SQL.
 
-Add a file to `app/routes/` and a new URL exists. Add a `.sql` file to `database/main/queries/` and a typed function for it appears on `MainDb`. `bun run dev` regenerates `.space/` as you save, so your editor sees the change straight away. [Conventions](2-conventions.md) has all the rules.
+Add a file to `app/routes/` and a new URL exists. Add a `.sql` file to `database/main/queries/` and a typed function for it appears on `Main`. `bun run dev` regenerates `.space/` as you save, so your editor sees the change straight away. [Conventions](2-conventions.md) has all the rules.
 
 ## Your first change
 
@@ -104,7 +104,7 @@ Let's add a **Clear done** button that deletes every finished todo. It touches e
 
 ### Write the SQL
 
-Add a file to `database/main/queries/`. Its name becomes the function's name: `clear-done.sql` is `MainDb.clearDone()`.
+Add a file to `database/main/queries/`. Its name becomes the function's name: `clear-done.sql` is `Main.clearDone()`.
 
 ```sql [database/main/queries/clear-done.sql]
 DELETE FROM todos WHERE done;
@@ -117,10 +117,10 @@ DELETE FROM todos WHERE done;
 `modules/todos/todos.ts` is where the feature's logic lives. Give the query a name in the feature's own words:
 
 ```ts [modules/todos/todos.ts]
-import MainDb from "#space/db/main.ts";
+import { Main } from "#config/db.ts";
 
 /** Deletes every todo that is done. */
-export const clearDone = MainDb.clearDone();
+export const clearDone = Main.clearDone();
 ```
 
 `clearDone` is an Effect: a description of work, not the work itself. It runs when something runs it, such as the Command in the next step.

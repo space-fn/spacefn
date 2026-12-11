@@ -51,7 +51,7 @@ import { DurableObject } from "cloudflare:workers";
 import { Effect, ManagedRuntime } from "effect";
 import { durableObjectSql } from "spacefn/cloudflare/runtime";
 
-import RoomDb from "#space/db/room.ts";
+import { Room } from "#config/db.ts";
 
 /** One shared todo list. Each list is its own object, with its own SQLite database. */
 export default class TodoRoom extends DurableObject<unknown> {
@@ -60,7 +60,7 @@ export default class TodoRoom extends DurableObject<unknown> {
 	constructor(ctx: DurableObjectState, env: unknown) {
 		super(ctx, env);
 		// Opens this object's database/room/ and runs its pending migrations.
-		this.#runtime = ManagedRuntime.make(RoomDb.layer(durableObjectSql(ctx.storage)));
+		this.#runtime = ManagedRuntime.make(Room.layer(durableObjectSql(ctx.storage)));
 	}
 
 	override async fetch(request: Request) {
@@ -69,9 +69,9 @@ export default class TodoRoom extends DurableObject<unknown> {
 			Effect.gen(function* () {
 				if (request.method === "POST") {
 					const { title } = (yield* Effect.promise(() => request.json())) as { title: string };
-					yield* RoomDb.addItem({ title });
+					yield* Room.addItem({ title });
 				}
-				return Response.json(yield* RoomDb.items());
+				return Response.json(yield* Room.items());
 			}),
 		);
 	}
@@ -130,6 +130,6 @@ export default Endpoint.get({ access: "authenticated", params }).handle(({ param
 
 The object answers the upgrade as Cloudflare shows, with `ctx.acceptWebSocket(server)` and a `101` holding the client's end. `forward` answers any web `Response` as it is, so it also fits a stream or a file the object sends.
 
-spacefn's own `Bus` and `RateLimiter` are Durable Objects too, `SpaceBus` and `SpaceRateLimiter`. The Cloudflare Platform binds them beside yours, as `SPACE_BUS` and `SPACE_RATE_LIMITER`.
+spacefn's own `Bus` and `RateLimitStore` are Durable Objects too, `SpaceBus` and `SpaceRateLimiter`. The Cloudflare Platform binds them beside yours, as `SPACE_BUS` and `SPACE_RATE_LIMITER`.
 
 Read more in [Database](../6-guides/5-database.md#drivers) and [Cloudflare](1-deploy.md).

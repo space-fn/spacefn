@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { Crypt, Model } from "spacefn";
 
-import Db from "#space/db/main.ts";
+import { Main } from "#config/db.ts";
 
 /** Someone who can sign in. `Auth.session({ user: User })` in app/entry.ts reads them. */
 export class User extends Model.Class<User>("User")(
@@ -14,7 +14,7 @@ export class User extends Model.Class<User>("User")(
 		// Epoch ms, once they followed the link in the verification mail.
 		email_verified_at: Schema.NullOr(Schema.Number),
 	},
-	{ table: "users", db: Db },
+	{ table: "users", db: Main },
 ) {}
 
 // `Auth.user` and the `user` of handlers and `access` policies are a User, and
@@ -39,5 +39,5 @@ export class TwoFactor extends Model.Class<TwoFactor>("TwoFactor")(
 		// The last TOTP step used, so a code works once.
 		lastStep: Schema.NullOr(Schema.Number),
 	},
-	{ table: "two_factors", db: Db },
+	{ table: "two_factors", db: Main },
 ) {}

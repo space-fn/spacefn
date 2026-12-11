@@ -1,7 +1,7 @@
 /**
- * `spacefn/ui/html`: the Kit as `html` helpers, for Datastar pages and plain
+ * `spacefn/kit/html`: the Kit as `html` helpers, for Datastar pages and plain
  * markup. Each is `(props, children)`; `props` holds the component's options
- * and any extra attributes. Load `defineUi()` from `spacefn/ui/client` in the
+ * and any extra attributes. Load `defineUi()` from `spacefn/kit/client` in the
  * browser for the few that need a script (ADR 0014).
  */
 import { html, raw, type Html, type HtmlValue } from "../html.ts";

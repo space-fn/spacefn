@@ -1,7 +1,6 @@
 import { Effect, Schema } from "effect";
 import type { HttpServerRequest } from "effect/http";
 
-import { BadRequest, PayloadTooLarge, UnsupportedMediaType } from "../errors.ts";
 import {
 	checkFieldCount,
 	entriesToRecord,
@@ -10,6 +9,7 @@ import {
 	type BodyError,
 	type BodyLimits,
 } from "./body.ts";
+import { BadRequest, PayloadTooLarge, UnsupportedMediaType } from "./errors.ts";
 
 export interface UploadLimits extends BodyLimits {
 	/** Most files in one request. Default 10. */
