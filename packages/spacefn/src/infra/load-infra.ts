@@ -207,10 +207,6 @@ const projectName = (root: string): string => {
 	return basename(root);
 };
 
-/**
- * A Bun project with no Stack: one implicit App on Bun, serving `app/`, that
- * uses every Resource `config/*.ts` exports (no `App.make`, no `uses`).
- */
 /** `.env.example` from the declared env variables, rewritten only when they change. */
 const writeEnvExample = (root: string, vars: readonly AnyEnvVar[]) =>
 	Effect.map(envExample(vars), (text) => {
@@ -219,6 +215,10 @@ const writeEnvExample = (root: string, vars: readonly AnyEnvVar[]) =>
 			writeFileSync(file, text);
 	});
 
+/**
+ * A Bun project with no Stack: one implicit App on Bun, serving `app/`, that
+ * uses every Resource `config/*.ts` exports (no `App.make`, no `uses`).
+ */
 const loadConfig = (root: string): Effect.Effect<StackConfig, SpaceError> =>
 	Effect.gen(function* () {
 		const uses: UsedResource[] = [];
