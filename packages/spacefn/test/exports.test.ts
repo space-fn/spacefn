@@ -119,6 +119,9 @@ describe("public exports", () => {
 	it("keeps internals out of spacefn and spacefn/ui", () => {
 		for (const name of [
 			"mailerBinding",
+			"Mailer",
+			"MailDriver",
+			"MailOutbox",
 			"bucketBinding",
 			"databases",
 			"MAX_ITERATIONS",

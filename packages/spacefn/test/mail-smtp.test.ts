@@ -1,9 +1,9 @@
 import { createServer, type AddressInfo, type Server } from "node:net";
 
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { ConfigProvider, Effect } from "effect";
 
-import { Mail, Mailable, MailDriver } from "../src/services/mail/index.ts";
+import { Mail, Mailable } from "../src/services/mail/index.ts";
 import { converse, dotStuff, open } from "../src/services/mail/smtp.ts";
 
 class Receipt extends Mailable.Class<Receipt>("Receipt")(
@@ -89,7 +89,7 @@ const message = {
 	html: "<p>Hi</p>",
 };
 
-describe("MailDriver.smtp", () => {
+describe("Mail.smtp", () => {
 	it.live("sends a Mailable to every recipient, naming the Bcc in no header", () =>
 		Effect.gen(function* () {
 			const server = yield* Effect.promise(() => catcher());
@@ -99,7 +99,7 @@ describe("MailDriver.smtp", () => {
 				bcc: "audit@example.com",
 			}).pipe(
 				Effect.provide(
-					MailDriver.smtp({
+					Mail.smtp({
 						host: "127.0.0.1",
 						port: server.port,
 						tls: "none",
@@ -122,6 +122,35 @@ describe("MailDriver.smtp", () => {
 		}),
 	);
 
+	it.live("reads MAIL_HOST, MAIL_PORT and MAIL_FROM_* when given no options", () =>
+		Effect.gen(function* () {
+			const server = yield* Effect.promise(() => catcher());
+			yield* Mail.send(new Receipt({}), { to: "ada@example.com" }).pipe(
+				Effect.provide(Mail.smtp({ tls: "none" })),
+				Effect.provide(
+					ConfigProvider.layer(
+						ConfigProvider.fromUnknown({
+							MAIL_HOST: "127.0.0.1",
+							MAIL_PORT: String(server.port),
+							MAIL_FROM_ADDRESS: "hello@example.com",
+						}),
+					),
+				),
+			);
+			expect(server.commands).toContain("MAIL FROM:<hello@example.com>");
+		}),
+	);
+
+	it.effect("boots without MAIL_HOST and says what it needs on send", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip((yield* Mail).send(message));
+			expect(error.message).toContain("set MAIL_HOST");
+		}).pipe(
+			Effect.provide(Mail.smtp()),
+			Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
+		),
+	);
+
 	it.live("fails with a MailError that names the step but no address", () =>
 		Effect.gen(function* () {
 			const server = yield* Effect.promise(() =>
@@ -134,7 +163,7 @@ describe("MailDriver.smtp", () => {
 					bcc: "audit@example.com",
 				}).pipe(
 					Effect.provide(
-						MailDriver.smtp({
+						Mail.smtp({
 							host: "127.0.0.1",
 							port: server.port,
 							tls: "none",
@@ -159,7 +188,7 @@ describe("MailDriver.smtp", () => {
 					bcc: "audit@example.com",
 				}).pipe(
 					Effect.provide(
-						MailDriver.smtp({
+						Mail.smtp({
 							host: "127.0.0.1",
 							port: server.port,
 							tls: "none",
@@ -181,7 +210,7 @@ describe("MailDriver.smtp", () => {
 			expect(error.message).toContain("won't send a password to smtp.example.com without TLS");
 		}).pipe(
 			Effect.provide(
-				MailDriver.smtp({
+				Mail.smtp({
 					host: "smtp.example.com",
 					tls: "none",
 					auth: { user: "shop", password: "secret" },

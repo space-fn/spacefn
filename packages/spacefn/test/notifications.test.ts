@@ -15,7 +15,7 @@ import { Notification } from "../src/notifications/index.ts";
 import { NotificationRecorder, type SentNotification } from "../src/notifications/recorder.ts";
 import { queuedNotificationJobs } from "../src/notifications/send.ts";
 import { Bus, topicOf } from "../src/services/bus.ts";
-import { Mailable, MailOutbox, MailDriver } from "../src/services/mail/index.ts";
+import { Mail, Mailable, MailOutbox } from "../src/services/mail/index.ts";
 import { Queue } from "../src/services/queue.ts";
 
 const migrations = [
@@ -130,7 +130,7 @@ const Db = AppDb.layer(Effect.map(SqlClient.SqlClient, transactional)).pipe(
 	Layer.fresh,
 );
 const notices = Notices.layer.pipe(Layer.provide(Queue.memory));
-const services = Layer.mergeAll(Db, MailDriver.memory, Bus.memory, inline, notices);
+const services = Layer.mergeAll(Db, Mail.memory, Bus.memory, inline, notices);
 
 describe("Notification", () => {
 	it.effect("queues one run per Delivery via picks, and each delivers once", () =>
@@ -301,7 +301,7 @@ describe("Notification", () => {
 			yield* Notification.send(new InvoicePaid({ invoice }), { to: ada });
 			expect(yield* (yield* MailOutbox).sent).toHaveLength(1);
 			expect(yield* Notification.unread(ada)).toHaveLength(1);
-		}).pipe(Effect.provide(Layer.mergeAll(Db, MailDriver.memory))),
+		}).pipe(Effect.provide(Layer.mergeAll(Db, Mail.memory))),
 	);
 
 	it.effect("posts the webhook, and a run that fails is tried again under one key", () => {

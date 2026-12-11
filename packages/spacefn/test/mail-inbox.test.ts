@@ -16,7 +16,7 @@ import {
 	type Envelope,
 	type ReceivedMail,
 } from "../src/services/mail/inbox.ts";
-import { Mailable, MailOutbox, MailDriver, Inbox } from "../src/services/mail/index.ts";
+import { Mail, Mailable, MailOutbox, Inbox } from "../src/services/mail/index.ts";
 import { dir } from "./bun/helpers.ts";
 
 const Support = Inbox.make("support", {
@@ -63,7 +63,7 @@ const envelope = (to: string, done: string[] = []): Envelope => ({
 	reject: (reason) => Effect.sync(() => void done.push(`reject ${reason}`)),
 });
 
-const layer = Layer.merge(bucketLayer(join(dir, "inbox")), MailDriver.memory);
+const layer = Layer.merge(bucketLayer(join(dir, "inbox")), Mail.memory);
 
 describe("Inbox", () => {
 	it("is a Resource with a bucket of its own", () => {
