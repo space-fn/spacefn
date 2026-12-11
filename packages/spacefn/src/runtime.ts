@@ -21,6 +21,7 @@ export {
 } from "./observe/basin.ts";
 export { bucketBinding, bucketUploadsBinding } from "./services/bucket.ts";
 export { Images, ImagesError, type Image, type ImageTransform } from "./services/images.ts";
+export { presignS3Put, type S3Target } from "./services/s3-presign.ts";
 export { httpLayer, routerConfig, webHandler } from "./http/app.ts";
 export { databases, DbConnector, StartupMigrations } from "./app-layer.ts";
 export { appServices } from "./app.ts";

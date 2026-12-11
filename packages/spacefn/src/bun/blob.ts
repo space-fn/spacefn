@@ -11,10 +11,11 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 
-import { Clock, type Config, Effect, Layer, Option, Stream } from "effect";
+import { Clock, type Config, type Context, Effect, Layer, Option, Stream } from "effect";
 import { Blob, BlobError, Bucket, type BlobObject, type BlobShape, type OpenedBlob } from "spacefn";
 
 import { dataDir } from "./db.ts";
+import { S3_NATIVE, s3Blob, s3Client, s3Config, type S3Native } from "./s3.ts";
 
 /** An object: a line of JSON (its key, content type and upload time), then its bytes. */
 const OBJECT = ".obj";
@@ -260,18 +261,90 @@ const blobAt = (root: string): BlobShape => {
 	};
 };
 
-/** Blob in a directory, `<SPACE_DATA_DIR>/blob` unless `dir` is given. */
+/** Laravel Cloud deletes `.html` objects from its buckets, so none is stored, here or there. */
+const HTML = /\.html?$/i;
+
+const htmlRefused = (key: string) =>
+	new BlobError({
+		operation: "put",
+		key,
+		cause: new Error(`${key}: an object key can't end in .html, which Laravel Cloud deletes`),
+	});
+
+/** `blob`, refusing a key that ends in `.html`. */
+const refuseHtml = <B extends BlobShape>(blob: B): B => ({
+	...blob,
+	put: (key, body, options) =>
+		HTML.test(key) ? Effect.fail(htmlRefused(key)) : blob.put(key, body, options),
+	...(blob.presignPut && {
+		presignPut: (key: string, upload: Parameters<NonNullable<BlobShape["presignPut"]>>[1]) =>
+			HTML.test(key) ? Effect.fail(htmlRefused(key)) : blob.presignPut!(key, upload),
+	}),
+});
+
+/** Opens a store at `place` (a bucket's name, or the Blob's): in `AWS_BUCKET` when it is set, else on disk at `dir`. */
+const stores = (dir: (data: string) => string, prefixOf: (place: string) => string) =>
+	Effect.gen(function* () {
+		const target = yield* s3Config;
+		if (Option.isSome(target)) {
+			const client = s3Client(target.value);
+			return (place: string) => refuseHtml(s3Blob(client, target.value, prefixOf(place)));
+		}
+		const root = dir(yield* dataDir);
+		return (place: string) => refuseHtml(blobAt(place === "" ? root : `${root}/${place}`));
+	});
+
+/**
+ * Blob: under `_blob/` in `AWS_BUCKET` when it is set, else in a directory,
+ * `<SPACE_DATA_DIR>/blob` unless `dir` is given (which means disk).
+ */
 export const blobLayer = (dir?: string): Layer.Layer<Blob, Config.ConfigError> =>
 	Layer.effect(
 		Blob,
-		Effect.map(dataDir, (data) => blobAt(dir ?? `${data}/blob`)),
+		dir === undefined
+			? Effect.map(
+					stores(
+						(data) => `${data}/blob`,
+						() => "_blob/",
+					),
+					(open) => open(""),
+				)
+			: Effect.succeed(refuseHtml(blobAt(dir))),
 	);
 
-/** Bucket in directories, `<SPACE_DATA_DIR>/buckets/<name>` unless `dir` is given. */
+/**
+ * Bucket: each bucket under `<name>/` in `AWS_BUCKET` when it is set (one
+ * Laravel Cloud bucket holds them all), else in directories,
+ * `<SPACE_DATA_DIR>/buckets/<name>` unless `dir` is given (which means disk).
+ */
 export const bucketLayer = (dir?: string): Layer.Layer<Bucket, Config.ConfigError> =>
 	Layer.effect(
 		Bucket,
-		Effect.map(dataDir, (data) => ({
-			open: (name: string) => blobAt(`${dir ?? `${data}/buckets`}/${name}`),
-		})),
+		Effect.map(
+			dir === undefined
+				? stores(
+						(data) => `${data}/buckets`,
+						(name) => `${name}/`,
+					)
+				: Effect.succeed((name: string) => refuseHtml(blobAt(`${dir}/${name}`))),
+			(open) => ({ open }),
+		),
+	);
+
+/**
+ * `bucket`'s **Native client**, Bun's `S3Client` with the prefix its keys
+ * start with, or `None` when the bucket is on disk. Not portable: Cloudflare has no `S3Client`.
+ *
+ * ```ts
+ * const s3 = yield* bucketS3(Uploads);
+ * if (Option.isSome(s3)) yield* Effect.promise(() => s3.value.client.file(`${s3.value.prefix}a.txt`).exists());
+ * ```
+ */
+export const bucketS3 = <I>(
+	bucket: Context.Service<I, BlobShape>,
+): Effect.Effect<Option.Option<S3Native>, never, I> =>
+	bucket.use((blob) =>
+		Effect.succeed(
+			Option.fromNullishOr((blob as Partial<Record<typeof S3_NATIVE, S3Native>>)[S3_NATIVE]),
+		),
 	);

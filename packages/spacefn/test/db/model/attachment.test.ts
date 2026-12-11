@@ -218,6 +218,18 @@ describe.each(dialects)("Attachment on $name", ({ connect }) => {
 		}).pipe(Effect.provide(layer(connect)));
 	});
 
+	it.effect("keeps an .html file under a key Laravel Cloud won't delete", () => {
+		const { layer } = setup();
+		return Effect.gen(function* () {
+			const upload = yield* User.avatar.presignUpload({
+				filename: "page.html",
+				contentType: "image/png",
+				size: PNG.byteLength,
+			});
+			expect(upload.key).toMatch(/\/page\.html_$/);
+		}).pipe(Effect.provide(layer(connect)));
+	});
+
 	it.effect("takes a Direct upload back with its token, after checking its bytes", () => {
 		const { store, layer } = setup();
 		return Effect.gen(function* () {
