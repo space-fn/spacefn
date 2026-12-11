@@ -116,7 +116,7 @@ Rules settled in the audit, which become ADRs in step 9:
 
 ### Wave 4
 
-**9. Env, full docs pass, ADRs and changelog (part of #7, #6, #21)** · status: todo
+**9. Env, full docs pass, ADRs and changelog (part of #7, #6, #21)** · status: done (81c7fd77)
 
 - Bun reads `REDIS_PREFIX`, defaulting to `space:`.
 - Correct the docs that say `DB_*_URL`.
@@ -128,7 +128,7 @@ Rules settled in the audit, which become ADRs in step 9:
   - Keyed declarations: `RateLimit.guard` (was `rateLimited`), `RateLimitStoreError` (was `RateLimiterError`; the store failed), `delete` on Cache and Feature, `Lock.with(key, effect, options)`. No `RateLimitExceeded`: an exceeded limit stays `TooManyRequests` (429).
   - Realtime: `Kv.make` and `Bus.make`; raw `Kv`/`Bus` are internal; `Live.event` and `Live.notifications` in `spacefn/ui`; presence `join`/`leave`; `Channel.make(path, { presence })`.
 
-**10. Final check and release** · status: todo
+**10. Final check and release** · status: running (here)
 
 - `pnpm check`, `pnpm test`, and `pnpm install --frozen-lockfile` from a fresh clone.
 - Build the docs site.
