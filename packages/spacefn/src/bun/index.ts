@@ -9,6 +9,7 @@ export { consumeQueue, consumeQueues, queueLayer } from "./queue.ts";
 export { lockLayer } from "./lock.ts";
 export { replPlatform, runRepl, type ReplSession } from "./repl.ts";
 export { rateLimiterLayer } from "./rate-limiter.ts";
+export { PREFIX, redisCapabilities, redisClient, stateLayer } from "./redis.ts";
 export { ROLE_VAR, serve, type ServeOptions } from "./serve.ts";
 export { SpaceState } from "./state.ts";
 export { channelUpgrades } from "./upgrade.ts";

@@ -1,0 +1,47 @@
+import * as BunRedis from "@effect/platform-bun/BunRedis";
+import { Config, Effect, Layer, Option } from "effect";
+import * as Redis from "effect/persistence/Redis";
+import { Bus, Kv, Lock } from "spacefn";
+import { RateLimiter } from "spacefn/internal/runtime";
+
+import { busLayer } from "./bus.ts";
+import { kvLayer } from "./kv.ts";
+import { lockLayer } from "./lock.ts";
+import { rateLimiterLayer } from "./rate-limiter.ts";
+
+/** Every key spacefn writes to Redis starts with this, so it can share a database with the App's own keys. */
+export const PREFIX = "space:";
+
+/**
+ * The Redis client at `url`: Bun's own `RedisClient` under Bun (its Native
+ * client is `BunRedis`), node-redis under node (install `redis`).
+ */
+export const redisClient = (url: string): Layer.Layer<Redis.Redis, Redis.RedisError> =>
+	typeof Bun !== "undefined"
+		? BunRedis.layer({ url })
+		: Layer.unwrap(
+				Effect.promise(() => import("@effect/platform-node/NodeRedis")).pipe(
+					Effect.map((NodeRedis) => NodeRedis.layer({ url })),
+				),
+			);
+
+/** Kv, Lock, RateLimiter and Bus on Redis, shared by every process and replica. */
+export const redisCapabilities: Layer.Layer<Kv | Lock | RateLimiter | Bus, never, Redis.Redis> =
+	Layer.mergeAll(kvLayer, lockLayer, rateLimiterLayer, busLayer);
+
+/**
+ * Kv, Lock, RateLimiter and Bus on the Redis at `REDIS_URL` (Laravel Cloud's
+ * Valkey), with `Redis` itself as their Native client. Without it they live in
+ * memory, which holds for `space dev`'s single process only.
+ */
+export const stateLayer: Layer.Layer<
+	Kv | Lock | RateLimiter | Bus,
+	Config.ConfigError | Redis.RedisError
+> = Layer.unwrap(
+	Effect.map(Config.option(Config.String("REDIS_URL")), (url) =>
+		Option.match(url, {
+			onNone: () => Layer.mergeAll(Kv.memory, Lock.memory, RateLimiter.memory, Bus.memory),
+			onSome: (url) => Layer.provideMerge(redisCapabilities, redisClient(url)),
+		}),
+	),
+);
