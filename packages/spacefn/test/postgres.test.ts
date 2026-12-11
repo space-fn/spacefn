@@ -4,7 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it } from "@effect/vitest";
-import { ConfigProvider, DateTime, Effect, Layer, Redacted, Schema, type Scope } from "effect";
+import {
+	ConfigProvider,
+	DateTime,
+	Effect,
+	Layer,
+	Option,
+	Redacted,
+	Schema,
+	type Scope,
+} from "effect";
 
 import { placeholders, unsafe, type DbConnection } from "../src/db/connection.ts";
 import { database } from "../src/db/database.ts";
@@ -154,7 +163,10 @@ class Shop extends Model.Class<Shop>("Shop")(
 ) {}
 
 /** The same Model and query calls, on any Postgres connection. */
-const roundTrip = (connect: Effect.Effect<DbConnection, unknown, Scope.Scope>) =>
+const roundTrip = (
+	connect: Effect.Effect<DbConnection, unknown, Scope.Scope>,
+	{ pg }: { readonly pg: boolean },
+) =>
 	Effect.gen(function* () {
 		const acme = yield* Shop.create({ slug: "acme", name: "Acme", open: true, tags: ["a"] });
 		expect(acme.id).toBe(1);
@@ -167,6 +179,13 @@ const roundTrip = (connect: Effect.Effect<DbConnection, unknown, Scope.Scope>) =
 
 		const rows = yield* ShopDb.openShops({ open: false });
 		expect(rows).toEqual([{ slug: "shut", open: false }]);
+
+		// The Native clients: Effect's SqlClient, and on a server its PgClient.
+		const sql = yield* ShopDb.native;
+		expect(yield* sql<{ n: number }>`SELECT count(*)::int AS n FROM shops`).toEqual([{ n: 2 }]);
+		const client = yield* ShopDb.nativePg;
+		expect(Option.isSome(client)).toBe(pg);
+		if (Option.isSome(client)) expect(typeof client.value.listen).toBe("function");
 	}).pipe(Effect.provide(ShopDb.layer(connect).pipe(Layer.fresh)));
 
 /** Values Postgres has and SQLite doesn't, in the shape a Model's field takes. */
@@ -206,7 +225,7 @@ describe("Postgres on pglite", () => {
 		30_000,
 	);
 
-	it.live("runs Models and .sql queries", () => roundTrip(memoryPostgres()), 30_000);
+	it.live("runs Models and .sql queries", () => roundTrip(memoryPostgres(), { pg: false }), 30_000);
 
 	it.live(
 		"gives numeric as a number and infinity as it is written",
@@ -242,6 +261,7 @@ describe.skipIf(!url)("Postgres on a server", () => {
 					yield* applyMigrations(db, migrations);
 					return db;
 				}),
+				{ pg: true },
 			),
 		30_000,
 	);

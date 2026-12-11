@@ -1,5 +1,6 @@
+import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Context, Effect, Layer, Option, Schema, SchemaTransformation, type Scope } from "effect";
-import { SqlError } from "effect/sql";
+import { SqlError, type SqlClient } from "effect/sql";
 
 import { SpaceError } from "../errors.ts";
 import type { QueryMode } from "../sql/index.ts";
@@ -108,6 +109,8 @@ export const RESERVED_QUERY_NAMES: readonly string[] = [
 	"migrate",
 	"transaction",
 	"atomic",
+	"native",
+	"nativePg",
 	"key",
 	"of",
 	"context",
@@ -232,6 +235,9 @@ const queryStatement = (key: string, definition: DbDefinition, name: string) => 
 		});
 };
 
+/** `PgClient`'s `TypeId`, written out so this module doesn't load `@effect/sql-pg`. */
+const PG_CLIENT = "~@effect/sql-pg/PgClient";
+
 /** The connection each built database runs on, for `migrate()`, without widening its type. */
 const connections = new WeakMap<object, DbConnection>();
 
@@ -297,6 +303,21 @@ export interface DatabaseStatics<Self> {
 	readonly atomic: <const S extends readonly Statement<any, Self>[]>(
 		statements: S,
 	) => Effect.Effect<{ -readonly [K in keyof S]: StatementResult<S[K]> }, SqlError.SqlError, Self>;
+	/**
+	 * The database's **Native client**, Effect's `SqlClient`, for what the Models
+	 * and query files don't cover. Not portable: its SQL is the dialect's own.
+	 *
+	 * ```ts
+	 * const sql = yield* MainDb.native;
+	 * yield* sql`VACUUM`;
+	 * ```
+	 */
+	readonly native: Effect.Effect<SqlClient.SqlClient, never, Self>;
+	/**
+	 * On Postgres (`@effect/sql-pg`), its `PgClient`, with `LISTEN`/`NOTIFY` and
+	 * JSON; `None` on PGlite and SQLite.
+	 */
+	readonly nativePg: Effect.Effect<Option.Option<PgClient>, never, Self>;
 }
 
 /** `transaction`, on every database class but a D1 one's. */
@@ -419,10 +440,23 @@ export const database =
 				);
 				return yield* Effect.forEach(prepared, (p, i) => p.read(results[i]!));
 			}) as never;
+		const native: DatabaseStatics<Self>["native"] = Service.use((db) =>
+			Effect.succeed(connections.get(db as object)!.sql),
+		);
+		const nativePg: DatabaseStatics<Self>["nativePg"] = Effect.map(native, (sql) =>
+			PG_CLIENT in sql ? Option.some(sql as unknown as PgClient) : Option.none(),
+		);
 		return Object.assign(
 			Service,
 			makeAccessors(Service, definition) as DatabaseAccessors<Database<Q>, Self>,
-			{ definition, layer, migrate, atomic, transaction } satisfies DatabaseStatics<Self> &
-				TransactionStatic<Self>,
+			{
+				definition,
+				layer,
+				migrate,
+				atomic,
+				transaction,
+				native,
+				nativePg,
+			} satisfies DatabaseStatics<Self> & TransactionStatic<Self>,
 		) as typeof Service & DatabaseAccessors<Database<Q>, Self> & DriverStatics<Self, Driver>;
 	};
