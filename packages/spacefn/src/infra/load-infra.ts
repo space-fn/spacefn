@@ -22,6 +22,7 @@ import {
 	type AnyEnvVar,
 	type App,
 	type DatabaseInfo,
+	type Observe,
 	type StackInfo,
 } from "spacefn/internal/runtime";
 
@@ -154,28 +155,7 @@ export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> 
 						"Observe is not exported from a file of its own in infra/",
 						"Declare it in infra/observe.ts (export const Dashboard = Observe.make(...)): its App imports that file, which must not import the Stack.",
 					);
-				const own = app[INFRA].access;
-				if (own && !existsSync(join(root, OBSERVE_ENTRY)))
-					return yield* infraError(
-						"OBSERVE_ENTRY",
-						`Observe has access, so it needs ${OBSERVE_ENTRY}`,
-						'Write it: export default observe(manifest, Dashboard, { services: [platform(manifest), resources(manifest), Auth.session({ user: User })] }), with observe from "spacefn/observe/runtime" and manifest from "#space/observe/manifest.ts".',
-						OBSERVE_ENTRY,
-					);
-				const appPlatform = (meta.platform ?? platform).name;
-				configs.push({
-					name: OBSERVE,
-					platform: appPlatform,
-					dir: observeDir(root),
-					out: OBSERVE,
-					uses,
-					entry: own ? OBSERVE_ENTRY : `.space/${OBSERVE}/observe.ts`,
-					observe: {
-						...at,
-						generated: !own,
-						driver: appPlatform === "cloudflare" ? "d1" : "libsql",
-					},
-				});
+				configs.push(yield* observeApp(root, app, (meta.platform ?? platform).name, at, uses));
 				continue;
 			}
 			configs.push({
@@ -216,27 +196,61 @@ const writeEnvExample = (root: string, vars: readonly AnyEnvVar[]) =>
 	});
 
 /**
+ * The Observe App: its own entry with `access`, else the generated one, and
+ * its Database on D1 on Cloudflare, Postgres (PGlite locally) on Bun.
+ */
+const observeApp = (
+	root: string,
+	app: App,
+	platform: AppConfig["platform"],
+	at: { readonly file: string; readonly exportName: string },
+	uses: readonly UsedResource[],
+): Effect.Effect<AppConfig, SpaceError> => {
+	const own = (app as Observe)[INFRA].access;
+	if (own && !existsSync(join(root, OBSERVE_ENTRY)))
+		return Effect.fail(
+			infraError(
+				"OBSERVE_ENTRY",
+				`Observe has access, so it needs ${OBSERVE_ENTRY}`,
+				'Write it: export default observe(manifest, Dashboard, { services: [platform(manifest), resources(manifest), Auth.session({ user: User })] }), with observe from "spacefn/observe/runtime" and manifest from "#space/observe/manifest.ts".',
+				OBSERVE_ENTRY,
+			),
+		);
+	return Effect.succeed({
+		name: OBSERVE,
+		platform,
+		dir: observeDir(root),
+		out: OBSERVE,
+		uses,
+		entry: own ? OBSERVE_ENTRY : `.space/${OBSERVE}/observe.ts`,
+		observe: {
+			...at,
+			generated: !own,
+			driver: platform === "cloudflare" ? "d1" : "postgres",
+		},
+	});
+};
+
+/**
  * A Bun project with no Stack: one implicit App on Bun, serving `app/`, that
  * uses every Resource `config/*.ts` exports (no `App.make`, no `uses`).
+ * An `Observe.make` there adds the Observe App, which that App reports to.
  */
 const loadConfig = (root: string): Effect.Effect<StackConfig, SpaceError> =>
 	Effect.gen(function* () {
 		const uses: UsedResource[] = [];
 		const databases: DatabaseInfo[] = [];
 		const envVars: AnyEnvVar[] = [];
+		let observe:
+			| { readonly app: App; readonly file: string; readonly exportName: string }
+			| undefined;
 		for (const file of tsFiles(root, CONFIG_DIR)) {
 			const module = yield* importFile(root, file);
 			for (const [exportName, value] of Object.entries(module)) {
 				if (!isResource(value)) continue;
 				const info = value[INFRA];
 				if (uses.some((used) => used.info.key === info.key)) continue;
-				if (info.kind === OBSERVE)
-					return yield* infraError(
-						"CONFIG_OBSERVE",
-						`${file} declares Observe, which a Bun App doesn't serve from config/ yet`,
-						"Leave Observe out of config/ for now.",
-						file,
-					);
+				if (isObserve(value)) observe = { app: value, file, exportName };
 				uses.push({ info: info as UsedResource["info"], file, exportName });
 				if (info.kind === "database") databases.push(info as DatabaseInfo);
 				if (info.kind === "env") envVars.push(value as AnyEnvVar);
@@ -244,9 +258,16 @@ const loadConfig = (root: string): Effect.Effect<StackConfig, SpaceError> =>
 		}
 		yield* writeEnvExample(root, envVars);
 		const name = projectName(root);
+		const apps: AppConfig[] = [{ name, platform: "bun", dir: "app", out: "", uses }];
+		if (observe) {
+			// Observe's own code gets what its `uses` lists, as config/ exports it.
+			const own = new Set(observe.app[APP].uses.map((resource) => resource[INFRA].key));
+			const its = uses.filter((used) => own.has(used.info.key));
+			apps.push(yield* observeApp(root, observe.app, "bun", observe, its));
+		}
 		return {
 			name,
-			apps: [{ name, platform: "bun", dir: "app", out: "", uses }],
+			apps,
 			databases,
 			folders: yield* Effect.promise(() => loadFolders(root)),
 		};

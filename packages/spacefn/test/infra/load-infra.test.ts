@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdir, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,10 +13,11 @@ import { fixtureApp, space } from "./fixture.ts";
 it("boots a Bun App from config/, naming every missing env variable at once", async () => {
 	const app = await fixtureApp("starter-bun");
 	try {
-		// starter-bun's Resources move to config/, with no Stack and no Observe.
+		// starter-bun's Resources move to config/, with no Stack.
 		const { root } = app;
 		await mkdir(join(root, "config"));
 		await rename(join(root, "infra/db.ts"), join(root, "config/db.ts"));
+		await rename(join(root, "infra/observe.ts"), join(root, "config/observe.ts"));
 		await writeFile(
 			join(root, "config/env.ts"),
 			[
@@ -40,14 +41,22 @@ it("boots a Bun App from config/, naming every missing env variable at once", as
 
 		const stack = await Effect.runPromise(loadInfra(root));
 		expect(stack.name).toBe("starter-bun");
-		expect(stack.apps).toHaveLength(1);
+		expect(stack.apps.map((each) => each.name)).toEqual(["starter-bun", "observe"]);
 		expect(stack.apps[0]).toMatchObject({ name: "starter-bun", platform: "bun", dir: "app" });
 		expect(stack.apps[0]!.uses.map((used) => `${used.file}#${used.exportName}`)).toEqual([
 			"config/db.ts#Main",
 			"config/env.ts#Greeting",
 			"config/env.ts#AppKey",
 			"config/env.ts#AppUrl",
+			"config/observe.ts#Dashboard",
 		]);
+		// Observe is an App of its own, its Database on Postgres (PGlite locally).
+		expect(stack.apps[1]).toMatchObject({
+			platform: "bun",
+			out: "observe",
+			uses: [],
+			observe: { file: "config/observe.ts", exportName: "Dashboard", driver: "postgres" },
+		});
 		expect(stack.databases.map((db) => db.name)).toEqual(["main"]);
 		expect(await readFile(join(root, ".env.example"), "utf8")).toContain(
 			"GREETING=Hello\nAPP_KEY= # secret\nAPP_URL=\n",
@@ -91,6 +100,75 @@ it("boots a Bun App from config/, naming every missing env variable at once", as
 		});
 		expect(withEnv.stdout).not.toContain("Missing or invalid environment variables");
 		expect(withEnv.stdout).toContain("is listening on");
+
+		// Observe, built and booted as an App of its own, keeps a trace in its PGlite.
+		const observeBuild = space(root, ["build", "--app", "observe"]);
+		expect(await observeBuild.exited, observeBuild.log()).toBe(0);
+		await mkdir(join(root, "dist/observe/server/node_modules/@libsql"), { recursive: true });
+		await symlink(libsql, join(root, "dist/observe/server/node_modules/@libsql/client"));
+		// PGlite, left out of the bundle since it reads its wasm beside its own module.
+		const observePkg = await readFile(join(root, "dist/observe/server/package.json"), "utf8");
+		expect(observePkg).toContain('"@effect/sql-pglite"');
+		await mkdir(join(root, "dist/observe/server/node_modules/@effect"), { recursive: true });
+		await symlink(
+			await realpath(
+				fileURLToPath(new URL("../../node_modules/@effect/sql-pglite", import.meta.url)),
+			),
+			join(root, "dist/observe/server/node_modules/@effect/sql-pglite"),
+		);
+		const observe = spawn(process.execPath, ["dist/observe/server/index.js"], {
+			cwd: root,
+			env: { ...env, OBSERVE_TOKEN: "observe-secret" },
+		});
+		try {
+			const url = await new Promise<string>((resolve, reject) => {
+				let out = "";
+				observe.stdout.on("data", (chunk: Buffer) => {
+					out += chunk.toString();
+					const found = /is listening on (\S+)/.exec(out);
+					if (found) resolve(found[1]!);
+				});
+				observe.stderr.on("data", (chunk: Buffer) => void (out += chunk.toString()));
+				observe.on("exit", () => reject(new Error(`Observe exited:\n${out}`)));
+			});
+			const traces = {
+				resourceSpans: [
+					{
+						resource: { attributes: [{ key: "app", value: { stringValue: "starter-bun" } }] },
+						scopeSpans: [
+							{
+								spans: [
+									{
+										traceId: "0af7651916cd43dd8448eb211c80319c",
+										spanId: "b7ad6b7169203331",
+										name: "Page /from-the-app",
+										kind: 2,
+										startTimeUnixNano: `${Date.now()}000000`,
+										endTimeUnixNano: `${Date.now() + 5}000000`,
+									},
+								],
+							},
+						],
+					},
+				],
+			};
+			const sent = await fetch(new URL("v1/traces", url), {
+				method: "POST",
+				headers: { authorization: "Bearer observe-secret", "content-type": "application/json" },
+				body: JSON.stringify(traces),
+			});
+			expect(sent.status).toBe(200);
+			const signIn = await fetch(new URL("login", url), {
+				method: "POST",
+				body: new URLSearchParams({ token: "observe-secret", to: "/requests" }),
+				redirect: "manual",
+			});
+			const cookie = signIn.headers.get("set-cookie")?.split(";")[0] ?? "";
+			const requests = await fetch(new URL("requests", url), { headers: { cookie } });
+			expect(await requests.text()).toContain("/from-the-app");
+		} finally {
+			observe.kill();
+		}
 	} finally {
 		await app.cleanup();
 	}

@@ -38,7 +38,7 @@ export interface ObserveConfig {
 	/** Whether codegen writes the entry, `.space/observe/observe.ts`; else it is `app/observe/entry.ts`. */
 	readonly generated: boolean;
 	/** The driver of Observe's own Database, `DB_OBSERVE`. */
-	readonly driver: "d1" | "libsql";
+	readonly driver: "d1" | "postgres";
 }
 
 /** What codegen knows about the app besides `app/`: the Stack in `infra/app.ts` and `package.json`. */
