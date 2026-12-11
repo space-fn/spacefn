@@ -4,7 +4,8 @@ import { Effect } from "effect";
 import type { AppConfig } from "../src/app-config.ts";
 import type { PlatformName as Platform } from "../src/apps.ts";
 import { planApp, type AppPlan } from "../src/codegen/plan.ts";
-import { renderApp, renderSharedDb } from "../src/codegen/render.ts";
+import { renderRegister } from "../src/codegen/render-manifest.ts";
+import { renderApp } from "../src/codegen/render.ts";
 import type { AppTree } from "../src/codegen/scan-app.ts";
 import { appConfig, dbFolder, stackConfig, tree, usedDb } from "./codegen-fixtures.ts";
 
@@ -184,14 +185,17 @@ describe("renderApp", () => {
 		`);
 	});
 
-	it("gives several Apps one db import, re-exporting the first App's", () => {
+	it("registers each database once, typed by the first App that uses it", () => {
 		const plan = (out: string, db: readonly string[]) =>
-			({ out, db: db.map((name) => ({ name })) }) as unknown as AppPlan;
-		const files = renderSharedDb([plan("web", ["main"]), plan("admin", ["main", "audit"])]);
-		expect(Object.keys(files)).toEqual(["db/main.ts", "db/audit.ts"]);
-		expect(files["db/main.ts"]).toContain('export * from "../web/db/main.ts";');
-		expect(files["db/main.ts"]).toContain('export { default } from "../web/db/main.ts";');
-		expect(files["db/audit.ts"]).toContain('"../admin/db/audit.ts"');
-		expect(renderSharedDb([plan("", ["main"])])).toEqual({});
+			({ out, db: db.map((name) => ({ name, driver: "libsql" })) }) as unknown as AppPlan;
+		const source = renderRegister([plan("web", ["main"]), plan("admin", ["main", "audit"])]);
+		expect(source).toContain(
+			'import type { Queries as Db0Queries, Tables as Db0Tables } from "./web/db/main.ts";',
+		);
+		expect(source).toContain('from "./admin/db/audit.ts";');
+		expect(source).toContain(
+			'"main": { queries: Db0Queries; tables: Db0Tables; driver: "libsql" };',
+		);
+		expect(source.match(/"main":/g)).toHaveLength(1);
 	});
 });

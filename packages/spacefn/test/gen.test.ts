@@ -66,7 +66,7 @@ describe("gen", () => {
 			yield* Effect.promise(() => rm(join(root, "database"), { recursive: true }));
 			const result = yield* gen(root, "dev", withoutDb);
 			expect(result.removed).toEqual(["db/main.ts"]);
-			expect(result.written).toEqual(["manifest.ts"]);
+			expect(result.written).toEqual(["manifest.ts", "register.d.ts"]);
 			expect(yield* Effect.promise(() => readdir(join(root, ".space/db")))).toEqual([]);
 		}),
 	);

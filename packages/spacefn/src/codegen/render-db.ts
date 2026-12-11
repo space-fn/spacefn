@@ -1,7 +1,6 @@
 import type { AnalyzedQuery } from "../sql/index.ts";
-import { pascalName } from "./names.ts";
 import { SQL_TYPE, type PlannedDb } from "./plan.ts";
-import { GENERATED } from "./render-manifest.ts";
+import { fromSpace, GENERATED } from "./render-manifest.ts";
 
 const TS_TYPE: Record<string, string> = {
 	string: "string",
@@ -89,15 +88,12 @@ const renderTables = (db: PlannedDb) => {
 		: ["export interface Tables {}"];
 };
 
-/** The service class name of a database: `main` gives `MainDb`. */
-export const dbClassName = (name: string): string => `${pascalName(name)}Db`;
-
 /**
  * Source of `.space/db/<name>.ts`: the migrations, each query's SQL parts and
- * `Params` / `Row` types, and the database's service class (`MainDb`), which
- * is also the default export the runtime reads.
+ * `Params` / `Row` types, and the database from `config/db.ts`, filled in with
+ * them. Its default export is that database, which the runtime reads.
  */
-export const renderDb = (db: PlannedDb): string => {
+export const renderDb = (db: PlannedDb, out = ""): string => {
 	const migrations = db.migrations.map(
 		(m) =>
 			`\t{ id: ${str(m.id)}, sql: ${str(m.sql)}${m.transaction === false ? ", transaction: false" : ""} },`,
@@ -106,10 +102,11 @@ export const renderDb = (db: PlannedDb): string => {
 		(q) =>
 			`\t${key(q.name)}: { params: ${pascal(q.name)}Params; row: ${q.mode === "exec" ? "never" : `${pascal(q.name)}Row`}; mode: ${str(q.mode)} };`,
 	);
-	const className = dbClassName(db.name);
 	return [
 		GENERATED,
-		'import { database } from "spacefn/internal/runtime";',
+		'import { defineDatabase } from "spacefn/internal/runtime";',
+		"",
+		`import { ${db.exportName} } from ${str(`../${fromSpace(db.file, out)}`)};`,
 		"",
 		...db.queries.flatMap(renderTypes).flatMap((block) => [block, ""]),
 		`export const name = ${str(db.name)};`,
@@ -130,22 +127,7 @@ export const renderDb = (db: PlannedDb): string => {
 		"",
 		...renderTables(db),
 		"",
-		...(db.driver === "d1"
-			? [
-					"/**",
-					" * On D1, which has no transactions: write what must apply together with",
-					` * \`${className}.atomic([...])\`, one batch that applies whole or not at all.`,
-					" */",
-				]
-			: []),
-		`export class ${className} extends database<${className}, Queries, typeof driver>()({ name, migrations, queries, migrateOn }) {`,
-		"\t// The database Resource it is, so App.make can tell an App that uses it from its uses.",
-		`\tdeclare readonly "~spacefn/resource": ${str(`database:${db.name}`)};`,
-		"\t// The schema its migrations leave, so a Model that drifts from it is a type error.",
-		'\tdeclare readonly "~spacefn/tables": Tables;',
-		"}",
-		"",
-		`export default ${className};`,
+		`export default defineDatabase(${db.exportName}, { name, migrations, queries, migrateOn });`,
 		"",
 	].join("\n");
 };

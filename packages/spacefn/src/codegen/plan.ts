@@ -73,9 +73,12 @@ export interface PlannedDb {
 	readonly name: string;
 	readonly driver: DbDriver;
 	readonly migrateOn: MigrateOn;
-	/** `startup`: `App.entry` opens it. `manual`: the app opens it, with `<Name>Db.layer(...)`. */
+	/** `startup`: `App.entry` opens it. `manual`: the app opens it, with `Main.layer(...)`. */
 	readonly open: DbOpen;
 	readonly binding: string;
+	/** Where `Database.make` declares it, e.g. `config/db.ts`, and its export there, e.g. `Main`. */
+	readonly file: string;
+	readonly exportName: string;
 	/** Each migration compiled for the database's dialect. */
 	readonly migrations: readonly MigrationScript[];
 	/** The schema the migrations leave, which Models are checked against. */
@@ -511,10 +514,11 @@ const checkDbFolders = (tree: AppTree, declared: readonly DatabaseInfo[]) =>
 
 /** The databases the App lists, each with its folder of `database/`. */
 const planDb = Effect.fnUntraced(function* (tree: AppTree, app: AppConfig) {
-	const used = app.uses
-		.map((resource) => resource.info)
-		.filter((info): info is DatabaseInfo & typeof info => info.kind === "database");
-	return yield* Effect.forEach(used, (info) =>
+	const used = app.uses.filter(
+		(resource): resource is typeof resource & { info: DatabaseInfo } =>
+			resource.info.kind === "database",
+	);
+	return yield* Effect.forEach(used, ({ info, file, exportName }) =>
 		Effect.gen(function* () {
 			const folder = tree.db.find((db) => db.name === info.name);
 			const driver = info.driver ?? defaultDriver(app.platform, info.dialect);
@@ -531,6 +535,8 @@ const planDb = Effect.fnUntraced(function* (tree: AppTree, app: AppConfig) {
 				migrateOn: info.migrateOn,
 				open: info.open,
 				binding: info.binding,
+				file,
+				exportName,
 				migrations: yield* Effect.forEach(folder?.migrations ?? [], (migration) =>
 					Effect.try({
 						try: () => ({

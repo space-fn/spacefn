@@ -138,16 +138,40 @@ const union = (names: readonly string[]) =>
 	names.length === 0 ? "never" : names.map((name) => str(name)).join(" | ");
 
 /**
- * The names the project declares, as `Register` unions: Event tags, which a
+ * The databases, by name, as `DatabaseRegistry`, and the names the project
+ * declares, as `Register` unions: Event tags, which a
  * Live Query's `refreshOn` may name, and the folders of `modules/`, which
  * `App.make({ modules })` may list.
  */
 export const renderRegister = (plans: readonly AppPlan[]): string => {
 	const events = [...new Set(plans.flatMap((plan) => plan.events ?? []))].sort();
 	const modules = [...new Set(plans.flatMap((plan) => plan.modules ?? []))].sort();
+	// A database several Apps use is the same in each: the first App's types it.
+	const databases = new Map<string, { db: AppPlan["db"][number]; out: string }>();
+	for (const plan of plans)
+		for (const db of plan.db)
+			if (!databases.has(db.name)) databases.set(db.name, { db, out: plan.out });
+	const dbs = [...databases.values()].map(({ db, out }, i) => ({
+		db,
+		from: `./${out ? `${out}/` : ""}db/${db.name}.ts`,
+		alias: `Db${i}`,
+	}));
 	return [
 		GENERATED,
+		...dbs.map(
+			({ from, alias }) =>
+				`import type { Queries as ${alias}Queries, Tables as ${alias}Tables } from ${str(from)};`,
+		),
 		"export {};",
+		"",
+		'declare module "spacefn" {',
+		"\tinterface DatabaseRegistry {",
+		...dbs.map(
+			({ db, alias }) =>
+				`\t\t${str(db.name)}: { queries: ${alias}Queries; tables: ${alias}Tables; driver: ${str(db.driver)} };`,
+		),
+		"\t}",
+		"}",
 		"",
 		'declare module "spacefn/ui" {',
 		"\tinterface Register {",
