@@ -285,7 +285,7 @@ const datePicker = (name: string) =>
 
 ### Live updates
 
-An Endpoint that returns `Datastar.watch(topics, render)` keeps part of the page current:
+An Endpoint that returns `Datastar.watch(buses, render)` keeps part of the page current:
 
 ```ts [app/routes/todos/live.ts]
 import { Effect } from "effect";
@@ -297,7 +297,7 @@ import { todoList } from "#modules/todos/views.ts";
 
 export default Endpoint.get({ access: "anyone" }).handle(() =>
 	Datastar.watch(
-		["todos"],
+		[Todos.TodosChanged],
 		Effect.map(Todos.list, (todos) => todoList({ todos })),
 	),
 );
@@ -307,10 +307,10 @@ export default Endpoint.get({ access: "anyone" }).handle(() =>
 html`<main data-init="@get(${js(props.live)})">${todoList({ todos })}</main>`;
 ```
 
-When the page loads, Datastar opens the Endpoint. `watch` subscribes to the `todos` topic on the [Bus](6-services.md), sends `todoList`'s HTML, and sends it again after each message, until the tab closes. Datastar swaps elements in by `id`, so give the rendered elements one. Anything that changes the todos publishes the topic:
+When the page loads, Datastar opens the Endpoint. `watch` subscribes to `TodosChanged` on the [Bus](6-services.md#bus), sends `todoList`'s HTML, and sends it again after each message, until the tab closes. Datastar swaps elements in by `id`, so give the rendered elements one. Anything that changes the todos publishes on it:
 
 ```ts
-yield* Bus.publish("todos", "changed");
+yield* TodosChanged.publish("changed");
 ```
 
 A burst of messages causes one re-render. How to name the ids and signals, and split the markup into components, is in [Frontend](4-frontend.md#datastar). For more control, `Datastar.sse(events)` sends your own events, built with `Datastar.patchElements`, `removeElements`, `patchSignals` and `executeScript`. `Datastar.signals(schema)` decodes the signals a request sent, and `Datastar.isRequest` tells a Datastar request from a plain one.

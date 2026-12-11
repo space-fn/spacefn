@@ -314,11 +314,16 @@ A queue is a Resource, `export const Todos = Queue.make("todos")` in `config/que
 
 ## Bus
 
+Declare a topic once with `Bus.make`: its name and the Schema of its messages, which go out as JSON through it.
+
 ```ts
-yield* Bus.publish("todos", "changed");
+const TodosChanged = Bus.make("todos", { message: Schema.Literal("changed") });
+
+yield* TodosChanged.publish("changed");
+const messages = yield* TodosChanged.subscribe; // Stream<"changed">, while the scope lives
 ```
 
-Every subscriber to the topic gets the message; nothing is stored, so only those subscribed right now see it. `Bus.watch(topics, effect)` is a Stream of `effect`'s result, then again after each message on `topics`; it subscribes before the first run, so no change in between is missed. Datastar pages use it through `Datastar.watch` (see [Pages](3-pages.md#live-updates)), and Queries through `refreshOn` (see [Pages](3-pages.md#live-queries)); a dispatched Event is published on the topic `event:<Tag>`. On Bun, subscribers in the same process get it at once and those in other processes within about a quarter of a second; a subscriber more than 1,024 messages behind on a topic loses the oldest.
+Every subscriber gets the message; nothing is stored, so only those subscribed right now see it. A message that doesn't decode is logged and skipped. Datastar pages watch topics through `Datastar.watch` (see [Pages](3-pages.md#live-updates)), and Queries through `refreshOn` (see [Pages](3-pages.md#live-queries)), which watches Events. On Bun, subscribers in the same process get it at once and those in other processes within about a quarter of a second; a subscriber more than 1,024 messages behind on a topic loses the oldest.
 
 ## Rate limits
 

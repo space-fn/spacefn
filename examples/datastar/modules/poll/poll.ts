@@ -4,8 +4,8 @@ import { Bus } from "spacefn";
 import { Question } from "#infra/env.ts";
 import MainDb from "#space/db/main.ts";
 
-/** The Bus topic each vote is announced on. */
-export const TOPIC = "poll";
+/** Where each vote is announced, for the open pages. */
+export const Voted = Bus.make("poll", { message: Schema.Literal("voted") });
 
 /** The poll's question, from infra/env.ts. */
 export const question = Effect.gen(function* () {
@@ -59,4 +59,4 @@ export const results: Effect.Effect<readonly Result[], unknown, MainDb> = Effect
 
 /** Counts a vote, and tells every open page. */
 export const vote = (choice: Choice) =>
-	MainDb.addVote({ choice }).pipe(Effect.andThen(Bus.publish(TOPIC, "voted")));
+	MainDb.addVote({ choice }).pipe(Effect.andThen(Voted.publish("voted")));
