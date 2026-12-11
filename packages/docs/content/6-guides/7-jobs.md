@@ -204,7 +204,7 @@ export default app(manifest, {
 });
 ```
 
-A Job listener is queued with the Event's payload, so it must take the same fields. Any other listener, an Effect or a function of the Event, runs inline in the code that dispatched it. Every listener runs even when one fails; then `dispatch` fails with a `ListenerError` that holds each failure. The payload is checked against the Event's fields first: one that doesn't fit is a defect, and no listener runs. Each dispatch also reruns the [live Queries](3-pages.md#live-queries) that list the Event; with `{ topic: "workspace" }` after the fields, it reruns those that watch its workspace with `Event.topic` too.
+A Job listener is queued with the Event's payload, so it must take the same fields. Any other listener, an Effect or a function of the Event, runs inline in the code that dispatched it. Every listener runs even when one fails; then `dispatch` fails with a `ListenerError` that holds each failure. The payload is checked against the Event's fields first: one that doesn't fit is a defect, and no listener runs. Each dispatch also reruns the [live Queries](3-pages.md#live-queries) that list the Event; with `{ topic: "workspace" }` after the fields, it reruns those that watch its workspace with `Live.event` too.
 
 ## The schedule
 
@@ -529,9 +529,8 @@ The `database` Delivery stores rows in the `notifications` table of the Recipien
 | `Notification.markRead(user, id)`                    | marks one read; an id of another Recipient's does nothing                           |
 | `Notification.markAllRead(user)`                     | marks all of them read                                                              |
 | `Notification.prune(User, { olderThan: "30 days" })` | deletes read ones older than that; schedule it yourself                             |
-| `Notification.topic(user)`                           | the user's live topic, for a Query's `refreshOn`                                    |
 
-Storing or marking one tells the Recipient's topic on the [Bus](6-services.md#bus), so a live Query that watches it updates the open bells at once; see [Pages](3-pages.md#live-queries).
+Storing or marking one tells the Recipient's topic on the [Bus](6-services.md#bus), so a live Query that watches it with `Live.notifications(user)` from `spacefn/ui` updates the open bells at once; see [Pages](3-pages.md#live-queries).
 
 `list` is for the bell's "see all" page. It reads through the ORM's [`paginate`](5-database.md#pagination), so it gives `{ rows, total, page, perPage, pages }`, which a pager needs:
 

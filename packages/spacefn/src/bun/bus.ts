@@ -11,8 +11,13 @@ import {
 	Stream,
 } from "effect";
 import * as Redis from "effect/persistence/Redis";
-import { Bus, BusError, type BusShape } from "spacefn";
-import { joinOver, presenceTopic } from "spacefn/internal/runtime";
+import { BusError } from "spacefn";
+import {
+	BusService as Bus,
+	type BusShape,
+	joinOver,
+	presenceTopic,
+} from "spacefn/internal/runtime";
 
 /**
  * How many messages of a topic wait for a subscriber that reads slower than they
@@ -166,8 +171,8 @@ export const busLayer: Layer.Layer<Bus, never, Redis.Redis> = Layer.effect(
 			);
 
 		const join = joinOver(bus, {
-			add: (topic, { conn, member }) => store(topic, conn, member),
-			remove: (topic, { conn }) => remove(topic, conn),
+			join: (topic, { conn, member }) => store(topic, conn, member),
+			leave: (topic, { conn }) => remove(topic, conn),
 			list: (topic) =>
 				Effect.flatMap(Clock.currentTimeMillis, (now) =>
 					Effect.map(entries(topic), (all) =>

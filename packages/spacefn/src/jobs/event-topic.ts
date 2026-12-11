@@ -10,7 +10,7 @@ export const keyOf = (key: TopicKey): string => {
 	if (typeof key !== "object") return String(key);
 	const primaryKey = (key.constructor as { readonly primaryKey?: unknown }).primaryKey;
 	if (typeof primaryKey !== "string")
-		throw new Error("Event.topic: a key is a string, a number or a Model's row");
+		throw new Error("Live.event: a key is a string, a number or a Model's row");
 	return String((key as Record<string, unknown>)[primaryKey]);
 };
 
@@ -18,7 +18,7 @@ export const keyOf = (key: TopicKey): string => {
 export const keyedEventTopic = (tag: string, key: TopicKey): string =>
 	`${eventTopic(tag)}:${keyOf(key)}`;
 
-/** What `Event.topic` takes: an Event with a `topic` field, or the tag of one. */
+/** What `Live.event` takes: an Event with a `topic` field, or the tag of one. */
 interface KeyedEvent<K> {
 	readonly tag: string;
 	readonly "~spacefn/topicKey"?: K;
@@ -26,10 +26,10 @@ interface KeyedEvent<K> {
 
 /**
  * The topic of an Event's dispatches for one value of its `topic` field: a
- * live Query with `refreshOn: ({ payload }) => [Event.topic(IssuesChanged, payload.workspace)]`
+ * live Query with `refreshOn: ({ payload }) => [Live.event(IssuesChanged, payload.workspace)]`
  * runs again only when an `IssuesChanged` for that workspace is dispatched.
  * For a `Model.ref` field the key is the row or its primary key. The tag,
- * `Event.topic("IssuesChanged", …)`, keeps the Event's code out of the browser.
+ * `Live.event("IssuesChanged", …)`, keeps the Event's code out of the browser.
  */
 export function topic<K>(event: KeyedEvent<K>, key: K): LiveTopic;
 export function topic(event: EventTag, key: TopicKey): LiveTopic;

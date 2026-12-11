@@ -47,8 +47,8 @@ import { Bus } from "spacefn";
 
 import { Todo } from "./models.ts";
 
-/** The Bus topic open pages listen on for changes to the list. */
-export const TOPIC = "todos";
+/** What open pages listen on for changes to the list. */
+export const TodosChanged = Bus.make("todos", { message: Schema.Literal("changed") });
 
 export const NewTodo = Schema.Struct({ title: Schema.NonEmptyString });
 
@@ -56,7 +56,7 @@ export const list = Todo.query().orderBy(Todo.id.asc()).get();
 
 /** Adds a todo, then tells every open page that the list changed. */
 export const add = ({ title }: typeof NewTodo.Type) =>
-	Todo.create({ title, done: false }).pipe(Effect.tap(() => Bus.publish(TOPIC, "changed")));
+	Todo.create({ title, done: false }).pipe(Effect.tap(() => TodosChanged.publish("changed")));
 ```
 
 `Effect.tap` runs the publish after the insert and keeps the new todo as the result. See [Database](../6-guides/5-database.md) for Models, and [Services](../6-guides/6-services.md) for the Bus.

@@ -171,7 +171,7 @@ export const AddComment = Command.make("AddComment", {
  * member is only an id, so a signed-in user who guesses an issue's path learns
  * no more than how many look at it; FindIssue still guards the issue itself.
  */
-export const IssueViewers = Channel.presence("issues/:workspace/:ref", {
+export const IssueViewers = Channel.make("issues/:workspace/:ref", {
 	access: "authenticated",
-	member: (user) => ({ id: user.id }),
+	presence: (user) => ({ id: user.id }),
 });

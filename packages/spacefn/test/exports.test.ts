@@ -13,7 +13,7 @@ import * as testing from "../src/testing/index.ts";
 import * as ui from "../src/ui.ts";
 
 /** Names in two public paths for now: each is settled by a step of the API consistency plan. */
-const KNOWN_OVERLAPS = new Set(["Event", "Notification", "errorPage"]);
+const KNOWN_OVERLAPS = new Set(["errorPage"]);
 
 /** Entries the test loads to compare: the ones that run in Node without a platform. */
 const LOADABLE = [

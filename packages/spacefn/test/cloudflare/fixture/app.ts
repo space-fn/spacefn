@@ -7,7 +7,6 @@ import {
 	Bus,
 	Input,
 	Job,
-	Kv,
 	Lock,
 	Queue,
 	RateLimit,
@@ -16,7 +15,7 @@ import {
 	Endpoint,
 	type SpaceManifest,
 } from "spacefn";
-import { database } from "spacefn/internal/runtime";
+import { database, KvService as Kv } from "spacefn/internal/runtime";
 import { Channel } from "spacefn/ui";
 
 import { platform, worker } from "../../../src/cloudflare/index.ts";
@@ -34,6 +33,7 @@ const EchoChannel = Channel.make("echo/:room", {
 	receive: (message, { params }): Effect.Effect<void, unknown, Bus> =>
 		EchoChannel.broadcast(params, { _tag: "Said", text: message.text }),
 });
+const News = Bus.make("news", { message: Schema.String });
 const Limited = RateLimit.make("test", { limit: 2, window: "1 minute" });
 
 class SendEmail extends Job.Class<SendEmail>("SendEmail")(
@@ -181,10 +181,9 @@ const manifest = {
 				default: Endpoint.get({ access: "anyone" }).handle(() =>
 					Effect.scoped(
 						Effect.gen(function* () {
-							const bus = yield* Bus;
-							const messages = yield* bus.subscribe("news");
-							yield* bus.publish("news", "first");
-							yield* bus.publish("news", "second");
+							const messages = yield* News.subscribe;
+							yield* News.publish("first");
+							yield* News.publish("second");
 							return yield* Stream.runCollect(Stream.take(messages, 2));
 						}),
 					),

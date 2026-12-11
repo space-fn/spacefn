@@ -2,8 +2,9 @@ import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { Effect, Layer, Option, Schema } from "effect";
 import { HttpServerRequest } from "effect/http";
 
-import { Feature, Kv, KvError } from "../src/index.ts";
+import { Feature, KvError } from "../src/index.ts";
 import { setByName } from "../src/services/feature.ts";
+import { Kv } from "../src/services/kv.ts";
 
 class User extends Schema.Class<User>("User")({ id: Schema.Number, email: Schema.String }) {}
 

@@ -2,7 +2,6 @@ import { Effect, Layer, Option, Schema, Stream } from "effect";
 import {
 	BlobError,
 	Bucket,
-	Kv,
 	KvError,
 	Queue,
 	QueueError,
@@ -16,6 +15,7 @@ import {
 	checkBlobKey,
 	delayMillis,
 	encodeBody,
+	KvService,
 	queueBinding,
 	sizedBlobStream,
 } from "spacefn/internal/runtime";
@@ -33,8 +33,8 @@ const MIN_KV_TTL_SECONDS = 60;
  * `Kv` on Workers KV. Reads are eventually consistent across locations, and a
  * TTL under 60 seconds is raised to 60, the shortest Workers KV keeps.
  */
-export const kvLayer = (env: WorkerEnv): Layer.Layer<Kv> =>
-	Layer.sync(Kv, () => {
+export const kvLayer = (env: WorkerEnv): Layer.Layer<KvService> =>
+	Layer.sync(KvService, () => {
 		const kv = () => binding<KVNamespace>(env, KV_BINDING, "Workers KV");
 		const fail = (operation: KvError["operation"], key: string) => (cause: unknown) =>
 			new KvError({ operation, key, cause });
@@ -44,7 +44,7 @@ export const kvLayer = (env: WorkerEnv): Layer.Layer<Kv> =>
 					Effect.map(Option.fromNullishOr),
 				),
 			set: (key, value, options) =>
-				Effect.flatMap(Kv.ttlMillis(key, options), (ttl) =>
+				Effect.flatMap(KvService.ttlMillis(key, options), (ttl) =>
 					Effect.tryPromise({
 						try: () =>
 							kv().put(

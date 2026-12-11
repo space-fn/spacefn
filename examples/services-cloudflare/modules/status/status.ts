@@ -5,11 +5,14 @@ import { ApiKey, Greeting } from "#infra/env.ts";
 import { Jobs } from "#infra/queue.ts";
 import MainDb from "#space/db/main.ts";
 
+/** Where the last job was sent from. */
+const LastJob = Kv.make("job", { value: Schema.String });
+
 /** Records where it was sent from, on the `jobs` queue. */
 export class RecordJob extends Job.Class<RecordJob>("RecordJob")(
 	{ at: Schema.String },
 	{ queue: Jobs },
-	({ at }) => Kv.set("job", `done in ${at}`),
+	({ at }) => LastJob.set(`done in ${at}`),
 ) {}
 
 /** A note added on each visit, then what every binding holds. */
@@ -18,7 +21,7 @@ export const overview = Effect.gen(function* () {
 	return {
 		greeting: yield* Greeting,
 		notes: Option.getOrThrow(yield* MainDb.countNotes()).n,
-		job: Option.getOrElse(yield* Kv.get("job"), () => "none"),
+		job: Option.getOrElse(yield* LastJob.get(), () => "none"),
 		secretLength: Redacted.value(yield* ApiKey).length,
 	};
 });
