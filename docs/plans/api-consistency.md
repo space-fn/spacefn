@@ -85,7 +85,7 @@ Rules settled in the audit, which become ADRs in step 9:
 
 ### Wave 3 (parallel)
 
-**6. The entry and declaration forms (#20, #3, part of #17, #18)** · status: running (here)
+**6. The entry and declaration forms (#20, #3, part of #17, #18)** · status: done (563959be..51a252b6)
 
 - **Area:** `app.ts`, `app-layer.ts`, `http/{cors,csrf,middleware,static,respond,access}.ts`, `auth/oauth*`, `console.ts`, `ui/form*`, `auth/role.ts`, `jobs/schedule.ts`, `testing/`, and every `app/entry.ts`.
 - **Change:**
@@ -102,7 +102,7 @@ Rules settled in the audit, which become ADRs in step 9:
   - `Input.clientAddress`, `Input.clientNetwork` and `Totp.base32Encode`/`Totp.base32Decode` left the root too.
   - `space upgrade:code` rewrites `Console.command` and `Form.of`. The other changes are in the CHANGELOG.
 
-**7. One handle per database (#12)** · status: todo
+**7. One handle per database (#12)** · status: done (2699c3f3..984c2741)
 
 - **Area:** `db/`, codegen for `#space/db/*`, the models in the examples and docs.
 - **Change:** models take `db: Main`, the `Database.make` value. Whatever the generated module adds moves onto that value.
