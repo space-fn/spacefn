@@ -43,12 +43,12 @@ Status: done (8af09b57). Area: `src/db/postgres.ts`, `src/db/pglite.ts`, `src/bu
 
 ### 10. Logs for Laravel Cloud
 
-Status: running (step-10-logs). Area: `src/telemetry.ts`, a new Bun logger. Done when failures show up as one JSON line each with the stack.
+Status: done (5c9a1dfa). Area: `src/logs.ts`, `src/bun/{app,serve}.ts`, `src/console.ts`. Done when failures show up as one JSON line each with the stack.
 
 - A JSON logger to stdout, one object per line with `time`, `level` and `message`, plus the trace and span ids, the annotations and a pretty `Cause` with its stack.
 - Request, Job and command failures logged at `error`.
 - The `Otlp` export stays on `OTEL_EXPORTER_OTLP_ENDPOINT`.
-- Observe on Bun is opt-in, served by the App with its store in Postgres.
+- Moved: Observe on Bun goes to step 13, since it needed step 3's Postgres.
 
 ## Wave 3 (parallel)
 
@@ -109,6 +109,12 @@ Status: todo. Area: `src/services` mail drivers, inbound route. Done when a mail
 
 - Mailer drivers for Resend (Cloud's email) and SES over `HttpClient`, and a log driver for dev.
 - Inbox as a signed inbound webhook route.
+
+### 13. Observe on Bun
+
+Status: todo. Area: `src/observe`, its Bun store. Done when an opt-in App serves Observe and its traces and logs land in Postgres (PGlite locally).
+
+- Observe on Bun is opt-in, served by the App with its store in Postgres.
 
 ## Wave 5
 
