@@ -17,7 +17,7 @@ Rules settled in the audit, which become ADRs in step 9:
 
 ### Wave 1
 
-**1. Import paths (#11, #19)** · status: todo
+**1. Import paths (#11, #19)** · status: done (55afc5fb..f44f966f)
 
 - **Area:** `packages/spacefn/src/{index,ui,datastar,assets,platform}.ts`, a new `src/errors.ts`, `package.json` exports, the vite plugin, codegen, and every import in `examples/`, `packages/docs`, `packages/create-spacefn` and the other packages.
 - **The map:**
@@ -35,6 +35,10 @@ Rules settled in the audit, which become ADRs in step 9:
   - A script finds no runtime name exported from two public paths.
   - `pnpm check` and `pnpm test` pass.
   - `grep` finds no old path in the docs or examples.
+
+- **What changed from the map:** the html helpers got their own `spacefn/html`; `spacefn/bun/runtime` and `spacefn/cloudflare/runtime` stay public with the app-facing helpers only, the rest is `spacefn/internal/*`; the client `toast` is `showToast` (`toast` stays the Ui component); `spacefn/vite` exports only `space`; the infra entries moved to `src/infra/public/`. A route is a Page only when it imports `Page`, `effect/ui` or `spacefn/kit`, since `Locale` from `spacefn/ui` serves Endpoints too. `space upgrade:code` moves an app's imports to the new paths.
+- **Left for step 5:** `Event` and `Notification` are in the root and in `spacefn/ui`.
+- **Left for step 6:** `errorPage` is two things: the entry's handler (root) and a kit component (`spacefn/kit/html`); rename one. `spacefn/cloudflare` exports `App` (the Stack App) and step 6 adds an `App` to the root: pick distinct names. `test/exports.test.ts` allows these three overlaps until then: remove them from `KNOWN_OVERLAPS`.
 
 ### Wave 2 (parallel)
 
