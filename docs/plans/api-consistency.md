@@ -1,0 +1,123 @@
+# Plan: API consistency
+
+## Context
+
+An audit of spacefn's public API (2026-12-11) found the same concepts under different names, APIs that belong together, and DX rough edges. The user agreed to every fix below. This release is breaking, so there is no deprecation shim: old names are removed, and the CHANGELOG has a migration table.
+
+Rules settled in the audit, which become ADRs in step 9:
+
+- **Each import path has one purpose; no name is exported from two paths.** The root `spacefn` is not a superset of any subpath.
+- **Env names are Laravel Cloud's.** For a non-PHP app, Cloud injects `DATABASE_URL`, `REDIS_URL`, `REDIS_PREFIX`, `AWS_BUCKET`, `AWS_ENDPOINT_URL`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_URL`. User-set keys use Laravel's names (`APP_KEY`, `MAIL_*`, `RESEND_KEY`). `SPACE_*` names are only for values the framework sets itself.
+- ADR 0008 (names are declared once) applies to every new API.
+- **Declaration forms:** `.make(name, options)` for declared values; `.Class<T>(name)(fields, options)` only where you get instances (Model, Job, Event, Mailable, Notification); `Env.string(...)` stays as typed readers.
+
+**Docs duty for every step:** update everything the change touches: `packages/docs/content`, the examples, the `packages/create-spacefn` template, `GLOSSARY.md`, the READMEs and the JSDoc examples. A step isn't done while `grep` still finds an old name anywhere. Step 9 then reads the docs from end to end.
+
+## Waves
+
+### Wave 1
+
+**1. Import paths (#11, #19)** · status: todo
+
+- **Area:** `packages/spacefn/src/{index,ui,datastar,assets,platform}.ts`, a new `src/errors.ts`, `package.json` exports, the vite plugin, codegen, and every import in `examples/`, `packages/docs`, `packages/create-spacefn` and the other packages.
+- **The map:**
+  - `spacefn`: server declarations, services, the entry.
+  - `spacefn/ui`: the shared contracts: Page, Query, Command, Form, Channel, Paginated, Role, Locale, Translation.
+  - `spacefn/errors` (new): the HTTP errors.
+  - `spacefn/datastar`: html, raw, once, escapeHtml, js, Datastar. `redirect` lives in the root only.
+  - `spacefn/kit`, `spacefn/kit/html`, `spacefn/kit/client` and `spacefn/kit.css`: renamed from `ui/kit`, `ui/html`, `ui/client` and `ui/kit.css`.
+  - `spacefn/assets` only, with no re-export from vite.
+  - `spacefn/platform` is the only `platform`.
+  - `bun/runtime`, `cloudflare/runtime` and `observe/runtime` move to `spacefn/internal/...`.
+  - `spacefn/cloudflare` stops exporting the WAF and settings internals.
+  - `toast` gets one home.
+- **Done when:**
+  - A script finds no runtime name exported from two public paths.
+  - `pnpm check` and `pnpm test` pass.
+  - `grep` finds no old path in the docs or examples.
+
+### Wave 2 (parallel)
+
+**2. Storage (#2, part of #7)** · status: todo
+
+- **Area:** `services/blob.ts`, `services/bucket.ts`, `bun/blob.ts`, `cloudflare/storage.ts`, and their users.
+- **Change:**
+  - Merge Blob into Bucket. The default store is a declared `Bucket.make(...)`, and `Blob` is only the stored-object type (was `BlobObject`).
+  - Add `Bucket.url(key)` from `AWS_URL` for public files.
+- **Done when:** no `Blob` service remains, and the tests cover `url`.
+
+**3. Mail (#9, part of #7, part of #21)** · status: todo
+
+- **Area:** `services/mail/**`, and the users of `MailDriver`, `MailOutbox` and `Mailer`.
+- **Change:**
+  - `Mail.log`, `Mail.memory`, `Mail.smtp()`, `Mail.resend()` and `Mail.ses()` replace `MailDriver`.
+  - With no options, they read `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` and `RESEND_KEY`.
+  - `MailOutbox` goes internal; tests use `app.mail.sent`.
+  - `Mailer.make` moves to `spacefn/cloudflare`.
+  - Fix the stale Alchemy comment.
+- **Done when:** the app-facing mail exports are only `Mail`, `Mailable`, `MailError`, `Inbox` and `InboxError`.
+
+**4. Keyed declarations (#4, #5 for Cache and Feature, #10, #14, part of #21)** · status: todo
+
+- **Area:** `services/{rate-limiter,lock,cache,feature}.ts`, `cloudflare/rate-limiter.ts`, and their users.
+- **Change:**
+  - Use one root word for rate limits: `RateLimit`, `RateLimitExceeded`, `RateLimitStore` and `RateLimit.guard`.
+  - `Cache` and `Feature` use `delete`, not `forget`.
+  - `Lock.with(key, effect, options)`, uncurried.
+  - `Feature.make` takes `const Name`.
+  - Fix the Lock doc comment.
+- **Done when:** no `RateLimiter`, `rateLimited` or `.forget(` remains in the public API, and `Feature.name` is a literal type.
+
+**5. Realtime and typed Kv (#1, #13, #15, #5 for Bus, part of #17)** · status: todo
+
+- **Area:** `ui.ts` (Event and Notification topics only), `ui/define.ts` (refreshOn), `jobs/event.ts`, `notifications/`, `services/{kv,bus}.ts`, `realtime/`, and their users.
+- **Change:**
+  - Add `Event.topic(...)` on Event classes and a topic on Notifications, and remove `Event` and `Notification` from `spacefn/ui`.
+  - `refreshOn` accepts no strings.
+  - Add `Kv.make(name, { key, value })` and `Bus.make(name, { message })`; the raw string-keyed Kv and Bus go internal.
+  - Rename presence `add`/`remove` to `join`/`leave`.
+  - Change `Channel.presence(...)` to `Channel.make(path, { presence })`.
+- **Done when:** no public API takes a free-form key or topic string.
+
+### Wave 3 (parallel)
+
+**6. The entry and declaration forms (#20, #3, part of #17, #18)** · status: todo
+
+- **Area:** `app.ts`, `app-layer.ts`, `http/{cors,csrf,middleware,static,respond,access}.ts`, `auth/oauth*`, `console.ts`, `ui/form*`, `auth/role.ts`, `jobs/schedule.ts`, `testing/`, and every `app/entry.ts`.
+- **Change:**
+  - `App.entry(manifest, …)` adds `platform`, `resources` and `telemetry` itself.
+  - A `Middleware` namespace holds cors, csrf, make (was `middleware`), staticFiles, errorPage, authenticated and oauthProvider.
+  - `Console.make`, `Form.make` and `Role.make`.
+  - A Job with no fields takes an optional payload.
+  - Remove the `memoryPlatform` alias.
+- **Done when:** the root has no lowercase helpers except where step 1 put them.
+
+**7. One handle per database (#12)** · status: todo
+
+- **Area:** `db/`, codegen for `#space/db/*`, the models in the examples and docs.
+- **Change:** models take `db: Main`, the `Database.make` value. Whatever the generated module adds moves onto that value.
+- **Done when:** no `#space/db/` import remains in app code.
+
+**8. Page options (#16)** · status: todo
+
+- **Area:** `ui/page.ts`, the routes in the examples and docs.
+- **Change:** `Page.make({ access, params, search, init, update, view })`.
+- **Stop and ask** if one object literal infers worse than the builder does.
+
+### Wave 4
+
+**9. Env, full docs pass, ADRs and changelog (part of #7, #6, #21)** · status: todo
+
+- Bun reads `REDIS_PREFIX`, defaulting to `space:`.
+- Correct the docs that say `DB_*_URL`.
+- Add ADRs for the import-path rule and the env-name rule.
+- Read every page of `packages/docs/content`, the READMEs, the template and `GLOSSARY.md` end to end, so they match the new API.
+- Add a CHANGELOG 0.22.0 entry with a before/after migration table.
+
+**10. Final check and release** · status: todo
+
+- `pnpm check`, `pnpm test`, and `pnpm install --frozen-lockfile` from a fresh clone.
+- Build the docs site.
+- Bump to 0.22.0, land on main and run the release workflow.
+
+Landing: merge
