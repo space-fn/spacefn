@@ -1,6 +1,5 @@
 import { Effect } from "effect";
-import { app, Auth, errorPage, resources, Schedule, staticFiles, telemetry } from "spacefn";
-import { platform } from "spacefn/platform";
+import { App, Auth, Middleware, Schedule } from "spacefn";
 
 import { CommentAdded, IssueAssigned } from "#modules/issues/events.ts";
 import { NotifyAssignee, PostWebhook, SendDigests } from "#modules/issues/jobs.ts";
@@ -10,15 +9,12 @@ import { PlanChanged } from "#modules/workspaces/events.ts";
 import { SendInvite, SendReceipt } from "#modules/workspaces/jobs.ts";
 import { manifest } from "#space/manifest.ts";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	services: [
-		platform(manifest),
-		resources(manifest),
 		// A session cookie for the browser, or an API token as Authorization: Bearer for /api/v1.
 		Auth.session({ user: User, tokens: true }),
-		telemetry(manifest),
 	],
-	before: [staticFiles()],
+	before: [Middleware.staticFiles()],
 	jobs: [
 		SendVerification,
 		SendPasswordReset,
@@ -30,7 +26,7 @@ export default app(manifest, {
 	],
 	schedule: [
 		Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions),
-		Schedule.dailyAt("07:00").timezone("Europe/Berlin").dispatch(SendDigests, {}),
+		Schedule.dailyAt("07:00").timezone("Europe/Berlin").dispatch(SendDigests),
 	],
 	// A Job listener is queued; an Effect runs in the request that dispatched the Event.
 	listen: [
@@ -38,5 +34,5 @@ export default app(manifest, {
 		IssueAssigned.listen([NotifyAssignee]),
 		CommentAdded.listen([({ comment }) => Effect.log(`Comment ${comment.id} added`)]),
 	],
-	onError: errorPage,
+	onError: Middleware.errorPage,
 });

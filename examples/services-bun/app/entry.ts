@@ -1,12 +1,10 @@
-import { app, resources, Schedule, staticFiles, telemetry } from "spacefn";
-import { platform } from "spacefn/platform";
+import { App, Middleware, Schedule } from "spacefn";
 
 import * as Status from "#modules/status/status.ts";
 import { manifest } from "#space/manifest.ts";
 
-export default app(manifest, {
-	services: [platform(manifest), resources(manifest), telemetry(manifest)],
+export default App.entry(manifest, {
 	jobs: [Status.RecordJob],
 	schedule: [Schedule.dailyAt("03:00").run(Status.nightly)],
-	before: [staticFiles()],
+	before: [Middleware.staticFiles()],
 });

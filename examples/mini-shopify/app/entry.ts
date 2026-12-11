@@ -1,6 +1,5 @@
 import { Effect } from "effect";
-import { app, Auth, errorPage, resources, Schedule, staticFiles, telemetry } from "spacefn";
-import { platform } from "spacefn/platform";
+import { App, Auth, Middleware, Schedule } from "spacefn";
 
 import { ShopCreated } from "#modules/shops/events.ts";
 import { hostLayer } from "#modules/shops/host.ts";
@@ -10,13 +9,9 @@ import { SendPasswordReset, SendVerification } from "#modules/users/jobs.ts";
 import { User } from "#modules/users/models.ts";
 import { manifest } from "#space/manifest.ts";
 
-export default app(manifest, {
+export default App.entry(manifest, {
 	// In order: each can use the ones before it.
 	services: [
-		platform(manifest),
-		// What config/ declares: the TURSO_ variables and database/platform. database/shop is
-		// open: "manual": the schema of every shop's own database, which Shops opens per request.
-		resources(manifest),
 		// Who is signed in: a session cookie, and its row in database/platform's sessions table,
 		// or an API token from ApiToken.issue as Authorization: Bearer, in personal_access_tokens.
 		Auth.session({ user: User, tokens: true }),
@@ -24,7 +19,6 @@ export default app(manifest, {
 		hostLayer,
 		// Each shop's ShopDb, by slug, for app/routes/s/[shop]/_middleware.ts.
 		ShopDatabases.layer,
-		telemetry(manifest),
 	],
 	// Run beside the server in a child process (SPACE_ROLE=jobs runs only them); in dev, in-process.
 	jobs: [NotifyAdmin, SendVerification, SendPasswordReset],
@@ -32,6 +26,6 @@ export default app(manifest, {
 	schedule: [Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)],
 	// A Job listener is queued; an Effect runs in the request that dispatched the Event.
 	listen: [ShopCreated.listen([NotifyAdmin, ({ shop }) => Effect.log(`Shop ${shop.slug} opened`)])],
-	before: [staticFiles()],
-	onError: errorPage,
+	before: [Middleware.staticFiles()],
+	onError: Middleware.errorPage,
 });

@@ -5,7 +5,7 @@ export const Platform = Database.make("platform", { driver: "libsql", migrateOn:
 
 /**
  * The schema of every shop's own database: opened per request by Shops, so
- * `resources(manifest)` and the deploy leave it alone.
+ * `App.entry` and the deploy leave it alone.
  */
 export const Shop = Database.make("shop", {
 	driver: "libsql",

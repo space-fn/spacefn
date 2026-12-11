@@ -1,6 +1,6 @@
 // The account page's server side: two-factor sign-in and API tokens.
 import { Effect, Option, Schema } from "effect";
-import { ApiToken, Auth, clientNetwork, Password, RateLimit, SignedToken, Totp } from "spacefn";
+import { ApiToken, Auth, Input, Password, RateLimit, SignedToken, Totp } from "spacefn";
 import { BadRequest, NotFound, Unauthorized } from "spacefn/errors";
 import type { Ability } from "spacefn/ui";
 
@@ -128,7 +128,7 @@ export const signInTwoFactor = ({
 }) =>
 	Effect.gen(function* () {
 		const refused = new Unauthorized({ message: "That code isn't right, or the sign-in expired" });
-		yield* TwoFactorTries.hit(yield* clientNetwork).pipe(
+		yield* TwoFactorTries.hit(yield* Input.clientNetwork).pipe(
 			Effect.catchTag("RateLimitStoreError", Effect.die),
 		);
 		const claims = yield* TwoFactorChallenge.verify(challenge).pipe(

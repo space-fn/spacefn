@@ -1,13 +1,11 @@
-import { app, errorPage, resources } from "spacefn";
-import { platform } from "spacefn/platform";
+import { App, Middleware } from "spacefn";
 
 import { manifest } from "#space/manifest.ts";
 
-// The site's app: no database, Jobs or telemetry, only the env variables infra/app.ts lists.
+// The site's app: no database or Jobs, only the env variables infra/app.ts lists.
 // Cloudflare serves public/ (the reader's styles, script and search index) before the Worker runs.
-export default app(manifest, {
-	services: [platform(manifest), resources(manifest)],
+export default App.entry(manifest, {
 	before: [],
 	routes: [],
-	onError: errorPage,
+	onError: Middleware.errorPage,
 });

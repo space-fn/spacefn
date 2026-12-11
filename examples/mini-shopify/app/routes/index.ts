@@ -14,7 +14,7 @@ import { AppRoute } from "#space/ui/routes.ts";
 
 const Navigation = Router.navigable(AppRoute);
 
-const ShopForm = Form.of(CreateShop, {
+const ShopForm = Form.make(CreateShop, {
 	required: { name: "Give the shop a name", slug: "Give the shop an address" },
 });
 

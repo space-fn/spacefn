@@ -13,7 +13,7 @@ import { CreateWorkspace, ListWorkspaces } from "#modules/workspaces/api.ts";
 
 const t = Translation.load("workspaces");
 
-const WorkspaceForm = Form.of(CreateWorkspace, {
+const WorkspaceForm = Form.make(CreateWorkspace, {
 	required: { name: "Give the workspace a name", slug: "Give the workspace an address" },
 });
 

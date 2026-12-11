@@ -11,7 +11,7 @@ With `TURSO_ORG`, `TURSO_API_TOKEN` and `TURSO_GROUP_TOKEN` set (see `.env.examp
 
 How it fits together:
 
-- **Two databases, one per kind.** `database/platform/` is opened at startup like any other. `Shop` in `config/db.ts` has `open: "manual"`: a schema only, which `resources(manifest)` and the deploy leave alone, and whose Models and queries run on whichever shop's database the request has.
+- **Two databases, one per kind.** `database/platform/` is opened at startup like any other. `Shop` in `config/db.ts` has `open: "manual"`: a schema only, which `App.entry` and the deploy leave alone, and whose Models and queries run on whichever shop's database the request has.
 - **Models** (`modules/*/models.ts`): `Shop` lives in the platform database, keyed by its slug; `Product` in each shop's. A Model that drifts from `database/<name>/migrations/` is a type error. Selling one stays a query, `database/shop/queries/sell-product.sql`, so two sales can't both take the last in stock.
 - **Seeding**: `space db:seed --db shop`, with `DB_SHOP_URL` set to a shop's database, runs `database/shop/seed.ts`, which makes products with `ProductFactory`.
 - **Creating a shop** (`modules/shops/shops.ts`): `DatabaseHost.create` makes the database (`modules/shops/host.ts`, Turso or local files), and the platform database records its URL. Turso's are opened with `libsql` from `spacefn/libsql`, over HTTP, which also runs on Cloudflare; local files need the native client from `spacefn/bun/runtime`. One group token opens every shop's database, so no secret is stored per shop.
