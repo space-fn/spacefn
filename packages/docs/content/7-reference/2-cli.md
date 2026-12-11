@@ -4,21 +4,21 @@ icon: terminal-2
 
 # CLI
 
-`space` comes with `spacefn`. Run it with `npx space <command>`, or through the app's scripts (`npm run dev`). `space list` prints every command, then the app's own in [`console/`](../4-folders/10-console.md).
+`space` comes with `spacefn`. Run it with `bun space <command>`, or through the app's scripts (`bun run dev`). `space list` prints every command, then the app's own in [`console/`](../4-folders/10-console.md).
 
-Every command reads `infra/app.ts`, so it already knows your Apps, databases and Platform. There is nothing else to set up.
+Every command reads `config/` (or `infra/app.ts` in a [Cloudflare](../8-cloudflare/index.md) app), so it already knows your databases, queues and variables. There is nothing else to set up.
 
 ## Run
 
 | Command                                             | What it does                                                                                                                                                                                                                                  |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `space new [dir] [--platform cloudflare\|node]`     | Creates an app with `create-spacefn`, through the package manager that ran `space`.                                                                                                                                                           |
-| `space dev [--port N] [--app name]`                 | Runs the app locally and regenerates `.space/` on every change. Cloudflare: workerd through Alchemy. Bun: Vite inside Bun, with Jobs and the schedule in the same process. `/__space` links the tools it adds: the Kit showcase and the docs. |
-| `space build [--app name]`                          | `vite build` with `configs/vite.ts`, into `dist/` (Bun). Cloudflare builds during `deploy`.                                                                                                                                                   |
-| `space serve [--app name]`                          | Runs the build on Bun: HTTP on `PORT` (on `::`, with `GET /up` for health checks), the Jobs and the schedule. Stops on SIGTERM.                                                                                                               |
-| `space deploy [--stage S] [--yes]`                  | `alchemy deploy infra/app.ts` for stage `S` (default `prod`). `--yes` skips the approval.                                                                                                                                                     |
-| `space destroy [--stage S] [--yes]`                 | `alchemy destroy infra/app.ts`: deletes everything stage `S` deployed, its data included; `prod` keeps its databases, buckets and volumes (see `retain`).                                                                                     |
-| `space check [--stage S]`                           | Checks Bun, the config, `.space/`, the Platform's tools and `infra/app.ts`, and says what to fix. With `--stage`, checks the variables stage `S` would deploy with, from `.env.S` and the environment.                                        |
+| `space new [dir] [--platform bun\|cloudflare]`      | Creates an app with `create-spacefn`, through the package manager that ran `space`.                                                                                                                                                           |
+| `space dev [--port N] [--app name]`                 | Runs the app locally and regenerates `.space/` on every change. Bun: Vite inside Bun, with Jobs and the schedule in the same process. Cloudflare: workerd through Alchemy. `/__space` links the tools it adds: the Kit showcase and the docs. |
+| `space build [--app name]`                          | `vite build` with `configs/vite.ts`, into `dist/`. Cloudflare builds during `deploy`.                                                                                                                                                         |
+| `space serve [--app name]`                          | Runs the build on Bun: HTTP on `PORT` (on `::`, with `GET /up` for health checks), the Jobs and the schedule. Stops on SIGTERM. Loads `.env` when there is one.                                                                               |
+| `space deploy [--stage S] [--yes]`                  | Cloudflare: `alchemy deploy infra/app.ts` for stage `S` (default `prod`). `--yes` skips the approval.                                                                                                                                         |
+| `space destroy [--stage S] [--yes]`                 | Cloudflare: `alchemy destroy infra/app.ts`: deletes everything stage `S` deployed, its data included; `prod` keeps its databases, buckets and volumes (see `retain`).                                                                         |
+| `space check [--stage S]`                           | Checks Bun, `config/`, `.space/` and the Platform's tools, and says what to fix. With `--stage`, checks the variables in `.env.S` and the environment.                                                                                        |
 | `space <command> [--stage S]`                       | A command of `console/`, and `jobs:failed`, `jobs:retry`, `feature:activate`, `feature:deactivate`, `down` and `up`: with `--stage`, runs with the variables in `.env.S` and not `.env`.                                                      |
 | `space route:list [--app name]`                     | Lists each App's Pages and Endpoints: method, path, kind and file.                                                                                                                                                                            |
 | `space repl [--stage S] [--write] [--app name]`     | A prompt on the App's services: run Effects and `yield*` Models. Dev opens the local databases, `--stage` a stage's Postgres or libSQL, read-only unless `--write`. See [REPL](#repl).                                                        |
@@ -27,7 +27,7 @@ Every command reads `infra/app.ts`, so it already knows your Apps, databases and
 | `space clean`                                       | Deletes generated files and builds. Keeps local data.                                                                                                                                                                                         |
 | `space feature:activate <name> [--for key]`         | Turns a [Feature](../6-guides/6-services.md#features) on for everyone, or `--for` one scope's key, on the App's Kv. `space feature:deactivate` turns it off.                                                                                  |
 | `space down [--app name] [--secret s] [--retry 60]` | Takes the Apps down for [maintenance](#maintenance) until `space up`.                                                                                                                                                                         |
-| `space jobs:failed [--queue name]`                  | Lists the [failed Jobs](../6-guides/7-jobs.md#failed-jobs) kept on the state database (Bun and `space dev`). `space jobs:retry --id <id>`, `--queue <name>` or `--all` sends them back to run again.                                          |
+| `space jobs:failed [--queue name]`                  | Lists the [failed Jobs](../6-guides/7-jobs.md#failed-jobs) kept in Postgres at `DATABASE_URL` (Bun and `space dev`). `space jobs:retry --id <id>`, `--queue <name>` or `--all` sends them back to run again.                                  |
 | `space key:generate [--rotate] [--show]`            | Writes a new `APP_KEY` for [Crypt](../6-guides/6-services.md#encryption) to `.env`. `--rotate` keeps the old one in `APP_PREVIOUS_KEYS`; `--show` prints a key instead.                                                                       |
 | `space locale:add <locale> [--app name]`            | Copies the default Locale's Lang files into `app/lang/<locale>/` to translate. See [I18n](../6-guides/13-i18n.md).                                                                                                                            |
 | `space locale:set <locale> <key> <text>`            | Sets an [Override](../6-guides/13-i18n.md#overrides) on the App's Kv; `--unset` drops it.                                                                                                                                                     |
@@ -41,8 +41,8 @@ Tests run with the app's `test` script: Vitest, with `configs/vitest.ts`.
 `space down` takes every App of the Stack down, or one with `--app`, and `space up` brings them back. While an App is down, each request gets a `503` with `Retry-After` (60 seconds, or `--retry`): a browser gets the App's [`_503` page](../6-guides/2-routes.md#error-pages) or the Kit's, an API call or `fetch` JSON. Jobs, the schedule and `/up` keep running.
 
 ```sh
-npx space down --stage prod --secret let-me-in --retry 300
-npx space up --stage prod
+bun space down --stage prod --secret let-me-in --retry 300
+bun space up --stage prod
 ```
 
 With `--secret`, open any page with `?secret=let-me-in` to look around while it's down: it sets a cookie, signed with `APP_KEY`, for that browser until the next `space down`. An App without `APP_KEY` lets only that one request through.
@@ -54,7 +54,7 @@ It's `space:down` on the App's Kv, written like `feature:activate`: the local Kv
 `space repl` opens a prompt on the App's services, to try a query or look at data. The exports of each module's `models.ts`, `jobs.ts`, `events.ts`, `mail.ts` and `policies.ts` are in scope, with `Effect`. A line with `yield*` runs in `Effect.gen`, and `const` keeps its result for the next lines. A line that gives an Effect runs it. `.exit` leaves.
 
 ```txt
-$ npx space repl
+$ bun space repl
 space repl: shop (dev)
 Databases:
   main: /home/me/shop/.space/data/main.db
@@ -64,13 +64,13 @@ space> post.title
 'Hello'
 ```
 
-In dev it opens the databases `space dev` uses: libSQL and Postgres at their `.env` URLs, and for D1 and Durable Object SQLite the local file `space dev` keeps (run `space dev` once first; with several Durable Objects, the newest). Kv, Blob and Queues are the Bun Platform's local ones in `.space/data`. It never migrates.
+In dev it opens the databases `space dev` uses: Postgres at `DATABASE_URL` (PGlite in `.space/` without it), libSQL at `DB_<NAME>_URL`, and for D1 and Durable Object SQLite the local file `space dev` keeps (run `space dev` once first; with several Durable Objects, the newest). Kv and Queues are on Redis at `REDIS_URL`, or in memory. It never migrates.
 
-`--stage S` reads `.env.S` and opens that stage's Postgres or libSQL databases at `<BINDING>_URL`; D1 and Durable Object SQLite aren't reachable from the CLI. The session is read-only: a write fails with `REPL_READ_ONLY` on libSQL, and Postgres refuses it. `--write` lets it change data. On `prod` or `production` it asks before it starts.
+`--stage S` reads `.env.S` and opens the Postgres or libSQL databases it names; D1 and Durable Object SQLite aren't reachable from the CLI. The session is read-only: a write fails with `REPL_READ_ONLY` on libSQL, and Postgres refuses it. `--write` lets it change data. On `prod` or `production` it asks before it starts.
 
 ## Database
 
-These reach libSQL databases, at `DB_<NAME>_URL` from `.env`. D1 and Durable Object databases migrate when the app starts. `--db name` picks one database; without it, each one. See [Database](../6-guides/5-database.md).
+These reach Postgres at `DATABASE_URL` (`DATABASE_URL_<NAME>` for another, PGlite in `.space/` without one), and libSQL at `DB_<NAME>_URL`, from `.env` and the environment. D1 and Durable Object databases migrate when the app starts. `--db name` picks one database; without it, each one. See [Database](../6-guides/5-database.md).
 
 | Command                                | What it does                                                                                                                                                                                  |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -109,7 +109,7 @@ Each writes files to start from and prints them. None overwrites a file: a name 
 `space make:scaffold` writes the Scaffold for one new Model from a list of typed fields: a starting point the App then owns.
 
 ```sh
-npx space make:scaffold Post title:string body:text? published_at:datetime? author:belongsTo:User
+bun space make:scaffold Post title:string body:text? published_at:datetime? author:belongsTo:User
 ```
 
 A field is `name:type`, with `?` when it is nullable, or `name:belongsTo:Model`. The types are `string`, `text`, `int`, `number`, `boolean`, `date`, `datetime` and `json`. `id`, `createdAt` and `updatedAt` are its own. For `Post` it writes:
@@ -144,17 +144,17 @@ Then it runs the new release's `space upgrade:code`, which rewrites imports for 
 An exact version stays exact. If the install fails or you stop it, `package.json` and the lockfile are put back and installed again. A version it can't edit, such as `catalog:` or `workspace:`, stops it before anything changes. It needs `npm` to read the registry, whichever package manager the app uses.
 
 > [!IMPORTANT]
-> In spacefn 0.11.0, `space upgrade` updates only spacefn. From that version, upgrade with the latest one's instead: `npx spacefn@latest upgrade`.
+> In spacefn 0.11.0, `space upgrade` updates only spacefn. From that version, upgrade with the latest one's instead: `bun spacefn@latest upgrade`.
 >
-> From 0.12, `Datastar` and `js` are in `spacefn/datastar`. If you upgrade by hand, run `npx space upgrade:code`.
+> From 0.12, `Datastar` and `js` are in `spacefn/datastar`. If you upgrade by hand, run `bun space upgrade:code`.
 
 ## Errors
 
 Every command prints errors with a code, the file and a hint, for example:
 
 ```txt
-[DB_UNDECLARED] database/main: database/main/ is not a database infra/ declares
-  hint: Declare it: export const Main = Database.make("main") in infra/db.ts, and list it in the App's uses.
+[DB_UNDECLARED] database/main: database/main/ is not a declared database
+  hint: Declare it: export const Main = Database.make("main") in config/db.ts (on Cloudflare, in infra/db.ts, and list it in the App's uses).
 ```
 
 [Errors](4-errors.md) lists every code.

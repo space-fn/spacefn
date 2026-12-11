@@ -8,25 +8,25 @@ icon: alert-triangle
 spacefn's own errors have a code, a message, usually the file, and a hint that says how to fix it:
 
 ```txt
-[DB_UNDECLARED] database/main: database/main/ is not a database infra/ declares
-  hint: Declare it: export const Main = Database.make("main") in infra/db.ts, and list it in the App's uses.
+[DB_UNDECLARED] database/main: database/main/ is not a declared database
+  hint: Declare it: export const Main = Database.make("main") in config/db.ts (on Cloudflare, in infra/db.ts, and list it in the App's uses).
 ```
 
 The message and the hint name the file, the variable or the value at fault, so read them first. This page lists every code, to search for one or to see what else a check covers. An error without a code is not spacefn's own: it comes from your code or from a library.
 
 A request's errors (`NotFound`, `Conflict` and the rest) are not codes: they are answered with their HTTP status. See [Errors](../6-guides/2-routes.md#errors) in the routes guide.
 
-## Stack and infra/
+## config/ and infra/
 
-Found when `space gen`, `space dev`, `space build` or `space deploy` reads `infra/`.
+Found when `space gen`, `space dev`, `space build` or `space deploy` reads `config/`, or `infra/` in a Cloudflare app.
 
 | Code                   | What it means                                                                                        |
 | ---------------------- | ---------------------------------------------------------------------------------------------------- |
-| `INFRA_MISSING`        | There is no `infra/app.ts`, and no `config/` for a Bun App.                                          |
-| `INFRA_LOAD`           | A file in `infra/` threw while it was loaded.                                                        |
-| `INFRA_STACK`          | The default export of `infra/app.ts` is not a `Stack`.                                               |
-| `INFRA_UNEXPORTED`     | An App uses a Resource that no file in `infra/` exports.                                             |
-| `INFRA_RESOURCE_FILE`  | An App uses a Resource declared in `infra/app.ts` and not in a file of its own.                      |
+| `INFRA_MISSING`        | There is no `config/`, and no `infra/app.ts` for a Cloudflare app.                                   |
+| `INFRA_LOAD`           | A file in `config/` or `infra/` threw while it was loaded.                                           |
+| `INFRA_STACK`          | Cloudflare: the default export of `infra/app.ts` is not a `Stack`.                                   |
+| `INFRA_UNEXPORTED`     | Cloudflare: an App uses a Resource that no file in `infra/` exports.                                 |
+| `INFRA_RESOURCE_FILE`  | Cloudflare: an App uses a Resource declared in `infra/app.ts` and not in a file of its own.          |
 | `INFRA_GENERATED`      | `.space/infra.json` is missing or unreadable: run `space gen`.                                       |
 | `APP_DUPLICATE`        | Two Apps of the Stack have the same name.                                                            |
 | `APP_PICK`             | The Stack has several Apps and the command needs one (`--app <name>`), or no App has the name given. |
@@ -37,7 +37,7 @@ Found when `space gen`, `space dev`, `space build` or `space deploy` reads `infr
 | `ENTRY_MISSING`        | The App has no `entry.ts`.                                                                           |
 | `ENTRY_LOAD`           | The App's `entry.ts` threw while a deploy read its Jobs and schedule.                                |
 | `ENTRY_DEFAULT`        | The default export of `entry.ts` is not an `app(...)`.                                               |
-| `OBSERVE_FILE`         | `Observe.make` is not exported from a file of its own in `infra/`.                                   |
+| `OBSERVE_FILE`         | `Observe.make` is not exported from a file of its own in `config/` or `infra/`.                      |
 | `OBSERVE_ENTRY`        | Observe has `access`, so it needs its own entry file, which is missing.                              |
 | `OBSERVE_UNLISTED`     | An App reports to an Observe that the Stack's `apps` don't list.                                     |
 | `OBSERVE_ACCESS`       | Observe has neither `access` nor `token`, so nothing guards the dashboard.                           |
@@ -76,7 +76,7 @@ Found by `space gen` and the `migrate` commands, or when a database opens.
 
 | Code                     | What it means                                                                                               |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `DB_UNDECLARED`          | A folder in `database/` is not a database that `infra/` declares.                                           |
+| `DB_UNDECLARED`          | A folder in `database/` is not a declared database.                                                         |
 | `DB_DRIVER`              | A database's driver doesn't fit its dialect, or doesn't run on this Platform.                               |
 | `DB_CONNECT`             | A libSQL database can't be opened: check the URL, the token, or that the folder is writable.                |
 | `DB_START`               | A database didn't start; the message has the cause.                                                         |

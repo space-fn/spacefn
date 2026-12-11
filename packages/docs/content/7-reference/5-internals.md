@@ -13,7 +13,7 @@ The short version: spacefn reads your folders, writes plain TypeScript into `.sp
 ```mermaid
 flowchart LR
   subgraph you ["You write"]
-    A["app/ database/ modules/ infra/"]
+    A["app/ database/ modules/ config/"]
   end
   subgraph codegen ["Codegen"]
     B["scan → plan → render → write"]
@@ -37,7 +37,7 @@ Codegen is four steps, each a plain function in `spacefn/src/codegen/`:
 ```mermaid
 flowchart TB
   S["scanApp<br/>list the files of app/, database/, modules/, lib/"] --> P
-  P["planApp<br/>decide what each file is: route, Page, middleware,<br/>asset, Durable Object, Query, migration…<br/>and check it against infra/app.ts"] --> R
+  P["planApp<br/>decide what each file is: route, Page, middleware,<br/>asset, Durable Object, Query, migration…<br/>and check it against config/"] --> R
   R["renderApp<br/>turn the plan into file contents:<br/>manifest.ts, db/*.ts, ui/*.ts, entry, *.d.ts, infra.json"] --> W
   W["writeGenerated<br/>write only the files that changed,<br/>remove the ones no longer made"]
 ```
@@ -49,7 +49,7 @@ flowchart TB
 | Render | `render-*.ts` | Pure string building: one function per generated file.                                                                                                                    |
 | Write  | `write.ts`    | Compares with what's on disk, so an unchanged file keeps its timestamp and Vite doesn't reload for nothing.                                                               |
 
-Three things run it: `space gen`, `postinstall`, and `space dev`, which watches `app/`, `infra/`, `configs/` and your other folders and runs it again on every change. The Vite plugin also runs it once when Vite starts, so a plain `vite build` or `vitest` is never stale.
+Three things run it: `space gen`, `postinstall`, and `space dev`, which watches `app/`, `config/`, `configs/` and your other folders and runs it again on every change. The Vite plugin also runs it once when Vite starts, so a plain `vite build` or `vitest` is never stale.
 
 What comes out is described in [.space/](../4-folders/7-space.md). The one file everything hangs on is `manifest.ts`: your routes, Pages, middleware, Queries and Commands, Resources and databases, as one typed object that imports your files.
 
@@ -73,7 +73,7 @@ Why a manifest of imports, not a list of paths? Because imports are bundled and 
 
 ```mermaid
 flowchart TB
-  V["Vite starts"] --> G["config hook:<br/>read infra/app.ts, run codegen,<br/>learn the App's Platform, assets and UI entry"]
+  V["Vite starts"] --> G["config hook:<br/>read config/, run codegen,<br/>learn the App's Platform, assets and UI entry"]
   G --> VM["virtual modules"]
   VM --> P1["spacefn/platform → spacefn/cloudflare/runtime<br/>or spacefn/bun/runtime (memory Platform under Vitest)"]
   VM --> P2["spacefn/assets → the script and link tags<br/>of each app/assets/ entry"]
@@ -112,11 +112,11 @@ flowchart TB
   MR --> J["Jobs and schedule<br/>the same services, outside a request"]
 ```
 
-`services` are Effect Layers, built in order: each can use the ones before it. `platform(manifest)` provides Kv, Blob, Queue, Bus, RateLimiter, Lock, Mail and how databases connect, backed by Cloudflare bindings or by the Bun state database and files. `resources(manifest)` provides what `infra/app.ts` lists in the App's `uses`. `telemetry(manifest)` adds the tracer, logger and metrics exporter.
+`services` are Effect Layers, built in order: each can use the ones before it. `platform(manifest)` provides Kv, Blob, Queue, Bus, RateLimiter, Lock, Mail and how databases connect, backed on Bun by Redis, Postgres and object storage (memory, PGlite and a folder without them), or by Cloudflare bindings. `resources(manifest)` provides what `config/` exports. `telemetry(manifest)` adds the tracer, logger and metrics exporter.
 
 All of it is built once into a `ManagedRuntime`: once per Worker isolate on the first event, or once per Bun process at start. Every request, Job and scheduled task then runs on that one runtime, so a database pool or an HTTP client is shared, never made per request.
 
-Why Layers instead of a container with string keys? Because what a route needs is in its type. `.space/apps.d.ts` lists what every file of an App requires, so a missing Resource in `uses` fails `tsc` instead of failing in production.
+Why Layers instead of a container with string keys? Because what a route needs is in its type. `.space/` types what every file requires, so a missing Resource fails `tsc` instead of failing in production.
 
 ## 4. What happens when a request comes in
 
@@ -174,7 +174,7 @@ flowchart LR
     W["web: Bun.serve"]
     JB["jobs: consumeQueues"]
     SC["schedule: runScheduler"]
-    DB[("state database<br/>Kv, Queue, Bus, RateLimiter")]
+    DB[("Redis<br/>Kv, Queue, Bus, RateLimiter")]
     W --- DB
     JB --- DB
     SC --- DB
@@ -183,7 +183,7 @@ flowchart LR
 
 On Cloudflare, the Worker exports `queue`, `scheduled` and, with Inboxes, `email` handlers beside `fetch`, and Cloudflare calls them. A failed queue batch is thrown back so Cloudflare retries it.
 
-On Bun, `serve()` starts the web server and runs the Jobs and the schedule in two child processes, restarting them with backoff if they crash, so a stuck Job never blocks a request. Set `SPACE_ROLE` to `web`, `jobs` or `schedule` to run one per container instead. They share the state database, which is how a Queue message sent by the web process reaches the jobs process, and how several servers run each scheduled task only once. On SIGTERM, everything gets `drainTimeout` to finish, and a Job that's cut off goes back on its queue.
+On Bun, `serve()` starts the web server and runs the Jobs and the schedule in two child processes, restarting them with backoff if they crash, so a stuck Job never blocks a request. Set `SPACE_ROLE` to `web`, `work`, `jobs` or `schedule` to run them apart instead, as a web server and a worker. They share Redis, which is how a Queue message sent by the web process reaches the jobs process, and how several servers run each scheduled task only once. On SIGTERM, everything gets `drainTimeout` to finish, and a Job that's cut off goes back on its queue.
 
 In `space dev` on Bun, the Jobs and the schedule run inside the Vite process, beside the app.
 

@@ -4,32 +4,25 @@ icon: adjustments
 
 # Configuration
 
-What the app is made of is declared in `infra/`: its variables, databases, queues, schedules, Apps and Platform. The tools' settings are in `configs/`, in each tool's own format, so what you know about Vite, Vitest and TypeScript applies as is. spacefn adds a plugin, not a config format of its own.
+What the app is made of is declared in `config/`: its variables, databases, queues, buckets and schedules. The tools' settings are in `configs/`, in each tool's own format, so what you know about Vite, Vitest and TypeScript applies as is. spacefn adds a plugin, not a config format of its own.
 
-## `infra/app.ts`
+## `config/`
 
-The Stack: its Apps, the Resources each uses, and the Platform they run on. `space dev` and `space deploy` run it. See [`infra/`](../4-folders/0-infra.md) and [Infrastructure](../5-deployment/4-infrastructure.md).
+Each file exports Resources, and the app uses every Resource exported. The app's name is the `name` in `package.json`. See [`config/`](../4-folders/0-config.md).
 
-```ts [infra/app.ts]
-import { App } from "spacefn";
-import { Stack } from "spacefn/infra";
-import { Bun } from "spacefn/bun";
+```ts [config/db.ts]
+import { Database } from "spacefn";
 
-import { Main } from "./db.ts";
-import { Greeting } from "./env.ts";
-
-export const Web = App.make("web", { uses: [Greeting, Main] });
-
-export default Stack.make("todo", { platform: Bun, apps: [Web] });
+export const Main = Database.make("main", { dialect: "postgres" });
 ```
 
-The Stack's name names the Worker, the container or the Function, and the deploy.
+A Cloudflare app declares a Stack in `infra/app.ts` instead; see [Cloudflare](../8-cloudflare/index.md).
 
-## `infra/env.ts`
+## `config/env.ts`
 
-The variables the Apps read, one Resource each, checked when an App starts:
+The variables the app reads, one Resource each, checked when it starts:
 
-```ts [infra/env.ts]
+```ts [config/env.ts]
 import { Env } from "spacefn";
 
 export const Greeting = Env.string("GREETING", { default: "Hello" });
@@ -39,9 +32,9 @@ export const AppUrl = Env.url("APP_URL");
 export const ResendKey = Env.secret("RESEND_API_KEY");
 ```
 
-Why a Resource per variable, and not `process.env`? So a typo is a type error, a missing value fails at start instead of mid-request, and each App gets only the variables it lists.
+Why a Resource per variable, and not `process.env`? So a typo is a type error, a missing value fails at start instead of mid-request, and `space gen` lists each one in `.env.example`.
 
-Read one with `yield* Greeting`. A secret is `Redacted`, so it never shows up in logs; `Redacted.value(yield* ResendKey)` reads it. `Env.schema(name, schema)` takes any Effect Schema that decodes from a string. A missing or invalid variable stops the App at start with an error naming it. An App gets a variable only when it lists it in `uses`.
+Read one with `yield* Greeting`. A secret is `Redacted`, so it never shows up in logs; `Redacted.value(yield* ResendKey)` reads it. `Env.schema(name, schema)` takes any Effect Schema that decodes from a string. A missing or invalid variable stops the app at start with an error naming it.
 
 ## `configs/vite.ts`
 
@@ -54,15 +47,15 @@ import { defineConfig } from "vite";
 export default defineConfig({ plugins: [space()] });
 ```
 
-When Vite starts (`space dev`, `space build`, `npm test`), the plugin loads `infra/app.ts`, writes `.space/` from `app/`, then serves and builds the app for its Platform. Add your own plugins and options beside it, as in any Vite project. `configs/vitest.ts` merges it, so tests run with the same plugins.
+When Vite starts (`space dev`, `space build`, `bun run test`), the plugin loads `config/`, writes `.space/` from `app/`, then serves and builds the app. Add your own plugins and options beside it, as in any Vite project. `configs/vitest.ts` merges it, so tests run with the same plugins.
 
 Imports such as `#lib/...` are declared in `package.json`; see [Conventions](../2-conventions.md#imports).
 
 ## `.env` files
 
-| File           | Read by                                              |
-| -------------- | ---------------------------------------------------- |
-| `.env`         | `space dev`, `space migrate` and `console/`          |
-| `.env.<stage>` | `space deploy --stage <stage>` (default `.env.prod`) |
+| File           | Read by                                                             |
+| -------------- | ------------------------------------------------------------------- |
+| `.env`         | `space dev`, `space serve`, `space migrate` and `console/`, locally |
+| `.env.example` | Nobody: `space gen` writes it, listing every declared variable      |
 
-A deploy never reads `.env`, so local values can't reach production. Variables already in the environment, as CI sets them, are passed on too. Each App gets the variables it lists in `uses` (secrets as Worker secrets on Cloudflare), the `DB_<NAME>_URL` and `_AUTH_TOKEN` of its libSQL databases, the `DB_<NAME>_URL` of its Postgres ones, and `OTEL_EXPORTER_OTLP_ENDPOINT` and `_HEADERS`. Commit `.env.example`, never `.env`.
+Deployed, the app reads the host's environment, and a variable already in the environment wins over `.env`. Commit `.env.example`, never `.env`. The variables spacefn reads itself, such as `DATABASE_URL` and `REDIS_URL`, are listed in [`.env`](../4-folders/8-env.md).
