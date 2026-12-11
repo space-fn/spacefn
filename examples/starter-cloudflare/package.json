@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"imports": {
-		"#infra/*": "./infra/*",
+		"#config/*": "./config/*",
 		"#lib/*": "./lib/*",
 		"#modules/*": "./modules/*",
 		"#space/*": "./.space/*"

@@ -1,5 +1,15 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,7 +44,7 @@ describe("scaffold", () => {
 		expect(toPlatform("deno")).toBeUndefined();
 	});
 
-	it("gives each Platform its server and Alchemy provider", () => {
+	it("gives Cloudflare Alchemy and its provider, and Bun a start script", () => {
 		const cloudflare = packageJson({ name: "a", platform: "cloudflare" });
 		expect(Object.keys(cloudflare.dependencies)).toEqual(["effect", "spacefn"]);
 		// Released together: a new app gets the spacefn of the same release.
@@ -47,7 +57,10 @@ describe("scaffold", () => {
 			effect: "catalog:",
 			spacefn: "workspace:*",
 		});
-		expect(bun.devDependencies).toHaveProperty("@alchemy.run/docker", "catalog:");
+		expect(bun.devDependencies).not.toHaveProperty("alchemy");
+		expect(bun.scripts).toMatchObject({ build: "space build", start: "space serve" });
+		expect(bun.scripts).not.toHaveProperty("deploy");
+		expect(cloudflare.scripts).toHaveProperty("deploy", "space deploy");
 		expect(bun.devDependencies).toHaveProperty("spacefn-docs", "workspace:*");
 		// Only Cloudflare apps install workerd.
 		expect(cloudflare.allowScripts).toEqual({ workerd: false });
@@ -61,15 +74,17 @@ describe("scaffold", () => {
 		expect(existsSync(join(create("bun"), "pnpm-workspace.yaml"))).toBe(false);
 	});
 
-	it("writes the app: .gitignore, infra/ and package.json", () => {
+	it("writes the app: .gitignore, config/ and package.json, and on Cloudflare its Stack", () => {
 		const dir = create("bun");
 		expect(readFileSync(join(dir, ".gitignore"), "utf8")).toContain(".space/");
 		expect(existsSync(join(dir, "gitignore"))).toBe(false);
-		const stack = readFileSync(join(dir, "infra/app.ts"), "utf8");
-		expect(stack).toContain('Stack.make("my-bun-app", { platform: Bun,');
-		expect(readFileSync(join(dir, "infra/db.ts"), "utf8")).toContain('driver: "libsql"');
+		expect(existsSync(join(dir, "infra"))).toBe(false);
+		expect(readFileSync(join(dir, "config/db.ts"), "utf8")).toContain('dialect: "postgres"');
+		expect(readFileSync(join(dir, "README.md"), "utf8")).toContain("bun space serve");
 		expect(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).name).toBe("my-bun-app");
 		expect(() => scaffold(dir, { name: "x", platform: "bun" })).toThrow("already exists");
+		const stack = readFileSync(join(create("cloudflare"), "infra/app.ts"), "utf8");
+		expect(stack).toContain('Stack.make("my-cloudflare-app", { platform: Cloudflare,');
 	});
 
 	it("installs the versions the repo is built and tested with", () => {
@@ -166,6 +181,12 @@ describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("a new Bun app, bu
 	it("serves the todos page with its assets and its commands", async () => {
 		const dir = create("bun");
 		expect(sh(dir, process.execPath, [space, "build"]).code).toBe(0);
+		// What `bun install` in dist/server does: PGlite, which reads its wasm beside its module.
+		for (const pkg of ["@libsql/client", "@effect/sql-pglite"]) {
+			const from = realpathSync(join(here, "..", "spacefn", "node_modules", pkg));
+			mkdirSync(join(dir, "dist/server/node_modules", dirname(pkg)), { recursive: true });
+			symlinkSync(from, join(dir, "dist/server/node_modules", pkg));
+		}
 		const port = 4950 + Math.floor(Math.random() * 40);
 		const server = spawn("bun", ["dist/server/index.js"], {
 			cwd: dir,
@@ -210,14 +231,14 @@ describe("the repo's starter examples", () => {
 		});
 
 	it.each([
-		["cloudflare", "cloudflare"],
-		["bun", "bun"],
+		["cloudflare", "starter-cloudflare"],
+		["bun", "starter"],
 	] as const)(
-		"examples/starter-%s is the template; make the same change in both",
+		"examples/%s's starter is the template; make the same change in both",
 		(platform, folder) => {
-			const starter = join(here, "..", "..", "examples", `starter-${folder}`);
-			const fresh = join(scratch, `starter-${folder}-${Date.now()}`);
-			scaffold(fresh, { name: `starter-${folder}`, platform, workspace: true });
+			const starter = join(here, "..", "..", "examples", folder);
+			const fresh = join(scratch, `${folder}-${Date.now()}`);
+			scaffold(fresh, { name: folder, platform, workspace: true });
 			expect(files(starter).sort()).toEqual(files(fresh).sort());
 			for (const file of files(fresh))
 				expect(readFileSync(join(starter, file), "utf8"), file).toBe(

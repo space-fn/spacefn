@@ -4,12 +4,12 @@ import { fileURLToPath } from "node:url";
 
 const own = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 const template = resolve(own, "template");
-/** What differs by Platform: `infra/app.ts` and `infra/db.ts`, and on Bun `configs/Dockerfile`. */
+/** What differs by Platform: `config/db.ts`, the README and AGENTS.md, and on Cloudflare `infra/app.ts`. */
 const platforms = resolve(own, "platforms");
 
-/** Where the app runs. The Bun Platform runs each App on Bun, in Docker. */
+/** Where the app runs: Bun, on a host such as Laravel Cloud, or Cloudflare Workers. */
 export type Platform = "cloudflare" | "bun";
-export const PLATFORMS: readonly Platform[] = ["cloudflare", "bun"];
+export const PLATFORMS: readonly Platform[] = ["bun", "cloudflare"];
 
 /** A Platform as the CLI takes it: `node` is the old name for `bun`, kept for one release. */
 export const toPlatform = (value: string): Platform | undefined =>
@@ -27,7 +27,6 @@ export const VERSIONS: Readonly<Record<string, string>> = {
 	vitest: "^5.1.1",
 	alchemy: "2.0.0-beta.88",
 	"@alchemy.run/cloudflare": "2.0.0-beta.88",
-	"@alchemy.run/docker": "2.0.0-beta.88",
 	oxlint: "^1.94.0",
 	oxfmt: "^0.79.0",
 };
@@ -40,7 +39,6 @@ const CATALOG = new Set([
 	"vite",
 	"vitest",
 	"@alchemy.run/cloudflare",
-	"@alchemy.run/docker",
 	"@effect/vitest",
 ]);
 
@@ -59,17 +57,18 @@ export interface ScaffoldOptions {
 const sorted = (record: Record<string, string>) =>
 	Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
 
-/** The app's package.json: Alchemy and its Platform's provider, for `infra/app.ts`. */
+/** The app's package.json: on Cloudflare, Alchemy for `infra/app.ts`. */
 export const packageJson = ({ name, platform, workspace, lint }: ScaffoldOptions) => {
 	const other = (pkg: string) =>
 		[pkg, workspace && CATALOG.has(pkg) ? "catalog:" : VERSIONS[pkg]!] as const;
+	const cloudflare = platform === "cloudflare";
 	return {
 		name,
 		private: true,
 		type: "module",
-		// Imports from the app root: infra/'s Resources, features in modules/, shared code in lib/, and .space/.
+		// Imports from the app root: config/'s Resources, features in modules/, shared code in lib/, and .space/.
 		imports: {
-			"#infra/*": "./infra/*",
+			"#config/*": "./config/*",
 			"#lib/*": "./lib/*",
 			"#modules/*": "./modules/*",
 			"#space/*": "./.space/*",
@@ -79,7 +78,8 @@ export const packageJson = ({ name, platform, workspace, lint }: ScaffoldOptions
 			postinstall: "space gen",
 			dev: "space dev",
 			build: "space build",
-			deploy: "space deploy",
+			// Cloudflare deploys the Stack; on Bun the host runs the build with `space serve`.
+			...(cloudflare ? { deploy: "space deploy" } : { start: "space serve" }),
 			docs: "space docs",
 			test: "vitest run --config configs/vitest.ts",
 			typecheck: "tsrs --noEmit",
@@ -93,8 +93,7 @@ export const packageJson = ({ name, platform, workspace, lint }: ScaffoldOptions
 		),
 		devDependencies: sorted(
 			Object.fromEntries([
-				other("alchemy"),
-				other(platform === "cloudflare" ? "@alchemy.run/cloudflare" : "@alchemy.run/docker"),
+				...(cloudflare ? [other("alchemy"), other("@alchemy.run/cloudflare")] : []),
 				// testApp's tests are Effects: it.effect.
 				other("@effect/vitest"),
 				// The reader and spacefn's docs, at spacefn's version.
@@ -107,7 +106,7 @@ export const packageJson = ({ name, platform, workspace, lint }: ScaffoldOptions
 		),
 		// npm blocks workerd's install script and warns until the app decides. workerd doesn't need
 		// it: the binary comes as an optional dependency, and the script only shortcuts to it.
-		...(platform === "cloudflare" ? { allowScripts: { workerd: false } } : {}),
+		...(cloudflare ? { allowScripts: { workerd: false } } : {}),
 	};
 };
 
@@ -151,7 +150,7 @@ const oxfmtConfig = `{
 `;
 
 /** With oxlint and oxfmt, AGENTS.md and the README say to run `check`. */
-const withLint = (dir: string) => {
+const withLint = (dir: string, platform: Platform) => {
 	writeFileSync(resolve(dir, "configs", "oxlint.json"), oxlintConfig);
 	writeFileSync(resolve(dir, "configs", "oxfmt.json"), oxfmtConfig);
 	const replace = (file: string, from: string, to: string) => {
@@ -160,18 +159,42 @@ const withLint = (dir: string) => {
 		if (!text.includes(from)) throw new Error(`${file} has no "${from}" to replace`);
 		writeFileSync(path, text.replace(from, to));
 	};
+	const [run, test] = platform === "bun" ? ["bun run", "bun run test"] : ["npm run", "npm test"];
 	replace(
 		"AGENTS.md",
-		"Check your work with `npm run typecheck` and `npm test`",
-		"Check your work with `npm run check` (format, lint and types) and `npm test`; `npm run fmt` formats",
+		`Check your work with \`${run} typecheck\` and \`${test}\``,
+		`Check your work with \`${run} check\` (format, lint and types) and \`${test}\`; \`${run} fmt\` formats`,
 	);
-	replace(
-		"README.md",
-		"| `npm test`        | Runs the tests                                                |\n",
-		"| `npm test`        | Runs the tests                                                |\n" +
-			"| `npm run check`   | Checks formatting (oxfmt), lint (oxlint) and types            |\n" +
-			"| `npm run fmt`     | Formats the code with oxfmt                                   |\n",
+	// The rows go after the test row, and the table is aligned again, as oxfmt would.
+	const readme = resolve(dir, "README.md");
+	const lines = readFileSync(readme, "utf8").split("\n");
+	const at = lines.findIndex((line) => line.startsWith(`| \`${test}\` `));
+	lines.splice(
+		at + 1,
+		0,
+		`| \`${run} check\` | Checks formatting (oxfmt), lint (oxlint) and types |`,
+		`| \`${run} fmt\` | Formats the code with oxfmt |`,
 	);
+	let first = at;
+	while (lines[first - 1]?.startsWith("|")) first--;
+	let last = at;
+	while (lines[last + 1]?.startsWith("|")) last++;
+	const rows = lines.slice(first, last + 1).map((line) =>
+		line
+			.split("|")
+			.slice(1, -1)
+			.map((cell) => cell.trim()),
+	);
+	const widths = [0, 1].map((col) =>
+		Math.max(...rows.filter((_, i) => i !== 1).map((cells) => cells[col]!.length)),
+	);
+	const table = rows.map((cells, i) =>
+		i === 1
+			? `| ${widths.map((width) => "-".repeat(width)).join(" | ")} |`
+			: `| ${cells.map((cell, col) => cell.padEnd(widths[col]!)).join(" | ")} |`,
+	);
+	lines.splice(first, table.length, ...table);
+	writeFileSync(readme, lines.join("\n"));
 };
 
 /** A name spacefn takes for a Stack: it becomes the package's name and the deployed resources'. */
@@ -193,18 +216,19 @@ export function scaffold(dir: string, options: ScaffoldOptions): void {
 		resolve(dir, "package.json"),
 		`${JSON.stringify(packageJson(options), null, "\t")}\n`,
 	);
-	// The Stack is named after the app.
+	// A Cloudflare Stack is named after the app.
 	const stack = resolve(dir, "infra", "app.ts");
-	writeFileSync(
-		stack,
-		readFileSync(stack, "utf8").replace(
-			'Stack.make("spacefn-app"',
-			`Stack.make(${JSON.stringify(options.name)}`,
-		),
-	);
+	if (existsSync(stack))
+		writeFileSync(
+			stack,
+			readFileSync(stack, "utf8").replace(
+				'Stack.make("spacefn-app"',
+				`Stack.make(${JSON.stringify(options.name)}`,
+			),
+		);
 	// pnpm reads its own setting, not npm's allowScripts, and stops the install until the app decides.
 	// Not inside the spacefn repo: a nested pnpm-workspace.yaml would split the app off the repo's workspace.
 	if (options.platform === "cloudflare" && !options.workspace)
 		writeFileSync(resolve(dir, "pnpm-workspace.yaml"), "allowBuilds:\n  workerd: false\n");
-	if (options.lint) withLint(dir);
+	if (options.lint) withLint(dir, options.platform);
 }

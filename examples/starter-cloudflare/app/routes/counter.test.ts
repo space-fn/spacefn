@@ -2,13 +2,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { testApp } from "spacefn/testing";
 
-import { Web } from "#infra/app.ts";
+import entry from "../entry.ts";
 
 // An Effect UI page: rendered on the server, with the state the browser hydrates from.
 describe("counter", () => {
 	it.effect("renders the page with its state and the browser entry", () =>
 		Effect.gen(function* () {
-			const app = yield* testApp(Web);
+			const app = yield* testApp(entry);
 			const response = yield* app.fetch("/counter");
 			expect(response.status).toBe(200);
 			const body = yield* Effect.promise(() => response.text());

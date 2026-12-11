@@ -1,0 +1,31 @@
+{
+	"name": "starter",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#config/*": "./config/*",
+		"#lib/*": "./lib/*",
+		"#modules/*": "./modules/*",
+		"#space/*": "./.space/*"
+	},
+	"scripts": {
+		"postinstall": "space gen",
+		"dev": "space dev",
+		"build": "space build",
+		"start": "space serve",
+		"docs": "space docs",
+		"test": "vitest run --config configs/vitest.ts",
+		"typecheck": "tsrs --noEmit"
+	},
+	"dependencies": {
+		"effect": "catalog:",
+		"spacefn": "workspace:*"
+	},
+	"devDependencies": {
+		"@effect/vitest": "catalog:",
+		"spacefn-docs": "workspace:*",
+		"tsrs": "catalog:",
+		"vite": "catalog:",
+		"vitest": "catalog:"
+	}
+}

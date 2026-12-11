@@ -22,13 +22,13 @@ const { values, positionals } = parseArgs({
 const name = positionals[0] ?? "spacefn-app";
 
 const askPlatform = async (): Promise<string> => {
-	if (!process.stdin.isTTY) return "cloudflare";
+	if (!process.stdin.isTTY) return "bun";
 	const rl = createInterface({ input: process.stdin, output: process.stdout });
 	const answer = (
-		await rl.question("Run it on Cloudflare Workers or Bun (in Docker)? [cloudflare/bun] ")
+		await rl.question("Run it on Bun (Laravel Cloud) or Cloudflare Workers? [bun/cloudflare] ")
 	).trim();
 	rl.close();
-	return answer === "bun" || answer === "node" ? "bun" : "cloudflare";
+	return answer === "cloudflare" ? "cloudflare" : "bun";
 };
 
 const askLint = async (): Promise<boolean> => {
@@ -65,7 +65,7 @@ try {
 	process.exit(1);
 }
 
-console.log(`Created ${name} for ${platform === "cloudflare" ? "Cloudflare Workers" : "Bun (in Docker)"}. Next:
+console.log(`Created ${name} for ${platform === "cloudflare" ? "Cloudflare Workers" : "Bun (Laravel Cloud)"}. Next:
 
   cd ${name}
   cp .env.example .env

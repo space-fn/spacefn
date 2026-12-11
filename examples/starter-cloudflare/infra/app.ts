@@ -3,9 +3,9 @@
 import { App } from "spacefn";
 import { Cloudflare, Stack } from "spacefn/cloudflare";
 
-import { Main } from "./db.ts";
-import { Greeting } from "./env.ts";
-import { Dashboard } from "./observe.ts";
+import { Main } from "../config/db.ts";
+import { Greeting } from "../config/env.ts";
+import { Dashboard } from "../config/observe.ts";
 
 // An App gets only what it lists: a Resource its code reads but `uses` leaves out is a type error.
 export const Web = App.make("web", { uses: [Greeting, Main, Dashboard] });

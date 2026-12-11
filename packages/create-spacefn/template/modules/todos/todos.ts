@@ -1,11 +1,11 @@
 import { Effect } from "effect";
 
-import { Greeting } from "#infra/env.ts";
+import { Greeting } from "#config/env.ts";
 import MainDb from "#space/db/main.ts";
 
 import { Todo } from "./models.ts";
 
-/** The page's heading, from infra/env.ts. */
+/** The page's heading, from config/env.ts. */
 export const greeting = Effect.gen(function* () {
 	return yield* Greeting;
 });
