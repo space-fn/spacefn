@@ -59,7 +59,8 @@ Delivers ADRs 0001 to 0009. Each slice is one merge to `main` that leaves `pnpm 
 
 ## 8. Realtime on Bun
 
-- Channels over `BunHttpServer` (RPC, SSE and WebSocket via `BunSocketServer`), fanned out across replicas by `Redis` publish and subscribe.
+- Channels over `BunHttpServer`, SSE by default and WebSocket (`BunSocketServer`) opt-in, fanned out across replicas by `Redis` publish and subscribe.
+- Clients reconnect and resume after a deploy's SIGTERM, and close streams cleanly on shutdown.
 - Presence in Valkey hashes, kept alive by heartbeats.
 
 ## 9. Mail and inbound on Bun
@@ -91,4 +92,4 @@ Delivers ADRs 0001 to 0009. Each slice is one merge to `main` that leaves `pnpm 
 
 - Every slice: `pnpm check` and `pnpm test`.
 - Slices 3 to 5 also run their tests against real Postgres and Valkey (Docker in CI) as well as PGlite and memory.
-- After slice 11: deploy `starter` to a Laravel Cloud environment and check `/up`, a migration, a queued Job through the Worker, an upload to the Bucket, and an error showing in Cloud's Logs.
+- After slice 11: deploy `starter` to a Laravel Cloud environment and check `/up`, a migration, a queued Job through the Worker, an upload to the Bucket, a Channel over SSE and over WebSocket across two replicas and a redeploy, and an error showing in Cloud's Logs.
