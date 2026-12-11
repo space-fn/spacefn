@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 import { Job, Kv } from "spacefn";
 
-import { Jobs } from "#infra/queue.ts";
+import { Jobs } from "#config/queue.ts";
 
 /** Records where it was sent from, on the `jobs` queue. */
 export class RecordJob extends Job.Class<RecordJob>("RecordJob")(
