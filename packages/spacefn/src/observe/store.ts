@@ -247,7 +247,9 @@ export const sqliteStore = (connection: DbConnection): Store => {
 		search?: string,
 	) => {
 		const { where, params } = whereOf(time, filter);
-		const like = filter.search ? ` AND ${search} LIKE ? ESCAPE '\\'` : "";
+		// SQLite's LIKE ignores ASCII case, Postgres' ILIKE any case.
+		const op = connection.dialect === "postgres" ? "ILIKE" : "LIKE";
+		const like = filter.search ? ` AND ${search} ${op} ? ESCAPE '\\'` : "";
 		if (filter.search) params.push(likePattern(filter.search));
 		params.push(filter.limit ?? DEFAULT_LIMIT);
 		return Effect.map(

@@ -3,8 +3,8 @@ import { unsafe, type DbConnection, type SqlStatement } from "../db/connection.t
 // `space dev` the raw spans, logs and metrics too (the SQLite Telemetry store).
 import { connectionOf, database, type QueryTypes } from "../db/database.ts";
 
-/** Observe's migrations, in order. */
-export const migrations = [
+/** Observe's migrations, in order, each with its Postgres form beside it. */
+const sqliteMigrations = [
 	{
 		id: "0001_observe",
 		sql: `CREATE TABLE spans (
@@ -95,7 +95,16 @@ CREATE INDEX exception_traces_time ON exception_traces (time);`,
 	},
 ] as const;
 
-/** Observe's Database, `observe`: binding `DB_OBSERVE`, D1 on Cloudflare, libSQL elsewhere. */
+/**
+ * SQLite's types as Postgres has them: `REAL` is a 4-byte float there, too
+ * small for a time in milliseconds, and an hour in milliseconds outgrows `INTEGER`.
+ */
+const onPostgres = (sql: string) =>
+	sql.replaceAll(" REAL", " DOUBLE PRECISION").replace("hour INTEGER", "hour BIGINT");
+
+export const migrations = sqliteMigrations.map((m) => ({ ...m, postgres: onPostgres(m.sql) }));
+
+/** Observe's Database, `observe`: binding `DB_OBSERVE`, D1 on Cloudflare, Postgres (PGlite locally) on Bun. */
 export class ObserveDb extends database<ObserveDb, Record<never, QueryTypes>>()({
 	name: "observe",
 	migrations,

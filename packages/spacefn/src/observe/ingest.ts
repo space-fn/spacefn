@@ -197,16 +197,16 @@ export const recordClientException = (
 	const o = clientOccurrence(exception);
 	return connection.atomic([
 		{
-			sql: `INSERT INTO exception_groups (fingerprint, app, type, message, frame, stack, count, first_seen, last_seen, last_trace_id, status, last_url)
+			sql: `INSERT INTO exception_groups AS g (fingerprint, app, type, message, frame, stack, count, first_seen, last_seen, last_trace_id, status, last_url)
 SELECT ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, 'open', ?
 WHERE EXISTS (SELECT 1 FROM exception_groups WHERE fingerprint = ?)
 	OR (SELECT COUNT(*) FROM exception_groups WHERE app = ? AND ${IS_CLIENT} AND first_seen >= ?) < ?
 ON CONFLICT (fingerprint) DO UPDATE SET
-	count = count + 1,
-	stack = COALESCE(excluded.stack, stack),
-	last_seen = MAX(last_seen, excluded.last_seen),
-	last_url = COALESCE(excluded.last_url, last_url),
-	status = CASE WHEN status = 'resolved' THEN 'open' ELSE status END`,
+	count = g.count + 1,
+	stack = COALESCE(excluded.stack, g.stack),
+	last_seen = ${greatest(connection)}(g.last_seen, excluded.last_seen),
+	last_url = COALESCE(excluded.last_url, g.last_url),
+	status = CASE WHEN g.status = 'resolved' THEN 'open' ELSE g.status END`,
 			params: [
 				o.fingerprint,
 				o.app,
@@ -249,23 +249,33 @@ export const bounded = (o: Occurrence, now = Date.now()): Occurrence => ({
  * other traces' between them, so the traces a group saw in the last day are kept.
  */
 export const recordExceptions = (connection: DbConnection, list: readonly Occurrence[]) =>
-	list.length === 0 ? Effect.void : connection.atomic(exceptionStatements(list));
+	list.length === 0 ? Effect.void : connection.atomic(exceptionStatements(connection, list));
 
-const exceptionStatements = (list: readonly Occurrence[], now = Date.now()): SqlStatement[] =>
+/** SQLite's two-argument `MAX` and `MIN`, as Postgres spells them. */
+const greatest = (connection: Pick<DbConnection, "dialect">) =>
+	connection.dialect === "postgres" ? "GREATEST" : "MAX";
+const least = (connection: Pick<DbConnection, "dialect">) =>
+	connection.dialect === "postgres" ? "LEAST" : "MIN";
+
+const exceptionStatements = (
+	connection: Pick<DbConnection, "dialect">,
+	list: readonly Occurrence[],
+	now = Date.now(),
+): SqlStatement[] =>
 	list.flatMap((o) => [
 		{
-			sql: `INSERT INTO exception_groups (fingerprint, app, type, message, frame, stack, count, first_seen, last_seen, last_trace_id, status)
+			sql: `INSERT INTO exception_groups AS g (fingerprint, app, type, message, frame, stack, count, first_seen, last_seen, last_trace_id, status)
 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 'open')
 ON CONFLICT (fingerprint) DO UPDATE SET
-	count = count + CASE WHEN last_trace_id = excluded.last_trace_id OR EXISTS (
-		SELECT 1 FROM exception_traces WHERE fingerprint = excluded.fingerprint AND trace_id = excluded.last_trace_id
+	count = g.count + CASE WHEN g.last_trace_id = excluded.last_trace_id OR EXISTS (
+		SELECT 1 FROM exception_traces t WHERE t.fingerprint = excluded.fingerprint AND t.trace_id = excluded.last_trace_id
 	) THEN 0 ELSE 1 END,
 	message = excluded.message,
-	stack = COALESCE(excluded.stack, stack),
-	first_seen = MIN(first_seen, excluded.first_seen),
-	last_seen = MAX(last_seen, excluded.last_seen),
-	last_trace_id = COALESCE(excluded.last_trace_id, last_trace_id),
-	status = CASE WHEN status = 'resolved' THEN 'open' ELSE status END`,
+	stack = COALESCE(excluded.stack, g.stack),
+	first_seen = ${least(connection)}(g.first_seen, excluded.first_seen),
+	last_seen = ${greatest(connection)}(g.last_seen, excluded.last_seen),
+	last_trace_id = COALESCE(excluded.last_trace_id, g.last_trace_id),
+	status = CASE WHEN g.status = 'resolved' THEN 'open' ELSE g.status END`,
 			params: [
 				o.fingerprint,
 				o.app,
@@ -282,7 +292,7 @@ ON CONFLICT (fingerprint) DO UPDATE SET
 			? []
 			: [
 					{
-						sql: "INSERT OR IGNORE INTO exception_traces (fingerprint, trace_id, time) VALUES (?, ?, ?)",
+						sql: "INSERT INTO exception_traces (fingerprint, trace_id, time) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
 						params: [o.fingerprint, o.traceId, now],
 					},
 				]),
@@ -339,22 +349,37 @@ export const rollups = (spans: readonly SpanRow[]): Rollup[] => {
 
 /** Adds rollups to the stored ones, each in one statement, so batches arriving together all count. */
 export const recordRollups = (connection: DbConnection, list: readonly Rollup[]) =>
-	list.length === 0 ? Effect.void : connection.atomic(rollupStatements(list));
+	list.length === 0 ? Effect.void : connection.atomic(rollupStatements(connection, list));
 
-const rollupStatements = (list: readonly Rollup[]): SqlStatement[] =>
-	list.map((r) => ({
-		sql: `INSERT INTO rollups (hour, app, name, count, errors, total, buckets) VALUES (?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (hour, app, name) DO UPDATE SET
-	count = count + excluded.count,
-	errors = errors + excluded.errors,
-	total = total + excluded.total,
-	buckets = (SELECT json_group_array(n) FROM (
+/** The stored buckets plus the new ones, each added to the one in its place. */
+const mergedBuckets = (connection: Pick<DbConnection, "dialect">) =>
+	connection.dialect === "postgres"
+		? `(SELECT json_agg(n ORDER BY k)::text FROM (
+		SELECT k, SUM(v::numeric) AS n FROM (
+			SELECT k, v FROM jsonb_array_elements_text(rollups.buckets::jsonb) WITH ORDINALITY AS a(v, k)
+			UNION ALL SELECT k, v FROM jsonb_array_elements_text(excluded.buckets::jsonb) WITH ORDINALITY AS b(v, k)
+		) AS u
+		GROUP BY k
+	) AS s)`
+		: `(SELECT json_group_array(n) FROM (
 		SELECT SUM(value) AS n FROM (
 			SELECT key, value FROM json_each(rollups.buckets)
 			UNION ALL SELECT key, value FROM json_each(excluded.buckets)
 		)
 		GROUP BY key ORDER BY key
-	))`,
+	))`;
+
+const rollupStatements = (
+	connection: Pick<DbConnection, "dialect">,
+	list: readonly Rollup[],
+): SqlStatement[] =>
+	list.map((r) => ({
+		sql: `INSERT INTO rollups (hour, app, name, count, errors, total, buckets) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (hour, app, name) DO UPDATE SET
+	count = rollups.count + excluded.count,
+	errors = rollups.errors + excluded.errors,
+	total = rollups.total + excluded.total,
+	buckets = ${mergedBuckets(connection)}`,
 		params: [r.hour, r.app, r.name, r.count, r.errors, r.total, JSON.stringify(r.buckets)],
 	}));
 
@@ -374,8 +399,11 @@ export const ingest = (
 	Effect.gen(function* () {
 		const spans = batch.spans ?? [];
 		const counts = [
-			...exceptionStatements(occurrences(spans).map((o) => bounded(o))),
-			...rollupStatements(rollups(spans)),
+			...exceptionStatements(
+				connection,
+				occurrences(spans).map((o) => bounded(o)),
+			),
+			...rollupStatements(connection, rollups(spans)),
 		];
 		if (counts.length) {
 			// A batch sent again, as an exporter retries one whose answer it lost, counts once.

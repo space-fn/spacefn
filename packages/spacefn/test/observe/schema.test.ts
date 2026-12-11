@@ -7,7 +7,7 @@ import { clickhouseSchema } from "../../src/observe/clickhouse.ts";
 import { migrations } from "../../src/observe/db.ts";
 import { BOUNDS, HOUR, recordRollups } from "../../src/observe/ingest.ts";
 import { LOG_COLUMNS, METRIC_COLUMNS, SPAN_COLUMNS } from "../../src/observe/store.ts";
-import { withObserveDb } from "./observe-db.ts";
+import { DIALECTS, observeDbOn } from "./observe-db.ts";
 
 const tables = { spans: SPAN_COLUMNS, logs: LOG_COLUMNS, metrics: METRIC_COLUMNS };
 
@@ -34,32 +34,35 @@ describe("the stores' schemas", () => {
 		});
 });
 
-describe("rollups", () => {
-	it.effect("adds every bucket to the one in its place", () =>
-		withObserveDb((db) =>
-			Effect.gen(function* () {
-				const n = BOUNDS.length + 1;
-				const first = Array.from({ length: n }, (_, i) => i);
-				const second = Array.from({ length: n }, (_, i) => 100 * (i + 1));
-				const rollup = { hour: HOUR, app: "shops", name: "Page /", errors: 0, total: 1 };
-				yield* recordRollups(db, [{ ...rollup, count: 1, buckets: first }]);
-				yield* recordRollups(db, [{ ...rollup, count: 1, buckets: second }]);
-				const [row] = yield* db.sql.unsafe<{ buckets: string }>("SELECT buckets FROM rollups");
-				expect(JSON.parse(row!.buckets)).toEqual(first.map((v, i) => v + second[i]!));
-			}),
-		),
-	);
+for (const dialect of DIALECTS) {
+	const withDb = observeDbOn(dialect);
+	describe(`rollups on ${dialect}`, () => {
+		it.effect("adds every bucket to the one in its place", () =>
+			withDb((db) =>
+				Effect.gen(function* () {
+					const n = BOUNDS.length + 1;
+					const first = Array.from({ length: n }, (_, i) => i);
+					const second = Array.from({ length: n }, (_, i) => 100 * (i + 1));
+					const rollup = { hour: HOUR, app: "shops", name: "Page /", errors: 0, total: 1 };
+					yield* recordRollups(db, [{ ...rollup, count: 1, buckets: first }]);
+					yield* recordRollups(db, [{ ...rollup, count: 1, buckets: second }]);
+					const [row] = yield* db.sql.unsafe<{ buckets: string }>("SELECT buckets FROM rollups");
+					expect(JSON.parse(row!.buckets)).toEqual(first.map((v, i) => v + second[i]!));
+				}),
+			),
+		);
 
-	it.effect("keeps the buckets only one side has, when the bounds change length", () =>
-		withObserveDb((db) =>
-			Effect.gen(function* () {
-				const rollup = { hour: HOUR, app: "shops", name: "Page /", errors: 0, total: 1 };
-				yield* recordRollups(db, [{ ...rollup, count: 1, buckets: [1, 2, 3] }]);
-				yield* recordRollups(db, [{ ...rollup, count: 1, buckets: [10, 20, 30, 40, 50] }]);
-				yield* recordRollups(db, [{ ...rollup, count: 1, buckets: [100] }]);
-				const [row] = yield* db.sql.unsafe<{ buckets: string }>("SELECT buckets FROM rollups");
-				expect(JSON.parse(row!.buckets)).toEqual([111, 22, 33, 40, 50]);
-			}),
-		),
-	);
-});
+		it.effect("keeps the buckets only one side has, when the bounds change length", () =>
+			withDb((db) =>
+				Effect.gen(function* () {
+					const rollup = { hour: HOUR, app: "shops", name: "Page /", errors: 0, total: 1 };
+					yield* recordRollups(db, [{ ...rollup, count: 1, buckets: [1, 2, 3] }]);
+					yield* recordRollups(db, [{ ...rollup, count: 1, buckets: [10, 20, 30, 40, 50] }]);
+					yield* recordRollups(db, [{ ...rollup, count: 1, buckets: [100] }]);
+					const [row] = yield* db.sql.unsafe<{ buckets: string }>("SELECT buckets FROM rollups");
+					expect(JSON.parse(row!.buckets)).toEqual([111, 22, 33, 40, 50]);
+				}),
+			),
+		);
+	});
+}
