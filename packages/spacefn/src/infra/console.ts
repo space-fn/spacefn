@@ -6,8 +6,8 @@ import { join, relative, sep } from "node:path";
 
 import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
-import { SpaceError } from "spacefn";
 import { gen } from "spacefn/internal/codegen";
+import { SpaceError } from "spacefn/internal/runtime";
 import type { ConsoleExit, ConsoleInfo } from "spacefn/internal/runtime";
 import type { Plugin } from "vite";
 
@@ -109,7 +109,10 @@ export const describeConsole = (root: string, file: string) =>
 	});
 
 /** The Bun Platform for any App: the CLI runs it locally, so its Capabilities are the local ones. */
-const nodePlatform = platformModule("console", 'export { platform } from "spacefn/bun/runtime";\n');
+const nodePlatform = platformModule(
+	"console",
+	'export { platform } from "spacefn/internal/bun";\n',
+);
 
 /** Runs a command with the services of its App's `entry.ts`. */
 export const runConsole = (

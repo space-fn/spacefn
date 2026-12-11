@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 import { Console, Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { SpaceError } from "spacefn";
 import { gen } from "spacefn/internal/codegen";
+import { SpaceError } from "spacefn/internal/runtime";
 
 import { runInApp } from "../console.ts";
 import { loadInfra, pickApp } from "../load-infra.ts";

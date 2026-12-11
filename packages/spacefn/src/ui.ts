@@ -36,19 +36,16 @@ import { topic as eventTopic } from "./jobs/event-topic.ts";
 export const Event = { topic: eventTopic } as const;
 export { Form, type FormOptions } from "./ui/form.ts";
 export { Page, type PageBuilder, type PageTranslations } from "./ui/page.ts";
-export { Locale, Translation, type Translate } from "./lang/lang.ts";
-/** The errors a Query or Command can declare: browser-safe, so `api.ts` imports them from here. */
 export {
-	BadRequest,
-	Conflict,
-	Forbidden,
-	NotFound,
-	PayloadTooLarge,
-	ServiceUnavailable,
-	TooManyRequests,
-	Unauthorized,
-	UnsupportedMediaType,
-} from "./errors.ts";
+	Locale,
+	Translation,
+	type KeyOf,
+	type LocaleName,
+	type Translate,
+	type TranslationRegistry,
+} from "./lang/lang.ts";
+export type { LocaleSource } from "./lang/locale.ts";
+/** The errors a Query or Command can declare: browser-safe, so `api.ts` imports them from here. */
 
 /** The Schema of a page of rows, for a Query's `success`: `Paginated.schema(IssueRow)`. */
 export { Paginated } from "./db/model/paginated.ts";

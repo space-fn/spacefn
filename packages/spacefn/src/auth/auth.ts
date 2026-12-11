@@ -12,7 +12,7 @@ import type { DbService } from "../db/model/model.ts";
 import { sqlFor } from "../db/model/query.ts";
 import type { ModelLike } from "../db/model/relation.ts";
 import type { DurationInput } from "../duration.ts";
-import { Forbidden, SpaceError, Unauthorized } from "../errors.ts";
+import { Forbidden, SpaceError, Unauthorized } from "../http/errors.ts";
 import type { Ability, User } from "../ui/access.ts";
 import { fromBase64Url, randomBytes, toBase64Url } from "./encoding.ts";
 

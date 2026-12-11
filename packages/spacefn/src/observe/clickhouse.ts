@@ -2,7 +2,7 @@
 // no driver, so it runs wherever `fetch` does.
 import { Effect, Schedule } from "effect";
 
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 import type { LogRow, MetricRow, SpanRow } from "./otlp.ts";
 import {
 	LOG_COLUMNS,

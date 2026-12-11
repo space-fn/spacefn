@@ -3,7 +3,7 @@
 // `space deploy` creates the bucket, catalog, Pipelines and tokens (infra/cloudflare.ts).
 import { Config, Context, Effect, Option } from "effect";
 
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 import {
 	LOG_COLUMNS,
 	logOf,

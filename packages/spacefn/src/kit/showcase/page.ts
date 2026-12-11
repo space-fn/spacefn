@@ -1,6 +1,6 @@
 /**
  * The `/__space/ui` showcase that `space dev` serves: every Kit component, drawn with
- * `spacefn/ui/html`, in sections with a sidebar to find them. The scheme
+ * `spacefn/kit/html`, in sections with a sidebar to find them. The scheme
  * toggle in the top bar switches light and dark, and Customize docks the
  * theme editor beside the page; the App's `theme.css` comes after the Kit's, as on its Pages.
  */

@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from "@effect/vitest";
 import { DateTime, Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
-import { Conflict, NotFound } from "../src/errors.ts";
 import { entriesToRecord } from "../src/http/body.ts";
+import { Conflict, NotFound } from "../src/http/errors.ts";
 import { Input } from "../src/http/input.ts";
 import { Endpoint, routesLayer } from "../src/http/route.ts";
 import type { ManifestRoute, Unchecked } from "../src/manifest.ts";

@@ -57,7 +57,7 @@ const kitNow = async (dev: ViteDevServer, resolve: (id: string) => string): Prom
 type ExportTarget = string | { readonly import?: string; readonly default?: string };
 
 /**
- * Finds the file spacefn exports as an id such as `spacefn/ui/client`, as installed for `root`.
+ * Finds the file spacefn exports as an id such as `spacefn/kit/client`, as installed for `root`.
  * Read from its exports map: `require.resolve` can't see an `import`-only
  * export, which is how spacefn is published.
  */
@@ -80,8 +80,8 @@ const kitPage = async (dev: ViteDevServer, root: string, out: string) => {
 	const resolve = spacefnFile(root);
 	const theme = themeOf(root, out);
 	const urls = {
-		css: [fsUrl(resolve("spacefn/ui/kit.css")), ...(theme ? [fsUrl(theme)] : [])],
-		client: fsUrl(resolve("spacefn/ui/client")),
+		css: [fsUrl(resolve("spacefn/kit.css")), ...(theme ? [fsUrl(theme)] : [])],
+		client: fsUrl(resolve("spacefn/kit/client")),
 	};
 	return { kit: await kitNow(dev, resolve), urls };
 };

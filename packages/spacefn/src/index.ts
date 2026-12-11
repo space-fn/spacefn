@@ -2,22 +2,6 @@
 // oxlint-disable-next-line typescript/triple-slash-reference -- a wildcard module type is a script, which no import can load
 /// <reference path="./md.d.ts" />
 export {
-	BadRequest,
-	Conflict,
-	Forbidden,
-	formatSpaceError,
-	httpStatus,
-	isHttpError,
-	NotFound,
-	PayloadTooLarge,
-	SpaceError,
-	ServiceUnavailable,
-	TooManyRequests,
-	Unauthorized,
-	UnsupportedMediaType,
-	type HttpError,
-} from "./errors.ts";
-export {
 	Docs,
 	type DocsBundle,
 	type DocsFile,
@@ -93,7 +77,6 @@ export {
 } from "./db/resource.ts";
 export * as Model from "./db/model/index.ts";
 /** The Schema of a page of rows, for a Query's `success`: `Paginated.schema(Row)`. */
-export { Paginated } from "./db/model/paginated.ts";
 export * as Statement from "./db/statement.ts";
 export {
 	Migration,
@@ -135,7 +118,6 @@ export {
 	type PresenceEntry,
 	type PresenceSignal,
 } from "./services/bus.ts";
-export * as Channel from "./realtime/channel-ns.ts";
 export { Cache, type CacheDeclaration, type CacheOptions } from "./services/cache.ts";
 export { Feature } from "./services/feature.ts";
 export { Crypt, DecryptError } from "./services/crypt.ts";
@@ -177,18 +159,8 @@ export {
 	type HandlerOf,
 } from "./http/api.ts";
 export { authenticated } from "./http/access.ts";
-export {
-	CurrentLocale,
-	type KeyOf,
-	Locale,
-	type LocaleName,
-	type Translate,
-	Translation,
-	type TranslationRegistry,
-} from "./lang/lang.ts";
+export { CurrentLocale } from "./lang/lang.ts";
 export type { DurationInput } from "./duration.ts";
-export type { LocaleSource } from "./lang/locale.ts";
-export { escapeHtml, html, Html, once, raw, TrustedHtml, type HtmlValue } from "./html.ts";
 export { redirect, type RedirectOptions } from "./http/respond.ts";
 export {
 	Password,
@@ -233,7 +205,6 @@ export {
 	type ForUser,
 	type Rules,
 } from "./auth/policy.ts";
-export { Role } from "./auth/role.ts";
 export { InvalidToken, SignedToken, type TokenClaims } from "./auth/signed-token.ts";
 export { base32Decode, base32Encode, Totp, type TotpCheck } from "./auth/totp.ts";
 export {

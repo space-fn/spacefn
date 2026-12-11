@@ -1,12 +1,7 @@
 import { Cause, Effect, Fiber, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient } from "effect/http";
-import {
-	formatSpaceError,
-	MailDriver,
-	SpaceError,
-	type SpaceApp,
-	type SpaceManifest,
-} from "spacefn";
+import { MailDriver, type SpaceApp, type SpaceManifest } from "spacefn";
+import { formatSpaceError, SpaceError } from "spacefn/internal/runtime";
 import {
 	appServices,
 	DbConnector,

@@ -7,13 +7,8 @@ import { Script } from "node:vm";
 import { createClient, type Client } from "@libsql/client";
 import { Cause, Config, Effect, Exit, Layer, ManagedRuntime, Redacted, type Scope } from "effect";
 import { Reactivity } from "effect/reactivity";
-import {
-	formatSpaceError,
-	SpaceError,
-	type ManifestDb,
-	type SpaceApp,
-	type SpaceManifest,
-} from "spacefn";
+import { type ManifestDb, type SpaceApp, type SpaceManifest } from "spacefn";
+import { formatSpaceError, SpaceError } from "spacefn/internal/runtime";
 import {
 	appServices,
 	DbConnector,

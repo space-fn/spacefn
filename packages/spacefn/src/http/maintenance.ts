@@ -4,10 +4,10 @@ import { Clock, Duration, Effect, Option, Schema } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { SignedToken } from "../auth/signed-token.ts";
-import { ServiceUnavailable } from "../errors.ts";
 import { Key } from "../services/crypt.ts";
 import { Kv } from "../services/kv.ts";
 import { RPC_PATH } from "../ui/api.ts";
+import { ServiceUnavailable } from "./errors.ts";
 import { middleware } from "./middleware.ts";
 
 /** Where `space down` keeps the App's downtime, on its Kv. */

@@ -5,7 +5,7 @@ import { Duration, Effect, Queue, type Result, Stream } from "effect";
 
 import type { StackConfig } from "../app-config.ts";
 import type { DurationInput } from "../duration.ts";
-import type { SpaceError } from "../errors.ts";
+import type { SpaceError } from "../http/errors.ts";
 import { gen } from "./gen.ts";
 import { loadFolders } from "./load-app-config.ts";
 import type { Mode } from "./route-path.ts";

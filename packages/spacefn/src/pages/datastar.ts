@@ -1,9 +1,9 @@
 import { Effect, Schema, Stream } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { BadRequest } from "../errors.ts";
 import { Html } from "../html.ts";
 import { MiB, readWith, type BodyError } from "../http/body.ts";
+import { BadRequest } from "../http/errors.ts";
 import { badRequestFrom } from "../http/respond.ts";
 import { Bus } from "../services/bus.ts";
 

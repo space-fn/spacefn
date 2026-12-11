@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { Console, Effect, Option } from "effect";
 import { Flag } from "effect/cli";
-import { formatSpaceError, SpaceError } from "spacefn";
+import { formatSpaceError, SpaceError } from "spacefn/internal/runtime";
 
 import { INFRA_FILE } from "../load-infra.ts";
 

@@ -1,4 +1,4 @@
-/** Everything under `Ui` in `spacefn/ui/kit`. */
+/** Everything under `Ui` in `spacefn/kit`. */
 export * from "./builders.ts";
 export * from "./headless.ts";
 export { form } from "./blocks/form.ts";

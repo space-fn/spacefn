@@ -1,3 +1,12 @@
+/**
+ * `spacefn/html`: HTML templates. `html` escapes what it interpolates; `raw`
+ * marks markup as already safe; `js` writes a value into a script.
+ *
+ * ```ts
+ * import { html } from "spacefn/html";
+ * export default Endpoint.get({ access: "anyone" }).handle(() => Effect.succeed(html`<h1>Hi</h1>`));
+ * ```
+ */
 import { Schema } from "effect";
 
 /** A piece of markup output only the first time its key appears in a response: see {@link once}. */

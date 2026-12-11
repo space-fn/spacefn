@@ -1,4 +1,4 @@
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 import { INFRA, resourceInfo, type Resource, type ResourceInfo } from "../resource.ts";
 import type { DbDialect } from "./connection.ts";
 import type { DbOpen, MigrateOn } from "./database.ts";

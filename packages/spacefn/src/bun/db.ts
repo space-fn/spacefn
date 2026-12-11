@@ -3,7 +3,8 @@ import { dirname } from "node:path";
 
 import { createClient } from "@libsql/client";
 import { Config, Effect, Option, Redacted, type Scope } from "effect";
-import { SpaceError, type ManifestDb } from "spacefn";
+import { type ManifestDb } from "spacefn";
+import { SpaceError } from "spacefn/internal/runtime";
 import {
 	libsqlConnection,
 	postgresOrPglite,

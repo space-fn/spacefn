@@ -14,7 +14,7 @@ import {
 import { CircuitBreaker } from "effect/persistence";
 
 import type { DurationInput } from "../duration.ts";
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 
 /** What a fake answers: a Response, or a function of the request. */
 export type FakeAnswer = Response | ((request: Request) => Response | Promise<Response>);

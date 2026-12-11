@@ -5,7 +5,6 @@ import {
 	Api,
 	app,
 	Bus,
-	Channel,
 	clientAddress,
 	Input,
 	Job,
@@ -18,6 +17,7 @@ import {
 	type SpaceManifest,
 } from "spacefn";
 import { database } from "spacefn/internal/runtime";
+import { Channel } from "spacefn/ui";
 
 import { platform } from "../../../src/bun/index.ts";
 

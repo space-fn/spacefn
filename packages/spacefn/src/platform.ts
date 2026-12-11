@@ -9,7 +9,7 @@
  * ```
  *
  * The spacefn Vite plugin replaces this module with the `platform` of
- * `spacefn/cloudflare/runtime` or `spacefn/bun/runtime`, by the App's
+ * `spacefn/internal/cloudflare` or `spacefn/internal/bun`, by the App's
  * Platform in `infra/app.ts`, so the entry is the same file on both. This
  * file only runs when the plugin is missing.
  */

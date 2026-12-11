@@ -2,8 +2,8 @@ import { Effect, Option, Predicate, type Tracer } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { Auth } from "../auth/auth.ts";
-import { Forbidden, NotFound, Unauthorized } from "../errors.ts";
 import type { Access, User } from "../ui/access.ts";
+import { Forbidden, NotFound, Unauthorized } from "./errors.ts";
 import { middleware } from "./middleware.ts";
 
 /** The signed-in user of the request in context, if any: nobody without `Auth`. */

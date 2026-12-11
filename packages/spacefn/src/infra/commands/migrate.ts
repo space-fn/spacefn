@@ -2,8 +2,8 @@
 // side of the libSQL databases. D1 and Durable Object SQLite migrate when the app starts.
 import { Console, Effect, Option } from "effect";
 import { Command, Flag, Prompt } from "effect/cli";
-import { SpaceError } from "spacefn";
 import { loadPlan, type AppPlan, type PlannedDb } from "spacefn/internal/codegen";
+import { SpaceError } from "spacefn/internal/runtime";
 
 import {
 	connectFor,

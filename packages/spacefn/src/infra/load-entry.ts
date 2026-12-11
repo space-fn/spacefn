@@ -3,7 +3,7 @@
 import { join } from "node:path";
 
 import { Effect, Predicate } from "effect";
-import { SpaceError } from "spacefn";
+import { SpaceError } from "spacefn/internal/runtime";
 import {
 	INFRA,
 	isJob,

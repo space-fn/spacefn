@@ -3,7 +3,6 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { Router } from "effect/ui";
 import { HtmlServer } from "effect/ui/html";
 
-import { NotFound, SpaceError } from "../errors.ts";
 import { endRender, enterRender, leaveRender, makeLangHolder } from "../lang/active.ts";
 import { CurrentLocalePath, Locale } from "../lang/lang.ts";
 import { directionOf } from "../lang/locale.ts";
@@ -11,6 +10,7 @@ import type { ManifestUi, Unchecked } from "../manifest.ts";
 import { pageInfo, type RawParams } from "../ui/page.ts";
 import { runCheck, checkSignedIn, toLogin } from "./access.ts";
 import { bindRoute } from "./bind.ts";
+import { NotFound, SpaceError } from "./errors.ts";
 import { noMiddleware, type AroundRoute } from "./middleware.ts";
 import { handleErrors, HtmlErrorPage } from "./respond.ts";
 import { CurrentRoute } from "./route.ts";

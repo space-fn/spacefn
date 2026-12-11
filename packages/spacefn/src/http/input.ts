@@ -1,8 +1,8 @@
 import { Effect, Schema } from "effect";
 import { HttpRouter, HttpServerRequest } from "effect/http";
 
-import { NotFound, type BadRequest } from "../errors.ts";
 import { mediaType, readSimpleBody, type BodyError } from "./body.ts";
+import { NotFound, type BadRequest } from "./errors.ts";
 import { readMultipart, type UploadLimits } from "./multipart.ts";
 import { badRequestFrom } from "./respond.ts";
 import { CurrentRoute } from "./route.ts";

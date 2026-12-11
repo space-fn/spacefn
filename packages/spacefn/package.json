@@ -29,17 +29,23 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./datastar": "./src/datastar.ts",
+		"./html": "./src/html.ts",
+		"./errors": "./src/errors.ts",
 		"./ui": "./src/ui.ts",
-		"./ui/kit": "./src/kit/index.ts",
-		"./ui/html": "./src/kit/html.ts",
-		"./ui/client": "./src/kit/client.ts",
-		"./ui/kit.css": "./src/kit/kit.css",
+		"./kit": "./src/kit/index.ts",
+		"./kit/html": "./src/kit/html.ts",
+		"./kit/client": "./src/kit/client.ts",
 		"./testing": "./src/testing/index.ts",
-		"./internal/entries": "./src/entries.ts",
 		"./assets": "./src/assets.ts",
 		"./platform": "./src/platform.ts",
 		"./libsql": "./src/libsql.ts",
 		"./postgres": "./src/postgres.ts",
+		"./observe": "./src/observe.ts",
+		"./cloudflare": "./src/infra/public/cloudflare.ts",
+		"./cloudflare/runtime": "./src/cloudflare/runtime.ts",
+		"./bun/runtime": "./src/bun/runtime.ts",
+		"./vite": "./src/infra/public/vite.ts",
+		"./internal/entries": "./src/entries.ts",
 		"./internal/codegen": "./src/codegen/index.ts",
 		"./internal/kit": "./src/kit/internal.ts",
 		"./internal/runtime": "./src/runtime.ts",
@@ -47,12 +53,10 @@
 		"./internal/ui": "./src/ui-internal.ts",
 		"./internal/sql": "./src/sql/index.ts",
 		"./internal/sql/node": "./src/sql/node/index.ts",
-		"./cloudflare": "./src/infra/cloudflare.ts",
-		"./cloudflare/runtime": "./src/cloudflare/index.ts",
-		"./observe": "./src/observe.ts",
-		"./observe/runtime": "./src/observe/runtime.ts",
-		"./bun/runtime": "./src/bun/index.ts",
-		"./vite": "./src/infra/vite.ts"
+		"./internal/bun": "./src/bun/index.ts",
+		"./internal/cloudflare": "./src/cloudflare/index.ts",
+		"./internal/observe": "./src/observe/runtime.ts",
+		"./kit.css": "./src/kit/kit.css"
 	},
 	"publishConfig": {
 		"bin": {
@@ -67,34 +71,41 @@
 				"types": "./dist/datastar.d.mts",
 				"import": "./dist/datastar.mjs"
 			},
+			"./html": {
+				"types": "./dist/html.d.mts",
+				"import": "./dist/html.mjs"
+			},
+			"./errors": {
+				"types": "./dist/errors.d.mts",
+				"import": "./dist/errors.mjs"
+			},
 			"./ui": {
 				"types": "./dist/ui.d.mts",
 				"import": "./dist/ui.mjs"
 			},
-			"./ui/kit": {
+			"./kit": {
 				"types": "./dist/kit/index.d.mts",
 				"import": "./dist/kit/index.mjs"
 			},
-			"./ui/html": {
+			"./kit/html": {
 				"types": "./dist/kit/html.d.mts",
 				"import": "./dist/kit/html.mjs"
 			},
-			"./ui/client": {
+			"./kit/client": {
 				"types": "./dist/kit/client.d.mts",
 				"import": "./dist/kit/client.mjs"
 			},
-			"./ui/kit.css": "./dist/kit/kit.css",
 			"./testing": {
 				"types": "./dist/testing.d.mts",
 				"import": "./dist/testing.mjs"
 			},
-			"./internal/entries": {
-				"types": "./dist/entries.d.mts",
-				"import": "./dist/entries.mjs"
-			},
 			"./assets": {
 				"types": "./dist/assets.d.mts",
 				"import": "./dist/assets.mjs"
+			},
+			"./platform": {
+				"types": "./dist/platform.d.mts",
+				"import": "./dist/platform.mjs"
 			},
 			"./libsql": {
 				"types": "./dist/libsql.d.mts",
@@ -104,9 +115,29 @@
 				"types": "./dist/postgres.d.mts",
 				"import": "./dist/postgres.mjs"
 			},
-			"./platform": {
-				"types": "./dist/platform.d.mts",
-				"import": "./dist/platform.mjs"
+			"./observe": {
+				"types": "./dist/observe.d.mts",
+				"import": "./dist/observe.mjs"
+			},
+			"./cloudflare": {
+				"types": "./dist/cloudflare.d.mts",
+				"import": "./dist/cloudflare.mjs"
+			},
+			"./cloudflare/runtime": {
+				"types": "./dist/cloudflare/runtime.d.mts",
+				"import": "./dist/cloudflare/runtime.mjs"
+			},
+			"./bun/runtime": {
+				"types": "./dist/bun/runtime.d.mts",
+				"import": "./dist/bun/runtime.mjs"
+			},
+			"./vite": {
+				"types": "./dist/vite.d.mts",
+				"import": "./dist/vite.mjs"
+			},
+			"./internal/entries": {
+				"types": "./dist/entries.d.mts",
+				"import": "./dist/entries.mjs"
 			},
 			"./internal/codegen": {
 				"types": "./dist/codegen/index.d.mts",
@@ -136,30 +167,19 @@
 				"types": "./dist/sql/node/index.d.mts",
 				"import": "./dist/sql/node/index.mjs"
 			},
-			"./cloudflare": {
-				"types": "./dist/cloudflare.d.mts",
-				"import": "./dist/cloudflare.mjs"
-			},
-			"./cloudflare/runtime": {
-				"types": "./dist/cloudflare/index.d.mts",
-				"import": "./dist/cloudflare/index.mjs"
-			},
-			"./observe": {
-				"types": "./dist/observe.d.mts",
-				"import": "./dist/observe.mjs"
-			},
-			"./observe/runtime": {
-				"types": "./dist/observe/runtime.d.mts",
-				"import": "./dist/observe/runtime.mjs"
-			},
-			"./bun/runtime": {
+			"./internal/bun": {
 				"types": "./dist/bun/index.d.mts",
 				"import": "./dist/bun/index.mjs"
 			},
-			"./vite": {
-				"types": "./dist/vite.d.mts",
-				"import": "./dist/vite.mjs"
-			}
+			"./internal/cloudflare": {
+				"types": "./dist/cloudflare/index.d.mts",
+				"import": "./dist/cloudflare/index.mjs"
+			},
+			"./internal/observe": {
+				"types": "./dist/observe/runtime.d.mts",
+				"import": "./dist/observe/runtime.mjs"
+			},
+			"./kit.css": "./dist/kit/kit.css"
 		}
 	},
 	"scripts": {

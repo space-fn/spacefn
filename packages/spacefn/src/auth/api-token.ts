@@ -5,7 +5,7 @@
  */
 import { Effect, Option } from "effect";
 
-import type { Forbidden } from "../errors.ts";
+import type { Forbidden } from "../http/errors.ts";
 import type { Ability, Check, User } from "../ui/access.ts";
 import { Auth, type TokenInfo, type TokenOptions } from "./auth.ts";
 

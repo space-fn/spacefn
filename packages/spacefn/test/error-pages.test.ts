@@ -2,9 +2,9 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
-import { NotFound, ServiceUnavailable } from "../src/errors.ts";
 import { html } from "../src/html.ts";
 import { httpLayer, routerConfig } from "../src/http/app.ts";
+import { NotFound, ServiceUnavailable } from "../src/http/errors.ts";
 import { Endpoint } from "../src/http/route.ts";
 import type { ManifestErrorPage, ManifestRoute } from "../src/manifest.ts";
 import { captureLogs } from "./logs.ts";

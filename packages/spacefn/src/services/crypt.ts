@@ -29,7 +29,7 @@ import { Model as EffectModel, type VariantSchema } from "effect/schema";
 
 import { fromBase64Url, randomBytes, toBase64Url } from "../auth/encoding.ts";
 import { Env } from "../env.ts";
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 
 /** The App's key: 32 random bytes, base64url, as `space key:generate` writes it. */
 export const Key = Env.secret("APP_KEY");

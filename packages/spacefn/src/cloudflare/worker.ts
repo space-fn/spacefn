@@ -1,13 +1,8 @@
 import { ConfigProvider, Duration, Effect, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { OtlpExporter } from "effect/observability";
-import {
-	formatSpaceError,
-	MailDriver,
-	SpaceError,
-	type SpaceApp,
-	type SpaceManifest,
-} from "spacefn";
+import { MailDriver, type SpaceApp, type SpaceManifest } from "spacefn";
+import { formatSpaceError, SpaceError } from "spacefn/internal/runtime";
 import {
 	appServices,
 	BasinPipelines,

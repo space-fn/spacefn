@@ -17,7 +17,7 @@ import { Cause, Effect, Exit, Layer, Option, Predicate, Schema, SchemaAST } from
 import type { SpaceApp } from "./app.ts";
 import { appServices } from "./app.ts";
 import { APP, type App, type UnlistedResources } from "./apps.ts";
-import { SpaceError, formatSpaceError } from "./errors.ts";
+import { SpaceError, formatSpaceError } from "./http/errors.ts";
 import { setDown } from "./http/maintenance.ts";
 import { FailedJobs } from "./jobs/failed.ts";
 import { LangModules, loadMessages } from "./lang/lang.ts";

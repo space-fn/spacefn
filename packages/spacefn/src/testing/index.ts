@@ -22,9 +22,9 @@ import { RpcClient, RpcSerialization } from "effect/rpc";
 import { appServices, type SpaceApp } from "../app.ts";
 import { APP, type App } from "../apps.ts";
 import { Auth } from "../auth/auth.ts";
-import { SpaceError } from "../errors.ts";
 import { firstOf } from "../http/api.ts";
 import { httpLayer, outerMiddleware, routerConfig } from "../http/app.ts";
+import { SpaceError } from "../http/errors.ts";
 import { EventListeners } from "../jobs/event.ts";
 import {
 	JobDispatcher,

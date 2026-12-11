@@ -1,4 +1,4 @@
-// For generated code and the Platforms' runtimes (spacefn/cloudflare/runtime, spacefn/bun/runtime), not for app code.
+// For generated code and the Platforms' runtimes (spacefn/internal/cloudflare, spacefn/internal/bun), not for app code.
 export { delayMillis, encodeBody, queueBinding } from "./services/queue.ts";
 export { RateLimiter, type RateHit, type RateLimiterShape } from "./services/rate-limiter.ts";
 export {
@@ -25,6 +25,7 @@ export { presignS3Put, type S3Target } from "./services/s3-presign.ts";
 export { httpLayer, routerConfig, webHandler } from "./http/app.ts";
 export { databases, DbConnector, StartupMigrations } from "./app-layer.ts";
 export { appServices } from "./app.ts";
+export { formatSpaceError, SpaceError } from "./http/errors.ts";
 export { HSTS, SECURITY_HEADERS } from "./http/middleware.ts";
 export { OnError } from "./http/respond.ts";
 export { internalError } from "./http/middleware.ts";

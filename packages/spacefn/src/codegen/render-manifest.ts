@@ -56,7 +56,7 @@ export const renderManifest = (plan: AppPlan): string => {
 	);
 	// Observe's own Database, whose class is written by hand in spacefn.
 	if (plan.observe) {
-		imports.push('import { ObserveDb } from "spacefn/observe/runtime";');
+		imports.push('import { ObserveDb } from "spacefn/internal/observe";');
 		db.unshift(
 			`\t\t{ name: "observe", driver: ${str(plan.observe.driver)}, binding: "DB_OBSERVE", module: { default: ObserveDb } },`,
 		);

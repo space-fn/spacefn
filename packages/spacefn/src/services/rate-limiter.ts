@@ -3,7 +3,7 @@ import { HttpRouter, HttpServerRequest } from "effect/http";
 
 import { Auth } from "../auth/auth.ts";
 import type { DurationInput } from "../duration.ts";
-import { TooManyRequests } from "../errors.ts";
+import { TooManyRequests } from "../http/errors.ts";
 import { middleware, type Middleware } from "../http/middleware.ts";
 
 export class RateLimiterError extends Schema.TaggedError<RateLimiterError>()("RateLimiterError", {

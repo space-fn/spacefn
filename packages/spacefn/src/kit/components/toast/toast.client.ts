@@ -98,10 +98,10 @@ const schedule = (toast: Element, duration: number) => {
 const ICON: Record<string, string> = { success: "circle-check", error: "circle-exclamation-point" };
 
 /**
- * Shows a toast, drawn as `toast()` from `spacefn/ui/html` draws it. Plain
+ * Shows a toast, drawn as `toast()` from `spacefn/kit/html` draws it. Plain
  * DOM code for a Datastar page's own scripts.
  */
-export const toast = (input: ToastInput): void => {
+export const showToast = (input: ToastInput): void => {
 	const section = toaster();
 	const item = document.createElement("div");
 	item.className = "ui-toast";

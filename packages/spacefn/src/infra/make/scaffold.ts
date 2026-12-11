@@ -374,8 +374,9 @@ export const apiSource = (names: Names, fields: readonly Field[]) => {
 	return source(
 		[
 			{ from: "effect", names: ["Schema"] },
-			{ from: "spacefn/ui", names: ["Command", "NotFound", "Query"] },
-			{ from: "spacefn/ui/kit", names: ["Ui"] },
+			{ from: "spacefn/errors", names: ["NotFound"] },
+			{ from: "spacefn/ui", names: ["Command", "Query"] },
+			{ from: "spacefn/kit", names: ["Ui"] },
 			{ from: "./models.ts", names: [Name] },
 			{ from: "./policies.ts", names: [`${Name}Policy`] },
 		],
@@ -720,7 +721,7 @@ export const indexPageSource = (names: Names, fields: readonly Field[]) => {
 			{ from: "effect", names: ["Option", "Schema"] },
 			{ from: "effect/ui", names: ["Command", "UiSchema"] },
 			{ from: "spacefn/ui", names: ["Form", "Page"] },
-			{ from: "spacefn/ui/kit", names: ["Ui"] },
+			{ from: "spacefn/kit", names: ["Ui"] },
 			{ from: `#modules/${module}/api.ts`, names: [q.create, q.delete, q.list] },
 		],
 		[
@@ -813,7 +814,7 @@ export const showPageSource = (names: Names, fields: readonly Field[]) => {
 			{ from: "effect", names: ["Option", "Schema"] },
 			{ from: "effect/ui", names: ["Command", "UiSchema"] },
 			{ from: "spacefn/ui", names: ["Form", "Page"] },
-			{ from: "spacefn/ui/kit", names: ["Ui"] },
+			{ from: "spacefn/kit", names: ["Ui"] },
 			{ from: `#modules/${module}/api.ts`, names: [`${Name}View`, q.show, q.update].sort() },
 		],
 		[

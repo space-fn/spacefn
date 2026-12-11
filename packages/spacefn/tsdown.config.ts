@@ -30,6 +30,8 @@ export default defineConfig([
 		...area({
 			index: "src/index.ts",
 			datastar: "src/datastar.ts",
+			html: "src/html.ts",
+			errors: "src/errors.ts",
 			ui: "src/ui.ts",
 			"ui-internal": "src/ui-internal.ts",
 			"kit/index": "src/kit/index.ts",
@@ -51,12 +53,21 @@ export default defineConfig([
 			"sql/node/index": "src/sql/node/index.ts",
 		}),
 	},
-	area({ "cloudflare/index": "src/cloudflare/index.ts" }, "tsconfig.cloudflare.json"),
-	area({ "bun/index": "src/bun/index.ts" }, "tsconfig.bun.json"),
+	area(
+		{
+			"cloudflare/index": "src/cloudflare/index.ts",
+			"cloudflare/runtime": "src/cloudflare/runtime.ts",
+		},
+		"tsconfig.cloudflare.json",
+	),
+	area(
+		{ "bun/index": "src/bun/index.ts", "bun/runtime": "src/bun/runtime.ts" },
+		"tsconfig.bun.json",
+	),
 	area({
-		vite: "src/infra/vite.ts",
+		vite: "src/infra/public/vite.ts",
 		"infra/cli": "src/infra/cli.ts",
 		"infra/dev-bun": "src/infra/dev-bun.ts",
-		cloudflare: "src/infra/cloudflare.ts",
+		cloudflare: "src/infra/public/cloudflare.ts",
 	}),
 ]);

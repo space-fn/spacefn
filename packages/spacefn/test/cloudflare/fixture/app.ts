@@ -5,7 +5,6 @@ import {
 	app,
 	Blob,
 	Bus,
-	Channel,
 	Input,
 	Job,
 	Kv,
@@ -18,13 +17,10 @@ import {
 	type SpaceManifest,
 } from "spacefn";
 import { database } from "spacefn/internal/runtime";
+import { Channel } from "spacefn/ui";
 
-import {
-	CloudflareEnv,
-	durableObjectSql,
-	platform,
-	worker,
-} from "../../../src/cloudflare/index.ts";
+import { platform, worker } from "../../../src/cloudflare/index.ts";
+import { CloudflareEnv, durableObjectSql } from "../../../src/cloudflare/runtime.ts";
 
 const Emails = Queue.make("emails");
 const Sync = Lock.make("sync", { key: Schema.String, ttl: "1 minute" });

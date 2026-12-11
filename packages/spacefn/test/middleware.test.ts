@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { Unauthorized } from "../src/errors.ts";
 import { httpLayer, routerConfig } from "../src/http/app.ts";
 import { cors } from "../src/http/cors.ts";
+import { Unauthorized } from "../src/http/errors.ts";
 import { canonicalUrl, middleware } from "../src/http/middleware.ts";
 import { Endpoint } from "../src/http/route.ts";
 import type { ManifestMiddleware, ManifestRoute } from "../src/manifest.ts";

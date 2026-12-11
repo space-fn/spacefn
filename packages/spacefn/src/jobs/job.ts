@@ -14,7 +14,7 @@ import {
 import { AfterCommit } from "../db/after-commit.ts";
 import { isModelRef, refModel, type ModelRef, type RefRequirements } from "../db/model/ref.ts";
 import type { DurationInput } from "../duration.ts";
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 import { INFRA, type ResourceId } from "../resource.ts";
 import { Lock, LockError } from "../services/lock.ts";
 import { Queue, QueueError, type QueueResource } from "../services/queue.ts";

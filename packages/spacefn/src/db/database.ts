@@ -2,7 +2,7 @@ import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Context, Effect, Layer, Option, Schema, SchemaTransformation, type Scope } from "effect";
 import { SqlError, type SqlClient } from "effect/sql";
 
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 import type { QueryMode } from "../sql/index.ts";
 import { deferring } from "./after-commit.ts";
 import { isStatement, makeStatement, type Statement, type StatementResult } from "./atomic.ts";

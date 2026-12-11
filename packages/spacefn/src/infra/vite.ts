@@ -6,11 +6,16 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { Readable, type Duplex } from "node:stream";
 
 import { Cause, Effect, Exit } from "effect";
-import { formatSpaceError, SpaceError } from "spacefn";
 import { assetEntryName, genPlan, uiClientEntry } from "spacefn/internal/codegen";
 import { SPACE_PATH } from "spacefn/internal/kit";
+import {
+	formatSpaceError,
+	SpaceError,
+	CHANNELS_PATH,
+	HSTS,
+	SECURITY_HEADERS,
+} from "spacefn/internal/runtime";
 import type { PlatformName } from "spacefn/internal/runtime";
-import { CHANNELS_PATH, HSTS, SECURITY_HEADERS } from "spacefn/internal/runtime";
 import {
 	isRunnableDevEnvironment,
 	loadEnv,
@@ -170,7 +175,7 @@ const OPTIONAL_NATIVE = ["@effect/sql-pglite"];
 const EXTERNAL = [...NATIVE, ...OPTIONAL_NATIVE, "bun", "redis"];
 
 /**
- * `channelUpgrades` of `spacefn/bun/runtime`, typed here: importing its types
+ * `channelUpgrades` of `spacefn/internal/bun`, typed here: importing its types
  * would bring the node runtime's Bun types into every config that loads this file.
  */
 interface ChannelUpgrades {
@@ -290,7 +295,7 @@ export const assetsModule = (
 	tags: Readonly<Record<string, readonly string[]>>,
 	ui: readonly string[] = [],
 ): string =>
-	`import { html, once, raw } from "spacefn";
+	`import { html, once, raw } from "spacefn/html";
 const tags = ${JSON.stringify(tags)};
 export const assets = (...names) => {
 	const last = names.at(-1);
@@ -525,7 +530,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			if (id === RESOLVED_PLATFORM_ID && config.mode === "test")
 				return 'export { memoryPlatform as platform } from "spacefn/testing";\n';
 			if (id === RESOLVED_PLATFORM_ID)
-				return `export { platform } from ${JSON.stringify(`spacefn/${app.platform}/runtime`)};\n`;
+				return `export { platform } from ${JSON.stringify(`spacefn/internal/${app.platform}`)};\n`;
 			if (id === RESOLVED_ENTRIES_ID) return entriesModule(app.entries);
 			if (id === RESOLVED_DOCS_CLIENT_ID) return "";
 			if (id === RESOLVED_DEV_HEAD_ID) return server ? (await headOf(server)).code : "";
@@ -715,7 +720,7 @@ const bun = (app: App): Plugin => {
 			server.httpServer?.on("upgrade", async (req: IncomingMessage, socket, head: Buffer) => {
 				if (!(req.url ?? "").startsWith(`${CHANNELS_PATH}/`)) return;
 				const request = toRequest(req, `http://${req.headers.host ?? "localhost"}`);
-				sockets ??= import("spacefn/bun/runtime" as string).then(
+				sockets ??= import("spacefn/internal/bun" as string).then(
 					(node: { channelUpgrades: () => ChannelUpgrades }) => node.channelUpgrades(),
 				);
 				void (await sockets).upgrade(req, socket, head, request, (request) =>

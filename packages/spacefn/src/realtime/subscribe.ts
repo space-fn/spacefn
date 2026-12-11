@@ -1,8 +1,8 @@
 /** A subscriber's side of a Channel on the server: `access` once, then the Bus topic of its params. */
 import { Deferred, Effect, type Scope, Stream } from "effect";
 
-import { Unauthorized, type Forbidden, type NotFound } from "../errors.ts";
 import { checkSignedIn, runCheck } from "../http/access.ts";
+import { Unauthorized, type Forbidden, type NotFound } from "../http/errors.ts";
 import { Bus } from "../services/bus.ts";
 import type { User } from "../ui/access.ts";
 import { channelTopic, type ChannelInfo } from "./channel.ts";

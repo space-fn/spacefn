@@ -9,7 +9,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { Rpc, RpcClient, RpcGroup, RpcSerialization } from "effect/rpc";
 import { Component } from "effect/ui";
 
-import { Forbidden, NotFound, Unauthorized } from "../errors.ts";
+import { Forbidden, NotFound, Unauthorized } from "../http/errors.ts";
 import {
 	ChannelOpened,
 	channelRpc,

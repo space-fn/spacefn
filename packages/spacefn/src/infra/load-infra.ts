@@ -4,13 +4,13 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 
 import { Console, Effect, Option, Predicate } from "effect";
-import { SpaceError } from "spacefn";
 import {
 	loadFolders,
 	type AppConfig,
 	type StackConfig,
 	type UsedResource,
 } from "spacefn/internal/codegen";
+import { SpaceError } from "spacefn/internal/runtime";
 import {
 	APP,
 	envExample,
@@ -214,7 +214,7 @@ const observeApp = (
 			infraError(
 				"OBSERVE_ENTRY",
 				`Observe has access, so it needs ${OBSERVE_ENTRY}`,
-				'Write it: export default observe(manifest, Dashboard, { services: [platform(manifest), resources(manifest), Auth.session({ user: User })] }), with observe from "spacefn/observe/runtime" and manifest from "#space/observe/manifest.ts".',
+				'Write it: export default observe(manifest, Dashboard, { services: [platform(manifest), resources(manifest), Auth.session({ user: User })] }), with observe from "spacefn/internal/observe" and manifest from "#space/observe/manifest.ts".',
 				OBSERVE_ENTRY,
 			),
 		);

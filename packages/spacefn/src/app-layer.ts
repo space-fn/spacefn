@@ -4,7 +4,7 @@ import type { DbConnection } from "./db/connection.ts";
 import type { DatabaseClass } from "./db/database.ts";
 import { DOCS, type DocsBundle, type DocsSite } from "./docs.ts";
 import { Env, type AnyEnvVar } from "./env.ts";
-import { SpaceError } from "./errors.ts";
+import { SpaceError } from "./http/errors.ts";
 import type { ManifestDb, ManifestDocs, Unchecked } from "./manifest.ts";
 import { INFRA, type Resource } from "./resource.ts";
 import type { Queue } from "./services/queue.ts";

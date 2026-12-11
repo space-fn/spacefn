@@ -2,7 +2,7 @@ export { bunApp, platform, type BunApp } from "./app.ts";
 export { blobLayer, bucketLayer, bucketS3 } from "./blob.ts";
 export type { S3Native } from "./s3.ts";
 export { busLayer } from "./bus.ts";
-export { connect, dataDir, libsqlDatabase, libsqlFromConfig } from "./db.ts";
+export { connect, libsqlFromConfig } from "./db.ts";
 export { FailedStore, failedJobsLayer } from "./failed-jobs.ts";
 export { runScheduler } from "./scheduler.ts";
 export { kvLayer } from "./kv.ts";

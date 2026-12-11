@@ -1,6 +1,6 @@
 /**
  * A component's markup, written once and drawn by both renderers: the Effect UI
- * builders of `spacefn/ui/kit` and the `html` helpers of `spacefn/ui/html`
+ * builders of `spacefn/kit` and the `html` helpers of `spacefn/kit/html`
  * (ADR 0014). This file imports nothing, so the browser scripts can use it too.
  */
 
@@ -19,7 +19,7 @@ export interface Node {
 
 /**
  * Content a renderer passes through untouched: an Effect UI child in
- * `spacefn/ui/kit`, an `HtmlValue` in `spacefn/ui/html`. Data-driven
+ * `spacefn/kit`, an `HtmlValue` in `spacefn/kit/html`. Data-driven
  * components, such as tabs, carry their callers' content in it.
  */
 export interface Slot {

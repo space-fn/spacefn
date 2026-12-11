@@ -3,7 +3,7 @@
 import { Context, Effect, Layer } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { NotFound, SpaceError } from "./errors.ts";
+import { NotFound, SpaceError } from "./http/errors.ts";
 import { Endpoint } from "./http/route.ts";
 import {
 	INFRA,

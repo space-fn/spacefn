@@ -3,7 +3,7 @@ import { dirname, join, relative, sep } from "node:path";
 
 import { Effect } from "effect";
 
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 import { GENERATED } from "./render-manifest.ts";
 
 /** The first key of a generated JSON file, which has no comments. */

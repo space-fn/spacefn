@@ -1,8 +1,8 @@
 import { Cause, Effect } from "effect";
 import { HttpServerResponse } from "effect/http";
 
-import { SpaceError } from "../errors.ts";
 import type { ErrorPageStatus, ManifestErrorPage, Unchecked } from "../manifest.ts";
+import { SpaceError } from "./errors.ts";
 import { errorPageResponse, toResponse, type HtmlErrorPages } from "./respond.ts";
 import { isEndpoint, type Endpoint } from "./route.ts";
 

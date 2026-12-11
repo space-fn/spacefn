@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 
 import { Effect } from "effect";
 import { Flag, type Command } from "effect/cli";
-import { SpaceError } from "spacefn";
+import { SpaceError } from "spacefn/internal/runtime";
 
 /** A file a generator created or added to, or left as it was. */
 export interface Written {

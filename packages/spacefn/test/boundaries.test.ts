@@ -103,7 +103,7 @@ describe("importsOf", () => {
 			`const m = await import("alchemy");`,
 			`const n = require("node:fs");`,
 			`import {\n  multi,\n  line,\n} from "@effect/platform-bun";`,
-			`const template = 'import { worker } from "spacefn/cloudflare/runtime";';`,
+			`const template = 'import { worker } from "spacefn/internal/cloudflare";';`,
 		].join("\n");
 		expect(importsOf(source).sort()).toEqual(
 			[

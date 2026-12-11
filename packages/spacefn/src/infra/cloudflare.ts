@@ -14,7 +14,7 @@ import * as CF from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import { Effect, Redacted } from "effect";
-import { SpaceError } from "spacefn";
+import { SpaceError } from "spacefn/internal/runtime";
 import {
 	BASIN_BINDINGS,
 	BASIN_FIELDS,

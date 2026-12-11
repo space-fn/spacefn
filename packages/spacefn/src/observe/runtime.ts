@@ -1,5 +1,5 @@
 // Observe at runtime: its App's `observe(...)`, the receiver its routes call, and
-// the gate in front of the dashboard. `spacefn/observe/runtime`.
+// the gate in front of the dashboard. `spacefn/internal/observe`.
 import { Config, Effect, Layer, Metric, Option, Redacted } from "effect";
 import { HttpMiddleware, HttpServerRequest, HttpServerResponse } from "effect/http";
 
@@ -7,9 +7,9 @@ import { app, type AppOptions, type SpaceApp } from "../app.ts";
 import { constantTimeEqual } from "../auth/encoding.ts";
 import { secretToken } from "../auth/signed-token.ts";
 import type { DbConnection } from "../db/connection.ts";
-import { SpaceError } from "../errors.ts";
 import { currentUser } from "../http/access.ts";
 import { MiB, readWith } from "../http/body.ts";
+import { SpaceError } from "../http/errors.ts";
 import { middleware } from "../http/middleware.ts";
 import { Schedule } from "../jobs/schedule.ts";
 import type { SpaceManifest } from "../manifest.ts";

@@ -4,7 +4,7 @@ import { join, relative, sep } from "node:path";
 
 import { Effect } from "effect";
 
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 import type { AnalyzedQuery } from "../sql/index.ts";
 import {
 	nativeImport,

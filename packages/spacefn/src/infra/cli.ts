@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, Fiber, Option, Result, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
-import { formatSpaceError } from "spacefn";
 import { gen, genPlan, watchGen, type AppConfig, type WriteResult } from "spacefn/internal/codegen";
+import { formatSpaceError } from "spacefn/internal/runtime";
 
 import { checkDevPort, envFileValues, runAlchemy } from "./alchemy.ts";
 import { build, distDir } from "./build.ts";

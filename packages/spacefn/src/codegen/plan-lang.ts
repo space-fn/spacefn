@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 import { MessageSyntaxError, parse } from "../lang/format.ts";
 import type { LocaleSource } from "../lang/locale.ts";
 
