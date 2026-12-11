@@ -25,7 +25,7 @@ spacefn exports each class from the Worker, and the Cloudflare Platform creates 
 
 Each shared todo list here is one object, with its own SQLite database. The database is declared like any other, with the `durable-object` driver, and listed in the App's `uses`:
 
-```ts [infra/db.ts]
+```ts [config/db.ts]
 import { Database } from "spacefn";
 
 export const Main = Database.make("main");
@@ -132,4 +132,4 @@ The object answers the upgrade as Cloudflare shows, with `ctx.acceptWebSocket(se
 
 spacefn's own `Bus` and `RateLimiter` are Durable Objects too, `SpaceBus` and `SpaceRateLimiter`. The Cloudflare Platform binds them beside yours, as `SPACE_BUS` and `SPACE_RATE_LIMITER`.
 
-Read more in [Database](../../6-guides/5-database.md#drivers) and [Cloudflare](../../5-deployment/1-cloudflare.md).
+Read more in [Database](../6-guides/5-database.md#drivers) and [Cloudflare](1-deploy.md).

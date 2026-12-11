@@ -7,7 +7,7 @@ icon: git-branch
 
 A [Workflow](https://developers.cloudflare.com/workflows/) is a job of several steps that can take days. Cloudflare saves each finished step, so a restart picks up where it stopped, and a step that fails is retried on its own. Use one for something like onboarding: a welcome email now, tips a day later. This folder is for your own, and it works on Cloudflare only.
 
-For work of one step, such as marking a todo done or sending one email, use a [Job](../../6-guides/7-jobs.md) instead: it runs on every Platform.
+For work of one step, such as marking a todo done or sending one email, use a [Job](../6-guides/7-jobs.md) instead: it runs on every Platform.
 
 Each file's default export is a `WorkflowEntrypoint` class, named after the file:
 
@@ -46,7 +46,7 @@ export default class Onboarding extends WorkflowEntrypoint<unknown, Params> {
 }
 ```
 
-A Workflow runs outside spacefn's request handling, so it doesn't get the entry's services, such as `Mail`. Keep each step's work in `modules/`, and give it what it needs with a runtime of its own, as a [Durable Object](7-durable-objects.md) does.
+A Workflow runs outside spacefn's request handling, so it doesn't get the entry's services, such as `Mail`. Keep each step's work in `modules/`, and give it what it needs with a runtime of its own, as a [Durable Object](6-durable-objects.md) does.
 
 ## Starting one
 
@@ -65,4 +65,4 @@ export const startOnboarding = (email: string) =>
 	});
 ```
 
-The sign-up Command then runs `startOnboarding(email)` once the user is created. Read more in [Cloudflare](../../5-deployment/1-cloudflare.md).
+The sign-up Command then runs `startOnboarding(email)` once the user is created. Read more in [Cloudflare](1-deploy.md).

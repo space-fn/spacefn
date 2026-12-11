@@ -13,7 +13,7 @@ npm test
 npx space deploy --stage prod --yes
 ```
 
-`--yes` approves Alchemy's plan without asking. The app's variables come from the CI's environment, so no `.env.<stage>` file is needed: set each variable of `infra/env.ts` as a CI variable, its secrets as CI secrets. A deploy fails, before it changes anything, when one an App needs is missing. To encrypt the secrets in the deploy state, also set `ALCHEMY_STATE_PASSPHRASE` as a CI secret, the same value wherever that stage is deployed from; see [Infrastructure](4-infrastructure.md#state).
+`--yes` approves Alchemy's plan without asking. The app's variables come from the CI's environment, so no `.env.<stage>` file is needed: set each variable of `config/env.ts` as a CI variable, its secrets as CI secrets. A deploy fails, before it changes anything, when one an App needs is missing. To encrypt the secrets in the deploy state, also set `ALCHEMY_STATE_PASSPHRASE` as a CI secret, the same value wherever that stage is deployed from; see [Infrastructure](3-infrastructure.md#state).
 
 ## Cloudflare credentials
 
@@ -132,7 +132,7 @@ Deploy the Stack, copy `token` into the CI as the secret `CLOUDFLARE_API_TOKEN`,
 4. Under **Build variables and secrets**, add:
 
    - `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_API_TOKEN` as a secret, with the Stack's token, as in [Into another CI](#into-another-ci);
-   - what `.env.prod` has, as it isn't committed: the variables of `infra/env.ts`, and any `DB_<NAME>_*` and `OTEL_*` variables, with secrets as secrets.
+   - what `.env.prod` has, as it isn't committed: the variables of `config/env.ts`, and any `DB_<NAME>_*` and `OTEL_*` variables, with secrets as secrets.
 
 5. Push to `main`. The build installs the dependencies, which runs `space gen`, then runs the two commands.
 
@@ -172,7 +172,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          # infra/env.ts's variables:
+          # config/env.ts's variables:
           APP_URL: ${{ vars.APP_URL }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
 ```
@@ -241,9 +241,3 @@ deploy:
 ```
 
 Set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from [Into another CI](#into-another-ci), and the app's variables, in **Settings → CI/CD → Variables**, masked and protected for the secrets. `resource_group` keeps two deploys of the stage from running at once.
-
-## A Bun app from CI
-
-A Bun deploy builds a Docker image and runs it in the Docker it runs beside, so run the job on the server, such as on a self-hosted runner there (see [Bun](2-bun.md#on-a-server)). Keep the deploy state off the runner's workspace with a shared store, passed to `Stack.make` as `state` (see [Infrastructure](4-infrastructure.md#state)).
-
-Then the same `npx space deploy --stage prod --yes` runs from the job.

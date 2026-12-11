@@ -25,7 +25,7 @@ Only `app.ts` is required: `space dev` and `space deploy` run it. The other name
 
 One Resource per variable, with its type:
 
-```ts [infra/env.ts]
+```ts [config/env.ts]
 import { Env } from "spacefn";
 
 export const Greeting = Env.string("GREETING", { default: "Hello" });
@@ -43,21 +43,21 @@ export const AuthSecret = Env.secret("AUTH_SECRET");
 | `Env.secret`                          | a `Redacted` string, so it never shows up in logs         |
 | `Env.schema(name, schema)`            | any Effect Schema that decodes from the variable's string |
 
-Each takes `{ default }`, or `{ optional: true }` for a value that is `undefined` when unset (`Env.secret` takes only `optional`). In development the values come from `.env`; see [`.env`](8-env.md).
+Each takes `{ default }`, or `{ optional: true }` for a value that is `undefined` when unset (`Env.secret` takes only `optional`). In development the values come from `.env`; see [`.env`](../4-folders/8-env.md).
 
 ## `db.ts`
 
-One Resource per database. Its migrations, queries and seed are in [`database/<name>/`](1-database.md):
+One Resource per database. Its migrations, queries and seed are in [`database/<name>/`](../4-folders/1-database.md):
 
-```ts [infra/db.ts]
+```ts [config/db.ts]
 import { Database } from "spacefn";
 
 export const Main = Database.make("main");
 ```
 
-With no options, it's SQLite: D1 on Cloudflare, libSQL (a local file, or a server) on Bun. For Postgres, say so:
+With no options, it's SQLite: D1. For Postgres, say so:
 
-```ts [infra/db.ts]
+```ts [config/db.ts]
 export const Analytics = Database.make("analytics", { dialect: "postgres" });
 ```
 
@@ -74,7 +74,7 @@ A name is lowercase letters, digits and `-`, starting with a letter. The runtime
 
 A queue is a Resource that [Jobs](../6-guides/7-jobs.md) run on:
 
-```ts [infra/queue.ts]
+```ts [config/queue.ts]
 import { Queue } from "spacefn";
 
 export const Reminders = Queue.make("reminders");
@@ -82,25 +82,25 @@ export const Reminders = Queue.make("reminders");
 
 A name is lowercase letters, digits and `-`. It can't end in `-failed`: `reminders-failed` is where the Jobs of `reminders` go when they've used up their tries.
 
-A Job names its queue, and the App that runs the Job lists it in its entry's `jobs`. The schedule is not a Resource; it is in [`app/entry.ts`](1-app/1-entry.md).
+A Job names its queue, and the App that runs the Job lists it in its entry's `jobs`. The schedule is not a Resource; it is in [`app/entry.ts`](../4-folders/1-app/1-entry.md).
 
 ## `storage.ts`
 
 A bucket holds files, such as the attachments of a todo:
 
-```ts [infra/storage.ts]
+```ts [config/storage.ts]
 import { Bucket } from "spacefn";
 
 export const Attachments = Bucket.make("attachments");
 ```
 
-Your code reads and writes it with `yield* Attachments.put(key, bytes)` and friends. It's R2 on Cloudflare and a folder on Bun. See [Services](../6-guides/6-services.md).
+Your code reads and writes it with `yield* Attachments.put(key, bytes)` and friends. It's R2. See [Services](../6-guides/6-services.md).
 
 ## `observe.ts`
 
 The new app comes with a dashboard of its requests, errors and logs. It is an App of its own, which the others report to when their `uses` lists it:
 
-```ts [infra/observe.ts]
+```ts [config/observe.ts]
 import { Env } from "spacefn";
 import { Observe } from "spacefn/observe";
 
@@ -114,9 +114,7 @@ See [Observe](../6-guides/10-observe.md).
 The **Stack**: its Apps, and the Platform they run on. Each App lists in `uses` every Resource its code reads, and it gets only those. An App that doesn't list `AuthSecret` never receives its value.
 
 ```ts [infra/app.ts]
-import { App } from "spacefn";
-import { Cloudflare } from "spacefn/cloudflare";
-import { Stack } from "spacefn/infra";
+import { App, Cloudflare, Stack } from "spacefn/cloudflare";
 
 import { Main } from "./db.ts";
 import { AppUrl, AuthSecret, Greeting } from "./env.ts";
@@ -158,12 +156,9 @@ Property '"uses is missing"' is missing in type '{ uses: [...] }' but required i
 | `state`    | Where deploy state is kept, such as a shared store for CI. Default: the Platform's, on disk |
 | `retain`   | The stages whose data outlives `space destroy`. Default `["prod"]`                          |
 
-The Platform is one of:
+The Platform is `Cloudflare` from `spacefn/cloudflare`: Workers, D1, KV, R2, Queues.
 
-- **`Cloudflare`** from `spacefn/cloudflare`: Workers, D1, KV, R2, Queues.
-- **`Bun`** from `spacefn/bun`: a Docker container per App. `Bun.make({ port: 8080 })` picks another port.
-
-The Stack is an [Alchemy](https://alchemy.run) stack, so `space deploy` runs `alchemy deploy infra/app.ts`. See [Infrastructure](../5-deployment/4-infrastructure.md).
+The Stack is an [Alchemy](https://alchemy.run) stack, so `space deploy` runs `alchemy deploy infra/app.ts`. See [Infrastructure](3-infrastructure.md).
 
 ## More than one App
 
@@ -173,7 +168,7 @@ A Stack can hold several Apps, such as a site and a separate admin. Each keeps i
 export const Web = App.make("web", { uses: [Main, Reminders] });
 export const Admin = App.make("admin", { uses: [Main] });
 
-export default Stack.make("todo", { platform: Bun, apps: [Web, Admin] });
+export default Stack.make("todo", { platform: Cloudflare, apps: [Web, Admin] });
 ```
 
-A Resource two Apps list, such as `Main`, is created once and shared. See [Several Apps](../6-guides/14-apps.md).
+A Resource two Apps list, such as `Main`, is created once and shared. See [Several Apps](5-apps.md).
