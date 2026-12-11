@@ -20,7 +20,7 @@ const SKIP = new Set(["node_modules", ".space", ".alchemy", "dist", ".env"]);
  * gets its own: tests run in parallel, and Vite restarts when `.space/` is rewritten.
  */
 export const fixtureApp = async (
-	name: "services-cloudflare" | "services-bun" | "mini-shopify" | "starter-bun",
+	name: "services-cloudflare" | "services-bun" | "mini-shopify" | "starter",
 ) => {
 	const example = join(spacefn, "..", "..", "examples", name);
 	// The real path, as watchers and process lists name it (macOS's tmpdir is a symlink).
@@ -43,6 +43,13 @@ export const fixtureApp = async (
 		},
 	};
 };
+
+/** Adds the Cloudflare starter's Observe to an app in `config/`: Observe is opt-in on Bun. */
+export const addObserve = (root: string) =>
+	cp(
+		join(spacefn, "..", "create-spacefn", "platforms", "cloudflare", "config", "observe.ts"),
+		join(root, "config", "observe.ts"),
+	);
 
 const cli = join(spacefn, "src", "infra", "cli.ts");
 

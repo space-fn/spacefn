@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdir, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,16 +8,13 @@ import { Effect, Option } from "effect";
 import { gen, type StackConfig } from "spacefn/internal/codegen";
 
 import { devApp, loadInfra } from "../../src/infra/load-infra.ts";
-import { fixtureApp, space } from "./fixture.ts";
+import { addObserve, fixtureApp, space } from "./fixture.ts";
 
 it("boots a Bun App from config/, naming every missing env variable at once", async () => {
-	const app = await fixtureApp("starter-bun");
+	const app = await fixtureApp("starter");
 	try {
-		// starter-bun's Resources move to config/, with no Stack.
 		const { root } = app;
-		await mkdir(join(root, "config"));
-		await rename(join(root, "infra/db.ts"), join(root, "config/db.ts"));
-		await rename(join(root, "infra/observe.ts"), join(root, "config/observe.ts"));
+		await addObserve(root);
 		await writeFile(
 			join(root, "config/env.ts"),
 			[
@@ -28,21 +25,13 @@ it("boots a Bun App from config/, naming every missing env variable at once", as
 				"",
 			].join("\n"),
 		);
-		await rm(join(root, "infra"), { recursive: true });
 		await rm(join(root, "app/routes/counter.test.ts"));
 		await rm(join(root, "modules/todos/todos.test.ts"));
-		const todos = join(root, "modules/todos/todos.ts");
-		await writeFile(todos, (await readFile(todos, "utf8")).replace("#infra/", "#config/"));
-		const pkg = join(root, "package.json");
-		await writeFile(
-			pkg,
-			(await readFile(pkg, "utf8")).replace('"#infra/*": "./infra/*"', '"#config/*": "./config/*"'),
-		);
 
 		const stack = await Effect.runPromise(loadInfra(root));
-		expect(stack.name).toBe("starter-bun");
-		expect(stack.apps.map((each) => each.name)).toEqual(["starter-bun", "observe"]);
-		expect(stack.apps[0]).toMatchObject({ name: "starter-bun", platform: "bun", dir: "app" });
+		expect(stack.name).toBe("starter");
+		expect(stack.apps.map((each) => each.name)).toEqual(["starter", "observe"]);
+		expect(stack.apps[0]).toMatchObject({ name: "starter", platform: "bun", dir: "app" });
 		expect(stack.apps[0]!.uses.map((used) => `${used.file}#${used.exportName}`)).toEqual([
 			"config/db.ts#Main",
 			"config/env.ts#Greeting",
@@ -65,12 +54,25 @@ it("boots a Bun App from config/, naming every missing env variable at once", as
 		await Effect.runPromise(gen(root, "dev", stack));
 		const build = space(root, ["build"]);
 		expect(await build.exited, build.log()).toBe(0);
-		// What installing dist/server does: its one dependency, beside the bundle.
-		const libsql = await realpath(
-			fileURLToPath(new URL("../../node_modules/@libsql/client", import.meta.url)),
-		);
-		await mkdir(join(root, "dist/server/node_modules/@libsql"), { recursive: true });
-		await symlink(libsql, join(root, "dist/server/node_modules/@libsql/client"));
+		// What installing a build's server does: its dependencies, beside the bundle. PGlite is
+		// left out of the bundle since it reads its wasm beside its own module.
+		const install = async (server: string) => {
+			expect(await readFile(join(root, server, "package.json"), "utf8")).toContain(
+				'"@effect/sql-pglite"',
+			);
+			for (const [scope, name] of [
+				["@libsql", "client"],
+				["@effect", "sql-pglite"],
+			] as const) {
+				const from = new URL(`../../node_modules/${scope}/${name}`, import.meta.url);
+				await mkdir(join(root, server, "node_modules", scope), { recursive: true });
+				await symlink(
+					await realpath(fileURLToPath(from)),
+					join(root, server, "node_modules", scope, name),
+				);
+			}
+		};
+		await install("dist/server");
 		const env: NodeJS.ProcessEnv = { ...process.env, SPACE_DATA_DIR: app.data, PORT: "0" };
 		delete env.APP_KEY;
 		delete env.APP_URL;
@@ -104,18 +106,7 @@ it("boots a Bun App from config/, naming every missing env variable at once", as
 		// Observe, built and booted as an App of its own, keeps a trace in its PGlite.
 		const observeBuild = space(root, ["build", "--app", "observe"]);
 		expect(await observeBuild.exited, observeBuild.log()).toBe(0);
-		await mkdir(join(root, "dist/observe/server/node_modules/@libsql"), { recursive: true });
-		await symlink(libsql, join(root, "dist/observe/server/node_modules/@libsql/client"));
-		// PGlite, left out of the bundle since it reads its wasm beside its own module.
-		const observePkg = await readFile(join(root, "dist/observe/server/package.json"), "utf8");
-		expect(observePkg).toContain('"@effect/sql-pglite"');
-		await mkdir(join(root, "dist/observe/server/node_modules/@effect"), { recursive: true });
-		await symlink(
-			await realpath(
-				fileURLToPath(new URL("../../node_modules/@effect/sql-pglite", import.meta.url)),
-			),
-			join(root, "dist/observe/server/node_modules/@effect/sql-pglite"),
-		);
+		await install("dist/observe/server");
 		const observe = spawn(process.execPath, ["dist/observe/server/index.js"], {
 			cwd: root,
 			env: { ...env, OBSERVE_TOKEN: "observe-secret" },
@@ -134,7 +125,7 @@ it("boots a Bun App from config/, naming every missing env variable at once", as
 			const traces = {
 				resourceSpans: [
 					{
-						resource: { attributes: [{ key: "app", value: { stringValue: "starter-bun" } }] },
+						resource: { attributes: [{ key: "app", value: { stringValue: "starter" } }] },
 						scopeSpans: [
 							{
 								spans: [

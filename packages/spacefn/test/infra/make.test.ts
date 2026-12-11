@@ -211,7 +211,7 @@ describe("space make:*", () => {
 		() =>
 			Effect.gen(function* () {
 				const app = yield* Effect.acquireRelease(
-					Effect.promise(() => fixtureApp("starter-bun")),
+					Effect.promise(() => fixtureApp("starter")),
 					(fixture) => Effect.promise(fixture.cleanup),
 				);
 				const { root } = app;

@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { fixtureApp, processes, space, text, until } from "./fixture.ts";
+import { addObserve, fixtureApp, processes, space, text, until } from "./fixture.ts";
 
 /** Ctrl-C, as in a terminal: the CLI stops what it runs and exits. */
 const interrupt = async (cli: ReturnType<typeof space>) => {
@@ -141,11 +141,12 @@ describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("space dev and bui
 	}, 90_000);
 
 	it("builds Observe into dist/observe/, beside the Stack's one App in dist/", async () => {
-		const app = await fixtureApp("starter-bun");
+		const app = await fixtureApp("starter");
+		await addObserve(app.root);
 		// Observe first: building the App after it must leave dist/observe/ alone.
 		const builds = [
 			["observe", "dist/observe"],
-			["web", "dist"],
+			["starter", "dist"],
 		] as const;
 		try {
 			for (const [name, dist] of builds) {
