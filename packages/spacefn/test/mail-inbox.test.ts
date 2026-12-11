@@ -1,11 +1,12 @@
 import { join } from "node:path";
 
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer, Schema } from "effect";
+import { ConfigProvider, Effect, Layer, Redacted, Schema } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
 import { bucketLayer } from "../src/bun/blob.ts";
 import { INBOX_PATH, inboxRoute } from "../src/http/inbox-route.ts";
+import { signWebhook, verifyWebhook } from "../src/http/webhook-signature.ts";
 import { Bucket } from "../src/services/bucket.ts";
 import {
 	authResults,
@@ -171,7 +172,7 @@ describe("Inbox", () => {
 			mail.subject === "Hello" ? mail.forward("ops@example.com") : Effect.void,
 		);
 		const app = HttpRouter.toWebHandler(
-			Layer.effectDiscard(inboxRoute([handler])).pipe(
+			Layer.effectDiscard(inboxRoute([handler], { dev: true })).pipe(
 				HttpRouter.provideRequest(layer),
 				Layer.provide(HttpServer.layerServices),
 			),
@@ -189,6 +190,55 @@ describe("Inbox", () => {
 			expect((await post("")).status).toBe(400);
 		} finally {
 			await app.dispose();
+		}
+	});
+
+	const SECRET = `whsec_${Buffer.from("inbox-test-secret").toString("base64")}`;
+
+	it.effect("verifies Standard Webhooks and Svix signatures, within five minutes", () =>
+		Effect.gen(function* () {
+			const secret = Redacted.make(SECRET);
+			const body = new TextEncoder().encode("hello");
+			const now = 1_800_000_000_000;
+			const headers = yield* signWebhook(secret, "msg_1", body, now);
+			expect(yield* verifyWebhook(secret, headers, body, now)).toBe(true);
+			const svix = Object.fromEntries(
+				Object.entries(headers).map(([name, value]) => [name.replace("webhook-", "svix-"), value]),
+			);
+			expect(yield* verifyWebhook(secret, svix, body, now)).toBe(true);
+			expect(yield* verifyWebhook(secret, headers, new TextEncoder().encode("hellO"), now)).toBe(
+				false,
+			);
+			expect(yield* verifyWebhook(secret, headers, body, now + 6 * 60_000)).toBe(false);
+			expect(yield* verifyWebhook(Redacted.make("whsec_b3RoZXI="), headers, body, now)).toBe(false);
+			expect(yield* verifyWebhook(secret, {}, body, now)).toBe(false);
+		}),
+	);
+
+	it("takes only signed mail once deployed, and is absent without INBOX_SECRET", async () => {
+		const handler = Support.handle((mail) => mail.forward("ops@example.com"));
+		const deployed = (env: Record<string, string>) =>
+			HttpRouter.toWebHandler(
+				Layer.effectDiscard(inboxRoute([handler], { dev: false })).pipe(
+					HttpRouter.provideRequest(layer),
+					Layer.provide(HttpServer.layerServices),
+					Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))),
+				),
+				{ disableLogger: true },
+			);
+		const url = `http://app.test${INBOX_PATH}?to=help%40in.example.com`;
+		const body = new TextEncoder().encode(RAW);
+		const app = deployed({ INBOX_SECRET: SECRET });
+		const absent = deployed({});
+		try {
+			expect((await app.handler(new Request(url, { method: "POST", body }))).status).toBe(401);
+			const headers = await Effect.runPromise(signWebhook(Redacted.make(SECRET), "msg_2", body));
+			const signed = await app.handler(new Request(url, { method: "POST", body, headers }));
+			expect(await signed.json()).toEqual({ rejected: null, forwarded: ["ops@example.com"] });
+			expect((await absent.handler(new Request(url, { method: "POST", body }))).status).toBe(404);
+		} finally {
+			await app.dispose();
+			await absent.dispose();
 		}
 	});
 });

@@ -354,9 +354,14 @@ export const webHandler = (
 			before: outerMiddleware(space.options),
 			routes: [
 				...(space.options.routes ?? []),
-				// Observe's test form sends mail to the Inboxes here, in `space dev` only.
-				...(space.manifest.dev && space.options.inboxes?.length
-					? [Layer.effectDiscard(inboxRoute(space.options.inboxes))]
+				// Mail for the Inboxes: from Observe's test form in `space dev`, and
+				// from a relay that signs it with INBOX_SECRET once deployed.
+				...(space.options.inboxes?.length
+					? [
+							Layer.effectDiscard(
+								inboxRoute(space.options.inboxes, { dev: space.manifest.dev === true }),
+							),
+						]
 					: []),
 			],
 		}).pipe(Layer.provide(HttpServer.layerServices)),

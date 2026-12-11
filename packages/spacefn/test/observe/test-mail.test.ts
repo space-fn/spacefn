@@ -51,7 +51,7 @@ describe("Observe's test mail", () => {
 				}),
 			);
 			const app = HttpRouter.toWebHandler(
-				Layer.effectDiscard(inboxRoute([handler])).pipe(
+				Layer.effectDiscard(inboxRoute([handler], { dev: true })).pipe(
 					HttpRouter.provideRequest(
 						Layer.merge(bucketLayer(join(dir, "test-mail")), MailDriver.memory),
 					),
