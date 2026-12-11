@@ -1,11 +1,11 @@
 /**
- * Presence Channels: who is subscribed right now, each shown as what `member`
+ * Presence Channels: who is subscribed right now, each shown as what `presence`
  * returns for their user. One user in two tabs is one member. Browser-safe.
  *
  * ```ts
- * export const RoomPresence = Channel.presence("rooms/:id", {
+ * export const RoomPresence = Channel.make("rooms/:id", {
  *   access: "authenticated",
- *   member: (user) => ({ id: user.id, name: user.name }),
+ *   presence: (user) => ({ id: user.id, name: user.name }),
  * });
  * ```
  */
@@ -13,13 +13,7 @@ import { Schema, Stream } from "effect";
 
 import type { PresenceSignal } from "../services/bus.ts";
 import type { Access, User } from "../ui/access.ts";
-import {
-	build,
-	type Channel,
-	type ParamsOf,
-	type PresenceMessage,
-	type Transport,
-} from "./channel.ts";
+import type { Channel, ParamsOf, PresenceMessage, Transport } from "./channel.ts";
 
 /** A Channel whose subscribers see each other. */
 export interface PresenceChannel<
@@ -44,38 +38,12 @@ export interface PresenceOptions<
 	 */
 	readonly access: Access<ParamsOf<Path>, ParamsOf<Path>>;
 	/** What each subscriber is shown as: plain JSON, the same for one user's tabs. */
-	readonly member: (user: User) => Member;
+	readonly presence: (user: User) => Member;
 	/** What it also broadcasts, as a Channel does; none by default. */
 	readonly messages?: Messages;
 	/** `"rpc"` (the default) or `"sse"`. */
 	readonly transport?: T;
 }
-
-/**
- * A Presence Channel at `path`: each subscriber joins, and every subscriber
- * gets `Here` with the members, then `Joining` and `Leaving` as they change.
- */
-export const presence = <
-	const Path extends string,
-	Member,
-	Messages extends Schema.Top = typeof Schema.Never,
-	T extends Transport = "rpc",
->(
-	path: Path,
-	options: PresenceOptions<Path, Member, Messages, T>,
-): PresenceChannel<Path, Member, Messages, T> =>
-	Object.assign(
-		build(
-			path,
-			{
-				messages: (options.messages ?? Schema.Never) as Messages,
-				access: options.access,
-				...(options.transport ? { transport: options.transport } : {}),
-			},
-			options.member,
-		),
-		{ members: Schema.Array(Schema.Unknown) as unknown as Schema.Codec<ReadonlyArray<Member>> },
-	);
 
 /**
  * @internal The Bus's per-connection signals as members: `Here` first, then a

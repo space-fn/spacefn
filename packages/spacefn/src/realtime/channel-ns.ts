@@ -1,4 +1,4 @@
-// `Channel` from `spacefn` and `spacefn/ui`: `Channel.make`, `Channel.presence`, and what a subscriber gets.
+// `Channel` from `spacefn` and `spacefn/ui`: `Channel.make`, and what a subscriber gets.
 export {
 	Here,
 	Joining,
@@ -13,4 +13,4 @@ export {
 	type Transport,
 	type WebSocketChannelOptions,
 } from "./channel.ts";
-export { presence, type PresenceChannel, type PresenceOptions } from "./presence.ts";
+export type { PresenceChannel, PresenceOptions } from "./presence.ts";

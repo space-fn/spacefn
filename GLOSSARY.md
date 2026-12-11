@@ -289,7 +289,7 @@ A named, typed stream of messages that clients subscribe to behind an `access`, 
 _Avoid_: topic (the Bus's word), room, socket
 
 **Presence**:
-Who is subscribed to a presence **Channel** right now, each shown as what its `member` returns.
+Who is subscribed to a presence **Channel** right now, each shown as what its `presence` returns.
 _Avoid_: online users, roster
 
 ### CLI

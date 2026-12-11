@@ -1,15 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Fiber, Schema, Scope, Stream } from "effect";
 
-import { channelInfo, type PresenceMessage } from "../src/realtime/channel.ts";
-import { applyPresence, presence, presenceMessages } from "../src/realtime/presence.ts";
+import { channelInfo, make, type PresenceMessage } from "../src/realtime/channel.ts";
+import { applyPresence, presenceMessages } from "../src/realtime/presence.ts";
 import { channelMessages } from "../src/realtime/subscribe.ts";
 import { Bus, type PresenceSignal } from "../src/services/bus.ts";
 import { keepMembers, Page } from "../src/ui/page.ts";
 
-const RoomPresence = presence("rooms/:id", {
+const RoomPresence = make("rooms/:id", {
 	access: "authenticated",
-	member: (user) => ({ name: (user as { readonly name: string }).name }),
+	presence: (user) => ({ name: (user as { readonly name: string }).name }),
 });
 
 const join = (conn: string, name: string): PresenceSignal => ({
