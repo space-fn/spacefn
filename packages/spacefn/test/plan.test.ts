@@ -44,6 +44,20 @@ describe("planApp Effect UI pages", () => {
 		]);
 	});
 
+	it("takes a file that imports Page as a page, and one that imports only Locale as a route", () => {
+		const result = plan(
+			tree({
+				routes: ["index.ts", "lang/[locale].ts"],
+				routeSources: {
+					"index.ts": 'import { Page } from "spacefn/ui";\nexport default Page.make({});',
+					"lang/[locale].ts": 'import { Locale } from "spacefn/ui";\nexport default route();',
+				},
+			}),
+		);
+		expect(result.routes.map((r) => r.path)).toEqual(["/lang/:locale"]);
+		expect(result.ui.map((r) => r.path)).toEqual(["/"]);
+	});
+
 	it("names pages after their paths", () => {
 		expect(uiTag("app/routes/(shop)/cart/index.tsx")).toBe("Cart");
 		expect(uiTag("app/routes/blog/[...slug].ts")).toBe("BlogSlug");

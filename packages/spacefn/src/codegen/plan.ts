@@ -5,7 +5,7 @@ import type { PlatformName } from "../apps.ts";
 import { RESERVED_QUERY_NAMES, type DbOpen, type MigrateOn } from "../db/database.ts";
 import type { MigrationScript } from "../db/migrate.ts";
 import type { DatabaseInfo, DbDialect, DbDriver } from "../db/resource.ts";
-import { SpaceError } from "../errors.ts";
+import { SpaceError } from "../http/errors.ts";
 import type { ErrorPageStatus } from "../manifest.ts";
 import type { AnalyzedQuery } from "../sql/index.ts";
 import { compileScript, replay, type SchemaSnapshot } from "../sql/schema/index.ts";
@@ -232,8 +232,12 @@ export const langNamespaces = (source: string): string[] => {
 	return [...new Set([...list.matchAll(/["']([a-z][a-z0-9-]*)["']/g)].map((m) => m[1]!))];
 };
 
-/** A file that imports Effect UI or `spacefn/ui` (where `Page` is) is a page of the app's Effect UI app. */
-const UI_IMPORT = /\bfrom\s*["'](?:effect|spacefn)\/ui(?:\/[^"']*)?["']/;
+/**
+ * A file that imports Effect UI, the Effect UI kit or `Page` is a page of the app's Effect UI
+ * app. Other names in `spacefn/ui`, such as `Locale`, serve endpoints too.
+ */
+const UI_IMPORT =
+	/\bfrom\s*["'](?:effect\/ui(?:\/[^"']*)?|spacefn\/kit)["']|\{[^}]*\bPage\b[^}]*\}\s*from\s*["']spacefn\/ui["']/;
 
 const pascal = (text: string) =>
 	text
