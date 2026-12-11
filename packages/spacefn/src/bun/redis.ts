@@ -7,6 +7,7 @@ import { RateLimiter } from "spacefn/internal/runtime";
 import { busLayer } from "./bus.ts";
 import { kvLayer } from "./kv.ts";
 import { lockLayer } from "./lock.ts";
+import { QueueStore } from "./queue-store.ts";
 import { rateLimiterLayer } from "./rate-limiter.ts";
 
 /** Every key spacefn writes to Redis starts with this, so it can share a database with the App's own keys. */
@@ -25,22 +26,26 @@ export const redisClient = (url: string): Layer.Layer<Redis.Redis, Redis.RedisEr
 				),
 			);
 
-/** Kv, Lock, RateLimiter and Bus on Redis, shared by every process and replica. */
-export const redisCapabilities: Layer.Layer<Kv | Lock | RateLimiter | Bus, never, Redis.Redis> =
-	Layer.mergeAll(kvLayer, lockLayer, rateLimiterLayer, busLayer);
+/** Kv, Lock, RateLimiter, Bus and the queues' store on Redis, shared by every process and replica. */
+export const redisCapabilities: Layer.Layer<
+	Kv | Lock | RateLimiter | Bus | QueueStore,
+	never,
+	Redis.Redis
+> = Layer.mergeAll(kvLayer, lockLayer, rateLimiterLayer, busLayer, QueueStore.redis);
 
 /**
- * Kv, Lock, RateLimiter and Bus on the Redis at `REDIS_URL` (Laravel Cloud's
+ * Kv, Lock, RateLimiter, Bus and the queues on the Redis at `REDIS_URL` (Laravel Cloud's
  * Valkey), with `Redis` itself as their Native client. Without it they live in
  * memory, which holds for `space dev`'s single process only.
  */
 export const stateLayer: Layer.Layer<
-	Kv | Lock | RateLimiter | Bus,
+	Kv | Lock | RateLimiter | Bus | QueueStore,
 	Config.ConfigError | Redis.RedisError
 > = Layer.unwrap(
 	Effect.map(Config.option(Config.String("REDIS_URL")), (url) =>
 		Option.match(url, {
-			onNone: () => Layer.mergeAll(Kv.memory, Lock.memory, RateLimiter.memory, Bus.memory),
+			onNone: () =>
+				Layer.mergeAll(Kv.memory, Lock.memory, RateLimiter.memory, Bus.memory, QueueStore.memory),
 			onSome: (url) => Layer.provideMerge(redisCapabilities, redisClient(url)),
 		}),
 	),

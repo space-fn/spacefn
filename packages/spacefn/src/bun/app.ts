@@ -18,23 +18,22 @@ import { sharpImages } from "spacefn/internal/sharp";
 
 import { blobLayer, bucketLayer } from "./blob.ts";
 import { connect } from "./db.ts";
-import { failedJobsLayer } from "./failed-jobs.ts";
+import { FailedStore, failedJobsLayer } from "./failed-jobs.ts";
 import { consumeQueues, queueLayer } from "./queue.ts";
 import { stateLayer } from "./redis.ts";
 import { runScheduler } from "./scheduler.ts";
-import { SpaceState } from "./state.ts";
 
 /**
  * The Bun Platform's Capabilities, for the entry's `services` (through
- * `spacefn/platform`): Kv, RateLimiter, Lock and Bus on the Redis at `REDIS_URL` (memory without it),
- * Queue on the App's state database, Blob and Bucket on files, Mail that logs (put a real driver after it), an `HttpClient`, and how databases connect (libSQL).
+ * `spacefn/platform`): Kv, RateLimiter, Lock, Bus and Queue on the Redis at `REDIS_URL` (memory without it),
+ * failed Jobs in the Postgres at `DATABASE_URL` (on the Queue without it), Blob and Bucket on files, Mail that logs (put a real driver after it), an `HttpClient`, and how databases connect (libSQL).
  * Config comes from the environment, over `.env` (which `serve` loads under `node`; Bun loads it itself).
  */
 export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 	Layer.mergeAll(queueLayer, failedJobsLayer, MailDriver.platform(manifest)).pipe(
-		// Kept in the app's context too: the queue consumers claim from it.
-		Layer.provideMerge(SpaceState.layer),
-		Layer.merge(stateLayer),
+		Layer.provide(FailedStore.fromConfig),
+		// Kept in the app's context too: the queue consumers claim from it, the scheduler locks with it.
+		Layer.provideMerge(stateLayer),
 		Layer.merge(blobLayer()),
 		Layer.merge(bucketLayer()),
 		Layer.merge(sharpImages),

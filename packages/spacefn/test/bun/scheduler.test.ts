@@ -1,14 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Clock, Deferred, Effect, Fiber } from "effect";
+import { Clock, Deferred, Effect, Fiber, Layer } from "effect";
 import { TestClock } from "effect/testing";
-import { Schedule } from "spacefn";
+import { Lock, Schedule } from "spacefn";
 
 import { runScheduler } from "../../src/bun/scheduler.ts";
-import { stateAt } from "./helpers.ts";
+import { build } from "./helpers.ts";
 
 const settle = Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
-/** One minute at a time, with real time for the state database to answer before and after each. */
+/** One minute at a time, with real time for the locks to answer before and after each. */
 const minutes = (count: number) =>
 	Effect.gen(function* () {
 		yield* settle;
@@ -36,22 +36,23 @@ describe("runScheduler", () => {
 			yield* minutes(5);
 			yield* Fiber.interrupt(fiber);
 			expect(ran).toEqual(["broken@1", "often@2", "often@4"]);
-		}).pipe(Effect.provide(stateAt("schedule.db"))),
+		}).pipe(Effect.provide(Lock.memory)),
 	);
 
-	it.effect("runs a task once a minute between servers that share the state database", () =>
+	it.effect("runs a task once a minute between servers that share their locks", () =>
 		Effect.gen(function* () {
 			const ran: string[] = [];
+			const locks = Layer.succeed(Lock, yield* build(Lock, Lock.memory));
 			const server = (name: string) =>
 				runScheduler([Schedule.everyMinute().run(Effect.sync(() => ran.push(name)))]).pipe(
-					Effect.provide(stateAt("schedule-shared.db")),
+					Effect.provide(locks),
 					Effect.forkChild,
 				);
 			const fibers = [yield* server("a"), yield* server("b")];
 			yield* minutes(3);
 			yield* Fiber.interruptAll(fibers);
 			expect(ran.length).toBe(3);
-		}),
+		}).pipe(Effect.scoped),
 	);
 
 	it.effect("skips a task that is still running, and finishes it when told to stop", () =>
@@ -73,6 +74,6 @@ describe("runScheduler", () => {
 			yield* minutes(1);
 			yield* Fiber.join(fiber);
 			expect(ran).toEqual(["start", "end"]);
-		}).pipe(Effect.provide(stateAt("schedule-alone.db"))),
+		}).pipe(Effect.provide(Lock.memory)),
 	);
 });
