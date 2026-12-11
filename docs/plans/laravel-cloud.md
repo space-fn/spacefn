@@ -33,12 +33,13 @@ Status: running (step-2-config). Area: `src/env.ts`, `src/resource.ts`, Bun boot
 
 ### 3. Postgres on Bun
 
-Status: running (here). Area: `src/postgres.ts`, `src/bun/db.ts`, migrate commands. Done when the tests pass on PGlite and on a real Postgres.
+Status: done (8af09b57). Area: `src/db/postgres.ts`, `src/db/pglite.ts`, `src/bun/db.ts`, `src/infra/db.ts`. Done when the tests pass on PGlite and on a real Postgres (checked on Postgres 17 with `SPACE_TEST_PG_URL`).
 
-- `@effect/sql-pg` on `DATABASE_URL`, with the Neon `-pooler` settings (no prepared-statement cache across connections). A second database goes on `DATABASE_URL_<NAME>`.
-- `@effect/sql-pglite` when `DATABASE_URL` is unset.
-- `bun space migrate` (the deploy command), plus `migrate:status` and `migrate:rollback`.
-- The `PgClient` is the Native client, reached from the Database declaration.
+- A Postgres database on Bun opens at `DATABASE_URL` (`main`) or `DATABASE_URL_<NAME>`, through `@effect/sql-pg`, in the app and in `space migrate`. Without the key it opens pglite in `<SPACE_DATA_DIR>/<name>`.
+- Neon's `-pooler` host gets no named prepared statements.
+- `space migrate`, `migrate:status` and `migrate:fresh` already existed. `migrate:rollback` is dropped: migrations are forward-only, with no down steps.
+- Moved: the database's Native client goes to step 4, which sets the Native client's shape. libSQL on Bun and `Database.make`'s Bun default stay until step 11, because the Bun examples still declare `driver: "libsql"`.
+- For step 5: pglite is one process. `space dev` must not open the same pglite folder from a web and a worker process at once.
 
 ### 10. Logs for Laravel Cloud
 
@@ -61,6 +62,7 @@ Status: todo. Area: `src/bun/{kv,lock,rate-limiter,bus,state}.ts`, maintenance. 
 - Maintenance mode state goes in Kv.
 - Delete `src/bun/state.ts`, the libSQL State database.
 - `Redis` and `BunRedis` are the Native clients.
+- Also the database's Native client (`SqlClient`, and `PgClient` on Postgres), reached from its declaration, in `src/db/database.ts`.
 
 ### 6. HTTP serving on Laravel Cloud
 
