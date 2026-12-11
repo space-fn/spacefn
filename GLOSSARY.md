@@ -173,7 +173,7 @@ One page of a query's rows plus the counts a pager needs: `{ rows, total, page, 
 _Avoid_: page (a **Page** is a route)
 
 **Atomic write**:
-Statements given to a database's `atomic([...])` that all apply or none do, on every driver: one transaction on SQLite and Postgres, one batch on D1, where no transaction exists.
+Statements given to a database's `atomic([...])` that all apply or none do, on every driver: one transaction on Postgres (PGlite too) and libSQL, one batch on D1, where no transaction exists.
 _Avoid_: batch (a Job batch is something else), bulk write, transaction (on D1)
 
 ### Mail
