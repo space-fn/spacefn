@@ -93,7 +93,8 @@ const serveWeb = async (app: BunApp, children: ("jobs" | "schedule")[]) => {
 	const { options } = app;
 	const server = await (typeof Bun === "undefined" ? nodeServer : bunServer)({
 		port: options.port ?? Number(process.env.PORT ?? 3000),
-		hostname: options.hostname ?? process.env.HOST ?? "0.0.0.0",
+		// IPv6 and IPv4 alike: Laravel Cloud's proxy reaches the app over either.
+		hostname: options.hostname ?? process.env.HOST ?? "::",
 		// Bun's default of 10s would cut live pages, whose keepalive comes every 15s.
 		idleTimeout: toSeconds(options.idleTimeout ?? "60 seconds"),
 		fetch: app.fetch,

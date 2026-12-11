@@ -27,8 +27,12 @@ export interface WebServerOptions {
 }
 
 /** The address a server listens on, as a URL to print. */
-const urlOf = ({ address, port }: AddressInfo) =>
+const urlOf = ({ address, port }: Pick<AddressInfo, "address" | "port">) =>
 	`http://${address === "0.0.0.0" || address === "::" ? "localhost" : address.includes(":") ? `[${address}]` : address}:${port}/`;
+
+/** An IPv4 client of a server on `::` arrives as `::ffff:1.2.3.4`; the app sees `1.2.3.4`. */
+const clientIp = (address: string | undefined) =>
+	address?.startsWith("::ffff:") && address.includes(".") ? address.slice(7) : address;
 
 /** `Host` as the request URL's authority: a name or address and a port, nothing else. */
 const HOST = /^(?:[\w.-]+|\[[\da-f:.]+\])(?::\d{1,5})?$/i;
@@ -147,7 +151,7 @@ export const nodeServer = (options: WebServerOptions): Promise<WebServer> => {
 		const request = toRequest(incoming, outgoing, aborted.signal);
 		if (!request) return badRequest(outgoing);
 		try {
-			const response = await options.fetch(request, incoming.socket.remoteAddress);
+			const response = await options.fetch(request, clientIp(incoming.socket.remoteAddress));
 			await send(response, outgoing, request.method);
 		} catch {
 			// The app answers its own errors; this is a broken connection.
@@ -161,7 +165,7 @@ export const nodeServer = (options: WebServerOptions): Promise<WebServer> => {
 		socket.once("close", () => aborted.abort());
 		const request = toRequest(incoming, undefined, aborted.signal);
 		void sockets.upgrade(incoming, socket, head, request, (request) =>
-			options.fetch(request, incoming.socket.remoteAddress),
+			options.fetch(request, clientIp(incoming.socket.remoteAddress)),
 		);
 	});
 	// Live pages send a keepalive every 15s, so a quiet connection is a dead one.
@@ -194,7 +198,7 @@ export const bunServer = async (options: WebServerOptions): Promise<WebServer> =
 		hostname: options.hostname,
 		idleTimeout: options.idleTimeout,
 		fetch: async (request, server) => {
-			const response = await options.fetch(request, server.requestIP(request)?.address);
+			const response = await options.fetch(request, clientIp(server.requestIP(request)?.address));
 			const session = claimSocket(response);
 			if (!session) return response;
 			if (server.upgrade(request, { data: session })) return undefined;
@@ -219,5 +223,8 @@ export const bunServer = async (options: WebServerOptions): Promise<WebServer> =
 			maxPayloadLength: MAX_FRAME_BYTES,
 		},
 	});
-	return { url: String(server.url), stop: (force) => server.stop(force) };
+	return {
+		url: urlOf({ address: server.hostname ?? options.hostname, port: server.port ?? options.port }),
+		stop: (force) => server.stop(force),
+	};
 };

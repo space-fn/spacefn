@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Console, Effect, Fiber, Option, Result, Stream } from "effect";
 import { Command, Flag } from "effect/cli";
@@ -38,6 +41,7 @@ import { devNode, devNodeWithObserve, observePort, workerDevPort } from "./dev.t
 import { docsMismatch, installDocs, loadDocs, spacefnVersion } from "./docs.ts";
 import { devApp, INFRA_FILE, loadInfra, pickApp } from "./load-infra.ts";
 import { generators, makeCommand } from "./make/index.ts";
+import { run } from "./process.ts";
 import { migrate } from "./upgrade-code.ts";
 import { upgrade } from "./upgrade.ts";
 import { appUrlMismatch } from "./vite.ts";
@@ -183,6 +187,26 @@ const buildCommand = Command.make("build", { app: appFlag }, ({ app: name }) =>
 	),
 );
 
+const serveCommand = Command.make("serve", { app: appFlag }, ({ app: name }) =>
+	Effect.gen(function* () {
+		const root = process.cwd();
+		const app = yield* pickApp(yield* loadInfra(root), Option.getOrUndefined(name));
+		if (app.platform === "cloudflare")
+			return yield* exitWith(
+				"space serve: an App on Cloudflare is served by its Worker (space deploy)",
+			);
+		const server = join(distDir(app.out), "server", "index.js");
+		if (!existsSync(join(root, server)))
+			return yield* exitWith(`space serve: no ${server}; run space build first`);
+		// On SIGTERM the server gets the 25s a deploy leaves before its 30s are up.
+		yield* exitCode(yield* run("bun", [join(root, server)], { cwd: root, killAfterMs: 25_000 }));
+	}).pipe(Effect.catch(report)),
+).pipe(
+	Command.withDescription(
+		"Run the build of space build on Bun: HTTP on PORT (GET /up answers its health check), the Jobs and the schedule",
+	),
+);
+
 const deployCommand = Command.make("deploy", { stage: stageFlag, yes: yesFlag }, ({ stage, yes }) =>
 	Effect.gen(function* () {
 		const root = process.cwd();
@@ -302,6 +326,7 @@ const builtins = [
 	newCommand,
 	devCommand,
 	buildCommand,
+	serveCommand,
 	deployCommand,
 	destroyCommand,
 	genCommand,

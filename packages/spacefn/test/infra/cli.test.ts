@@ -115,17 +115,30 @@ describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("space dev and bui
 		expect(processes(`dev-bun.ts ${app.root}`)).toEqual([]);
 	}, 60_000);
 
-	it("builds the client and the server bundle", async () => {
+	it("builds the client and the server bundle, which space serve runs on PORT until SIGTERM", async () => {
 		const app = await fixtureApp("services-bun");
+		const port = 4850 + Math.floor(Math.random() * 50);
 		try {
+			const unbuilt = space(app.root, ["serve"]);
+			expect(await unbuilt.exited).toBe(1);
+			expect(unbuilt.log()).toContain("run space build first");
 			const build = space(app.root, ["build"]);
 			expect(await build.exited).toBe(0);
 			expect(build.log()).toContain("wrote dist/");
 			expect(existsSync(join(app.root, "dist/server/index.js"))).toBe(true);
+			const serve = space(app.root, ["serve"], {
+				PORT: String(port),
+				SPACE_DATA_DIR: join(app.data, "serve"),
+			});
+			await until(async () => (await fetch(`http://[::1]:${port}/up`)).ok, 30_000);
+			expect(await text(`http://127.0.0.1:${port}/up`)).toBe('{"status":"up"}');
+			serve.child.kill("SIGTERM");
+			await serve.exited;
+			expect(processes(join(app.root, "dist/server/index.js"))).toEqual([]);
 		} finally {
 			await app.cleanup();
 		}
-	}, 60_000);
+	}, 90_000);
 
 	it("builds Observe into dist/observe/, beside the Stack's one App in dist/", async () => {
 		const app = await fixtureApp("starter-bun");
