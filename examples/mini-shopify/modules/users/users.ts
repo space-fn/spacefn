@@ -67,14 +67,14 @@ const limitSignIn = (email: string) =>
 		yield* SignIn.hit({ email: account, network });
 		yield* SignInByEmail.hit(account);
 		yield* SignInByNetwork.hit(network);
-	}).pipe(Effect.catchTag("RateLimiterError", Effect.die));
+	}).pipe(Effect.catchTag("RateLimitStoreError", Effect.die));
 
 /** Counts reset mail to an email, failing with TooManyRequests past either limit. */
 const limitResetMail = (email: string) =>
 	Effect.gen(function* () {
 		yield* ResetMail.hit(normalize(email));
 		yield* ResetMailByNetwork.hit(yield* clientNetwork);
-	}).pipe(Effect.catchTag("RateLimiterError", Effect.die));
+	}).pipe(Effect.catchTag("RateLimitStoreError", Effect.die));
 
 /** The signed-in user's name and email, or `null`. */
 export const current = Effect.map(Auth.userOption, (user) =>
@@ -129,7 +129,9 @@ export const signUp = (input: {
 	readonly password: string;
 }) =>
 	Effect.gen(function* () {
-		yield* SignUp.hit(yield* clientNetwork).pipe(Effect.catchTag("RateLimiterError", Effect.die));
+		yield* SignUp.hit(yield* clientNetwork).pipe(
+			Effect.catchTag("RateLimitStoreError", Effect.die),
+		);
 		const email = normalize(input.email);
 		if (Option.isSome(yield* byEmail(email))) return yield* new Conflict({ message: TAKEN });
 		const password = yield* hashOrBadRequest(input.password);
@@ -155,7 +157,7 @@ export const checkSignUp = ({ email }: { readonly email?: string }) =>
 	Effect.gen(function* () {
 		if (email === undefined) return {};
 		yield* SignUpCheck.hit(yield* clientNetwork).pipe(
-			Effect.catchTag("RateLimiterError", Effect.die),
+			Effect.catchTag("RateLimitStoreError", Effect.die),
 		);
 		if (Option.isNone(yield* byEmail(normalize(email)))) return {};
 		return { email: [TAKEN] };

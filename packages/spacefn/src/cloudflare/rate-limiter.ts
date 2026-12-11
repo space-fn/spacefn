@@ -1,10 +1,10 @@
 import { Effect, Layer } from "effect";
-import { RateLimiterError } from "spacefn";
-import { RateLimiter, type RateHit } from "spacefn/internal/runtime";
+import { RateLimitStoreError } from "spacefn";
+import { RateLimitStore, type RateHit } from "spacefn/internal/runtime";
 
 import { binding, type WorkerEnv } from "./bindings.ts";
 
-/** The Durable Object namespace `RateLimiter` uses; the entry exports {@link SpaceRateLimiter} for it. */
+/** The Durable Object namespace `RateLimitStore` uses; the entry exports {@link SpaceRateLimiter} for it. */
 export const RATE_LIMITER_BINDING = "SPACE_RATE_LIMITER";
 
 const WINDOW = "window";
@@ -40,9 +40,9 @@ export class SpaceRateLimiter {
 	}
 }
 
-/** `RateLimiter` on {@link SpaceRateLimiter}: one object per key, so every location sees the same count. */
-export const rateLimiterLayer = (env: WorkerEnv): Layer.Layer<RateLimiter> =>
-	Layer.succeed(RateLimiter, {
+/** `RateLimitStore` on {@link SpaceRateLimiter}: one object per key, so every location sees the same count. */
+export const rateLimitStoreLayer = (env: WorkerEnv): Layer.Layer<RateLimitStore> =>
+	Layer.succeed(RateLimitStore, {
 		hit: (key, windowMillis) =>
 			Effect.tryPromise({
 				try: async () => {
@@ -60,6 +60,6 @@ export const rateLimiterLayer = (env: WorkerEnv): Layer.Layer<RateLimiter> =>
 					if (!response.ok) throw new Error(`The rate limiter answered ${response.status}`);
 					return (await response.json()) as RateHit;
 				},
-				catch: (cause) => new RateLimiterError({ key, cause }),
+				catch: (cause) => new RateLimitStoreError({ key, cause }),
 			}),
 	});

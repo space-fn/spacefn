@@ -18,7 +18,7 @@ import {
 } from "../../src/observe/runtime.ts";
 import { ObserveRuntime } from "../../src/observe/service.ts";
 import { INFRA } from "../../src/resource.ts";
-import { RateLimiter } from "../../src/services/rate-limiter.ts";
+import { RateLimitStore } from "../../src/services/rate-limit.ts";
 
 const withToken = Observe.make("observe", { token: Env.secret("OBSERVE_TOKEN") });
 const withAccess = Observe.make("observe", { access: "authenticated" });
@@ -161,7 +161,7 @@ describe("Observe's sign-in", () => {
 			expect(statuses[10]).toBe(429);
 			// Even the right token waits.
 			expect((yield* run(signIn({ token: "secret" }), { token: "secret" })).status).toBe(429);
-		}).pipe(Effect.provide(RateLimiter.memory)),
+		}).pipe(Effect.provide(RateLimitStore.memory)),
 	);
 });
 

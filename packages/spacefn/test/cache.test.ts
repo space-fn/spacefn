@@ -68,7 +68,7 @@ describe("Cache", () => {
 			yield* Shops.remember(list);
 			yield* TestClock.adjust("11 minutes");
 			yield* Shops.remember(list);
-			yield* Shops.forget();
+			yield* Shops.delete();
 			yield* Shops.remember(list);
 			expect(yield* Ref.get(runs)).toBe(3);
 		}).pipe(Effect.provide(Kv.memory)),

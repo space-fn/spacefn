@@ -20,7 +20,7 @@ import { runScheduler } from "./scheduler.ts";
 
 /**
  * The Bun Platform's Capabilities, for the entry's `services` (through
- * `spacefn/platform`): Kv, RateLimiter, Lock, Bus and Queue on the Redis at `REDIS_URL` (memory without it),
+ * `spacefn/platform`): Kv, RateLimitStore, Lock, Bus and Queue on the Redis at `REDIS_URL` (memory without it),
  * failed Jobs in the Postgres at `DATABASE_URL` (on the Queue without it), Bucket on files, Mail that logs (put a real driver after it), an `HttpClient`, and how databases connect (libSQL).
  * Config comes from the environment, over `.env` (which `serve` loads under `node`; Bun loads it itself).
  */

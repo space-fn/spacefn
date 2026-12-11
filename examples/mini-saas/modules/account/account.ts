@@ -129,7 +129,7 @@ export const signInTwoFactor = ({
 	Effect.gen(function* () {
 		const refused = new Unauthorized({ message: "That code isn't right, or the sign-in expired" });
 		yield* TwoFactorTries.hit(yield* clientNetwork).pipe(
-			Effect.catchTag("RateLimiterError", Effect.die),
+			Effect.catchTag("RateLimitStoreError", Effect.die),
 		);
 		const claims = yield* TwoFactorChallenge.verify(challenge).pipe(
 			Effect.catchTag("InvalidToken", () => Effect.fail(refused)),

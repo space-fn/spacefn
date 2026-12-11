@@ -46,14 +46,14 @@ export interface FeatureOptions<S, E, R> {
 	readonly remember?: boolean;
 }
 
-export interface Feature<S = unknown, E = never, R = never> {
+export interface Feature<Name extends string = string, S = unknown, E = never, R = never> {
 	readonly [FEATURE]: {
 		readonly name: string;
 		readonly resolve: Resolve<S, E, R>;
 		readonly key: (scope: S) => string;
 		readonly remember: boolean;
 	};
-	readonly name: string;
+	readonly name: Name;
 	/**
 	 * Whether it is on for `scope`: everyone's value if one was set, then the
 	 * value stored for the scope, else what `resolve` decides, stored so it is
@@ -70,7 +70,7 @@ export interface Feature<S = unknown, E = never, R = never> {
 	 * Drops the value stored for `scope`, so `resolve` decides it again; without
 	 * one, drops everyone's value, so each scope's own counts again.
 	 */
-	readonly forget: (scope?: S) => Effect.Effect<void, KvError, Kv>;
+	readonly delete: (scope?: S) => Effect.Effect<void, KvError, Kv>;
 }
 
 const defaultKey = (scope: unknown) => {
@@ -109,7 +109,7 @@ const changed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 
 /** Whether a Feature is on for `scope`; see {@link Feature}'s `active`. */
 const active = <S, E, R>(
-	feature: Feature<S, E, R>[typeof FEATURE],
+	feature: Feature<string, S, E, R>[typeof FEATURE],
 	scope: S,
 ): Effect.Effect<boolean, E, R | Kv> =>
 	Effect.gen(function* () {
@@ -143,14 +143,14 @@ const active = <S, E, R>(
 	});
 
 /** Where `feature`'s value for `scope` is stored, or everyone's without one. */
-const keyOf = <S>(feature: Feature<S, any, any>[typeof FEATURE], scope: S | undefined) =>
+const keyOf = <S>(feature: Feature<string, S, any, any>[typeof FEATURE], scope: S | undefined) =>
 	storageKey(feature.name, scope === undefined ? undefined : feature.key(scope));
 
 /** A Feature named `name`, decided per scope of `options.per` by `options.resolve`. */
-const make = <S, E = never, R = never>(
-	name: string,
+const make = <const Name extends string, S, E = never, R = never>(
+	name: Name,
 	options: FeatureOptions<S, E, R>,
-): Feature<S, E, R> => {
+): Feature<Name, S, E, R> => {
 	const state = {
 		name,
 		resolve: options.resolve ?? (() => false),
@@ -163,13 +163,13 @@ const make = <S, E = never, R = never>(
 		active: (scope) => active(state, scope),
 		activate: (scope) => write(keyOf(state, scope), true).pipe(changed),
 		deactivate: (scope) => write(keyOf(state, scope), false).pipe(changed),
-		forget: (scope) => Kv.use((kv) => kv.delete(keyOf(state, scope))).pipe(changed),
+		delete: (scope) => Kv.use((kv) => kv.delete(keyOf(state, scope))).pipe(changed),
 	};
 };
 
 /**
  * Sets a Feature by name, as `space feature:activate` does: `scope` is a
- * scope's key, or everyone when undefined. `undefined` for `active` forgets.
+ * scope's key, or everyone when undefined. `undefined` for `active` deletes it.
  */
 export const setByName = (
 	name: string,

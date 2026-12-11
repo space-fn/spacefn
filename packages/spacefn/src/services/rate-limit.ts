@@ -6,10 +6,13 @@ import type { DurationInput } from "../duration.ts";
 import { TooManyRequests } from "../http/errors.ts";
 import { middleware, type Middleware } from "../http/middleware.ts";
 
-export class RateLimiterError extends Schema.TaggedError<RateLimiterError>()("RateLimiterError", {
-	key: Schema.String,
-	cause: Schema.optional(Schema.Defect()),
-}) {}
+export class RateLimitStoreError extends Schema.TaggedError<RateLimitStoreError>()(
+	"RateLimitStoreError",
+	{
+		key: Schema.String,
+		cause: Schema.optional(Schema.Defect()),
+	},
+) {}
 
 export interface RateHit {
 	/** Hits in the current window, this one included. */
@@ -18,13 +21,13 @@ export interface RateHit {
 	readonly resetAt: number;
 }
 
-export interface RateLimiterShape {
+export interface RateLimitStoreShape {
 	/** Counts one hit for `key` in a fixed window of `windowMillis`. */
-	readonly hit: (key: string, windowMillis: number) => Effect.Effect<RateHit, RateLimiterError>;
+	readonly hit: (key: string, windowMillis: number) => Effect.Effect<RateHit, RateLimitStoreError>;
 }
 
 /** In-process counters on the Effect Clock. Ended windows are swept at most once a minute. */
-const memoryLimiter = (): RateLimiterShape => {
+const memoryLimiter = (): RateLimitStoreShape => {
 	const windows = new Map<string, RateHit>();
 	let lastSweep = Number.NEGATIVE_INFINITY;
 	return {
@@ -59,21 +62,21 @@ const checkedWindow = (windowMillis: number): Effect.Effect<number> =>
 /**
  * Fixed-window counters. Counts must agree across every request, so it needs
  * one source of truth: a Durable Object on Cloudflare (KV is eventually
- * consistent, so it can't be used), the state database on Bun, memory in tests.
+ * consistent, so it can't be used), Redis on Bun, memory in tests.
  */
-export class RateLimiter extends Context.Service<RateLimiter, RateLimiterShape>()(
-	"spacefn/RateLimiter",
+export class RateLimitStore extends Context.Service<RateLimitStore, RateLimitStoreShape>()(
+	"spacefn/RateLimitStore",
 ) {
 	static readonly hit = (
 		key: string,
 		windowMillis: number,
-	): Effect.Effect<RateHit, RateLimiterError, RateLimiter> =>
-		RateLimiter.use((limiter) =>
+	): Effect.Effect<RateHit, RateLimitStoreError, RateLimitStore> =>
+		RateLimitStore.use((limiter) =>
 			Effect.flatMap(checkedWindow(windowMillis), (window) => limiter.hit(key, window)),
 		);
 
 	/** In-process counters on the Effect Clock. Ended windows are swept at most once a minute. */
-	static readonly memory: Layer.Layer<RateLimiter> = Layer.sync(RateLimiter, memoryLimiter);
+	static readonly memory: Layer.Layer<RateLimitStore> = Layer.sync(RateLimitStore, memoryLimiter);
 }
 
 export interface RateLimitOptions<K extends Schema.Top | undefined = undefined> {
@@ -93,8 +96,8 @@ type KeyArgs<K> = K extends Schema.Top ? [key: K["Type"]] : [];
 
 /** What `hit` needs: a declaration without a key counts the request's client. */
 type HitContext<K> = K extends Schema.Top
-	? RateLimiter
-	: RateLimiter | HttpServerRequest.HttpServerRequest;
+	? RateLimitStore
+	: RateLimitStore | HttpServerRequest.HttpServerRequest;
 
 /** A rate limit declared with `RateLimit.make`. */
 export interface RateLimitDeclaration<Name extends string, K extends Schema.Top | undefined> {
@@ -107,16 +110,16 @@ export interface RateLimitDeclaration<Name extends string, K extends Schema.Top 
 	 */
 	readonly hit: (
 		...key: KeyArgs<K>
-	) => Effect.Effect<void, TooManyRequests | RateLimiterError, HitContext<K>>;
+	) => Effect.Effect<void, TooManyRequests | RateLimitStoreError, HitContext<K>>;
 }
 
 /** Counts a hit for `key` on `limiter`, failing past `limit`. */
 const count = (
-	limiter: RateLimiterShape,
+	limiter: RateLimitStoreShape,
 	key: string,
 	limit: number,
 	windowMillis: number,
-): Effect.Effect<void, TooManyRequests | RateLimiterError> =>
+): Effect.Effect<void, TooManyRequests | RateLimitStoreError> =>
 	Effect.gen(function* () {
 		const hit = yield* limiter.hit(key, yield* checkedWindow(windowMillis));
 		if (hit.count <= limit) return;
@@ -148,7 +151,7 @@ const clientKey: Effect.Effect<string, never, HttpServerRequest.HttpServerReques
 
 /**
  * Hits allowed per window, declared once by name and used through the value
- * this returns (ADR 0029). Counts are on the Platform's rate limiter.
+ * this returns (ADR 0008). Counts are on the Platform's rate limiter.
  *
  * ```ts
  * export const SignIn = RateLimit.make("sign-in", {
@@ -160,7 +163,7 @@ const clientKey: Effect.Effect<string, never, HttpServerRequest.HttpServerReques
  *
  * // app/routes/api/_middleware.ts
  * export const Api = RateLimit.make("api", { limit: 60, window: "1 minute" });
- * export default rateLimited(Api);
+ * export default RateLimit.guard(Api);
  * ```
  */
 export const RateLimit = {
@@ -187,22 +190,21 @@ export const RateLimit = {
 			window,
 			hit: (...args) =>
 				Effect.gen(function* () {
-					const limiter = yield* RateLimiter;
+					const limiter = yield* RateLimitStore;
 					return yield* count(limiter, yield* keyOf(args), options.limit, windowMillis);
 				}) as never,
 		};
 	},
+	/**
+	 * Middleware for a `_middleware.ts` that counts each request against `limit`
+	 * by the client: the signed-in user's id, else {@link clientNetwork}, plus
+	 * the route's path. Past it, requests get a 429 with `Retry-After`.
+	 */
+	guard: (limit: RateLimitDeclaration<string, undefined>): Middleware =>
+		middleware((next) =>
+			Effect.andThen(limit.hit().pipe(Effect.catchTag("RateLimitStoreError", Effect.die)), next),
+		),
 };
-
-/**
- * Middleware for a `_middleware.ts` that counts each request against `limit`
- * by the client: the signed-in user's id, else {@link clientNetwork}, plus
- * the route's path. Past it, requests get a 429 with `Retry-After`.
- */
-export const rateLimited = (limit: RateLimitDeclaration<string, undefined>): Middleware =>
-	middleware((next) =>
-		Effect.andThen(limit.hit().pipe(Effect.catchTag("RateLimiterError", Effect.die)), next),
-	);
 
 /**
  * The client's address, as the Platform's server saw it: the socket's on
@@ -254,29 +256,29 @@ export const clientNetwork: Effect.Effect<string, never, HttpServerRequest.HttpS
 
 /**
  * Counts a hit for `action` from the client's address and says whether it is
- * past `options`. For routes that work with or without a RateLimiter: without
+ * past `options`. For routes that work with or without a RateLimitStore: without
  * one, or when it fails, this process counts on its own, so the limit still
  * holds per instance instead of not at all.
  */
-let local: RateLimiterShape | undefined;
+let local: RateLimitStoreShape | undefined;
 
 export const addressOverLimit = (
 	action: string,
 	options: { readonly limit: number; readonly window: DurationInput },
 ): Effect.Effect<boolean, never, HttpServerRequest.HttpServerRequest> =>
 	Effect.gen(function* () {
-		const limiter = yield* Effect.serviceOption(RateLimiter);
+		const limiter = yield* Effect.serviceOption(RateLimitStore);
 		const key = `${action}:${yield* clientNetwork}`;
 		const windowMillis = Duration.toMillis(Duration.fromInputUnsafe(options.window));
-		const overWith = (shape: RateLimiterShape) =>
+		const overWith = (shape: RateLimitStoreShape) =>
 			count(shape, key, options.limit, windowMillis).pipe(
 				Effect.as(false),
 				Effect.catchTag("TooManyRequests", () => Effect.succeed(true)),
 			);
 		const overHere = Effect.suspend(() => overWith((local ??= memoryLimiter()))).pipe(
-			Effect.catchTag("RateLimiterError", () => Effect.succeed(false)),
+			Effect.catchTag("RateLimitStoreError", () => Effect.succeed(false)),
 		);
 		return yield* Option.isNone(limiter)
 			? overHere
-			: overWith(limiter.value).pipe(Effect.catchTag("RateLimiterError", () => overHere));
+			: overWith(limiter.value).pipe(Effect.catchTag("RateLimitStoreError", () => overHere));
 	});

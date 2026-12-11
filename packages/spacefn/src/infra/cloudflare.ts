@@ -321,7 +321,7 @@ const deployApp = (
 		const bindings: Record<string, any> = {
 			// Kv.
 			KV: yield* app.shared("KV", app.keep(CF.KV.Namespace("KV"))),
-			// The Durable Objects behind Bus and RateLimiter.
+			// The Durable Objects behind Bus and RateLimitStore.
 			SPACE_BUS: CF.DurableObject("SpaceBus"),
 			SPACE_RATE_LIMITER: CF.DurableObject("SpaceRateLimiter"),
 			// One object per Lock key.

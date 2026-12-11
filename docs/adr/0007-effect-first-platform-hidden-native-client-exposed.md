@@ -2,22 +2,22 @@
 
 An App writes against one spacefn API per Capability, as it does with the ORM. Behind that API, spacefn uses an official Effect integration wherever one exists, and calls the platform's own API itself only where none does, so that the platform's specifics stay inside spacefn. spacefn can't wrap everything a platform offers, so each Capability also exposes its **Native client** as an Effect service. That is an explicit opt-out of portability, as a raw Alchemy resource is on **Cloudflare**.
 
-| Capability                                                       | Bun backend                                                                             | Official Effect? |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------- |
-| HTTP server, WebSocket                                           | `@effect/platform-bun` `BunHttpServer`, `BunSocketServer` (`Bun.serve`)                 | yes              |
-| HttpClient                                                       | `@effect/platform-bun` `BunHttpClient`                                                  | yes              |
-| Database (Postgres)                                              | `@effect/sql-pg`, which speaks the wire protocol over `node:net`/`tls` and runs on Bun  | yes              |
-| Database (dev and tests)                                         | `@effect/sql-pglite`                                                                    | yes              |
-| Redis (under Kv, Cache, Lock, RateLimiter, Queue, Bus, Presence) | `effect/persistence/Redis` from `@effect/platform-bun` `BunRedis` (Bun's `RedisClient`) | yes              |
-| Queue                                                            | spacefn's own store on `Redis` (`PersistedQueue` owns retries that Jobs already do)     | no, built on yes |
-| RateLimiter                                                      | `effect/persistence/RateLimiter`, Redis store                                           | yes              |
-| Kv, Cache                                                        | `effect/persistence/Persistence`, Redis backing                                         | yes              |
-| Lock, Bus, Presence                                              | spacefn's own code on `Redis`                                                           | no, built on yes |
-| Telemetry export                                                 | `effect/observability` `Otlp`                                                           | yes              |
-| Hashing, signing, encryption                                     | `effect/crypto`                                                                         | yes              |
-| Bucket (R2, S3)                                                  | Bun's `S3Client`, wrapped by spacefn                                                    | no               |
-| Mailer (Resend, SES)                                             | HTTP calls through `HttpClient`, written by spacefn                                     | no               |
-| Images                                                           | `sharp`, wrapped by spacefn                                                             | no               |
+| Capability                                                          | Bun backend                                                                             | Official Effect? |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------- |
+| HTTP server, WebSocket                                              | `@effect/platform-bun` `BunHttpServer`, `BunSocketServer` (`Bun.serve`)                 | yes              |
+| HttpClient                                                          | `@effect/platform-bun` `BunHttpClient`                                                  | yes              |
+| Database (Postgres)                                                 | `@effect/sql-pg`, which speaks the wire protocol over `node:net`/`tls` and runs on Bun  | yes              |
+| Database (dev and tests)                                            | `@effect/sql-pglite`                                                                    | yes              |
+| Redis (under Kv, Cache, Lock, RateLimitStore, Queue, Bus, Presence) | `effect/persistence/Redis` from `@effect/platform-bun` `BunRedis` (Bun's `RedisClient`) | yes              |
+| Queue                                                               | spacefn's own store on `Redis` (`PersistedQueue` owns retries that Jobs already do)     | no, built on yes |
+| RateLimitStore                                                      | `effect/persistence/RateLimitStore`, Redis store                                        | yes              |
+| Kv, Cache                                                           | `effect/persistence/Persistence`, Redis backing                                         | yes              |
+| Lock, Bus, Presence                                                 | spacefn's own code on `Redis`                                                           | no, built on yes |
+| Telemetry export                                                    | `effect/observability` `Otlp`                                                           | yes              |
+| Hashing, signing, encryption                                        | `effect/crypto`                                                                         | yes              |
+| Bucket (R2, S3)                                                     | Bun's `S3Client`, wrapped by spacefn                                                    | no               |
+| Mailer (Resend, SES)                                                | HTTP calls through `HttpClient`, written by spacefn                                     | no               |
+| Images                                                              | `sharp`, wrapped by spacefn                                                             | no               |
 
 ## Consequences
 
