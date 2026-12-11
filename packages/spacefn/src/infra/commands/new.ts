@@ -27,7 +27,7 @@ export const newCommand = Command.make(
 			Argument.withDefault("spacefn-app"),
 		),
 		platform: Flag.Literals("platform", ["cloudflare", "bun"]).pipe(
-			Flag.withDescription("Cloudflare Workers or Bun (in Docker). Default: it asks"),
+			Flag.withDescription("Bun (Laravel Cloud) or Cloudflare Workers. Default: it asks"),
 			Flag.optional,
 		),
 	},

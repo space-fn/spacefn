@@ -55,10 +55,8 @@ export default defineConfig([
 	area({ "bun/index": "src/bun/index.ts" }, "tsconfig.bun.json"),
 	area({
 		vite: "src/infra/vite.ts",
-		"infra/index": "src/infra/index.ts",
 		"infra/cli": "src/infra/cli.ts",
 		"infra/dev-bun": "src/infra/dev-bun.ts",
 		cloudflare: "src/infra/cloudflare.ts",
-		bun: "src/infra/bun.ts",
 	}),
 ]);

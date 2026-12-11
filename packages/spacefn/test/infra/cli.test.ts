@@ -161,29 +161,3 @@ describe.skipIf(spawnSync("bun", ["--version"]).status !== 0)("space dev and bui
 		}
 	}, 120_000);
 });
-
-const docker = process.env.SPACE_TEST_DOCKER === "1" && spawnSync("docker", ["info"]).status === 0;
-
-// Opt in with SPACE_TEST_DOCKER=1: it builds an image and runs a container in local Docker.
-describe.skipIf(!docker)("space deploy and destroy on Bun (Docker)", () => {
-	it("builds and deploys the app with its volume, then destroys it", async () => {
-		const app = await fixtureApp("services-bun");
-		try {
-			// The example's Dockerfile takes dist/, as an app's own Dockerfile may.
-			expect(await space(app.root, ["build"]).exited).toBe(0);
-			const deploy = space(app.root, ["deploy", "--stage", "test", "--yes"]);
-			expect(await deploy.exited).toBe(0);
-			// infra/app.ts maps the container to port 4890.
-			await until(async () => (await fetch("http://localhost:4890/version")).ok, 20_000);
-			await fetch("http://localhost:4890/send", { method: "POST" });
-			await until(
-				async () => (await text("http://localhost:4890/")).includes("done in dev"),
-				20_000,
-			);
-			const destroy = space(app.root, ["destroy", "--stage", "test", "--yes"]);
-			expect(await destroy.exited).toBe(0);
-		} finally {
-			await app.cleanup();
-		}
-	}, 180_000);
-});

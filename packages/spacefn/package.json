@@ -49,12 +49,10 @@
 		"./internal/sql/node": "./src/sql/node/index.ts",
 		"./cloudflare": "./src/infra/cloudflare.ts",
 		"./cloudflare/runtime": "./src/cloudflare/index.ts",
-		"./bun": "./src/infra/bun.ts",
 		"./observe": "./src/observe.ts",
 		"./observe/runtime": "./src/observe/runtime.ts",
 		"./bun/runtime": "./src/bun/index.ts",
-		"./vite": "./src/infra/vite.ts",
-		"./infra": "./src/infra/index.ts"
+		"./vite": "./src/infra/vite.ts"
 	},
 	"publishConfig": {
 		"bin": {
@@ -154,10 +152,6 @@
 				"types": "./dist/observe/runtime.d.mts",
 				"import": "./dist/observe/runtime.mjs"
 			},
-			"./bun": {
-				"types": "./dist/bun.d.mts",
-				"import": "./dist/bun.mjs"
-			},
 			"./bun/runtime": {
 				"types": "./dist/bun/index.d.mts",
 				"import": "./dist/bun/index.mjs"
@@ -165,10 +159,6 @@
 			"./vite": {
 				"types": "./dist/vite.d.mts",
 				"import": "./dist/vite.mjs"
-			},
-			"./infra": {
-				"types": "./dist/infra/index.d.mts",
-				"import": "./dist/infra/index.mjs"
 			}
 		}
 	},

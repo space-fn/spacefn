@@ -233,7 +233,7 @@ const workCommand = Command.make("work", { app: appFlag }, ({ app }) =>
 const deployCommand = Command.make("deploy", { stage: stageFlag, yes: yesFlag }, ({ stage, yes }) =>
 	Effect.gen(function* () {
 		const root = process.cwd();
-		// The Stack reads .space/[<app>/]infra.json; the build happens in it (Vite, or the Dockerfile).
+		// The Stack reads .space/[<app>/]infra.json; Vite builds in it.
 		yield* generate(root, "prod");
 		yield* exitCode(
 			yield* runAlchemy(root, "deploy", { stage: Option.getOrUndefined(stage), yes }),

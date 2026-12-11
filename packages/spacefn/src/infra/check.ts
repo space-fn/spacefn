@@ -40,17 +40,10 @@ const checkGenerated = async (root: string, plans: readonly AppPlan[]): Promise<
 	return ok(".space/ is up to date");
 };
 
-/** `infra/app.ts` imports Alchemy and its Platforms' providers, so the app installs them. */
-const checkProvider = (root: string, plans: readonly AppPlan[]): Check => {
-	const providers = [
-		...new Set(
-			plans.map((plan) =>
-				plan.platform === "cloudflare" ? "@alchemy.run/cloudflare" : "@alchemy.run/docker",
-			),
-		),
-	];
-	const missing = ["alchemy", ...providers].filter((name) => !packageDir(root, name));
-	if (missing.length === 0) return ok(`alchemy and ${providers.join(" and ")} are installed`);
+/** `infra/app.ts` imports Alchemy and its Cloudflare provider, so the app installs them. */
+const checkProvider = (root: string): Check => {
+	const missing = ["alchemy", "@alchemy.run/cloudflare"].filter((name) => !packageDir(root, name));
+	if (missing.length === 0) return ok("alchemy and @alchemy.run/cloudflare are installed");
 	const install = addCommand(detectPackageManager(root), missing, true).join(" ");
 	return fail(`${missing.join(" and ")} isn't installed; ${INFRA_FILE} needs it: ${install}`);
 };
@@ -65,20 +58,13 @@ const checkStateIgnored = async (root: string): Promise<Check> => {
 
 const has = (command: string, args: string[]) => spawnSync(command, args).status === 0;
 
-/** Bun, and Docker for a Stack that deploys Bun Apps to it; an app in `config/` deploys without. */
-const checkTools = (plans: readonly AppPlan[], stacked: boolean): Check[] =>
+/** Bun, which runs a Bun App in dev and in production. */
+const checkTools = (plans: readonly AppPlan[]): Check[] =>
 	plans.some((plan) => plan.platform === "bun")
 		? [
 				has("bun", ["--version"])
 					? ok("Bun is installed")
 					: fail("Bun isn't installed; space dev runs Bun Apps on it: https://bun.sh"),
-				...(stacked
-					? [
-							has("docker", ["info"])
-								? ok("Docker is running")
-								: warn("Docker isn't running; space deploy needs it for the Bun Platform"),
-						]
-					: []),
 			]
 		: [];
 
@@ -181,10 +167,10 @@ export const checkProject = async (root: string, stage?: string): Promise<readon
 	const generated = await checkGenerated(root, plans);
 	checks.push(generated);
 	if (stacked) {
-		checks.push(checkProvider(root, plans));
+		checks.push(checkProvider(root));
 		checks.push(await checkStateIgnored(root));
 	}
-	checks.push(...checkTools(plans, stacked));
+	checks.push(...checkTools(plans));
 	const urls = checkDatabaseUrls(plans, await envValues(root, stage), stage);
 	if (urls) checks.push(urls);
 	checks.push(await checkEnv(root, plans, stage));

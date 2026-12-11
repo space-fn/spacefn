@@ -21,10 +21,8 @@ beforeAll(async () => {
 		"console/kv/put.ts": [
 			'import { Effect, Schema } from "effect";',
 			'import { Console, Kv } from "spacefn";',
-			'import { Services } from "../../infra/app.ts";',
 			"export default Console.command({",
 			'\tdescription: "Puts a value in KV",',
-			"\tapp: Services,",
 			"\targs: Schema.Struct({ key: Schema.String, times: Schema.optional(Schema.Number), loud: Schema.Boolean }),",
 			"\trun: ({ key, times = 1, loud }) =>",
 			"\t\tEffect.gen(function* () {",
