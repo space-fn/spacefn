@@ -1,15 +1,13 @@
-import { SqliteClient } from "@effect/sql-sqlite-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Layer } from "effect";
-import { Reactivity } from "effect/reactivity";
-import { SqlClient } from "effect/sql";
+import { Effect } from "effect";
 
-import { transactional, type DbConnection } from "../../src/db/connection.ts";
+import type { DbConnection } from "../../src/db/connection.ts";
 import { Env } from "../../src/env.ts";
 import { requestSpanName } from "../../src/http/app.ts";
 import { basin } from "../../src/observe/basin.ts";
 import { parseUrl } from "../../src/observe/clickhouse.ts";
 import { quantile, summarize, windowStart } from "../../src/observe/dashboard.ts";
+import { query } from "../../src/observe/db.ts";
 import {
 	BOUNDS,
 	bucketOf,
@@ -39,6 +37,7 @@ import {
 } from "../../src/observe/otlp.ts";
 import { Observe } from "../../src/observe/resource.ts";
 import { likePattern, type Store } from "../../src/observe/store.ts";
+import { DIALECTS, withObserveDb } from "./observe-db.ts";
 
 const resource = {
 	attributes: [
@@ -329,24 +328,18 @@ describe("rollups", () => {
 });
 
 describe("recordRollups", () => {
-	it.effect("adds to the stored counts and buckets", () =>
-		Effect.gen(function* () {
-			const db = transactional(yield* SqlClient.SqlClient);
-			yield* db.atomic([
-				{
-					sql: "CREATE TABLE rollups (hour INTEGER NOT NULL, app TEXT NOT NULL, name TEXT NOT NULL, count INTEGER NOT NULL, errors INTEGER NOT NULL, total REAL NOT NULL, buckets TEXT NOT NULL, PRIMARY KEY (hour, app, name))",
-				},
-			]);
-			const rollup = { hour: HOUR, app: "shops", name: "Page /", total: 30 };
-			yield* recordRollups(db, [{ ...rollup, count: 2, errors: 1, buckets: [1, 0, 1] }]);
-			yield* recordRollups(db, [{ ...rollup, count: 3, errors: 0, buckets: [0, 2, 1] }]);
-			expect(yield* db.sql.unsafe("SELECT count, errors, total, buckets FROM rollups")).toEqual([
-				{ count: 5, errors: 1, total: 60, buckets: "[1,2,2]" },
-			]);
-		}).pipe(
-			Effect.provide(
-				SqliteClient.layer({ filename: ":memory:" }).pipe(Layer.provide(Reactivity.layer)),
-			),
+	it.effect.each(DIALECTS)("adds to the stored counts and buckets on %s", (dialect) =>
+		withObserveDb(
+			(db) =>
+				Effect.gen(function* () {
+					const rollup = { hour: HOUR, app: "shops", name: "Page /", total: 30 };
+					yield* recordRollups(db, [{ ...rollup, count: 2, errors: 1, buckets: [1, 0, 1] }]);
+					yield* recordRollups(db, [{ ...rollup, count: 3, errors: 0, buckets: [0, 2, 1] }]);
+					expect(yield* query(db, "SELECT count, errors, total, buckets FROM rollups")).toEqual([
+						{ count: 5, errors: 1, total: 60, buckets: "[1,2,2]" },
+					]);
+				}),
+			dialect,
 		),
 	);
 });
@@ -397,7 +390,6 @@ describe("sampling logs", () => {
 });
 
 describe("browser exception groups", () => {
-	const groups = `CREATE TABLE exception_groups (fingerprint TEXT PRIMARY KEY, app TEXT NOT NULL, type TEXT NOT NULL, message TEXT NOT NULL, frame TEXT, stack TEXT, count INTEGER NOT NULL, first_seen REAL NOT NULL, last_seen REAL NOT NULL, last_trace_id TEXT, status TEXT NOT NULL DEFAULT 'open', last_url TEXT)`;
 	const thrown = (message: string, app = "shops") => ({
 		app,
 		type: "Error",
@@ -407,62 +399,61 @@ describe("browser exception groups", () => {
 		time: 0,
 	});
 
-	it.effect("keeps the page a group was last seen on, without its query", () =>
-		Effect.gen(function* () {
-			const db = transactional(yield* SqlClient.SqlClient);
-			yield* db.atomic([{ sql: groups }]);
-			const page = db.sql
-				.unsafe<{ last_url: string | null }>("SELECT last_url FROM exception_groups")
-				.pipe(Effect.map((rows) => rows[0]?.last_url));
-			const at = (url: string) => recordClientException(db, { ...thrown("x failed"), url }, 0);
-			yield* at("https://shop.test/cart?token=abc#pay");
-			expect(yield* page).toBe("https://shop.test/cart");
-			// A report with no page it can read leaves the last one.
-			yield* at("not a url");
-			expect(yield* page).toBe("https://shop.test/cart");
-			yield* at("https://shop.test/checkout");
-			expect(yield* page).toBe("https://shop.test/checkout");
-		}).pipe(
-			Effect.provide(
-				SqliteClient.layer({ filename: ":memory:" }).pipe(Layer.provide(Reactivity.layer)),
+	it.effect.each(DIALECTS)(
+		"keeps the page a group was last seen on, without its query on %s",
+		(dialect) =>
+			withObserveDb(
+				(db) =>
+					Effect.gen(function* () {
+						const page = query<{ last_url: string | null }>(
+							db,
+							"SELECT last_url FROM exception_groups",
+						).pipe(Effect.map((rows) => rows[0]?.last_url));
+						const at = (url: string) =>
+							recordClientException(db, { ...thrown("x failed"), url }, 0);
+						yield* at("https://shop.test/cart?token=abc#pay");
+						expect(yield* page).toBe("https://shop.test/cart");
+						// A report with no page it can read leaves the last one.
+						yield* at("not a url");
+						expect(yield* page).toBe("https://shop.test/cart");
+						yield* at("https://shop.test/checkout");
+						expect(yield* page).toBe("https://shop.test/checkout");
+					}),
+				dialect,
 			),
-		),
 	);
 
-	it.effect("opens only so many new groups an hour for one App", () =>
-		Effect.gen(function* () {
-			const db = transactional(yield* SqlClient.SqlClient);
-			yield* db.atomic([{ sql: groups }]);
-			const count = db.sql
-				.unsafe<{ groups: number; seen: number }>(
-					"SELECT COUNT(*) AS groups, SUM(count) AS seen FROM exception_groups",
-				)
-				.pipe(Effect.map((rows) => rows[0]));
-			const now = 10 * HOUR;
-			const words = (i: number) =>
-				`${"abcdefghij"[i % 10]}${"klmnopqrst"[Math.floor(i / 10)]} failed`;
-			for (let i = 0; i < CLIENT_GROUPS_PER_HOUR + 5; i++)
-				yield* recordClientException(db, thrown(words(i)), now);
-			expect(yield* count).toEqual({
-				groups: CLIENT_GROUPS_PER_HOUR,
-				seen: CLIENT_GROUPS_PER_HOUR,
-			});
+	it.effect.each(DIALECTS)("opens only so many new groups an hour for one App on %s", (dialect) =>
+		withObserveDb(
+			(db) =>
+				Effect.gen(function* () {
+					const count = query<{ groups: number; seen: number }>(
+						db,
+						"SELECT COUNT(*) AS groups, SUM(count) AS seen FROM exception_groups",
+					).pipe(Effect.map((rows) => rows[0]));
+					const now = 10 * HOUR;
+					const words = (i: number) =>
+						`${"abcdefghij"[i % 10]}${"klmnopqrst"[Math.floor(i / 10)]} failed`;
+					for (let i = 0; i < CLIENT_GROUPS_PER_HOUR + 5; i++)
+						yield* recordClientException(db, thrown(words(i)), now);
+					expect(yield* count).toEqual({
+						groups: CLIENT_GROUPS_PER_HOUR,
+						seen: CLIENT_GROUPS_PER_HOUR,
+					});
 
-			// One more of a group that is there still counts, and another App has its own room.
-			yield* recordClientException(db, thrown(words(0)), now);
-			yield* recordClientException(db, thrown("other app", "blog"), now);
-			expect(yield* count).toEqual({
-				groups: CLIENT_GROUPS_PER_HOUR + 1,
-				seen: CLIENT_GROUPS_PER_HOUR + 2,
-			});
+					// One more of a group that is there still counts, and another App has its own room.
+					yield* recordClientException(db, thrown(words(0)), now);
+					yield* recordClientException(db, thrown("other app", "blog"), now);
+					expect(yield* count).toEqual({
+						groups: CLIENT_GROUPS_PER_HOUR + 1,
+						seen: CLIENT_GROUPS_PER_HOUR + 2,
+					});
 
-			// The hour over, new groups open again.
-			yield* recordClientException(db, thrown("later failed"), now + HOUR + 1);
-			expect((yield* count)?.groups).toBe(CLIENT_GROUPS_PER_HOUR + 2);
-		}).pipe(
-			Effect.provide(
-				SqliteClient.layer({ filename: ":memory:" }).pipe(Layer.provide(Reactivity.layer)),
-			),
+					// The hour over, new groups open again.
+					yield* recordClientException(db, thrown("later failed"), now + HOUR + 1);
+					expect((yield* count)?.groups).toBe(CLIENT_GROUPS_PER_HOUR + 2);
+				}),
+			dialect,
 		),
 	);
 });

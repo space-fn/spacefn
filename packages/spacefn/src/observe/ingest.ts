@@ -354,7 +354,7 @@ export const recordRollups = (connection: DbConnection, list: readonly Rollup[])
 /** The stored buckets plus the new ones, each added to the one in its place. */
 const mergedBuckets = (connection: Pick<DbConnection, "dialect">) =>
 	connection.dialect === "postgres"
-		? `(SELECT json_agg(n ORDER BY k)::text FROM (
+		? `(SELECT array_to_json(array_agg(n ORDER BY k))::text FROM (
 		SELECT k, SUM(v::numeric) AS n FROM (
 			SELECT k, v FROM jsonb_array_elements_text(rollups.buckets::jsonb) WITH ORDINALITY AS a(v, k)
 			UNION ALL SELECT k, v FROM jsonb_array_elements_text(excluded.buckets::jsonb) WITH ORDINALITY AS b(v, k)
