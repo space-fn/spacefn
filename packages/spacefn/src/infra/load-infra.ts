@@ -79,12 +79,13 @@ const stackOf = (value: unknown): StackInfo | undefined =>
  */
 export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> =>
 	Effect.gen(function* () {
-		if (!existsSync(join(root, INFRA_FILE)) && existsSync(join(root, CONFIG_DIR)))
-			return yield* loadConfig(root);
+		// A Bun app with no Resources has app/ and no config/.
+		const bun = existsSync(join(root, CONFIG_DIR)) || existsSync(join(root, "app"));
+		if (!existsSync(join(root, INFRA_FILE)) && bun) return yield* loadConfig(root);
 		if (!existsSync(join(root, INFRA_FILE)))
 			return yield* infraError(
 				"INFRA_MISSING",
-				`No ${INFRA_FILE} or ${CONFIG_DIR}/ found`,
+				`No app/, ${CONFIG_DIR}/ or ${INFRA_FILE} found`,
 				`On Bun, declare the app's Resources in ${CONFIG_DIR}/ (export const Greeting = Env.string("GREETING") in ${CONFIG_DIR}/env.ts). On Cloudflare, declare the Stack: export default Stack.make("my-app", { platform: Cloudflare, apps: [Web] })`,
 			);
 		const exported = new Map<string, Omit<UsedResource, "info">>();

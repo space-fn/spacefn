@@ -20,7 +20,7 @@ const SKIP = new Set(["node_modules", ".space", ".alchemy", "dist", ".env"]);
  * gets its own: tests run in parallel, and Vite restarts when `.space/` is rewritten.
  */
 export const fixtureApp = async (
-	name: "services-cloudflare" | "services-bun" | "mini-shopify" | "starter",
+	name: "services-cloudflare" | "services-bun" | "mini-shopify" | "starter" | "lightningcss",
 ) => {
 	const example = join(spacefn, "..", "..", "examples", name);
 	// The real path, as watchers and process lists name it (macOS's tmpdir is a symlink).

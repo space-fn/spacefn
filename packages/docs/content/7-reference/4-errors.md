@@ -22,7 +22,7 @@ Found when `space gen`, `space dev`, `space build` or `space deploy` reads `conf
 
 | Code                   | What it means                                                                                        |
 | ---------------------- | ---------------------------------------------------------------------------------------------------- |
-| `INFRA_MISSING`        | There is no `config/`, and no `infra/app.ts` for a Cloudflare app.                                   |
+| `INFRA_MISSING`        | There is no `app/` or `config/`, and no `infra/app.ts` for a Cloudflare app.                         |
 | `INFRA_LOAD`           | A file in `config/` or `infra/` threw while it was loaded.                                           |
 | `INFRA_STACK`          | Cloudflare: the default export of `infra/app.ts` is not a `Stack`.                                   |
 | `INFRA_UNEXPORTED`     | Cloudflare: an App uses a Resource that no file in `infra/` exports.                                 |
