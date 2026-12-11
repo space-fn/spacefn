@@ -91,13 +91,14 @@ Status: done (a3e93c3f). Area: `src/bun/blob.ts`, storage URLs, images. Done whe
 
 ### 5. Queue, the Worker and the schedule
 
-Status: todo. Area: `src/bun/{queue,scheduler,failed-jobs}.ts`, `src/jobs`, work and queue commands. Done when a Job goes through `bun space work`, fails into Postgres and retries.
+Status: done (c29fd708, 4026daa5, 30aba31a, 4eb2d7fd). Area: `src/bun/{queue,scheduler,failed-jobs}.ts`, `src/jobs`, work and queue commands. Done when a Job goes through `bun space work`, fails into Postgres and retries.
 
 - Queue on `PersistedQueue`'s Redis store, keeping delays, attempts, backoff, dead letters and Unique jobs (`deduplicate`).
 - Failed jobs, Chains and batches go in Postgres tables, with `bun space queue:failed`, `queue:retry` and `queue:flush`.
 - `bun space work` runs every consumer and the schedule, one Lock per tick, and shuts down cleanly on SIGTERM.
 - `bun space schedule:run <name>` runs one scheduled task, for Cloud's scheduler.
 - The database's Native client (`SqlClient`, and `PgClient` on Postgres), reached from its declaration, in `src/db/database.ts` (moved from step 4).
+- Done, with changes: the Queue runs on spacefn's own Redis store (`src/bun/queue-store.ts`), since `PersistedQueue`'s take owns retries and dead letters that spacefn's Jobs already handle. Failed Jobs go in Postgres when `DATABASE_URL` is set, and otherwise stay in the store's failed queues. The commands keep their `jobs:failed`, `jobs:retry` and `jobs:forget` names. Batches were dropped: there are none, and Chains travel in the Job's envelope. `src/bun/state.ts` was deleted here, not in step 11. `space serve` without `REDIS_URL` runs the jobs and the schedule in-process. Added the `work` role and `bun space work`, and `schedule:run` takes a task's name or number. The databases' `native` and `nativePg` give the Native clients.
 
 ### 8. Realtime on Bun
 
