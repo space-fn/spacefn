@@ -150,3 +150,20 @@ describe.each(Object.entries(BOUNDARIES) as [Area, Boundary][])(
 		});
 	},
 );
+
+// ADR 0001: a Bun App installs no Alchemy. Cloudflare's deploy packages are optional peers.
+describe("spacefn dependencies", () => {
+	test("installs no Cloudflare deploy package", () => {
+		const pkg = JSON.parse(readFileSync(resolve(SRC, "../package.json"), "utf8")) as {
+			dependencies: Record<string, string>;
+			peerDependencies: Record<string, string>;
+			peerDependenciesMeta: Record<string, { optional?: boolean }>;
+		};
+		const deploy = /^(alchemy|@alchemy\.run\/.*|@distilled\.cloud\/.*)$/;
+		expect(Object.keys(pkg.dependencies).filter((name) => deploy.test(name))).toEqual([]);
+		const required = Object.keys(pkg.peerDependencies).filter(
+			(name) => deploy.test(name) && pkg.peerDependenciesMeta[name]?.optional !== true,
+		);
+		expect(required).toEqual([]);
+	});
+});
