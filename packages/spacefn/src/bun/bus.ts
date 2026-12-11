@@ -1,140 +1,188 @@
-import { Clock, Duration, Effect, Layer, PubSub, Schedule, Semaphore, Stream } from "effect";
+import {
+	Clock,
+	Duration,
+	Effect,
+	Exit,
+	Layer,
+	PubSub,
+	Schedule,
+	Scope,
+	Semaphore,
+	Stream,
+} from "effect";
+import * as Redis from "effect/persistence/Redis";
 import { Bus, BusError, type BusShape } from "spacefn";
 import { joinOver, presenceTopic } from "spacefn/internal/runtime";
 
-import { SpaceState, atMostEvery } from "./state.ts";
-
-/** How often a process with subscribers reads what other processes published. */
-const POLL = Duration.millis(250);
-/** Published messages older than this are deleted; nobody is waiting for them. */
-const KEEP_MILLIS = 60_000;
 /**
  * How many messages of a topic wait for a subscriber that reads slower than they
  * arrive (a page on a stalled connection). Past it the oldest are dropped, so
  * one such subscriber can't fill the memory.
  */
 export const BUFFER = 1024;
-/** How often a joined connection marks its Presence row as still there. */
+/** How often a joined connection marks its Presence entry as still there. */
 export const PRESENCE_REFRESH = Duration.seconds(15);
-/** A Presence row not marked for this long is gone: its process stopped without leaving. */
+/** A Presence entry not marked for this long is gone: its process stopped without leaving. */
 export const PRESENCE_GONE_MILLIS = 30_000;
+/** A topic's Presence hash outlives its last refresh by this long, then Redis drops it. */
+const PRESENCE_KEEP_MILLIS = 2 * PRESENCE_GONE_MILLIS;
+
+const channel = (topic: string) => `space:bus:${topic}`;
+const presenceKey = (topic: string) => `space:presence:${topic}`;
+
+interface Topic {
+	readonly pubsub: PubSub.PubSub<string>;
+	readonly scope: Scope.Closeable;
+	subscribers: number;
+}
+
+interface Stored {
+	readonly conn: string;
+	readonly member: string;
+	readonly seen: number;
+}
+
+const parse = (text: string): Stored | undefined => {
+	try {
+		return JSON.parse(text) as Stored;
+	} catch {
+		return undefined;
+	}
+};
 
 /**
- * Bus across processes. Subscribers in this process get a message at once;
- * every message is also written to the state database, which processes with
- * subscribers read four times a second. So a queue consumer or cron can
- * publish to the web process's live pages.
+ * Bus on Redis publish and subscribe, so a Worker or another replica can
+ * publish to the web process's live pages. A process holds one Redis
+ * subscription per topic it has subscribers for, and resubscribes when the
+ * connection drops. Presence is a Redis hash per topic.
  */
-export const busLayer: Layer.Layer<Bus, never, SpaceState> = Layer.effect(
+export const busLayer: Layer.Layer<Bus, never, Redis.Redis> = Layer.effect(
 	Bus,
 	Effect.gen(function* () {
-		const sql = yield* SpaceState;
-		const origin = crypto.randomUUID();
-		const topics = new Map<string, { pubsub: PubSub.PubSub<string>; subscribers: number }>();
+		const redis = yield* Redis.Redis;
+		const topics = new Map<string, Topic>();
 		const lock = yield* Semaphore.make(1);
-		const prune = atMostEvery(30_000);
-		let subscribers = 0;
-		let cursor = 0;
 
-		const deliver = (topic: string, message: string) => {
-			const entry = topics.get(topic);
-			return entry ? Effect.asVoid(PubSub.publish(entry.pubsub, message)) : Effect.void;
-		};
-		const latestId = sql<{ id: number | null }>`SELECT MAX(id) AS id FROM space_bus`.pipe(
-			Effect.map((rows) => Number(rows[0]?.id ?? 0)),
-		);
-		const pruneOld = (now: number) =>
-			prune(now, sql`DELETE FROM space_bus WHERE at < ${now - KEEP_MILLIS}`.pipe(Effect.asVoid));
+		/** Forwards the topic's Redis messages to its subscribers, resubscribing after a dropped connection. */
+		const listen = (topic: string, pubsub: PubSub.PubSub<string>) =>
+			Effect.gen(function* () {
+				const messages = yield* redis.subscribe(channel(topic));
+				return Stream.fromQueue(messages).pipe(
+					Stream.runForEach(({ message }) => PubSub.publish(pubsub, message)),
+				);
+			});
 
-		const poll = Effect.gen(function* () {
-			if (subscribers === 0) return;
-			const rows = yield* sql<{ id: number; topic: string; message: string; origin: string }>`
-				SELECT id, topic, message, origin FROM space_bus WHERE id > ${cursor} ORDER BY id LIMIT 1000`;
-			for (const row of rows) {
-				cursor = Math.max(cursor, Number(row.id));
-				if (row.origin !== origin) yield* deliver(row.topic, row.message);
-			}
-			yield* pruneOld(yield* Clock.currentTimeMillis);
-		}).pipe(Effect.catchCause((cause) => Effect.logWarning("Bus: reading messages failed", cause)));
-		yield* Effect.forkScoped(
-			Effect.forever(Effect.andThen(lock.withPermit(poll), Effect.sleep(POLL))),
-		);
+		const open = (topic: string) =>
+			Effect.gen(function* () {
+				const scope = yield* Scope.make();
+				const pubsub = yield* PubSub.sliding<string>(BUFFER);
+				// Subscribed before `subscribe` returns, so nothing published after it is missed.
+				const first = yield* listen(topic, pubsub).pipe(Scope.provide(scope));
+				const again = Effect.scoped(Effect.flatten(listen(topic, pubsub)));
+				yield* first.pipe(
+					Effect.andThen(Effect.fail(new Redis.RedisError({ cause: "subscription ended" }))),
+					Effect.catchCause((cause) =>
+						Effect.logWarning("Bus: the Redis subscription dropped, subscribing again", cause).pipe(
+							Effect.andThen(
+								again.pipe(
+									Effect.catchCause((cause) =>
+										Effect.logWarning("Bus: the Redis subscription dropped", cause),
+									),
+									Effect.repeat(Schedule.spaced(Duration.seconds(1))),
+								),
+							),
+						),
+					),
+					Effect.forkIn(scope),
+				);
+				return { pubsub, scope, subscribers: 0 } satisfies Topic;
+			});
 
 		const bus: Pick<BusShape, "publish" | "subscribe"> = {
+			// Delivered here too through this process's own subscription, like everywhere else.
 			publish: (topic, message) =>
-				Effect.gen(function* () {
-					yield* deliver(topic, message);
-					const now = yield* Clock.currentTimeMillis;
-					yield* sql`
-						INSERT INTO space_bus (topic, message, origin, at) VALUES (${topic}, ${message}, ${origin}, ${now})`;
-					yield* pruneOld(now);
-				}).pipe(Effect.mapError((cause) => new BusError({ operation: "publish", topic, cause }))),
+				redis.send("PUBLISH", channel(topic), message).pipe(
+					Effect.asVoid,
+					Effect.mapError(
+						(error) => new BusError({ operation: "publish", topic, cause: error.cause }),
+					),
+				),
 			subscribe: (topic) =>
 				Effect.gen(function* () {
 					const entry = yield* lock.withPermit(
 						Effect.gen(function* () {
-							// Start reading from now: messages before the subscription aren't for it.
-							if (subscribers === 0) cursor = yield* latestId;
-							subscribers++;
-							let entry = topics.get(topic);
-							if (!entry) {
-								entry = { pubsub: yield* PubSub.sliding<string>(BUFFER), subscribers: 0 };
-								topics.set(topic, entry);
-							}
+							const entry = topics.get(topic) ?? (yield* open(topic));
+							topics.set(topic, entry);
 							entry.subscribers++;
 							return entry;
 						}),
 					);
 					yield* Effect.addFinalizer(() =>
-						Effect.sync(() => {
-							subscribers--;
-							if (--entry.subscribers === 0) topics.delete(topic);
-						}),
+						lock.withPermit(
+							Effect.suspend(() => {
+								if (--entry.subscribers > 0) return Effect.void;
+								topics.delete(topic);
+								return Scope.close(entry.scope, Exit.void);
+							}),
+						),
 					);
 					return Stream.fromSubscription(yield* PubSub.subscribe(entry.pubsub));
 				}).pipe(Effect.mapError((cause) => new BusError({ operation: "subscribe", topic, cause }))),
 		};
 
+		const store = (topic: string, conn: string, member: string) =>
+			Effect.flatMap(Clock.currentTimeMillis, (seen) =>
+				redis
+					.send("HSET", presenceKey(topic), conn, JSON.stringify({ conn, member, seen }))
+					.pipe(
+						Effect.andThen(redis.send("PEXPIRE", presenceKey(topic), String(PRESENCE_KEEP_MILLIS))),
+					),
+			);
+		const entries = (topic: string) =>
+			redis
+				.send<string[]>("HVALS", presenceKey(topic))
+				.pipe(Effect.map((values) => values.flatMap((value) => parse(value) ?? [])));
+		const remove = (topic: string, conn: string) =>
+			redis.send<number>("HDEL", presenceKey(topic), conn).pipe(Effect.map((n) => Number(n) > 0));
+
 		/**
-		 * Marks the row as still there, and removes the rows of connections whose
+		 * Marks the entry as still there, and removes the entries of connections whose
 		 * process stopped, announcing each as gone.
 		 */
-		const refresh = (topic: string, conn: string) =>
+		const refresh = (topic: string, conn: string, member: string) =>
 			Effect.gen(function* () {
+				yield* store(topic, conn, member);
 				const now = yield* Clock.currentTimeMillis;
-				yield* sql`UPDATE space_presence SET seen_at = ${now} WHERE topic = ${topic} AND conn = ${conn}`;
-				const gone = yield* sql<{ conn: string; member: string }>`
-					DELETE FROM space_presence WHERE topic = ${topic} AND seen_at < ${now - PRESENCE_GONE_MILLIS}
-					RETURNING conn, member`;
-				for (const entry of gone)
-					yield* bus.publish(presenceTopic(topic), JSON.stringify({ _tag: "Leave", ...entry }));
+				for (const entry of yield* entries(topic)) {
+					if (entry.seen >= now - PRESENCE_GONE_MILLIS || !(yield* remove(topic, entry.conn)))
+						continue;
+					yield* bus.publish(
+						presenceTopic(topic),
+						JSON.stringify({ _tag: "Leave", conn: entry.conn, member: entry.member }),
+					);
+				}
 			}).pipe(
 				Effect.catchCause((cause) => Effect.logWarning("Presence: refreshing failed", cause)),
 			);
 
 		const join = joinOver(bus, {
-			add: (topic, { conn, member }) =>
-				Effect.flatMap(
-					Clock.currentTimeMillis,
-					(now) => sql`
-						INSERT INTO space_presence (topic, conn, member, seen_at) VALUES (${topic}, ${conn}, ${member}, ${now})`,
-				),
-			remove: (topic, { conn }) =>
-				sql<{ conn: string }>`
-					DELETE FROM space_presence WHERE topic = ${topic} AND conn = ${conn} RETURNING conn`.pipe(
-					Effect.map((rows) => rows.length > 0),
-				),
+			add: (topic, { conn, member }) => store(topic, conn, member),
+			remove: (topic, { conn }) => remove(topic, conn),
 			list: (topic) =>
-				Effect.flatMap(
-					Clock.currentTimeMillis,
-					(now) => sql<{ conn: string; member: string }>`
-						SELECT conn, member FROM space_presence
-						WHERE topic = ${topic} AND seen_at >= ${now - PRESENCE_GONE_MILLIS}`,
+				Effect.flatMap(Clock.currentTimeMillis, (now) =>
+					Effect.map(entries(topic), (all) =>
+						all
+							.filter((entry) => entry.seen >= now - PRESENCE_GONE_MILLIS)
+							.map(({ conn, member }) => ({ conn, member })),
+					),
 				),
-			keep: (topic, { conn }) =>
+			keep: (topic, { conn, member }) =>
 				Effect.asVoid(
 					Effect.forkScoped(
-						Effect.repeat(Effect.delay(refresh(topic, conn), PRESENCE_REFRESH), Schedule.forever),
+						Effect.repeat(
+							Effect.delay(refresh(topic, conn, member), PRESENCE_REFRESH),
+							Schedule.forever,
+						),
 					),
 				),
 		});
