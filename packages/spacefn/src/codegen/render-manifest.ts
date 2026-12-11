@@ -19,6 +19,12 @@ export const renderManifest = (plan: AppPlan): string => {
 	};
 	const from = (file: string) => fromSpace(file, plan.out);
 
+	// The databases first: each puts its queries on its config/db.ts export, which a
+	// route may call as it loads.
+	const db = plan.db.map(
+		(d, i) =>
+			`\t\t{ name: ${str(d.name)}, driver: ${str(d.driver)}, binding: ${str(d.binding)}, ${d.open === "manual" ? 'open: "manual", ' : ""}module: ${use(`db${i}`, `./db/${d.name}.ts`)} },`,
+	);
 	const routes = plan.routes.map((route, i) => {
 		const fields = [
 			`path: ${str(route.path)}`,
@@ -50,10 +56,6 @@ export const renderManifest = (plan: AppPlan): string => {
 	);
 	const resources = plan.resources.map(({ exportName }) => `\t\t${exportName},`);
 	const queued = plan.queued.map((file, i) => `\t\t${use(`queued${i}`, from(file))},`);
-	const db = plan.db.map(
-		(d, i) =>
-			`\t\t{ name: ${str(d.name)}, driver: ${str(d.driver)}, binding: ${str(d.binding)}, ${d.open === "manual" ? 'open: "manual", ' : ""}module: ${use(`db${i}`, `./db/${d.name}.ts`)} },`,
-	);
 	// Observe's own Database, whose class is written by hand in spacefn.
 	if (plan.observe) {
 		imports.push('import { ObserveDb } from "spacefn/internal/observe";');

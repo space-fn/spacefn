@@ -67,11 +67,11 @@ describe("renderManifest", () => {
 			import { Greeting, ApiKey } from "../infra/env.ts";
 			import { Emails } from "../infra/queue.ts";
 			import { Main } from "../infra/db.ts";
+			import * as db0 from "./db/main.ts";
 			import * as route0 from "../app/routes/index.ts";
 			import * as route1 from "../app/routes/files/[...path].ts";
 			import * as route2 from "../app/routes/users/[id].ts";
 			import * as middleware0 from "../app/routes/_middleware.ts";
-			import * as db0 from "./db/main.ts";
 
 			export const manifest = {
 				name: "todo",
