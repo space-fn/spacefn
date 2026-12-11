@@ -42,6 +42,12 @@ describe("migrateSource", () => {
 		);
 	});
 
+	it("renames RateLimiterError to RateLimitStoreError", () => {
+		expect(migrateSource('import { RateLimit, RateLimiterError } from "spacefn";')).toBe(
+			'import { RateLimit, RateLimitStoreError as RateLimiterError } from "spacefn";',
+		);
+	});
+
 	it("renames the kit paths, keeping a renamed name as an alias", () => {
 		expect(
 			migrateSource('import "spacefn/ui/kit.css";\nimport { toast } from "spacefn/ui/client";'),
