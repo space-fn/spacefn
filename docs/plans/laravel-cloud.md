@@ -1,8 +1,18 @@
 # Plan: Bun on Laravel Cloud
 
-Delivers ADRs 0001 to 0009. Each slice is one merge to `main` that leaves `pnpm check` and `pnpm test` green, made of commits that each take two to three minutes to review. Later slices build on earlier ones, in this order.
+## Context
 
-## 1. Split out `spacefn/cloudflare`
+- Goal: `spacefn` runs on Bun and deploys to Laravel Cloud by default, and everything Cloudflare moves behind `spacefn/cloudflare` (ADR 0001).
+- Settled: Postgres (ADR 0002), Capabilities on Effect's Redis (ADR 0003), the Worker (ADR 0004), Channels over Valkey with SSE by default (ADR 0005), Resources in `config/` read from Cloud's `.env` keys (ADR 0006), Effect integrations first with **Native clients** exposed (ADR 0007), declared names (ADR 0008), Cloud's Logs first (ADR 0009). Terms are in `GLOSSARY.md`.
+- Constraints: Cloud's ingress is a proxy on 8080 forwarding to `PORT`; the file system is per replica and ephemeral; deploys send SIGTERM; WebSocket passthrough is undocumented.
+- Steps in one wave touch different files. A Bun step reads its env through Effect `Config` and doesn't wait for step 2, and `src/bun/app.ts` layer wiring conflicts are fixed when the wave merges.
+- Every step ends with `pnpm check` and `pnpm test` green. Commits follow AGENTS.md.
+
+## Wave 1
+
+### 1. Split out `spacefn/cloudflare`
+
+Status: todo. Area: `src/infra`, `src/cloudflare`, package exports, the CLI entry. Done when `spacefn` builds and tests with no Alchemy installed, and the Cloudflare examples pass on the new imports.
 
 - Move `src/infra/*` (Alchemy, Stack, `infra/` loading, the Cloudflare deploy and dev), `src/cloudflare/*`, App.make and `uses`, Durable Objects, Workflows, Database sets, libSQL and D1 behind `spacefn/cloudflare` and its subpaths.
 - `alchemy`, `@alchemy.run/*`, `@distilled.cloud/cloudflare`, `@effect/sql-libsql`, `sql-d1` and `sql-sqlite-do` become optional peers.
@@ -11,21 +21,40 @@ Delivers ADRs 0001 to 0009. Each slice is one merge to `main` that leaves `pnpm 
 - `starter-cloudflare`, `services-cloudflare` and `mini-*` keep passing, on the moved imports.
 - Bump Effect to 4.2.1.
 
-## 2. Config and `.env` on Bun
+## Wave 2 (parallel)
+
+### 2. Config and `.env` on Bun
+
+Status: todo. Area: `src/env.ts`, `src/resource.ts`, Bun boot, `key:generate`. Done when a Bun App boots from `config/` and `.env` and names every missing key at once.
 
 - Resources are declared in `config/` (`Database.make`, `Queue.make`, `Bucket.make`, `Env.string`), with no `infra/` and no App.make on Bun.
 - Load `.env`, then read Cloud's keys verbatim: `APP_KEY`, `APP_URL`, `APP_ENV`, `DATABASE_URL`, `DATABASE_URL_<NAME>`, `REDIS_URL`, `AWS_*`, `PORT`, `OTEL_*`. Missing required keys fail at boot, with one message listing all of them.
 - `bun space key:generate` writes `APP_KEY`.
 - `.env.example` comes from the declarations.
 
-## 3. Postgres on Bun
+### 3. Postgres on Bun
+
+Status: todo. Area: `src/postgres.ts`, `src/bun/db.ts`, migrate commands. Done when the tests pass on PGlite and on a real Postgres.
 
 - `@effect/sql-pg` on `DATABASE_URL`, with the Neon `-pooler` settings (no prepared-statement cache across connections). A second database goes on `DATABASE_URL_<NAME>`.
 - `@effect/sql-pglite` when `DATABASE_URL` is unset.
 - `bun space migrate` (the deploy command), plus `migrate:status` and `migrate:rollback`.
 - The `PgClient` is the Native client, reached from the Database declaration.
 
-## 4. Redis-backed Capabilities
+### 10. Logs for Laravel Cloud
+
+Status: todo. Area: `src/telemetry.ts`, a new Bun logger. Done when failures show up as one JSON line each with the stack.
+
+- A JSON logger to stdout, one object per line with `time`, `level` and `message`, plus the trace and span ids, the annotations and a pretty `Cause` with its stack.
+- Request, Job and command failures logged at `error`.
+- The `Otlp` export stays on `OTEL_EXPORTER_OTLP_ENDPOINT`.
+- Observe on Bun is opt-in, served by the App with its store in Postgres.
+
+## Wave 3 (parallel)
+
+### 4. Redis-backed Capabilities
+
+Status: todo. Area: `src/bun/{kv,lock,rate-limiter,bus,state}.ts`, maintenance. Done when each Capability's tests pass on memory and on a real Valkey.
 
 - `BunRedis.layer` from `REDIS_URL`, with Effect's memory stores when it is unset.
 - Kv and Cache on `Persistence`, RateLimiter on `effect/persistence/RateLimiter`.
@@ -34,14 +63,9 @@ Delivers ADRs 0001 to 0009. Each slice is one merge to `main` that leaves `pnpm 
 - Delete `src/bun/state.ts`, the libSQL State database.
 - `Redis` and `BunRedis` are the Native clients.
 
-## 5. Queue, the Worker and the schedule
+### 6. HTTP serving on Laravel Cloud
 
-- Queue on `PersistedQueue`'s Redis store, keeping delays, attempts, backoff, dead letters and Unique jobs (`deduplicate`).
-- Failed jobs, Chains and batches go in Postgres tables, with `bun space queue:failed`, `queue:retry` and `queue:flush`.
-- `bun space work` runs every consumer and the schedule, one Lock per tick, and shuts down cleanly on SIGTERM.
-- `bun space schedule:run <name>` runs one scheduled task, for Cloud's scheduler.
-
-## 6. HTTP serving on Laravel Cloud
+Status: todo. Area: `src/bun/{serve,http,static}.ts`, build and dev commands. Done when `bun space serve` answers `/up` on `PORT` and `space dev` runs web and the Worker in one process.
 
 - `bun space serve` runs on `BunHttpServer`, bound to `PORT` on `::`.
 - Built-in `/up` that doesn't touch the database.
@@ -49,7 +73,9 @@ Delivers ADRs 0001 to 0009. Each slice is one merge to `main` that leaves `pnpm 
 - `bun space build` produces the server bundle and assets.
 - `space dev` runs web and the Worker in one process, on PGlite and memory, with `.env` optional.
 
-## 7. Bucket on Bun
+### 7. Bucket on Bun
+
+Status: todo. Area: `src/bun/blob.ts`, storage URLs, images. Done when upload, signed URL, presign and variants pass on the file system and on S3.
 
 - Bun's `S3Client` on `AWS_BUCKET`, `AWS_ENDPOINT_URL`, `AWS_REGION`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (Cloud's R2), with the local file system when they're unset.
 - Signed URLs via spacefn's own route and `APP_KEY`, and direct uploads via S3 presigning.
@@ -57,39 +83,57 @@ Delivers ADRs 0001 to 0009. Each slice is one merge to `main` that leaves `pnpm 
 - Image variants are made with `sharp` and stored in the Bucket.
 - The `S3Client` is the Native client.
 
-## 8. Realtime on Bun
+## Wave 4 (parallel)
+
+### 5. Queue, the Worker and the schedule
+
+Status: todo. Area: `src/bun/{queue,scheduler,failed-jobs}.ts`, `src/jobs`, work and queue commands. Done when a Job goes through `bun space work`, fails into Postgres and retries.
+
+- Queue on `PersistedQueue`'s Redis store, keeping delays, attempts, backoff, dead letters and Unique jobs (`deduplicate`).
+- Failed jobs, Chains and batches go in Postgres tables, with `bun space queue:failed`, `queue:retry` and `queue:flush`.
+- `bun space work` runs every consumer and the schedule, one Lock per tick, and shuts down cleanly on SIGTERM.
+- `bun space schedule:run <name>` runs one scheduled task, for Cloud's scheduler.
+
+### 8. Realtime on Bun
+
+Status: todo. Area: `src/realtime`, Bun Channel transport. Done when a Channel message reaches clients connected to two processes.
 
 - Channels over `BunHttpServer`, SSE by default and WebSocket (`BunSocketServer`) opt-in, fanned out across replicas by `Redis` publish and subscribe.
 - Clients reconnect and resume after a deploy's SIGTERM, and close streams cleanly on shutdown.
 - Presence in Valkey hashes, kept alive by heartbeats.
 
-## 9. Mail and inbound on Bun
+### 9. Mail and inbound on Bun
+
+Status: todo. Area: `src/services` mail drivers, inbound route. Done when a mail goes out through each driver in tests and the Inbox route verifies signatures.
 
 - Mailer drivers for Resend (Cloud's email) and SES over `HttpClient`, and a log driver for dev.
 - Inbox as a signed inbound webhook route.
 
-## 10. Logs for Laravel Cloud
+## Wave 5
 
-- A JSON logger to stdout, one object per line with `time`, `level` and `message`, plus the trace and span ids, the annotations and a pretty `Cause` with its stack.
-- Request, Job and command failures logged at `error`.
-- The `Otlp` export stays on `OTEL_EXPORTER_OTLP_ENDPOINT`.
-- Observe on Bun is opt-in, served by the App with its store in Postgres.
+### 11. `npm create spacefn` and the starter
 
-## 11. `npm create spacefn` and the starter
+Status: todo. Area: `packages/create-spacefn`, `examples/`. Done when `npm create spacefn` makes a Bun app that passes `pnpm check` and `pnpm test`.
 
 - The scaffold asks Bun (Laravel Cloud, the default) or Cloudflare.
 - The Bun template has `config/`, `console/`, `.env.example` and `bun.lock`, and no `infra/` and no Alchemy.
 - Rename `starter-bun` to `starter`. Remove `services-bun` and the Docker Bun deploy.
 - The README gives the Cloud settings: build `bun install && bun space build`, deploy `bun space migrate`, start `bun space serve`, worker `bun space work`, health check `/up`.
 
-## 12. Docs and release
+## Wave 6
+
+### 12. Docs and release
+
+Status: todo. Area: `packages/docs`, `site/`, glossary, release. Done when `pnpm check` and `pnpm test` pass on the whole repo, the docs build, and the release is published.
 
 - Rewrite the docs site's Getting started and Deploy pages for Laravel Cloud, and move the Cloudflare pages under a Cloudflare section.
 - Fix the glossary's Atomic write entry.
 - Release a minor version, with the import moves listed in the changelog.
 
-## Verification
+## Final check
 
 - Every slice: `pnpm check` and `pnpm test`.
 - Slices 3 to 5 also run their tests against real Postgres and Valkey (Docker in CI) as well as PGlite and memory.
 - After slice 11: deploy `starter` to a Laravel Cloud environment and check `/up`, a migration, a queued Job through the Worker, an upload to the Bucket, a Channel over SSE and over WebSocket across two replicas and a redeploy, and an error showing in Cloud's Logs.
+
+Landing: merge
