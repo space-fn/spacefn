@@ -76,7 +76,7 @@ Commands run `space` in a terminal at the App's root. They go through the projec
 
 ## Activation
 
-The extension activates for workspaces containing `infra/app.ts`, and for SQL, JS and TS files. Language features treat the nearest folder whose `package.json` depends on `spacefn` as the App's root. Commands run in the folder that holds `infra/app.ts`.
+The extension activates for workspaces containing `configs/vite.ts`, and for SQL, JS and TS files. Language features treat the nearest folder whose `package.json` depends on `spacefn` as the App's root. Commands run in the folder that holds `configs/vite.ts`.
 
 ## Installation
 

@@ -1,6 +1,6 @@
 /**
  * Running `space` the way the project does: through its own package manager, never `npx`,
- * from the folder that holds `infra/app.ts`. Pure, so it is testable without VS Code.
+ * from the folder that holds `configs/vite.ts`. Pure, so it is testable without VS Code.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -142,7 +142,7 @@ export function migrateArgs({ db, pretend, seed, fresh }: MigrateOptions = {}): 
 	];
 }
 
-/** The App folder holding `file`: the nearest folder above it with an `infra/app.ts`. */
+/** The App folder holding `file`: the nearest folder above it with a `configs/vite.ts`. */
 export function appRootOf(file: string, roots: readonly string[]): string | undefined {
 	return [...roots]
 		.sort((a, b) => b.length - a.length)

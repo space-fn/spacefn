@@ -13,9 +13,9 @@ import {
 	type MigrateOptions,
 } from "./cli";
 
-/** Every App in the workspace: each folder with an `infra/app.ts`. */
+/** Every App in the workspace: each folder with a `configs/vite.ts`. */
 async function appRoots(): Promise<string[]> {
-	const found = await vscode.workspace.findFiles("**/infra/app.ts", "**/node_modules/**");
+	const found = await vscode.workspace.findFiles("**/configs/vite.ts", "**/node_modules/**");
 	return [...new Set(found.map((uri) => path.dirname(path.dirname(uri.fsPath))))].sort();
 }
 
@@ -39,7 +39,7 @@ const terminals = new Map<string, vscode.Terminal>();
 async function runSpace(args: string[], hint?: string): Promise<void> {
 	const root = await pickApp(hint);
 	if (!root) {
-		void vscode.window.showWarningMessage("spacefn: no App here (no infra/app.ts).");
+		void vscode.window.showWarningMessage("spacefn: no App here (no configs/vite.ts).");
 		return;
 	}
 	let terminal = terminals.get(root);
