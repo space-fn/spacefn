@@ -44,7 +44,7 @@ export default app(manifest, {
 
 The first three are in every new app:
 
-- **`platform(manifest)`** gives this Platform's Kv, Blob, Queue, Bus, RateLimiter, HttpClient and database connections.
+- **`platform(manifest)`** gives this Platform's Kv, Bucket, Queue, Bus, RateLimiter, HttpClient and database connections.
 - **`resources(manifest)`** reads the env variables and opens the databases `config/` declares, migrating them as `Database.make` says.
 - **`telemetry(manifest)`** exports traces, logs and metrics over OTLP, once `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 

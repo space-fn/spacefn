@@ -65,7 +65,7 @@ export default Migration.make((schema) =>
 			t.id();
 			t.foreignId("todo_id").constrained().cascadeOnDelete();
 			t.string("name");
-			t.string("key"); // where the file is in Blob
+			t.string("key"); // where the file is in its Bucket
 		}),
 );
 ```

@@ -33,11 +33,11 @@ A spacefn app on Bun deploys to [Laravel Cloud](https://cloud.laravel.com) from 
 
 Each resource Cloud attaches sets variables, and spacefn reads them. Without one, the app falls back to something that needs no server, which is what you want locally and fine for a first deploy:
 
-| Resource       | Variables it sets                                           | What spacefn runs on it                                | Without it                       |
-| -------------- | ----------------------------------------------------------- | ------------------------------------------------------ | -------------------------------- |
-| Postgres       | `DATABASE_URL`                                              | the `main` database; `DATABASE_URL_<NAME>` for another | PGlite, in the instance's disk   |
-| Redis (Valkey) | `REDIS_URL`                                                 | the queues, `Kv`, `Cache`, `Lock`, rate limits, `Bus`  | memory, in the one process       |
-| Object storage | `AWS_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_ENDPOINT_URL`, etc. | every `Bucket`, each under its own prefix, and `Blob`  | a folder, in the instance's disk |
+| Resource       | Variables it sets                                           | What spacefn runs on it                                               | Without it                       |
+| -------------- | ----------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------- |
+| Postgres       | `DATABASE_URL`                                              | the `main` database; `DATABASE_URL_<NAME>` for another                | PGlite, in the instance's disk   |
+| Redis (Valkey) | `REDIS_URL`                                                 | the queues, `Kv`, `Cache`, `Lock`, rate limits, `Bus`                 | memory, in the one process       |
+| Object storage | `AWS_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_ENDPOINT_URL`, etc. | every `Bucket`, each under its own prefix; `AWS_URL` for a public one | a folder, in the instance's disk |
 
 An instance's disk is gone after the next deploy, so attach Postgres before the app keeps anything that matters, and object storage before it takes uploads.
 
@@ -79,7 +79,7 @@ Besides the app's own, from `config/`:
 | `PORT`, `HOST`        | `3000`, all (`::`)          | Where the web server listens; Cloud sets `PORT`                  |
 | `DATABASE_URL`        | PGlite in the data dir      | The `main` database; `DATABASE_URL_<NAME>` for another           |
 | `REDIS_URL`           | memory                      | Queues, `Kv`, `Cache`, `Lock`, rate limits and `Bus`             |
-| `AWS_BUCKET`, `AWS_*` | a folder in the data dir    | Object storage for buckets and `Blob`                            |
+| `AWS_BUCKET`, `AWS_*` | a folder in the data dir    | Object storage for buckets; `AWS_URL` gives `Bucket.url`         |
 | `SPACE_ROLE`          | unset: web, with the others | `web`, `work`, `jobs` or `schedule`: run one part per process    |
 | `SPACE_DATA_DIR`      | `.space/data`               | Where PGlite, local buckets and libSQL files go without a server |
 

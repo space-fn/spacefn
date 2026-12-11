@@ -12,7 +12,7 @@ Tests sit next to the code they test, as `*.test.ts`: a feature's in its `module
 bun run test
 ```
 
-A test boots the app the way it runs. `testApp(entry)` loads `app/entry.ts`, with every service it lists, on the **memory Platform**: under Vitest, the plugin makes `spacefn/platform` give Kv, Blob, Queue, Bus, RateLimiter and Mail in memory, and a fresh in-memory SQLite database for each of the App's databases, with every migration applied. Tests are Effects, so they use `it.effect` from `@effect/vitest`. In a Cloudflare Stack of several Apps, each test boots the App it names, so `testApp(Admin)` loads `app/admin/entry.ts`.
+A test boots the app the way it runs. `testApp(entry)` loads `app/entry.ts`, with every service it lists, on the **memory Platform**: under Vitest, the plugin makes `spacefn/platform` give Kv, Bucket, Queue, Bus, RateLimiter and Mail in memory, and a fresh in-memory SQLite database for each of the App's databases, with every migration applied. Tests are Effects, so they use `it.effect` from `@effect/vitest`. In a Cloudflare Stack of several Apps, each test boots the App it names, so `testApp(Admin)` loads `app/admin/entry.ts`.
 
 ```ts [modules/todos/todos.test.ts]
 import { describe, expect, it } from "@effect/vitest";
@@ -179,7 +179,7 @@ const app = yield* testApp(entry, {
 
 ## Without an App
 
-Code in `lib/` that uses no service needs no App: test it as a plain function, with `it` from Vitest. Code that uses a Capability can take the memory Platform's ones directly: `memoryCapabilities` from `spacefn/testing` is `Kv`, `Blob`, `Queue`, `Bus`, `RateLimiter` and `Mail` in memory.
+Code in `lib/` that uses no service needs no App: test it as a plain function, with `it` from Vitest. Code that uses a Capability can take the memory Platform's ones directly: `memoryCapabilities` from `spacefn/testing` is `Kv`, `Bucket`, `Queue`, `Bus`, `RateLimiter` and `Mail` in memory.
 
 Time-based code (TTLs, rate-limit windows, schedules) follows Effect's `Clock`, and `it.effect` runs on a `TestClock`: `TestClock.adjust("2 minutes")` moves it.
 

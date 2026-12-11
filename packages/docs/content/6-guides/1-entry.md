@@ -57,11 +57,11 @@ The rest of this page goes through each option.
 
 The app's services, in order. Each layer can use the ones listed before it, and routes, pages, Jobs and scheduled tasks can use them all.
 
-| Piece                 | What it gives                                                                                                                                                                            |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `platform(manifest)`  | The Platform's `Kv`, `Blob`, `Queue`, `Bus`, `RateLimiter`, an `HttpClient`, and how databases connect. On Cloudflare also the Worker's vars and secrets as config, and `CloudflareEnv`. |
-| `resources(manifest)` | Every Resource the App uses: env variables from `config/env.ts`, read and checked when the app starts; databases from `config/db.ts`, migrated as `Database.make` says; queues.          |
-| `telemetry(manifest)` | Traces, logs and metrics to [Observe](10-observe.md) when the App uses it, and over OTLP once `OTEL_EXPORTER_OTLP_ENDPOINT` is set.                                                      |
+| Piece                 | What it gives                                                                                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `platform(manifest)`  | The Platform's `Kv`, `Bucket`, `Queue`, `Bus`, `RateLimiter`, an `HttpClient`, and how databases connect. On Cloudflare also the Worker's vars and secrets as config, and `CloudflareEnv`. |
+| `resources(manifest)` | Every Resource the App uses: env variables from `config/env.ts`, read and checked when the app starts; databases from `config/db.ts`, migrated as `Database.make` says; queues.            |
+| `telemetry(manifest)` | Traces, logs and metrics to [Observe](10-observe.md) when the App uses it, and over OTLP once `OTEL_EXPORTER_OTLP_ENDPOINT` is set.                                                        |
 
 Your own services go after them, so they can use everything above, as `MailDriver.resend(...)` does above. See [Your own services](6-services.md#your-own-services).
 

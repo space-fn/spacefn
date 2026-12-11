@@ -12,7 +12,7 @@ An app runs on **Bun**, deployed to [Laravel Cloud](5-deployment/1-laravel-cloud
 
 **Where to start.** Read [Getting started](1-getting-started.md) to make an app and change it, then [Conventions](2-conventions.md) for the rules. After that, read what you need. [Best practices](3-best-practices.md) says how to keep an app easy to change as it grows.
 
-**One app throughout.** The examples on these pages build on the todo app that `bun create spacefn` makes. They add what a real app needs, one page at a time: users who sign in, reminders sent by a background Job, attachments in a Blob store. So code on one page fits with code on the next.
+**One app throughout.** The examples on these pages build on the todo app that `bun create spacefn` makes. They add what a real app needs, one page at a time: users who sign in, reminders sent by a background Job, attachments in a Bucket. So code on one page fits with code on the next.
 
 **Folders.** A page for each folder and file of an app, to browse like a map: [`config/`](4-folders/0-config.md), [`app/`](4-folders/1-app/index.md) and its [`entry.ts`](4-folders/1-app/1-entry.md), [`routes/`](4-folders/1-app/2-routes.md), [`assets/`](4-folders/1-app/6-assets.md) and [`public/`](4-folders/1-app/9-public.md); then [`database/`](4-folders/1-database.md), [`modules/`](4-folders/2-modules.md), [`lib/`](4-folders/3-lib.md), [`docs/`](4-folders/5-docs.md), [`configs/`](4-folders/6-configs.md), [`.space/`](4-folders/7-space.md), [`.env`](4-folders/8-env.md) and [`package.json`](4-folders/9-package-json.md). [See them all](4-folders/index.md).
 
@@ -33,7 +33,7 @@ An app runs on **Bun**, deployed to [Laravel Cloud](5-deployment/1-laravel-cloud
 | [Pages](6-guides/3-pages.md)                        | Pages: params, access, Queries and Commands, Datastar pages               |
 | [Frontend](6-guides/4-frontend.md)                  | Effect UI pages, server queries and commands, the head, CSS               |
 | [Database](6-guides/5-database.md)                  | Migrations, typed SQL queries, drivers, a database per tenant             |
-| [Services](6-guides/6-services.md)                  | Kv, Blob, Queue, Bus, rate limits, and what backs them per Platform       |
+| [Services](6-guides/6-services.md)                  | Kv, Bucket, Queue, Bus, rate limits, and what backs them per Platform     |
 | [Jobs, Events and the schedule](6-guides/7-jobs.md) | Background Jobs, Events, scheduled tasks and Mail                         |
 | [Auth](6-guides/8-auth.md)                          | make:auth, sessions, passwords, rate limiting, TOTP, signed tokens, OAuth |
 | [Testing](6-guides/9-testing.md)                    | Testing modules, pages and routes in memory                               |

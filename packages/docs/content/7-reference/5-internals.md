@@ -112,7 +112,7 @@ flowchart TB
   MR --> J["Jobs and schedule<br/>the same services, outside a request"]
 ```
 
-`services` are Effect Layers, built in order: each can use the ones before it. `platform(manifest)` provides Kv, Blob, Queue, Bus, RateLimiter, Lock, Mail and how databases connect, backed on Bun by Redis, Postgres and object storage (memory, PGlite and a folder without them), or by Cloudflare bindings. `resources(manifest)` provides what `config/` exports. `telemetry(manifest)` adds the tracer, logger and metrics exporter.
+`services` are Effect Layers, built in order: each can use the ones before it. `platform(manifest)` provides Kv, Bucket, Queue, Bus, RateLimiter, Lock, Mail and how databases connect, backed on Bun by Redis, Postgres and object storage (memory, PGlite and a folder without them), or by Cloudflare bindings. `resources(manifest)` provides what `config/` exports. `telemetry(manifest)` adds the tracer, logger and metrics exporter.
 
 All of it is built once into a `ManagedRuntime`: once per Worker isolate on the first event, or once per Bun process at start. Every request, Job and scheduled task then runs on that one runtime, so a database pool or an HTTP client is shared, never made per request.
 

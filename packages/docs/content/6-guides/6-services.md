@@ -8,20 +8,20 @@ spacefn gives every app five services for the things most apps need: small value
 
 Call them through their class, such as `yield* Kv.get(key)`. What backs them depends on where the app runs. `yield* Kv` gives the whole service, to pass around.
 
-| Service     | What it's for                           | Bun                                     | Cloudflare                 |
-| ----------- | --------------------------------------- | --------------------------------------- | -------------------------- |
-| `Kv`        | strings by key, with an optional expiry | Redis                                   | Workers KV                 |
-| `Blob`      | files and uploads                       | object storage, or `.space/data/blob`   | R2                         |
-| `Queue`     | background jobs                         | Redis, and Postgres for the failed ones | Cloudflare Queues          |
-| `Bus`       | change notices to live pages            | Redis pub/sub                           | a Durable Object per topic |
-| `RateLimit` | counting hits per key                   | Redis                                   | a Durable Object per key   |
-| `Lock`      | one holder at a time per key            | Redis                                   | a Durable Object per key   |
+| Service     | What it's for                           | Bun                                      | Cloudflare                 |
+| ----------- | --------------------------------------- | ---------------------------------------- | -------------------------- |
+| `Kv`        | strings by key, with an optional expiry | Redis                                    | Workers KV                 |
+| `Bucket`    | files and uploads                       | object storage, or `.space/data/buckets` | R2                         |
+| `Queue`     | background jobs                         | Redis, and Postgres for the failed ones  | Cloudflare Queues          |
+| `Bus`       | change notices to live pages            | Redis pub/sub                            | a Durable Object per topic |
+| `RateLimit` | counting hits per key                   | Redis                                    | a Durable Object per key   |
+| `Lock`      | one holder at a time per key            | Redis                                    | a Durable Object per key   |
 
-More are built on them: a [`Bucket`](#buckets) of your own, typed [`Cache`](#cache) entries and [Features](#features) on `Kv`, an [`Http`](#http) client and [encryption](#encryption). Email has its own service, `Mail`; see [Mail](7-jobs.md#mail).
+More are built on them: typed [`Cache`](#cache) entries and [Features](#features) on `Kv`, an [`Http`](#http) client and [encryption](#encryption). Email has its own service, `Mail`; see [Mail](7-jobs.md#mail).
 
-On Cloudflare, the Platform creates the KV namespace and the R2 bucket behind `Kv` and `Blob` for every App (R2 must be enabled on the account).
+On Cloudflare, the Platform creates the KV namespace behind `Kv` for every App, and an R2 bucket for each `Bucket` it uses (R2 must be enabled on the account).
 
-On Bun, the web server, the Jobs and the schedule can run in separate processes, so these services keep their data in Redis at `REDIS_URL`, which they share. Without it, as locally, they keep it in memory and everything runs in one process. Blob is object storage at `AWS_BUCKET`, or a folder without it. See [Laravel Cloud](../5-deployment/1-laravel-cloud.md#what-to-attach).
+On Bun, the web server, the Jobs and the schedule can run in separate processes, so these services keep their data in Redis at `REDIS_URL`, which they share. Without it, as locally, they keep it in memory and everything runs in one process. Buckets are object storage at `AWS_BUCKET`, or folders without it. See [Laravel Cloud](../5-deployment/1-laravel-cloud.md#what-to-attach).
 
 ## Kv
 
@@ -44,62 +44,9 @@ The stores have their own limits, so keep keys and values small enough for the t
 | Cloudflare | 512 bytes, not empty, not `.` or `..` | 25 MB    |
 | Bun        | no limit                              | no limit |
 
-## Blob
-
-`Blob` keeps files. The todo app stores each attachment under its todo:
-
-```ts [modules/todos/attachments.ts]
-import { Effect } from "effect";
-import { Blob, Upload } from "spacefn";
-
-export const attach = (todoId: number, upload: File) =>
-	Effect.gen(function* () {
-		// The file's `name` is the uploader's own text (`../../x`, a line break), so clean it for the key.
-		const key = `attachments/${todoId}/${Upload.safeName(upload)}`;
-		const bytes = new Uint8Array(yield* Effect.promise(() => upload.arrayBuffer()));
-		yield* Blob.put(key, bytes, { contentType: upload.type });
-		return key;
-	});
-```
-
-```ts
-const file = yield* Blob.get(key); // Option<{ body, size, contentType, uploadedAt }>
-const keys = yield* Blob.list({ prefix: `attachments/${todoId}/`, limit: 100 });
-yield* Blob.delete(key);
-```
-
-`Blob.list` returns keys in key order, and without a `limit` it returns every key under the prefix, so give one when the prefix can grow. An empty key is refused. Keep keys apart by more than their case: on Bun the objects are files, and a file system that ignores case (macOS by default) holds `A.png` and `a.png` as one.
-
-To send a stored object to a browser, return `Blob.download(object)` from the handler. A file a user uploaded is theirs, not the App's, so it is a download by default, and it is never served as a page: HTML, SVG, XML and scripts go out as `application/octet-stream`, with `nosniff` and a sandbox policy.
-
-```ts
-const file = yield* Blob.get(attachment.key);
-if (Option.isNone(file)) return yield* new NotFound();
-return Blob.download(file.value, { filename: attachment.name, inline: true });
-```
-
-`inline: true` shows it in the page, and only for images, audio, video, PDF and plain text; anything else is still a download. Without `filename` the name is the last part of the key. It works for a Bucket's objects too.
-
-### Large files
-
-`get` reads the whole object into memory, and `put` takes it whole. For a file too big for that, `open` gives a stream with its size, and `put` takes a stream with the `size` it adds up to:
-
-```ts
-const opened = yield* Blob.open(key); // Option<{ stream, size, contentType, uploadedAt }>
-if (Option.isNone(opened)) return yield* new NotFound();
-return Blob.download(opened.value); // streams it, with its Content-Length
-
-yield* Blob.put(key, Stream.fromReadableStream({ evaluate: () => file.stream(), onError }), {
-	size: file.size,
-	contentType: file.type,
-});
-```
-
-The size is needed up front: R2 takes a stream only with its length. A stream that ends short of `size`, or runs past it, fails the `put` with a `BlobError`, and the object that was there stays as it was.
-
 ## Buckets
 
-`Blob` is one store every App shares. A bucket is a store of its own, a Resource declared in `config/storage.ts`, that, in a Cloudflare Stack, only the Apps listing it in `uses` can reach. Use one to keep users' files apart from an admin App, say:
+A **bucket** keeps files. Declare one in `config/storage.ts`; in a Cloudflare Stack, only the Apps listing it in `uses` can reach it, so a second bucket keeps users' files apart from an admin App, say:
 
 ```ts [config/storage.ts]
 import { Bucket } from "spacefn";
@@ -107,12 +54,71 @@ import { Bucket } from "spacefn";
 export const Attachments = Bucket.make("attachments");
 ```
 
-```ts
-yield* Attachments.put(key, bytes, { contentType: "application/pdf" });
-const file = yield* Attachments.get(key); // Option<{ body, size, contentType, uploadedAt }>
+The todo app stores each attachment under its todo:
+
+```ts [modules/todos/attachments.ts]
+import { Effect } from "effect";
+import { Upload } from "spacefn";
+
+import { Attachments } from "#config/storage.ts";
+
+export const attach = (todoId: number, upload: File) =>
+	Effect.gen(function* () {
+		// The file's `name` is the uploader's own text (`../../x`, a line break), so clean it for the key.
+		const key = `${todoId}/${Upload.safeName(upload)}`;
+		const bytes = new Uint8Array(yield* Effect.promise(() => upload.arrayBuffer()));
+		yield* Attachments.put(key, bytes, { contentType: upload.type });
+		return key;
+	});
 ```
 
-It has `Blob`'s methods. A deploy makes it an R2 bucket on Cloudflare; on Bun it's a folder, `.space/data/buckets/attachments`. In tests it's in memory.
+```ts
+const file = yield* Attachments.get(key); // Option<Blob>: { key, body, size, contentType, uploadedAt }
+const keys = yield* Attachments.list({ prefix: `${todoId}/`, limit: 100 });
+yield* Attachments.delete(key);
+```
+
+A deploy makes it an R2 bucket on Cloudflare. On Bun it is under `<name>/` in the object storage at `AWS_BUCKET` (one Laravel Cloud bucket holds them all), or a folder, `.space/data/buckets/attachments`. In tests it's in memory.
+
+`list` returns keys in key order, and without a `limit` it returns every key under the prefix, so give one when the prefix can grow. An empty key is refused, and so is one ending in `.html` on Bun, since Laravel Cloud deletes those. Keep keys apart by more than their case: on Bun the objects are files, and a file system that ignores case (macOS by default) holds `A.png` and `a.png` as one.
+
+To send a stored object to a browser, return `Bucket.download(object)` from the handler. A file a user uploaded is theirs, not the App's, so it is a download by default, and it is never served as a page: HTML, SVG, XML and scripts go out as `application/octet-stream`, with `nosniff` and a sandbox policy.
+
+```ts
+const file = yield* Attachments.get(attachment.key);
+if (Option.isNone(file)) return yield* new NotFound();
+return Bucket.download(file.value, { filename: attachment.name, inline: true });
+```
+
+`inline: true` shows it in the page, and only for images, audio, video, PDF and plain text; anything else is still a download. Without `filename` the name is the last part of the key.
+
+### Large files
+
+`get` reads the whole object into memory, and `put` takes it whole. For a file too big for that, `open` gives a stream with its size, and `put` takes a stream with the `size` it adds up to:
+
+```ts
+const opened = yield* Attachments.open(key); // Option<{ stream, size, contentType, uploadedAt }>
+if (Option.isNone(opened)) return yield* new NotFound();
+return Bucket.download(opened.value); // streams it, with its Content-Length
+
+yield* Attachments.put(key, Stream.fromReadableStream({ evaluate: () => file.stream(), onError }), {
+	size: file.size,
+	contentType: file.type,
+});
+```
+
+The size is needed up front: R2 takes a stream only with its length. A stream that ends short of `size`, or runs past it, fails the `put` with a `BlobError`, and the object that was there stays as it was.
+
+### Public URLs
+
+For files anyone may read, such as avatars, attach a public bucket on Laravel Cloud: it sets `AWS_URL`. `url` gives the object's address there, and the browser fetches it from the store, not the App:
+
+```ts
+const src = yield* Avatars.url(`${user.id}.png`);
+// "https://<your bucket's URL>/avatars/42.png"
+```
+
+Without `AWS_URL` it fails with a `BlobError`. For a private file, use a signed URL.
 
 ### Signed URLs
 
@@ -123,7 +129,7 @@ const url = yield* Attachments.signedUrl(key, { expiresIn: "15 minutes" });
 // "/_space/blob/attachments/invoices%2F42.pdf?exp=1765180800&sig=…"
 ```
 
-It's the App's own path, relative to its origin, signed with `APP_KEY`; a link signed with a key in `APP_PREVIOUS_KEYS` still works after a rotation. The App serves it the way `Blob.download` would, so add `inline: true` to show it in the page. Changing the key, the expiry or the bucket in the link makes it a 403, and the App serves only the buckets it lists in `uses`. The App streams the object.
+It's the App's own path, relative to its origin, signed with `APP_KEY`; a link signed with a key in `APP_PREVIOUS_KEYS` still works after a rotation. The App serves it the way `Bucket.download` would, so add `inline: true` to show it in the page. Changing the key, the expiry or the bucket in the link makes it a 403, and the App serves only the buckets it lists in `uses`. The App streams the object.
 
 ### Direct uploads
 
