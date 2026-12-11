@@ -45,7 +45,7 @@ const infraError = (code: string, message: string, hint: string, file = INFRA_FI
 
 /** `<dir>/*.ts`, `app.ts` last so a Resource is found where it is declared. */
 const tsFiles = (root: string, dir: string) =>
-	readdirSync(join(root, dir))
+	(existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : [])
 		.filter((file) => file.endsWith(".ts") && !file.endsWith(".d.ts") && !file.includes(".test."))
 		.sort((a, b) => Number(a === "app.ts") - Number(b === "app.ts") || a.localeCompare(b, "en"))
 		.map((file) => `${dir}/${file}`);
@@ -90,7 +90,8 @@ export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> 
 		const exported = new Map<string, Omit<UsedResource, "info">>();
 		const databases = new Map<string, DatabaseInfo>();
 		let stack: StackInfo | undefined;
-		for (const file of tsFiles(root, "infra")) {
+		// A Stack's Resources may sit in config/, beside infra/app.ts, as on Bun.
+		for (const file of [...tsFiles(root, "infra"), ...tsFiles(root, CONFIG_DIR)]) {
 			const module = yield* importFile(root, file);
 			for (const [exportName, value] of Object.entries(module)) {
 				if (!isResource(value)) continue;
@@ -128,8 +129,8 @@ export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> 
 				if (!at)
 					return yield* infraError(
 						"INFRA_UNEXPORTED",
-						`App ${meta.name} uses ${info.key}, which no infra/ file exports`,
-						"Export it from a file in infra/, e.g. export const Emails = Queue.make(...) in infra/queue.ts.",
+						`App ${meta.name} uses ${info.key}, which no infra/ or config/ file exports`,
+						"Export it from a file in config/, e.g. export const Emails = Queue.make(...) in config/queue.ts.",
 					);
 				// The App imports the file a Resource is in, and infra/app.ts holds the deploy's code.
 				if (at.file === INFRA_FILE)
