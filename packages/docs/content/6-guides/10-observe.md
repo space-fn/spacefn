@@ -27,6 +27,8 @@ export const Web = App.make("web", { uses: [Main, Todos, Dashboard] });
 export default Stack.make("todo", { platform: Cloudflare, apps: [Web, Dashboard] });
 ```
 
+On Bun, with no Stack, declare it in `config/observe.ts` instead. The App reports to it, and Observe is an App of its own: build it with `bun space build --app observe`, into `dist/observe/`, and deploy it as a second Laravel Cloud application from the same repository. Set `OBSERVE_TOKEN` on both, and `SPACE_OBSERVE_URL` on the App to Observe's URL. Observe keeps its Database in the Postgres at `DATABASE_URL_OBSERVE`, or in PGlite in the data folder without one. Laravel Cloud's own Logs and Metrics work without it.
+
 An App that doesn't list it sends nothing to it. `telemetry(manifest)` in `app/entry.ts` does the sending; it still honours `OTEL_EXPORTER_OTLP_ENDPOINT`, so you can report to Observe and another OpenTelemetry backend at once.
 
 `space dev` runs Observe beside your Apps, at `http://localhost:4318/`, or on the port after the one you give `--port`. It keeps every trace there, in a SQLite file in `.space/`, and opens without a token while `OBSERVE_TOKEN` isn't set. Its Mail screen shows the mail an App without a Mail driver sent, in dev only, and each mail's log line says where: `Mail to ada@example.com: Reset your password (preview at http://localhost:4318/mail)`.
@@ -120,7 +122,7 @@ Exception groups live in Observe's own Database. Spans, logs and metrics go to a
 | ----------- | ------------------------------------------------------------ |
 | `space dev` | SQLite, in `.space/`, every trace kept                       |
 | Cloudflare  | Basin: Pipelines into Iceberg tables on R2, read with R2 SQL |
-| Bun         | SQLite, Observe's own Database on the data volume            |
+| Bun         | Observe's own Database: Postgres, or PGlite without one      |
 
 ```mermaid
 flowchart TD
@@ -129,10 +131,10 @@ flowchart TD
   ch -->|yes| clickhouse["ClickHouse"]
   ch -->|no| cf{"On Cloudflare?"}
   cf -->|yes| basin["Basin: Pipelines → Iceberg on R2,<br/>read with R2 SQL"]
-  cf -->|no| own["SQLite: Observe's own Database"]
+  cf -->|no| own["Observe's own Database: Postgres"]
 ```
 
-SQLite suits a small host, such as a Raspberry Pi. For more telemetry than it keeps up with, give Observe a ClickHouse `store`: with no URL, the deploy runs a ClickHouse container on a network only Observe reaches; with a URL, given as a secret, it is a server of your own:
+Observe's own Database suits a small App. For more telemetry than it keeps up with, give Observe a ClickHouse `store`: with no URL, the deploy runs a ClickHouse container on a network only Observe reaches; with a URL, given as a secret, it is a server of your own:
 
 ```ts [infra/observe.ts]
 import { Env } from "spacefn";

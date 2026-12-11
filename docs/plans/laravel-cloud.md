@@ -110,16 +110,18 @@ Status: done (8c1e798b). Area: `src/realtime`, Bun Channel transport. Done when 
 
 ### 9. Mail and inbound on Bun
 
-Status: todo. Area: `src/services` mail drivers, inbound route. Done when a mail goes out through each driver in tests and the Inbox route verifies signatures.
+Status: done (0b0c0b33, 8d681401, 75430331). Area: `src/services` mail drivers, inbound route. Done when a mail goes out through each driver in tests and the Inbox route verifies signatures.
 
 - Mailer drivers for Resend (Cloud's email) and SES over `HttpClient`, and a log driver for dev.
 - Inbox as a signed inbound webhook route.
+- Done: Resend, SES and SMTP drivers were already there. A deployed Bun App now takes inbound mail at `POST /_space/inbox`, signed the Standard Webhooks way with `INBOX_SECRET`, and refuses a bad signature with 401.
 
 ### 13. Observe on Bun
 
-Status: todo. Area: `src/observe`, its Bun store. Done when an opt-in App serves Observe and its traces and logs land in Postgres (PGlite locally).
+Status: done (a758d7ef, 5b3f58f8 and the commits after). Area: `src/observe`, its Bun store. Done when an opt-in App serves Observe and its traces and logs land in Postgres (PGlite locally).
 
 - Observe on Bun is opt-in, served by the App with its store in Postgres.
+- Done: `Observe.make` in `config/` adds the Observe App, built with `--app observe` and deployed as a second Cloud application. Its migrations carry a Postgres form, and its upserts, bucket merge and search speak both dialects. Its Database is Postgres at `DATABASE_URL_OBSERVE`, PGlite without one. PGlite is left out of the server bundle, since it reads its wasm beside its own module. Tested by booting the built Observe on PGlite and reading a trace back from its Requests screen.
 
 ## Wave 5
 
