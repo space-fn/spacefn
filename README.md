@@ -9,26 +9,27 @@
 
 **Write the app. spacefn writes the wiring.**
 
-The full-stack TypeScript framework on [Effect](https://effect.website). Put pages, routes, SQL and jobs in folders with fixed names, and get an app that's typed from the SQL to the browser, with auth, queues, mail and an observability dashboard built in. One command deploys it to **Cloudflare Workers**, or to your own server on **Bun** in Docker.
+The full-stack TypeScript framework on [Effect](https://effect.website). Put pages, routes, SQL and jobs in folders with fixed names, and get an app that's typed from the SQL to the browser, with auth, queues, mail and an observability dashboard built in. It runs on **Bun** with Postgres and Redis, ready for Laravel Cloud or any host that runs a web process and a worker, or on **Cloudflare Workers** with `spacefn/cloudflare`.
 
 ```sh
-npm create spacefn@latest my-app
-cd my-app && cp .env.example .env && npm install && npm run dev
+bun create spacefn my-app
+cd my-app && cp .env.example .env && bun install && bun run dev
 ```
 
 ```txt
 my-app/
-├── infra/              app.ts (the Stack: its Apps and their Platform), env.ts, db.ts, queue.ts: the Resources
+├── config/             env.ts, db.ts, queue.ts: the Resources, read from .env
 ├── app/
 │   ├── entry.ts        the app's services, queue and cron handlers, middleware and error handling
-│   ├── routes/         pages and HTTP endpoints, and _middleware.ts around them
-│   └── db/<name>/      migrations/ and queries/ in SQL, typed for you
+│   └── routes/         pages and HTTP endpoints, and _middleware.ts around them
+├── database/<name>/    migrations/ and queries/ in SQL, typed for you
+├── console/            scripts, run with bun space <name>
 ├── modules/<feature>/  a feature's logic, views, client code and tests
 ├── lib/                code features share: UI kit, design tokens, helpers
 └── configs/            vite.ts, vitest.ts, tsconfig.json
 ```
 
-Read the [docs](packages/docs/content/index.md), starting with [Getting started](packages/docs/content/getting-started.md).
+Read the [docs](packages/docs/content/index.md), starting with [Getting started](packages/docs/content/1-getting-started.md).
 
 ## Packages
 
@@ -36,18 +37,18 @@ Read the [docs](packages/docs/content/index.md), starting with [Getting started]
 | ---------------- | ----------------------------------------------------------------------------------------- |
 | `spacefn`        | Everything an app installs: the framework, both Platforms, the Vite plugin, the CLI       |
 | `spacefn-docs`   | spacefn's docs and the reader `space docs` shows them with, a dev dependency of every app |
-| `create-spacefn` | `npm create spacefn`                                                                      |
+| `create-spacefn` | `bun create spacefn`                                                                      |
 | `vscode-spacefn` | VS Code: SQL checked against migrations, Datastar and CSS in templates                    |
 
 Inside `packages/spacefn/src/`, each area is a folder, and `test/boundaries.test.ts` keeps them apart:
 
-| Folder        | Import                                                                        | What it is                                                             |
-| ------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| (the rest)    | `spacefn`, …                                                                  | The core: routes, pages, Resources, services, jobs, auth, codegen      |
-| `sql/`        | `spacefn/internal/sql`                                                        | Parses and checks migrations and queries, with no dependencies         |
-| `cloudflare/` | `spacefn/cloudflare/runtime`                                                  | Runs an App as a Worker                                                |
-| `node/`       | `spacefn/bun/runtime`                                                         | Runs an App on Bun: web, queue and cron processes                      |
-| `infra/`      | `spacefn/vite`, `spacefn/infra`, `spacefn/cloudflare`, `spacefn/bun`, `space` | The CLI, the Vite plugin, `Stack` and the Platforms for `infra/app.ts` |
+| Folder        | Import                                        | What it is                                                        |
+| ------------- | --------------------------------------------- | ----------------------------------------------------------------- |
+| (the rest)    | `spacefn`, …                                  | The core: routes, pages, Resources, services, jobs, auth, codegen |
+| `sql/`        | `spacefn/internal/sql`                        | Parses and checks migrations and queries, with no dependencies    |
+| `bun/`        | `spacefn/bun/runtime`                         | Runs the app on Bun: the web server, the worker and the schedule  |
+| `cloudflare/` | `spacefn/cloudflare/runtime`                  | Runs an App as a Worker                                           |
+| `infra/`      | `spacefn/vite`, `spacefn/cloudflare`, `space` | The CLI, the Vite plugin, and `App` and `Stack` for Cloudflare    |
 
 The core never imports a Platform or the infra. The Platforms and the infra import the core by its package name (`spacefn/internal/runtime`), not by relative path, so a build shares one copy of it.
 

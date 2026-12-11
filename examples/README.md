@@ -7,7 +7,7 @@ Apps that show spacefn's conventions in full: `app/` only wires, the code is in 
 | `starter`             | Bun        | What `bun create spacefn` makes: todos on Postgres, a live list on an Effect UI page |
 | `starter-cloudflare`  | Cloudflare | The same app on Cloudflare Workers, with D1                                          |
 | `services-cloudflare` | Cloudflare | Every binding a deploy creates in use: D1, KV, R2, a queue, a cron, the rate limiter |
-| `services-bun`        | Bun        | KV, a queue, a cron, `public/` and the client build, deployed to Docker              |
+| `services-bun`        | Bun        | KV, a queue, a cron, `public/` and the client build, on Redis                        |
 | `datastar`            | Cloudflare | A live poll: html components with fixed ids, signals under `poll.`, a Rocket element |
 | `tailwind`            | Bun        | Tailwind v4: design tokens in `@theme`, a UI kit in `lib/ui/`, a debounced search    |
 | `lightningcss`        | Bun        | Plain CSS through Lightning CSS: nesting, custom media, `light-dark()`, lowered      |
