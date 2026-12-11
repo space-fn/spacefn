@@ -162,6 +162,9 @@ const RESOLVED_DOCS_CLIENT_ID = "\0space:docs-client";
 /** Packages with native code: left out of the Bun server bundle and installed beside it. */
 const NATIVE = ["@libsql/client"];
 
+/** Left out of the Bun server bundle and not installed: Bun's own module, and node's Redis client, which Bun never loads. */
+const EXTERNAL = [...NATIVE, "bun", "redis"];
+
 /**
  * `channelUpgrades` of `spacefn/bun/runtime`, typed here: importing its types
  * would bring the node runtime's Bun types into every config that loads this file.
@@ -627,7 +630,7 @@ const bun = (app: App): Plugin => {
 						appType: "custom",
 						environments: {
 							ssr: {
-								resolve: { noExternal: true, external: NATIVE },
+								resolve: { noExternal: true, external: EXTERNAL },
 								build: {
 									outDir: serverOut(),
 									emptyOutDir: true,
@@ -637,7 +640,7 @@ const bun = (app: App): Plugin => {
 										input: {
 											index: join(app.root, ".space", app.out, "server.ts"),
 										},
-										external: NATIVE,
+										external: EXTERNAL,
 									},
 								},
 							},
