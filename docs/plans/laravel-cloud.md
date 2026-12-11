@@ -54,15 +54,15 @@ Status: done (5c9a1dfa). Area: `src/logs.ts`, `src/bun/{app,serve}.ts`, `src/con
 
 ### 4. Redis-backed Capabilities
 
-Status: todo. Area: `src/bun/{kv,lock,rate-limiter,bus,state}.ts`, maintenance. Done when each Capability's tests pass on memory and on a real Valkey.
+Status: done (861d7ba0). Area: `src/bun/{kv,lock,rate-limiter,bus,redis}.ts`. Done when each Capability's tests pass on memory and on a real Valkey (checked on Valkey 8 with `SPACE_TEST_REDIS_URL`).
 
-- `BunRedis.layer` from `REDIS_URL`, with Effect's memory stores when it is unset.
-- Kv and Cache on `Persistence`, RateLimiter on `effect/persistence/RateLimiter`.
-- Lock on `Redis` (SET NX PX plus a compare-and-delete script), and Bus on `Redis` publish and subscribe.
-- Maintenance mode state goes in Kv.
-- Delete `src/bun/state.ts`, the libSQL State database.
-- `Redis` and `BunRedis` are the Native clients.
-- Also the database's Native client (`SqlClient`, and `PgClient` on Postgres), reached from its declaration, in `src/db/database.ts`.
+- `src/bun/redis.ts` picks the state from `REDIS_URL`: `BunRedis` under Bun (`NodeRedis` under node, for tests), or memory when it is unset. Keys are prefixed with `space:`.
+- Kv uses Redis commands directly, not `Persistence`, since it stores plain strings with a TTL. Cache and maintenance mode get Redis through Kv.
+- RateLimiter is a Lua fixed window (INCR, then PEXPIRE on the first hit). Lock is SET NX PX plus a compare-and-delete script.
+- Bus is Redis publish and subscribe, with one subscription per topic per process that resubscribes when it drops. Presence is a Valkey hash kept alive by heartbeats, so step 8 only has to add the transport.
+- `serve` warns when it splits into web, jobs and schedule processes without `REDIS_URL`, since each process then has its own memory.
+- `Redis` is the Native client.
+- Moved: deleting `src/bun/state.ts` goes to step 11, since Queue, failed jobs and the scheduler still use it until step 5. The database's Native client goes to step 5.
 
 ### 6. HTTP serving on Laravel Cloud
 
@@ -94,6 +94,7 @@ Status: todo. Area: `src/bun/{queue,scheduler,failed-jobs}.ts`, `src/jobs`, work
 - Failed jobs, Chains and batches go in Postgres tables, with `bun space queue:failed`, `queue:retry` and `queue:flush`.
 - `bun space work` runs every consumer and the schedule, one Lock per tick, and shuts down cleanly on SIGTERM.
 - `bun space schedule:run <name>` runs one scheduled task, for Cloud's scheduler.
+- The database's Native client (`SqlClient`, and `PgClient` on Postgres), reached from its declaration, in `src/db/database.ts` (moved from step 4).
 
 ### 8. Realtime on Bun
 
@@ -101,7 +102,6 @@ Status: todo. Area: `src/realtime`, Bun Channel transport. Done when a Channel m
 
 - Channels over `BunHttpServer`, SSE by default and WebSocket (`BunSocketServer`) opt-in, fanned out across replicas by `Redis` publish and subscribe.
 - Clients reconnect and resume after a deploy's SIGTERM, and close streams cleanly on shutdown.
-- Presence in Valkey hashes, kept alive by heartbeats.
 
 ### 9. Mail and inbound on Bun
 
@@ -123,6 +123,7 @@ Status: todo. Area: `src/observe`, its Bun store. Done when an opt-in App serves
 Status: todo. Area: `packages/create-spacefn`, `examples/`. Done when `npm create spacefn` makes a Bun app that passes `pnpm check` and `pnpm test`.
 
 - `space check` stops assuming `infra/` and Alchemy for a project that only has `config/`.
+- Delete `src/bun/state.ts`, the libSQL State database, once step 5 has moved Queue, failed jobs and the scheduler off it (moved from step 4).
 - The scaffold asks Bun (Laravel Cloud, the default) or Cloudflare.
 - The Bun template has `config/`, `console/`, `.env.example` and `bun.lock`, and no `infra/` and no Alchemy.
 - Rename `starter-bun` to `starter`. Remove `services-bun` and the Docker Bun deploy.
