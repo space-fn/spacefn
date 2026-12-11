@@ -71,6 +71,7 @@ const MOVES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 /** Names renamed where they stayed: the import keeps the old name as an alias. */
 const RENAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 	"spacefn/kit/client": { toast: "showToast" },
+	spacefn: { BlobObject: "Blob" },
 };
 
 /** Import paths renamed in 0.22. */

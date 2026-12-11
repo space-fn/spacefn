@@ -36,6 +36,12 @@ describe("migrateSource", () => {
 		);
 	});
 
+	it("renames BlobObject to Blob, keeping the old name as an alias", () => {
+		expect(migrateSource('import { Bucket, type BlobObject } from "spacefn";')).toBe(
+			'import { Bucket, type Blob as BlobObject } from "spacefn";',
+		);
+	});
+
 	it("renames the kit paths, keeping a renamed name as an alias", () => {
 		expect(
 			migrateSource('import "spacefn/ui/kit.css";\nimport { toast } from "spacefn/ui/client";'),
