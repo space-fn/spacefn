@@ -138,7 +138,7 @@ describe("worker", () => {
 		expect(logged).toHaveLength(1);
 		expect(JSON.parse(logged[0]!)).toMatchObject({
 			message: "Sent HTTP response",
-			level: "INFO",
+			level: "info",
 			annotations: { "http.method": "GET", "http.url": "/hello", "http.status": 200 },
 		});
 		const quiet = worker(

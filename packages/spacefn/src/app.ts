@@ -1,4 +1,4 @@
-import { Layer, Logger } from "effect";
+import { Layer } from "effect";
 import { Statement } from "effect/sql";
 
 import type { DurationInput } from "./duration.ts";
@@ -14,6 +14,7 @@ import {
 import { jobInfo, type AnyJob, type JobRequirements } from "./jobs/job.ts";
 import type { Scheduled, ScheduledRequirements } from "./jobs/schedule.ts";
 import { LangModules } from "./lang/lang.ts";
+import { jsonLogs } from "./logs.ts";
 import type { SpaceManifest } from "./manifest.ts";
 import { queuedNotificationJobs } from "./notifications/send.ts";
 import { INFRA } from "./resource.ts";
@@ -177,7 +178,6 @@ const queuedJobs = (manifest: SpaceManifest): AnyJob[] => {
 	);
 };
 
-/** The app's services as one layer, each with the ones before it, its `onError` and its listeners. */
 /** SQL spans are named `SQL <database>`; the statement is their `db.query.text`. */
 const sqlSpanNames = Layer.succeed(
 	Statement.SpanNameGenerator,
@@ -186,12 +186,11 @@ const sqlSpanNames = Layer.succeed(
 );
 
 /**
- * One JSON object per log, on one line, for whatever collects a deployed
- * App's output; `space dev` keeps Effect's readable format. A `Logger.layer`
- * in the App's `services` takes its place.
+ * The app's services as one layer, each with the ones before it, its `onError`
+ * and its listeners. A deployed App logs one JSON line per log
+ * ({@link jsonLogs}); `space dev` keeps Effect's readable format. A
+ * `Logger.layer` in the App's `services` takes its place.
  */
-const jsonLogs = Logger.layer([Logger.consoleJson]);
-
 export const appServices = (app: SpaceApp): Layer.Layer<any, unknown, any> => {
 	let services = (app.manifest.dev
 		? sqlSpanNames
