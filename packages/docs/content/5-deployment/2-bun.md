@@ -76,7 +76,7 @@ A deploy replaces the container, then waits up to 90 seconds for the new one to 
 
 | Variable          | Default                              | What it does                                                      |
 | ----------------- | ------------------------------------ | ----------------------------------------------------------------- |
-| `PORT`, `HOST`    | `3000`, all                          | Where the web server listens                                      |
+| `PORT`, `HOST`    | `3000`, all (`::`)                   | Where the web server listens                                      |
 | `SPACE_DATA_DIR`  | `.space/data` (`/data` in the image) | Local databases, the state database, blobs                        |
 | `SPACE_STATE_URL` | a file in the data dir               | The state database behind Kv, Queue, Bus and RateLimiter (libSQL) |
 | `DB_<NAME>_URL`   | a file in the data dir               | libSQL (`libsql://`, `https://`, `file:`) or `postgres://`        |

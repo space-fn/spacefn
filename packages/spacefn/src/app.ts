@@ -25,7 +25,7 @@ import { queuedMailJobs } from "./services/mail/index.ts";
 export interface BunOptions {
 	/** Default `PORT`, else 3000. */
 	readonly port?: number;
-	/** Default `HOST`, else every interface. */
+	/** Default `HOST`, else every interface, IPv6 and IPv4 (`::`). */
 	readonly hostname?: string;
 	/** How long a connection may idle. Default `"60 seconds"`, above live pages' 15s keepalive. */
 	readonly idleTimeout?: DurationInput;

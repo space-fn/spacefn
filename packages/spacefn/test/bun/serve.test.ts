@@ -53,6 +53,12 @@ describe.each(hasBun ? ["node", "bun"] : ["node"])("serve, under %s", (runtime) 
 		if (server.exitCode === null) server.kill("SIGKILL");
 	});
 
+	it("answers GET /up on PORT over IPv4 and IPv6", async () => {
+		expect(await json("/up")).toEqual({ status: "up" });
+		const v6 = await fetch(`${base.replace("127.0.0.1", "[::1]")}/up`);
+		expect(await v6.json()).toEqual({ status: "up" });
+	});
+
 	it("serves the client build before routes", async () => {
 		const file = await call("/assets/hello.txt");
 		expect(file.body).toBe("hello from the client build\n");
