@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { RenamePolicy } from "alchemy/Rename";
 import { Effect, Option } from "effect";
-import { App, Env } from "spacefn";
+import { Env } from "spacefn";
+import { App } from "spacefn/cloudflare";
 import { Observe } from "spacefn/observe";
 
 import { ownOf, runningApps } from "../../src/infra/stack.ts";

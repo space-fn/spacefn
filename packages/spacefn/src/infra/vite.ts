@@ -6,9 +6,10 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { Readable, type Duplex } from "node:stream";
 
 import { Cause, Effect, Exit } from "effect";
-import { formatSpaceError, SpaceError, type PlatformName } from "spacefn";
+import { formatSpaceError, SpaceError } from "spacefn";
 import { assetEntryName, genPlan, uiClientEntry } from "spacefn/internal/codegen";
 import { SPACE_PATH } from "spacefn/internal/kit";
+import type { PlatformName } from "spacefn/internal/runtime";
 import { CHANNELS_PATH, HSTS, SECURITY_HEADERS } from "spacefn/internal/runtime";
 import {
 	isRunnableDevEnvironment,

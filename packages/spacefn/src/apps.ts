@@ -7,7 +7,7 @@ import type { LocaleSource } from "./lang/locale.ts";
 import { INFRA, type Resource, type ResourceId, type ResourceInfo } from "./resource.ts";
 import type { ModuleName } from "./ui/access.ts";
 
-/** The Platforms spacefn ships. Each is a module: `spacefn/cloudflare`, `spacefn/bun`. */
+/** The Platforms spacefn ships: Bun, an app in `config/`, and `spacefn/cloudflare`. */
 export type PlatformName = "cloudflare" | "bun";
 
 /** What `App.make` and codegen need of a **Platform**: its name. `spacefn/<name>` has the rest. */

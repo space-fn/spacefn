@@ -28,16 +28,6 @@ export {
 export { Env, type EnvInfo, type EnvVar } from "./env.ts";
 export { Console, type ConsoleCommand, type ConsoleDefinition } from "./console.ts";
 export type { ResourceId, Resource, ResourceInfo, ResourceKind } from "./resource.ts";
-export {
-	App,
-	type AppDefinition,
-	type AppRequirements,
-	type MissingResources,
-	type PlatformName,
-	type PlatformRef,
-	type RequirementsOf,
-	type UnlistedResources,
-} from "./apps.ts";
 export type { ManifestDb, ManifestModule, ManifestRoute, SpaceManifest } from "./manifest.ts";
 export * as Job from "./jobs/job-ns.ts";
 export type { AnyJob } from "./jobs/job.ts";

@@ -105,7 +105,7 @@ export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> 
 			return yield* infraError(
 				"INFRA_STACK",
 				`${INFRA_FILE}'s default export is not a Stack`,
-				'export default Stack.make("my-app", { platform: Cloudflare, apps: [Web] }), with Stack from "spacefn/infra"',
+				'export default Stack.make("my-app", { platform: Cloudflare, apps: [Web] }), with Stack from "spacefn/cloudflare"',
 			);
 		const { name, platform, apps } = stack;
 		// Observe's App lives in .space/observe/, so a Stack of one App and Observe keeps app/ and .space/.

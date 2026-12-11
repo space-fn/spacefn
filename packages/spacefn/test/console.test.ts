@@ -2,7 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 
 import { app } from "../src/app.ts";
-import { App, Console, Env } from "../src/index.ts";
+import { App } from "../src/apps.ts";
+import { Console, Env } from "../src/index.ts";
 import { describeConsoleCommand, runConsoleCommand } from "../src/runtime.ts";
 import { captureLogs } from "./logs.ts";
 

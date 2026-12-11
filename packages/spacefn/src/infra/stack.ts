@@ -5,7 +5,8 @@ import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import { passphraseEncryption } from "alchemy/State/PassphraseEncryption";
 import { Effect, Layer, type Config, type Redacted } from "effect";
-import { SpaceError, type DbDriver, type PlatformName, type PlatformRef } from "spacefn";
+import { SpaceError, type DbDriver } from "spacefn";
+import type { PlatformName, PlatformRef } from "spacefn/internal/runtime";
 import {
 	APP,
 	INFRA,
@@ -382,7 +383,7 @@ const deployOf = (
 					...libsql,
 					...OTEL,
 					// A ClickHouse store you run: its URL holds a password.
-					...(own?.store && !own.store.managed ? [{ name: own.store.variable, secret: true }] : []),
+					...(own?.store ? [{ name: own.store.variable, secret: true }] : []),
 				]),
 				// Observe's URL is an output of its deploy, which the Platform resolves.
 				...(reportsTo && observeUrl !== undefined

@@ -143,7 +143,7 @@ export const renderAppRequirements = (plans: readonly AppPlan[]): string => {
 	};
 	return [
 		GENERATED,
-		'import type { RequirementsOf } from "spacefn";',
+		'import type { RequirementsOf } from "spacefn/internal/runtime";',
 		"",
 		'declare module "spacefn" {',
 		"\tinterface AppRequirements {",

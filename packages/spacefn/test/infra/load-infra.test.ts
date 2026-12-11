@@ -166,22 +166,25 @@ it("boots a Bun App from config/, naming every missing env variable at once", as
 }, 120_000);
 
 it("refuses a Resource declared in infra/app.ts, which the App's code would import", async () => {
-	const app = await fixtureApp("services-bun");
+	const app = await fixtureApp("services-cloudflare");
 	try {
 		const file = join(app.root, "infra/app.ts");
 		const stack = (await readFile(file, "utf8"))
-			.replace('import { App } from "spacefn";', 'import { App, Env } from "spacefn";')
-			.replace("uses: [Jobs]", "uses: [Jobs, Greeting]")
+			.replace(
+				'import { App, Cloudflare, Stack } from "spacefn/cloudflare";',
+				'import { App, Cloudflare, Stack } from "spacefn/cloudflare";\nimport { Env } from "spacefn";',
+			)
+			.replace("uses: [Greeting, ApiKey, Main, Jobs]", "uses: [Farewell, ApiKey, Main, Jobs]")
 			.replace(
 				"export const Services",
-				'export const Greeting = Env.string("GREETING");\nexport const Services',
+				'export const Farewell = Env.string("FAREWELL");\nexport const Services',
 			);
-		expect(stack).toContain("uses: [Jobs, Greeting]");
+		expect(stack).toContain("uses: [Farewell, ApiKey, Main, Jobs]");
 		await writeFile(file, stack);
 		const error = await Effect.runPromise(Effect.flip(loadInfra(app.root)));
 		expect(error.code).toBe("INFRA_RESOURCE_FILE");
 		expect(error.message).toContain("declared in infra/app.ts");
-		expect(error.hint).toContain("Move Greeting to a file of its own");
+		expect(error.hint).toContain("Move Farewell to a file of its own");
 	} finally {
 		await app.cleanup();
 	}

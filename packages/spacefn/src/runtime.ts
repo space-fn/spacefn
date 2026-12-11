@@ -48,7 +48,20 @@ export {
 	type Delivery,
 } from "./jobs/job.ts";
 export type { SpaceApp } from "./app.ts";
-export { APP, appResources, STACK, type App, type StackInfo } from "./apps.ts";
+export {
+	APP,
+	App,
+	appResources,
+	STACK,
+	type AppDefinition,
+	type AppRequirements,
+	type MissingResources,
+	type PlatformName,
+	type PlatformRef,
+	type RequirementsOf,
+	type StackInfo,
+	type UnlistedResources,
+} from "./apps.ts";
 export { INFRA, isResource } from "./resource.ts";
 export type { DatabaseInfo } from "./db/resource.ts";
 export type { AnyEnvVar, EnvInfo } from "./env.ts";

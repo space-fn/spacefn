@@ -6,8 +6,8 @@ import { pathToFileURL } from "node:url";
 
 import { createClient } from "@libsql/client";
 import { Config, Effect, Layer, Option, Redacted, type Scope } from "effect";
-import type { PlatformName } from "spacefn";
 import { dbClassName, type PlannedDb } from "spacefn/internal/codegen";
+import type { PlatformName } from "spacefn/internal/runtime";
 import {
 	applyMigrations,
 	databaseUrlKey,
