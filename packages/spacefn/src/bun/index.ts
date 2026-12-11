@@ -11,6 +11,7 @@ export { QueueStore } from "./queue-store.ts";
 export { lockLayer } from "./lock.ts";
 export { replPlatform, runRepl, type ReplSession } from "./repl.ts";
 export { rateLimitStoreLayer } from "./rate-limiter.ts";
-export { PREFIX, redisCapabilities, redisClient, stateLayer } from "./redis.ts";
+export { redisCapabilities, redisClient, stateLayer } from "./redis.ts";
+export { RedisPrefix } from "./redis-prefix.ts";
 export { ROLE_VAR, serve, type ServeOptions } from "./serve.ts";
 export { channelUpgrades } from "./upgrade.ts";

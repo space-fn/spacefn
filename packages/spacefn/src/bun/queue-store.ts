@@ -1,6 +1,8 @@
 import { Context, Effect, Layer } from "effect";
 import * as Redis from "effect/persistence/Redis";
 
+import { RedisPrefix } from "./redis-prefix.ts";
+
 /** A message as a consumer claims it. */
 export interface Claimed {
 	readonly id: string;
@@ -68,7 +70,7 @@ export class QueueStore extends Context.Service<QueueStore, QueueStoreShape>()(
 	static readonly redis: Layer.Layer<QueueStore, never, Redis.Redis> = Layer.effect(
 		QueueStore,
 		Effect.gen(function* () {
-			return redisStore(yield* Redis.Redis);
+			return redisStore(yield* Redis.Redis, yield* RedisPrefix);
 		}),
 	);
 }
@@ -141,19 +143,19 @@ const memoryStore = (): QueueStoreShape => {
 
 /*
  * On Redis, queue `q` is a sorted set of message ids scored by when each is due
- * (`space:queue:q`), and three hashes from id to its body, attempts and send
- * time. `space:queues` names the queues that were sent to.
+ * (`<prefix>queue:q`, the prefix `REDIS_PREFIX`), and three hashes from id to
+ * its body, attempts and send time. `<prefix>queues` names the queues that were sent to.
  */
-const QUEUES = "space:queues";
-const keys = (queue: string) => {
-	const due = `space:queue:${queue}`;
+const queuesKey = (prefix: string) => `${prefix}queues`;
+const keys = (prefix: string, queue: string) => {
+	const due = `${prefix}queue:${queue}`;
 	return [due, `${due}:body`, `${due}:attempts`, `${due}:sent`] as const;
 };
 
 const sendScript = Redis.script(
-	(queue: string, id: string, body: string, visibleAt: number, sentAt: number) => [
-		...keys(queue),
-		QUEUES,
+	(prefix: string, queue: string, id: string, body: string, visibleAt: number, sentAt: number) => [
+		...keys(prefix, queue),
+		queuesKey(prefix),
 		id,
 		body,
 		String(visibleAt),
@@ -173,8 +175,8 @@ return 1`,
 
 /** Flat: id, body, attempts, sent time, for each message claimed. */
 const claimScript = Redis.script(
-	(queue: string, now: number, until: number, limit: number) => [
-		...keys(queue),
+	(prefix: string, queue: string, now: number, until: number, limit: number) => [
+		...keys(prefix, queue),
 		String(now),
 		String(until),
 		String(limit),
@@ -195,18 +197,21 @@ return out`,
 	},
 ).withReturnType<readonly unknown[]>();
 
-const removeScript = Redis.script((queue: string, id: string) => [...keys(queue), id], {
-	lua: `local gone = redis.call("ZREM", KEYS[1], ARGV[1])
+const removeScript = Redis.script(
+	(prefix: string, queue: string, id: string) => [...keys(prefix, queue), id],
+	{
+		lua: `local gone = redis.call("ZREM", KEYS[1], ARGV[1])
 redis.call("HDEL", KEYS[2], ARGV[1])
 redis.call("HDEL", KEYS[3], ARGV[1])
 redis.call("HDEL", KEYS[4], ARGV[1])
 return gone`,
-	numberOfKeys: 4,
-}).withReturnType<number>();
+		numberOfKeys: 4,
+	},
+).withReturnType<number>();
 
 const renewScript = Redis.script(
-	(queue: string, now: number, until: number, ids: readonly string[]) => [
-		keys(queue)[0],
+	(prefix: string, queue: string, now: number, until: number, ids: readonly string[]) => [
+		keys(prefix, queue)[0],
 		String(now),
 		String(until),
 		...ids,
@@ -222,7 +227,7 @@ return 1`,
 );
 
 const releaseScript = Redis.script(
-	(queue: string, ids: readonly string[]) => [...keys(queue), ...ids],
+	(prefix: string, queue: string, ids: readonly string[]) => [...keys(prefix, queue), ...ids],
 	{
 		lua: `for i = 1, #ARGV do
   if redis.call("ZSCORE", KEYS[1], ARGV[i]) then
@@ -235,7 +240,7 @@ return 1`,
 	},
 );
 
-const redisStore = (redis: Redis.Redis["Service"]): QueueStoreShape => {
+const redisStore = (redis: Redis.Redis["Service"], prefix: string): QueueStoreShape => {
 	const send = redis.eval(sendScript);
 	const claim = redis.eval(claimScript);
 	const remove = redis.eval(removeScript);
@@ -243,9 +248,9 @@ const redisStore = (redis: Redis.Redis["Service"]): QueueStoreShape => {
 	const release = redis.eval(releaseScript);
 	return {
 		send: (queue, body, visibleAt, sentAt, id = crypto.randomUUID()) =>
-			Effect.as(send(queue, id, body, visibleAt, sentAt), id),
+			Effect.as(send(prefix, queue, id, body, visibleAt, sentAt), id),
 		claim: (queue, now, until, limit) =>
-			Effect.map(claim(queue, now, until, limit), (reply) => {
+			Effect.map(claim(prefix, queue, now, until, limit), (reply) => {
 				const flat = reply;
 				const claimed: Claimed[] = [];
 				for (let i = 0; i < flat.length; i += 4)
@@ -257,22 +262,23 @@ const redisStore = (redis: Redis.Redis["Service"]): QueueStoreShape => {
 					});
 				return claimed.sort((a, b) => a.sentAt - b.sentAt);
 			}),
-		remove: (queue, id) => Effect.map(remove(queue, id), (gone) => Number(gone) > 0),
+		remove: (queue, id) => Effect.map(remove(prefix, queue, id), (gone) => Number(gone) > 0),
 		retry: (queue, id, at) =>
-			Effect.asVoid(redis.send("ZADD", keys(queue)[0], "XX", String(at), id)),
+			Effect.asVoid(redis.send("ZADD", keys(prefix, queue)[0], "XX", String(at), id)),
 		renew: (queue, ids, now, until) =>
-			ids.length === 0 ? Effect.void : Effect.asVoid(renew(queue, now, until, ids)),
-		release: (queue, ids) => (ids.length === 0 ? Effect.void : Effect.asVoid(release(queue, ids))),
+			ids.length === 0 ? Effect.void : Effect.asVoid(renew(prefix, queue, now, until, ids)),
+		release: (queue, ids) =>
+			ids.length === 0 ? Effect.void : Effect.asVoid(release(prefix, queue, ids)),
 		queues: Effect.gen(function* () {
-			const named = yield* redis.send<readonly string[]>("SMEMBERS", QUEUES);
+			const named = yield* redis.send<readonly string[]>("SMEMBERS", queuesKey(prefix));
 			const held: string[] = [];
 			for (const queue of named)
-				if (Number(yield* redis.send("ZCARD", keys(queue)[0])) > 0) held.push(queue);
+				if (Number(yield* redis.send("ZCARD", keys(prefix, queue)[0])) > 0) held.push(queue);
 			return held.sort();
 		}),
 		messages: (queue) =>
 			Effect.gen(function* () {
-				const [due, bodies, , sent] = keys(queue);
+				const [due, bodies, , sent] = keys(prefix, queue);
 				const ids = yield* redis.send<readonly string[]>("ZRANGE", due, "0", "-1");
 				if (ids.length === 0) return [];
 				const body = yield* redis.send<readonly (string | null)[]>("HMGET", bodies, ...ids);

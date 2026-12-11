@@ -94,6 +94,23 @@ describe.each(stores)("state on %s", (_, open) => {
 describe.skipIf(!url)("state on redis across processes", () => {
 	const process = () => Layer.provide(redisCapabilities, redisClient(url!));
 
+	it.live("keeps Apps with different REDIS_PREFIX apart", () =>
+		Effect.gen(function* () {
+			const under = (REDIS_PREFIX: string) =>
+				stateLayer.pipe(
+					Layer.provide(
+						ConfigProvider.layer(ConfigProvider.fromUnknown({ REDIS_URL: url, REDIS_PREFIX })),
+					),
+				);
+			const a = yield* get(Kv, under(`${fresh()}:`));
+			const b = yield* get(Kv, under(`${fresh()}:`));
+			const key = fresh();
+			yield* a.set(key, "a");
+			expect(yield* b.get(key)).toEqual(Option.none());
+			expect(yield* a.get(key)).toEqual(Option.some("a"));
+		}).pipe(Effect.scoped),
+	);
+
 	it.live("Bus delivers across processes", () =>
 		Effect.gen(function* () {
 			const web = yield* get(Bus, process());

@@ -9,9 +9,7 @@ import { kvLayer } from "./kv.ts";
 import { lockLayer } from "./lock.ts";
 import { QueueStore } from "./queue-store.ts";
 import { rateLimitStoreLayer } from "./rate-limiter.ts";
-
-/** Every key spacefn writes to Redis starts with this, so it can share a database with the App's own keys. */
-export const PREFIX = "space:";
+import { RedisPrefix } from "./redis-prefix.ts";
 
 /**
  * The Redis client at `url`: Bun's own `RedisClient` under Bun (its Native
@@ -35,24 +33,33 @@ export const redisCapabilities: Layer.Layer<
 
 /**
  * Kv, Lock, RateLimitStore, Bus and the queues on the Redis at `REDIS_URL` (Laravel Cloud's
- * Valkey), with `Redis` itself as their Native client. Without it they live in
- * memory, which holds for `space dev`'s single process only.
+ * Valkey), with `Redis` itself as their Native client and each key under
+ * `REDIS_PREFIX` (`space:`). Without it they live in memory, which holds for
+ * `space dev`'s single process only.
  */
 export const stateLayer: Layer.Layer<
 	Kv | Lock | RateLimitStore | Bus | QueueStore,
 	Config.ConfigError | Redis.RedisError
 > = Layer.unwrap(
-	Effect.map(Config.option(Config.String("REDIS_URL")), (url) =>
-		Option.match(url, {
-			onNone: () =>
-				Layer.mergeAll(
-					Kv.memory,
-					Lock.memory,
-					RateLimitStore.memory,
-					Bus.memory,
-					QueueStore.memory,
-				),
-			onSome: (url) => Layer.provideMerge(redisCapabilities, redisClient(url)),
-		}),
+	Effect.map(
+		Config.all([
+			Config.option(Config.String("REDIS_URL")),
+			Config.String("REDIS_PREFIX").pipe(Config.withDefault("space:")),
+		]),
+		([url, prefix]) =>
+			Option.match(url, {
+				onNone: () =>
+					Layer.mergeAll(
+						Kv.memory,
+						Lock.memory,
+						RateLimitStore.memory,
+						Bus.memory,
+						QueueStore.memory,
+					),
+				onSome: (url) =>
+					Layer.provideMerge(redisCapabilities, redisClient(url)).pipe(
+						Layer.provide(Layer.succeed(RedisPrefix, prefix)),
+					),
+			}),
 	),
 );

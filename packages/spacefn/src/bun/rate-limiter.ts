@@ -3,6 +3,8 @@ import * as Redis from "effect/persistence/Redis";
 import { RateLimitStoreError } from "spacefn";
 import { RateLimitStore } from "spacefn/internal/runtime";
 
+import { RedisPrefix } from "./redis-prefix.ts";
+
 /** Counts a hit, opening the window on the first, and returns the count and the window's milliseconds left. */
 const hit = Redis.script((key: string, windowMillis: number) => [key, windowMillis], {
 	lua: `local count = redis.call("INCR", KEYS[1])
@@ -20,12 +22,13 @@ export const rateLimitStoreLayer: Layer.Layer<RateLimitStore, never, Redis.Redis
 	RateLimitStore,
 	Effect.gen(function* () {
 		const redis = yield* Redis.Redis;
+		const prefix = yield* RedisPrefix;
 		const count = redis.eval(hit);
 		return {
 			hit: (key, windowMillis) =>
 				Effect.gen(function* () {
 					const [hits, ttl] = yield* count(
-						`space:rate:${key}`,
+						`${prefix}rate:${key}`,
 						Math.max(1, Math.ceil(windowMillis)),
 					);
 					const now = yield* Clock.currentTimeMillis;
