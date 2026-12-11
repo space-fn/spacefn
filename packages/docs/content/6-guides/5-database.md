@@ -501,12 +501,12 @@ export default Effect.gen(function* () {
 
 Each database names its driver in `Database.make`, so one app can mix them: `main` on D1 and `rooms` inside Durable Objects, say, or `main` on Postgres and the per-tenant ones on libSQL.
 
-| Driver           | Dialect  | Platform   | Where the data is                                                                                 |
-| ---------------- | -------- | ---------- | ------------------------------------------------------------------------------------------------- |
-| `d1`             | SQLite   | Cloudflare | A D1 database, created on deploy.                                                                 |
-| `durable-object` | SQLite   | Cloudflare | Inside each Durable Object: `Main.layer(durableObjectSql(ctx.storage))` in its constructor.       |
-| `libsql`         | SQLite   | all        | `DB_<NAME>_URL` (and `DB_<NAME>_AUTH_TOKEN`): Turso, `sqld`, or a `file:`.                        |
-| `postgres`       | Postgres | all        | `DB_<NAME>_URL`: Neon, Supabase, RDS, a container, any Postgres server; Hyperdrive on Cloudflare. |
+| Driver           | Dialect  | Platform   | Where the data is                                                                                                                                      |
+| ---------------- | -------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `d1`             | SQLite   | Cloudflare | A D1 database, created on deploy.                                                                                                                      |
+| `durable-object` | SQLite   | Cloudflare | Inside each Durable Object: `Main.layer(durableObjectSql(ctx.storage))` in its constructor.                                                            |
+| `libsql`         | SQLite   | all        | `DB_<NAME>_URL` (and `DB_<NAME>_AUTH_TOKEN`): Turso, `sqld`, or a `file:`.                                                                             |
+| `postgres`       | Postgres | all        | `DATABASE_URL` (`DATABASE_URL_<NAME>` for another) on Bun, `DB_<NAME>_URL` through Hyperdrive on Cloudflare: Neon, Supabase, RDS, any Postgres server. |
 
 On Bun, a libSQL database without a URL is a local file, `.space/data/<name>.db` (or `$SPACE_DATA_DIR/<name>.db`), in WAL mode so the web, jobs and schedule processes share it. A Worker has no file to fall back on: on Cloudflare a libSQL database needs its URL even in dev, and `space check` warns when it isn't set (use `d1` for a local one). D1 has no transactions: write there with [`atomic`](#writes-that-must-be-atomic), which runs as one batch.
 
@@ -518,7 +518,7 @@ A database with `dialect: "postgres"` is Postgres everywhere: in development, in
 export const Main = Database.make("main", { dialect: "postgres", migrateOn: "startup" });
 ```
 
-- **`DATABASE_URL`**, `postgres://user:password@host:5432/db`, is the main database's URL (`DATABASE_URL_<NAME>` for another), read from `.env` locally and from the environment on deploy. Without it, the app uses PGlite in `.space/`. Neon, Supabase, RDS and any other server work the same. A Worker can't keep a pool, so on Cloudflare the deploy puts a Hyperdrive connection in front of that URL: it pools and caches the Worker's connections, and the password stays out of the Worker's env.
+- **`DATABASE_URL`**, `postgres://user:password@host:5432/db`, is the main database's URL (`DATABASE_URL_<NAME>` for another), read from `.env` locally and from the environment on deploy. Without it, the app uses PGlite in `.space/`. Neon, Supabase, RDS and any other server work the same. A Worker can't keep a pool, so on Cloudflare the deploy puts a Hyperdrive connection in front of `DB_<NAME>_URL` instead: it pools and caches the Worker's connections, and the password stays out of the Worker's env.
 - **Values** come back in SQLite's shapes, so the same code reads either: timestamps as ISO strings (`infinity` and `-infinity` as those words), `json` and `jsonb` as JSON text, `bigint` and `numeric` as numbers. A `bigint` past 2^53 or a `numeric` of more than 15 digits stays exact as a string, which a `number` field refuses: type that column `string`. SQLite has no exact integer past 2^53 (libSQL fails on one, D1 rounds it), so store such a value as text there.
 - **Tests** run on pglite, Postgres compiled to WebAssembly, in memory: `testApp` gives each test a fresh database with the migrations applied, so no server is needed. Add `@effect/sql-pglite` as a dev dependency.
 - **`space migrate`** and its commands work on Postgres too; `migrate:fresh` drops the tables of the connection's schema.
