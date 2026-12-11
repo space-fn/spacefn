@@ -128,10 +128,12 @@ Rules settled in the audit, which become ADRs in step 9:
   - Keyed declarations: `RateLimit.guard` (was `rateLimited`), `RateLimitStoreError` (was `RateLimiterError`; the store failed), `delete` on Cache and Feature, `Lock.with(key, effect, options)`. No `RateLimitExceeded`: an exceeded limit stays `TooManyRequests` (429).
   - Realtime: `Kv.make` and `Bus.make`; raw `Kv`/`Bus` are internal; `Live.event` and `Live.notifications` in `spacefn/ui`; presence `join`/`leave`; `Channel.make(path, { presence })`.
 
-**10. Final check and release** · status: running (here)
+**10. Final check and release** · status: done (53aaa2e4)
 
 - `pnpm check`, `pnpm test`, and `pnpm install --frozen-lockfile` from a fresh clone.
 - Build the docs site.
 - Bump to 0.22.0, land on main and run the release workflow.
 
 Landing: merge
+
+Landed: merge 5b927870 on main, released as 0.22.0. Dropped: step 8 (#16, Page keeps its builder).
