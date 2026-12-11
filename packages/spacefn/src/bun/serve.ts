@@ -171,11 +171,17 @@ export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void
 	const role = process.env[ROLE_VAR];
 	switch (role) {
 		case undefined:
-		case "":
-			return serveWeb(app, [
+		case "": {
+			const roles = [
 				...((space.options.jobs ?? []).length > 0 ? (["jobs"] as const) : []),
 				...((space.options.schedule ?? []).length > 0 ? (["schedule"] as const) : []),
-			]);
+			];
+			if (roles.length > 0 && !process.env.REDIS_URL)
+				console.warn(
+					`REDIS_URL is unset, so Kv, Lock, RateLimiter and Bus live in each process's memory: the ${roles.join(" and ")} process can't reach the web's. Set REDIS_URL.`,
+				);
+			return serveWeb(app, roles);
+		}
 		case "web":
 			return serveWeb(app, []);
 		case "jobs":

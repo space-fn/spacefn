@@ -7,8 +7,10 @@ import { consoleFiles } from "../../src/infra/console.ts";
 import { fixtureApp, space } from "./fixture.ts";
 
 let app: Awaited<ReturnType<typeof fixtureApp>>;
+// Kv outlives a command only on Redis: SPACE_TEST_REDIS_URL=redis://localhost:6379.
+const redisUrl = process.env.SPACE_TEST_REDIS_URL;
 const run = async (args: readonly string[]) => {
-	const cli = space(app.root, args);
+	const cli = space(app.root, args, redisUrl ? { REDIS_URL: redisUrl } : {});
 	const code = await cli.exited;
 	return { code, log: cli.log() };
 };
@@ -83,19 +85,23 @@ describe("console/ commands", () => {
 		expect(bad.code).toBe(1);
 	}, 60_000);
 
-	it("sets a Feature on the App's Kv with feature:activate and feature:deactivate", async () => {
-		const on = await run(["feature:activate", "new-checkout", "--for", "7"]);
-		expect(on.log).toContain("new-checkout is on for 7");
-		expect(on.code).toBe(0);
-		expect((await run(["kv:show", "--key", "feature:new-checkout:7"])).log).toContain(
-			"kv feature:new-checkout:7=1",
-		);
-		const off = await run(["feature:deactivate", "new-checkout"]);
-		expect(off.log).toContain("new-checkout is off for everyone");
-		expect((await run(["kv:show", "--key", "feature:new-checkout:*"])).log).toContain(
-			"kv feature:new-checkout:*=0",
-		);
-	}, 120_000);
+	it.skipIf(!redisUrl)(
+		"sets a Feature on the App's Kv with feature:activate and feature:deactivate",
+		async () => {
+			const on = await run(["feature:activate", "new-checkout", "--for", "7"]);
+			expect(on.log).toContain("new-checkout is on for 7");
+			expect(on.code).toBe(0);
+			expect((await run(["kv:show", "--key", "feature:new-checkout:7"])).log).toContain(
+				"kv feature:new-checkout:7=1",
+			);
+			const off = await run(["feature:deactivate", "new-checkout"]);
+			expect(off.log).toContain("new-checkout is off for everyone");
+			expect((await run(["kv:show", "--key", "feature:new-checkout:*"])).log).toContain(
+				"kv feature:new-checkout:*=0",
+			);
+		},
+		120_000,
+	);
 
 	it("lists and retries the failed Jobs of the state database", async () => {
 		const none = await run(["jobs:failed"]);
@@ -110,22 +116,26 @@ describe("console/ commands", () => {
 		expect((await run(["jobs:retry", "--all"])).log).toContain("sent 0 Job(s) back");
 	}, 180_000);
 
-	it("adds a Locale with locale:add, then overrides its Translations with locale:set", async () => {
-		const add = await run(["locale:add", "fr"]);
-		expect(add.log).toContain("copied cart.json from en to app/lang/fr/");
-		expect(await readFile(join(app.root, "app/lang/fr/cart.json"), "utf8")).toContain("Cart");
-		const set = await run(["locale:set", "fr", "cart.title", "Panier"]);
-		expect(set.log).toContain('cart.title in fr is now "Panier"');
-		expect(set.code).toBe(0);
-		expect((await run(["kv:show", "--key", "lang:fr"])).log).toContain(
-			'kv lang:fr={"cart.title":"Panier"}',
-		);
-		const unknown = await run(["locale:set", "fr", "cart.nope", "x"]);
-		expect(unknown.log).toContain("[LANG_OVERRIDE] cart.nope is not a key of the en Lang files");
-		expect(unknown.code).toBe(1);
-		expect((await run(["locale:set", "fr", "cart.title", "--unset"])).code).toBe(0);
-		expect((await run(["kv:show", "--key", "lang:fr"])).log).toContain("kv lang:fr=none");
-	}, 180_000);
+	it.skipIf(!redisUrl)(
+		"adds a Locale with locale:add, then overrides its Translations with locale:set",
+		async () => {
+			const add = await run(["locale:add", "fr"]);
+			expect(add.log).toContain("copied cart.json from en to app/lang/fr/");
+			expect(await readFile(join(app.root, "app/lang/fr/cart.json"), "utf8")).toContain("Cart");
+			const set = await run(["locale:set", "fr", "cart.title", "Panier"]);
+			expect(set.log).toContain('cart.title in fr is now "Panier"');
+			expect(set.code).toBe(0);
+			expect((await run(["kv:show", "--key", "lang:fr"])).log).toContain(
+				'kv lang:fr={"cart.title":"Panier"}',
+			);
+			const unknown = await run(["locale:set", "fr", "cart.nope", "x"]);
+			expect(unknown.log).toContain("[LANG_OVERRIDE] cart.nope is not a key of the en Lang files");
+			expect(unknown.code).toBe(1);
+			expect((await run(["locale:set", "fr", "cart.title", "--unset"])).code).toBe(0);
+			expect((await run(["kv:show", "--key", "lang:fr"])).log).toContain("kv lang:fr=none");
+		},
+		180_000,
+	);
 
 	it("rejects a flag of the wrong type", async () => {
 		const { code, log } = await run(["kv:put", "--key", "k", "--times", "x"]);

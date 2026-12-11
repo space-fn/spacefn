@@ -8,6 +8,8 @@ import { dir } from "./helpers.ts";
 
 const script = fileURLToPath(new URL("fixture/server.ts", import.meta.url));
 const hasBun = spawnSync("bun", ["--version"]).status === 0;
+// The processes share a Bus only over Redis: SPACE_TEST_REDIS_URL=redis://localhost:6379.
+const redisUrl = process.env.SPACE_TEST_REDIS_URL;
 
 const freePort = () =>
 	new Promise<number>((resolve) => {
@@ -39,7 +41,12 @@ describe.each(hasBun ? ["node", "bun"] : ["node"])("serve, under %s", (runtime) 
 		const port = await freePort();
 		base = `http://127.0.0.1:${port}`;
 		server = spawn(runtime, [script], {
-			env: { ...process.env, PORT: String(port), SPACE_DATA_DIR: `${dir}/serve-${runtime}` },
+			env: {
+				...process.env,
+				PORT: String(port),
+				SPACE_DATA_DIR: `${dir}/serve-${runtime}`,
+				...(redisUrl ? { REDIS_URL: redisUrl } : {}),
+			},
 			stdio: ["ignore", "pipe", "pipe"],
 		});
 		server.stdout!.on("data", (chunk) => (log += chunk));
@@ -117,17 +124,20 @@ describe.each(hasBun ? ["node", "bun"] : ["node"])("serve, under %s", (runtime) 
 		expect((await json("/whoami")).ip).toBe("127.0.0.1");
 	});
 
-	it("runs Jobs in another process, which can reach live requests over the Bus", async () => {
-		const web = (await json("/whoami")).pid;
-		const waiting = json("/mail?to=ada");
-		await new Promise((resolve) => setTimeout(resolve, 300));
-		await json("/mail", { to: "ada" });
-		const { pid } = await waiting;
-		expect(pid).toEqual(expect.any(Number));
-		expect(pid).not.toBe(web);
-	});
+	it.skipIf(!redisUrl)(
+		"runs Jobs in another process, which can reach live requests over the Bus",
+		async () => {
+			const web = (await json("/whoami")).pid;
+			const waiting = json("/mail?to=ada");
+			await new Promise((resolve) => setTimeout(resolve, 300));
+			await json("/mail", { to: "ada" });
+			const { pid } = await waiting;
+			expect(pid).toEqual(expect.any(Number));
+			expect(pid).not.toBe(web);
+		},
+	);
 
-	it("keeps serving when the jobs process crashes, and restarts it", async () => {
+	it.skipIf(!redisUrl)("keeps serving when the jobs process crashes, and restarts it", async () => {
 		const before = (await json("/mail?to=ada")).pid;
 		await json("/mail", { to: "crash" });
 		for (let i = 0; i < 50 && !log.includes("jobs process exited"); i++)
