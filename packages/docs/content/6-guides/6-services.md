@@ -6,16 +6,16 @@ icon: server
 
 spacefn gives every app five services for the things most apps need: small values, files, background work, live updates and rate limits. Why use them instead of a cloud's own SDK? Your code stays the same on every Platform, and tests get fast in-memory versions for free.
 
-Call them through their class, such as `yield* Kv.get(key)`. What backs them depends on where the app runs. `yield* Kv` gives the whole service, to pass around.
+What backs them depends on where the app runs.
 
-| Service     | What it's for                           | Bun                                     | Cloudflare                 |
-| ----------- | --------------------------------------- | --------------------------------------- | -------------------------- |
-| `Kv`        | strings by key, with an optional expiry | Redis                                   | Workers KV                 |
-| `Blob`      | files and uploads                       | object storage, or `.space/data/blob`   | R2                         |
-| `Queue`     | background jobs                         | Redis, and Postgres for the failed ones | Cloudflare Queues          |
-| `Bus`       | change notices to live pages            | Redis pub/sub                           | a Durable Object per topic |
-| `RateLimit` | counting hits per key                   | Redis                                   | a Durable Object per key   |
-| `Lock`      | one holder at a time per key            | Redis                                   | a Durable Object per key   |
+| Service     | What it's for                         | Bun                                     | Cloudflare                 |
+| ----------- | ------------------------------------- | --------------------------------------- | -------------------------- |
+| `Kv`        | small values, with an optional expiry | Redis                                   | Workers KV                 |
+| `Blob`      | files and uploads                     | object storage, or `.space/data/blob`   | R2                         |
+| `Queue`     | background jobs                       | Redis, and Postgres for the failed ones | Cloudflare Queues          |
+| `Bus`       | change notices to live pages          | Redis pub/sub                           | a Durable Object per topic |
+| `RateLimit` | counting hits per key                 | Redis                                   | a Durable Object per key   |
+| `Lock`      | one holder at a time per key          | Redis                                   | a Durable Object per key   |
 
 More are built on them: a [`Bucket`](#buckets) of your own, typed [`Cache`](#cache) entries and [Features](#features) on `Kv`, an [`Http`](#http) client and [encryption](#encryption). Email has its own service, `Mail`; see [Mail](7-jobs.md#mail).
 
@@ -25,13 +25,20 @@ On Bun, the web server, the Jobs and the schedule can run in separate processes,
 
 ## Kv
 
-`Kv` keeps small strings by key. The todo app remembers which filter each user last picked:
+`Kv` keeps small values. Declare each once with `Kv.make`: its name, the Schema of its value, and a `key` Schema for one value per key. The todo app remembers which filter each user last picked:
 
 ```ts
-yield* Kv.set(`todos:filter:${userId}`, "open", { ttl: "30 days" });
-const filter = yield* Kv.get(`todos:filter:${userId}`); // Option<string>
-yield* Kv.delete(`todos:filter:${userId}`);
+const LastFilter = Kv.make("todos:filter", {
+	key: Schema.Number,
+	value: Schema.Literals(["all", "open", "done"]),
+});
+
+yield* LastFilter.set(user.id, "open", { ttl: "30 days" });
+const filter = yield* LastFilter.get(user.id); // Option<"all" | "open" | "done">
+yield* LastFilter.delete(user.id);
 ```
+
+Values are stored as JSON through their Schema, so dates and the like come back as they went in. One that no longer decodes, because its Schema changed, fails `get` with a `KvError`.
 
 Workers KV is eventually consistent and keeps a value for at least 60 seconds, so shorter TTLs are raised to 60 there. Don't use it for counters; that's what `RateLimit` is for.
 

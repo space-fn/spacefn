@@ -1,6 +1,6 @@
 // The workspaces module's server side: what api.server.ts, the issues module and the
 // admin App run.
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Kv } from "spacefn";
 import { BadRequest, Conflict, Forbidden, NotFound } from "spacefn/errors";
 
@@ -48,11 +48,11 @@ export const manager = (user: User, slug: string, roles: readonly Role[] = ["own
 
 // The workspace a user opened last, which their list puts first. A hint, so a Kv
 // failure only loses it.
-const lastOpened = (user: User) => `workspaces:last:${user.id}`;
+const LastOpened = Kv.make("workspaces:last", { key: Schema.Number, value: Schema.String });
 
 export const list = (user: User) =>
 	Effect.gen(function* () {
-		const last = yield* Kv.get(lastOpened(user)).pipe(
+		const last = yield* LastOpened.get(user.id).pipe(
 			Effect.orElseSucceed(() => Option.none<string>()),
 		);
 		const members = yield* Member.query()
@@ -76,7 +76,7 @@ export const list = (user: User) =>
 export const find = (user: User, slug: string) =>
 	Effect.gen(function* () {
 		const { workspace, member } = yield* membership(user, slug);
-		yield* Kv.set(lastOpened(user), slug, { ttl: "30 days" }).pipe(Effect.ignore);
+		yield* LastOpened.set(user.id, slug, { ttl: "30 days" }).pipe(Effect.ignore);
 		return view(workspace, member.role);
 	});
 
