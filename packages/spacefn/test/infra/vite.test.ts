@@ -358,7 +358,11 @@ describe("the Bun app", () => {
 				const manifest = JSON.parse(
 					await readFile(join(app.root, "dist/server/package.json"), "utf8"),
 				);
-				expect(Object.keys(manifest.dependencies)).toEqual(["@libsql/client"]);
+				// The native packages, and PGlite, which reads its wasm beside its own module.
+				expect(Object.keys(manifest.dependencies)).toEqual([
+					"@libsql/client",
+					"@effect/sql-pglite",
+				]);
 				expect(existsSync(join(app.root, "dist/server/robots.txt"))).toBe(false);
 				const port = 4800 + Math.floor(Math.random() * 100);
 				const server = spawn(runtime, [join(app.root, "dist/server/index.js")], {

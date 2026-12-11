@@ -162,8 +162,11 @@ const RESOLVED_DOCS_CLIENT_ID = "\0space:docs-client";
 /** Packages with native code: left out of the Bun server bundle and installed beside it. */
 const NATIVE = ["@libsql/client"];
 
+/** Like {@link NATIVE}, when installed: PGlite reads its wasm and data files from beside its own module. */
+const OPTIONAL_NATIVE = ["@effect/sql-pglite"];
+
 /** Left out of the Bun server bundle and not installed: Bun's own module, and node's Redis client, which Bun never loads. */
-const EXTERNAL = [...NATIVE, "bun", "redis"];
+const EXTERNAL = [...NATIVE, ...OPTIONAL_NATIVE, "bun", "redis"];
 
 /**
  * `channelUpgrades` of `spacefn/bun/runtime`, typed here: importing its types
@@ -663,6 +666,10 @@ const bun = (app: App): Plugin => {
 			// The native packages the bundle leaves out, for `bun install` in the image.
 			const dependencies: Record<string, string> = {};
 			for (const name of NATIVE) dependencies[name] = await installedVersion(require.resolve, name);
+			for (const name of OPTIONAL_NATIVE) {
+				const version = await installedVersion(require.resolve, name).catch(() => undefined);
+				if (version) dependencies[name] = version;
+			}
 			await writeFile(
 				join(serverOut(), "package.json"),
 				`${JSON.stringify({ private: true, type: "module", dependencies }, null, "\t")}\n`,
