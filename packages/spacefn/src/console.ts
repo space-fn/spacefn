@@ -339,7 +339,12 @@ export const runConsoleCommand = async (
 						hint: "Run the command with --help for its flags.",
 					}),
 			),
-			Effect.flatMap((decoded) => run(decoded)),
+			Effect.flatMap((decoded) =>
+				entry.manifest.dev
+					? run(decoded)
+					: // Deployed, the failure is also an `error` log, for the platform's logs and traces.
+						run(decoded).pipe(Effect.tapCause((cause) => Effect.logError("Command failed", cause))),
+			),
 			Effect.provide(appServices(entry) as Layer.Layer<any, unknown>),
 			Effect.scoped,
 		) as Effect.Effect<unknown, unknown>,
