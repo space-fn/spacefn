@@ -76,8 +76,8 @@ Rules settled in the audit, which become ADRs in step 9:
 
 - **Area:** `ui.ts` (Event and Notification topics only), `ui/define.ts` (refreshOn), `jobs/event.ts`, `notifications/`, `services/{kv,bus}.ts`, `realtime/`, and their users.
 - **Change:**
-  - Add `Event.topic(...)` on Event classes and a topic on Notifications, and remove `Event` and `Notification` from `spacefn/ui`.
-  - `refreshOn` accepts no strings.
+  - Move the topic helpers to a browser-safe `Live` namespace in `spacefn/ui` (`Live.event(tag, key)`, `Live.notifications(user)`), and keep `Event` and `Notification` only in the root. Event classes import Models, so the browser can't import them.
+  - `refreshOn` takes only the typed Event tags declared in `Register` (a literal union, as ADR 0008 allows), never a free-form string.
   - Add `Kv.make(name, { key, value })` and `Bus.make(name, { message })`; the raw string-keyed Kv and Bus go internal.
   - Rename presence `add`/`remove` to `join`/`leave`.
   - Change `Channel.presence(...)` to `Channel.make(path, { presence })`.
