@@ -99,6 +99,7 @@ export { libsql, libsqlConnection, libsqlFromConfig, type LibsqlOptions } from "
 export { postgres, postgresFromConfig, type PostgresOptions } from "./db/postgres.ts";
 export { dialectOf } from "./db/resource.ts";
 export { telemetry } from "./telemetry.ts";
+export { logFailure } from "./logs.ts";
 export {
 	describeConsoleCommand,
 	featureCommand,
