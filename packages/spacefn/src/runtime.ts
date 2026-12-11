@@ -50,7 +50,8 @@ export type { SpaceApp } from "./app.ts";
 export { APP, appResources, STACK, type App, type StackInfo } from "./apps.ts";
 export { INFRA, isResource } from "./resource.ts";
 export type { DatabaseInfo } from "./db/resource.ts";
-export type { EnvInfo } from "./env.ts";
+export type { AnyEnvVar, EnvInfo } from "./env.ts";
+export { envExample } from "./env.ts";
 export type { BucketInfo } from "./services/bucket.ts";
 export { mailerBinding, type MailerInfo } from "./services/mail/mailer.ts";
 export {

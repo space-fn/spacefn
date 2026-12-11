@@ -1,4 +1,14 @@
-import { Config, Context, Effect, Layer, Option, Result, type Redacted, type Schema } from "effect";
+import {
+	Config,
+	ConfigProvider,
+	Context,
+	Effect,
+	Layer,
+	Option,
+	Result,
+	type Redacted,
+	type Schema,
+} from "effect";
 
 import { SpaceError } from "./errors.ts";
 import {
@@ -129,6 +139,34 @@ const field =
 			>;
 		return make(name, config, false);
 	};
+
+/** One `.env.example` line per variable: its default, empty when required or secret. */
+export const envExample = (vars: readonly AnyEnvVar[]): Effect.Effect<string> =>
+	Effect.forEach(vars, (v) => {
+		const { name, secret } = v[INFRA];
+		return Effect.result(
+			Effect.gen(function* () {
+				return yield* v.config;
+			}),
+		).pipe(
+			Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
+			Effect.map((read) =>
+				secret && Result.isFailure(read)
+					? `${name}= # secret`
+					: secret
+						? `# ${name}= # secret, optional`
+						: Result.isFailure(read)
+							? `${name}=`
+							: read.success === undefined
+								? `# ${name}= # optional`
+								: `${name}=${String(read.success)}`,
+			),
+		);
+	}).pipe(
+		Effect.map((lines) =>
+			["# Made by space from config/: declare variables there, not here.", ...lines, ""].join("\n"),
+		),
+	);
 
 /**
  * Env variables, each a Resource of its own. Values come from the Platform's

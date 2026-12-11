@@ -1,6 +1,6 @@
 // Reads `infra/`: the Stack in `infra/app.ts` and where each Resource is exported, as plain data for codegen.
 // A Bun project without `infra/app.ts` declares its Resources in `config/` instead: one implicit App.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 
 import { Console, Effect, Option, Predicate } from "effect";
@@ -13,11 +13,13 @@ import {
 } from "spacefn/internal/codegen";
 import {
 	APP,
+	envExample,
 	INFRA,
 	isObserve,
 	isResource,
 	OBSERVE,
 	STACK,
+	type AnyEnvVar,
 	type App,
 	type DatabaseInfo,
 	type StackInfo,
@@ -209,10 +211,19 @@ const projectName = (root: string): string => {
  * A Bun project with no Stack: one implicit App on Bun, serving `app/`, that
  * uses every Resource `config/*.ts` exports (no `App.make`, no `uses`).
  */
+/** `.env.example` from the declared env variables, rewritten only when they change. */
+const writeEnvExample = (root: string, vars: readonly AnyEnvVar[]) =>
+	Effect.map(envExample(vars), (text) => {
+		const file = join(root, ".env.example");
+		if (vars.length > 0 && (!existsSync(file) || readFileSync(file, "utf8") !== text))
+			writeFileSync(file, text);
+	});
+
 const loadConfig = (root: string): Effect.Effect<StackConfig, SpaceError> =>
 	Effect.gen(function* () {
 		const uses: UsedResource[] = [];
 		const databases: DatabaseInfo[] = [];
+		const envVars: AnyEnvVar[] = [];
 		for (const file of tsFiles(root, CONFIG_DIR)) {
 			const module = yield* importFile(root, file);
 			for (const [exportName, value] of Object.entries(module)) {
@@ -228,8 +239,10 @@ const loadConfig = (root: string): Effect.Effect<StackConfig, SpaceError> =>
 					);
 				uses.push({ info: info as UsedResource["info"], file, exportName });
 				if (info.kind === "database") databases.push(info as DatabaseInfo);
+				if (info.kind === "env") envVars.push(value as AnyEnvVar);
 			}
 		}
+		yield* writeEnvExample(root, envVars);
 		const name = projectName(root);
 		return {
 			name,

@@ -49,6 +49,9 @@ it("boots a Bun App from config/, naming every missing env variable at once", as
 			"config/env.ts#AppUrl",
 		]);
 		expect(stack.databases.map((db) => db.name)).toEqual(["main"]);
+		expect(await readFile(join(root, ".env.example"), "utf8")).toContain(
+			"GREETING=Hello\nAPP_KEY= # secret\nAPP_URL=\n",
+		);
 
 		await Effect.runPromise(gen(root, "dev", stack));
 		const build = space(root, ["build"]);
@@ -59,7 +62,7 @@ it("boots a Bun App from config/, naming every missing env variable at once", as
 		);
 		await mkdir(join(root, "dist/server/node_modules/@libsql"), { recursive: true });
 		await symlink(libsql, join(root, "dist/server/node_modules/@libsql/client"));
-		const env = { ...process.env, SPACE_DATA_DIR: app.data, PORT: "0" };
+		const env: NodeJS.ProcessEnv = { ...process.env, SPACE_DATA_DIR: app.data, PORT: "0" };
 		delete env.APP_KEY;
 		delete env.APP_URL;
 		const boot = spawnSync(process.execPath, ["dist/server/index.js"], {
