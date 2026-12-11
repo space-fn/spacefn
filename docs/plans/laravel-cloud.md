@@ -12,20 +12,19 @@
 
 ### 1. Split out `spacefn/cloudflare`
 
-Status: todo. Area: `src/infra`, `src/cloudflare`, package exports, the CLI entry. Done when `spacefn` builds and tests with no Alchemy installed, and the Cloudflare examples pass on the new imports.
+Status: done (86c39b50). Area: package exports and dependencies, the Cloudflare apps' imports. Done when `spacefn` installs no Alchemy, and the Cloudflare examples pass on the new imports.
 
-- Move `src/infra/*` (Alchemy, Stack, `infra/` loading, the Cloudflare deploy and dev), `src/cloudflare/*`, App.make and `uses`, Durable Objects, Workflows, Database sets, libSQL and D1 behind `spacefn/cloudflare` and its subpaths.
-- `alchemy`, `@alchemy.run/*`, `@distilled.cloud/cloudflare`, `@effect/sql-libsql`, `sql-d1` and `sql-sqlite-do` become optional peers.
-- Add a check that the default entry points don't import `spacefn/cloudflare`: a test over the built module graph.
-- The `space` CLI finds the Platform from the project, and the Cloudflare commands load lazily from `spacefn/cloudflare`.
-- `starter-cloudflare`, `services-cloudflare` and `mini-*` keep passing, on the moved imports.
+- `spacefn/cloudflare` exports the Stack, `variables` and their types beside `Cloudflare`. The Cloudflare examples, the site and the Cloudflare template import them from there.
+- `alchemy` becomes an optional peer, like `@alchemy.run/*` and `@distilled.cloud/cloudflare`, and a test keeps every Cloudflare deploy package out of `dependencies`.
+- The existing boundaries test already keeps the core, the CLI and `spacefn/vite` from importing Alchemy or `src/cloudflare`.
 - Bump Effect to 4.2.1.
+- Moved to later steps: `spacefn/infra`, the Docker Bun Platform, and App.make and `uses` in the root entry stay until step 11, because five Bun examples still deploy through them. libSQL and its packages go in steps 3 and 4, which replace `src/bun/db.ts` and `src/bun/state.ts`.
 
 ## Wave 2 (parallel)
 
 ### 2. Config and `.env` on Bun
 
-Status: todo. Area: `src/env.ts`, `src/resource.ts`, Bun boot, `key:generate`. Done when a Bun App boots from `config/` and `.env` and names every missing key at once.
+Status: running (step-2-config). Area: `src/env.ts`, `src/resource.ts`, Bun boot, `key:generate`. Done when a Bun App boots from `config/` and `.env` and names every missing key at once.
 
 - Resources are declared in `config/` (`Database.make`, `Queue.make`, `Bucket.make`, `Env.string`), with no `infra/` and no App.make on Bun.
 - Load `.env`, then read Cloud's keys verbatim: `APP_KEY`, `APP_URL`, `APP_ENV`, `DATABASE_URL`, `DATABASE_URL_<NAME>`, `REDIS_URL`, `AWS_*`, `PORT`, `OTEL_*`. Missing required keys fail at boot, with one message listing all of them.
@@ -34,7 +33,7 @@ Status: todo. Area: `src/env.ts`, `src/resource.ts`, Bun boot, `key:generate`. D
 
 ### 3. Postgres on Bun
 
-Status: todo. Area: `src/postgres.ts`, `src/bun/db.ts`, migrate commands. Done when the tests pass on PGlite and on a real Postgres.
+Status: running (here). Area: `src/postgres.ts`, `src/bun/db.ts`, migrate commands. Done when the tests pass on PGlite and on a real Postgres.
 
 - `@effect/sql-pg` on `DATABASE_URL`, with the Neon `-pooler` settings (no prepared-statement cache across connections). A second database goes on `DATABASE_URL_<NAME>`.
 - `@effect/sql-pglite` when `DATABASE_URL` is unset.
@@ -43,7 +42,7 @@ Status: todo. Area: `src/postgres.ts`, `src/bun/db.ts`, migrate commands. Done w
 
 ### 10. Logs for Laravel Cloud
 
-Status: todo. Area: `src/telemetry.ts`, a new Bun logger. Done when failures show up as one JSON line each with the stack.
+Status: running (step-10-logs). Area: `src/telemetry.ts`, a new Bun logger. Done when failures show up as one JSON line each with the stack.
 
 - A JSON logger to stdout, one object per line with `time`, `level` and `message`, plus the trace and span ids, the annotations and a pretty `Cause` with its stack.
 - Request, Job and command failures logged at `error`.
@@ -118,6 +117,7 @@ Status: todo. Area: `packages/create-spacefn`, `examples/`. Done when `npm creat
 - The scaffold asks Bun (Laravel Cloud, the default) or Cloudflare.
 - The Bun template has `config/`, `console/`, `.env.example` and `bun.lock`, and no `infra/` and no Alchemy.
 - Rename `starter-bun` to `starter`. Remove `services-bun` and the Docker Bun deploy.
+- Move `lightningcss`, `tailwind`, `mini-saas` and `mini-shopify` to the Bun shape, then remove `spacefn/infra`, `src/infra/bun.ts`, and App.make and `uses` from the root entry (they stay in `spacefn/cloudflare`).
 - The README gives the Cloud settings: build `bun install && bun space build`, deploy `bun space migrate`, start `bun space serve`, worker `bun space work`, health check `/up`.
 
 ## Wave 6
