@@ -14,12 +14,23 @@ export interface MigrationScript {
 	readonly id: string;
 	readonly sql: string;
 	/**
+	 * The SQL to run instead on Postgres, for a migration spacefn ships that
+	 * runs on either dialect. Its checksum is the one the ledger keeps there.
+	 */
+	readonly postgres?: string | undefined;
+	/**
 	 * `false` runs the statements one by one, outside a transaction, for what a
 	 * database refuses inside one (Postgres' `CREATE INDEX CONCURRENTLY`). One
 	 * that fails halfway leaves the statements before it applied.
 	 */
 	readonly transaction?: false | undefined;
 }
+
+/** The migration's SQL on `db`'s dialect. */
+const sqlOn = (db: Pick<DbConnection, "dialect">, migration: MigrationScript) =>
+	db.dialect === "postgres" && migration.postgres !== undefined
+		? migration.postgres
+		: migration.sql;
 
 /** The table that records applied migrations. */
 export const LEDGER = "space_migrations";
@@ -93,7 +104,7 @@ export const migrationStatus = Effect.fnUntraced(function* (
 	const applied = yield* ledger(db);
 	const known = new Set(migrations.map((m) => m.id));
 	const states = yield* Effect.forEach(migrations, (m) =>
-		Effect.map(checksum(m.sql), (sum) => {
+		Effect.map(checksum(sqlOn(db, m)), (sum) => {
 			const recorded = applied.get(m.id);
 			const state: MigrationState =
 				recorded === undefined ? "pending" : recorded === sum ? "applied" : "changed";
@@ -111,7 +122,8 @@ const apply = Effect.fnUntraced(function* (
 	const ran: string[] = [];
 	for (const migration of migrations) {
 		yield* checkId(migration.id);
-		const sum = yield* checksum(migration.sql);
+		const sql = sqlOn(db, migration);
+		const sum = yield* checksum(sql);
 		const recorded = applied.get(migration.id);
 		if (recorded !== undefined) {
 			if (recorded !== sum)
@@ -128,10 +140,10 @@ const apply = Effect.fnUntraced(function* (
 		};
 		const run =
 			migration.transaction === false
-				? Effect.forEach(statements(migration.sql), (statement) => unsafe(db, statement), {
+				? Effect.forEach(statements(sql), (statement) => unsafe(db, statement), {
 						discard: true,
 					}).pipe(Effect.andThen(db.atomic([record])))
-				: db.atomic([...statements(migration.sql), record]);
+				: db.atomic([...statements(sql), record]);
 		const mine = yield* run.pipe(
 			Effect.as(true),
 			// Another instance may have applied it meanwhile: then its ledger row is there, and this one goes on.
