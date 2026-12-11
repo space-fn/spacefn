@@ -142,7 +142,7 @@ Status: done (5c4ad34e). Area: `packages/create-spacefn`, `examples/`. Done when
 
 ### 12. Docs and release
 
-Status: running (this session). Area: `packages/docs`, `site/`, glossary, release. Done when `pnpm check` and `pnpm test` pass on the whole repo, the docs build, and the release is published.
+Status: done (fab959d3 and the docs commits around it, a08575b3, the 0.21.0 release). Area: `packages/docs`, `site/`, glossary, release. Done when `pnpm check` and `pnpm test` pass on the whole repo, the docs build, and the release is published.
 
 - Rewrite the docs site's Getting started and Deploy pages for Laravel Cloud, and move the Cloudflare pages under a Cloudflare section.
 - Fix the glossary's Atomic write entry.
