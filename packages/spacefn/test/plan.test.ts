@@ -262,14 +262,14 @@ describe("planApp Platform and database checks", () => {
 		expect(result.db).toEqual([]);
 	});
 
-	it("rejects a database/ folder infra/ doesn't declare, and a driver the Platform lacks", () => {
+	it("rejects an undeclared database/ folder, and a driver the Platform lacks", () => {
 		expect(planError(tree({ db: [dbFolder("main")] }))).toMatchObject({
 			code: "DB_UNDECLARED",
 			file: "database/main",
 		});
 		expect(
 			planError(tree(), appConfig({ platform: "bun", uses: [usedDb("main", { driver: "d1" })] })),
-		).toMatchObject({ code: "PLATFORM_UNSUPPORTED", file: "infra/db.ts" });
+		).toMatchObject({ code: "PLATFORM_UNSUPPORTED", file: "config/db.ts" });
 	});
 
 	it("rejects a @param type the generated types cannot express", () => {

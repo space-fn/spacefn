@@ -488,7 +488,7 @@ const CLOUDFLARE_ONLY_DRIVERS: ReadonlySet<DbDriver> = new Set(["d1", "durable-o
 export const defaultDriver = (platform: PlatformName, dialect: DbDialect = "sqlite"): DbDriver =>
 	dialect === "postgres" ? "postgres" : platform === "cloudflare" ? "d1" : "libsql";
 
-/** Every folder of `database/` is a database `infra/` declares. */
+/** Every folder of `database/` is a declared database. */
 const checkDbFolders = (tree: AppTree, declared: readonly DatabaseInfo[]) =>
 	Effect.forEach(tree.db, (db) =>
 		Effect.gen(function* () {
@@ -496,8 +496,8 @@ const checkDbFolders = (tree: AppTree, declared: readonly DatabaseInfo[]) =>
 			if (!declared.some((info) => info.name === name))
 				return yield* fail(
 					"DB_UNDECLARED",
-					`database/${db.name}/ is not a database infra/ declares`,
-					`Declare it: export const ${pascalName(name)} = Database.make("${name}") in infra/db.ts, and list it in the App's uses.`,
+					`database/${db.name}/ is not a declared database`,
+					`Declare it: export const ${pascalName(name)} = Database.make("${name}") in config/db.ts (on Cloudflare, in infra/db.ts, and list it in the App's uses).`,
 					`database/${db.name}`,
 				);
 			yield* checkParamTypes(db);
@@ -518,8 +518,8 @@ const planDb = Effect.fnUntraced(function* (tree: AppTree, app: AppConfig) {
 				return yield* fail(
 					"PLATFORM_UNSUPPORTED",
 					`Database "${info.name}" uses the ${driver} driver, which only runs on Cloudflare`,
-					`Use driver "libsql" in Database.make, or the Cloudflare Platform for App ${app.name}.`,
-					"infra/db.ts",
+					`Use dialect "postgres" or driver "libsql" in Database.make, or make App ${app.name} a Cloudflare app.`,
+					"config/db.ts",
 				);
 			return {
 				name: info.name,
@@ -577,7 +577,7 @@ const checkPlatform = (app: AppConfig, folder: string, units: readonly PlannedUn
 		: fail(
 				"PLATFORM_UNSUPPORTED",
 				`${app.dir}/${folder}/ only runs on Cloudflare, but App ${app.name} runs on ${app.platform}`,
-				`Remove ${app.dir}/${folder}/, or give App ${app.name} the Cloudflare Platform in infra/app.ts.`,
+				`Remove ${app.dir}/${folder}/, or make App ${app.name} a Cloudflare app (infra/app.ts).`,
 				first.file,
 			);
 };
