@@ -66,10 +66,8 @@ export interface LockDeclaration<Name extends string, K extends Schema.Top | und
 	 * effect ends. Fails with `LockTaken` when it is held, or with `wait`, once
 	 * it stays held that long, trying again with backoff until then.
 	 */
-	readonly with: (
-		...args: [...KeyArgs<K>, options?: WithOptions]
-	) => <A, E, R>(
-		effect: Effect.Effect<A, E, R>,
+	readonly with: <A, E, R>(
+		...args: [...KeyArgs<K>, effect: Effect.Effect<A, E, R>, options?: WithOptions]
 	) => Effect.Effect<A, E | LockTaken | LockError, R | Lock>;
 }
 
@@ -104,16 +102,15 @@ const memoryLocks = (): LockShape => {
 /**
  * A key that one holder at a time owns until it releases it or its time
  * passes. It needs one source of truth, so it isn't on Kv: a Durable Object
- * per key on Cloudflare, the state database on Bun, memory in
- * tests.
+ * per key on Cloudflare, Redis on Bun, memory in tests.
  *
  * ```ts
  * export const ShopSync = Lock.make("shop-sync", { key: Schema.String, ttl: "10 minutes" });
- * yield* ShopSync.with(shopId)(sync(shopId));
+ * yield* ShopSync.with(shopId, sync(shopId));
  * ```
  */
 export class Lock extends Context.Service<Lock, LockShape>()("spacefn/Lock") {
-	/** Declares a Lock once, by name; use it through the value this returns (ADR 0029). */
+	/** Declares a Lock once, by name; use it through the value this returns (ADR 0008). */
 	static readonly make = <const Name extends string, K extends Schema.Top | undefined = undefined>(
 		name: Name,
 		options: LockOptions<K>,
@@ -145,39 +142,35 @@ export class Lock extends Context.Service<Lock, LockShape>()("spacefn/Lock") {
 			ttl,
 			acquire: (...args) => Effect.suspend(() => acquireAt(storeKey(args))),
 			release: (...args) => Effect.suspend(() => releaseAt(storeKey(args), args[arity] as string)),
-			with:
-				(...args) =>
-				(effect) =>
-					Effect.suspend(() => {
-						const key = storeKey(args);
-						const options = args[arity] as WithOptions | undefined;
-						const waitMillis = options?.wait === undefined ? 0 : millisOf(options.wait, "wait");
-						const take = Effect.gen(function* () {
-							const deadline = (yield* Clock.currentTimeMillis) + waitMillis;
-							let pause = FIRST_TRY_MILLIS;
-							while (true) {
-								const lock = yield* acquireAt(key);
-								if (Option.isSome(lock)) return lock.value.token;
-								const left = deadline - (yield* Clock.currentTimeMillis);
-								if (left <= 0) return yield* new LockTaken({ lock: name });
-								yield* Effect.sleep(Math.min(pause, left));
-								pause = Math.min(pause * 2, MAX_TRY_MILLIS);
-							}
-						});
-						return Effect.acquireUseRelease(
-							take,
-							() => effect,
-							(token) =>
-								releaseAt(key, token).pipe(
-									Effect.catchCause((cause) =>
-										Effect.logWarning(
-											`The lock ${name} wasn't released; it frees in its ttl`,
-											cause,
-										),
-									),
+			with: (...args) =>
+				Effect.suspend(() => {
+					const key = storeKey(args);
+					const effect = args[arity] as Effect.Effect<unknown, unknown, unknown>;
+					const options = args[arity + 1] as WithOptions | undefined;
+					const waitMillis = options?.wait === undefined ? 0 : millisOf(options.wait, "wait");
+					const take = Effect.gen(function* () {
+						const deadline = (yield* Clock.currentTimeMillis) + waitMillis;
+						let pause = FIRST_TRY_MILLIS;
+						while (true) {
+							const lock = yield* acquireAt(key);
+							if (Option.isSome(lock)) return lock.value.token;
+							const left = deadline - (yield* Clock.currentTimeMillis);
+							if (left <= 0) return yield* new LockTaken({ lock: name });
+							yield* Effect.sleep(Math.min(pause, left));
+							pause = Math.min(pause * 2, MAX_TRY_MILLIS);
+						}
+					});
+					return Effect.acquireUseRelease(
+						take,
+						() => effect,
+						(token) =>
+							releaseAt(key, token).pipe(
+								Effect.catchCause((cause) =>
+									Effect.logWarning(`The lock ${name} wasn't released; it frees in its ttl`, cause),
 								),
-						);
-					}),
+							),
+					);
+				}) as never,
 		};
 	};
 

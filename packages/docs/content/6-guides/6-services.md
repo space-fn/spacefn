@@ -351,8 +351,8 @@ A Lock lets one caller at a time do something: sync a shop, run a migration, sen
 ```ts
 export const ShopSync = Lock.make("shop-sync", { key: Schema.String, ttl: "10 minutes" });
 
-yield* ShopSync.with(shopId)(syncShop(shopId)); // LockTaken if a sync of this shop runs
-yield* ShopSync.with(shopId, { wait: "30 seconds" })(syncShop(shopId)); // or wait for it
+yield* ShopSync.with(shopId, syncShop(shopId)); // LockTaken if a sync of this shop runs
+yield* ShopSync.with(shopId, syncShop(shopId), { wait: "30 seconds" }); // or wait for it
 ```
 
 `with` takes the Lock, runs the effect and frees it, however the effect ends. Without `wait` it fails at once with `LockTaken` when someone holds it; with `wait` it tries again, backing off from 25 ms to a second, until that much time has passed. Without `key` there is one Lock for the name; with it, one per value, typed by the Schema.

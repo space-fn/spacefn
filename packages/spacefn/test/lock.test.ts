@@ -42,8 +42,8 @@ describe("Lock", () => {
 
 	it.effect("with runs while holding it and frees it after, failed or not", () =>
 		Effect.gen(function* () {
-			expect(yield* Report.with()(Effect.succeed(1))).toBe(1);
-			const failed = yield* Effect.exit(Report.with()(Effect.fail("boom")));
+			expect(yield* Report.with(Effect.succeed(1))).toBe(1);
+			const failed = yield* Effect.exit(Report.with(Effect.fail("boom")));
 			expect(Exit.isFailure(failed)).toBe(true);
 			expect(Option.isSome(yield* Report.acquire())).toBe(true);
 		}).pipe(Effect.provide(Lock.memory)),
@@ -52,9 +52,9 @@ describe("Lock", () => {
 	it.effect("with fails at once with LockTaken while it is held", () =>
 		Effect.gen(function* () {
 			yield* ShopSync.acquire("a");
-			const error = yield* Effect.flip(ShopSync.with("a")(Effect.succeed(1)));
+			const error = yield* Effect.flip(ShopSync.with("a", Effect.succeed(1)));
 			expect(error).toMatchObject({ _tag: "LockTaken", lock: "shop-sync" });
-			expect(yield* ShopSync.with("b")(Effect.succeed(2))).toBe(2);
+			expect(yield* ShopSync.with("b", Effect.succeed(2))).toBe(2);
 		}).pipe(Effect.provide(Lock.memory)),
 	);
 
@@ -62,7 +62,7 @@ describe("Lock", () => {
 		Effect.gen(function* () {
 			const { token } = Option.getOrThrow(yield* Report.acquire());
 			const waiting = yield* Effect.forkChild(
-				Report.with({ wait: "5 seconds" })(Effect.succeed("ran")),
+				Report.with(Effect.succeed("ran"), { wait: "5 seconds" }),
 			);
 			yield* TestClock.adjust("2 seconds");
 			yield* Report.release(token);
@@ -71,7 +71,7 @@ describe("Lock", () => {
 
 			yield* Report.acquire();
 			const late = yield* Effect.forkChild(
-				Effect.flip(Report.with({ wait: "5 seconds" })(Effect.succeed("ran"))),
+				Effect.flip(Report.with(Effect.succeed("ran"), { wait: "5 seconds" })),
 			);
 			yield* TestClock.adjust("6 seconds");
 			expect(yield* Fiber.join(late)).toMatchObject({ _tag: "LockTaken" });
