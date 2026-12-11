@@ -1,40 +1,40 @@
-import { Clock, Effect, Layer } from "effect";
+import { Effect, Layer } from "effect";
+import * as Redis from "effect/persistence/Redis";
 import { Lock, LockError } from "spacefn";
 
-import { SpaceState, atMostEvery } from "./state.ts";
+const key = (name: string) => `space:lock:${name}`;
 
-/**
- * Locks as rows of `space_lock` on the state database, which the schedule's
- * own locks share under `schedule:` keys. One upsert takes a row only when it
- * is free or expired, so every process and replica agrees on the holder.
- */
-export const lockLayer: Layer.Layer<Lock, never, SpaceState> = Layer.effect(
+/** Deletes the key only while `token` holds it, so a holder whose time passed can't free the next one's Lock. */
+const release = Redis.script((key: string, token: string) => [key, token], {
+	lua: `if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0`,
+	numberOfKeys: 1,
+});
+
+/** Locks on Redis: `SET NX PX` takes a free key, and the key's expiry frees it when its holder's time passes. */
+export const lockLayer: Layer.Layer<Lock, never, Redis.Redis> = Layer.effect(
 	Lock,
 	Effect.gen(function* () {
-		const sql = yield* SpaceState;
-		const sweep = atMostEvery(60_000);
+		const redis = yield* Redis.Redis;
+		const releaseKey = redis.eval(release);
+		const fail = (name: string) => (error: Redis.RedisError) =>
+			new LockError({ key: name, cause: error.cause });
 		return {
-			acquire: (key, token, ttlMillis) =>
-				Effect.gen(function* () {
-					const now = yield* Clock.currentTimeMillis;
-					const rows = yield* sql<{ key: string }>`
-						INSERT INTO space_lock (key, owner, expires_at) VALUES (${key}, ${token}, ${now + ttlMillis})
-						ON CONFLICT (key) DO UPDATE SET owner = excluded.owner, expires_at = excluded.expires_at
-						WHERE space_lock.expires_at <= ${now}
-						RETURNING key`;
-					yield* sweep(
-						now,
-						sql`DELETE FROM space_lock WHERE key LIKE 'lock:%' AND expires_at <= ${now}`.pipe(
-							Effect.asVoid,
-						),
-					);
-					return rows.length > 0;
-				}).pipe(Effect.mapError((cause) => new LockError({ key, cause }))),
-			release: (key, token) =>
-				sql`DELETE FROM space_lock WHERE key = ${key} AND owner = ${token}`.pipe(
-					Effect.asVoid,
-					Effect.mapError((cause) => new LockError({ key, cause })),
-				),
+			acquire: (name, token, ttlMillis) =>
+				redis
+					.send<string | null>(
+						"SET",
+						key(name),
+						token,
+						"NX",
+						"PX",
+						String(Math.max(1, Math.ceil(ttlMillis))),
+					)
+					.pipe(
+						Effect.map((reply) => reply === "OK"),
+						Effect.mapError(fail(name)),
+					),
+			release: (name, token) =>
+				releaseKey(key(name), token).pipe(Effect.asVoid, Effect.mapError(fail(name))),
 		};
 	}),
 );
