@@ -22,7 +22,7 @@ beforeAll(async () => {
 			'import { Effect, Schema } from "effect";',
 			'import { Console, Kv } from "spacefn";',
 			'const Note = Kv.make("note", { key: Schema.String, value: Schema.String });',
-			"export default Console.command({",
+			"export default Console.make({",
 			'\tdescription: "Puts a value in KV",',
 			"\targs: Schema.Struct({ key: Schema.String, times: Schema.optional(Schema.Number), loud: Schema.Boolean }),",
 			"\trun: ({ key, times = 1, loud }) =>",
@@ -36,7 +36,7 @@ beforeAll(async () => {
 			'import { Effect, Option, Schema } from "effect";',
 			'import { Console, Kv } from "spacefn";',
 			'const Note = Kv.make("note", { key: Schema.String, value: Schema.String });',
-			"export default Console.command({",
+			"export default Console.make({",
 			"\targs: Schema.Struct({ key: Schema.String }),",
 			"\trun: ({ key }) => Effect.flatMap(Note.get(key), (o) => Effect.log(`kv ${key}=${Option.getOrElse(o, () => 'none')}`)),",
 			"});",
@@ -44,7 +44,7 @@ beforeAll(async () => {
 		"console/env/show.ts": [
 			'import { Effect } from "effect";',
 			'import { Console } from "spacefn";',
-			"export default Console.command({ run: () => Effect.log(`where=${process.env.WHERE}`) });",
+			"export default Console.make({ run: () => Effect.log(`where=${process.env.WHERE}`) });",
 		],
 		".env": ["WHERE=local"],
 		".env.prod": ["WHERE=prod"],
@@ -156,7 +156,7 @@ describe("console/ commands", () => {
 		expect(code).toBe(1);
 	}, 60_000);
 
-	it("reports a file that doesn't export a Console.command", async () => {
+	it("reports a file that doesn't export a Console.make", async () => {
 		const { code, log } = await run(["broken"]);
 		expect(log).toContain("[CONSOLE_DEFAULT] console/broken.ts");
 		expect(code).toBe(1);

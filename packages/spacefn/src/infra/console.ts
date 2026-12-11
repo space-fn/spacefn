@@ -50,7 +50,7 @@ const loadError = (file: string, cause: unknown) =>
 	new SpaceError({
 		code: "CONSOLE_LOAD",
 		message: `Could not load ${file}: ${cause instanceof Error ? cause.message : String(cause)}`,
-		hint: "Its default export is a Console.command from spacefn.",
+		hint: "Its default export is a Console.make from spacefn.",
 		file,
 	});
 
@@ -101,8 +101,8 @@ export const describeConsole = (root: string, file: string) =>
 		if (module.info === undefined)
 			return yield* new SpaceError({
 				code: "CONSOLE_DEFAULT",
-				message: `${file}'s default export is not a Console.command`,
-				hint: 'export default Console.command({ run }), with Console from "spacefn".',
+				message: `${file}'s default export is not a Console.make`,
+				hint: 'export default Console.make({ run }), with Console from "spacefn".',
 				file,
 			});
 		return module.info;

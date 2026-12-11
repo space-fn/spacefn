@@ -82,6 +82,15 @@ const PATHS: Readonly<Record<string, string>> = {
 	"spacefn/ui/client": "spacefn/kit/client",
 };
 
+/**
+ * Members renamed in 0.22, rewritten where they are called. The rest of the
+ * 0.22 entry changes (`App.entry`, `Middleware.*`) are in the CHANGELOG.
+ */
+const MEMBERS: readonly (readonly [RegExp, string])[] = [
+	[/\bConsole\.command\(/g, "Console.make("],
+	[/\bForm\.of\(/g, "Form.make("],
+];
+
 const PATH = /(["'])(spacefn\/ui\/(?:kit\.css|kit|html|client))\1/g;
 const IMPORT = /import(\s+type)?\s*\{([^}]*)\}\s*from\s*(["'])(spacefn(?:\/[\w./-]+)?)\3(;?)/g;
 
@@ -101,7 +110,7 @@ const renamed = (specifier: string, renames: Readonly<Record<string, string>>) =
 
 /** The source with its spacefn imports moved to where each name is now. */
 export const migrateSource = (source: string): string =>
-	source
+	MEMBERS.reduce((code, [from, to]) => code.replace(from, to), source)
 		.replace(PATH, (_, quote: string, path: string) => `${quote}${PATHS[path]}${quote}`)
 		.replace(IMPORT, (whole, typeOnly: string | undefined, list: string, quote, from, semi) => {
 			const moves = MOVES[from] ?? {};

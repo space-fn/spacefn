@@ -725,7 +725,7 @@ export const indexPageSource = (names: Names, fields: readonly Field[]) => {
 			{ from: `#modules/${module}/api.ts`, names: [q.create, q.delete, q.list] },
 		],
 		[
-			`const ${Form} = Form.of(${q.create});`,
+			`const ${Form} = Form.make(${q.create});`,
 			"",
 			`const empty = ${Form}.init({ ${fields.map((field) => `${keyOf(field)}: ${blank(field)}`).join(", ")} });`,
 			"",
@@ -818,7 +818,7 @@ export const showPageSource = (names: Names, fields: readonly Field[]) => {
 			{ from: `#modules/${module}/api.ts`, names: [`${Name}View`, q.show, q.update].sort() },
 		],
 		[
-			`const ${Form} = Form.of(${q.update});`,
+			`const ${Form} = Form.make(${q.update});`,
 			"",
 			`/** The form for a ${Name}: its fields as the server sends them. */`,
 			`const formOf = (${name}: ${Name}View) => ${Form}.init(Schema.encodeSync(${Name}View)(${name}));`,

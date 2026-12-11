@@ -68,6 +68,14 @@ describe("migrateSource", () => {
 		);
 	});
 
+	it("renames Console.command and Form.of to make", () => {
+		const source =
+			"export default Console.command({ run });\nconst SignUpForm = Form.of(SignUp);\n";
+		expect(migrateSource(source)).toBe(
+			"export default Console.make({ run });\nconst SignUpForm = Form.make(SignUp);\n",
+		);
+	});
+
 	it("leaves imports without moved names alone, and is idempotent", () => {
 		const source = 'import { route } from "spacefn";\nimport { html } from "spacefn/html";';
 		expect(migrateSource(source)).toBe(source);
