@@ -70,6 +70,16 @@ it("boots a Bun App from config/, naming every missing env variable at once", as
 		});
 		expect(boot.status).toBe(1);
 		expect(boot.stderr).toContain("Missing or invalid environment variables: APP_KEY, APP_URL");
+		// node reads .env too, under the environment.
+		await writeFile(join(root, ".env"), "APP_KEY=base64:abc\nAPP_URL=not a url\n");
+		const withEnv = spawnSync(process.execPath, ["dist/server/index.js"], {
+			cwd: root,
+			env: { ...env, APP_URL: "https://example.com" },
+			encoding: "utf8",
+			timeout: 10_000,
+		});
+		expect(withEnv.stderr).not.toContain("Missing or invalid environment variables");
+		expect(withEnv.stdout).toContain("is listening on");
 	} finally {
 		await app.cleanup();
 	}
