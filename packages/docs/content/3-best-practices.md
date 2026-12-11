@@ -179,7 +179,7 @@ import { Env } from "spacefn";
 
 export const Greeting = Env.string("GREETING", { default: "Hello from spacefn" });
 // A secret stays out of logs, and becomes a secret on deploy.
-export const ResendKey = Env.secret("RESEND_API_KEY");
+export const ResendKey = Env.secret("RESEND_KEY");
 ```
 
 ```ts [modules/todos/todos.ts]

@@ -80,7 +80,7 @@ Besides the app's own, from `config/`:
 | `DATABASE_URL`        | PGlite in the data dir      | The `main` database; `DATABASE_URL_<NAME>` for another           |
 | `REDIS_URL`           | memory                      | Queues, `Kv`, `Cache`, `Lock`, rate limits and `Bus`             |
 | `REDIS_PREFIX`        | `space:`                    | What each of those keys starts with; Cloud sets it               |
-| `AWS_BUCKET`, `AWS_*` | a folder in the data dir    | Object storage for buckets; `AWS_URL` gives `Bucket.url`         |
+| `AWS_BUCKET`, `AWS_*` | a folder in the data dir    | Object storage for buckets; `AWS_URL` gives a bucket's `url`     |
 | `SPACE_ROLE`          | unset: web, with the others | `web`, `work`, `jobs` or `schedule`: run one part per process    |
 | `SPACE_DATA_DIR`      | `.space/data`               | Where PGlite, local buckets and libSQL files go without a server |
 

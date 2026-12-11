@@ -5,7 +5,7 @@ The full-stack TypeScript framework on Effect: you write the app in folders of c
 ## Language
 
 **Capability**:
-Something the app uses without caring where it runs, such as Kv, Blob, Queue, Db, Bus or Mail, each an Effect service.
+Something the app uses without caring where it runs, such as Kv, Bucket, Queue, Database, Bus or Mail, each an Effect service.
 _Avoid_: feature, driver, adapter
 
 **Platform**:
@@ -230,7 +230,7 @@ _Avoid_: group, permission, team role (a team member's role lives on the App's o
 
 **Attachment**:
 A **Model** field that points at one object in a Bucket, stored as one JSON column with its key, filename, size and content type.
-_Avoid_: file, upload, blob (the **Capability**)
+_Avoid_: file, upload, blob (the stored object's type)
 
 **Variant**:
 An image made from an **Attachment** under a name its field declares, such as `thumb`, made on its first request and kept beside the original.

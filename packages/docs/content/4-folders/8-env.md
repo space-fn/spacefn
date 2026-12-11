@@ -20,14 +20,14 @@ import { Env } from "spacefn";
 
 export const Greeting = Env.string("GREETING", { default: "Hello" });
 export const AppUrl = Env.url("APP_URL");
-export const ResendKey = Env.secret("RESEND_API_KEY");
+export const ResendKey = Env.secret("RESEND_KEY");
 ```
 
 Then `.env` gives each a value on your machine. `GREETING` has a default, so it can be left out:
 
 ```sh [.env]
 APP_URL=http://localhost:5173
-RESEND_API_KEY=re_test_123
+RESEND_KEY=re_test_123
 ```
 
 `space dev` serves `http://localhost:5173`, and warns when an `APP_URL` in `.env` points elsewhere, as links in mail would then go nowhere.
@@ -58,7 +58,7 @@ Besides your own, spacefn reads these. Each one left unset falls back to somethi
 | `REDIS_URL`                                                                                  | queues, `Kv`, `Cache`, `Lock`, rate limits and `Bus`; memory without                                                       |
 | `REDIS_PREFIX`                                                                               | what each key spacefn writes to Redis starts with; `space:` without                                                        |
 | `AWS_BUCKET`, `AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | object storage for buckets; a folder without                                                                               |
-| `AWS_URL`                                                                                    | a public bucket's URL, for `Bucket.url`                                                                                    |
+| `AWS_URL`                                                                                    | a public bucket's URL, for a bucket's `url`                                                                                |
 | `APP_KEY`, `APP_PREVIOUS_KEYS`                                                               | the key [Crypt](../6-guides/6-services.md#encryption) encrypts with; `space key:generate` writes it                        |
 | `APP_URL`                                                                                    | the app's address, for links in mail                                                                                       |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `_HEADERS`                                                    | where traces, logs and metrics go; `OTEL_SERVICE_NAME` names the service                                                   |
