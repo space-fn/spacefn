@@ -122,7 +122,8 @@ export { Cache, type CacheDeclaration, type CacheOptions } from "./services/cach
 export { Feature } from "./services/feature.ts";
 export { Crypt, DecryptError } from "./services/crypt.ts";
 export { Http, type HttpFake, type SentRequest } from "./services/http.ts";
-export { Kv, KvError, type KvSetOptions, type KvShape } from "./services/kv.ts";
+export { KvError, type KvSetOptions } from "./services/kv.ts";
+export { Kv, type KvDeclaration, type KvOptions } from "./services/kv-make.ts";
 export {
 	Queue,
 	QueueError,

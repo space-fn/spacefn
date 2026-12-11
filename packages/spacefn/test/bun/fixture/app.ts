@@ -8,7 +8,6 @@ import {
 	clientAddress,
 	Input,
 	Job,
-	Kv,
 	Queue,
 	Endpoint,
 	Schedule,
@@ -16,7 +15,7 @@ import {
 	staticFiles,
 	type SpaceManifest,
 } from "spacefn";
-import { database } from "spacefn/internal/runtime";
+import { database, KvService as Kv } from "spacefn/internal/runtime";
 import { Channel } from "spacefn/ui";
 
 import { platform } from "../../../src/bun/index.ts";

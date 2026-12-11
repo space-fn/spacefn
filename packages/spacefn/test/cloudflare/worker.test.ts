@@ -1,16 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
-import {
-	app,
-	Endpoint,
-	Env,
-	Job,
-	Kv,
-	Queue,
-	resources,
-	Schedule,
-	type SpaceManifest,
-} from "spacefn";
+import { app, Endpoint, Env, Job, Queue, resources, Schedule, type SpaceManifest } from "spacefn";
+import { KvService as Kv } from "spacefn/internal/runtime";
 
 import { FORWARD_HEADER, forward } from "../../src/cloudflare/forward.ts";
 import { platform, worker } from "../../src/cloudflare/worker.ts";
