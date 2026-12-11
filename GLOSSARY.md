@@ -73,7 +73,7 @@ A route file that default-exports a typed HTTP handler for callers other than **
 _Avoid_: controller, API route, handler
 
 **Observe**:
-The built-in observability dashboard, added with `Observe.make()`, which receives the **App**'s traces, exceptions, logs and metrics over OTLP. On **Bun** it is served by the **App** itself; on **Cloudflare** it is an **App** of its own in the Stack.
+The built-in observability dashboard, added with `Observe.make()`, which receives the **App**'s traces, exceptions, logs and metrics over OTLP. On **Bun** it is opt-in and served by the **App** itself, since Laravel Cloud's Logs come first; on **Cloudflare** it is an **App** of its own in the Stack.
 _Avoid_: telescope, monitor, APM
 
 **Telemetry store**:
