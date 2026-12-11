@@ -98,6 +98,7 @@ export {
 } from "./db/connection.ts";
 export {
 	database,
+	defineDatabase,
 	makeDatabase,
 	type Database,
 	type DatabaseLayerOptions,

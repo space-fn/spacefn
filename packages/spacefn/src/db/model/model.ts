@@ -97,7 +97,7 @@ export interface ModelOptions<
 > {
 	/** The table its rows live in. */
 	readonly table: T;
-	/** The generated database class it belongs to, e.g. `PlatformDb` from `#space/db/platform`. */
+	/** The database it belongs to, e.g. `Main` from `#config/db.ts`. */
 	readonly db: D;
 	/** The field that identifies a row. Default `id`. */
 	readonly primaryKey?: P;

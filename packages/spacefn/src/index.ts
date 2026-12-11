@@ -67,6 +67,7 @@ export {
 	type DatabaseResource,
 	type DbDriver,
 } from "./db/resource.ts";
+export type { DatabaseId, DatabaseOf, DatabaseRegistry } from "./db/database.ts";
 export * as Model from "./db/model/index.ts";
 /** The Schema of a page of rows, for a Query's `success`: `Paginated.schema(Row)`. */
 export * as Statement from "./db/statement.ts";

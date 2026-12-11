@@ -1,7 +1,9 @@
+import { Context } from "effect";
+
 import { SpaceError } from "../http/errors.ts";
 import { INFRA, resourceInfo, type Resource, type ResourceInfo } from "../resource.ts";
 import type { DbDialect } from "./connection.ts";
-import type { DbOpen, MigrateOn } from "./database.ts";
+import type { DatabaseOf, DbOpen, MigrateOn } from "./database.ts";
 
 /** How a SQLite database is reached. `durable-object` is SQLite inside each Durable Object instance (Cloudflare only). */
 export type SqliteDriver = "d1" | "durable-object" | "libsql";
@@ -23,11 +25,11 @@ export const dialectOf = (driver: DbDriver): DbDialect =>
 	POSTGRES_DRIVERS.includes(driver) ? "postgres" : "sqlite";
 
 interface CommonOptions {
-	/** `startup`: migrate as it opens. `call`: only through `<Name>Db.migrate()`. Default `startup`. */
+	/** `startup`: migrate as it opens. `call`: only through `Main.migrate()`. Default `startup`. */
 	readonly migrateOn?: MigrateOn;
 	/**
 	 * `startup`: the App's `App.entry` opens it. `manual`: the App
-	 * opens it with `<Name>Db.layer(connection)`, as for a database per tenant,
+	 * opens it with `Main.layer(connection)`, as for a database per tenant,
 	 * and the Platform makes nothing for it. Default `startup`.
 	 */
 	readonly open?: DbOpen;
@@ -57,21 +59,24 @@ export interface DatabaseInfo<Name extends string = string> extends ResourceInfo
 }
 
 /**
- * A database, the **Resource** `Database.make` declares in `infra/db.ts`. Its
- * migrations and `.sql` queries are in `database/<name>/`; `space gen` writes its
- * service class, `<Name>Db`, to `.space/db/<name>.ts`.
+ * A database, the **Resource** `Database.make` declares in `config/db.ts`. Its
+ * migrations and `.sql` queries are in `database/<name>/`, and `space gen` fills
+ * it in from them: Models live in it (`db: Main`) and its queries are its own
+ * (`yield* Main.listTodos()`).
  */
-export type DatabaseResource<Name extends string> = Resource<DatabaseInfo<Name>>;
+export type DatabaseResource<Name extends string> = Resource<DatabaseInfo<Name>> & DatabaseOf<Name>;
 
 const NAME = /^[a-z][a-z0-9-]*$/;
 
 export const Database = {
 	/**
 	 * ```ts
-	 * // infra/db.ts
+	 * // config/db.ts
 	 * export const Main = Database.make("main", { dialect: "sqlite" });
 	 * export const Shop = Database.make("shop", { dialect: "postgres" });
 	 * ```
+	 *
+	 * Until `space gen` fills it in from `database/<name>/`, it has no queries.
 	 */
 	make: <const Name extends string>(
 		name: Name,
@@ -82,7 +87,7 @@ export const Database = {
 				code: "NAME_INVALID",
 				message: `Database "${name}" is not a valid name`,
 				hint: "Use lowercase letters, digits and -, starting with a letter (e.g. main).",
-				file: "infra/db.ts",
+				file: "config/db.ts",
 			});
 		const dialect = options.dialect ?? "sqlite";
 		if (options.driver && POSTGRES_DRIVERS.includes(options.driver) !== (dialect === "postgres"))
@@ -93,9 +98,9 @@ export const Database = {
 					dialect === "postgres"
 						? 'Use driver "postgres".'
 						: 'Use driver "d1", "durable-object" or "libsql", or dialect "postgres".',
-				file: "infra/db.ts",
+				file: "config/db.ts",
 			});
-		return {
+		return Object.assign(Context.Service<any, any>(`spacefn/db/${name}`), {
 			[INFRA]: resourceInfo("database", name, {
 				dialect,
 				driver: options.driver,
@@ -103,6 +108,6 @@ export const Database = {
 				open: options.open ?? "startup",
 				binding: `DB_${name.replaceAll("-", "_").toUpperCase()}`,
 			}),
-		};
+		}) as unknown as DatabaseResource<Name>;
 	},
 } as const;

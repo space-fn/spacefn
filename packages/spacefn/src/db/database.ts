@@ -3,6 +3,7 @@ import { Context, Effect, Layer, Option, Schema, SchemaTransformation, type Scop
 import { SqlError, type SqlClient } from "effect/sql";
 
 import { SpaceError } from "../http/errors.ts";
+import type { ResourceId } from "../resource.ts";
 import type { QueryMode } from "../sql/index.ts";
 import { deferring } from "./after-commit.ts";
 import { isStatement, makeStatement, type Statement, type StatementResult } from "./atomic.ts";
@@ -28,7 +29,7 @@ export type MigrateOn = "startup" | "call";
 
 /**
  * Who opens a database, from `open` in its `Database.make` in `infra/`. `startup`:
- * `App.entry`, once. `manual`: the app, with `<Name>Db.layer(connection)`,
+ * `App.entry`, once. `manual`: the app, with `Main.layer(connection)`,
  * as for a database per tenant.
  */
 export type DbOpen = "startup" | "manual";
@@ -86,8 +87,8 @@ type StatementOf<X> = [X] extends [void] ? number : X;
 
 /**
  * The queries as statics of the database class, each needing the database:
- * `yield* MainDb.listTodos()`, `yield* MainDb.todos.markDone({ id })`. Each
- * also builds its statement for `atomic`: `MainDb.todos.markDone.statement({ id })`.
+ * `yield* Main.listTodos()`, `yield* Main.todos.markDone({ id })`. Each
+ * also builds its statement for `atomic`: `Main.todos.markDone.statement({ id })`.
  */
 export type DatabaseAccessors<D, Self> = {
 	readonly [K in keyof D]: D[K] extends (
@@ -118,6 +119,7 @@ export const RESERVED_QUERY_NAMES: readonly string[] = [
 	"useSync",
 	"pipe",
 	"toJSON",
+	"toString",
 	"stack",
 	"name",
 	"length",
@@ -308,7 +310,7 @@ export interface DatabaseStatics<Self> {
 	 * and query files don't cover. Not portable: its SQL is the dialect's own.
 	 *
 	 * ```ts
-	 * const sql = yield* MainDb.native;
+	 * const sql = yield* Main.native;
 	 * yield* sql`VACUUM`;
 	 * ```
 	 */
@@ -372,91 +374,148 @@ const makeAccessors = (
 export type DriverStatics<Self, Driver extends DbDriver> = DatabaseStatics<Self> &
 	([Driver] extends ["d1"] ? {} : TransactionStatic<Self>);
 
+/**
+ * What `space gen` knows of each database, by name: its queries, the tables its
+ * migrations leave, and its driver. `.space/db.d.ts` adds to it, so the value
+ * `Database.make` gives is typed with them.
+ */
+export interface DatabaseRegistry {}
+
+/** A database's entry in `DatabaseRegistry`. */
+export interface RegisteredDatabase {
+	readonly queries: object;
+	readonly tables: object;
+	readonly driver: DbDriver;
+}
+
+type Registered<Name extends string> = Name extends keyof DatabaseRegistry
+	? DatabaseRegistry[Name]
+	: { readonly queries: {}; readonly tables: never; readonly driver: DbDriver };
+
+/**
+ * What an Effect that uses database `Name` needs: the database **Resource**,
+ * so `App.make` can tell an App that uses it from its `uses`, and the schema its
+ * migrations leave, so a Model that drifts from it is a type error.
+ */
+export interface DatabaseId<
+	Name extends string,
+	Tables = never,
+> extends ResourceId<`database:${Name}`> {
+	readonly "~spacefn/tables": Tables;
+}
+
+/**
+ * Database `Name` as its queries and statics: `yield* Main.listTodos()`,
+ * `Main.transaction(...)`, `Main.layer(connection)`.
+ */
+export type DatabaseOf<Name extends string, R = Registered<Name>> = R extends {
+	readonly queries: infer Q extends Record<keyof Q, QueryTypes>;
+	readonly tables: infer T;
+	readonly driver: infer Driver extends DbDriver;
+}
+	? Context.Service<DatabaseId<Name, T>, Database<Q>> &
+			DatabaseAccessors<Database<Q>, DatabaseId<Name, T>> &
+			DriverStatics<DatabaseId<Name, T>, Driver>
+	: never;
+
 /** Any generated database class, as the manifest and the targets see it. */
 export type DatabaseClass = Context.Key<any, any> & DatabaseStatics<any>;
 
 /**
- * The service class for one database. `space gen` writes, in `.space/db/main.ts`:
+ * Gives `service` its database: the accessors for each query of `definition`
+ * and the statics (`layer`, `migrate`, `atomic`, `transaction`, `native`).
+ */
+const attach = <S extends Context.Service<any, any>>(service: S, definition: DbDefinition) => {
+	const layer: DatabaseStatics<any>["layer"] = (connect, options = {}) =>
+		Layer.effect(
+			service,
+			Effect.gen(function* () {
+				const connection = yield* connect;
+				if (options.migrate ?? (definition.migrateOn ?? "startup") === "startup")
+					yield* applyMigrations(connection, definition.migrations);
+				const db = makeDatabase(connection, definition);
+				connections.set(db, connection);
+				return db;
+			}),
+		);
+	const migrate: DatabaseStatics<any>["migrate"] = () =>
+		Effect.gen(function* () {
+			const db = yield* service;
+			return yield* applyMigrations(connections.get(db as object)!, definition.migrations);
+		});
+	const transaction: TransactionStatic<any>["transaction"] = (effect) =>
+		Effect.gen(function* () {
+			const db = yield* service;
+			const run = connections.get(db as object)!.transaction;
+			return yield* run
+				? Effect.mapError(deferring(run, effect), (error) =>
+						SqlError.isSqlError(error) ? sameReason(error) : error,
+					)
+				: Effect.die(
+						new SpaceError({
+							code: "DB_TRANSACTION",
+							message: `Database ${definition.name} is on D1, which has no transactions`,
+							hint: 'Use one query file with RETURNING, or driver "durable-object" or dialect "postgres" for work that must be atomic.',
+						}),
+					);
+		});
+	const atomic: DatabaseStatics<any>["atomic"] = (statements) =>
+		Effect.gen(function* () {
+			for (const statement of statements as readonly unknown[])
+				if (!isStatement(statement) || statement.db !== service.key)
+					return yield* Effect.die(
+						new Error(
+							`${definition.name}.atomic: each statement must be built for this database, as Statement.insert(Model, …) or <Db>.<query>.statement(…)`,
+						),
+					);
+			const db = yield* service;
+			const connection = connections.get(db as object)!;
+			const prepared = yield* Effect.forEach(statements, (s) => s.prepare(connection));
+			const results = yield* guarded(
+				connection,
+				connection.atomic(prepared.map((p) => p.statement)),
+			);
+			return yield* Effect.forEach(prepared, (p, i) => p.read(results[i]!));
+		}) as never;
+	const native: DatabaseStatics<any>["native"] = service.use((db) =>
+		Effect.succeed(connections.get(db as object)!.sql),
+	);
+	const nativePg: DatabaseStatics<any>["nativePg"] = Effect.map(native, (sql) =>
+		PG_CLIENT in sql ? Option.some(sql as unknown as PgClient) : Option.none(),
+	);
+	return Object.assign(service, makeAccessors(service, definition), {
+		definition,
+		layer,
+		migrate,
+		atomic,
+		transaction,
+		native,
+		nativePg,
+	} satisfies DatabaseStatics<any> & TransactionStatic<any>);
+};
+
+/**
+ * A database service with its queries and statics, for tests and Observe's own
+ * database. An app's databases are the values `Database.make` gives in
+ * `config/db.ts`, which `space gen` fills in.
  *
  * ```ts
- * export class MainDb extends database<MainDb, Queries>()({ name, migrations, queries }) {}
+ * class NotesDb extends database<NotesDb, Queries>()({ name: "notes", migrations, queries }) {}
  * ```
- *
- * and handlers call its queries as statics, `yield* MainDb.listTodos({ done: false })`,
- * or get them all with `const db = yield* MainDb`. Targets provide it with `MainDb.layer(connection)`.
  */
 export const database =
 	<Self, Q extends Record<keyof Q, QueryTypes>, Driver extends DbDriver = DbDriver>() =>
-	(definition: DbDefinition) => {
-		const Service = Context.Service<Self, Database<Q>>()(`spacefn/db/${definition.name}`);
-		const layer: DatabaseStatics<Self>["layer"] = (connect, options = {}) =>
-			Layer.effect(
-				Service,
-				Effect.gen(function* () {
-					const connection = yield* connect;
-					if (options.migrate ?? (definition.migrateOn ?? "startup") === "startup")
-						yield* applyMigrations(connection, definition.migrations);
-					const db = makeDatabase<Q>(connection, definition);
-					connections.set(db, connection);
-					return db;
-				}),
-			);
-		const migrate: DatabaseStatics<Self>["migrate"] = () =>
-			Effect.gen(function* () {
-				const db = yield* Service;
-				return yield* applyMigrations(connections.get(db as object)!, definition.migrations);
-			});
-		const transaction: TransactionStatic<Self>["transaction"] = (effect) =>
-			Effect.gen(function* () {
-				const db = yield* Service;
-				const run = connections.get(db as object)!.transaction;
-				return yield* run
-					? Effect.mapError(deferring(run, effect), (error) =>
-							SqlError.isSqlError(error) ? sameReason(error) : error,
-						)
-					: Effect.die(
-							new SpaceError({
-								code: "DB_TRANSACTION",
-								message: `Database ${definition.name} is on D1, which has no transactions`,
-								hint: 'Use one query file with RETURNING, or driver "durable-object" or dialect "postgres" for work that must be atomic.',
-							}),
-						);
-			});
-		const atomic: DatabaseStatics<Self>["atomic"] = (statements) =>
-			Effect.gen(function* () {
-				for (const statement of statements as readonly unknown[])
-					if (!isStatement(statement) || statement.db !== Service.key)
-						return yield* Effect.die(
-							new Error(
-								`${definition.name}.atomic: each statement must be built for this database, as Statement.insert(Model, …) or <Db>.<query>.statement(…)`,
-							),
-						);
-				const db = yield* Service;
-				const connection = connections.get(db as object)!;
-				const prepared = yield* Effect.forEach(statements, (s) => s.prepare(connection));
-				const results = yield* guarded(
-					connection,
-					connection.atomic(prepared.map((p) => p.statement)),
-				);
-				return yield* Effect.forEach(prepared, (p, i) => p.read(results[i]!));
-			}) as never;
-		const native: DatabaseStatics<Self>["native"] = Service.use((db) =>
-			Effect.succeed(connections.get(db as object)!.sql),
-		);
-		const nativePg: DatabaseStatics<Self>["nativePg"] = Effect.map(native, (sql) =>
-			PG_CLIENT in sql ? Option.some(sql as unknown as PgClient) : Option.none(),
-		);
-		return Object.assign(
-			Service,
-			makeAccessors(Service, definition) as DatabaseAccessors<Database<Q>, Self>,
-			{
-				definition,
-				layer,
-				migrate,
-				atomic,
-				transaction,
-				native,
-				nativePg,
-			} satisfies DatabaseStatics<Self> & TransactionStatic<Self>,
-		) as typeof Service & DatabaseAccessors<Database<Q>, Self> & DriverStatics<Self, Driver>;
-	};
+	(definition: DbDefinition) =>
+		attach(
+			Context.Service<Self, Database<Q>>()(`spacefn/db/${definition.name}`),
+			definition,
+		) as unknown as Context.ServiceClass<Self, `spacefn/db/${string}`, Database<Q>> &
+			DatabaseAccessors<Database<Q>, Self> &
+			DriverStatics<Self, Driver>;
+
+/**
+ * Fills in a database from `Database.make` with what `space gen` read from
+ * `database/<name>/`: its migrations and queries. `.space/db/<name>.ts` calls it.
+ */
+export const defineDatabase = <D extends object>(db: D, definition: DbDefinition): D =>
+	attach(db as unknown as Context.Service<any, any>, definition) as unknown as D;

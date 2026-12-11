@@ -56,7 +56,7 @@ const bitBooleans = (storage: DurableObjectStorage): DurableObjectStorage => {
 
 /**
  * SQLite inside a Durable Object. Use it in the object's constructor:
- * `MainDb.layer(durableObjectSql(ctx.storage))`. It goes through `storage`, so
+ * `Main.layer(durableObjectSql(ctx.storage))`. It goes through `storage`, so
  * transactions (and so migrations) work.
  */
 export const durableObjectSql = (
