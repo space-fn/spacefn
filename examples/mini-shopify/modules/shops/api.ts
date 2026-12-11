@@ -1,7 +1,8 @@
 // The shops' Queries and Commands, as the pages see them. The browser imports this file too,
 // so it only declares them: api.server.ts beside it implements them on the server.
 import { Schema } from "effect";
-import { Command, Conflict, NotFound, Query } from "spacefn/ui";
+import { Conflict, NotFound } from "spacefn/errors";
+import { Command, Query } from "spacefn/ui";
 
 /** A shop's address, `/s/<slug>`, and its database's name. */
 export const Slug = Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{1,30}$/)));

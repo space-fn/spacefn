@@ -1,7 +1,8 @@
 // Projects, issues and comments, as the pages see them. The browser imports this file
 // too, so it only declares them: api.server.ts beside it implements them.
 import { Schema } from "effect";
-import { Channel, Command, Conflict, Forbidden, NotFound, Paginated, Query } from "spacefn/ui";
+import { Conflict, Forbidden, NotFound } from "spacefn/errors";
+import { Channel, Command, Paginated, Query } from "spacefn/ui";
 
 export const StatusName = Schema.Literals(["todo", "doing", "done"]);
 export type StatusName = typeof StatusName.Type;

@@ -1,6 +1,7 @@
 // The issues module's server side: what api.server.ts and the v1 API run.
 import { DateTime, Effect, Option, Schema } from "effect";
-import { Blob, Cache, Conflict, Forbidden, Model, NotFound, Upload } from "spacefn";
+import { Blob, Cache, Model, Upload } from "spacefn";
+import { Conflict, Forbidden, NotFound } from "spacefn/errors";
 
 import { FreeProjects } from "#config/env.ts";
 import { Attachments } from "#config/storage.ts";

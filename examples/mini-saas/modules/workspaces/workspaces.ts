@@ -1,7 +1,8 @@
 // The workspaces module's server side: what api.server.ts, the issues module and the
 // admin App run.
 import { Effect, Option } from "effect";
-import { BadRequest, Conflict, Forbidden, Kv, NotFound } from "spacefn";
+import { Kv } from "spacefn";
+import { BadRequest, Conflict, Forbidden, NotFound } from "spacefn/errors";
 
 import { User } from "#modules/users/models.ts";
 import Db from "#space/db/main.ts";

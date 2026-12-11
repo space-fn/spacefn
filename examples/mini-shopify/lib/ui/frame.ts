@@ -2,7 +2,7 @@
 // the ⌘K palette, who is signed in, and the account menu that signs out.
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { type H, Ui } from "spacefn/ui/kit";
+import { type H, Ui } from "spacefn/kit";
 
 import type { Shop } from "#modules/shops/api.ts";
 import { AppRoute } from "#space/ui/routes.ts";

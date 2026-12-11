@@ -2,8 +2,8 @@
 // CreateWorkspace on the server, then goes to the new workspace's issues.
 import { Option, Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
+import { Ui } from "spacefn/kit";
 import { Form, Page, Translation } from "spacefn/ui";
-import { Ui } from "spacefn/ui/kit";
 
 import { frame, workspaceHref } from "#lib/ui/frame.ts";
 import { refusal } from "#lib/ui/refusal.ts";

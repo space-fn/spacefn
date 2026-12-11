@@ -1,7 +1,8 @@
 // /admin/login: staff give ADMIN_TOKEN, and get the admin cookie for 8 hours.
 import { Effect, Schema } from "effect";
 import { HttpServerResponse } from "effect/http";
-import { Endpoint, html, redirect } from "spacefn";
+import { Endpoint, redirect } from "spacefn";
+import { html } from "spacefn/html";
 
 import { COOKIE, isAdminToken } from "#lib/admin/gate.ts";
 import { layout } from "#lib/admin/layout.ts";

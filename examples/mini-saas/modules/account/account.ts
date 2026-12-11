@@ -1,17 +1,7 @@
 // The account page's server side: two-factor sign-in and API tokens.
 import { Effect, Option, Schema } from "effect";
-import {
-	ApiToken,
-	Auth,
-	BadRequest,
-	clientNetwork,
-	NotFound,
-	Password,
-	RateLimit,
-	SignedToken,
-	Totp,
-	Unauthorized,
-} from "spacefn";
+import { ApiToken, Auth, clientNetwork, Password, RateLimit, SignedToken, Totp } from "spacefn";
+import { BadRequest, NotFound, Unauthorized } from "spacefn/errors";
 import type { Ability } from "spacefn/ui";
 
 import { TwoFactor, User } from "#modules/users/models.ts";

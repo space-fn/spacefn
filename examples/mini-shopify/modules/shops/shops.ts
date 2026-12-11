@@ -1,5 +1,5 @@
 import { Effect, LayerMap, Option } from "effect";
-import { Conflict } from "spacefn";
+import { Conflict } from "spacefn/errors";
 
 import ShopDb from "#space/db/shop.ts";
 

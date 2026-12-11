@@ -3,8 +3,8 @@
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Head, UiSchema } from "effect/ui";
+import { Ui } from "spacefn/kit";
 import { Page } from "spacefn/ui";
-import { Ui } from "spacefn/ui/kit";
 
 import { AddTodo, Greeting, ListTodos, ToggleTodo } from "#modules/todos/api.ts";
 

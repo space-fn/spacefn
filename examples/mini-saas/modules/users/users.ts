@@ -1,14 +1,7 @@
 // The users module's server side: what api.server.ts and the verify-email route run.
 import { Effect, Option, Schema } from "effect";
-import {
-	Auth,
-	BadRequest,
-	clientNetwork,
-	Conflict,
-	Password,
-	RateLimit,
-	Unauthorized,
-} from "spacefn";
+import { Auth, clientNetwork, Password, RateLimit } from "spacefn";
+import { BadRequest, Conflict, Unauthorized } from "spacefn/errors";
 
 import { challengeFor } from "#modules/account/account.ts";
 

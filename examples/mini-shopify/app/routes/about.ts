@@ -1,8 +1,9 @@
 // The page at /about: Markdown imported from about.md, rendered when building. The Kit's
 // `prose` styles it, and app/assets/main.ts runs the Kit's client, which draws its diagram.
 import { Effect } from "effect";
-import { Endpoint, html, raw } from "spacefn";
+import { Endpoint } from "spacefn";
 import { assets } from "spacefn/assets";
+import { html, raw } from "spacefn/html";
 
 import about from "./about.md";
 

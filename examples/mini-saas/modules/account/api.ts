@@ -1,6 +1,7 @@
 // The account page's two-factor sign-in and API tokens, and the sign-in's second step.
 import { Schema } from "effect";
-import { BadRequest, Command, NotFound, Query, Unauthorized } from "spacefn/ui";
+import { BadRequest, NotFound, Unauthorized } from "spacefn/errors";
+import { Command, Query } from "spacefn/ui";
 
 export const Ability = Schema.Literals(["issues:read", "issues:write"]);
 

@@ -1,4 +1,4 @@
-/* Layout every page shares. The Kit (spacefn/ui/kit.css) styles the rest; the Theme is app/theme.css. */
+/* Layout every page shares. The Kit (spacefn/kit.css) styles the rest; the Theme is app/theme.css. */
 body {
 	max-width: 32rem;
 	margin: calc(var(--spacing) * 12) auto;

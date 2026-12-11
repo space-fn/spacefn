@@ -1,6 +1,7 @@
 // /admin: every workspace, its plan and size, and a button to move it to the other plan.
 import { Effect } from "effect";
-import { Endpoint, html } from "spacefn";
+import { Endpoint } from "spacefn";
+import { html } from "spacefn/html";
 
 import { layout } from "#lib/admin/layout.ts";
 import { overview } from "#modules/workspaces/workspaces.ts";

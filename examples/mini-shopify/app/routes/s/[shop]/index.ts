@@ -2,8 +2,8 @@
 // runs them on that shop's own database.
 import { Schema } from "effect";
 import { Command, Head, UiSchema } from "effect/ui";
+import { Ui } from "spacefn/kit";
 import { Page } from "spacefn/ui";
-import { Ui } from "spacefn/ui/kit";
 
 import { frame, shopHref } from "#lib/ui/frame.ts";
 import { AddProduct, formatPrice, ListProducts, SellProduct } from "#modules/catalog/api.ts";
