@@ -26,24 +26,24 @@ database/
 
 The **Models** over its tables live with the features that own them, in `modules/<feature>/models.ts`. Files and folders starting with `_` are skipped in `migrations/` and `queries/`, so you can keep a draft there.
 
-## Declared in `infra/db.ts`
+## Declared in `config/db.ts`
 
-Each folder is a database that [`infra/db.ts`](0-infra.md#dbts) declares, with how it's reached and when it migrates. A folder without one stops `space gen` with `DB_UNDECLARED`:
+Each folder is a database that [`config/db.ts`](0-config.md#dbts) declares, with how it's reached and when it migrates. A folder without one stops `space gen` with `DB_UNDECLARED`:
 
-```ts [infra/db.ts]
+```ts [config/db.ts]
 import { Database } from "spacefn";
 
-export const Main = Database.make("main");
+export const Main = Database.make("main", { dialect: "postgres" });
 ```
 
 | Option      | Values                                                                                                |
 | ----------- | ----------------------------------------------------------------------------------------------------- |
-| `dialect`   | `sqlite` (the default) or `postgres`                                                                  |
-| `driver`    | SQLite: `d1` or `durable-object` (Cloudflare only), `libsql` (every Platform). Postgres: `postgres`   |
-| `migrateOn` | `startup` (the default): pending migrations run as the App starts. `call`: only when you run them     |
+| `dialect`   | `postgres`, or `sqlite` (the default)                                                                 |
+| `driver`    | SQLite: `libsql`, or `d1` and `durable-object` on Cloudflare. Postgres: `postgres`                    |
+| `migrateOn` | `startup` (the default): pending migrations run as the app starts. `call`: only when you run them     |
 | `open`      | `startup` (the default): the entry opens it. `manual`: your code does, as for one database per tenant |
 
-The App that reads it lists it in its `uses`, in `infra/app.ts`. See [Database](../6-guides/5-database.md#drivers) for each driver.
+Postgres is at `DATABASE_URL` (`DATABASE_URL_<NAME>` for another), and PGlite without it. On Cloudflare, the App that reads it lists it in its `uses`, in `infra/app.ts`. See [Database](../6-guides/5-database.md#drivers) for each driver.
 
 ## `migrations/`
 
@@ -111,7 +111,7 @@ export default Effect.gen(function* () {
 });
 ```
 
-The seed runs in one transaction (except on D1, which has none), so one that fails half way leaves no rows behind. Besides the database it may read the env variables of the App that uses it, from `.env` (or `.env.<stage>` with `--stage`): `yield* FreeProjects`. Nothing else is there: no queue, no mail, no signed-in user, so write the Models, or their factories, rather than call code that needs those.
+The seed runs in one transaction (except on D1, which has none), so one that fails half way leaves no rows behind. Besides the database it may read the env variables of the App that uses it, from `.env` and the environment: `yield* FreeProjects`. Nothing else is there: no queue, no mail, no signed-in user, so write the Models, or their factories, rather than call code that needs those.
 
 ## Using it
 

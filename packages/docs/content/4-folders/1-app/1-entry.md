@@ -15,7 +15,7 @@ Here is the todo app's entry, once it sends mail and clears finished todos every
 import { app, errorPage, MailDriver, resources, Schedule, staticFiles, telemetry } from "spacefn";
 import { platform } from "spacefn/platform";
 
-import { ResendKey } from "#infra/env.ts";
+import { ResendKey } from "#config/env.ts";
 import { CompleteTodo } from "#modules/todos/jobs.ts";
 import * as Todos from "#modules/todos/todos.ts";
 import { manifest } from "#space/manifest.ts";
@@ -29,7 +29,7 @@ export default app(manifest, {
 		// Sends mail for real; without it, mail is only logged in development.
 		MailDriver.resend({ apiKey: ResendKey, from: "Todos <hello@example.com>" }),
 	],
-	// The Jobs this App runs. Their queue is in the App's uses.
+	// The Jobs this App runs.
 	jobs: [CompleteTodo],
 	// Every night at three, delete the finished todos.
 	schedule: [Schedule.dailyAt("03:00").run(Todos.clearDone)],
@@ -38,14 +38,14 @@ export default app(manifest, {
 });
 ```
 
-`manifest` is what `space gen` found in `app/`, as a plain object: the App's name, its routes, middleware and the Resources it uses. `app(manifest, options)` turns it into something the Platform runs.
+`manifest` is what `space gen` found in `app/`, as a plain object: the App's name, its routes, middleware and the Resources from `config/`. `app(manifest, options)` turns it into something the Platform runs.
 
 ## The services
 
 The first three are in every new app:
 
 - **`platform(manifest)`** gives this Platform's Kv, Blob, Queue, Bus, RateLimiter, HttpClient and database connections.
-- **`resources(manifest)`** reads the env variables and opens the databases the App's `uses` lists, migrating them as `Database.make` says.
+- **`resources(manifest)`** reads the env variables and opens the databases `config/` declares, migrating them as `Database.make` says.
 - **`telemetry(manifest)`** exports traces, logs and metrics over OTLP, once `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 
 After them come your own, such as a mail driver. Write a service of your own in `lib/` or its feature's folder, and only list it here.
@@ -58,7 +58,7 @@ After them come your own, such as a mail driver. Write a service of your own in 
 | Option       | What it holds                                                                                                    |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `services`   | Layers, in order: each can use the ones before it, and every page, route, Job and scheduled task uses them all   |
-| `jobs`       | The Job classes this App runs; their queues must be in its `uses`                                                |
+| `jobs`       | The Job classes this App runs                                                                                    |
 | `listen`     | `ShopCreated.listen([listeners])`: what reacts to each Event                                                     |
 | `schedule`   | `Schedule.dailyAt("03:00").run(effect)`: what runs when                                                          |
 | `before`     | Middleware around every request, outside `app/routes/_middleware.ts`                                             |

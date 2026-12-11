@@ -13,7 +13,7 @@ icon: package
 	"private": true,
 	"type": "module",
 	"imports": {
-		"#infra/*": "./infra/*",
+		"#config/*": "./config/*",
 		"#lib/*": "./lib/*",
 		"#modules/*": "./modules/*",
 		"#space/*": "./.space/*"
@@ -22,7 +22,7 @@ icon: package
 		"postinstall": "space gen",
 		"dev": "space dev",
 		"build": "space build",
-		"deploy": "space deploy",
+		"start": "space serve",
 		"docs": "space docs",
 		"test": "vitest run --config configs/vitest.ts",
 		"typecheck": "tsrs --noEmit"
@@ -30,8 +30,8 @@ icon: package
 }
 ```
 
-- **`name`** is the package's own. The Stack's name in `infra/app.ts` is what names the Worker, the container and everything a deploy creates.
-- **`imports`** are Bun's [subpath imports](https://nodejs.org/api/packages.html#subpath-imports). Bun, TypeScript, Vite, Vitest and Bun all read them, so no other file needs a path alias. Add one for a folder of your own, such as `"#ui/*": "./src/ui/*"`. `space gen` also looks in each of these folders for `*.server.ts` files.
+- **`name`** is the app's name: the service name in its logs and traces, and what `space` calls it. On Cloudflare, the Stack's name in `infra/app.ts` names the Workers and everything a deploy creates, and the scripts have `deploy` in place of `start`.
+- **`imports`** are Bun's [subpath imports](https://nodejs.org/api/packages.html#subpath-imports). Bun, Node, TypeScript, Vite and Vitest all read them, so no other file needs a path alias. Add one for a folder of your own, such as `"#ui/*": "./src/ui/*"`. `space gen` also looks in each of these folders for `*.server.ts` files.
 - **`postinstall`** runs `space gen`, so `.space/` exists as soon as dependencies are installed, in CI too.
 - **`test`** runs Vitest with [`configs/vitest.ts`](6-configs.md), and **`typecheck`** checks the types with `tsrs`, a fast TypeScript checker.
 

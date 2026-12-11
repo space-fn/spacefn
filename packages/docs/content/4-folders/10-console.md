@@ -25,7 +25,6 @@ Its default export is a `Console.command`. This one deletes the todos that are d
 import { Effect, Schema } from "effect";
 import { Console } from "spacefn";
 
-import { Web } from "#infra/app.ts";
 import { Todo } from "#modules/todos/models.ts";
 
 export default Console.command({
@@ -34,7 +33,6 @@ export default Console.command({
 		limit: Schema.optional(Schema.Number),
 		dryRun: Schema.Boolean,
 	}),
-	app: Web,
 	run: ({ limit = 100, dryRun }) =>
 		Effect.gen(function* () {
 			const done = yield* Todo.query().where(Todo.done.eq(true)).limit(limit).get();
@@ -53,8 +51,8 @@ space todos:prune --dry-run
 ```
 
 - **`args`** are its flags. Each field is one, in kebab case, so `dryRun` is `--dry-run`. A number or string flag is required unless its field is `Schema.optional`; a `Schema.Boolean` is `false` when left out. `--help` lists them, with the `description`.
-- **`app`** is the App whose services `run` gets: its databases, queues and other Resources. An Effect that needs a Resource the App's `uses` doesn't list is a type error. With one App in the Stack, `app` can be left out.
-- **It runs on your machine**, with Bun, and reads `.env`; `--stage prod` reads `.env.prod` instead. Like `space migrate`, it reaches a libSQL database at its `DB_<NAME>_URL`. A D1 or Durable Object database is out of its reach.
+- **`run`** gets the app's services: its databases, queues and other Resources from `config/`. On Cloudflare, with several Apps in the Stack, `app` names the App whose services it gets.
+- **It runs where you run it**, with Bun, and reads `.env` and the environment, so `bun space todos:prune` in a Laravel Cloud command runs against production. Like `space migrate`, it reaches Postgres at `DATABASE_URL`. On Cloudflare, `--stage prod` reads `.env.prod`, and a D1 or Durable Object database is out of its reach.
 - **A failure** prints the error and exits non-zero, so a script or CI step that runs it stops.
 
 Keep the work itself in the feature, as everywhere: when a Job or a page needs the same thing, move the body of `run` into `modules/todos/todos.ts` and call it from both.

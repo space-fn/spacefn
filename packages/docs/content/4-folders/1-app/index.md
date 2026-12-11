@@ -23,21 +23,21 @@ app/
 
 `entry.ts` is required: without it, `space gen` stops with `ENTRY_MISSING`. Every other file and folder is optional.
 
-| Path                                       | Page                                              |
-| ------------------------------------------ | ------------------------------------------------- |
-| [`entry.ts`](1-entry.md)                   | The app itself                                    |
-| `head.ts`                                  | [Frontend](../../6-guides/4-frontend.md#the-head) |
-| `theme.css`                                | [Kit](../../6-guides/11-kit.md)                   |
-| [`routes/`](2-routes.md)                   | A file per URL                                    |
-| [`assets/`](6-assets.md)                   | Scripts and stylesheets for the browser           |
-| `lang/`                                    | [I18n](../../6-guides/13-i18n.md)                 |
-| [`public/`](9-public.md)                   | Static files at fixed URLs                        |
-| [`durable-objects/`](7-durable-objects.md) | Durable Objects                                   |
-| [`workflows/`](8-workflows.md)             | Workflows                                         |
+| Path                                                          | Page                                              |
+| ------------------------------------------------------------- | ------------------------------------------------- |
+| [`entry.ts`](1-entry.md)                                      | The app itself                                    |
+| `head.ts`                                                     | [Frontend](../../6-guides/4-frontend.md#the-head) |
+| `theme.css`                                                   | [Kit](../../6-guides/11-kit.md)                   |
+| [`routes/`](2-routes.md)                                      | A file per URL                                    |
+| [`assets/`](6-assets.md)                                      | Scripts and stylesheets for the browser           |
+| `lang/`                                                       | [I18n](../../6-guides/13-i18n.md)                 |
+| [`public/`](9-public.md)                                      | Static files at fixed URLs                        |
+| [`durable-objects/`](../../8-cloudflare/6-durable-objects.md) | Durable Objects                                   |
+| [`workflows/`](../../8-cloudflare/7-workflows.md)             | Workflows                                         |
 
 A folder the Platform can't run, such as `durable-objects/` on Bun, stops `space gen` with `PLATFORM_UNSUPPORTED`.
 
-With [several Apps](../../6-guides/14-apps.md) in one Stack, each App has this layout in `app/<name>/` instead.
+On Cloudflare, with [several Apps](../../8-cloudflare/5-apps.md) in one Stack, each App has this layout in `app/<name>/` instead.
 
 ## Wiring only
 

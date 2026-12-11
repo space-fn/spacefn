@@ -32,7 +32,7 @@ export default [
 
 ## With several Apps
 
-Each App serves its own files: [several Apps](../../6-guides/14-apps.md) have `app/<name>/public/`, so the web App's favicon and the admin App's can differ. A file both need goes in each folder.
+Each App serves its own files: [several Apps](../../8-cloudflare/5-apps.md) have `app/<name>/public/`, so the web App's favicon and the admin App's can differ. A file both need goes in each folder.
 
 ```txt
 app/

@@ -5,7 +5,7 @@ icon: book
 
 # docs/
 
-Notes on this app, for whoever works on it next: how it fits together, runbooks, decisions. `npm run docs` (`space docs`) shows them in the same reader as these docs, with spacefn's docs beside them, and `npm run dev` serves it at `/__space/docs/`.
+Notes on this app, for whoever works on it next: how it fits together, runbooks, decisions. `bun run docs` (`space docs`) shows them in the same reader as these docs, with spacefn's docs beside them, and `bun run dev` serves it at `/__space/docs/`.
 
 Why keep them in the repo, and not in a wiki? A doc then changes in the same commit as the code it describes, so it stays true.
 
