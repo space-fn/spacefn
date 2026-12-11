@@ -83,7 +83,7 @@ Found by `space gen` and the `migrate` commands, or when a database opens.
 | `DB_EXPORT`              | The generated database module is out of date: run `space gen`.                                              |
 | `DB_TRANSACTION`         | A transaction was asked of a D1 database, which has none.                                                   |
 | `DB_PARAM_TYPE`          | A query's `@param` has an unknown type.                                                                     |
-| `DB_QUERY_RESERVED`      | A query file or folder has a name the database class already uses.                                          |
+| `DB_QUERY_RESERVED`      | A query file or folder has a name the database already uses.                                                |
 | `MIGRATION_NAME`         | A migration file is not named `YYYY_MM_DD_HHMMSS_name.ts`.                                                  |
 | `MIGRATION_LOAD`         | A migration file threw while it was loaded.                                                                 |
 | `MIGRATION_EXPORT`       | A migration file has no `Migration.make(...)` default export.                                               |

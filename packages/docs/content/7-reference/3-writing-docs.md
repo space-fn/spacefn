@@ -217,7 +217,7 @@ Add `database/main/queries/todos/mark-done.sql`; `space gen` types it.
 
 ### Call it
 
-`yield* MainDb.todos.markDone({ id })` in an Endpoint or a Command's handler.
+`yield* Main.todos.markDone({ id })` in an Endpoint or a Command's handler.
 
 </div>
 

@@ -51,7 +51,7 @@ import { DurableObject } from "cloudflare:workers";
 import { Effect, ManagedRuntime } from "effect";
 import { durableObjectSql } from "spacefn/cloudflare/runtime";
 
-import RoomDb from "#space/db/room.ts";
+import { Room } from "#config/db.ts";
 
 /** One shared todo list. Each list is its own object, with its own SQLite database. */
 export default class TodoRoom extends DurableObject<unknown> {
@@ -60,7 +60,7 @@ export default class TodoRoom extends DurableObject<unknown> {
 	constructor(ctx: DurableObjectState, env: unknown) {
 		super(ctx, env);
 		// Opens this object's database/room/ and runs its pending migrations.
-		this.#runtime = ManagedRuntime.make(RoomDb.layer(durableObjectSql(ctx.storage)));
+		this.#runtime = ManagedRuntime.make(Room.layer(durableObjectSql(ctx.storage)));
 	}
 
 	override async fetch(request: Request) {
@@ -69,9 +69,9 @@ export default class TodoRoom extends DurableObject<unknown> {
 			Effect.gen(function* () {
 				if (request.method === "POST") {
 					const { title } = (yield* Effect.promise(() => request.json())) as { title: string };
-					yield* RoomDb.addItem({ title });
+					yield* Room.addItem({ title });
 				}
-				return Response.json(yield* RoomDb.items());
+				return Response.json(yield* Room.items());
 			}),
 		);
 	}

@@ -15,7 +15,7 @@ Why generate code at all? So that what spacefn finds in your folders has types: 
 .space/
 ├── manifest.ts         the routes, middleware, Resources and databases, as data
 ├── db/
-│   └── main.ts         MainDb: the typed queries and schema of database/main/
+│   └── main.ts         the typed queries and schema of database/main/, put on Main
 ├── ui/                 when app/routes/ has Effect UI pages
 │   ├── routes.ts       AppRoute: the pages' routes, by name
 │   ├── app.ts          App: the root that shows the current route's page
@@ -41,14 +41,13 @@ With [several Apps](../8-cloudflare/5-apps.md), each App has its own folder of t
 | Import                | What it gives                             |
 | --------------------- | ----------------------------------------- |
 | `#space/manifest.ts`  | `manifest`, for `app(...)` in the entry   |
-| `#space/db/<name>.ts` | the database, such as `MainDb`            |
 | `#space/ui/routes.ts` | `AppRoute`, for an Effect UI page's links |
 
 ```ts [modules/todos/todos.ts]
-import MainDb from "#space/db/main.ts";
+import { Main } from "#config/db.ts";
 
 /** Marks a todo done, or not done, with database/main/queries/toggle-todo.sql. */
-export const toggle = ({ id }: { readonly id: number }) => MainDb.toggleTodo({ id });
+export const toggle = ({ id }: { readonly id: number }) => Main.toggleTodo({ id });
 ```
 
 ## When it looks wrong

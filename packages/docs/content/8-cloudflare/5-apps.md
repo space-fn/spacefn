@@ -113,7 +113,7 @@ export default App.entry(manifest, {
 });
 ```
 
-The other generated imports move the same way, such as `#space/admin/ui/routes.ts`. A database is the exception: `#space/db/main.ts` is the same for every App, so a Model in `modules/` imports it whichever Apps use it. Its Jobs, Event listeners and schedule are listed in this entry, and only this App runs them. See [The entry](../6-guides/1-entry.md).
+The other generated imports move the same way, such as `#space/admin/ui/routes.ts`. A database is the exception: it is `Main` from `#config/db.ts` in every App, so a Model in `modules/` imports it whichever Apps use it. Its Jobs, Event listeners and schedule are listed in this entry, and only this App runs them. See [The entry](../6-guides/1-entry.md).
 
 An App's `theme.css` is `app/<name>/theme.css`. An App without one uses `app/theme.css`, so Apps that look alike can share it.
 

@@ -140,7 +140,7 @@ export default Endpoint.post({ body: Todos.NewTodo, access: "anyone" }).handle((
 ## Keep data in Models, and SQL in files
 
 - **One table's rows:** read and write them through its Model, such as `Todo.query()`, `Todo.create(...)` and `todo.update(...)`.
-- **What a Model can't say** (a join, an aggregate, an update that must be one statement): write it in a file in `database/<name>/queries/`. `space gen` checks it against your migrations and gives it types, like `MainDb.clearDone()` in [Getting started](1-getting-started.md#write-the-sql).
+- **What a Model can't say** (a join, an aggregate, an update that must be one statement): write it in a file in `database/<name>/queries/`. `space gen` checks it against your migrations and gives it types, like `Main.clearDone()` in [Getting started](1-getting-started.md#write-the-sql).
 - **A query that really is built at runtime:** only then reach for `` sql`...` ``.
 
 Migrations only move forward. Never edit one that has already run somewhere; add a new one that makes the change. See [Database](6-guides/5-database.md).

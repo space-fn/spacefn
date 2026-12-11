@@ -291,7 +291,7 @@ A request gets one answer per Feature and scope however often it asks, so a swit
 ```ts [modules/todos/models.ts]
 export class Todo extends Model.Class<Todo>("Todo")(
 	{ id: Model.Id, title: Schema.String, notes: Crypt.encrypted(Schema.String, "todos.notes") },
-	{ table: "todos", db: MainDb },
+	{ table: "todos", db: Main },
 ) {}
 ```
 

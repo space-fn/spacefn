@@ -7,7 +7,7 @@ icon: database
 
 `database/` has one folder per database. In it you write the database's tables, as migrations, and the SQL a Model can't say, as query files. `space gen` reads both, checks each query against the tables, and writes a typed service for it.
 
-The folder's name is the database's: `database/main/` is `main`, and its service is `MainDb`, imported from `#space/db/main.ts`.
+The folder's name is the database's: `database/main/` is `main`, and `Database.make("main", ...)` in `config/db.ts` declares it, as `Main`. Import `Main` from `#config/db.ts`: `space gen` puts the queries on it.
 
 ```txt
 database/
@@ -16,9 +16,9 @@ database/
 │   │   ├── 2026_01_01_000000_create_todos.ts     Migration.make(...)
 │   │   └── 2026_02_01_000000_add_due_dates.ts
 │   ├── queries/
-│   │   ├── find-todo.sql          MainDb.findTodo({ id })
+│   │   ├── find-todo.sql          Main.findTodo({ id })
 │   │   └── todos/
-│   │       └── mark-done.sql      MainDb.todos.markDone({ id })
+│   │       └── mark-done.sql      Main.todos.markDone({ id })
 │   └── seed.ts                    run by space db:seed
 └── analytics/                     a second database, AnalyticsDb
     └── ...
@@ -67,7 +67,7 @@ Each migration runs once, in name order, and only forward. spacefn keeps a check
 
 ## `queries/`
 
-One SQL statement per file. The file's name is the function's: `find-todo.sql` is `MainDb.findTodo`. A folder groups its queries under its name: `todos/mark-done.sql` is `MainDb.todos.markDone`.
+One SQL statement per file. The file's name is the function's: `find-todo.sql` is `Main.findTodo`. A folder groups its queries under its name: `todos/mark-done.sql` is `Main.todos.markDone`.
 
 Comments say what SQL can't: `@param` types each `:name`, and `-- :one` returns a single row, as an `Option`:
 
@@ -120,7 +120,7 @@ A feature reads and writes one table's rows through its Model, and calls the que
 ```ts [modules/todos/todos.ts]
 import { Effect, Option } from "effect";
 
-import MainDb from "#space/db/main.ts";
+import { Main } from "#config/db.ts";
 
 import { Todo } from "./models.ts";
 
@@ -129,8 +129,8 @@ export const add = ({ title }: { readonly title: string }) => Todo.create({ titl
 
 /** The todo's title, if there is a todo with this id. */
 export const title = (id: number) =>
-	Effect.map(MainDb.findTodo({ id }), Option.map((todo) => todo.title));
-export const markDone = (id: number) => MainDb.todos.markDone({ id });
+	Effect.map(Main.findTodo({ id }), Option.map((todo) => todo.title));
+export const markDone = (id: number) => Main.todos.markDone({ id });
 ```
 
 Read more in [Database](../6-guides/5-database.md).
