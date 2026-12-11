@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
 
-import { offsetToPosition } from "./helpers";
+import {
+	offsetToPosition,
+	findHtmlTemplateRange,
+	findSqlTemplateRange,
+	validateSqlDirectives,
+	wordRangeAt,
+} from "./helpers";
 
 describe("offsetToPosition", () => {
 	test("first char", () => {
@@ -14,8 +20,6 @@ describe("offsetToPosition", () => {
 		expect(pos.character).toBe(0);
 	});
 });
-
-import { findHtmlTemplateRange, findSqlTemplateRange } from "./helpers";
 
 describe("findHtmlTemplateRange", () => {
 	test("finds template", () => {
@@ -50,8 +54,6 @@ describe("findHtmlTemplateRange extra", () => {
 	});
 });
 
-import { validateSqlDirectives } from "./helpers";
-
 describe("validateSqlDirectives", () => {
 	test("valid directive", () => {
 		const d = validateSqlDirectives("-- :one\nSELECT 1", "q.sql");
@@ -71,8 +73,6 @@ describe("validateSqlDirectives", () => {
 });
 
 import { TextDocument } from "vscode-languageserver-textdocument";
-
-import { wordRangeAt } from "./helpers";
 
 describe("wordRangeAt", () => {
 	const mk = (text: string) => TextDocument.create("file:///t.ts", "typescript", 1, text);

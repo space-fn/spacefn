@@ -3,7 +3,7 @@
  * dark after the system. What's here is Observe's own layout, dense and with
  * numbers lined up.
  */
-@import "spacefn/ui/kit.css";
+@import "spacefn/kit.css";
 
 :root {
 	--bar: var(--chart-2);
