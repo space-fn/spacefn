@@ -18,7 +18,7 @@ import { makeAuth, MIGRATION_TEMPLATE } from "../../src/infra/make/auth.ts";
 const EXAMPLE = join(import.meta.dirname, "../../../../examples/mini-shopify");
 const TEMPLATES_FILE = join(import.meta.dirname, "../../src/infra/make/auth-templates.ts");
 
-/** mini-shopify's users module is the source of the templates, `platform` its `{{db}}` and `Shops` its `{{app}}`. */
+/** mini-shopify's users module is the source of the templates, `platform` its `{{db}}`, `PlatformDb` its `{{Db}}` and `Shops` its `{{app}}`. */
 const SOURCES = [
 	"modules/users/models.ts",
 	"modules/users/tokens.ts",
@@ -42,6 +42,7 @@ const fromExample = (): Record<string, string> => {
 	const migration = readdirSync(migrations).find((file) => file.endsWith("_create_users.ts"))!;
 	const read = (path: string) =>
 		readFileSync(join(EXAMPLE, path), "utf8")
+			.replaceAll("PlatformDb", "{{Db}}")
 			.replaceAll("platform", "{{db}}")
 			.replaceAll("Shops", "{{app}}");
 	return {
@@ -93,7 +94,7 @@ describe("space make:auth", () => {
 		expect(result.written).toContain("database/main/migrations/2027_01_02_030405_create_users.ts");
 		expect(readFileSync(join(root, "modules/users/users.ts"), "utf8")).toBe("mine");
 		expect(readFileSync(join(root, "modules/users/models.ts"), "utf8")).toContain(
-			'import Db from "#space/db/main.ts";',
+			'import { Main } from "#infra/db.ts";',
 		);
 		expect(readFileSync(join(root, "modules/users/users.test.ts"), "utf8")).toContain(
 			'import { Store } from "#infra/app.ts";',
@@ -149,7 +150,7 @@ describe("space make:auth", () => {
 		expect(result.written).toContain("app/web/routes/login.ts");
 		expect(existsSync(join(root, "app/routes"))).toBe(false);
 		expect(readFileSync(join(root, "modules/users/models.ts"), "utf8")).toContain(
-			'import Db from "#space/db/main.ts";',
+			'import { Main } from "#infra/db.ts";',
 		);
 		expect(readFileSync(join(root, "modules/users/users.test.ts"), "utf8")).toContain(
 			'import { Web } from "#infra/app.ts";',

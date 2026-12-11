@@ -1,13 +1,13 @@
 // space make:model <Name>: a Model in modules/<module>/models.ts, with its migration and factory.
 import { Effect, Option } from "effect";
 import { Argument, Flag } from "effect/cli";
-import { dbClassName } from "spacefn/internal/codegen";
 
 import {
 	appendToFile,
 	className,
 	generator,
 	moduleName,
+	dbExport,
 	pickDb,
 	tableName,
 	type Written,
@@ -18,12 +18,14 @@ import { dbOption, writeMigration } from "./migration.ts";
 export const modelCode = (model: {
 	readonly Name: string;
 	readonly db: string;
+	/** The database's export in `config/db.ts`, e.g. `Main`. */
+	readonly Db: string;
 	readonly table: string;
 	readonly fields: readonly string[];
 	readonly statics?: readonly string[];
 	readonly soft?: boolean;
 }) => {
-	const { Name, db, table, fields, statics = [], soft = false } = model;
+	const { Name, db, Db, table, fields, statics = [], soft = false } = model;
 	const inline = `\t{ ${fields.join(", ")} },`;
 	return [
 		`/** A ${Name}, in the ${db} database's \`${table}\` table. */`,
@@ -31,7 +33,7 @@ export const modelCode = (model: {
 		...(inline.length <= 90
 			? [inline]
 			: ["\t{", ...fields.map((field) => `\t\t${field},`), "\t},"]),
-		`\t{ table: "${table}", db: ${dbClassName(db)}${soft ? ", softDeletes: true" : ""} },`,
+		`\t{ table: "${table}", db: ${Db}${soft ? ", softDeletes: true" : ""} },`,
 		statics.length === 0 ? ") {}" : [") {", ...statics.map((line) => `\t${line}`), "}"].join("\n"),
 		"",
 	].join("\n");
@@ -68,7 +70,7 @@ export default generator({
 			const db = yield* pickDb(root, Option.getOrUndefined(input.db));
 			const module = Option.getOrElse(input.module, () => moduleName(Name));
 			const table = tableName(Name);
-			const Db = dbClassName(db);
+			const Db = dbExport(root, db);
 			const soft = input.softDeletes;
 			const written: Written[] = [
 				yield* appendToFile(root, `modules/${module}/models.ts`, {
@@ -76,11 +78,12 @@ export default generator({
 					imports: [
 						{ from: "effect", names: ["Schema"] },
 						{ from: "spacefn", names: ["Model"] },
-						{ from: `#space/db/${db}.ts`, default: Db },
+						{ from: Db.from, names: [Db.name] },
 					],
 					code: modelCode({
 						Name,
 						db,
+						Db: Db.name,
 						table,
 						fields: soft
 							? ["id: Model.Id", "name: Schema.String", "deletedAt: Model.DeletedAt"]
