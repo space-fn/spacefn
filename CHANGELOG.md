@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.22.0
+
+The API is made consistent: each import path has one purpose, every name or key is declared once, and every variable has Laravel Cloud's name. This release breaks code on purpose, with no aliases for the old names. `space upgrade:code` moves imports to their new paths and rewrites the renames it can (marked ✓ below). The table lists the rest. See ADRs [0010](docs/adr/0010-one-purpose-per-import-path.md) and [0011](docs/adr/0011-env-names-are-laravel-clouds.md).
+
+### Migration
+
+| Area           | Before (0.21)                                                                                    | After (0.22)                                                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Imports ✓      | HTTP errors from `spacefn` or `spacefn/ui`                                                       | `spacefn/errors`                                                                                                                                                        |
+| Imports ✓      | `html`, `raw`, `once`, `escapeHtml`, `js`, `Html` from `spacefn` or `spacefn/datastar`           | `spacefn/html`                                                                                                                                                          |
+| Imports ✓      | `Paginated`, `Channel`, `Role`, `Locale`, `Translation` from `spacefn`                           | `spacefn/ui`                                                                                                                                                            |
+| Imports ✓      | `spacefn/ui/kit`, `spacefn/ui/html`, `spacefn/ui/client`, `spacefn/ui/kit.css`                   | `spacefn/kit`, `spacefn/kit/html`, `spacefn/kit/client`, `spacefn/kit.css`                                                                                              |
+| Imports ✓      | `toast` from `spacefn/ui/client`                                                                 | `showToast` from `spacefn/kit/client`                                                                                                                                   |
+| Imports        | `App` from `spacefn/cloudflare`                                                                  | `App` from `spacefn` (`Cloudflare` and `Stack` stay in `spacefn/cloudflare`)                                                                                            |
+| Entry          | `app(manifest, { services: [platform(manifest), resources(manifest), telemetry(manifest), …] })` | `App.entry(manifest, { services: […] })`, which adds the Platform, the Resources and telemetry itself                                                                   |
+| Entry          | `cors`, `csrf`, `middleware`, `staticFiles`, `errorPage`, `authenticated`                        | `Middleware.cors`, `Middleware.csrf`, `Middleware.make`, `Middleware.staticFiles`, `Middleware.errorPage`, `Middleware.authenticated`                                   |
+| Entry          | `oauthProvider(…)`                                                                               | `OAuth.provider(…)`                                                                                                                                                     |
+| Entry          | `clientAddress`, `clientNetwork`                                                                 | `Input.clientAddress`, `Input.clientNetwork`                                                                                                                            |
+| Auth           | `base32Encode`, `base32Decode`                                                                   | `Totp.base32Encode`, `Totp.base32Decode`                                                                                                                                |
+| Console ✓      | `Console.command(…)`                                                                             | `Console.make(…)`                                                                                                                                                       |
+| Forms ✓        | `Form.of(…)`                                                                                     | `Form.make(…)`                                                                                                                                                          |
+| Jobs           | `SendDigests.dispatch({})` for a Job with no fields                                              | `SendDigests.dispatch()`                                                                                                                                                |
+| Database       | `import Db from "#space/db/main.ts"`, `db: Db`, `Effect<A, E, Db>`                               | `import { Main } from "#config/db.ts"`, `db: Main`, `Effect<A, E, typeof Main.Identifier>`                                                                              |
+| Storage        | the `Blob` service (`Blob.put`, `Blob.get`, …)                                                   | a declared bucket: `const Uploads = Bucket.make("uploads")`, then `Uploads.put`, `Uploads.get`, `Uploads.url` (`AWS_URL`); `Bucket.download` serves a file              |
+| Storage ✓      | `BlobObject`                                                                                     | `Blob`, the stored object's type                                                                                                                                        |
+| Mail           | `MailDriver.memory`, `.smtp`, `.resend`, `.ses`, `.cloudflare`                                   | `Mail.memory`, `Mail.log`, `Mail.smtp()`, `Mail.resend()`, `Mail.ses()`; on Cloudflare `Mailer.mail(…)` from `spacefn/cloudflare/runtime`                               |
+| Mail           | driver options in code                                                                           | read when sending from `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` and `RESEND_KEY`; `Mail.ses()` takes no Mailer |
+| Mail           | `MailOutbox` in tests                                                                            | `app.mail.sent`                                                                                                                                                         |
+| Rate limits    | `rateLimited(Api)`                                                                               | `RateLimit.guard(Api)`                                                                                                                                                  |
+| Rate limits ✓  | `RateLimiterError`                                                                               | `RateLimitStoreError` (the store failed); an exceeded limit is still `TooManyRequests` (429)                                                                            |
+| Cache, Feature | `.forget(key)`                                                                                   | `.delete(key)`                                                                                                                                                          |
+| Lock           | `ShopSync.with(id, options)(effect)`                                                             | `ShopSync.with(id, effect, options)`                                                                                                                                    |
+| Kv             | the raw `Kv` service, `Kv.get("key")`                                                            | `const LastOpened = Kv.make("workspaces:last", { key, value })`, then `LastOpened.get(id)`                                                                              |
+| Bus            | the raw `Bus` service, `Bus.publish("topic", text)`                                              | `const TodosChanged = Bus.make("todos", { message })`, then `TodosChanged.publish(…)`                                                                                   |
+| Realtime       | `Event.topic(E, key)`, `Notification.topic(user)` in `refreshOn`                                 | `Live.event(E, key)`, `Live.notifications(user)` from `spacefn/ui`                                                                                                      |
+| Realtime       | `Channel.presence(path, { member, … })`                                                          | `Channel.make(path, { presence: (user) => …, … })`                                                                                                                      |
+| Realtime       | presence store `add`, `remove`                                                                   | `join`, `leave`                                                                                                                                                         |
+
+### Added
+
+- **`REDIS_PREFIX`:** every key spacefn writes to Redis starts with it, `space:` by default, so Apps can share one Valkey.
+- **`Feature.name`** is the declared literal type.
+
+### Changed
+
+- **The root `spacefn` is the server API only.** It no longer re-exports `spacefn/ui`, `spacefn/html` or `spacefn/errors`, and no name is exported from two paths. `spacefn/vite` exports only `space`.
+- **A route is a Page** only when it imports `Page`, `effect/ui` or `spacefn/kit`.
+- **D1 has no transactions:** write there with `atomic`, which runs as one batch.
+- **The manifest imports the databases before the routes**, so a route may call a database's queries as it loads.
+
 ## 0.21.0
 
 spacefn now runs on Bun and deploys to Laravel Cloud by default. Cloudflare stays, behind `spacefn/cloudflare`. See [Deployment](packages/docs/content/5-deployment/1-laravel-cloud.md) and [Cloudflare](packages/docs/content/8-cloudflare/index.md).
