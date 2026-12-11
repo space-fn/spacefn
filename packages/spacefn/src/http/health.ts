@@ -10,7 +10,7 @@
  * only under `space dev`.
  */
 import { Context, Duration, Effect, Option, Predicate } from "effect";
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { unsafe } from "../db/connection.ts";
 import { connectionOf } from "../db/database.ts";
@@ -107,6 +107,8 @@ export const healthRoute = (pings: readonly Ping[], options: { readonly names?: 
 				Effect.map((response) =>
 					HttpServerResponse.setHeader(response, "cache-control", "no-store"),
 				),
+				// Asked every few seconds by the load balancer: logging each would bury the rest.
+				HttpMiddleware.withLoggerDisabled,
 			),
 		);
 	});

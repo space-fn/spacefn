@@ -148,6 +148,15 @@ describe("worker", () => {
 		expect(logged).toHaveLength(1);
 	});
 
+	it("leaves the health check out of the request log", async () => {
+		const { app, env } = setup();
+		const { ctx, settle } = fakeContext();
+		const response = await app.fetch!(new Request("https://app.test/up") as any, env, ctx);
+		await settle();
+		expect((response as unknown as Response).status).toBe(200);
+		expect(logged).toHaveLength(0);
+	});
+
 	it("refuses a cross-site post unless the entry turns the check off", async () => {
 		const { app, env } = setup();
 		const evil = { method: "POST", headers: { origin: "https://evil.test" } };
