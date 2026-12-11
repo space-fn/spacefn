@@ -1,12 +1,79 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdir, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { expect, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
-import type { StackConfig } from "spacefn/internal/codegen";
+import { gen, type StackConfig } from "spacefn/internal/codegen";
 
 import { devApp, loadInfra } from "../../src/infra/load-infra.ts";
-import { fixtureApp } from "./fixture.ts";
+import { fixtureApp, space } from "./fixture.ts";
+
+it("boots a Bun App from config/, naming every missing env variable at once", async () => {
+	const app = await fixtureApp("starter-bun");
+	try {
+		// starter-bun's Resources move to config/, with no Stack and no Observe.
+		const { root } = app;
+		await mkdir(join(root, "config"));
+		await rename(join(root, "infra/db.ts"), join(root, "config/db.ts"));
+		await writeFile(
+			join(root, "config/env.ts"),
+			[
+				'import { Env } from "spacefn";',
+				'export const Greeting = Env.string("GREETING", { default: "Hello" });',
+				'export const AppKey = Env.secret("APP_KEY");',
+				'export const AppUrl = Env.url("APP_URL");',
+				"",
+			].join("\n"),
+		);
+		await rm(join(root, "infra"), { recursive: true });
+		await rm(join(root, "app/routes/counter.test.ts"));
+		await rm(join(root, "modules/todos/todos.test.ts"));
+		const todos = join(root, "modules/todos/todos.ts");
+		await writeFile(todos, (await readFile(todos, "utf8")).replace("#infra/", "#config/"));
+		const pkg = join(root, "package.json");
+		await writeFile(
+			pkg,
+			(await readFile(pkg, "utf8")).replace('"#infra/*": "./infra/*"', '"#config/*": "./config/*"'),
+		);
+
+		const stack = await Effect.runPromise(loadInfra(root));
+		expect(stack.name).toBe("starter-bun");
+		expect(stack.apps).toHaveLength(1);
+		expect(stack.apps[0]).toMatchObject({ name: "starter-bun", platform: "bun", dir: "app" });
+		expect(stack.apps[0]!.uses.map((used) => `${used.file}#${used.exportName}`)).toEqual([
+			"config/db.ts#Main",
+			"config/env.ts#Greeting",
+			"config/env.ts#AppKey",
+			"config/env.ts#AppUrl",
+		]);
+		expect(stack.databases.map((db) => db.name)).toEqual(["main"]);
+
+		await Effect.runPromise(gen(root, "dev", stack));
+		const build = space(root, ["build"]);
+		expect(await build.exited, build.log()).toBe(0);
+		// What installing dist/server does: its one dependency, beside the bundle.
+		const libsql = await realpath(
+			fileURLToPath(new URL("../../node_modules/@libsql/client", import.meta.url)),
+		);
+		await mkdir(join(root, "dist/server/node_modules/@libsql"), { recursive: true });
+		await symlink(libsql, join(root, "dist/server/node_modules/@libsql/client"));
+		const env = { ...process.env, SPACE_DATA_DIR: app.data, PORT: "0" };
+		delete env.APP_KEY;
+		delete env.APP_URL;
+		const boot = spawnSync(process.execPath, ["dist/server/index.js"], {
+			cwd: root,
+			env,
+			encoding: "utf8",
+			timeout: 30_000,
+		});
+		expect(boot.status).toBe(1);
+		expect(boot.stderr).toContain("Missing or invalid environment variables: APP_KEY, APP_URL");
+	} finally {
+		await app.cleanup();
+	}
+}, 120_000);
 
 it("refuses a Resource declared in infra/app.ts, which the App's code would import", async () => {
 	const app = await fixtureApp("services-bun");
