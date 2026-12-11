@@ -1,8 +1,8 @@
 import { ConfigProvider, Duration, Effect, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { OtlpExporter } from "effect/observability";
-import { MailDriver, type SpaceApp, type SpaceManifest } from "spacefn";
-import { formatSpaceError, SpaceError } from "spacefn/internal/runtime";
+import type { SpaceApp, SpaceManifest } from "spacefn";
+import { formatSpaceError, platformMail, SpaceError } from "spacefn/internal/runtime";
 import {
 	appServices,
 	BasinPipelines,
@@ -44,7 +44,7 @@ export const QUEUE_PREFIX_VAR = "SPACE_QUEUE_PREFIX";
 /**
  * The Cloudflare Platform's Capabilities, for the entry's `services` (through
  * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus, RateLimiter and Lock on the Worker's
- * bindings, Mail that logs (put a real driver after it) and the `send_email` bindings `MailDriver.cloudflare` sends through, an `HttpClient`, how databases connect (D1 or libSQL), and the
+ * bindings, Mail that logs (put a real driver after it) and the `send_email` bindings `Mailer.mail` sends through, an `HttpClient`, how databases connect (D1 or libSQL), and the
  * Worker's vars and secrets as config. It reads the bindings from
  * `CloudflareEnv`, which the Worker provides.
  */
@@ -61,8 +61,8 @@ export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 				busLayer(env),
 				rateLimiterLayer(env),
 				lockLayer(env),
-				MailDriver.platform(manifest),
-				// What MailDriver.cloudflare sends through.
+				platformMail(manifest),
+				// What Mailer.mail sends through.
 				Layer.succeed(SendEmailBindings, (name: string) => binding(env, name, "send_email")),
 				FetchHttpClient.layer,
 				Layer.succeed(DbConnector, connectFor(env)),
