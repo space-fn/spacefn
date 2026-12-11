@@ -3,6 +3,7 @@ import { Cause, Context, Effect, Layer, Predicate, type Scope } from "effect";
 import type { DbConnection } from "./db/connection.ts";
 import type { DatabaseClass } from "./db/database.ts";
 import { DOCS, type DocsBundle, type DocsSite } from "./docs.ts";
+import { Env, type AnyEnvVar } from "./env.ts";
 import { SpaceError } from "./errors.ts";
 import type { ManifestDb, ManifestDocs, Unchecked } from "./manifest.ts";
 import { INFRA, type Resource } from "./resource.ts";
@@ -125,6 +126,8 @@ const layerOf = (resource: Resource): Layer.Layer<any, SpaceError, any> | undefi
 	return Layer.isLayer(layer) ? (layer as Layer.Layer<any, SpaceError, any>) : undefined;
 };
 
+const isEnvVar = (resource: Resource): resource is AnyEnvVar => resource[INFRA].kind === "env";
+
 /**
  * The services of every Resource the App lists in `infra/app.ts`: its env
  * variables, queues and databases, and only those. For the entry's
@@ -137,7 +140,10 @@ export const resources = (manifest: {
 }): Layer.Layer<any, SpaceError, DbConnector | Queue> =>
 	Layer.mergeAll(
 		databases(manifest),
+		// Read together, so a boot names every missing variable at once.
+		Env.layer(...manifest.resources.filter(isEnvVar)),
 		...manifest.resources.flatMap((resource) => {
+			if (isEnvVar(resource)) return [];
 			const layer = layerOf(resource) ?? docsLayer(resource, manifest.docs ?? []);
 			return layer ? [layer] : [];
 		}),

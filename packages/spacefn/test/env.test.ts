@@ -3,7 +3,7 @@ import { inspect } from "node:util";
 import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Layer, Redacted, Schema } from "effect";
 
-import { Env } from "../src/env.ts";
+import { Env, envExample } from "../src/env.ts";
 import { INFRA } from "../src/resource.ts";
 
 const Greeting = Env.string("GREETING", { default: "hello" });
@@ -19,6 +19,23 @@ const withValues = (values: Record<string, unknown>) =>
 	Layer.provide(AppEnv, ConfigProvider.layer(ConfigProvider.fromUnknown(values)));
 
 describe("Env", () => {
+	it.effect("lists every variable in .env.example, with its default", () =>
+		Effect.gen(function* () {
+			expect(yield* envExample([Greeting, MaxItems, Verbose, ApiKey, WebhookUrl, Region])).toBe(
+				[
+					"# Made by space from config/: declare variables there, not here.",
+					"GREETING=hello",
+					"MAX_ITEMS=10",
+					"VERBOSE=false",
+					"API_KEY= # secret",
+					"# WEBHOOK_URL= # optional",
+					"REGION=eu",
+					"",
+				].join("\n"),
+			);
+		}),
+	);
+
 	it.effect("reads values and applies defaults", () =>
 		Effect.gen(function* () {
 			expect(yield* Greeting).toBe("hello");
@@ -54,9 +71,18 @@ describe("Env", () => {
 			expect(error).toMatchObject({
 				_tag: "SpaceError",
 				code: "ENV_INVALID",
-				file: "infra/env.ts",
+				file: ".env",
 			});
 			expect(error.message).toContain("API_KEY");
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("names every missing or invalid variable in one error", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(Layer.build(withValues({ MAX_ITEMS: "lots" })));
+			expect(error.message.split("\n")[0]).toBe(
+				"Missing or invalid environment variables: MAX_ITEMS, API_KEY",
+			);
 		}).pipe(Effect.scoped),
 	);
 

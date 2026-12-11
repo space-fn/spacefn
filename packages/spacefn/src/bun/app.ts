@@ -31,7 +31,7 @@ import { SpaceState } from "./state.ts";
  * The Bun Platform's Capabilities, for the entry's `services` (through
  * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus, RateLimiter and Lock on the App's state
  * database and files, Mail that logs (put a real driver after it), an `HttpClient`, and how databases connect (libSQL).
- * Config comes from the environment (Bun loads `.env`; give `node` `--env-file-if-exists=.env`).
+ * Config comes from the environment, over `.env` (which `serve` loads under `node`; Bun loads it itself).
  */
 export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 	Layer.mergeAll(

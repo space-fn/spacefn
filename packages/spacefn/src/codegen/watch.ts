@@ -12,11 +12,18 @@ import type { Mode } from "./route-path.ts";
 import type { WriteResult } from "./write.ts";
 
 /** Root entries whose changes can change the generated files. */
-const WATCHED_AT_ROOT = new Set(["app", "infra", "configs", ".gitignore", "package.json"]);
+const WATCHED_AT_ROOT = new Set([
+	"app",
+	"infra",
+	"config",
+	"configs",
+	".gitignore",
+	"package.json",
+]);
 
 /**
  * Emits once when the watchers are armed, then for each change under `app/`,
- * `infra/`, `configs/` and the code folders and to root files that
+ * `infra/`, `config/`, `configs/` and the code folders and to root files that
  * affect codegen. The folders are watched recursively; creating one later
  * re-arms its watcher.
  */
@@ -25,7 +32,7 @@ const changes = (root: string, folders: readonly string[]): Stream.Stream<void> 
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const watchers = new Map<string, FSWatcher>();
-				const watched = ["app", "infra", "configs", ...folders];
+				const watched = ["app", "infra", "config", "configs", ...folders];
 				const notify = () => Queue.offerUnsafe(queue, undefined);
 				const arm = (folder: string) => {
 					watchers.get(folder)?.close();

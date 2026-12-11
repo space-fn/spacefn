@@ -22,12 +22,13 @@ Found when `space gen`, `space dev`, `space build` or `space deploy` reads `infr
 
 | Code                   | What it means                                                                                        |
 | ---------------------- | ---------------------------------------------------------------------------------------------------- |
-| `INFRA_MISSING`        | There is no `infra/app.ts`.                                                                          |
+| `INFRA_MISSING`        | There is no `infra/app.ts`, and no `config/` for a Bun App.                                          |
 | `INFRA_LOAD`           | A file in `infra/` threw while it was loaded.                                                        |
 | `INFRA_STACK`          | The default export of `infra/app.ts` is not a `Stack`.                                               |
 | `INFRA_UNEXPORTED`     | An App uses a Resource that no file in `infra/` exports.                                             |
 | `INFRA_RESOURCE_FILE`  | An App uses a Resource declared in `infra/app.ts` and not in a file of its own.                      |
 | `INFRA_GENERATED`      | `.space/infra.json` is missing or unreadable: run `space gen`.                                       |
+| `CONFIG_OBSERVE`       | A file in `config/` declares Observe, which a Bun App doesn't serve from `config/` yet.              |
 | `APP_DUPLICATE`        | Two Apps of the Stack have the same name.                                                            |
 | `APP_PICK`             | The Stack has several Apps and the command needs one (`--app <name>`), or no App has the name given. |
 | `APP_MODULE_MISSING`   | `App.make`'s `modules` lists a name with no `modules/<name>/` folder.                                |
@@ -119,15 +120,15 @@ Found by `space gen` and the `migrate` commands, or when a database opens.
 
 Raised when the App starts or while it runs.
 
-| Code                 | What it means                                                          |
-| -------------------- | ---------------------------------------------------------------------- |
-| `ENV_INVALID`        | An environment variable is missing or doesn't fit its type.            |
-| `CRYPT_KEY`          | `Crypt` has no key, or the key is not valid: run `space key:generate`. |
-| `AUTH_TOKENS`        | API tokens were used without `tokens: true` on `Auth.session`.         |
-| `JOB_UNKNOWN`        | A queue delivered a Job whose class is not in the entry's `jobs`.      |
-| `QUEUE_NO_CONSUMER`  | A batch arrived for a queue that no Job of this App runs on.           |
-| `OBSERVE_BASIN`      | Observe can't write to or read from its Basin store.                   |
-| `OBSERVE_CLICKHOUSE` | Observe can't reach ClickHouse.                                        |
+| Code                 | What it means                                                                   |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `ENV_INVALID`        | Environment variables are missing or don't fit their types: it names every one. |
+| `CRYPT_KEY`          | `Crypt` has no key, or the key is not valid: run `space key:generate`.          |
+| `AUTH_TOKENS`        | API tokens were used without `tokens: true` on `Auth.session`.                  |
+| `JOB_UNKNOWN`        | A queue delivered a Job whose class is not in the entry's `jobs`.               |
+| `QUEUE_NO_CONSUMER`  | A batch arrived for a queue that no Job of this App runs on.                    |
+| `OBSERVE_BASIN`      | Observe can't write to or read from its Basin store.                            |
+| `OBSERVE_CLICKHOUSE` | Observe can't reach ClickHouse.                                                 |
 
 ## Commands
 

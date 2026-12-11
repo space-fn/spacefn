@@ -1,6 +1,7 @@
 // Reads `infra/`: the Stack in `infra/app.ts` and where each Resource is exported, as plain data for codegen.
-import { existsSync, readdirSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+// A Bun project without `infra/app.ts` declares its Resources in `config/` instead: one implicit App.
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join, relative, sep } from "node:path";
 
 import { Console, Effect, Option, Predicate } from "effect";
 import { SpaceError } from "spacefn";
@@ -12,11 +13,13 @@ import {
 } from "spacefn/internal/codegen";
 import {
 	APP,
+	envExample,
 	INFRA,
 	isObserve,
 	isResource,
 	OBSERVE,
 	STACK,
+	type AnyEnvVar,
 	type App,
 	type DatabaseInfo,
 	type StackInfo,
@@ -25,6 +28,9 @@ import {
 import { spacefnDir } from "./process.ts";
 
 export const INFRA_FILE = "infra/app.ts";
+
+/** Where a Bun project declares its Resources (ADR 0006). */
+export const CONFIG_DIR = "config";
 
 /** The Observe App's own entry, when it needs the app's `Auth` for `access`. */
 export const OBSERVE_ENTRY = "app/observe/entry.ts";
@@ -36,12 +42,12 @@ const observeDir = (root: string) =>
 const infraError = (code: string, message: string, hint: string, file = INFRA_FILE) =>
 	new SpaceError({ code, message, hint, file });
 
-/** `infra/*.ts`, `app.ts` last so a Resource is found where it is declared. */
-const infraFiles = (root: string) =>
-	readdirSync(join(root, "infra"))
+/** `<dir>/*.ts`, `app.ts` last so a Resource is found where it is declared. */
+const tsFiles = (root: string, dir: string) =>
+	readdirSync(join(root, dir))
 		.filter((file) => file.endsWith(".ts") && !file.endsWith(".d.ts") && !file.includes(".test."))
 		.sort((a, b) => Number(a === "app.ts") - Number(b === "app.ts") || a.localeCompare(b, "en"))
-		.map((file) => `infra/${file}`);
+		.map((file) => `${dir}/${file}`);
 
 const importFile = (root: string, file: string) =>
 	Effect.tryPromise({
@@ -72,16 +78,18 @@ const stackOf = (value: unknown): StackInfo | undefined =>
  */
 export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> =>
 	Effect.gen(function* () {
+		if (!existsSync(join(root, INFRA_FILE)) && existsSync(join(root, CONFIG_DIR)))
+			return yield* loadConfig(root);
 		if (!existsSync(join(root, INFRA_FILE)))
 			return yield* infraError(
 				"INFRA_MISSING",
-				`No ${INFRA_FILE} found`,
-				'Declare the Stack: export default Stack.make("my-app", { platform: Cloudflare, apps: [Web] })',
+				`No ${INFRA_FILE} or ${CONFIG_DIR}/ found`,
+				`On Bun, declare the app's Resources in ${CONFIG_DIR}/ (export const Greeting = Env.string("GREETING") in ${CONFIG_DIR}/env.ts). On Cloudflare, declare the Stack: export default Stack.make("my-app", { platform: Cloudflare, apps: [Web] })`,
 			);
 		const exported = new Map<string, Omit<UsedResource, "info">>();
 		const databases = new Map<string, DatabaseInfo>();
 		let stack: StackInfo | undefined;
-		for (const file of infraFiles(root)) {
+		for (const file of tsFiles(root, "infra")) {
 			const module = yield* importFile(root, file);
 			for (const [exportName, value] of Object.entries(module)) {
 				if (!isResource(value)) continue;
@@ -184,6 +192,62 @@ export const loadInfra = (root: string): Effect.Effect<StackConfig, SpaceError> 
 			name,
 			apps: configs,
 			databases: [...databases.values()],
+			folders: yield* Effect.promise(() => loadFolders(root)),
+		};
+	});
+
+/** The project's name, from `package.json`, else its folder's. */
+const projectName = (root: string): string => {
+	try {
+		const { name } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+			readonly name?: unknown;
+		};
+		if (typeof name === "string" && name !== "") return name.replace(/^@[^/]+\//, "");
+	} catch {}
+	return basename(root);
+};
+
+/**
+ * A Bun project with no Stack: one implicit App on Bun, serving `app/`, that
+ * uses every Resource `config/*.ts` exports (no `App.make`, no `uses`).
+ */
+/** `.env.example` from the declared env variables, rewritten only when they change. */
+const writeEnvExample = (root: string, vars: readonly AnyEnvVar[]) =>
+	Effect.map(envExample(vars), (text) => {
+		const file = join(root, ".env.example");
+		if (vars.length > 0 && (!existsSync(file) || readFileSync(file, "utf8") !== text))
+			writeFileSync(file, text);
+	});
+
+const loadConfig = (root: string): Effect.Effect<StackConfig, SpaceError> =>
+	Effect.gen(function* () {
+		const uses: UsedResource[] = [];
+		const databases: DatabaseInfo[] = [];
+		const envVars: AnyEnvVar[] = [];
+		for (const file of tsFiles(root, CONFIG_DIR)) {
+			const module = yield* importFile(root, file);
+			for (const [exportName, value] of Object.entries(module)) {
+				if (!isResource(value)) continue;
+				const info = value[INFRA];
+				if (uses.some((used) => used.info.key === info.key)) continue;
+				if (info.kind === OBSERVE)
+					return yield* infraError(
+						"CONFIG_OBSERVE",
+						`${file} declares Observe, which a Bun App doesn't serve from config/ yet`,
+						"Leave Observe out of config/ for now.",
+						file,
+					);
+				uses.push({ info: info as UsedResource["info"], file, exportName });
+				if (info.kind === "database") databases.push(info as DatabaseInfo);
+				if (info.kind === "env") envVars.push(value as AnyEnvVar);
+			}
+		}
+		yield* writeEnvExample(root, envVars);
+		const name = projectName(root);
+		return {
+			name,
+			apps: [{ name, platform: "bun", dir: "app", out: "", uses }],
+			databases,
 			folders: yield* Effect.promise(() => loadFolders(root)),
 		};
 	});

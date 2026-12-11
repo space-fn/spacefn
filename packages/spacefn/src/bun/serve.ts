@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { Effect, Exit, Fiber, Layer } from "effect";
@@ -154,9 +155,12 @@ const runJobs = async (
  * Job in hand and running scheduled tasks get `node.drainTimeout` seconds to
  * finish, then connections are closed and what still runs is interrupted (a
  * Job goes back on its queue). It runs under `bun` (on `Bun.serve`) or
- * `node` (on `node:http`) alike.
+ * `node` (on `node:http`) alike. Both read `.env` from the working directory,
+ * under what the environment already sets.
  */
 export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void> => {
+	// Bun loads it itself.
+	if (typeof Bun === "undefined" && existsSync(".env")) process.loadEnvFile(".env");
 	const root = resolve(options.client ?? "dist/client");
 	const app = bunApp(
 		space,
