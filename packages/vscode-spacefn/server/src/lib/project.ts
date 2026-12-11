@@ -34,11 +34,30 @@ export function dbNames(dbDir: string): string[] {
 	}
 }
 
-const IMPORTED_DB = /["']#space\/db\/([A-Za-z0-9_-]+)(?:\.ts)?["']/;
+const IMPORTED_DB = /import\s*\{([^}]*)\}\s*from\s*["']#(?:config|infra)\/db(?:\.ts)?["']/;
+const DECLARED_DB = /export\s+const\s+(\w+)\s*=\s*Database\.make\(\s*["']([\w-]+)["']/g;
 
-/** The database a source imports from generated code (`#space/db/main.ts`), if any. */
-export function importedDb(source: string): string | null {
-	return IMPORTED_DB.exec(source)?.[1] ?? null;
+/** The databases `config/db.ts` declares, by their export: `Main` → `main`. */
+export function declaredDbs(source: string): ReadonlyMap<string, string> {
+	return new Map([...source.matchAll(DECLARED_DB)].map((match) => [match[1]!, match[2]!]));
+}
+
+/** The database a source imports from `#config/db.ts` (`import { Main }`), if any. */
+export function importedDb(source: string, declared: ReadonlyMap<string, string>): string | null {
+	for (const part of IMPORTED_DB.exec(source)?.[1]?.split(",") ?? []) {
+		const db = declared.get(part.trim().split(/\s+as\s+/)[0]!);
+		if (db) return db;
+	}
+	return null;
+}
+
+/** What the app's `config/db.ts`, or a Cloudflare Stack's `infra/db.ts`, declares. */
+function appDbs(root: string): ReadonlyMap<string, string> {
+	for (const dir of ["config", "infra"])
+		try {
+			return declaredDbs(readFileSync(path.join(root, dir, "db.ts"), "utf8"));
+		} catch {}
+	return new Map();
 }
 
 export interface ResolvedDb {
@@ -50,7 +69,7 @@ export interface ResolvedDb {
 
 /**
  * Which database a file's SQL runs against: the one whose `queries/` holds
- * it; else, anywhere in the app, the one it imports from `#space/db/`; else
+ * it; else, anywhere in the app, the one it imports from `#config/db.ts`; else
  * the app's only database. Null when that can't be told.
  */
 export function resolveDb(filePath: string, source?: string): ResolvedDb | null {
@@ -67,7 +86,7 @@ export function resolveDb(filePath: string, source?: string): ResolvedDb | null 
 		} catch {
 			text = "";
 		}
-	const imported = importedDb(text);
+	const imported = importedDb(text, appDbs(root));
 	const name =
 		imported && names.includes(imported) ? imported : names.length === 1 ? names[0] : null;
 	return name ? { dbDir, targetDb: path.join(dbDir, name) } : null;

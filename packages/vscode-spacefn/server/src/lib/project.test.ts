@@ -50,15 +50,21 @@ describe("resolveDb", () => {
 		});
 	});
 
-	it("follows the #space/db import when there are several", () => {
+	it("follows the #config/db.ts import when there are several", () => {
 		mkdirSync(path.join(root, "database/audit"), { recursive: true });
+		mkdirSync(path.join(root, "config"), { recursive: true });
+		writeFileSync(
+			path.join(root, "config/db.ts"),
+			'export const Main = Database.make("main", {});\nexport const Audit = Database.make("audit", {});\n',
+		);
 		const file = at("lib/report.ts");
 		expect(resolveDb(file, "")).toBeNull();
-		expect(resolveDb(file, 'import AuditDb from "#space/db/audit.ts";')?.targetDb).toBe(
+		expect(resolveDb(file, 'import { Audit } from "#config/db.ts";')?.targetDb).toBe(
 			path.join(root, "database/audit"),
 		);
-		expect(importedDb("import x from '#space/db/main';")).toBe("main");
-		expect(importedDb('import x from "spacefn/assets";')).toBeNull();
+		const declared = new Map([["Main", "main"]]);
+		expect(importedDb("import { x, Main } from '#infra/db';", declared)).toBe("main");
+		expect(importedDb('import { Main } from "spacefn/assets";', declared)).toBeNull();
 	});
 });
 

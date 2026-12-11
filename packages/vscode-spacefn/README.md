@@ -7,7 +7,7 @@ Editor support for spacefn Apps. It covers SQL and CSS in templates, Datastar, t
 ### SQL
 
 - Diagnostics, completion, hover and go-to-definition in `app/db/<name>/queries/*.sql` and in `` sql`...` `` templates.
-- A template is checked against the database its file imports (`#space/db/<name>.ts`). If the file imports none, it is checked against the App's only database.
+- A template is checked against the database its file imports from `#config/db.ts`. If the file imports none, it is checked against the App's only database.
 - Templates built with `sql("table")` or `sql.in(...)` are skipped.
 
 ### CSS
