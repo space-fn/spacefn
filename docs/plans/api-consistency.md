@@ -42,7 +42,7 @@ Rules settled in the audit, which become ADRs in step 9:
 
 ### Wave 2 (parallel)
 
-**2. Storage (#2, part of #7)** · status: todo
+**2. Storage (#2, part of #7)** · status: done (b59133ea..bf76ac0d)
 
 - **Area:** `services/blob.ts`, `services/bucket.ts`, `bun/blob.ts`, `cloudflare/storage.ts`, and their users.
 - **Change:**
@@ -50,7 +50,7 @@ Rules settled in the audit, which become ADRs in step 9:
   - Add `Bucket.url(key)` from `AWS_URL` for public files.
 - **Done when:** no `Blob` service remains, and the tests cover `url`.
 
-**3. Mail (#9, part of #7, part of #21)** · status: todo
+**3. Mail (#9, part of #7, part of #21)** · status: running (step3-mail)
 
 - **Area:** `services/mail/**`, and the users of `MailDriver`, `MailOutbox` and `Mailer`.
 - **Change:**
@@ -61,7 +61,7 @@ Rules settled in the audit, which become ADRs in step 9:
   - Fix the stale Alchemy comment.
 - **Done when:** the app-facing mail exports are only `Mail`, `Mailable`, `MailError`, `Inbox` and `InboxError`.
 
-**4. Keyed declarations (#4, #5 for Cache and Feature, #10, #14, part of #21)** · status: todo
+**4. Keyed declarations (#4, #5 for Cache and Feature, #10, #14, part of #21)** · status: done (734c6cee)
 
 - **Area:** `services/{rate-limiter,lock,cache,feature}.ts`, `cloudflare/rate-limiter.ts`, and their users.
 - **Change:**
@@ -72,7 +72,7 @@ Rules settled in the audit, which become ADRs in step 9:
   - Fix the Lock doc comment.
 - **Done when:** no `RateLimiter`, `rateLimited` or `.forget(` remains in the public API, and `Feature.name` is a literal type.
 
-**5. Realtime and typed Kv (#1, #13, #15, #5 for Bus, part of #17)** · status: todo
+**5. Realtime and typed Kv (#1, #13, #15, #5 for Bus, part of #17)** · status: running (step5-realtime)
 
 - **Area:** `ui.ts` (Event and Notification topics only), `ui/define.ts` (refreshOn), `jobs/event.ts`, `notifications/`, `services/{kv,bus}.ts`, `realtime/`, and their users.
 - **Change:**
