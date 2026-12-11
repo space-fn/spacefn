@@ -161,7 +161,7 @@ describe("space repl", () => {
 
 	it("runs lines on the App's services, keeping what a line declares", async () => {
 		const { code, log } = await run(
-			["repl", "--app", "shops"],
+			["repl"],
 			[
 				"1 + 1",
 				"yield* Effect.succeed(40 + 2)",
@@ -173,7 +173,7 @@ describe("space repl", () => {
 			].join("\n"),
 		);
 		expect(code, log).toBe(0);
-		expect(log).toContain("space repl: shops (dev)");
+		expect(log).toContain("space repl: mini-shopify (dev)");
 		expect(log).toMatch(/In scope: Effect, .*\bShop\b/);
 		const answers = log
 			.split("space> ")
@@ -183,7 +183,7 @@ describe("space repl", () => {
 	}, 120_000);
 
 	it("keeps --write for a --stage session", async () => {
-		const { code, log } = await run(["repl", "--app", "shops", "--write"]);
+		const { code, log } = await run(["repl", "--write"]);
 		expect(code).not.toBe(0);
 		expect(log).toContain("--write is for a --stage session");
 	}, 60_000);

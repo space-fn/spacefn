@@ -6,7 +6,7 @@ import { Effect, Option } from "effect";
 import { Flag } from "effect/cli";
 
 import { AUTH_TEMPLATES } from "./auth-templates.ts";
-import { generator, makeError, type Written } from "./generator.ts";
+import { generator, makeError, resourceDir, type Written } from "./generator.ts";
 import { dbOption, timestamp } from "./migration.ts";
 
 /** The template that becomes `database/<db>/migrations/<timestamp>_create_users.ts`. */
@@ -18,7 +18,7 @@ export interface MakeAuthResult {
 	readonly written: readonly string[];
 	/** Paths that were there already, left as they were. */
 	readonly skipped: readonly string[];
-	/** What to change in the files spacefn doesn't write: entry.ts, infra/app.ts and .env. */
+	/** What to change in the files spacefn doesn't write: entry.ts, config/ or infra/app.ts, and .env. */
 	readonly nextSteps: string;
 }
 
@@ -63,10 +63,11 @@ export const pickFolder = async (
 };
 
 /**
- * The App the test boots: the `App.make` of `folder` in infra/app.ts, else the first one,
- * else `Web`, as create-spacefn names it.
+ * The App the test boots, on Cloudflare: the `App.make` of `folder` in infra/app.ts, else the
+ * first one, else `Web`, as create-spacefn names it. A Bun app's test boots `app/entry.ts`.
  */
 export const testedApp = async (root: string, folder: string | undefined) => {
+	if (resourceDir(root) === "config") return undefined;
 	const source = await readFile(join(root, "infra/app.ts"), "utf8").catch(() => "");
 	const named =
 		folder === undefined
@@ -81,7 +82,7 @@ export const testedApp = async (root: string, folder: string | undefined) => {
  */
 export const renderAuth = (
 	db: string,
-	app: string,
+	app: string | undefined,
 	now = new Date(),
 	folder?: string,
 ): Readonly<Record<string, string>> =>
@@ -89,12 +90,11 @@ export const renderAuth = (
 		Object.entries(AUTH_TEMPLATES).map(([path, text]) => [
 			path === MIGRATION_TEMPLATE
 				? `database/${db}/migrations/${timestamp(now)}_create_users.ts`
-				: path
+				: (app === undefined ? path : path.replace(/^config\//, "infra/"))
 						.replaceAll("{{db}}", db)
 						.replace(/^app\//, folder === undefined ? "app/" : `app/${folder}/`),
-			text
+			(app === undefined ? text : onCloudflare(text, app))
 				.replaceAll("{{db}}", db)
-				.replaceAll("{{app}}", app)
 				.replaceAll(
 					"app/entry.ts",
 					folder === undefined ? "app/entry.ts" : `app/${folder}/entry.ts`,
@@ -102,7 +102,19 @@ export const renderAuth = (
 		]),
 	);
 
-const nextSteps = (db: string, folder: string | undefined) => `Next, in the files that are yours:
+/** A template for a Cloudflare Stack: Resources in `infra/`, and the test boots the App from infra/app.ts. */
+const onCloudflare = (text: string, app: string) =>
+	text
+		.replaceAll("#config/", "#infra/")
+		.replace('import entry from "../../app/entry.ts";', `import { ${app} } from "#infra/app.ts";`)
+		.replaceAll("testApp(entry,", `testApp(${app},`)
+		.replace("declared here, set in .env.", "add these to the App's `uses` in infra/app.ts.");
+
+const nextSteps = (
+	db: string,
+	folder: string | undefined,
+	dir: "infra" | "config",
+) => `Next, in the files that are yours:
 
   ${folder === undefined ? "app" : `app/${folder}`}/entry.ts
     import { Auth, Schedule } from "spacefn";
@@ -113,10 +125,16 @@ const nextSteps = (db: string, folder: string | undefined) => `Next, in the file
     jobs: [SendVerification, SendPasswordReset],
     schedule: [Schedule.dailyAt("03:00").run(Auth.deleteExpiredSessions)],
 
-  infra/app.ts
+${
+	dir === "infra"
+		? `  infra/app.ts
     import { Crypt } from "spacefn";
     import { AppUrl, AuthMail } from "./auth.ts";
-    uses: [..., AppUrl, AuthMail, Crypt.Key],   (the links in mail are signed with APP_KEY)
+    uses: [..., AppUrl, AuthMail, Crypt.Key],   (the links in mail are signed with APP_KEY)`
+		: `  config/env.ts, unless a file in config/ exports it already
+    import { Crypt } from "spacefn";
+    export const AppKey = Crypt.Key;   (the links in mail are signed with APP_KEY)`
+}
 
   .env
     APP_KEY=   (space key:generate)
@@ -158,7 +176,7 @@ export const makeAuth = async (
 		await writeFile(target, text);
 		written.push(path);
 	}
-	return { db, written, skipped, nextSteps: nextSteps(db, folder) };
+	return { db, written, skipped, nextSteps: nextSteps(db, folder, resourceDir(root)) };
 };
 
 export default generator({

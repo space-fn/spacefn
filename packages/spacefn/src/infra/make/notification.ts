@@ -19,6 +19,7 @@ import {
 	pickModule,
 	words,
 } from "./generator.ts";
+import { queueImport } from "./job.ts";
 import { queueOf, queueOptions } from "./mail.ts";
 import { dbOption, nextStamp } from "./migration.ts";
 
@@ -89,7 +90,7 @@ export default generator({
 					imports: [
 						{ from: "spacefn", names: ["Notification"] },
 						{ from: `#modules/${forModule}/models.ts`, names: [Recipient] },
-						...(queue === undefined ? [] : [{ from: "#infra/queue.ts", names: [queue] }]),
+						...(queue === undefined ? [] : [{ from: queueImport(root), names: [queue] }]),
 					],
 					code: [
 						queue === undefined

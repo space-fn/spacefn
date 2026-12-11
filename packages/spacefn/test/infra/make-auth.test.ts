@@ -29,7 +29,7 @@ const SOURCES = [
 	"modules/users/api.server.ts",
 	"modules/users/visit.ts",
 	"modules/users/users.test.ts",
-	"infra/auth.ts",
+	"config/auth.ts",
 	"app/routes/login.ts",
 	"app/routes/register.ts",
 	"app/routes/forgot-password.ts",
@@ -103,6 +103,31 @@ describe("space make:auth", () => {
 		const again = await makeAuth(root, { now: new Date() });
 		expect(again.written).toEqual([]);
 		expect(existsSync(join(root, "app/routes/login.ts"))).toBe(true);
+	});
+
+	it("writes a Bun app's test against app/entry.ts, and its Resources in config/", async () => {
+		const root = mkdtempSync(join(tmpdir(), "make-auth-"));
+		mkdirSync(join(root, "database/main/migrations"), { recursive: true });
+		const result = await makeAuth(root);
+		expect(result.written).toContain("config/auth.ts");
+		expect(readFileSync(join(root, "modules/users/users.test.ts"), "utf8")).toContain(
+			'import entry from "../../app/entry.ts";',
+		);
+		expect(readFileSync(join(root, "modules/users/jobs.ts"), "utf8")).toContain("#config/auth.ts");
+		expect(result.nextSteps).toContain("export const AppKey = Crypt.Key;");
+	});
+
+	it("writes a Cloudflare app's Resources in infra/", async () => {
+		const root = mkdtempSync(join(tmpdir(), "make-auth-"));
+		mkdirSync(join(root, "database/main/migrations"), { recursive: true });
+		mkdirSync(join(root, "infra"));
+		writeFileSync(join(root, "infra/app.ts"), 'export const Store = App.make("store", {});');
+		const result = await makeAuth(root);
+		expect(result.written).toContain("infra/auth.ts");
+		expect(readFileSync(join(root, "modules/users/jobs.ts"), "utf8")).toContain("#infra/auth.ts");
+		expect(readFileSync(join(root, "modules/users/users.test.ts"), "utf8")).toContain(
+			"testApp(Store, {",
+		);
 	});
 
 	it("puts the Pages in the App's folder when the Stack has several Apps", async () => {

@@ -119,6 +119,10 @@ export const pickModule = (root: string, name: string | undefined) =>
 		);
 	});
 
+/** Where the app declares Resources: `infra/` beside a Cloudflare Stack's `infra/app.ts`, else `config/`. */
+export const resourceDir = (root: string): "infra" | "config" =>
+	existsSync(join(root, "infra", "app.ts")) ? "infra" : "config";
+
 /** The database a Model or migration is for: `--db`, or the only folder in `database/`. */
 export const pickDb = (root: string, name: string | undefined) =>
 	Effect.gen(function* () {
@@ -128,7 +132,7 @@ export const pickDb = (root: string, name: string | undefined) =>
 			return yield* makeError(
 				`There is no database/${name}/`,
 				dbs.length === 0
-					? "Declare a database with Database.make in infra/db.ts, and make its folder in database/."
+					? `Declare a database with Database.make in ${resourceDir(root)}/db.ts, and make its folder in database/.`
 					: `The databases are ${dbs.join(", ")}.`,
 			);
 		}
@@ -136,7 +140,7 @@ export const pickDb = (root: string, name: string | undefined) =>
 		return yield* makeError(
 			dbs.length === 0 ? "There are no databases yet" : "Which database?",
 			dbs.length === 0
-				? "Declare one with Database.make in infra/db.ts, and make its folder in database/."
+				? `Declare one with Database.make in ${resourceDir(root)}/db.ts, and make its folder in database/.`
 				: `Pass --db with one of ${dbs.join(", ")}.`,
 		);
 	});

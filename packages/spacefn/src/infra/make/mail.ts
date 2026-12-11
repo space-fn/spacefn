@@ -11,7 +11,7 @@ import {
 	pickModule,
 	words,
 } from "./generator.ts";
-import { pickQueue } from "./job.ts";
+import { pickQueue, queueImport } from "./job.ts";
 
 /** `--queued` and `--queue`, shared with make:notification. */
 export const queueOptions = {
@@ -20,7 +20,7 @@ export const queueOptions = {
 		Flag.withDefault(false),
 	),
 	queue: Flag.String("queue").pipe(
-		Flag.withDescription("The Queue from infra/queue.ts. Implies --queued. Default: the only one"),
+		Flag.withDescription("The Queue from config/queue.ts. Implies --queued. Default: the only one"),
 		Flag.optional,
 	),
 };
@@ -55,7 +55,7 @@ const mailable = generator({
 					name: Name,
 					imports: [
 						{ from: "spacefn", names: ["Mailable"] },
-						...(queue === undefined ? [] : [{ from: "#infra/queue.ts", names: [queue] }]),
+						...(queue === undefined ? [] : [{ from: queueImport(root), names: [queue] }]),
 					],
 					code: [
 						queue === undefined

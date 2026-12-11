@@ -509,7 +509,8 @@ const samples = (fields: readonly Field[]) =>
 		return { field, key: field.name, values, compare: field.type !== "datetime" };
 	});
 
-export const testSource = (names: Names, fields: readonly Field[], App: string) => {
+/** The scaffold's test; `App` is the Cloudflare App it boots from infra/app.ts, else it boots `app/entry.ts`. */
+export const testSource = (names: Names, fields: readonly Field[], App: string | undefined) => {
 	const { Name, name } = names;
 	const q = api(names);
 	const values = samples(fields);
@@ -532,7 +533,9 @@ export const testSource = (names: Names, fields: readonly Field[], App: string) 
 				],
 			},
 			{ from: "spacefn/testing", names: ["testApp"] },
-			{ from: "#infra/app.ts", names: [App] },
+			App === undefined
+				? { from: "../../app/entry.ts", default: "entry" }
+				: { from: "#infra/app.ts", names: [App] },
 			{ from: "./api.ts", names: Object.values(q).sort() },
 		],
 		[
@@ -565,7 +568,7 @@ export const testSource = (names: Names, fields: readonly Field[], App: string) 
 			`describe("${names.module}", () => {`,
 			`\tit.effect("creates, shows, lists, updates and deletes a ${Name}", () =>`,
 			"\t\tEffect.gen(function* () {",
-			`\t\t\tconst app = (yield* testApp(${App}, { env })).actingAs(user);`,
+			`\t\t\tconst app = (yield* testApp(${App ?? "entry"}, { env })).actingAs(user);`,
 			`\t\t\tconst { id } = value(yield* app.rpc(${q.create}, ${name}));`,
 			`\t\t\texpect(value(yield* app.rpc(${q.show}, { id }))).toMatchObject({ id, ${object(0, false)} });`,
 			`\t\t\texpect(value(yield* app.rpc(${q.list}, { page: 1 }))).toMatchObject({`,
@@ -583,7 +586,7 @@ export const testSource = (names: Names, fields: readonly Field[], App: string) 
 			"",
 			'\tit.effect("refuses each call to a guest", () =>',
 			"\t\tEffect.gen(function* () {",
-			`\t\t\tconst guest = yield* testApp(${App}, { env });`,
+			`\t\t\tconst guest = yield* testApp(${App ?? "entry"}, { env });`,
 			`\t\t\texpect(failure(yield* guest.rpc(${q.list}, { page: 1 }))).toBe("Unauthorized");`,
 			`\t\t\texpect(failure(yield* guest.rpc(${q.show}, { id: 1 }))).toBe("Unauthorized");`,
 			`\t\t\texpect(failure(yield* guest.rpc(${q.create}, ${name}))).toBe("Unauthorized");`,
