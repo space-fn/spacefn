@@ -12,9 +12,6 @@ import * as runtime from "../src/runtime.ts";
 import * as testing from "../src/testing/index.ts";
 import * as ui from "../src/ui.ts";
 
-/** Names in two public paths for now: each is settled by a step of the API consistency plan. */
-const KNOWN_OVERLAPS = new Set(["errorPage"]);
-
 /** Entries the test loads to compare: the ones that run in Node without a platform. */
 const LOADABLE = [
 	".",
@@ -43,15 +40,18 @@ describe("public exports", () => {
 			"Endpoint",
 			"Api",
 			"Auth",
-			"authenticated",
-			"middleware",
-			"csrf",
+			"Middleware",
 			"Input",
 			"Upload",
 			"redirect",
 			"Policy",
 		] as const)
 			expect(spacefn[name], name).toBeDefined();
+	});
+
+	it("exports namespaces and declarations from the root, and only `redirect` in lowercase", () => {
+		const lowercase = Object.keys(spacefn).filter((name) => /^[a-z]/.test(name));
+		expect(lowercase).toEqual(["redirect"]);
 	});
 
 	it("gives HTML its own entry", () => {
@@ -110,9 +110,7 @@ describe("public exports", () => {
 			const entry: Record<string, unknown> = await import(`../${exportMap[key]}`);
 			for (const name of Object.keys(entry)) owners.set(name, [...(owners.get(name) ?? []), key]);
 		}
-		const shared = [...owners].filter(
-			([name, keys]) => keys.length > 1 && !KNOWN_OVERLAPS.has(name),
-		);
+		const shared = [...owners].filter(([, keys]) => keys.length > 1);
 		expect(shared).toEqual([]);
 	});
 

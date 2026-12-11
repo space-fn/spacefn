@@ -3,7 +3,7 @@
 import { Config, Effect, Layer, Metric, Option, Redacted } from "effect";
 import { HttpMiddleware, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { app, type AppOptions, type SpaceApp } from "../app.ts";
+import { entry, type AppOptions, type SpaceApp } from "../app.ts";
 import { constantTimeEqual } from "../auth/encoding.ts";
 import { secretToken } from "../auth/signed-token.ts";
 import type { DbConnection } from "../db/connection.ts";
@@ -99,13 +99,11 @@ export const expireOld = Effect.gen(function* () {
 
 /**
  * The Observe App, in `app/observe/entry.ts` when it has `access` (codegen
- * writes one otherwise). `services` are your App's: the Platform's, its
- * Resources, and the `Auth` that `access` reads.
+ * writes one otherwise). `services` are what `access` needs beyond the
+ * Platform and the Resources: the `Auth` it reads.
  *
  * ```ts
- * export default observe(manifest, Dashboard, {
- *   services: [platform(manifest), resources(manifest), Auth.session({ user: User })],
- * });
+ * export default observe(manifest, Dashboard, { services: [Auth.session({ user: User })] });
  * ```
  */
 export const observe = <L extends Layer.Any = never>(
@@ -115,7 +113,7 @@ export const observe = <L extends Layer.Any = never>(
 		readonly services?: readonly L[];
 	} = {},
 ): SpaceApp =>
-	app(manifest, {
+	entry(manifest, {
 		...options,
 		services: [
 			...((options.services ?? []) as readonly Layer.Any[]),

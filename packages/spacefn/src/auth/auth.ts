@@ -485,7 +485,7 @@ const makeSession = <M extends UserModel>(
  *
  * ```ts
  * // app/entry.ts
- * services: [platform(manifest), resources(manifest), Auth.session({ user: User })],
+ * services: [Auth.session({ user: User })],
  * // in a handler
  * const user = yield* Auth.user;
  * ```

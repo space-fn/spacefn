@@ -359,7 +359,7 @@ describe("Job", () => {
 			const Slow = Job.Class("Slow")({}, { queue: Emails, timeout: "5 seconds" }, () =>
 				Effect.sleep("1 hour").pipe(Effect.onInterrupt(() => note("interrupted"))),
 			);
-			yield* Slow.dispatch({});
+			yield* Slow.dispatch();
 			const [envelope] = yield* sent;
 			expect(envelope).toMatchObject({ timeout: 5000 });
 			const slow = (body: unknown, attempts: number, limit?: number) =>

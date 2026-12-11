@@ -1,6 +1,6 @@
 import type { Effect, Layer } from "effect";
 
-import type { SpaceApp } from "./app.ts";
+import { entry, type SpaceApp } from "./app.ts";
 import type { ApiHandlers } from "./http/api.ts";
 import type { Endpoint } from "./http/route.ts";
 import type { LocaleSource } from "./lang/locale.ts";
@@ -130,52 +130,56 @@ export interface App<
 const NAME = /^[a-z][a-z0-9-]*$/;
 const BINDING = /^[A-Z][A-Z0-9_]*$/;
 
-export const App = {
-	/**
-	 * Declares an App, in `infra/app.ts`. It fails to type-check when the App's
-	 * routes, `*.server.ts` files or entry (its Jobs, schedule and listeners
-	 * included) need a Resource that `uses` doesn't list.
-	 *
-	 * ```ts
-	 * export const Web = App.make("web", { uses: [Main, Greeting, Emails] });
-	 * ```
-	 */
-	make: <const Name extends string, const U extends readonly Resource[]>(
-		name: Name,
-		definition: AppDefinition<U> &
-			([MissingResources<Name, U>] extends [never]
-				? unknown
-				: // Written out, not an alias, so the error shows each Resource and its files.
-					{
-						readonly "uses is missing": {
-							readonly [K in MissingResources<Name, U>]: {
-								[F in keyof NeedsOf<Name>]: K extends KeysOf<NeedsOf<Name>[F]> ? F : never;
-							}[keyof NeedsOf<Name>];
-						};
-					}),
-	): App<Name, U> => {
-		if (!NAME.test(name) || name === "db")
-			throw new Error(
-				`App "${name}" is not a valid name: use lowercase letters, digits and -, starting with a letter (and not "db").`,
-			);
-		const misnamed = Object.keys(definition.bind ?? {}).filter((key) => !BINDING.test(key));
-		if (misnamed.length > 0)
-			throw new Error(
-				`App "${name}" binds ${misnamed.join(", ")}: name each binding in capitals, digits and _, such as ALERTS.`,
-			);
-		return {
-			[APP]: {
-				name,
-				routes: definition.routes,
-				uses: definition.uses,
-				platform: definition.platform,
-				...(definition.locale ? { lang: definition.locale } : {}),
-				...(definition.modules ? { modules: definition.modules } : {}),
-				...(definition.bind ? { bind: definition.bind } : {}),
-			},
-		};
-	},
-} as const;
+/**
+ * Declares an App, in `infra/app.ts`. It fails to type-check when the App's
+ * routes, `*.server.ts` files or entry (its Jobs, schedule and listeners
+ * included) need a Resource that `uses` doesn't list.
+ *
+ * ```ts
+ * export const Web = App.make("web", { uses: [Main, Greeting, Emails] });
+ * ```
+ */
+const make = <const Name extends string, const U extends readonly Resource[]>(
+	name: Name,
+	definition: AppDefinition<U> &
+		([MissingResources<Name, U>] extends [never]
+			? unknown
+			: // Written out, not an alias, so the error shows each Resource and its files.
+				{
+					readonly "uses is missing": {
+						readonly [K in MissingResources<Name, U>]: {
+							[F in keyof NeedsOf<Name>]: K extends KeysOf<NeedsOf<Name>[F]> ? F : never;
+						}[keyof NeedsOf<Name>];
+					};
+				}),
+): App<Name, U> => {
+	if (!NAME.test(name) || name === "db")
+		throw new Error(
+			`App "${name}" is not a valid name: use lowercase letters, digits and -, starting with a letter (and not "db").`,
+		);
+	const misnamed = Object.keys(definition.bind ?? {}).filter((key) => !BINDING.test(key));
+	if (misnamed.length > 0)
+		throw new Error(
+			`App "${name}" binds ${misnamed.join(", ")}: name each binding in capitals, digits and _, such as ALERTS.`,
+		);
+	return {
+		[APP]: {
+			name,
+			routes: definition.routes,
+			uses: definition.uses,
+			platform: definition.platform,
+			...(definition.locale ? { lang: definition.locale } : {}),
+			...(definition.modules ? { modules: definition.modules } : {}),
+			...(definition.bind ? { bind: definition.bind } : {}),
+		},
+	};
+};
+
+/**
+ * An App: `App.make` declares one in `infra/app.ts`, `App.entry` is what
+ * `app/entry.ts` exports. Typed out, since the entry's type feeds `make`'s check.
+ */
+export const App: { readonly entry: typeof entry; readonly make: typeof make } = { entry, make };
 
 /** The resources an App lists, as plain info. */
 export const appResources = (app: App): readonly ResourceInfo[] =>

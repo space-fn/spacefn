@@ -60,7 +60,7 @@ export const isSameSite = (
  *
  * ```ts
  * // app/entry.ts
- * export default app(manifest, { csrf: { cookie: "__Host-session" } });
+ * export default App.entry(manifest, { csrf: { cookie: "__Host-session" } });
  * ```
  */
 export const csrf = (options: CsrfOptions = {}): Middleware =>

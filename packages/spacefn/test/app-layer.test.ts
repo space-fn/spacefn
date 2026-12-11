@@ -1,13 +1,16 @@
 import { SqliteClient } from "@effect/sql-sqlite-node";
 import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Context, Effect, Layer } from "effect";
+import { HttpClient } from "effect/http";
 import { Reactivity } from "effect/reactivity";
 
-import { databases, DbConnector, resources } from "../src/app-layer.ts";
-import { app, appServices } from "../src/app.ts";
+import { databases, DbConnector } from "../src/app-layer.ts";
+import { appServices } from "../src/app.ts";
+import { App } from "../src/apps.ts";
 import { transactional } from "../src/db/connection.ts";
 import { database } from "../src/db/database.ts";
 import { Env } from "../src/env.ts";
+import type { SpaceManifest } from "../src/manifest.ts";
 import { Kv } from "../src/services/kv.ts";
 
 class MainDb extends database<MainDb, {}>()({
@@ -50,15 +53,36 @@ const db = {
 
 const manifest = { name: "app", routes: [], middleware: [], resources: [] };
 
-/** The services as app/entry.ts lists them, over a platform that connects with `connect`. */
+/**
+ * The services of an entry over a platform that connects with `connect` and
+ * reads `env`, for a manifest whose `uses` lists `resources`.
+ */
 const servicesOf = (
 	connect: (typeof DbConnector)["Service"],
-	services: (platform: Layer.Layer<any>) => Layer.Any[],
+	options: {
+		readonly env?: Record<string, string>;
+		readonly resources?: SpaceManifest["resources"];
+	} = {},
+	services: readonly Layer.Any[] = [],
 ) =>
 	appServices(
-		app(
-			{ ...manifest, db: [db] },
-			{ services: services(Layer.merge(Kv.memory, Layer.succeed(DbConnector, connect))) },
+		App.entry(
+			{
+				...manifest,
+				resources: options.resources ?? [],
+				db: [db],
+				capabilities: () =>
+					Layer.mergeAll(
+						Kv.memory,
+						Layer.succeed(DbConnector, connect),
+						Layer.succeed(
+							HttpClient.HttpClient,
+							HttpClient.make(() => Effect.die("offline")),
+						),
+						ConfigProvider.layer(ConfigProvider.fromUnknown(options.env ?? {})),
+					),
+			},
+			{ services },
 		),
 	) as Layer.Layer<any, any>;
 
@@ -67,14 +91,8 @@ describe("the entry's services", () => {
 		Effect.gen(function* () {
 			const services = servicesOf(
 				() => sqlite,
-				(platform) => [
-					Layer.merge(
-						platform,
-						ConfigProvider.layer(ConfigProvider.fromUnknown({ GREETING: "hi" })),
-					),
-					resources({ resources: [Greeting], db: [db] }),
-					Layers,
-				],
+				{ env: { GREETING: "hi" }, resources: [Greeting] },
+				[Layers],
 			);
 			const greeting = yield* Effect.gen(function* () {
 				return yield* (yield* Greeter).greet;
@@ -85,10 +103,7 @@ describe("the entry's services", () => {
 
 	it.effect("leaves out databases the target doesn't connect", () =>
 		Effect.gen(function* () {
-			const services = servicesOf(
-				() => undefined,
-				(platform) => [platform, databases({ db: [db] })],
-			);
+			const services = servicesOf(() => undefined);
 			const context = yield* Layer.build(services);
 			expect(Context.getOption(context, MainDb)._tag).toBe("None");
 		}).pipe(Effect.scoped),
@@ -96,10 +111,7 @@ describe("the entry's services", () => {
 
 	it.effect("names what failed to start", () =>
 		Effect.gen(function* () {
-			const broken = servicesOf(
-				() => Effect.die(new Error("no binding DB_MAIN")),
-				(platform) => [platform, databases({ db: [db] })],
-			);
+			const broken = servicesOf(() => Effect.die(new Error("no binding DB_MAIN")));
 			const error = yield* Effect.flip(Layer.build(broken));
 			expect(error.code).toBe("DB_START");
 			expect(error.message).toContain("no binding DB_MAIN");
@@ -109,13 +121,7 @@ describe("the entry's services", () => {
 			);
 			expect((yield* Effect.flip(Layer.build(stale))).code).toBe("DB_EXPORT");
 
-			const missingEnv = servicesOf(
-				() => undefined,
-				(platform) => [
-					Layer.merge(platform, ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
-					Greeting.layer,
-				],
-			);
+			const missingEnv = servicesOf(() => undefined, { resources: [Greeting] });
 			expect((yield* Effect.flip(Layer.build(missingEnv))).code).toBe("ENV_INVALID");
 		}).pipe(Effect.scoped),
 	);

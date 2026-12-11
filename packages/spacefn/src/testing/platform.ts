@@ -77,6 +77,6 @@ const connect = (db: Unchecked<ManifestDb>) => {
 		: memoryDatabase(migrations);
 };
 
-/** The memory Platform's Capabilities, for the entry's `services`: `platform(manifest)` in tests. */
-export const platform = (_manifest: Pick<SpaceManifest, "resources">) =>
+/** The memory Platform's Capabilities: what `spacefn/platform` is in tests. */
+export const memoryPlatform = (_manifest: Pick<SpaceManifest, "resources">) =>
 	Layer.mergeAll(memoryCapabilities, testClientLayer, Layer.succeed(DbConnector, connect));

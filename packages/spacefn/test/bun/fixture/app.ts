@@ -3,15 +3,13 @@ import { Duration, Effect, Option, Schema, Stream } from "effect";
 import { HttpServerResponse } from "effect/http";
 import {
 	Api,
-	app,
-	clientAddress,
+	App,
+	Endpoint,
 	Input,
 	Job,
+	Middleware,
 	Queue,
-	Endpoint,
 	Schedule,
-	resources,
-	staticFiles,
 	type SpaceManifest,
 } from "spacefn";
 import { BusService as Bus, database, KvService as Kv } from "spacefn/internal/runtime";
@@ -99,7 +97,7 @@ const manifest = {
 			module: {
 				default: Endpoint.get({ access: "anyone" }).handle(() =>
 					Effect.gen(function* () {
-						return { pid: process.pid, ip: yield* clientAddress };
+						return { pid: process.pid, ip: yield* Input.clientAddress };
 					}),
 				),
 			},
@@ -194,16 +192,18 @@ const manifest = {
 } as const satisfies SpaceManifest;
 
 // As the scaffolded entry.ts has it, without telemetry.
-export default app(manifest, {
-	services: [platform(manifest), resources(manifest)],
-	jobs: [SendEmail],
-	schedule: [
-		Schedule.everyMinute().run(
-			Effect.gen(function* () {
-				yield* Kv.set("cron", String(process.pid));
-			}),
-		),
-	],
-	before: [staticFiles()],
-	bun: { drainTimeout: "1 second" },
-});
+export default App.entry(
+	{ ...manifest, capabilities: platform },
+	{
+		jobs: [SendEmail],
+		schedule: [
+			Schedule.everyMinute().run(
+				Effect.gen(function* () {
+					yield* Kv.set("cron", String(process.pid));
+				}),
+			),
+		],
+		before: [Middleware.staticFiles()],
+		bun: { drainTimeout: "1 second" },
+	},
+);

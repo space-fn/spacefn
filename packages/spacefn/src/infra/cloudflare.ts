@@ -3,7 +3,8 @@
  * by Vite. Its runtime half is `spacefn/cloudflare/runtime`.
  *
  * ```ts
- * import { App, Cloudflare, Stack } from "spacefn/cloudflare";
+ * import { App } from "spacefn";
+ * import { Cloudflare, Stack } from "spacefn/cloudflare";
  * export default Stack.make("shop", { platform: Cloudflare, apps: [Web] });
  * ```
  *
@@ -585,9 +586,8 @@ export const Cloudflare: Platform & {
 	readonly make: typeof make;
 } = { ...make(), make };
 
-// A Bun app is one App, its Resources in config/ (ADR 0006): App, its `uses` and the Stack are Cloudflare's.
+// A Bun app is one App, its Resources in config/ (ADR 0006): `App.make`, its `uses` and the Stack are Cloudflare's.
 export {
-	App,
 	type AppDefinition,
 	type AppRequirements,
 	type MissingResources,

@@ -2,7 +2,6 @@
 import { expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 
-import { app } from "../src/app.ts";
 import { App, type RequirementsOf } from "../src/apps.ts";
 import { database } from "../src/db/database.ts";
 import { middleware } from "../src/http/middleware.ts";
@@ -71,7 +70,7 @@ class SendEmail extends JobClass<SendEmail>("SendEmail")(
 	() => Effect.void,
 ) {}
 
-const entry = app({ ...base, routes: [], middleware: [] } as const satisfies SpaceManifest, {
+const entry = App.entry({ ...base, routes: [], middleware: [] } as const satisfies SpaceManifest, {
 	jobs: [SendEmail],
 	schedule: [Schedule.daily().run(Effect.void)],
 });
@@ -85,9 +84,9 @@ declare module "../src/apps.ts" {
 it("takes only Jobs and scheduled tasks in the entry", () => {
 	const manifest = { ...base, routes: [], middleware: [] } as const satisfies SpaceManifest;
 	// @ts-expect-error jobs must be Job classes
-	const badJob = app(manifest, { jobs: [() => Effect.void] });
+	const badJob = App.entry(manifest, { jobs: [() => Effect.void] });
 	// @ts-expect-error a scheduled task must come from Schedule
-	const badSchedule = app(manifest, { schedule: [Effect.void] });
+	const badSchedule = App.entry(manifest, { schedule: [Effect.void] });
 	expect([entry, badJob, badSchedule]).toHaveLength(3);
 });
 

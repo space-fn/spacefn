@@ -159,7 +159,7 @@ const clientKey: Effect.Effect<string, never, HttpServerRequest.HttpServerReques
  * 	limit: 5,
  * 	window: "15 minutes",
  * });
- * yield* SignIn.hit({ email, network: yield* clientNetwork });
+ * yield* SignIn.hit({ email, network: yield* Input.clientNetwork });
  *
  * // app/routes/api/_middleware.ts
  * export const Api = RateLimit.make("api", { limit: 60, window: "1 minute" });

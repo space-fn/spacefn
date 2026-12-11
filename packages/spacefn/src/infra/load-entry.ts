@@ -112,7 +112,7 @@ export const loadBackground = (
 			return yield* new SpaceError({
 				code: "ENTRY_DEFAULT",
 				message: `${entry}'s default export is not an App`,
-				hint: 'export default app(manifest, { ... }), with app from "spacefn".',
+				hint: 'export default App.entry(manifest, { ... }), with App from "spacefn".',
 				file: entry,
 			});
 		const queues = new Map<string, QueueInfo>();

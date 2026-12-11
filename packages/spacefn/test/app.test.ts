@@ -5,7 +5,8 @@ import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http";
 import { Reactivity } from "effect/reactivity";
 
 import { databases, DbConnector } from "../src/app-layer.ts";
-import { app, appServices } from "../src/app.ts";
+import { appServices } from "../src/app.ts";
+import { App } from "../src/apps.ts";
 import { transactional } from "../src/db/connection.ts";
 import { database } from "../src/db/database.ts";
 import { httpLayer } from "../src/http/app.ts";
@@ -15,8 +16,16 @@ import { errorPage, OnError } from "../src/http/respond.ts";
 import { Endpoint } from "../src/http/route.ts";
 import { staticFiles, StaticFiles } from "../src/http/static.ts";
 import type { ManifestDb, ManifestMiddleware, ManifestRoute } from "../src/manifest.ts";
+import { memoryPlatform } from "../src/testing/platform.ts";
 
-const manifest = { name: "app", routes: [], middleware: [], resources: [], db: [] };
+const manifest = {
+	name: "app",
+	routes: [],
+	middleware: [],
+	resources: [],
+	db: [],
+	capabilities: memoryPlatform,
+};
 
 const at = (path: `/${string}`, value: unknown): ManifestRoute => ({
 	path,
@@ -57,13 +66,13 @@ const serve = (
 		handler.handler(new Request(`http://app.test${path}`, init));
 };
 
-describe("app()", () => {
+describe("App.entry()", () => {
 	it.effect("gives each service the ones listed before it", () =>
 		Effect.gen(function* () {
 			class First extends Context.Service<First, number>()("test/First") {}
 			class Second extends Context.Service<Second, number>()("test/Second") {}
 			const services = appServices(
-				app(manifest, {
+				App.entry(manifest, {
 					services: [
 						Layer.succeed(First, 1),
 						Layer.effect(
@@ -84,7 +93,7 @@ describe("app()", () => {
 
 	it("answers failures with onError, for routes and for URLs nothing serves", async () => {
 		const services = appServices(
-			app(manifest, {
+			App.entry(manifest, {
 				onError: (cause) =>
 					Effect.succeed(
 						HttpServerResponse.text(
@@ -115,7 +124,7 @@ describe("app()", () => {
 	});
 
 	it("keeps errorPage as the default onError", async () => {
-		expect(appServices(app(manifest))).toBeDefined();
+		expect(appServices(App.entry(manifest))).toBeDefined();
 		const fetch = serve([
 			at(
 				"/gone",

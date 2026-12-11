@@ -3,8 +3,6 @@ import { Cause, Clock, Context, Effect, Exit, Layer, Option, Schema } from "effe
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 
-import { resources } from "../src/app-layer.ts";
-import { app } from "../src/app.ts";
 import { App } from "../src/apps.ts";
 import { database } from "../src/db/database.ts";
 import { Api } from "../src/http/api.ts";
@@ -102,6 +100,7 @@ const server = Api.handle({
 
 const manifest: SpaceManifest = {
 	name: "notes",
+	capabilities: memoryPlatform,
 	routes: [
 		{
 			path: "/notes",
@@ -120,8 +119,7 @@ const manifest: SpaceManifest = {
 	db: [{ name: "notes", driver: "libsql", binding: "DB_NOTES", module: { default: NotesDb } }],
 };
 
-const entry = app(manifest, {
-	services: [memoryPlatform(manifest), resources(manifest)],
+const entry = App.entry(manifest, {
 	jobs: [Notify],
 	listen: [NoteAdded.listen([Notify])],
 });
@@ -229,7 +227,7 @@ describe("testApp", () => {
 			const now = Endpoint.get({ access: "anyone" }).handle(() =>
 				Effect.map(Clock.currentTimeMillis, (millis) => HttpServerResponse.text(String(millis))),
 			);
-			const clocked = app(
+			const clocked = App.entry(
 				{
 					...manifest,
 					api: [],
@@ -278,7 +276,7 @@ describe("testApp", () => {
 				module: { default: Endpoint.post({ access: "anyone" }).handle(() => handle) },
 			});
 			const reply = HttpServerResponse.text("ok");
-			const cookies = app(
+			const cookies = App.entry(
 				{
 					...manifest,
 					api: [],
@@ -323,5 +321,5 @@ describe("testApp", () => {
 	);
 });
 
-const app_ = (options: Parameters<typeof app>[1]) =>
-	app({ ...manifest, routes: [], api: [], resources: [], db: [] }, options);
+const app_ = (options: Parameters<typeof App.entry>[1]) =>
+	App.entry({ ...manifest, routes: [], api: [], resources: [], db: [] }, options);

@@ -79,13 +79,15 @@ export interface ScheduleBuilder {
 		effect: Effect.Effect<void, E, R>,
 		options?: { readonly name?: string },
 	) => Scheduled<R>;
-	/** Queues `job` on the schedule, with `payload`. */
+	/** Queues `job` on the schedule, with `payload`; a Job with no fields takes none. */
 	readonly dispatch: <J extends AnyJob>(
 		job: J,
-		...payload: J extends { dispatch(payload: infer P, options?: DispatchOptions): any }
-			? {} extends P
-				? [payload?: P]
-				: [payload: P]
+		...payload: J extends { dispatch(...args: infer A): any }
+			? A extends [payload: infer P, options?: DispatchOptions]
+				? [payload: P]
+				: A extends [payload?: infer P, options?: DispatchOptions]
+					? [payload?: P]
+					: never
 			: never
 	) => Scheduled<
 		J extends { dispatch(...args: any[]): Effect.Effect<any, any, infer R> } ? R : never

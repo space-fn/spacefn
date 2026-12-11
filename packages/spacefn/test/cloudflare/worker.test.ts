@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option, Schema } from "effect";
-import { app, Endpoint, Env, Job, Queue, resources, Schedule, type SpaceManifest } from "spacefn";
+import { App, Endpoint, Env, Job, Queue, Schedule, type SpaceManifest } from "spacefn";
 import { KvService as Kv } from "spacefn/internal/runtime";
 
 import { FORWARD_HEADER, forward } from "../../src/cloudflare/forward.ts";
@@ -70,15 +70,15 @@ const manifest = {
 	db: [],
 } as const satisfies SpaceManifest;
 
-const entryOf = (options: Parameters<typeof app>[1]) => app(manifest, options);
+const entryOf = (options: Parameters<typeof App.entry>[1]) =>
+	App.entry({ ...manifest, capabilities: platform }, options);
 
 const setup = (vars: Record<string, string> = { GREETING: "hi" }) => {
 	const { kv, values } = fakeKv();
 	const { queue: emails, sent } = fakeQueue();
 	const env = { ...vars, KV: kv, QUEUE_EMAILS: emails };
-	// As the scaffolded app/entry.ts runs it, without telemetry.
-	const entry = app(manifest, {
-		services: [platform(manifest), resources(manifest)],
+	// As the scaffolded app/entry.ts runs it.
+	const entry = entryOf({
 		jobs: [SendEmail],
 		schedule: [
 			Schedule.dailyAt("03:00").run(Kv.set("last", "nightly ran")),
@@ -132,9 +132,7 @@ describe("worker", () => {
 			level: "info",
 			annotations: { "http.method": "GET", "http.url": "/hello", "http.status": 200 },
 		});
-		const quiet = worker(
-			entryOf({ services: [platform(manifest), resources(manifest)], requestLog: false }),
-		);
+		const quiet = worker(entryOf({ requestLog: false }));
 		await get(quiet, env);
 		expect(logged).toHaveLength(1);
 	});
@@ -152,9 +150,7 @@ describe("worker", () => {
 		const { app, env } = setup();
 		const evil = { method: "POST", headers: { origin: "https://evil.test" } };
 		expect((await get(app, env, evil)).status).toBe(403);
-		const open = worker(
-			entryOf({ services: [platform(manifest), resources(manifest)], csrf: false }),
-		);
+		const open = worker(entryOf({ csrf: false }));
 		expect((await get(open, env, evil)).status).toBe(200);
 	});
 
@@ -236,7 +232,7 @@ describe("worker", () => {
 
 	it("adds the entry's other Worker handlers beside spacefn's", () => {
 		const email = () => undefined;
-		const handler = worker(app(manifest, { cloudflare: { handlers: { email } } }));
+		const handler = worker(App.entry(manifest, { cloudflare: { handlers: { email } } }));
 		expect(handler.email).toBe(email);
 		expect(typeof handler.fetch).toBe("function");
 	});

@@ -2,17 +2,16 @@
 import { Effect, ManagedRuntime, Option, Schema, Stream } from "effect";
 import {
 	Api,
-	app,
+	App,
 	Bucket,
 	Bus,
+	Endpoint,
 	Input,
 	Job,
 	Lock,
 	Queue,
 	RateLimit,
 	Schedule,
-	resources,
-	Endpoint,
 	type SpaceManifest,
 } from "spacefn";
 import { database, KvService as Kv } from "spacefn/internal/runtime";
@@ -234,9 +233,11 @@ const manifest = {
 } as const satisfies SpaceManifest;
 
 export default worker(
-	app(manifest, {
-		services: [platform(manifest), resources(manifest)],
-		jobs: [SendEmail],
-		schedule: [Schedule.dailyAt("03:00").run(Kv.set("cron", "ran"))],
-	}),
+	App.entry(
+		{ ...manifest, capabilities: platform },
+		{
+			jobs: [SendEmail],
+			schedule: [Schedule.dailyAt("03:00").run(Kv.set("cron", "ran"))],
+		},
+	),
 );

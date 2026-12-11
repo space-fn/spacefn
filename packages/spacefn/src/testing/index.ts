@@ -49,12 +49,7 @@ import {
 	type ApiService,
 } from "../ui/api.ts";
 
-export {
-	memoryCapabilities,
-	memoryDatabase,
-	memoryPostgres,
-	platform as memoryPlatform,
-} from "./platform.ts";
+export { memoryCapabilities, memoryDatabase, memoryPostgres, memoryPlatform } from "./platform.ts";
 export type { SentMail } from "../services/mail/index.ts";
 
 const ORIGIN = "http://app.test";
@@ -195,8 +190,8 @@ const entryOf = (app: App): Effect.Effect<SpaceApp, SpaceError> =>
 		const module = yield* Effect.promise(load);
 		if (!isSpaceApp(module.default))
 			return yield* testError(
-				`The entry.ts of the App "${name}" doesn't export app(manifest, ...) by default`,
-				"Export the App with: export default app(manifest, { ... })",
+				`The entry.ts of the App "${name}" doesn't export App.entry(manifest, ...) by default`,
+				"Export the App with: export default App.entry(manifest, { ... })",
 			);
 		return module.default;
 	});

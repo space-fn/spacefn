@@ -180,10 +180,7 @@ it("refuses a Resource declared in infra/app.ts, which the App's code would impo
 	try {
 		const file = join(app.root, "infra/app.ts");
 		const stack = (await readFile(file, "utf8"))
-			.replace(
-				'import { App, Cloudflare, Stack } from "spacefn/cloudflare";',
-				'import { App, Cloudflare, Stack } from "spacefn/cloudflare";\nimport { Env } from "spacefn";',
-			)
+			.replace('import { App } from "spacefn";', 'import { App, Env } from "spacefn";')
 			.replace(
 				"uses: [Greeting, ApiKey, Main, Jobs, Files]",
 				"uses: [Farewell, ApiKey, Main, Jobs, Files]",

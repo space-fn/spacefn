@@ -97,6 +97,7 @@ export const renderManifest = (plan: AppPlan): string => {
 		"export const manifest = {",
 		`\tname: ${str(plan.name)},`,
 		`\tplatform: ${str(plan.platform)},`,
+		"\tcapabilities: platform,",
 		`\tdev: ${plan.mode === "dev"},`,
 		...list("routes", routes),
 		...ui,
@@ -123,6 +124,8 @@ export const renderManifest = (plan: AppPlan): string => {
 		`/// <reference path="${plan.out ? "../" : "./"}lang.d.ts" />`,
 		`/// <reference path="${plan.out ? "../" : "./"}register.d.ts" />`,
 		'import type { SpaceManifest } from "spacefn";',
+		// The spacefn Vite plugin points it at the App's Platform; App.entry provides it.
+		'import { platform } from "spacefn/platform";',
 		...resourceImports,
 		...imports,
 		"",

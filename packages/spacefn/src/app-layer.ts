@@ -131,7 +131,7 @@ const isEnvVar = (resource: Resource): resource is AnyEnvVar => resource[INFRA].
 /**
  * The services of every Resource the App lists in `infra/app.ts`: its env
  * variables, queues and databases, and only those. For the entry's
- * `services`, after the Platform's `platform(manifest)`.
+ * `services`, after the Platform `App.entry` puts first.
  */
 export const resources = (manifest: {
 	readonly resources: readonly Resource[];

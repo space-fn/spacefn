@@ -33,7 +33,7 @@ export interface SendEmail {
 
 /**
  * The Worker's `send_email` bindings by name, which the Cloudflare Platform's
- * `platform(manifest)` gives: `Mailer.mail` runs nowhere else.
+ * the Cloudflare Platform gives: `Mailer.mail` runs nowhere else.
  */
 export class SendEmailBindings extends Context.Service<
 	SendEmailBindings,
@@ -99,13 +99,13 @@ export const Mailer = {
 
 	/**
 	 * The Mail driver that sends through Cloudflare Email Service from the
-	 * Mailer's domain, with its `send_email` binding. Put it after
-	 * `platform(manifest)` in the entry's `services`. Under `space dev` nothing
+	 * Mailer's domain, with its `send_email` binding. Put it in the
+	 * entry's `services`. Under `space dev` nothing
 	 * is delivered: Alchemy's local email simulator keeps each message as a
 	 * `.eml` file under `.alchemy/local/email`.
 	 *
 	 * ```ts
-	 * services: [platform(manifest), Mailer.mail(Outgoing)],
+	 * services: [Mailer.mail(Outgoing)],
 	 * ```
 	 */
 	mail: <Name extends string>(

@@ -119,7 +119,7 @@ const missing: MailShape = {
 	send: (message) =>
 		Effect.fail(
 			new MailError({
-				message: `${message.mailable ?? "Mail"} wasn't sent: the App has no Mail driver. Put one, such as Mail.resend(), after platform(manifest) in the entry's services, or Mail.log to send nothing on purpose`,
+				message: `${message.mailable ?? "Mail"} wasn't sent: the App has no Mail driver. Put one, such as Mail.resend(), in the entry's services, or Mail.log to send nothing on purpose`,
 			}),
 		),
 };
@@ -127,8 +127,8 @@ const missing: MailShape = {
 /**
  * The Mail Capability: renders Mailables and hands them to a driver. The
  * Platforms send nothing on their own: in `space dev` they log each message,
- * deployed each send fails. Put a driver such as `Mail.resend()` after
- * `platform(manifest)` in the entry's `services` to send for real.
+ * deployed each send fails. Put a driver such as `Mail.resend()` in
+ * the entry's `services` to send for real.
  */
 export class Mail extends Context.Service<Mail, MailShape>()("spacefn/Mail") {
 	/**

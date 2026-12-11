@@ -120,21 +120,14 @@ export {
 	type QueueSendOptions,
 	type QueueShape,
 } from "./services/queue.ts";
-export { cors, type CorsOptions } from "./http/cors.ts";
-export { csrf, type CsrfOptions } from "./http/csrf.ts";
+export type { CorsOptions } from "./http/cors.ts";
+export type { CsrfOptions } from "./http/csrf.ts";
 export { Input } from "./http/input.ts";
-export { middleware, type HttpApp, type Middleware } from "./http/middleware.ts";
-export {
-	app,
-	type AppOptions,
-	type CloudflareOptions,
-	type BunOptions,
-	type SpaceApp,
-} from "./app.ts";
-export { resources } from "./app-layer.ts";
-export { errorPage, type ErrorHandler } from "./http/respond.ts";
-export { staticFiles } from "./http/static.ts";
-export { telemetry } from "./telemetry.ts";
+export { Middleware } from "./http/middleware-ns.ts";
+export type { HttpApp } from "./http/middleware.ts";
+export type { AppOptions, CloudflareOptions, BunOptions, SpaceApp } from "./app.ts";
+export { App } from "./apps.ts";
+export type { ErrorHandler } from "./http/respond.ts";
 export { Upload, type UploadLimits } from "./http/multipart.ts";
 export { Endpoint, type EndpointInput, type EndpointOptions, type Method } from "./http/route.ts";
 export {
@@ -145,7 +138,6 @@ export {
 	type HandlerContext,
 	type HandlerOf,
 } from "./http/api.ts";
-export { authenticated } from "./http/access.ts";
 export { CurrentLocale } from "./lang/lang.ts";
 export type { DurationInput } from "./duration.ts";
 export { redirect, type RedirectOptions } from "./http/respond.ts";
@@ -166,8 +158,6 @@ export {
 } from "./auth/auth.ts";
 export { ApiToken } from "./auth/api-token.ts";
 export {
-	clientAddress,
-	clientNetwork,
 	RateLimit,
 	RateLimitStoreError,
 	type RateLimitDeclaration,
@@ -192,11 +182,10 @@ export {
 	type Rules,
 } from "./auth/policy.ts";
 export { InvalidToken, SignedToken, type TokenClaims } from "./auth/signed-token.ts";
-export { base32Decode, base32Encode, Totp, type TotpCheck } from "./auth/totp.ts";
+export { Totp, type TotpCheck } from "./auth/totp.ts";
 export {
 	OAuth,
 	OAuthError,
-	oauthProvider,
 	type OAuthClient,
 	type OAuthProfile,
 	type OAuthProvider,

@@ -214,7 +214,7 @@ const observeApp = (
 			infraError(
 				"OBSERVE_ENTRY",
 				`Observe has access, so it needs ${OBSERVE_ENTRY}`,
-				'Write it: export default observe(manifest, Dashboard, { services: [platform(manifest), resources(manifest), Auth.session({ user: User })] }), with observe from "spacefn/internal/observe" and manifest from "#space/observe/manifest.ts".',
+				'Write it: export default observe(manifest, Dashboard, { services: [Auth.session({ user: User })] }), with observe from "spacefn/internal/observe" and manifest from "#space/observe/manifest.ts".',
 				OBSERVE_ENTRY,
 			),
 		);

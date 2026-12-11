@@ -22,10 +22,12 @@ describe("renderManifest", () => {
 			/// <reference path="./lang.d.ts" />
 			/// <reference path="./register.d.ts" />
 			import type { SpaceManifest } from "spacefn";
+			import { platform } from "spacefn/platform";
 
 			export const manifest = {
 				name: "todo",
 				platform: "cloudflare",
+				capabilities: platform,
 				dev: true,
 				routes: [],
 				api: [],
@@ -61,6 +63,7 @@ describe("renderManifest", () => {
 			/// <reference path="./lang.d.ts" />
 			/// <reference path="./register.d.ts" />
 			import type { SpaceManifest } from "spacefn";
+			import { platform } from "spacefn/platform";
 			import { Greeting, ApiKey } from "../infra/env.ts";
 			import { Emails } from "../infra/queue.ts";
 			import { Main } from "../infra/db.ts";
@@ -73,6 +76,7 @@ describe("renderManifest", () => {
 			export const manifest = {
 				name: "todo",
 				platform: "cloudflare",
+				capabilities: platform,
 				dev: true,
 				routes: [
 					{ path: "/", params: [], file: "app/routes/index.ts", module: route0 },

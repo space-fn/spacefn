@@ -1,10 +1,10 @@
 /**
- * `Console.command`: a command of the app's own, run by `space`. A file in
+ * `Console.make`: a command of the app's own, run by `space`. A file in
  * `console/` default-exports one, and its path names it:
  * `console/monitors/summary.ts` runs as `space monitors:summary`.
  *
  * ```ts
- * export default Console.command({
+ * export default Console.make({
  *   description: "Mail the day's summary",
  *   args: Schema.Struct({ dryRun: Schema.optional(Schema.Boolean) }),
  *   app: Admin,
@@ -70,7 +70,7 @@ const command = <
 	},
 });
 
-export const Console = { command } as const;
+export const Console = { make: command } as const;
 
 /** `space feature:activate` and `feature:deactivate`: sets a Feature by name on the App's Kv. */
 export const featureCommand = command({
@@ -104,7 +104,7 @@ const failedJobs = Effect.flatMap(Effect.serviceOption(FailedJobs), (service) =>
 				new SpaceError({
 					code: "JOBS_FAILED",
 					message: "This App's entry has no failed Jobs to read here",
-					hint: "They are read from the state database of the Bun Platform: list platform(manifest) in the services of its entry.ts. On Cloudflare pass --stage, to read the failed queues of the deployed stage.",
+					hint: "They are read from the state database of the Bun Platform: run its entry with App.entry, which puts the Platform under it. On Cloudflare pass --stage, to read the failed queues of the deployed stage.",
 				}),
 			),
 );

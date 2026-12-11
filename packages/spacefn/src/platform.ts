@@ -5,7 +5,7 @@
  *
  * ```ts
  * import { platform } from "spacefn/platform";
- * export default app(manifest, { services: [platform(manifest), ...] });
+ * export const manifest = { ..., capabilities: platform }; // .space/manifest.ts
  * ```
  *
  * The spacefn Vite plugin replaces this module with the `platform` of

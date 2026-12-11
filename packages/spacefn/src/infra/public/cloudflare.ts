@@ -3,12 +3,12 @@
  * a Worker, built by Vite; what runs inside it is `spacefn/cloudflare/runtime`.
  *
  * ```ts
- * import { App, Cloudflare, Stack } from "spacefn/cloudflare";
+ * import { App } from "spacefn";
+ * import { Cloudflare, Stack } from "spacefn/cloudflare";
  * export default Stack.make("shop", { platform: Cloudflare, apps: [Web] });
  * ```
  */
 export {
-	App,
 	Cloudflare,
 	Stack,
 	variables,

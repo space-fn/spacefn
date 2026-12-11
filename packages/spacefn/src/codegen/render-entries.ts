@@ -65,14 +65,12 @@ export const renderObserveEntry = (plan: AppPlan): Record<string, string> =>
 		? {
 				"observe.ts": [
 					GENERATED,
-					'import { resources } from "spacefn";',
 					'import { observe } from "spacefn/internal/observe";',
-					'import { platform } from "spacefn/platform";',
 					"",
 					`import { ${plan.observe.exportName} } from ${str(fromSpace(plan.observe.file, plan.out))};`,
 					'import { manifest } from "./manifest.ts";',
 					"",
-					`export default observe(manifest, ${plan.observe.exportName}, { services: [platform(manifest), resources(manifest)] });`,
+					`export default observe(manifest, ${plan.observe.exportName});`,
 					"",
 				].join("\n"),
 			}

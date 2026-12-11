@@ -26,7 +26,7 @@ interface CommonOptions {
 	/** `startup`: migrate as it opens. `call`: only through `<Name>Db.migrate()`. Default `startup`. */
 	readonly migrateOn?: MigrateOn;
 	/**
-	 * `startup`: the App's `resources(manifest)` opens it. `manual`: the App
+	 * `startup`: the App's `App.entry` opens it. `manual`: the App
 	 * opens it with `<Name>Db.layer(connection)`, as for a database per tenant,
 	 * and the Platform makes nothing for it. Default `startup`.
 	 */

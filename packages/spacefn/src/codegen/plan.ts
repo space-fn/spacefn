@@ -73,7 +73,7 @@ export interface PlannedDb {
 	readonly name: string;
 	readonly driver: DbDriver;
 	readonly migrateOn: MigrateOn;
-	/** `startup`: `resources(manifest)` opens it. `manual`: the app opens it, with `<Name>Db.layer(...)`. */
+	/** `startup`: `App.entry` opens it. `manual`: the app opens it, with `<Name>Db.layer(...)`. */
 	readonly open: DbOpen;
 	readonly binding: string;
 	/** Each migration compiled for the database's dialect. */
@@ -600,7 +600,7 @@ export const planApp = Effect.fnUntraced(function* (
 		return yield* fail(
 			"ENTRY_MISSING",
 			`${dir}/entry.ts is missing`,
-			'Every App has one: export default app(manifest, { services: [platform(manifest), resources(manifest)] }), with manifest from "#space/manifest.ts" and platform from "spacefn/platform". See the docs on the entry.',
+			'Every App has one: export default App.entry(manifest), with App from "spacefn" and manifest from "#space/manifest.ts". See the docs on the entry.',
 			`${dir}/entry.ts`,
 		);
 	const durableObjects = yield* planClasses(dir, "durable-objects", tree.durableObjects, "DO");

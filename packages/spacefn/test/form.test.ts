@@ -19,7 +19,7 @@ const SignUp = Command.make("SignUp", {
 	precheck: true,
 });
 
-const SignUpForm = Form.of(SignUp, { precheck: ["email"] });
+const SignUpForm = Form.make(SignUp, { precheck: ["email"] });
 
 describe("Form.of", () => {
 	const filled = (values: Partial<Record<"name" | "email", string>>) => {

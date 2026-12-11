@@ -1,9 +1,9 @@
 import { Effect, Layer, Option, Tracer } from "effect";
 import { UrlParams } from "effect/http";
-import { app, Endpoint, type SpaceManifest } from "spacefn";
+import { App, Endpoint, type SpaceManifest } from "spacefn";
 import { describe, expect, it } from "vitest";
 
-import { worker } from "../../src/cloudflare/worker.ts";
+import { platform, worker } from "../../src/cloudflare/worker.ts";
 import { fakeContext } from "./fakes.ts";
 
 const manifest = {
@@ -24,7 +24,7 @@ const manifest = {
 } as const satisfies SpaceManifest;
 
 /** The request spans of an App whose entry has `options`, as a tracer sees them. */
-const traced = (options: Parameters<typeof app>[1] = {}) => {
+const traced = (options: Parameters<typeof App.entry>[1] = {}) => {
 	const spans: Tracer.NativeSpan[] = [];
 	const tracer = Tracer.make({
 		span: (made) => {
@@ -34,10 +34,13 @@ const traced = (options: Parameters<typeof app>[1] = {}) => {
 		},
 	});
 	const handler = worker(
-		app(manifest, {
-			...options,
-			services: [Layer.succeed(Tracer.Tracer, tracer), ...(options.services ?? [])],
-		}),
+		App.entry(
+			{ ...manifest, capabilities: platform },
+			{
+				...options,
+				services: [Layer.succeed(Tracer.Tracer, tracer), ...(options.services ?? [])],
+			},
+		),
 	);
 	const request = async (path: string, init?: RequestInit) => {
 		const { ctx, settle } = fakeContext();

@@ -333,7 +333,7 @@ export const outerMiddleware = (options: SpaceApp["options"]): readonly Middlewa
 	...(options.before ?? []),
 ];
 
-/** The client's address, when the server knows it, for `clientAddress`. */
+/** The client's address, when the server knows it, for `Input.clientAddress`. */
 class ClientIp extends Context.Service<ClientIp, string | undefined>()("spacefn/ClientIp") {}
 
 /**

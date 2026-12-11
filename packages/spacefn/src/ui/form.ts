@@ -1,10 +1,10 @@
 /**
- * `Form.of(Command)`: an effect/ui `Validation` for a Command's payload, so a
+ * `Form.make(Command)`: an effect/ui `Validation` for a Command's payload, so a
  * form checks each field in the browser with the schema the server decodes,
  * and asks the Command's precheck about the fields only the server can check.
  *
  * ```ts
- * export const SignUpForm = Form.of(SignUp, { mode: "onBlur", precheck: ["email"] });
+ * export const SignUpForm = Form.make(SignUp, { mode: "onBlur", precheck: ["email"] });
  *
  * // In the page: the precheck as a debounced query, asked once email passes its own rules.
  * queries: {
@@ -93,7 +93,7 @@ const messageOf = (field: Schema.Constraint) => {
  * A `Validation` of `command`'s payload: each field required unless
  * optional, and checked by its schema, with the schema's message.
  */
-export const of = <
+export const make = <
 	C extends { readonly fields: Fields },
 	const Pre extends keyof C["fields"] & string = never,
 >(
@@ -160,5 +160,5 @@ export const of = <
 	});
 };
 
-/** Forms bound to Commands: `Form.of(Command, { mode, precheck })`. */
-export const Form = { of } as const;
+/** Forms bound to Commands: `Form.make(Command, { mode, precheck })`. */
+export const Form = { make } as const;
