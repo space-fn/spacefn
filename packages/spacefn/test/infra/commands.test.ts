@@ -257,6 +257,18 @@ describe("space check", () => {
 		}
 	});
 
+	it("checks an app in config/ without Alchemy or Docker", async () => {
+		const app = await fixtureApp("starter");
+		try {
+			const text = formatChecks(await checkProject(app.root));
+			expect(text).toContain("✓ config/ and app/ check out (starter on bun)");
+			expect(text).toContain("✓ .space/ is up to date");
+			expect(text).not.toMatch(/alchemy|Docker/i);
+		} finally {
+			await app.cleanup();
+		}
+	});
+
 	it("asks a libSQL database on Cloudflare for its URL", () => {
 		const db = { name: "main", driver: "libsql", open: "startup", binding: "DB_MAIN" };
 		const plan = (platform: string, driver = "libsql") =>

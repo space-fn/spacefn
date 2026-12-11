@@ -8,7 +8,7 @@ import { type Config, ConfigProvider, Effect } from "effect";
 import { formatSpaceError, SpaceError } from "spacefn";
 import { loadPlan, renderApp, type AppPlan, type StackConfig } from "spacefn/internal/codegen";
 
-import { INFRA_FILE, loadInfra } from "./load-infra.ts";
+import { CONFIG_DIR, INFRA_FILE, loadInfra } from "./load-infra.ts";
 import { addCommand, detectPackageManager } from "./package-manager.ts";
 import { packageDir } from "./process.ts";
 
@@ -65,15 +65,20 @@ const checkStateIgnored = async (root: string): Promise<Check> => {
 
 const has = (command: string, args: string[]) => spawnSync(command, args).status === 0;
 
-const checkTools = (plans: readonly AppPlan[]): Check[] =>
+/** Bun, and Docker for a Stack that deploys Bun Apps to it; an app in `config/` deploys without. */
+const checkTools = (plans: readonly AppPlan[], stacked: boolean): Check[] =>
 	plans.some((plan) => plan.platform === "bun")
 		? [
 				has("bun", ["--version"])
 					? ok("Bun is installed")
 					: fail("Bun isn't installed; space dev runs Bun Apps on it: https://bun.sh"),
-				has("docker", ["info"])
-					? ok("Docker is running")
-					: warn("Docker isn't running; space deploy needs it for the Bun Platform"),
+				...(stacked
+					? [
+							has("docker", ["info"])
+								? ok("Docker is running")
+								: warn("Docker isn't running; space deploy needs it for the Bun Platform"),
+						]
+					: []),
 			]
 		: [];
 
@@ -169,13 +174,17 @@ export const checkProject = async (root: string, stage?: string): Promise<readon
 		checks.push(fail(cause instanceof SpaceError ? formatSpaceError(cause) : String(cause)));
 		return checks;
 	}
+	// Only a Stack in infra/app.ts deploys through Alchemy; an app in config/ has no Stack.
+	const stacked = existsSync(join(root, INFRA_FILE));
 	const apps = plans.map((plan) => `${plan.name} on ${plan.platform}`).join(", ");
-	checks.push(ok(`${INFRA_FILE} and app/ check out (${apps})`));
+	checks.push(ok(`${stacked ? INFRA_FILE : `${CONFIG_DIR}/`} and app/ check out (${apps})`));
 	const generated = await checkGenerated(root, plans);
 	checks.push(generated);
-	checks.push(checkProvider(root, plans));
-	checks.push(await checkStateIgnored(root));
-	checks.push(...checkTools(plans));
+	if (stacked) {
+		checks.push(checkProvider(root, plans));
+		checks.push(await checkStateIgnored(root));
+	}
+	checks.push(...checkTools(plans, stacked));
 	const urls = checkDatabaseUrls(plans, await envValues(root, stage), stage);
 	if (urls) checks.push(urls);
 	checks.push(await checkEnv(root, plans, stage));
