@@ -50,7 +50,7 @@ Rules settled in the audit, which become ADRs in step 9:
   - Add `Bucket.url(key)` from `AWS_URL` for public files.
 - **Done when:** no `Blob` service remains, and the tests cover `url`.
 
-**3. Mail (#9, part of #7, part of #21)** · status: running (step3-mail)
+**3. Mail (#9, part of #7, part of #21)** · status: done (7e51f9fa)
 
 - **Area:** `services/mail/**`, and the users of `MailDriver`, `MailOutbox` and `Mailer`.
 - **Change:**
@@ -72,7 +72,7 @@ Rules settled in the audit, which become ADRs in step 9:
   - Fix the Lock doc comment.
 - **Done when:** no `RateLimiter`, `rateLimited` or `.forget(` remains in the public API, and `Feature.name` is a literal type.
 
-**5. Realtime and typed Kv (#1, #13, #15, #5 for Bus, part of #17)** · status: running (step5-realtime)
+**5. Realtime and typed Kv (#1, #13, #15, #5 for Bus, part of #17)** · status: done (64f00ea1)
 
 - **Area:** `ui.ts` (Event and Notification topics only), `ui/define.ts` (refreshOn), `jobs/event.ts`, `notifications/`, `services/{kv,bus}.ts`, `realtime/`, and their users.
 - **Change:**
@@ -85,7 +85,7 @@ Rules settled in the audit, which become ADRs in step 9:
 
 ### Wave 3 (parallel)
 
-**6. The entry and declaration forms (#20, #3, part of #17, #18)** · status: todo
+**6. The entry and declaration forms (#20, #3, part of #17, #18)** · status: running (here)
 
 - **Area:** `app.ts`, `app-layer.ts`, `http/{cors,csrf,middleware,static,respond,access}.ts`, `auth/oauth*`, `console.ts`, `ui/form*`, `auth/role.ts`, `jobs/schedule.ts`, `testing/`, and every `app/entry.ts`.
 - **Change:**
@@ -96,13 +96,13 @@ Rules settled in the audit, which become ADRs in step 9:
   - Remove the `memoryPlatform` alias.
 - **Done when:** the root has no lowercase helpers except where step 1 put them.
 
-**7. One handle per database (#12)** · status: todo
+**7. One handle per database (#12)** · status: running (step7-db)
 
 - **Area:** `db/`, codegen for `#space/db/*`, the models in the examples and docs.
 - **Change:** models take `db: Main`, the `Database.make` value. Whatever the generated module adds moves onto that value.
 - **Done when:** no `#space/db/` import remains in app code.
 
-**8. Page options (#16)** · status: todo
+**8. Page options (#16)** · status: running (step8-page)
 
 - **Area:** `ui/page.ts`, the routes in the examples and docs.
 - **Change:** `Page.make({ access, params, search, init, update, view })`.
@@ -116,7 +116,11 @@ Rules settled in the audit, which become ADRs in step 9:
 - Correct the docs that say `DB_*_URL`.
 - Add ADRs for the import-path rule and the env-name rule.
 - Read every page of `packages/docs/content`, the READMEs, the template and `GLOSSARY.md` end to end, so they match the new API.
-- Add a CHANGELOG 0.22.0 entry with a before/after migration table.
+- Add a CHANGELOG 0.22.0 entry with a before/after migration table. Replace the draft 0.22 entry, which still says `MailDriver.*` and Mail aliases. Cover, from Wave 2:
+  - Storage: the Blob service is gone; declare a bucket with `Bucket.make`; `Bucket.download`, `Bucket.url` (`AWS_URL`); `BlobObject` is `Blob`.
+  - Mail: `Mail.log`, `Mail.memory`, `Mail.smtp()`, `Mail.resend()`, `Mail.ses()` replace `MailDriver` and read `MAIL_*` and `RESEND_KEY` on send; `Mailer.mail` lives in `spacefn/cloudflare/runtime`; `Mail.ses` takes no Mailer.
+  - Keyed declarations: `RateLimit.guard` (was `rateLimited`), `RateLimitStoreError` (was `RateLimiterError`; the store failed), `delete` on Cache and Feature, `Lock.with(key, effect, options)`. No `RateLimitExceeded`: an exceeded limit stays `TooManyRequests` (429).
+  - Realtime: `Kv.make` and `Bus.make`; raw `Kv`/`Bus` are internal; `Live.event` and `Live.notifications` in `spacefn/ui`; presence `join`/`leave`; `Channel.make(path, { presence })`.
 
 **10. Final check and release** · status: todo
 
