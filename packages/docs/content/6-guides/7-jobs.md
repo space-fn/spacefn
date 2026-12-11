@@ -454,6 +454,7 @@ Each mail's original bytes are kept first, in a bucket the Inbox brings along (`
 `Mail.inbox(...)` is the deprecated old name of `Inbox.make(...)`. Deploying an Inbox:
 
 - On Cloudflare, it turns on Email Routing for the zone, and for the subdomain when the Inbox has one, and routes each address to the App's Worker. The Worker's `email` handler runs the Inbox's handler.
+- On Bun, the App takes mail at `POST /_space/inbox?to=<address>&from=<address>`, whose body is the raw message, once `INBOX_SECRET` is set: a relay that receives your MX (Resend, Postmark, an SES rule calling a small forwarder) posts each mail there, signed as [Standard Webhooks](https://www.standardwebhooks.com) or Svix sign them with that `whsec_` secret. An unsigned post, or one more than five minutes old, gets a 401; without `INBOX_SECRET` the route doesn't exist. The answer says what the handler did, `{ rejected, forwarded }`, for the relay to act on.
 
 In `space dev` the App takes test mail at `POST /_space/inbox?to=<address>&from=<address>`, whose body is a raw message, and answers with what the handler did. Observe's Mail screen has a form that sends one:
 
