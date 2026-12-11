@@ -9,7 +9,7 @@ import {
 	MailError,
 	MailOutbox,
 	renderMail,
-	MailDriver,
+	platformMail,
 } from "../src/services/mail/index.ts";
 
 /** The log lines of the Effects it is provided to. */
@@ -106,7 +106,7 @@ describe("Mail", () => {
 			yield* Mail.send(new WelcomeMail({ name: "Ada" }), { to: "ada@example.com" });
 			const sent = yield* (yield* MailOutbox).sent;
 			expect(sent.map((m) => [m.to, m.subject])).toEqual([[["ada@example.com"], "Welcome, Ada"]]);
-		}).pipe(Effect.provide(MailDriver.memory)),
+		}).pipe(Effect.provide(Mail.memory)),
 	);
 
 	it.effect("logs mail with the log driver", () =>
@@ -114,7 +114,7 @@ describe("Mail", () => {
 			logged.length = 0;
 			yield* Mail.send(new WelcomeMail({ name: "Ada" }), { to: "ada@example.com" });
 			expect(logged).toEqual(["Mail to ada@example.com: Welcome, Ada"]);
-		}).pipe(Effect.provide([MailDriver.log, collect])),
+		}).pipe(Effect.provide([Mail.log, collect])),
 	);
 
 	it.effect("says where Observe shows the mail in space dev", () =>
@@ -125,7 +125,7 @@ describe("Mail", () => {
 				"Mail to ada@example.com: Welcome, Ada (preview at http://localhost:4318/mail)",
 			]);
 		}).pipe(
-			Effect.provide([MailDriver.platform({ dev: true }), collect]),
+			Effect.provide([platformMail({ dev: true }), collect]),
 			Effect.provide(
 				ConfigProvider.layer(
 					ConfigProvider.fromUnknown({ SPACE_OBSERVE_URL: "http://localhost:4318/" }),
@@ -143,10 +143,10 @@ describe("Mail", () => {
 					yield* mail.send({ to: ["ada@example.com"], subject: "Hi", html: "<a>secret</a>" });
 					return Object.fromEntries(span.attributes);
 				}).pipe(Effect.withSpan("Mail Test"), Effect.provide(layer));
-			expect((yield* attributesWith(MailDriver.platform({ dev: true })))["mail.html"]).toBe(
+			expect((yield* attributesWith(platformMail({ dev: true })))["mail.html"]).toBe(
 				"<a>secret</a>",
 			);
-			expect(yield* attributesWith(MailDriver.log)).toEqual({ "mail.recipients": 1 });
+			expect(yield* attributesWith(Mail.log)).toEqual({ "mail.recipients": 1 });
 		}),
 	);
 
@@ -158,7 +158,7 @@ describe("Mail", () => {
 			expect(error._tag).toBe("MailError");
 			expect(error.message).toContain("WelcomeMail wasn't sent: the App has no Mail driver");
 			expect(error.message).not.toContain("ada@example.com");
-		}).pipe(Effect.provide(MailDriver.platform({}))),
+		}).pipe(Effect.provide(platformMail({}))),
 	);
 
 	describe("resend", () => {
@@ -189,7 +189,7 @@ describe("Mail", () => {
 				),
 			);
 		const resend = (...statuses: number[]) =>
-			MailDriver.resend({
+			Mail.resend({
 				apiKey: Redacted.make("re_test"),
 				from: "Shop <hello@example.com>",
 			}).pipe(Layer.provide(client(...statuses)));
@@ -212,6 +212,41 @@ describe("Mail", () => {
 			}).pipe(Effect.provide(resend(200))),
 		);
 
+		it.effect("reads RESEND_KEY and MAIL_FROM_* when given no options", () =>
+			Effect.gen(function* () {
+				requests.length = 0;
+				yield* Mail.send(new WelcomeMail({ name: "Ada" }), { to: "ada@example.com" });
+				expect(requests[0]).toMatchObject({
+					auth: "Bearer re_env",
+					body: { from: "Shop <hello@example.com>" },
+				});
+			}).pipe(
+				Effect.provide(Mail.resend().pipe(Layer.provide(client(200)))),
+				Effect.provide(
+					ConfigProvider.layer(
+						ConfigProvider.fromUnknown({
+							RESEND_KEY: "re_env",
+							MAIL_FROM_ADDRESS: "hello@example.com",
+							MAIL_FROM_NAME: "Shop",
+						}),
+					),
+				),
+			),
+		);
+
+		it.effect("boots without RESEND_KEY and says what it needs on send", () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					Mail.send(new WelcomeMail({ name: "Ada" }), { to: "ada@example.com" }),
+				);
+				expect(error).toBeInstanceOf(MailError);
+				expect(error.message).toContain("set RESEND_KEY");
+			}).pipe(
+				Effect.provide(Mail.resend().pipe(Layer.provide(client(200)))),
+				Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
+			),
+		);
+
 		it.effect("fails with a MailError when Resend never answers", () =>
 			Effect.gen(function* () {
 				const fiber = yield* Effect.forkChild(
@@ -221,7 +256,7 @@ describe("Mail", () => {
 				expect(yield* Fiber.join(fiber)).toBeInstanceOf(MailError);
 			}).pipe(
 				Effect.provide(
-					MailDriver.resend({ apiKey: Redacted.make("re_test"), from: "hello@example.com" }).pipe(
+					Mail.resend({ apiKey: Redacted.make("re_test"), from: "hello@example.com" }).pipe(
 						Layer.provide(
 							Layer.succeed(
 								HttpClient.HttpClient,

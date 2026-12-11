@@ -2,17 +2,19 @@
 // connection per send, closed after it. https://www.rfc-editor.org/rfc/rfc5321
 import type { Socket } from "node:net";
 
-import { Duration, Effect, Redacted } from "effect";
+import { Config, Duration, Effect, Option, Redacted } from "effect";
 
 import type { DurationInput } from "../../duration.ts";
+import { defaultSender, senderOf, settingsOf } from "./env.ts";
 import { MailError, type MailMessage, type MailShape, MiB } from "./message.ts";
 import { bareAddress, base64, buildMime } from "./mime.ts";
 
 type Secret = string | Redacted.Redacted<string>;
 
 export interface SmtpOptions<E = never, R = never> {
-	readonly host: string;
-	/** Default: 465 when `tls` is `"implicit"`, else 587. */
+	/** Default: the `MAIL_HOST` variable. */
+	readonly host?: string;
+	/** Default: the `MAIL_PORT` variable, else 465 when `tls` is `"implicit"`, else 587. */
 	readonly port?: number;
 	/**
 	 * `"implicit"` speaks TLS from the start, `"starttls"` upgrades a plain
@@ -21,13 +23,19 @@ export interface SmtpOptions<E = never, R = never> {
 	 * `"starttls"`.
 	 */
 	readonly tls?: "implicit" | "starttls" | "none";
-	/** Signs in with AUTH PLAIN, else LOGIN. The password may be an `Env.secret`. */
+	/**
+	 * Signs in with AUTH PLAIN, else LOGIN. The password may be an `Env.secret`.
+	 * Default: the `MAIL_USERNAME` and `MAIL_PASSWORD` variables, when set.
+	 */
 	readonly auth?: {
 		readonly user: string;
 		readonly password: Secret | Effect.Effect<Secret, E, R>;
 	};
-	/** The sender when a Mailable doesn't name one: `"Shop <hello@example.com>"`. */
-	readonly from: string;
+	/**
+	 * The sender when a Mailable doesn't name one: `"Shop <hello@example.com>"`.
+	 * Default: the `MAIL_FROM_ADDRESS` and `MAIL_FROM_NAME` variables.
+	 */
+	readonly from?: string;
 	/** The name it greets the server with. Default: `localhost`. */
 	readonly name?: string;
 	/** How long a send may take: 30 seconds by default. */
@@ -145,7 +153,7 @@ export const open = async (host: string, port: number, implicit: boolean): Promi
 	]).catch((cause) => {
 		throw new MailError({
 			message:
-				"MailDriver.smtp needs node:net, which this Platform lacks: send with MailDriver.cloudflare, MailDriver.ses or MailDriver.resend",
+				"Mail.smtp needs node:net, which this Platform lacks: send with Mail.ses, Mail.resend or Mailer.mail",
 			cause,
 		});
 	});
@@ -227,29 +235,51 @@ export const converse = async (
  * `space dev`). SMTP has no idempotency key: a send that fails after the
  * server took the message may mail twice when it is tried again.
  */
-export const smtp = <E, R>(options: SmtpOptions<E, R>): Effect.Effect<MailShape, E, R> =>
+export const smtp = <E, R>(options: SmtpOptions<E, R> = {}): Effect.Effect<MailShape, E, R> =>
 	Effect.gen(function* () {
-		const tls = options.tls ?? (options.port === 465 ? "implicit" : "starttls");
-		const port = options.port ?? (tls === "implicit" ? 465 : 587);
-		const { host } = options;
-		let auth: { user: string; password: string } | undefined;
+		let auth: Config.Config<Option.Option<{ user: string; password: string }>> = Config.all({
+			user: Config.String("MAIL_USERNAME"),
+			password: Config.map(Config.Redacted("MAIL_PASSWORD"), Redacted.value),
+		}).pipe(Config.option);
 		if (options.auth) {
 			const secret = Effect.isEffect(options.auth.password)
 				? yield* options.auth.password
 				: options.auth.password;
-			auth = {
-				user: options.auth.user,
-				password: Redacted.isRedacted(secret) ? Redacted.value(secret) : secret,
-			};
+			auth = Config.succeed(
+				Option.some({
+					user: options.auth.user,
+					password: Redacted.isRedacted(secret) ? Redacted.value(secret) : secret,
+				}),
+			);
 		}
+		const settings = yield* settingsOf(
+			Config.all({
+				host:
+					options.host === undefined ? Config.String("MAIL_HOST") : Config.succeed(options.host),
+				port:
+					options.port === undefined
+						? Config.option(Config.Port("MAIL_PORT"))
+						: Config.succeed(Option.some(options.port)),
+				auth,
+				from: defaultSender(options.from),
+			}),
+			"Mail.smtp needs a server: set MAIL_HOST (and MAIL_PORT, MAIL_USERNAME and MAIL_PASSWORD as the server needs), or pass them to Mail.smtp",
+		);
 		const timeout = options.timeout ?? "30 seconds";
 		return {
 			maxAttachmentBytes: options.maxAttachmentBytes ?? 18 * MiB,
 			send: (message) =>
 				Effect.gen(function* () {
+					const read = yield* settings;
+					const { host } = read;
+					const from = yield* senderOf(message, read.from, "Mail.smtp");
+					const auth = Option.getOrUndefined(read.auth);
+					const tls =
+						options.tls ?? (Option.getOrUndefined(read.port) === 465 ? "implicit" : "starttls");
+					const port = Option.getOrElse(read.port, () => (tls === "implicit" ? 465 : 587));
 					if (auth && tls === "none")
 						return yield* new MailError({
-							message: `MailDriver.smtp won't send a password to ${host} without TLS: set tls to "starttls" or "implicit"`,
+							message: `Mail.smtp won't send a password to ${host} without TLS: set tls to "starttls" or "implicit"`,
 						});
 					const failed = (cause: unknown) =>
 						cause instanceof MailError
@@ -268,7 +298,7 @@ export const smtp = <E, R>(options: SmtpOptions<E, R>): Effect.Effect<MailShape,
 								try: () =>
 									converse(
 										session,
-										{ ...message, from: message.from ?? options.from },
+										{ ...message, from },
 										{ host, tls, name: options.name ?? "localhost", auth },
 									),
 								catch: failed,

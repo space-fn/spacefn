@@ -38,7 +38,7 @@ import type { AnyNotification } from "../notifications/notification.ts";
 import { NotificationRecorder, type SentNotification } from "../notifications/recorder.ts";
 import { generateKey } from "../services/crypt.ts";
 import { fake as fakeHttp, TestHttp, type HttpFake, type SentRequest } from "../services/http.ts";
-import { MailOutbox, type SentMail, MailDriver } from "../services/mail/index.ts";
+import { Mail, MailOutbox, type SentMail } from "../services/mail/index.ts";
 import type { User } from "../ui/access.ts";
 import {
 	apiGroup,
@@ -315,7 +315,7 @@ export const testApp = <R = never>(
 			notifications.push(sent);
 		});
 		const fakes = Layer.mergeAll(
-			MailDriver.memory,
+			Mail.memory,
 			dispatcher,
 			recordEvents,
 			recordNotifications,

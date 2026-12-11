@@ -1,7 +1,7 @@
 import { Cause, Effect, Fiber, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { MailDriver, type SpaceApp, type SpaceManifest } from "spacefn";
-import { formatSpaceError, SpaceError } from "spacefn/internal/runtime";
+import type { SpaceApp, SpaceManifest } from "spacefn";
+import { formatSpaceError, platformMail, SpaceError } from "spacefn/internal/runtime";
 import {
 	appServices,
 	DbConnector,
@@ -25,7 +25,7 @@ import { runScheduler } from "./scheduler.ts";
  * Config comes from the environment, over `.env` (which `serve` loads under `node`; Bun loads it itself).
  */
 export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
-	Layer.mergeAll(queueLayer, failedJobsLayer, MailDriver.platform(manifest)).pipe(
+	Layer.mergeAll(queueLayer, failedJobsLayer, platformMail(manifest)).pipe(
 		Layer.provide(FailedStore.fromConfig),
 		// Kept in the app's context too: the queue consumers claim from it, the scheduler locks with it.
 		Layer.provideMerge(stateLayer),

@@ -19,7 +19,7 @@ import { testClientLayer } from "../services/http.ts";
 import { Images } from "../services/images.ts";
 import { Kv } from "../services/kv.ts";
 import { Lock } from "../services/lock.ts";
-import { MailDriver } from "../services/mail/index.ts";
+import { Mail } from "../services/mail/index.ts";
 import { Queue } from "../services/queue.ts";
 import { RateLimitStore } from "../services/rate-limit.ts";
 
@@ -31,7 +31,7 @@ export const memoryCapabilities = Layer.mergeAll(
 	Queue.memory,
 	RateLimitStore.memory,
 	Lock.memory,
-	MailDriver.memory,
+	Mail.memory,
 	Images.unchanged,
 );
 

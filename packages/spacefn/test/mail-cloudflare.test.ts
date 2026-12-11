@@ -2,8 +2,9 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Schema } from "effect";
 
 import { binding } from "../src/cloudflare/bindings.ts";
-import { SendEmailBindings } from "../src/services/mail/cloudflare.ts";
-import { Mail, Mailable, MailDriver, Mailer } from "../src/services/mail/index.ts";
+import { Mailer, SendEmailBindings } from "../src/services/mail/cloudflare.ts";
+import { Mail, Mailable } from "../src/services/mail/index.ts";
+import { mailerBinding } from "../src/services/mail/mailer.ts";
 
 const Outgoing = Mailer.make("outgoing", { domain: "mail.example.com" });
 
@@ -20,7 +21,7 @@ class Invoice extends Mailable.Class<Invoice>("Invoice")(
 
 const sent: unknown[] = [];
 const cloudflare = (env: Record<string, unknown>) =>
-	MailDriver.cloudflare(Outgoing).pipe(
+	Mailer.mail(Outgoing).pipe(
 		Layer.provide([
 			Outgoing.layer,
 			Layer.succeed(SendEmailBindings, (name: string) => binding(env, name, "send_email")),
@@ -30,7 +31,30 @@ const worker = cloudflare({
 	MAILER_MAIL_EXAMPLE_COM: { send: async (message: unknown) => void sent.push(message) },
 });
 
-describe("MailDriver.cloudflare", () => {
+describe("Mailer.make", () => {
+	it("declares a Mailer for a domain, with its binding", () => {
+		expect(Outgoing.domain).toBe("mail.example.com");
+		expect(mailerBinding("mail.example.com")).toBe("MAILER_MAIL_EXAMPLE_COM");
+	});
+
+	it("refuses anything that isn't a lowercase domain", () => {
+		expect(() => Mailer.make("outgoing", { domain: "Mail.Example.com" })).toThrow(
+			"lowercase domain name",
+		);
+		expect(() => Mailer.make("outgoing", { domain: "hello@example.com" })).toThrow(
+			"lowercase domain name",
+		);
+		expect(() => Mailer.make("outgoing", { domain: "localhost" })).toThrow("lowercase domain name");
+	});
+
+	it("refuses a name that isn't lowercase letters, digits and dashes", () => {
+		expect(() => Mailer.make("Outgoing", { domain: "mail.example.com" })).toThrow(
+			"name it in lowercase",
+		);
+	});
+});
+
+describe("Mailer.mail", () => {
 	it.effect("sends through the Mailer's send_email binding", () =>
 		Effect.gen(function* () {
 			sent.length = 0;

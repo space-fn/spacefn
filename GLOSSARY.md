@@ -183,7 +183,7 @@ A Schema class for one kind of email, carrying its fields, subject, view and att
 _Avoid_: email template, message
 
 **Mailer**:
-The **Resource** an **App** sends mail through from its own domain: Resend or SES over HTTP on **Bun**, a sending subdomain and `send_email` binding on **Cloudflare**, or the log in `space dev`.
+The **Resource** a **Cloudflare** **App** sends mail through from its own domain: a sending subdomain and its `send_email` binding, which `Mailer.mail` sends through. Resend, SES and SMTP need none.
 _Avoid_: sender, mail domain, transport
 
 **Inbox**:

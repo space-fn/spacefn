@@ -26,9 +26,9 @@ export interface MailerShape {
 type Id<Name extends string> = ResourceId<`mailer:${Name}`>;
 
 /**
- * A **Mailer**, the Resource `Mailer.make` declares in `infra/`: sending from
- * the App's own domain. `MailDriver.cloudflare(Mailer)` and
- * `MailDriver.ses(Mailer)` send through it.
+ * A **Mailer**, the Resource `Mailer.make` declares: sending from the App's
+ * own domain through Cloudflare Email Service. `Mailer.mail(Outgoing)` is the
+ * Mail driver that sends through it.
  */
 export type MailerResource<Name extends string = string> = Context.Service<Id<Name>, MailerShape> &
 	Resource<MailerInfo<Name>> & {
@@ -47,7 +47,7 @@ const NAME = /^[a-z][a-z0-9-]*$/;
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 /**
- * Declares a Mailer, in `infra/`. On Cloudflare it is a sending subdomain and
+ * Declares a Mailer, in `config/`. On Cloudflare it is a sending subdomain and
  * a `send_email` binding, whose DNS records are added to the zone the domain
  * is in.
  *
@@ -65,11 +65,6 @@ export const make = <const Name extends string>(
 		);
 	return declare(name, options.domain);
 };
-
-/** @deprecated Use `Mailer.make(name, { domain })`. This one is named after its domain. */
-export const sender = <const Domain extends string>(options: {
-	readonly domain: Domain;
-}): MailerResource<Domain> => declare(options.domain, options.domain);
 
 const declare = <Name extends string>(name: Name, domain: string): MailerResource<Name> => {
 	if (!DOMAIN.test(domain))

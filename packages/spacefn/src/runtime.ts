@@ -69,7 +69,7 @@ export type { DatabaseInfo } from "./db/resource.ts";
 export type { AnyEnvVar, EnvInfo } from "./env.ts";
 export { envExample } from "./env.ts";
 export type { BucketInfo } from "./services/bucket.ts";
-export { mailerBinding, type MailerInfo } from "./services/mail/mailer.ts";
+export { mailerBinding, type MailerInfo, type MailerResource } from "./services/mail/mailer.ts";
 export {
 	handlerFor,
 	receiveMail,
@@ -77,7 +77,12 @@ export {
 	type InboxHandler,
 	type InboxInfo,
 } from "./services/mail/inbox.ts";
-export { SendEmailBindings } from "./services/mail/cloudflare.ts";
+export {
+	Mailer,
+	SendEmailBindings,
+	type CloudflareMailOptions,
+} from "./services/mail/cloudflare.ts";
+export { platformMail } from "./services/mail/index.ts";
 export type { QueueInfo } from "./services/queue.ts";
 export type { Unchecked } from "./manifest.ts";
 export {
