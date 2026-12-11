@@ -4,32 +4,24 @@ icon: activity
 
 # Observe
 
-Observe is a dashboard of what your Apps do: their requests with a waterfall of each trace, exceptions grouped by cause, slow SQL and N+1 queries, Jobs, the schedule, logs linked to their traces, and metrics. It ships in spacefn and runs as an App of your own Stack, so the telemetry stays on your account.
+Observe is a dashboard of what your Apps do: their requests with a waterfall of each trace, exceptions grouped by cause, slow SQL and N+1 queries, Jobs, the schedule, logs linked to their traces, and metrics. It ships in spacefn and runs as an App of your own, so the telemetry stays on your account.
 
 Why? When a user says "the todo page is slow", Observe shows which request it was, which SQL ran, and how long each step took.
 
 ## Add it
 
-Declare it in `infra/observe.ts`, list it in the Stack's `apps`, and list it in the `uses` of each App that should report to it:
+Declare it in `config/observe.ts`:
 
-```ts [infra/observe.ts]
+```ts [config/observe.ts]
 import { Env } from "spacefn";
 import { Observe } from "spacefn/observe";
 
 export const Dashboard = Observe.make("observe", { token: Env.secret("OBSERVE_TOKEN") });
 ```
 
-```ts [infra/app.ts]
-import { Dashboard } from "./observe.ts";
+The app reports to it, and Observe is an App of its own: build it with `bun space build --app observe`, into `dist/observe/`, and deploy it as a second Laravel Cloud application from the same repository. Set `OBSERVE_TOKEN` on both, and `SPACE_OBSERVE_URL` on the App to Observe's URL. Observe keeps its Database in the Postgres at `DATABASE_URL_OBSERVE`, or in PGlite in the data folder without one. Laravel Cloud's own Logs and Metrics work without it.
 
-export const Web = App.make("web", { uses: [Main, Todos, Dashboard] });
-
-export default Stack.make("todo", { platform: Cloudflare, apps: [Web, Dashboard] });
-```
-
-On Bun, with no Stack, declare it in `config/observe.ts` instead. The App reports to it, and Observe is an App of its own: build it with `bun space build --app observe`, into `dist/observe/`, and deploy it as a second Laravel Cloud application from the same repository. Set `OBSERVE_TOKEN` on both, and `SPACE_OBSERVE_URL` on the App to Observe's URL. Observe keeps its Database in the Postgres at `DATABASE_URL_OBSERVE`, or in PGlite in the data folder without one. Laravel Cloud's own Logs and Metrics work without it.
-
-An App that doesn't list it sends nothing to it. `telemetry(manifest)` in `app/entry.ts` does the sending; it still honours `OTEL_EXPORTER_OTLP_ENDPOINT`, so you can report to Observe and another OpenTelemetry backend at once.
+In a Cloudflare Stack, list it in the Stack's `apps` and in the `uses` of each App that should report to it; an App that doesn't list it sends nothing to it. `telemetry(manifest)` in `app/entry.ts` does the sending; it still honours `OTEL_EXPORTER_OTLP_ENDPOINT`, so you can report to Observe and another OpenTelemetry backend at once.
 
 `space dev` runs Observe beside your Apps, at `http://localhost:4318/`, or on the port after the one you give `--port`. It keeps every trace there, in a SQLite file in `.space/`, and opens without a token while `OBSERVE_TOKEN` isn't set. Its Mail screen shows the mail an App without a Mail driver sent, in dev only, and each mail's log line says where: `Mail to ada@example.com: Reset your password (preview at http://localhost:4318/mail)`.
 
@@ -99,7 +91,7 @@ Exceptions are grouped by type, message (with ids and numbers taken out) and the
 
 ## Options
 
-```ts [infra/observe.ts]
+```ts [config/observe.ts]
 export const Dashboard = Observe.make("observe", {
 	token: Env.secret("OBSERVE_TOKEN"),
 	sample: 0.1, // keep one trace in ten; errors and slow traces are always kept
@@ -136,7 +128,7 @@ flowchart TD
 
 Observe's own Database suits a small App. For more telemetry than it keeps up with, give Observe a ClickHouse `store`: with no URL, the deploy runs a ClickHouse container on a network only Observe reaches; with a URL, given as a secret, it is a server of your own:
 
-```ts [infra/observe.ts]
+```ts [config/observe.ts]
 import { Env } from "spacefn";
 import { ClickHouse, Observe } from "spacefn/observe";
 

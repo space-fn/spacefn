@@ -11,22 +11,16 @@ Why not a separate docs tool? The site wears your App's Theme, deploys with it, 
 
 ## Make one
 
-Declare it in `infra/`, list it in the App's `uses`, and mount it with a route file:
+Declare it in `config/` and mount it with a route file:
 
-```ts [infra/docs.ts]
+```ts [config/docs.ts]
 import { Docs } from "spacefn";
 
 export const Handbook = Docs.make("handbook", { dir: "handbook", title: "Acme handbook" });
 ```
 
-```ts [infra/app.ts]
-import { Handbook } from "./docs.ts";
-
-export const Web = App.make("web", { uses: [Handbook] });
-```
-
 ```ts [app/routes/docs/[[...path]].ts]
-import { Handbook } from "#infra/docs.ts";
+import { Handbook } from "#config/docs.ts";
 
 export default Handbook.route;
 ```

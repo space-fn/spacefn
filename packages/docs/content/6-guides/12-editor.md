@@ -12,7 +12,7 @@ Why an extension? Much of an App lives in strings and files TypeScript can't see
 code --install-extension wai-lin.vscode-spacefn
 ```
 
-It starts in any workspace that has an `infra/app.ts`.
+It starts in any workspace that has a `configs/vite.ts`.
 
 ## SQL and CSS in templates
 

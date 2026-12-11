@@ -52,7 +52,7 @@ export const complete = (user: User, todo: Todo) =>
 	});
 ```
 
-`broadcast` goes through the [Bus](6-services.md#bus), so it reaches subscribers on every instance: the Bus's Durable Object on Cloudflare, and the state database on Bun, where several processes fan out without Redis. Nothing is stored. Whoever isn't connected at that moment misses the message, and a client that reconnects gets `Reconnected` (below) and fetches again what it shows.
+`broadcast` goes through the [Bus](6-services.md#bus), so it reaches subscribers on every instance: the Bus's Durable Object on Cloudflare, and Redis on Bun, which several processes share (memory without `REDIS_URL`, so one process). Nothing is stored. Whoever isn't connected at that moment misses the message, and a client that reconnects gets `Reconnected` (below) and fetches again what it shows.
 
 ## Transports
 
@@ -176,15 +176,15 @@ export default Page.params({ list: FindList })
 
 The Page updates `members` before `update` sees the message, so `update` only does what else should happen, say a toast when someone joins. A Model without `members` is a type error, and a Page subscribes to one Presence Channel.
 
-How quickly a member leaves depends on the Platform. On Cloudflare the Channel's Durable Object sees a connection close at once. On Bun each instance refreshes its members' rows on the state database every 15 seconds, and a member whose instance stopped counts as gone after 30.
+How quickly a member leaves depends on the Platform. On Cloudflare the Channel's Durable Object sees a connection close at once. On Bun each instance refreshes its members' entries in Redis every 15 seconds, and a member whose instance stopped counts as gone after 30.
 
 For a whole app, `examples/mini-saas` shows how many people have an issue open, in `modules/issues/api.ts` and the issue page.
 
 ## Platforms
 
-|               | Cloudflare                       | Bun                               |
-| ------------- | -------------------------------- | --------------------------------- |
-| `"rpc"`       | Yes                              | Yes                               |
-| `"sse"`       | Yes                              | Yes                               |
-| `"websocket"` | Yes, on the Worker               | Yes, an upgrade on the same port  |
-| Presence      | The Durable Object keeps members | Member rows on the state database |
+|               | Cloudflare                       | Bun                              |
+| ------------- | -------------------------------- | -------------------------------- |
+| `"rpc"`       | Yes                              | Yes                              |
+| `"sse"`       | Yes                              | Yes                              |
+| `"websocket"` | Yes, on the Worker               | Yes, an upgrade on the same port |
+| Presence      | The Durable Object keeps members | Member entries in Redis          |

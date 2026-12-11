@@ -6,27 +6,27 @@ icon: test-pipe
 
 Tests let you change code without fear: they check that adding a todo still works after you refactor it. spacefn makes them fast and real at once, booting your actual App with in-memory services.
 
-Tests sit next to the code they test, as `*.test.ts`: a feature's in its `modules/<feature>/` folder, shared code's in `lib/`. `npm test` runs every one in `app/`, `modules/` and `lib/` with Vitest, through `configs/vitest.ts`, which merges `configs/vite.ts` so the spacefn plugin runs too. They run in Bun, in memory: no Worker, no Docker, no database server.
+Tests sit next to the code they test, as `*.test.ts`: a feature's in its `modules/<feature>/` folder, shared code's in `lib/`. `bun run test` runs every one in `app/`, `modules/` and `lib/` with Vitest, through `configs/vitest.ts`, which merges `configs/vite.ts` so the spacefn plugin runs too. They run in Bun, in memory: no Worker, no Docker, no database server.
 
 ```bash
-npm test
+bun run test
 ```
 
-A test boots an App the way it runs. `testApp(Web)` takes the App from `infra/app.ts` and loads its `entry.ts`, with every service it lists, on the **memory Platform**: under Vitest, the plugin makes `spacefn/platform` give Kv, Blob, Queue, Bus, RateLimiter and Mail in memory, and a fresh in-memory SQLite database for each of the App's databases, with every migration applied. Tests are Effects, so they use `it.effect` from `@effect/vitest`. In a Stack of several Apps, Vitest needs no `--app`: each test boots the App it names, so `testApp(Admin)` loads `app/admin/entry.ts`.
+A test boots the app the way it runs. `testApp(entry)` loads `app/entry.ts`, with every service it lists, on the **memory Platform**: under Vitest, the plugin makes `spacefn/platform` give Kv, Blob, Queue, Bus, RateLimiter and Mail in memory, and a fresh in-memory SQLite database for each of the App's databases, with every migration applied. Tests are Effects, so they use `it.effect` from `@effect/vitest`. In a Cloudflare Stack of several Apps, each test boots the App it names, so `testApp(Admin)` loads `app/admin/entry.ts`.
 
 ```ts [modules/todos/todos.test.ts]
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Exit } from "effect";
 import { testApp } from "spacefn/testing";
 
-import { Web } from "#infra/app.ts";
+import entry from "../../app/entry.ts";
 
 import { AddTodo } from "./api.ts";
 
 describe("todos", () => {
 	it.effect("adds a todo, and shows it on the page", () =>
 		Effect.gen(function* () {
-			const app = yield* testApp(Web);
+			const app = yield* testApp(entry);
 			expect(yield* app.rpc(AddTodo, { title: "Ship" })).toEqual(Exit.succeed(1));
 			const page = yield* app.fetch("/");
 			expect(yield* Effect.promise(() => page.text())).toContain("Ship");
@@ -84,7 +84,7 @@ expect(Exit.isFailure(missing) && Cause.squash(missing.cause)).toBeInstanceOf(No
 
 ### Policies and Roles
 
-A [Policy](./8-auth.md#authorization) is plain code, so test its rules with `allows`, without HTTP. Give a user Roles by creating them with the column set, as any other field:
+A [Policy](8-auth.md#authorization) is plain code, so test its rules with `allows`, without HTTP. Give a user Roles by creating them with the column set, as any other field:
 
 ```ts
 const ada = yield* app.run(UserFactory.create());
@@ -105,10 +105,10 @@ expect(Exit.isFailure(refused) && Cause.squash(refused.cause)).toBeInstanceOf(Fo
 
 ### Factories and a module's code
 
-`app.run` runs an Effect with the App's services, so a [factory](./5-database.md#factories) makes rows in the test's database, and a module's function runs without HTTP:
+`app.run` runs an Effect with the App's services, so a [factory](5-database.md#factories) makes rows in the test's database, and a module's function runs without HTTP:
 
 ```ts
-const app = yield* testApp(Web);
+const app = yield* testApp(entry);
 const user = yield* app.run(UserFactory.create());
 yield* app.run(TodoFactory.createMany(3, { userId: user.id }));
 expect(yield* app.run(Todos.openCount(user.id))).toBe(3);
@@ -119,7 +119,7 @@ expect(yield* app.run(Todos.openCount(user.id))).toBe(3);
 `testApp` puts fakes over the entry's services. Each records what the App does, for the test to assert on:
 
 - **Mail** goes to `MailDriver.memory`: nothing is sent. `app.mail.sent(DueMail)` lists each message, rendered, with its `to`, `subject` and `html`.
-- **Jobs** run inline: `dispatch` runs the Job at once, once, in the fiber that dispatched it, so a Command's test sees what its Jobs did. `app.jobs.dispatched(CompleteTodo)` lists each, with its `outcome` (`"done"`, or `"failed"` when its run failed). `testApp(Web, { jobs: "record" })` only records them.
+- **Jobs** run inline: `dispatch` runs the Job at once, once, in the fiber that dispatched it, so a Command's test sees what its Jobs did. `app.jobs.dispatched(CompleteTodo)` lists each, with its `outcome` (`"done"`, or `"failed"` when its run failed). `testApp(entry, { jobs: "record" })` only records them.
 
 Inline is not how a queue runs a Job: a `delay` is ignored, a Job that fails is not tried again (no `tries`, no `backoff`), and it runs inside the dispatcher's transaction, where a deployed Job runs later and on its own. Test what a Job does on failure by running it yourself, and use `jobs: "record"` when the code after `dispatch` must not see the Job's work.
 
@@ -137,7 +137,7 @@ expect(app.mail.sent(DueMail)).toMatchObject([{ subject: "Due today: Ship" }]);
 
 ## The network
 
-`testApp(App, { http: Http.fake({...}) })` answers the App's outgoing requests: the first pattern that matches answers, and a request none matches fails the test. Without `http`, every outgoing request fails the test, so no test reaches a real service by accident, or gets slow and flaky; `http: Http.real()` sends them for real and still records them. A pattern is `"host/path"`, with `*` for any run of characters and an optional method.
+`testApp(entry, { http: Http.fake({...}) })` answers the App's outgoing requests: the first pattern that matches answers, and a request none matches fails the test. Without `http`, every outgoing request fails the test, so no test reaches a real service by accident, or gets slow and flaky; `http: Http.real()` sends them for real and still records them. A pattern is `"host/path"`, with `*` for any run of characters and an optional method.
 
 The todo app posts to Slack, and reads public holidays from a calendar service:
 
@@ -145,7 +145,7 @@ The todo app posts to Slack, and reads public holidays from a calendar service:
 import { Http } from "spacefn";
 import { testApp } from "spacefn/testing";
 
-const app = yield* testApp(Web, {
+const app = yield* testApp(entry, {
 	env: { SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/T0/B0/x" },
 	http: Http.fake({
 		"POST hooks.slack.com/services/*": Http.text("ok"),
@@ -160,10 +160,10 @@ app.http.assertSent((request) => request.url.hostname === "hooks.slack.com");
 
 ## Env and services
 
-A test reads no env variable from the machine: `infra/env.ts`'s Resources get their defaults, and `env` sets the rest.
+A test reads no env variable from the machine: `config/env.ts`'s Resources get their defaults, and `env` sets the rest.
 
 ```ts
-const app = yield* testApp(Web, { env: { SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/T0/B0/x" } });
+const app = yield* testApp(entry, { env: { SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/T0/B0/x" } });
 ```
 
 `services` is a Layer over the entry's own: a stand-in for one of its services, e.g. an API client that talks to the network.
@@ -172,7 +172,7 @@ Here the [`Slack` service](6-services.md#your-own-services) is swapped for one t
 
 ```ts
 const posted: string[] = [];
-const app = yield* testApp(Web, {
+const app = yield* testApp(entry, {
 	services: Layer.succeed(Slack)({ post: (text) => Effect.sync(() => posted.push(text)) }),
 });
 ```
@@ -195,7 +195,7 @@ Under `it.effect`, a handler that sleeps (a retry's backoff, say) waits for `Tes
 
 ## In a browser
 
-Tests that drive a real browser, with Playwright, run against `space dev`. A page with a [live Query](./3-pages.md#live-queries) keeps a stream open for its updates, so Playwright's `waitForLoadState("networkidle")` never settles on it. Wait for what the page shows instead:
+Tests that drive a real browser, with Playwright, run against `space dev`. A page with a [live Query](3-pages.md#live-queries) keeps a stream open for its updates, so Playwright's `waitForLoadState("networkidle")` never settles on it. Wait for what the page shows instead:
 
 ```ts
 await page.goto("/issues");

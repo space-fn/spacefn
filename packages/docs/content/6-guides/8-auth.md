@@ -45,7 +45,7 @@ export default app(manifest, {
 });
 ```
 
-Add `AppUrl` and `AuthMail` from `infra/auth.ts` and `Crypt.Key` to the App's `uses`, set `APP_KEY` (`space key:generate`), which signs the mailed links, and `APP_URL` (the App's own address, which the mailed links start with) in `.env`, and run `space migrate`. With several databases, pick one with `space make:auth --db main`. In a Stack of several Apps, name the App that serves sign-in with `space make:auth --app web`: its Pages go to `app/web/routes/` and import from `#space/web/...`.
+`make:auth` writes `AppUrl` and `AuthMail` to `config/auth.ts`. Export `Crypt.Key` from `config/env.ts` too (`export const AppKey = Crypt.Key;`; `make:auth` prints this), set `APP_KEY` (`space key:generate`), which signs the mailed links, and `APP_URL` (the App's own address, which the mailed links start with) in `.env`, and run `space migrate`. With several databases, pick one with `space make:auth --db main`. In a Stack of several Apps, name the App that serves sign-in with `space make:auth --app web`: its Pages go to `app/web/routes/` and import from `#space/web/...`.
 
 `Auth.session({ user })` is the Auth Capability. Sessions live in a `sessions` table of the user Model's database: `id`, `user_id`, `expires_at` and `last_seen_at`. Only a hash of each token is stored, so a leaked table signs nobody in. Its options:
 
@@ -313,7 +313,7 @@ export const acceptInvite = (token: string) =>
 	Effect.map(Invite.verify(token), (claims) => claims.subject);
 ```
 
-HMAC-signed with a key derived from the App's `APP_KEY`, so `issue` and `verify` take no secret: list `Crypt.Key` in the App's `uses`. Each token has its purpose, an expiry and a unique `jti`. A link works until it expires unless you record its `jti` when it is used and refuse it the next time; `make:auth`'s reset link is tied to the user's current password instead, so it stops working once the password changes.
+HMAC-signed with a key derived from the App's `APP_KEY`, so `issue` and `verify` take no secret: export `Crypt.Key` from `config/`. Each token has its purpose, an expiry and a unique `jti`. A link works until it expires unless you record its `jti` when it is used and refuse it the next time; `make:auth`'s reset link is tied to the user's current password instead, so it stops working once the password changes.
 
 `space key:generate --rotate` moves the old key to `APP_PREVIOUS_KEYS`, and `verify` still takes the links it signed, so rotating doesn't break the links already sent.
 
@@ -323,7 +323,7 @@ HMAC-signed with a key derived from the App's `APP_KEY`, so `issue` and `verify`
 import { Effect } from "effect";
 import { Auth, OAuth, redirect } from "spacefn";
 
-import { GoogleClientId, GoogleClientSecret, Origin } from "#infra/env.ts";
+import { GoogleClientId, GoogleClientSecret, Origin } from "#config/env.ts";
 
 const google = Effect.gen(function* () {
 	return OAuth.google({

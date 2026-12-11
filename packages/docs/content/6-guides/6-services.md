@@ -8,20 +8,20 @@ spacefn gives every app five services for the things most apps need: small value
 
 Call them through their class, such as `yield* Kv.get(key)`. What backs them depends on where the app runs. `yield* Kv` gives the whole service, to pass around.
 
-| Service     | What it's for                           | Cloudflare                 | Bun                             |
-| ----------- | --------------------------------------- | -------------------------- | ------------------------------- |
-| `Kv`        | strings by key, with an optional expiry | Workers KV                 | the state database              |
-| `Blob`      | files and uploads                       | R2                         | a folder, `.space/data/blob`    |
-| `Queue`     | background jobs                         | Cloudflare Queues          | the state database              |
-| `Bus`       | change notices to live pages            | a Durable Object per topic | the state database, plus memory |
-| `RateLimit` | counting hits per key                   | a Durable Object per key   | the state database              |
-| `Lock`      | one holder at a time per key            | a Durable Object per key   | the state database              | DynamoDB |
+| Service     | What it's for                           | Bun                                     | Cloudflare                 |
+| ----------- | --------------------------------------- | --------------------------------------- | -------------------------- |
+| `Kv`        | strings by key, with an optional expiry | Redis                                   | Workers KV                 |
+| `Blob`      | files and uploads                       | object storage, or `.space/data/blob`   | R2                         |
+| `Queue`     | background jobs                         | Redis, and Postgres for the failed ones | Cloudflare Queues          |
+| `Bus`       | change notices to live pages            | Redis pub/sub                           | a Durable Object per topic |
+| `RateLimit` | counting hits per key                   | Redis                                   | a Durable Object per key   |
+| `Lock`      | one holder at a time per key            | Redis                                   | a Durable Object per key   |
 
 More are built on them: a [`Bucket`](#buckets) of your own, typed [`Cache`](#cache) entries and [Features](#features) on `Kv`, an [`Http`](#http) client and [encryption](#encryption). Email has its own service, `Mail`; see [Mail](7-jobs.md#mail).
 
 On Cloudflare, the Platform creates the KV namespace and the R2 bucket behind `Kv` and `Blob` for every App (R2 must be enabled on the account).
 
-On Bun, the web server, the Jobs and the schedule run in separate processes, so these services keep their data in a shared libSQL **state database**: `.space/data/state.db` locally, or `SPACE_STATE_URL` (and `SPACE_STATE_AUTH_TOKEN`) for a remote one. See [Deploying](../5-deployment/2-bun.md).
+On Bun, the web server, the Jobs and the schedule can run in separate processes, so these services keep their data in Redis at `REDIS_URL`, which they share. Without it, as locally, they keep it in memory and everything runs in one process. Blob is object storage at `AWS_BUCKET`, or a folder without it. See [Laravel Cloud](../5-deployment/1-laravel-cloud.md#what-to-attach).
 
 ## Kv
 
@@ -99,9 +99,9 @@ The size is needed up front: R2 takes a stream only with its length. A stream th
 
 ## Buckets
 
-`Blob` is one store every App shares. A bucket is a store of its own, a Resource declared in `infra/storage.ts`, that only the Apps listing it in `uses` can reach. Use one to keep users' files apart from an admin App, say:
+`Blob` is one store every App shares. A bucket is a store of its own, a Resource declared in `config/storage.ts`, that, in a Cloudflare Stack, only the Apps listing it in `uses` can reach. Use one to keep users' files apart from an admin App, say:
 
-```ts [infra/storage.ts]
+```ts [config/storage.ts]
 import { Bucket } from "spacefn";
 
 export const Attachments = Bucket.make("attachments");
@@ -129,7 +129,7 @@ It's the App's own path, relative to its origin, signed with `APP_KEY`; a link s
 
 A **direct upload** goes from the browser straight to the store, so a big file never passes through the App (a Worker can only take so much of a request body). Make the bucket with `directUploads`:
 
-```ts [infra/storage.ts]
+```ts [config/storage.ts]
 export const Videos = Bucket.make("videos", { directUploads: true });
 ```
 
@@ -196,7 +196,7 @@ export const complete = (todo: Todo) =>
 
 Requests that miss the same entry together share one run of `effect`: the others wait for it (up to 10 seconds) and read its result. That holds inside one isolate or process, so an expired entry costs one run per instance, not one per request.
 
-Every Platform keeps Kv across restarts, so a cache entry does too: Workers KV on Cloudflare, the state database on Bun.
+Every Platform keeps Kv across restarts, so a cache entry does too: Redis on Bun, Workers KV on Cloudflare. In memory, without `REDIS_URL`, it lasts as long as the process.
 
 For effect's `PersistedCache`, with an in-memory cache in front and concurrent lookups of a key run once, add `Cache.persistence` to the entry's `services`: it backs `effect/persistence` with the same Kv.
 
@@ -290,12 +290,12 @@ A secret the server reads but never sends, such as a two-factor secret, also tak
 secret: Crypt.encrypted(Schema.String, { context: "two_factors.secret", sensitive: true }),
 ```
 
-```ts [infra/env.ts]
+```ts [config/env.ts]
 export const AppKey = Crypt.Key;
 export const AppPreviousKeys = Crypt.PreviousKeys;
 ```
 
-List both in the App's `uses`. `space key:generate` writes a new `APP_KEY` to `.env`; `--rotate` moves the old one to `APP_PREVIOUS_KEYS`, which still decrypts what it encrypted. It writes `.env` only (a new one readable by you alone): set the same two values as secrets where the App deploys, or the deployed App can't read what the local one wrote. Every key in `APP_PREVIOUS_KEYS` must be a key: one that isn't stops `Crypt`, with an error that says which. An encrypted field can't be searched, since equal values encrypt differently. `Crypt.encrypt` and `Crypt.decrypt` cover other values. `testApp` gives each test App a fresh key unless `env` sets one.
+Export both from `config/`. `space key:generate` writes a new `APP_KEY` to `.env`; `--rotate` moves the old one to `APP_PREVIOUS_KEYS`, which still decrypts what it encrypted. It writes `.env` only (a new one readable by you alone): set the same two values as secrets where the App deploys, or the deployed App can't read what the local one wrote. Every key in `APP_PREVIOUS_KEYS` must be a key: one that isn't stops `Crypt`, with an error that says which. An encrypted field can't be searched, since equal values encrypt differently. `Crypt.encrypt` and `Crypt.decrypt` cover other values. `testApp` gives each test App a fresh key unless `env` sets one.
 
 ## Queue
 
@@ -303,7 +303,7 @@ List both in the App's `uses`. `space key:generate` writes a new `APP_KEY` to `.
 yield* CompleteTodo.dispatch({ todo }, { delay: "5 minutes" });
 ```
 
-A queue is a Resource, `export const Todos = Queue.make("todos")` in `infra/queues.ts`. Jobs run on it: an App dispatches to it when its `uses` lists it, and runs its Jobs when its entry lists them in `jobs`. See [Jobs, Events and the schedule](7-jobs.md).
+A queue is a Resource, `export const Todos = Queue.make("todos")` in `config/queues.ts`. Jobs run on it: an App dispatches to it, and runs its Jobs when its entry lists them in `jobs`. See [Jobs, Events and the schedule](7-jobs.md).
 
 ## Bus
 
@@ -367,19 +367,19 @@ if (Option.isSome(lock)) {
 }
 ```
 
-`ttl` is required: a holder that crashes keeps the Lock until it passes, and then it is free. Pick one longer than the work takes; nothing extends it. The Lock is on one source of truth, never on `Kv`, which can lag: a Durable Object per key on Cloudflare, the `space_lock` table in the state database on Bun, and memory in tests.
+`ttl` is required: a holder that crashes keeps the Lock until it passes, and then it is free. Pick one longer than the work takes; nothing extends it. The Lock is on one source of truth, never on `Kv`, which can lag: a Durable Object per key on Cloudflare, a key in Redis on Bun, and memory in tests.
 
 ## Your own services
 
 A service of your own is an Effect `Context.Service` with a layer. Put it in `lib/` when every feature can use it, or in its feature's `modules/` folder. Why a service and not a plain function? A test can swap it for a fake, and the type says which code needs it.
 
-Here the todo app posts to a Slack channel, over the `HttpClient` that `platform(manifest)` gives. The webhook URL is `Env.secret("SLACK_WEBHOOK_URL")` in `infra/env.ts`:
+Here the todo app posts to a Slack channel, over the `HttpClient` that `platform(manifest)` gives. The webhook URL is `Env.secret("SLACK_WEBHOOK_URL")` in `config/env.ts`:
 
 ```ts [lib/slack.ts]
 import { Context, Effect, Layer, Redacted } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { SlackWebhook } from "#infra/env.ts";
+import { SlackWebhook } from "#config/env.ts";
 
 export class Slack extends Context.Service<
 	Slack,

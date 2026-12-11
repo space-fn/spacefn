@@ -23,7 +23,7 @@ The guides build one app as they go: a todo list where people sign in, add todos
 | [Kit](11-kit.md)                           | The Kit's components, the Theme, forms, tables and the Shell              |
 | [Editor](12-editor.md)                     | The VS Code extension: Datastar, the Kit, tokens, navigation and commands |
 | [I18n](13-i18n.md)                         | Lang files, choosing the Locale, Overrides, Translated columns            |
-| [Several Apps](14-apps.md)                 | A Stack of several Apps: folders, `infra/`, `--app`, deploys              |
+| [Several Apps](../8-cloudflare/5-apps.md)  | Cloudflare: a Stack of several Apps, `--app`, deploys                     |
 | [Realtime](15-realtime.md)                 | Channels over RPC, SSE and WebSockets, broadcast, Presence                |
 | [Docs sites](16-docs.md)                   | Serve a folder of Markdown with the docs reader; Markdown in Pages        |
 

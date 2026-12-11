@@ -24,7 +24,7 @@ export default app(manifest, {
 });
 ```
 
-`manifest` is your folders as data, generated from `app/` into [`.space/`](../4-folders/7-space.md): the routes and pages, the `_middleware.ts` files, and the Resources `infra/app.ts` lists in the App's `uses`. It's a plain object, so the entry can filter it or add to it before passing it on.
+`manifest` is your folders as data, generated from `app/` into [`.space/`](../4-folders/7-space.md): the routes and pages, the `_middleware.ts` files, and the Resources `config/` exports. It's a plain object, so the entry can filter it or add to it before passing it on.
 
 As the todo app grows, its entry adds real mail, a Job and a nightly cleanup:
 
@@ -32,7 +32,7 @@ As the todo app grows, its entry adds real mail, a Job and a nightly cleanup:
 import { app, errorPage, MailDriver, resources, Schedule, staticFiles, telemetry } from "spacefn";
 import { platform } from "spacefn/platform";
 
-import { ResendKey } from "#infra/env.ts";
+import { ResendKey } from "#config/env.ts";
 import { CompleteTodo } from "#modules/todos/jobs.ts";
 import * as Todos from "#modules/todos/todos.ts";
 import { manifest } from "#space/manifest.ts";
@@ -60,18 +60,18 @@ The app's services, in order. Each layer can use the ones listed before it, and 
 | Piece                 | What it gives                                                                                                                                                                            |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `platform(manifest)`  | The Platform's `Kv`, `Blob`, `Queue`, `Bus`, `RateLimiter`, an `HttpClient`, and how databases connect. On Cloudflare also the Worker's vars and secrets as config, and `CloudflareEnv`. |
-| `resources(manifest)` | Every Resource the App uses: env variables from `infra/env.ts`, read and checked when the app starts; databases from `infra/db.ts`, migrated as `Database.make` says; queues.            |
+| `resources(manifest)` | Every Resource the App uses: env variables from `config/env.ts`, read and checked when the app starts; databases from `config/db.ts`, migrated as `Database.make` says; queues.          |
 | `telemetry(manifest)` | Traces, logs and metrics to [Observe](10-observe.md) when the App uses it, and over OTLP once `OTEL_EXPORTER_OTLP_ENDPOINT` is set.                                                      |
 
 Your own services go after them, so they can use everything above, as `MailDriver.resend(...)` does above. See [Your own services](6-services.md#your-own-services).
 
 Leave a piece out and it's gone: without `telemetry(...)` nothing is exported, and without `resources(manifest)` no env variable is read and no database connects.
 
-`spacefn/platform` is the same import on every Platform. The spacefn Vite plugin points it at the runtime of the Platform in `infra/app.ts`, such as `spacefn/cloudflare/runtime` or `spacefn/bun/runtime`.
+`spacefn/platform` is the same import on every Platform. The spacefn Vite plugin points it at `spacefn/bun/runtime`, or `spacefn/cloudflare/runtime` for a Cloudflare app.
 
 ## `jobs`, `listen` and `schedule`
 
-- **`jobs`**: the Job classes this App runs. The App consumes their queues, so each Job's queue must be in its `uses`. Other Apps can still dispatch them.
+- **`jobs`**: the Job classes this App runs. The App consumes their queues. In a Cloudflare Stack, each Job's queue must be in its `uses`, and other Apps can still dispatch them.
 - **`listen`**: `ShopCreated.listen([listeners])` for each Event the App reacts to.
 - **`schedule`**: what runs when, such as `Schedule.dailyAt("03:00").run(Todos.clearDone)`. Times are in UTC.
 
@@ -128,7 +128,7 @@ export default app(manifest, {
 | `trustTraceParent` | `false` | Whether a request's `traceparent` header continues the caller's trace.                                                                         |
 | `requestLog`       | `true`  | Whether each request writes a `Sent HTTP response` log line.                                                                                   |
 
-Set `trustProxy` to the number of proxies you control, such as `1` behind Caddy on a [Bun server](../5-deployment/2-bun.md), and no higher: a visitor could then pick their own address and get around the rate limits. Leave it unset on Cloudflare.
+Set `trustProxy` to the number of proxies you control, such as `1` behind a reverse proxy on a [server of your own](../5-deployment/1-laravel-cloud.md#other-hosts), and no higher: a visitor could then pick their own address and get around the rate limits. Leave it unset on Cloudflare.
 
 Another site may post to the app only when `csrf` lists its origin:
 

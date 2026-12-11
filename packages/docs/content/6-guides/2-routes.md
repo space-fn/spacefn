@@ -222,7 +222,7 @@ import { Effect, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { Unauthorized } from "spacefn";
 
-import { AdminKey } from "#infra/env.ts";
+import { AdminKey } from "#config/env.ts";
 
 /** Fails with a 401 unless the request carries the admin key. */
 export const requireAdmin = Effect.gen(function* () {

@@ -16,9 +16,9 @@ The examples follow a todo app: a Job completes a todo, another emails its owner
 
 ## Jobs
 
-A Job runs on a queue, a Resource declared in `infra/`:
+A Job runs on a queue, a Resource declared in `config/`:
 
-```ts [infra/queues.ts]
+```ts [config/queues.ts]
 import { Queue } from "spacefn";
 
 export const Todos = Queue.make("todos");
@@ -30,8 +30,8 @@ The Job is a class with a typed payload, the queue it runs on, and what it does:
 import { Effect } from "effect";
 import { Job, Mail, Model } from "spacefn";
 
-import { Todos } from "#infra/queues.ts";
-import { Emails } from "#infra/queue.ts";
+import { Todos } from "#config/queues.ts";
+import { Emails } from "#config/queue.ts";
 import { User } from "#modules/users/models.ts";
 
 import { DueMail } from "./mail.ts";
@@ -81,20 +81,20 @@ The payload's fields are Schemas, and `Model.ref(Todo)` for a row: the row is qu
 
 Rules worth knowing:
 
-- The App that dispatches lists the queue in `uses`, in `infra/app.ts`. Dispatching to a queue it doesn't use, or listing a Job whose queue it doesn't use, is a type error at `App.make`.
+- In a Cloudflare Stack, the App that dispatches lists the queue in `uses`. Dispatching to a queue it doesn't use, or listing a Job whose queue it doesn't use, is a type error at `App.make`.
 - A failing Job is retried until it has run `tries` times (default 3), then given up: moved to the queue's failed queue and logged. A run that never finished, because its process died, counts as a try too. A payload that doesn't fit the Job's fields (one queued before a deploy changed them) fails the same way every time, so it is moved to the failed queue on its first run. `backoff` is the wait before each retry: one duration, or one per retry with the last repeated. `dispatch` can override both, and `delay` holds the first run back. A `delay` past the Platform's own limit (12 hours on Cloudflare) still works for a Job: it is sent again, delayed, until it is due.
 - A run longer than the Job's `timeout` (default 1 minute) is interrupted and counts as failed, so one stuck Job doesn't hold up its queue.
 - Dispatched inside `Db.transaction`, a Job is sent once the transaction commits, so its worker finds the rows, and not at all when it rolls back. This goes for Jobs that listen to an Event too. If the send fails after the commit, the request fails while the rows stay.
 - The handler gets the run as a second argument: `run.attempts` is 1 on the first, `run.id` identifies the message in logs.
 - Several Jobs can share a queue. Delivery is at least once on every Platform, so a Job may run twice: make its handler safe for that. The same Job dispatched twice is queued twice, unless it is a Unique job (below). Where a second run would do harm (a charge, an email), have the handler check first, with a row or a `Kv` key it writes when done, or pass an `idempotencyKey` as `SendDueMail` does.
 
-On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Bun it is a table in the state database, and the jobs process runs it, one Job of a queue at a time unless the queue sets `concurrency`: a slow Job holds back the ones behind it on its queue, and another jobs process on the same state database adds a second at a time. A message whose process died is delivered again about a minute later.
+On Cloudflare the queue is a Cloudflare Queue, named `<stack>-<stage>-<name>`, consumed by the Worker of the App whose entry lists its Jobs. On Bun it is a list in Redis (memory without `REDIS_URL`), and the worker (`space work`) runs it, one Job of a queue at a time unless the queue sets `concurrency`: a slow Job holds back the ones behind it on its queue, and another worker on the same Redis adds a second at a time. A message whose process died is delivered again about a minute later.
 
 ### Concurrency
 
 A queue can cap how many of its Jobs run at once, for an API with a rate limit or a database that takes so many connections:
 
-```ts [infra/queues.ts]
+```ts [config/queues.ts]
 export const Thumbnails = Queue.make("thumbnails", { concurrency: 5 });
 ```
 
@@ -117,7 +117,7 @@ export class SyncShop extends Job.Class<SyncShop>("SyncShop")(
 const sent = yield* SyncShop.dispatch({ shopId }); // false: a duplicate, dropped
 ```
 
-`dispatch` takes a [Lock](./6-services.md#lock) on the key, and returns `false` without queuing anything when another holds it. The Lock is freed:
+`dispatch` takes a [Lock](6-services.md#lock) on the key, and returns `false` without queuing anything when another holds it. The Lock is freed:
 
 - when the Job is done, whether it succeeded or was given up (the default, `until: "done"`). Not between tries: a retry still holds it.
 - when the Job starts, with `until: "started"`, so a dispatch while it runs is queued again.
@@ -137,7 +137,7 @@ yield* Job.chain([new PackOrder({ order }), new ChargeOrder({ order }), new Ship
 
 Only the first Job is queued by `Job.chain`; the rest of the Chain rides along in its message. When a Job succeeds, its consumer queues the next on that Job's own queue, so each Job can be on a different queue. When one is given up (or dropped, because its rows are gone), the Chain stops there and `catch` is queued instead. The Job given up is kept as a [Failed Job](#failed-jobs) like any other.
 
-- The App that calls `Job.chain` needs the first Job's queue in its `uses`. The App that consumes a Job needs the next Job's queue as well, to queue it. When it is missing, queuing the next fails: the Job runs again, and once it is out of tries it is given up as a Failed Job, with the error. Add the binding, deploy, and retry it.
+- In a Cloudflare Stack, the App that calls `Job.chain` needs the first Job's queue in its `uses`, and the App that consumes a Job needs the next Job's queue as well, to queue it. When it is missing, queuing the next fails: the Job runs again, and once it is out of tries it is given up as a Failed Job, with the error. Add the binding, deploy, and retry it.
 - A Job whose next one couldn't be queued runs again, so make Jobs in a Chain safe to run twice.
 - Payloads are encoded when the Chain is made, so a bad one fails `Job.chain`, before anything is queued.
 - A Unique job can't be in a Chain: `Job.chain` throws. The Chain doesn't take its Lock.
@@ -174,7 +174,7 @@ A listener that is a Job runs in the background, like any Job. This one uses the
 ```ts [modules/todos/notify.ts]
 import { Job, Model } from "spacefn";
 
-import { Todos } from "#infra/queues.ts";
+import { Todos } from "#config/queues.ts";
 import { Slack } from "#lib/slack.ts";
 
 import { Todo } from "./models.ts";
@@ -242,7 +242,7 @@ export default app(manifest, {
 });
 ```
 
-- `run(effect)` runs an Effect at that time; `dispatch(Job, payload)` queues a Job, which then needs its queue in `uses` as any dispatch does.
+- `run(effect)` runs an Effect at that time; `dispatch(Job, payload)` queues a Job, which then needs its queue, as any dispatch does.
 - `Schedule.cron("0 3 * * MON-FRI")` takes five fields: minute, hour, day of month, month, day of week. Lists (`1,15`), ranges (`9-17`), steps (`*/5`) and names (`MON-FRI`, `JAN`) work; set the day of the month or the day of the week, not both: crons disagree on what the two together mean, so `Schedule.cron` refuses them. For either day use two schedules. The helpers are `everyMinute`, `everyFiveMinutes`, `everyTenMinutes`, `everyFifteenMinutes`, `everyThirtyMinutes`, `hourly`, `hourlyAt(minute)`, `daily`, `dailyAt("HH:MM")`, `weeklyOn("monday", "HH:MM")` and `monthlyOn(day, "HH:MM")`.
 - Times are UTC unless given `.timezone(...)`. A task with a timezone keeps its local time through daylight saving changes: the Platforms trigger in UTC, so it gets a trigger for each offset its timezone has in a year, and runs on the one that is right that day. On the day of a change, a task set inside the hour that is skipped or repeated may miss that run or run twice.
 - In a cron expression the days of the week count from 0 for Sunday (7 is Sunday too), on every Platform. Cloudflare counts from 1, so the deploy writes the days as names.
@@ -252,7 +252,7 @@ On Cloudflare these are Cron Triggers on the Worker. On Bun the schedule process
 
 What keeps a task from running twice differs by Platform:
 
-- **Bun** claims each minute in the state database, so processes that share it run a task once between them, and a task still running when it is due again skips that run, with a warning.
+- **Bun** claims each minute in Redis, so processes that share it run a task once between them, and a task still running when it is due again skips that run, with a warning.
 - **Cloudflare** runs a trigger that is delivered twice once: the first delivery claims it in the RateLimiter. A task slower than its interval does run beside itself.
 
 So keep a task shorter than its interval and safe to run twice, or have it only dispatch a Job.
@@ -284,7 +284,7 @@ Until you add a driver, the Platforms send nothing: in `space dev` each message 
 ```ts [app/entry.ts]
 import { MailDriver } from "spacefn";
 
-import { ResendKey } from "#infra/env.ts";
+import { ResendKey } from "#config/env.ts";
 
 export default app(manifest, {
 	services: [
@@ -328,7 +328,7 @@ yield* Mail.send(new ExportMail({ key }), { to: user.email, cc: "archive@example
 import { Schema } from "effect";
 import { Mail, Mailable } from "spacefn";
 
-import { Exports } from "#infra/bucket.ts";
+import { Exports } from "#config/storage.ts";
 
 export class ExportMail extends Mailable.Class<ExportMail>("ExportMail")(
 	{ key: Schema.String },
@@ -348,16 +348,16 @@ export class ExportMail extends Mailable.Class<ExportMail>("ExportMail")(
 
 ### Mailers
 
-`MailDriver.cloudflare` and `MailDriver.ses` send from your own domain, which a **Mailer** declares, in `infra/`, with a name of its own. List it in the App's `uses`:
+`MailDriver.cloudflare` and `MailDriver.ses` send from your own domain, which a **Mailer** declares, in `config/`, with a name of its own:
 
-```ts [infra/mail.ts]
+```ts [config/mail.ts]
 import { Mailer } from "spacefn";
 
 export const Outgoing = Mailer.make("outgoing", { domain: "mail.example.com" });
 ```
 
 ```ts [app/entry.ts]
-import { Outgoing } from "#infra/mail.ts";
+import { Outgoing } from "#config/mail.ts";
 
 export default app(manifest, {
 	services: [
@@ -394,7 +394,7 @@ Resend takes an idempotency key; Cloudflare, SES and SMTP don't. With them, a se
 A Mailable that names a queue in its class options can be sent later:
 
 ```ts [modules/todos/mail.ts]
-import { Todos } from "#infra/queue.ts";
+import { Todos } from "#config/queue.ts";
 
 export class DueMail extends Mailable.Class<DueMail>("DueMail")(
 	{ name: Schema.String, title: Schema.String },
@@ -408,13 +408,13 @@ yield* Mail.queue(new DueMail({ name, title }), { to: user.email, delay: "10 min
 
 `Mail.queue` encodes the mail's fields and queues them with its recipients; a Job renders and sends it when it runs. `space gen` builds that Job, one per queue the Mailables name, and the App that uses the queue runs it: there is nothing to list in `jobs`. The options take `to`, `cc`, `bcc`, and `delay` and `tries` like a Job's `dispatch`. Each send's idempotency key is the queue message's id, so Resend mails it once however often the Job runs. `Mail.queue` on a Mailable whose class names no queue is a type error. `Mail.send` sends any Mailable now, queue or not.
 
-`space make:mailable <Name> --queued` writes a Mailable that names the queue of `infra/queue.ts` (`--queue` picks one of several). `make:mail` is its old name, deprecated.
+`space make:mailable <Name> --queued` writes a Mailable that names the queue of `config/queue.ts` (`--queue` picks one of several). `make:mail` is its old name, deprecated.
 
 ### Receiving mail
 
-An **Inbox** takes mail sent to its addresses and hands each one to a handler. Declare it in `infra/` on a subdomain of its own, whose MX records become the Inbox's:
+An **Inbox** takes mail sent to its addresses and hands each one to a handler. Declare it in `config/` on a subdomain of its own, whose MX records become the Inbox's:
 
-```ts [infra/mail.ts]
+```ts [config/mail.ts]
 import { Inbox } from "spacefn";
 
 export const Support = Inbox.make("support", {
@@ -428,7 +428,7 @@ Its handler goes in the entry's `inboxes`:
 ```ts [app/entry.ts]
 import { Effect } from "effect";
 
-import { Support } from "#infra/mail.ts";
+import { Support } from "#config/mail.ts";
 
 const support = Support.handle((mail) =>
 	Effect.gen(function* () {

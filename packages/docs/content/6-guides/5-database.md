@@ -28,9 +28,9 @@ database/main/
 
 ## `Database.make`
 
-Each database is a Resource declared in `infra/db.ts`. It says how the database is reached and when it migrates. An App gets it by listing it in its `uses` in `infra/app.ts`:
+Each database is a Resource declared in `config/db.ts`. It says how the database is reached and when it migrates:
 
-```ts [infra/db.ts]
+```ts [config/db.ts]
 import { Database } from "spacefn";
 
 export const Main = Database.make("main", { driver: "d1", migrateOn: "startup" });
@@ -295,7 +295,7 @@ An **Attachment** is a file on a Model: a JSON column, `{ key, filename, size, c
 ```ts [modules/users/models.ts]
 import { Model } from "spacefn";
 
-import { Uploads } from "#infra/storage.ts";
+import { Uploads } from "#config/storage.ts";
 
 export class User extends Model.Class<User>("User")(
 	{
@@ -512,45 +512,24 @@ On Bun, a libSQL database without a URL is a local file, `.space/data/<name>.db`
 
 A database with `dialect: "postgres"` is Postgres everywhere: in development, in tests and in production. Its migrations, Models and factories are the same code as on SQLite; the schema builder writes Postgres types (`boolean`, `timestamptz`, `jsonb`, `bytea`), and `Model.Bool` reads either kind of boolean.
 
-```ts [infra/db.ts]
+```ts [config/db.ts]
 export const Main = Database.make("main", { dialect: "postgres", migrateOn: "startup" });
 ```
 
-- **`DB_MAIN_URL`**, `postgres://user:password@host:5432/db`, is read from `.env` locally and from `.env.<stage>` or the environment on deploy. Neon, Supabase, RDS and any other server work the same. A Worker can't keep a pool, so on Cloudflare the deploy puts a Hyperdrive connection in front of that URL: it pools and caches the Worker's connections, and the password stays out of the Worker's env.
+- **`DATABASE_URL`**, `postgres://user:password@host:5432/db`, is the main database's URL (`DATABASE_URL_<NAME>` for another), read from `.env` locally and from the environment on deploy. Without it, the app uses PGlite in `.space/`. Neon, Supabase, RDS and any other server work the same. A Worker can't keep a pool, so on Cloudflare the deploy puts a Hyperdrive connection in front of that URL: it pools and caches the Worker's connections, and the password stays out of the Worker's env.
 - **Values** come back in SQLite's shapes, so the same code reads either: timestamps as ISO strings (`infinity` and `-infinity` as those words), `json` and `jsonb` as JSON text, `bigint` and `numeric` as numbers. A `bigint` past 2^53 or a `numeric` of more than 15 digits stays exact as a string, which a `number` field refuses: type that column `string`. SQLite has no exact integer past 2^53 (libSQL fails on one, D1 rounds it), so store such a value as text there.
 - **Tests** run on pglite, Postgres compiled to WebAssembly, in memory: `testApp` gives each test a fresh database with the migrations applied, so no server is needed. Add `@effect/sql-pglite` as a dev dependency.
 - **`space migrate`** and its commands work on Postgres too; `migrate:fresh` drops the tables of the connection's schema.
 
-### A Neon project from the deploy
+### Hosted Postgres
 
-spacefn doesn't create Postgres servers, but Alchemy can: add `@alchemy.run/neon`, set `NEON_API_KEY`, and [bind](../5-deployment/4-infrastructure.md#raw-alchemy-resources) the project to the App under the database's name. On Cloudflare, bind a Hyperdrive in front of it as `DB_MAIN`; on Bun, bind its URL as `DB_MAIN_URL`:
-
-```ts [infra/app.ts]
-import * as CF from "@alchemy.run/cloudflare";
-import * as Neon from "@alchemy.run/neon";
-
-const project = Neon.Project("MAIN");
-
-// Cloudflare
-export const Web = App.make("web", {
-	uses: [Main],
-	bind: { DB_MAIN: CF.Hyperdrive.Connection("MAIN", { origin: project.origin }) },
-});
-
-// Bun
-export const Web = App.make("web", {
-	uses: [Main],
-	bind: { DB_MAIN_URL: project.connectionUri },
-});
-```
-
-Locally, set `DB_MAIN_URL` to a branch of it or a local Postgres.
+Laravel Cloud's Postgres, Neon, Supabase and RDS all work the same: set the database's URL and deploy. On Cloudflare, Alchemy can create a Neon project and put Hyperdrive in front of it; see [Infrastructure](../8-cloudflare/3-infrastructure.md#raw-alchemy-resources).
 
 ## Databases the app opens
 
 Some apps have many databases of one shape, such as one per customer team. Why? Each team's data is then apart from the others', and can be moved or deleted on its own. Write the shape once as a folder in `database/`, with `open: "manual"`:
 
-```ts [infra/db.ts]
+```ts [config/db.ts]
 export const Team = Database.make("team", {
 	driver: "libsql",
 	migrateOn: "startup",
