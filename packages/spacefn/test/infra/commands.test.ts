@@ -291,6 +291,6 @@ describe("space check", () => {
 	it("fails readably when there is no app", async () => {
 		const checks = await checkProject(root);
 		expect(checks.at(-1)).toMatchObject({ level: "fail" });
-		expect(checks.at(-1)!.message).toContain("No infra/app.ts or config/ found");
+		expect(checks.at(-1)!.message).toContain("No app/, config/ or infra/app.ts found");
 	});
 });

@@ -10,6 +10,16 @@ import { gen, type StackConfig } from "spacefn/internal/codegen";
 import { devApp, loadInfra } from "../../src/infra/load-infra.ts";
 import { addObserve, fixtureApp, space } from "./fixture.ts";
 
+it("boots a Bun App with no Resources from app/ alone", async () => {
+	const app = await fixtureApp("lightningcss");
+	try {
+		const stack = await Effect.runPromise(loadInfra(app.root));
+		expect(stack.apps).toMatchObject([{ name: "lightningcss", platform: "bun", uses: [] }]);
+	} finally {
+		await app.cleanup();
+	}
+});
+
 it("boots a Bun App from config/, naming every missing env variable at once", async () => {
 	const app = await fixtureApp("starter");
 	try {
