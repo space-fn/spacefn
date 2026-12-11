@@ -1,4 +1,4 @@
-import ShopDb from "#space/db/shop.ts";
+import { ShopDb } from "#config/db.ts";
 
 import { Product } from "./models.ts";
 

@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { Model } from "spacefn";
 
-import Db from "#space/db/main.ts";
+import { Main } from "#config/db.ts";
 
 export const Plan = Schema.Literals(["free", "pro"]);
 export type Plan = typeof Plan.Type;
@@ -19,7 +19,7 @@ export class Workspace extends Model.Class<Workspace>("Workspace")(
 		createdAt: Model.CreatedAt,
 		updatedAt: Model.UpdatedAt,
 	},
-	{ table: "workspaces", db: Db },
+	{ table: "workspaces", db: Main },
 ) {
 	static members = Model.hasMany(() => Member);
 }
@@ -34,7 +34,7 @@ export class Member extends Model.Class<Member>("Member")(
 		createdAt: Model.CreatedAt,
 		updatedAt: Model.UpdatedAt,
 	},
-	{ table: "members", db: Db },
+	{ table: "members", db: Main },
 ) {
 	static workspace = Model.belongsTo(() => Workspace);
 }
@@ -50,7 +50,7 @@ export class Invite extends Model.Class<Invite>("Invite")(
 		createdAt: Model.CreatedAt,
 		updatedAt: Model.UpdatedAt,
 	},
-	{ table: "invites", db: Db },
+	{ table: "invites", db: Main },
 ) {
 	static workspace = Model.belongsTo(() => Workspace);
 }

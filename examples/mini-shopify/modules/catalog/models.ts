@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { Model } from "spacefn";
 
-import ShopDb from "#space/db/shop.ts";
+import { ShopDb } from "#config/db.ts";
 
 /** A product, in its shop's own database. */
 export class Product extends Model.Class<Product>("Product")(

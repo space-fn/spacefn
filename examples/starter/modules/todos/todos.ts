@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 
+import { Main } from "#config/db.ts";
 import { Greeting } from "#config/env.ts";
-import MainDb from "#space/db/main.ts";
 
 import { Todo } from "./models.ts";
 
@@ -15,4 +15,4 @@ export const list = Todo.query().orderBy(Todo.id.asc()).get();
 export const add = ({ title }: { readonly title: string }) => Todo.create({ title, done: false });
 
 /** Marks a todo done, or not done, in one statement: `database/main/queries/toggle-todo.sql`. */
-export const toggle = ({ id }: { readonly id: number }) => MainDb.toggleTodo({ id });
+export const toggle = ({ id }: { readonly id: number }) => Main.toggleTodo({ id });

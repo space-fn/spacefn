@@ -1,9 +1,9 @@
 import { Effect, Option, Redacted, Schema } from "effect";
 import { Job, Kv } from "spacefn";
 
+import { Main } from "#infra/db.ts";
 import { ApiKey, Greeting } from "#infra/env.ts";
 import { Jobs } from "#infra/queue.ts";
-import MainDb from "#space/db/main.ts";
 
 /** Where the last job was sent from. */
 const LastJob = Kv.make("job", { value: Schema.String });
@@ -17,10 +17,10 @@ export class RecordJob extends Job.Class<RecordJob>("RecordJob")(
 
 /** A note added on each visit, then what every binding holds. */
 export const overview = Effect.gen(function* () {
-	yield* MainDb.addNote({ text: "hi" });
+	yield* Main.addNote({ text: "hi" });
 	return {
 		greeting: yield* Greeting,
-		notes: Option.getOrThrow(yield* MainDb.countNotes()).n,
+		notes: Option.getOrThrow(yield* Main.countNotes()).n,
 		job: Option.getOrElse(yield* LastJob.get(), () => "none"),
 		secretLength: Redacted.value(yield* ApiKey).length,
 	};
