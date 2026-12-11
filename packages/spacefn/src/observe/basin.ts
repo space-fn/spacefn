@@ -123,7 +123,7 @@ export interface BasinOptions {
 	readonly token: string;
 	/** The Iceberg namespace the tables are in. Default: `observe`. */
 	readonly namespace?: string | undefined;
-	readonly fetch?: typeof fetch;
+	readonly fetch?: (...args: Parameters<typeof fetch>) => Promise<Response>;
 }
 
 /** R2 SQL's values are inline, as ClickHouse's are. */

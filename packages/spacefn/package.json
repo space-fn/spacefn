@@ -179,6 +179,7 @@
 		"icons": "node src/infra/icons/generate.ts"
 	},
 	"dependencies": {
+		"@effect/platform-bun": "catalog:",
 		"@effect/platform-node": "^4.2.1",
 		"@effect/sql-d1": "^4.2.1",
 		"@effect/sql-libsql": "^4.2.1",
@@ -208,6 +209,7 @@
 		"effect": "catalog:",
 		"esbuild": "catalog:",
 		"miniflare": "catalog:",
+		"redis": "catalog:",
 		"sharp": "^0.35.5",
 		"spacefn-docs": "workspace:*",
 		"tsdown": "catalog:",
@@ -222,6 +224,7 @@
 		"@effect/sql-pglite": "^4.2.1",
 		"alchemy": "2.0.0-beta.88",
 		"effect": "^4.2.1",
+		"redis": "^6.3.1",
 		"sharp": "^0.35.5",
 		"vite": "^8.3.8"
 	},
@@ -239,6 +242,9 @@
 			"optional": true
 		},
 		"alchemy": {
+			"optional": true
+		},
+		"redis": {
 			"optional": true
 		},
 		"sharp": {

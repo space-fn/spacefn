@@ -89,7 +89,7 @@ const quote = (value: unknown) =>
 export const clickhouseStore = (
 	url: string,
 	ttlDays = 30,
-	options: { readonly fetch?: typeof fetch } = {},
+	options: { readonly fetch?: (...args: Parameters<typeof fetch>) => Promise<Response> } = {},
 ): Store => {
 	const send = options.fetch ?? fetch;
 	const { base, database, auth } = parseUrl(url);

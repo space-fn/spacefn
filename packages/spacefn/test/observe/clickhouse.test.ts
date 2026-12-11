@@ -112,7 +112,10 @@ describe.skipIf(!hasDocker)("clickhouseStore", () => {
 		() =>
 			Effect.gen(function* () {
 				let failed = false;
-				const flaky: typeof fetch = (input, init) => {
+				const flaky = (
+					input: Parameters<typeof fetch>[0],
+					init?: Parameters<typeof fetch>[1],
+				): Promise<Response> => {
 					if (!failed && (input as string).includes("INSERT+INTO+logs")) {
 						failed = true;
 						return Promise.resolve(new Response("Too many parts", { status: 500 }));
