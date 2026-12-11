@@ -1,6 +1,6 @@
 # spacefn
 
-The full-stack TypeScript framework on Effect: you write the app in folders of conventions, spacefn writes the wiring, and Alchemy deploys it.
+The full-stack TypeScript framework on Effect: you write the app in folders of conventions and spacefn writes the wiring. By default it runs on Bun and deploys to Laravel Cloud; Cloudflare is opt-in through `spacefn/cloudflare`.
 
 ## Language
 
@@ -9,23 +9,39 @@ Something the app uses without caring where it runs, such as Kv, Blob, Queue, Db
 _Avoid_: feature, driver, adapter
 
 **Platform**:
-Where the app runs, Cloudflare Workers or a Bun server in Docker, as a package that provides every **Capability** and the Alchemy resources behind them.
+Where the app runs and what provides every **Capability**: **Bun**, the default, or **Cloudflare**, opted into through `spacefn/cloudflare`.
 _Avoid_: target, runtime, provider, deployment target
 
-**State database**:
-The libSQL database where the Bun **Platform** keeps Kv, Queue, Lock, RateLimiter, Bus and Presence, shared by an **App**'s web, queue and cron processes.
-_Avoid_: state store, internal db
+**Bun**:
+The default **Platform**: a Bun server deployed to Laravel Cloud, whose **Capabilities** run on the managed services Laravel Cloud attaches and reads from `.env`.
+_Avoid_: Node platform, self-hosted, Docker platform
+
+**Cloudflare**:
+The opt-in **Platform** under `spacefn/cloudflare`: Workers deployed by Alchemy from an `infra/` Stack, the only **Platform** with several **Apps**, Durable Objects and Workflows.
+_Avoid_: Workers platform, edge
+
+**Laravel Cloud**:
+The host the **Bun** **Platform** targets: it builds the repo, runs `bun space` commands as web, worker and scheduled processes, and attaches Postgres, Valkey and object storage through env variables.
+_Avoid_: Cloud, LC, the host
+
+**Worker**:
+The long-running `bun space work` process on **Bun** that runs the **Queue** consumers and the schedule, run by **Laravel Cloud** as a background process or worker cluster.
+_Avoid_: queue worker, daemon, job runner
+
+**Native client**:
+The platform's own client behind a **Capability**, such as Effect's `Redis` service, Bun's `RedisClient`, a database's `PgClient` or a Bucket's `S3Client`, which an App reaches through the **Capability**'s declaration for what spacefn doesn't wrap, giving up portability.
+_Avoid_: raw client, driver, underlying client, escape hatch
 
 **App**:
-One deployable unit of a project (one Worker or container), declared in `infra/app.ts` with its routes, its entry and the **Resources** it may use; a project can have several.
-_Avoid_: service, worker, deployment
+One deployable unit of a project. On **Bun** a project is one implicit **App**; on **Cloudflare** a project can declare several with `App.make` in `infra/app.ts`, each with its routes, its entry and the **Resources** it may use.
+_Avoid_: service, deployment
 
 **Resource**:
-A thing an **App** uses that exists outside its code, such as a database, queue or bucket, declared as a typed value in `infra/` and backed by whatever the **Platform** provides.
+A thing an **App** uses that exists outside its code, such as a database, queue, bucket or env variable, declared once as a typed value in `config/` and backed by whatever the **Platform** provides, on **Bun** from `.env`.
 _Avoid_: binding, infrastructure item
 
 **Database set**:
-A **Resource** holding many SQLite databases that share one schema and its migrations, each opened by a typed key and created the first time it is opened.
+A **Cloudflare**-only **Resource** holding many SQLite databases that share one schema and its migrations, each opened by a typed key and created the first time it is opened.
 _Avoid_: tenant database, namespace, shard, database pool
 
 **Query**:
@@ -45,8 +61,8 @@ A Schema class for one table of one database, declared in its module, that reads
 _Avoid_: entity, record, repository
 
 **Job**:
-A Schema class for work done later on a **Queue** **Resource**, carrying its own handler, dispatched from server code and run by the **Apps** that list it.
-_Avoid_: task, message, worker
+A Schema class for work done later on a **Queue** **Resource**, carrying its own handler, dispatched from server code and run by the **Worker** on **Bun**.
+_Avoid_: task, message
 
 **Event**:
 A Schema class for something that happened, dispatched once and handled by every listener the **App**'s entry wires to it.
@@ -57,11 +73,11 @@ A route file that default-exports a typed HTTP handler for callers other than **
 _Avoid_: controller, API route, handler
 
 **Observe**:
-The built-in observability dashboard: an **App** that `Observe.make()` in `infra/` adds to the Stack, which every other **App** reports its traces, exceptions, logs and metrics to over OTLP.
+The built-in observability dashboard, added with `Observe.make()`, which receives the **App**'s traces, exceptions, logs and metrics over OTLP. On **Bun** it is served by the **App** itself; on **Cloudflare** it is an **App** of its own in the Stack.
 _Avoid_: telescope, monitor, APM
 
 **Telemetry store**:
-The **Capability** where **Observe** keeps traces, logs and metrics: Basin on Cloudflare, SQLite on Bun and in `space dev`, or ClickHouse on Bun when the Stack opts in.
+The **Capability** where **Observe** keeps traces, logs and metrics: Postgres on **Bun** (PGlite in `space dev`), Basin on **Cloudflare**.
 _Avoid_: analytics database, warehouse, sink
 
 **Exception group**:
@@ -167,11 +183,11 @@ A Schema class for one kind of email, carrying its fields, subject, view and att
 _Avoid_: email template, message
 
 **Mailer**:
-The **Resource** an **App** sends mail through from its own domain: a sending subdomain and `send_email` binding on Cloudflare, an SES identity on AWS.
+The **Resource** an **App** sends mail through from its own domain: Resend or SES over HTTP on **Bun**, a sending subdomain and `send_email` binding on **Cloudflare**, or the log in `space dev`.
 _Avoid_: sender, mail domain, transport
 
 **Inbox**:
-The **Resource** that receives mail sent to some addresses on the **App**'s domain (one address, several, or `*@` for all) and hands each message to the handler the entry lists.
+The **Resource** that receives mail sent to some addresses on the **App**'s domain and hands each message to the handler the entry lists: from the mail provider's signed inbound webhook on **Bun**, from email routing on **Cloudflare**.
 _Avoid_: mailbox, email route, inbound address
 
 **Received mail**:
@@ -231,7 +247,7 @@ _Avoid_: presigned upload, client upload
 ### Jobs
 
 **Failed job**:
-A **Job** given up after its tries, kept on its queue's failed queue (for 14 days on Cloudflare and AWS) until it is retried or forgotten.
+A **Job** given up after its tries, kept until it is retried or forgotten: in a Postgres table on **Bun**, on its queue's failed queue for 14 days on **Cloudflare**.
 _Avoid_: dead letter, dead job, errored job
 
 **Chain**:
@@ -245,7 +261,7 @@ _Avoid_: deduplicated job, debounced job, singleton
 ### Coordination
 
 **Lock**:
-A **Capability** that lets one holder at a time own a key until it releases it or its time passes, with one source of truth on every **Platform**.
+A **Capability** that lets one holder at a time own a key until it releases it or its time passes, with one source of truth on every **Platform** (Valkey on **Bun**).
 _Avoid_: mutex, cache lock (a Lock isn't on Kv), semaphore
 
 ### Requests

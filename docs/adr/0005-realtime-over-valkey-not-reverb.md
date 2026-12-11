@@ -1,0 +1,3 @@
+# Realtime over Valkey, not managed Reverb
+
+On **Bun**, **Channels** are served by the App's own web processes (Effect RPC by default, or SSE or WebSocket through `@effect/platform-bun`'s server). Messages fan out across replicas through publish and subscribe on Effect's `Redis` service, and **Presence** lives in Valkey hashes kept fresh by heartbeats. Laravel Cloud's managed Reverb speaks the Pusher protocol. Using it would mean a second client protocol beside **Cloudflare**'s, a separate paid resource, and **Channel** `access` checks moved into a Pusher auth endpoint, all for scaling that Valkey fan-out already gives.
