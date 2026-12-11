@@ -132,38 +132,39 @@ Raised when the App starts or while it runs.
 
 ## Commands
 
-| Code                   | What it means                                                                                                                   |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `SCAN_IO`              | `space gen` could not read a file or folder of the App.                                                                         |
-| `GEN_WRITE`            | `space gen` could not write into `.space/`.                                                                                     |
-| `MAKE`                 | A `make:` command can't write what was asked: the name can't be used or is taken, or the module or database isn't there.        |
-| `CONSOLE_LOAD`         | A file in `console/` threw while it was loaded.                                                                                 |
-| `CONSOLE_DEFAULT`      | A file in `console/` doesn't default-export a `Console.command`.                                                                |
-| `CONSOLE_ARGS`         | A console command got arguments that don't fit its flags.                                                                       |
-| `JOBS_FAILED`          | `space jobs:failed` or `jobs:retry` has no state database to read, wasn't told which Jobs, or found no failed Job with that id. |
-| `REPL_LOCAL_DB`        | `space repl` found no local file for a D1 or Durable Object database: run `space dev` once.                                     |
-| `REPL_STAGE`           | `space repl --stage` reaches Postgres and libSQL only, and a database of the App uses another driver.                           |
-| `REPL_STAGE_URL`       | `space repl --stage` found no `<BINDING>_URL` for a database in the stage's env file.                                           |
-| `REPL_READ_ONLY`       | A `space repl --stage` session ran a write: start it with `--write` to change data.                                             |
-| `DEV_PORT_INVALID`     | `--port` is not a number from 0 to 65535.                                                                                       |
-| `DEV_PORT_UNAVAILABLE` | `space dev` can't listen on the port: something else has it.                                                                    |
-| `BUILD_TEST_MODE`      | A build was started with `--mode test`, which would ship the memory Platform.                                                   |
-| `DEPLOY_ENV_INVALID`   | A deploy was stopped because the App can't start with the stage's variables.                                                    |
-| `DEPLOY_ENV_RESERVED`  | On Cloudflare, a variable has the name of one of the Worker's bindings (`KV`, `BLOB`, a database's or a queue's).               |
-| `DEPLOY_BIND_RESERVED` | On Cloudflare, an App's `bind` names a binding spacefn makes (`KV`, `BLOB`, a database's or a queue's).                         |
-| `DEPLOY_BIND_VALUE`    | On Bun, an App's `bind` gives something other than a string: bind its URL.                                                      |
-| `DEPLOY_DOMAIN_SHARED` | On Cloudflare, two Apps would deploy to the `domain` of one Platform: give each App its own.                                    |
-| `DEPLOY_WAF_DOMAIN`    | On Cloudflare, `waf` is set on a Platform with no `domain` to protect.                                                          |
-| `DEPLOY_WAF_SHARED`    | On Cloudflare, two Apps of the Stack would set the WAF rules of one zone: set `waf` on one of them.                             |
-| `DEPLOY_ZONE_MISSING`  | On Cloudflare, no zone in the account holds the `domain` that `waf` protects.                                                   |
-| `DEPLOY_INBOX_APEX`    | On Cloudflare, an Inbox's domain is the zone itself: receive on a subdomain, or pass `apex: true`.                              |
-| `DEPLOY_UNHEALTHY`     | On Bun, the new container didn't pass its health check: `docker logs <container>` says why.                                     |
-| `UPGRADE_NO_APP`       | `space upgrade` can't read `package.json`: run it from the app's root.                                                          |
-| `UPGRADE_NO_SPACEFN`   | `spacefn` isn't in `package.json`.                                                                                              |
-| `UPGRADE_LOOKUP`       | `space upgrade` can't read spacefn's latest release from the registry.                                                          |
-| `UPGRADE_UNEDITABLE`   | A dependency to upgrade is not a version or range (a `workspace:` or `catalog:` one, say).                                      |
-| `UPGRADE_FAILED`       | A step of the upgrade exited with an error; `package.json` and the lockfile are put back.                                       |
-| `UPGRADE_INCOMPLETE`   | After the install, a package is not at the version the upgrade asked for.                                                       |
+| Code                   | What it means                                                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `SCAN_IO`              | `space gen` could not read a file or folder of the App.                                                                  |
+| `GEN_WRITE`            | `space gen` could not write into `.space/`.                                                                              |
+| `MAKE`                 | A `make:` command can't write what was asked: the name can't be used or is taken, or the module or database isn't there. |
+| `CONSOLE_LOAD`         | A file in `console/` threw while it was loaded.                                                                          |
+| `CONSOLE_DEFAULT`      | A file in `console/` doesn't default-export a `Console.command`.                                                         |
+| `CONSOLE_ARGS`         | A console command got arguments that don't fit its flags.                                                                |
+| `JOBS_FAILED`          | `space jobs:retry` or `jobs:forget` wasn't told which Jobs, or found no failed Job with that id.                         |
+| `SCHEDULE_RUN`         | `space schedule:run` got a task name or number the App doesn't schedule.                                                 |
+| `REPL_LOCAL_DB`        | `space repl` found no local file for a D1 or Durable Object database: run `space dev` once.                              |
+| `REPL_STAGE`           | `space repl --stage` reaches Postgres and libSQL only, and a database of the App uses another driver.                    |
+| `REPL_STAGE_URL`       | `space repl --stage` found no `<BINDING>_URL` for a database in the stage's env file.                                    |
+| `REPL_READ_ONLY`       | A `space repl --stage` session ran a write: start it with `--write` to change data.                                      |
+| `DEV_PORT_INVALID`     | `--port` is not a number from 0 to 65535.                                                                                |
+| `DEV_PORT_UNAVAILABLE` | `space dev` can't listen on the port: something else has it.                                                             |
+| `BUILD_TEST_MODE`      | A build was started with `--mode test`, which would ship the memory Platform.                                            |
+| `DEPLOY_ENV_INVALID`   | A deploy was stopped because the App can't start with the stage's variables.                                             |
+| `DEPLOY_ENV_RESERVED`  | On Cloudflare, a variable has the name of one of the Worker's bindings (`KV`, `BLOB`, a database's or a queue's).        |
+| `DEPLOY_BIND_RESERVED` | On Cloudflare, an App's `bind` names a binding spacefn makes (`KV`, `BLOB`, a database's or a queue's).                  |
+| `DEPLOY_BIND_VALUE`    | On Bun, an App's `bind` gives something other than a string: bind its URL.                                               |
+| `DEPLOY_DOMAIN_SHARED` | On Cloudflare, two Apps would deploy to the `domain` of one Platform: give each App its own.                             |
+| `DEPLOY_WAF_DOMAIN`    | On Cloudflare, `waf` is set on a Platform with no `domain` to protect.                                                   |
+| `DEPLOY_WAF_SHARED`    | On Cloudflare, two Apps of the Stack would set the WAF rules of one zone: set `waf` on one of them.                      |
+| `DEPLOY_ZONE_MISSING`  | On Cloudflare, no zone in the account holds the `domain` that `waf` protects.                                            |
+| `DEPLOY_INBOX_APEX`    | On Cloudflare, an Inbox's domain is the zone itself: receive on a subdomain, or pass `apex: true`.                       |
+| `DEPLOY_UNHEALTHY`     | On Bun, the new container didn't pass its health check: `docker logs <container>` says why.                              |
+| `UPGRADE_NO_APP`       | `space upgrade` can't read `package.json`: run it from the app's root.                                                   |
+| `UPGRADE_NO_SPACEFN`   | `spacefn` isn't in `package.json`.                                                                                       |
+| `UPGRADE_LOOKUP`       | `space upgrade` can't read spacefn's latest release from the registry.                                                   |
+| `UPGRADE_UNEDITABLE`   | A dependency to upgrade is not a version or range (a `workspace:` or `catalog:` one, say).                               |
+| `UPGRADE_FAILED`       | A step of the upgrade exited with an error; `package.json` and the lockfile are put back.                                |
+| `UPGRADE_INCOMPLETE`   | After the install, a package is not at the version the upgrade asked for.                                                |
 
 ## Tests
 

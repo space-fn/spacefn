@@ -33,7 +33,8 @@ export interface ConsoleCommand<A = any, R = any> {
 		readonly description: string | undefined;
 		readonly args: AnyStruct;
 		readonly app: App | undefined;
-		readonly run: (args: A) => Effect.Effect<unknown, unknown, R>;
+		/** `entry` is for spacefn's own commands, such as `schedule:run`. */
+		readonly run: (args: A, entry: SpaceApp) => Effect.Effect<unknown, unknown, R>;
 	};
 }
 
@@ -208,6 +209,43 @@ export const jobsForgetCommand = command({
 	run: forgetFailedJobs,
 });
 
+/**
+ * `space schedule:run`: runs one of the entry's scheduled tasks now, by its name or
+ * its number in the list it prints without one. The schedule's lock is not taken.
+ */
+export const scheduleRunCommand: ConsoleCommand<{ readonly task?: string | undefined }> = {
+	[CONSOLE]: {
+		description: undefined,
+		args: Schema.Struct({ task: Schema.optional(Schema.String) }),
+		app: undefined,
+		run: ({ task }, entry) =>
+			Effect.gen(function* () {
+				const tasks = entry.options.schedule ?? [];
+				const list = tasks.map((one, i) => `  ${i + 1}. ${one.name}  (${one.expression})`);
+				if (task === undefined)
+					return yield* Effect.sync(() =>
+						console.log(
+							tasks.length === 0
+								? "space schedule:run: the App schedules nothing"
+								: ["space schedule:run: pass a task's name or number", ...list].join("\n"),
+						),
+					);
+				const found = /^\d+$/.test(task)
+					? tasks[Number(task) - 1]
+					: tasks.find((one) => one.name === task);
+				if (!found)
+					return yield* new SpaceError({
+						code: "SCHEDULE_RUN",
+						message: `No scheduled task is ${JSON.stringify(task)}`,
+						hint:
+							tasks.length === 0 ? "The App schedules nothing." : `Its tasks:\n${list.join("\n")}`,
+					});
+				yield* Effect.sync(() => console.log(`space schedule:run: running ${found.name}`));
+				yield* found.effect;
+			}),
+	},
+};
+
 /** `space locale:set`: sets or drops an Override on the App's Kv, for a Locale and key its Lang files have. */
 export const langSetCommand = command({
 	args: Schema.Struct({
@@ -341,9 +379,11 @@ export const runConsoleCommand = async (
 			),
 			Effect.flatMap((decoded) =>
 				entry.manifest.dev
-					? run(decoded)
+					? run(decoded, entry)
 					: // Deployed, the failure is also an `error` log, for the platform's logs and traces.
-						run(decoded).pipe(Effect.tapCause((cause) => Effect.logError("Command failed", cause))),
+						run(decoded, entry).pipe(
+							Effect.tapCause((cause) => Effect.logError("Command failed", cause)),
+						),
 			),
 			Effect.provide(appServices(entry) as Layer.Layer<any, unknown>),
 			Effect.scoped,

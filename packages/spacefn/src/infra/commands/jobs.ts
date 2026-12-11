@@ -1,6 +1,7 @@
-// `space jobs:failed`, `jobs:retry` and `jobs:forget`: the given-up Jobs on the
-// state database of the App's entry as `space` runs it, the way console commands
-// run. With --stage on Cloudflare, those on the deployed stage's failed queues.
+// `space jobs:failed`, `jobs:retry` and `jobs:forget`: the given-up Jobs of the
+// App's entry as `space` runs it (its Redis or Postgres, from .env), the way console
+// commands run. With --stage on Cloudflare, those on the deployed stage's failed
+// queues. And `space schedule:run`, one scheduled task run now.
 import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { SpaceError } from "spacefn";
@@ -58,7 +59,7 @@ export const jobsFailedCommand = Command.make(
 	({ queue, ...at }) => inApp("jobsFailedCommand", at, { queue }),
 ).pipe(
 	Command.withDescription(
-		"List the Jobs that were given up: on the state database, or with --stage on Cloudflare the stage's failed queues",
+		"List the Jobs that were given up: in Postgres or the failed queues, or with --stage on Cloudflare the stage's failed queues",
 	),
 );
 
@@ -114,3 +115,30 @@ export const jobsForgetCommand = Command.make(
 				)
 			: inApp("jobsForgetCommand", at, { id, queue }),
 ).pipe(Command.withDescription("Delete given-up Jobs for good, once they are not worth running"));
+
+export const scheduleRunCommand = Command.make(
+	"schedule:run",
+	{
+		task: Argument.String("task").pipe(
+			Argument.withDescription("The scheduled task, by its name or its number in the list"),
+			Argument.optional,
+		),
+		app: appFlag,
+	},
+	({ task, app: appName }) =>
+		Effect.gen(function* () {
+			const root = process.cwd();
+			const stack = yield* loadInfra(root);
+			const app = yield* pickApp(stack, Option.getOrUndefined(appName));
+			yield* gen(root, "dev", stack);
+			const load = `import { scheduleRunCommand as command } from "spacefn/internal/runtime";`;
+			const exit = yield* runInApp(root, `${app.dir}/entry.ts`, load, `${app.dir}/entry.ts`, {
+				task,
+			});
+			if (!exit.ok) return yield* exitWith(exit.error);
+		}).pipe(Effect.catch(report)),
+).pipe(
+	Command.withDescription(
+		"Run one of the App's scheduled tasks now, without its lock; with no task, list them",
+	),
+);

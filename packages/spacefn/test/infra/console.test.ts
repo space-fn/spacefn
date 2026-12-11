@@ -103,9 +103,20 @@ describe("console/ commands", () => {
 		120_000,
 	);
 
-	it("lists and retries the failed Jobs of the state database", async () => {
-		const none = await run(["jobs:failed"]);
-		expect(none.log).toContain("space jobs:failed: no failed Jobs");
+	it("lists the scheduled tasks, and runs one by name or number", async () => {
+		const list = await run(["schedule:run"]);
+		expect(list.log).toContain("1. schedule 0 3 * * *  (0 3 * * *)");
+		expect((await run(["schedule:run", "1"])).log).toContain("nightly run");
+		expect((await run(["schedule:run", "schedule 0 3 * * *"])).code).toBe(0);
+		const missing = await run(["schedule:run", "2"]);
+		expect(missing.log).toContain('[SCHEDULE_RUN] No scheduled task is "2"');
+		expect(missing.code).toBe(1);
+	}, 180_000);
+
+	it("lists and retries the failed Jobs", async () => {
+		// A queue of its own: a shared Redis may hold other tests' failed Jobs.
+		const none = await run(["jobs:failed", "--queue", "console-none"]);
+		expect(none.log).toContain("space jobs:failed: no failed Jobs on console-none");
 		expect(none.code).toBe(0);
 		const which = await run(["jobs:retry"]);
 		expect(which.log).toContain("[JOBS_FAILED] space jobs:retry needs to know which");
@@ -113,7 +124,9 @@ describe("console/ commands", () => {
 		const missing = await run(["jobs:retry", "--id", "nope"]);
 		expect(missing.log).toContain("[JOBS_FAILED] No failed Job has the id nope");
 		expect(missing.code).toBe(1);
-		expect((await run(["jobs:retry", "--all"])).log).toContain("sent 0 Job(s) back");
+		expect((await run(["jobs:retry", "--queue", "console-none"])).log).toContain(
+			"sent 0 Job(s) back",
+		);
 	}, 180_000);
 
 	it.skipIf(!redisUrl)(

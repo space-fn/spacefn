@@ -115,6 +115,7 @@ export {
 	langSetCommand,
 	maintenanceCommand,
 	runConsoleCommand,
+	scheduleRunCommand,
 	type ConsoleExit,
 	type ConsoleFlag,
 	type ConsoleInfo,
