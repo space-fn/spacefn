@@ -1,4 +1,4 @@
-// What the users module needs beside its database: add these to the App's `uses` in infra/app.ts.
+// What the users module needs beside its database: declared here, set in .env.
 import { Env, Queue } from "spacefn";
 
 /**

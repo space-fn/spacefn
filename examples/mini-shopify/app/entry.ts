@@ -14,7 +14,7 @@ export default app(manifest, {
 	// In order: each can use the ones before it.
 	services: [
 		platform(manifest),
-		// infra/app.ts's `uses`: the TURSO_ variables and database/platform. database/shop is
+		// What config/ declares: the TURSO_ variables and database/platform. database/shop is
 		// open: "manual": the schema of every shop's own database, which Shops opens per request.
 		resources(manifest),
 		// Who is signed in: a session cookie, and its row in database/platform's sessions table,

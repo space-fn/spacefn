@@ -3,7 +3,7 @@ import { Context, Data, Effect, Layer, Redacted, type Scope } from "effect";
 import { dataDir, libsqlDatabase } from "spacefn/bun/runtime";
 import { libsql, type DbConnection } from "spacefn/libsql";
 
-import { TursoApiToken, TursoGroup, TursoGroupToken, TursoOrg } from "#infra/env.ts";
+import { TursoApiToken, TursoGroup, TursoGroupToken, TursoOrg } from "#config/env.ts";
 
 export class HostError extends Data.TaggedError("HostError")<{
 	readonly message: string;

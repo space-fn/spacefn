@@ -1,8 +1,8 @@
 import { Effect } from "effect";
 import { Job, Mail, Model } from "spacefn";
 
-import { AdminEmail } from "#infra/env.ts";
-import { Emails } from "#infra/queue.ts";
+import { AdminEmail } from "#config/env.ts";
+import { Emails } from "#config/queue.ts";
 
 import { ShopOpenedMail } from "./mail.ts";
 import { Shop } from "./models.ts";

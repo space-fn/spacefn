@@ -7,10 +7,10 @@ import { Cause, Effect, Exit } from "effect";
 import { ApiToken, Password } from "spacefn";
 import { testApp } from "spacefn/testing";
 
-import { Shops } from "#infra/app.ts";
 import { AddProduct, SellProduct } from "#modules/catalog/api.ts";
 import { User } from "#modules/users/models.ts";
 
+import entry from "../../app/entry.ts";
 import { CreateShop } from "./api.ts";
 import { PublicApi } from "./features.ts";
 import { ShopOpenedMail } from "./mail.ts";
@@ -18,7 +18,7 @@ import { ShopOpenedMail } from "./mail.ts";
 /** The Shops App in memory, with each shop's database a file in a fresh data folder. */
 const shops = Effect.gen(function* () {
 	const dir = mkdtempSync(join(tmpdir(), "mini-shopify-"));
-	const app = yield* testApp(Shops, {
+	const app = yield* testApp(entry, {
 		env: {
 			SPACE_DATA_DIR: dir,
 			APP_URL: "http://app.test",

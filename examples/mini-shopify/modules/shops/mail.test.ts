@@ -3,13 +3,12 @@ import { Effect } from "effect";
 import { Mail } from "spacefn";
 import { testApp } from "spacefn/testing";
 
-import { Shops } from "#infra/app.ts";
-
+import entry from "../../app/entry.ts";
 import { ShopOpenedMail } from "./mail.ts";
 
 it.effect("tells the admin where the new shop is", () =>
 	Effect.gen(function* () {
-		const app = yield* testApp(Shops, {
+		const app = yield* testApp(entry, {
 			env: { APP_URL: "http://app.test" },
 		});
 		yield* app.run(

@@ -12,7 +12,7 @@
 		"types": ["bun"]
 	},
 	"include": [
-		"../infra",
+		"../config",
 		"../app",
 		"../lib",
 		"../modules",
