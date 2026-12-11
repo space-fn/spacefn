@@ -15,8 +15,6 @@ export interface ClickHouseInfo<Name extends string = string> extends ResourceIn
 > {
 	/** The env variable that holds its URL, e.g. `http://user:password@host:8123/db`. */
 	readonly variable: string;
-	/** Whether the Platform runs it, as a Docker container; else `variable` is set by you. */
-	readonly managed: boolean;
 }
 
 /** A ClickHouse server, a **Telemetry store** Observe can use on Bun. */
@@ -27,26 +25,24 @@ const NAME = /^[a-z][a-z0-9-]*$/;
 export const ClickHouse = {
 	/**
 	 * ```ts
-	 * // infra/observe.ts: a Docker container the Bun Platform runs, or your own server
-	 * export const Telemetry = ClickHouse.make("telemetry");
+	 * // config/observe.ts: your own server, its URL in .env
 	 * export const Telemetry = ClickHouse.make("telemetry", { url: Env.secret("CLICKHOUSE_URL") });
 	 * ```
 	 */
 	make: <const Name extends string>(
 		name: Name,
-		options: { readonly url?: Resource<EnvInfo> } = {},
+		options: { readonly url: Resource<EnvInfo> },
 	): ClickHouseResource<Name> => {
 		if (!NAME.test(name))
 			throw new SpaceError({
 				code: "NAME_INVALID",
 				message: `ClickHouse "${name}" is not a valid name`,
 				hint: "Use lowercase letters, digits and -, starting with a letter (e.g. telemetry).",
-				file: "infra/observe.ts",
+				file: "config/observe.ts",
 			});
 		return {
 			[INFRA]: resourceInfo("clickhouse", name, {
-				variable: options.url?.[INFRA].name ?? "CLICKHOUSE_URL",
-				managed: options.url === undefined,
+				variable: options.url[INFRA].name,
 			}),
 		};
 	},
@@ -81,8 +77,7 @@ export interface ObserveOptions<U extends readonly Resource[] = readonly []> {
 	readonly retain?: { readonly raw?: DurationInput; readonly rollups?: DurationInput };
 	/**
 	 * Where spans, logs and metrics go outside `space dev`. Default: Basin on Cloudflare,
-	 * Observe's own SQLite Database on Bun. On Bun, `ClickHouse.make` with no URL is a
-	 * container the deploy runs.
+	 * Observe's own SQLite Database on Bun, or a `ClickHouse.make` server.
 	 */
 	readonly store?: ClickHouseResource;
 	/** Resources Observe's own code needs, with `access`: what your `Auth` reads. */

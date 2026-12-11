@@ -4,7 +4,6 @@ import { execFileSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import { CLICKHOUSE_IMAGE } from "../../src/infra/bun.ts";
 import { clickhouseSchema, clickhouseStore, ttlDaysOf } from "../../src/observe/clickhouse.ts";
 import type { SpanRow } from "../../src/observe/otlp.ts";
 import { storeContract } from "./store-contract.ts";
@@ -70,7 +69,7 @@ describe.skipIf(!hasDocker)("clickhouseStore", () => {
 			"CLICKHOUSE_SKIP_USER_SETUP=1",
 			"-p",
 			"127.0.0.1::8123",
-			CLICKHOUSE_IMAGE,
+			"clickhouse/clickhouse-server:25.8",
 		);
 		// The container's own address where it's routable (Linux, OrbStack), else the published port.
 		const ip = docker(
