@@ -54,9 +54,18 @@ describe("Env", () => {
 			expect(error).toMatchObject({
 				_tag: "SpaceError",
 				code: "ENV_INVALID",
-				file: "infra/env.ts",
+				file: ".env",
 			});
 			expect(error.message).toContain("API_KEY");
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("names every missing or invalid variable in one error", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(Layer.build(withValues({ MAX_ITEMS: "lots" })));
+			expect(error.message.split("\n")[0]).toBe(
+				"Missing or invalid environment variables: MAX_ITEMS, API_KEY",
+			);
 		}).pipe(Effect.scoped),
 	);
 
