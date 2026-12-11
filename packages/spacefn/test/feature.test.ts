@@ -68,7 +68,7 @@ describe("Feature", () => {
 
 			yield* Search.deactivate();
 			expect(yield* Search.active(bob)).toBe(false);
-			yield* Search.forget();
+			yield* Search.delete();
 			expect(yield* Search.active(bob)).toBe(true);
 
 			// What `space feature:activate search --for ada@acme.test` does.
@@ -91,7 +91,7 @@ describe("Feature", () => {
 				expect(yield* Beta.active(ada)).toBe(false);
 				yield* Beta.deactivate();
 				yield* Beta.activate(bob);
-				yield* Beta.forget();
+				yield* Beta.delete();
 				expect(yield* Beta.active(bob)).toBe(true);
 			}).pipe(inRequest);
 			// Outside a request, each check reads the store.

@@ -70,7 +70,7 @@ export interface Feature<S = unknown, E = never, R = never> {
 	 * Drops the value stored for `scope`, so `resolve` decides it again; without
 	 * one, drops everyone's value, so each scope's own counts again.
 	 */
-	readonly forget: (scope?: S) => Effect.Effect<void, KvError, Kv>;
+	readonly delete: (scope?: S) => Effect.Effect<void, KvError, Kv>;
 }
 
 const defaultKey = (scope: unknown) => {
@@ -163,13 +163,13 @@ const make = <S, E = never, R = never>(
 		active: (scope) => active(state, scope),
 		activate: (scope) => write(keyOf(state, scope), true).pipe(changed),
 		deactivate: (scope) => write(keyOf(state, scope), false).pipe(changed),
-		forget: (scope) => Kv.use((kv) => kv.delete(keyOf(state, scope))).pipe(changed),
+		delete: (scope) => Kv.use((kv) => kv.delete(keyOf(state, scope))).pipe(changed),
 	};
 };
 
 /**
  * Sets a Feature by name, as `space feature:activate` does: `scope` is a
- * scope's key, or everyone when undefined. `undefined` for `active` forgets.
+ * scope's key, or everyone when undefined. `undefined` for `active` deletes it.
  */
 export const setByName = (
 	name: string,

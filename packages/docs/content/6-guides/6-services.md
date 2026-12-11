@@ -187,12 +187,12 @@ export const openCount = (userId: number) =>
 export const complete = (todo: Todo) =>
 	Effect.gen(function* () {
 		const done = yield* todo.update({ done: true });
-		yield* OpenCount.forget(todo.userId);
+		yield* OpenCount.delete(todo.userId);
 		return done;
 	});
 ```
 
-`remember(key, effect)` returns the cached value, else runs `effect` and caches its result. `get(key)`, `put(key, value)` and `forget(key)` do one step each. Without `key` there is one entry for the name, and the methods take no key: `ShopList.remember(effect)`, `ShopList.forget()`. The value is stored as JSON through its Schema, so dates and Options come back as they went in. A Kv failure, or an entry that no longer decodes because its Schema changed, reads as a miss: the cache never fails a read. The Kv key is `cache:<name>`, or `cache:<name>:<key>` with the key in its JSON form.
+`remember(key, effect)` returns the cached value, else runs `effect` and caches its result. `get(key)`, `put(key, value)` and `delete(key)` do one step each. Without `key` there is one entry for the name, and the methods take no key: `ShopList.remember(effect)`, `ShopList.delete()`. The value is stored as JSON through its Schema, so dates and Options come back as they went in. A Kv failure, or an entry that no longer decodes because its Schema changed, reads as a miss: the cache never fails a read. The Kv key is `cache:<name>`, or `cache:<name>:<key>` with the key in its JSON form.
 
 Requests that miss the same entry together share one run of `effect`: the others wait for it (up to 10 seconds) and read its result. That holds inside one isolate or process, so an expired entry costs one run per instance, not one per request.
 
@@ -267,9 +267,9 @@ export const SmartLists = Feature.make("smart-lists", {
 if (yield* SmartLists.active(user)) return yield* smartLists(user);
 ```
 
-`per` names what it is decided per, here each `User`. `resolve` decides a scope the first time it is checked, and the answer is stored, so it stays decided; without `resolve` a Feature is off. A scope's key is its `id`, or `key: (scope) => ...`. `SmartLists.activate(user)` and `SmartLists.deactivate(user)` set it for one scope, and without a scope for everyone, which overrides every scope's value; `SmartLists.forget(user)` drops a stored value so `resolve` decides again. A Feature that follows your data, such as a plan gate, takes `remember: false`: `resolve` then decides on every request and nothing it says is stored, while `activate` and `deactivate` still are, and win. From a terminal: `space feature:activate smart-lists`, `--for <key>` for one scope.
+`per` names what it is decided per, here each `User`. `resolve` decides a scope the first time it is checked, and the answer is stored, so it stays decided; without `resolve` a Feature is off. A scope's key is its `id`, or `key: (scope) => ...`. `SmartLists.activate(user)` and `SmartLists.deactivate(user)` set it for one scope, and without a scope for everyone, which overrides every scope's value; `SmartLists.delete(user)` drops a stored value so `resolve` decides again. A Feature that follows your data, such as a plan gate, takes `remember: false`: `resolve` then decides on every request and nothing it says is stored, while `activate` and `deactivate` still are, and win. From a terminal: `space feature:activate smart-lists`, `--for <key>` for one scope.
 
-A request gets one answer per Feature and scope however often it asks, so a switch flipped halfway doesn't split it. When Kv can't be reached, `active` logs a warning and answers with `resolve`, without storing it: a check doesn't fail the request. Every decided scope keeps its value until `forget`; Kv lists no keys, so there is no purge of a whole Feature. To retire one, remove the checks and the Feature, and name the next one differently. On Cloudflare a change takes up to a minute to reach every location.
+A request gets one answer per Feature and scope however often it asks, so a switch flipped halfway doesn't split it. When Kv can't be reached, `active` logs a warning and answers with `resolve`, without storing it: a check doesn't fail the request. Every decided scope keeps its value until `delete`; Kv lists no keys, so there is no purge of a whole Feature. To retire one, remove the checks and the Feature, and name the next one differently. On Cloudflare a change takes up to a minute to reach every location.
 
 ## Encryption
 

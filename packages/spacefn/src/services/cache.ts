@@ -8,7 +8,7 @@ export interface CacheOptions<V extends Schema.Top, K extends Schema.Top | undef
 	readonly key?: K;
 	/** The Schema of the cached value. It is stored as JSON through it. */
 	readonly value: V;
-	/** How long an entry is kept. Without it, until `forget`. */
+	/** How long an entry is kept. Without it, until `delete`. */
 	readonly ttl?: DurationInput;
 }
 
@@ -31,7 +31,7 @@ export interface CacheDeclaration<Name extends string, A, K extends Schema.Top |
 	readonly get: (...key: KeyArgs<K>) => Effect.Effect<Option.Option<A>, never, Kv>;
 	readonly put: (...args: [...KeyArgs<K>, value: A]) => Effect.Effect<void, KvError, Kv>;
 	/** Drops the entry, so the next `remember` runs its effect: after a write that changes it. */
-	readonly forget: (...key: KeyArgs<K>) => Effect.Effect<void, KvError, Kv>;
+	readonly delete: (...key: KeyArgs<K>) => Effect.Effect<void, KvError, Kv>;
 }
 
 /** A run of `remember`'s effect that other callers of the same entry wait for. */
@@ -121,7 +121,7 @@ const make = <
 		name,
 		get: (...key) => get(at(key)),
 		put: (...args) => put(at(args), args[arity] as A),
-		forget: (...key) => Kv.delete(at(key)),
+		delete: (...key) => Kv.delete(at(key)),
 		remember: (...args) =>
 			remember(at(args), args[arity] as Effect.Effect<A, unknown, unknown>) as never,
 	};
@@ -134,7 +134,7 @@ const make = <
  * ```ts
  * const ShopList = Cache.make("shops", { value: Schema.Array(Shop), ttl: "10 minutes" });
  * const shops = yield* ShopList.remember(Shops.list);
- * yield* ShopList.forget(); // after creating a shop
+ * yield* ShopList.delete(); // after creating a shop
  *
  * const OpenCount = Cache.make("open-todos", { key: Schema.Number, value: Schema.Number });
  * yield* OpenCount.remember(userId, countOpen(userId));

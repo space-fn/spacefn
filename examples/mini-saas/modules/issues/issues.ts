@@ -185,7 +185,7 @@ export const find = (user: User, slug: string, ref: string) =>
 /** What happens after any change to an issue: the cache, the live Queries and the webhook. */
 const changed = (workspace: Workspace, issue: Issue) =>
 	Effect.gen(function* () {
-		yield* CountsCache.forget(workspace.id).pipe(Effect.ignore);
+		yield* CountsCache.delete(workspace.id).pipe(Effect.ignore);
 		yield* IssueChanged.dispatch({ workspace, issue });
 		yield* PostWebhook.dispatch({ issue });
 	});
