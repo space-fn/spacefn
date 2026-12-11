@@ -151,7 +151,7 @@ const clientKey: Effect.Effect<string, never, HttpServerRequest.HttpServerReques
 
 /**
  * Hits allowed per window, declared once by name and used through the value
- * this returns (ADR 0029). Counts are on the Platform's rate limiter.
+ * this returns (ADR 0008). Counts are on the Platform's rate limiter.
  *
  * ```ts
  * export const SignIn = RateLimit.make("sign-in", {

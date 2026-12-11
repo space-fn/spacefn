@@ -128,7 +128,7 @@ const make = <
 };
 
 /**
- * Typed caches on the Kv Capability, declared once by name (ADR 0029): the
+ * Typed caches on the Kv Capability, declared once by name (ADR 0008): the
  * Schema of the value, a TTL, and a `key` Schema for one entry per value.
  *
  * ```ts
