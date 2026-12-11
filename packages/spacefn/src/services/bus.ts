@@ -44,9 +44,9 @@ export type PresenceSignal =
 
 /** @internal Where the connections of a topic's Presence are kept, for {@link joinOver}. */
 export interface PresenceStore {
-	readonly add: (topic: string, entry: PresenceEntry) => Effect.Effect<void, unknown>;
+	readonly join: (topic: string, entry: PresenceEntry) => Effect.Effect<void, unknown>;
 	/** Whether it was there. */
-	readonly remove: (topic: string, entry: PresenceEntry) => Effect.Effect<boolean, unknown>;
+	readonly leave: (topic: string, entry: PresenceEntry) => Effect.Effect<boolean, unknown>;
 	readonly list: (topic: string) => Effect.Effect<readonly PresenceEntry[], unknown>;
 	/** Runs while the entry is joined, such as marking it as still there. */
 	readonly keep?: (topic: string, entry: PresenceEntry) => Effect.Effect<void, never, Scope.Scope>;
@@ -68,8 +68,8 @@ export const joinOver =
 			const signals = yield* bus.subscribe(presenceTopic(topic));
 			const announce = (tag: "Join" | "Leave") =>
 				bus.publish(presenceTopic(topic), JSON.stringify({ _tag: tag, ...entry }));
-			yield* Effect.acquireRelease(Effect.andThen(store.add(topic, entry), announce("Join")), () =>
-				store.remove(topic, entry).pipe(
+			yield* Effect.acquireRelease(Effect.andThen(store.join(topic, entry), announce("Join")), () =>
+				store.leave(topic, entry).pipe(
 					Effect.flatMap((was) => (was ? announce("Leave") : Effect.void)),
 					Effect.ignore,
 				),
@@ -168,12 +168,12 @@ export class Bus extends Context.Service<Bus, BusShape>()("spacefn/Bus") {
 				),
 		};
 		const join = joinOver(bus, {
-			add: (topic, { conn, member }) =>
+			join: (topic, { conn, member }) =>
 				Effect.sync(() => {
 					const entries = members.get(topic) ?? new Map<string, string>();
 					members.set(topic, entries.set(conn, member));
 				}),
-			remove: (topic, { conn }) => Effect.sync(() => members.get(topic)?.delete(conn) ?? false),
+			leave: (topic, { conn }) => Effect.sync(() => members.get(topic)?.delete(conn) ?? false),
 			list: (topic) =>
 				Effect.sync(() =>
 					[...(members.get(topic) ?? [])].map(([conn, member]) => ({ conn, member })),

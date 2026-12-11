@@ -166,8 +166,8 @@ export const busLayer: Layer.Layer<Bus, never, Redis.Redis> = Layer.effect(
 			);
 
 		const join = joinOver(bus, {
-			add: (topic, { conn, member }) => store(topic, conn, member),
-			remove: (topic, { conn }) => remove(topic, conn),
+			join: (topic, { conn, member }) => store(topic, conn, member),
+			leave: (topic, { conn }) => remove(topic, conn),
 			list: (topic) =>
 				Effect.flatMap(Clock.currentTimeMillis, (now) =>
 					Effect.map(entries(topic), (all) =>
