@@ -12,7 +12,11 @@ import { consumeQueues } from "./queue.ts";
 import { runScheduler } from "./scheduler.ts";
 import { staticFile } from "./static.ts";
 
-/** Which part of the app a process runs: `web`, `jobs` or `schedule`. Unset: web, plus the others as child processes. */
+/**
+ * Which part of the app a process runs: `web`, `jobs`, `schedule`, or `work` (the Jobs
+ * and the schedule together). Unset: web, plus the others as child processes, or in
+ * this one when there is no `REDIS_URL` for them to share.
+ */
 export const ROLE_VAR = "SPACE_ROLE";
 
 export interface ServeOptions {
@@ -88,8 +92,9 @@ const supervise = (role: "jobs" | "schedule") => {
 /** Below the 30s a container gets to stop, with room left to close the databases. */
 const DRAIN = "10 seconds";
 
-const serveWeb = async (app: BunApp, children: ("jobs" | "schedule")[]) => {
+const serveWeb = async (app: BunApp, children: ("jobs" | "schedule")[], work?: Work) => {
 	await start(app);
+	const working = work && startWork(app, work);
 	const { options } = app;
 	const server = await (typeof Bun === "undefined" ? nodeServer : bunServer)({
 		port: options.port ?? Number(process.env.PORT ?? 3000),
@@ -108,32 +113,31 @@ const serveWeb = async (app: BunApp, children: ("jobs" | "schedule")[]) => {
 			() => void server.stop(true),
 			toSeconds(options.drainTimeout ?? DRAIN) * 1000,
 		);
-		await Promise.all([server.stop(), ...supervised.map((child) => child.stop())]);
+		await Promise.all([server.stop(), ...supervised.map((child) => child.stop()), working?.()]);
 		clearTimeout(cut);
 		await app.dispose();
 	});
 };
 
+/** The Jobs, the schedule or both: runs until `stop` completes. */
+type Work = (stop: Effect.Effect<void>) => Effect.Effect<unknown, unknown, any>;
+
 /**
- * Runs the Jobs or the schedule until SIGTERM. Then `program` is told to stop
- * (its `stop` completes): what is running gets `drainTimeout` to
- * finish, as requests do, before it is interrupted.
+ * Starts `work`, and gives what stops it: `work` is told to stop (its `stop`
+ * completes), and what is running gets `drainTimeout` to finish, as requests do,
+ * before it is interrupted.
  */
-const runJobs = async (
-	app: BunApp,
-	program: (stop: Effect.Effect<void>) => Effect.Effect<unknown, unknown, any>,
-) => {
-	await start(app);
+const startWork = (app: BunApp, work: Work) => {
 	let stopping = false;
 	let stopNow = () => {};
 	const stopped = new Promise<void>((resolve) => void (stopNow = resolve));
-	const fiber = app.runtime.runFork(program(Effect.promise(() => stopped)));
+	const fiber = app.runtime.runFork(work(Effect.promise(() => stopped)));
 	fiber.addObserver((exit) => {
 		if (stopping || !Exit.isFailure(exit)) return;
 		app.logError("Jobs and schedule stopped", exit.cause);
 		process.exit(1);
 	});
-	onStop(app, async () => {
+	return async () => {
 		stopping = true;
 		stopNow();
 		const cut = setTimeout(
@@ -142,6 +146,15 @@ const runJobs = async (
 		);
 		await Effect.runPromise(Fiber.await(fiber));
 		clearTimeout(cut);
+	};
+};
+
+/** Runs `work` alone in this process until SIGTERM. */
+const runWork = async (app: BunApp, work: Work) => {
+	await start(app);
+	const stop = startWork(app, work);
+	onStop(app, async () => {
+		await stop();
 		await app.dispose();
 	});
 };
@@ -150,9 +163,10 @@ const runJobs = async (
  * Runs `app/entry.ts` in production: what `.space/server.ts` calls. By default this
  * process serves HTTP (with the client build for `staticFiles()`) and runs the Jobs and
  * the schedule in child processes, so a slow or crashing Job never blocks a
- * request. Set `SPACE_ROLE` to `web`, `jobs` or `schedule` to run one part per
- * process or container instead. Servers that share the state database run each
- * scheduled task once between them. SIGTERM stops everything: requests, the
+ * request; without `REDIS_URL` they run in this process instead, since their queues
+ * and locks live in its memory. Set `SPACE_ROLE` to `web`, `jobs`, `schedule` or
+ * `work` (the Jobs and the schedule) to run one part per process or container
+ * instead. Servers that share a Redis run each scheduled task once between them. SIGTERM stops everything: requests, the
  * Job in hand and running scheduled tasks get `node.drainTimeout` seconds to
  * finish, then connections are closed and what still runs is interrupted (a
  * Job goes back on its queue). It runs under `bun` (on `Bun.serve`) or
@@ -169,6 +183,9 @@ export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void
 			lookup: (method, path, headers) => staticFile(root, method, path, headers),
 		}),
 	);
+	const jobs: Work = (stop) => consumeQueues(space.options.jobs ?? [], stop);
+	const schedule: Work = (stop) => runScheduler(space.options.schedule ?? [], stop);
+	const both: Work = (stop) => Effect.all([jobs(stop), schedule(stop)], { concurrency: 2 });
 	const role = process.env[ROLE_VAR];
 	switch (role) {
 		case undefined:
@@ -177,20 +194,24 @@ export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void
 				...((space.options.jobs ?? []).length > 0 ? (["jobs"] as const) : []),
 				...((space.options.schedule ?? []).length > 0 ? (["schedule"] as const) : []),
 			];
-			if (roles.length > 0 && !process.env.REDIS_URL)
-				console.warn(
-					`REDIS_URL is unset, so Kv, Lock, RateLimiter and Bus live in each process's memory: the ${roles.join(" and ")} process can't reach the web's. Set REDIS_URL.`,
-				);
+			// Nothing to share the queues and locks through: they stay in this process.
+			if (roles.length > 0 && !process.env.REDIS_URL) return serveWeb(app, [], both);
 			return serveWeb(app, roles);
 		}
 		case "web":
+			if (!process.env.REDIS_URL)
+				console.warn(
+					`REDIS_URL is unset, so the queues, Kv, Lock, RateLimiter and Bus live in this process's memory: a ${ROLE_VAR}=jobs, schedule or work process can't reach them. Set REDIS_URL.`,
+				);
 			return serveWeb(app, []);
 		case "jobs":
-			return runJobs(app, (stop) => consumeQueues(space.options.jobs ?? [], stop));
+			return runWork(app, jobs);
 		case "schedule":
-			return runJobs(app, (stop) => runScheduler(space.options.schedule ?? [], stop));
+			return runWork(app, schedule);
+		case "work":
+			return runWork(app, both);
 		default:
-			console.error(`Unknown ${ROLE_VAR} "${role}". Use web, jobs or schedule.`);
+			console.error(`Unknown ${ROLE_VAR} "${role}". Use web, jobs, schedule or work.`);
 			process.exit(1);
 	}
 };

@@ -43,7 +43,11 @@ class NotesDb extends database<NotesDb, NotesQueries>()({
 	},
 }) {}
 
-const Emails = Queue.make("emails");
+/** Each test server's own queue and keys, since a shared Redis outlives it. */
+const tag = process.env.FIXTURE_TAG ?? "local";
+const mailed = (to: string) => `mailed:${tag}:${to}`;
+
+const Emails = Queue.make(`emails-${tag}`);
 
 class SendEmail extends Job.Class<SendEmail>("SendEmail")(
 	{ to: Schema.String },
@@ -51,8 +55,8 @@ class SendEmail extends Job.Class<SendEmail>("SendEmail")(
 	({ to }) =>
 		Effect.gen(function* () {
 			if (to === "crash") return process.exit(1);
-			yield* Kv.set(`mailed:${to}`, String(process.pid));
-			yield* Bus.publish(`mailed:${to}`, String(process.pid));
+			yield* Kv.set(mailed(to), String(process.pid));
+			yield* Bus.publish(mailed(to), String(process.pid));
 		}),
 ) {}
 
@@ -141,8 +145,8 @@ const manifest = {
 						Effect.scoped(
 							Effect.gen(function* () {
 								const { to } = yield* Input.query(Schema.Struct({ to: Schema.String }));
-								const notices = yield* Bus.subscribe(`mailed:${to}`);
-								const done = yield* Kv.get(`mailed:${to}`);
+								const notices = yield* Bus.subscribe(mailed(to));
+								const done = yield* Kv.get(mailed(to));
 								if (Option.isSome(done)) return { pid: Number(done.value) };
 								const notice = yield* Stream.runHead(notices).pipe(
 									Effect.timeoutOption(Duration.seconds(10)),

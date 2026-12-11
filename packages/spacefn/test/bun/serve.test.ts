@@ -44,6 +44,7 @@ describe.each(hasBun ? ["node", "bun"] : ["node"])("serve, under %s", (runtime) 
 			env: {
 				...process.env,
 				PORT: String(port),
+				FIXTURE_TAG: `${runtime}-${process.pid}-${Date.now()}`,
 				SPACE_DATA_DIR: `${dir}/serve-${runtime}`,
 				...(redisUrl ? { REDIS_URL: redisUrl } : {}),
 			},
@@ -143,6 +144,14 @@ describe.each(hasBun ? ["node", "bun"] : ["node"])("serve, under %s", (runtime) 
 		},
 	);
 
+	it.skipIf(redisUrl)("runs Jobs in its own process when there is no Redis to share", async () => {
+		const web = (await json("/whoami")).pid;
+		const waiting = json("/mail?to=ada");
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		await json("/mail", { to: "ada" });
+		expect((await waiting).pid).toBe(web);
+	});
+
 	it.skipIf(!redisUrl)("keeps serving when the jobs process crashes, and restarts it", async () => {
 		const before = (await json("/mail?to=ada")).pid;
 		await json("/mail", { to: "crash" });
@@ -158,7 +167,7 @@ describe.each(hasBun ? ["node", "bun"] : ["node"])("serve, under %s", (runtime) 
 	});
 
 	it("stops every process on SIGTERM, cutting a request that outlasts the drain timeout", async () => {
-		expect(processesOf(script).length).toBe(3);
+		expect(processesOf(script).length).toBe(redisUrl ? 3 : 1);
 		const hanging = fetch(`${base}/hang`).then(
 			() => "answered",
 			() => "cut",
