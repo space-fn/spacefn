@@ -66,23 +66,26 @@ Status: done (861d7ba0). Area: `src/bun/{kv,lock,rate-limiter,bus,redis}.ts`. Do
 
 ### 6. HTTP serving on Laravel Cloud
 
-Status: todo. Area: `src/bun/{serve,http,static}.ts`, build and dev commands. Done when `bun space serve` answers `/up` on `PORT` and `space dev` runs web and the Worker in one process.
+Status: done (1fb5049c). Area: `src/bun/{serve,http,static}.ts`, build and dev commands. Done when `bun space serve` answers `/up` on `PORT` and `space dev` runs web and the Worker in one process.
 
 - `bun space serve` runs on `BunHttpServer`, bound to `PORT` on `::`.
 - Built-in `/up` that doesn't touch the database.
 - Static assets come from the build output.
 - `bun space build` produces the server bundle and assets.
 - `space dev` runs web and the Worker in one process, on PGlite and memory, with `.env` optional.
+- Done: servers listen on `::` (IPv4 clients unwrapped from `::ffff:`), and `space serve` runs the build on `PORT`. `/up`, static files, `space build` and `space dev` already worked.
+- Moved: `BunHttpServer` goes to step 8, since WebSocket Channels upgrade through `Bun.serve` itself. Making the "is listening" line JSON and quieting `/up`'s response log goes to step 12.
 
 ### 7. Bucket on Bun
 
-Status: todo. Area: `src/bun/blob.ts`, storage URLs, images. Done when upload, signed URL, presign and variants pass on the file system and on S3.
+Status: done (a3e93c3f). Area: `src/bun/blob.ts`, storage URLs, images. Done when upload, signed URL, presign and variants pass on the file system and on S3.
 
 - Bun's `S3Client` on `AWS_BUCKET`, `AWS_ENDPOINT_URL`, `AWS_REGION`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (Cloud's R2), with the local file system when they're unset.
 - Signed URLs via spacefn's own route and `APP_KEY`, and direct uploads via S3 presigning.
 - Reject or rename `.html` uploads, which Cloud deletes.
 - Image variants are made with `sharp` and stored in the Bucket.
 - The `S3Client` is the Native client.
+- Done: every bucket is a `<name>/` folder of `AWS_BUCKET` (Blob under `_blob/`); `.html` attachments are stored under a key ending in `_`; signed URLs redirect to a short-lived S3 link. Checked on RustFS with `SPACE_TEST_S3_URL`.
 
 ## Wave 4 (parallel)
 
