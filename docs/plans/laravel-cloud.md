@@ -127,7 +127,7 @@ Status: done (a758d7ef, 5b3f58f8 and the commits after). Area: `src/observe`, it
 
 ### 11. `npm create spacefn` and the starter
 
-Status: todo. Area: `packages/create-spacefn`, `examples/`. Done when `npm create spacefn` makes a Bun app that passes `pnpm check` and `pnpm test`.
+Status: done (5c4ad34e). Area: `packages/create-spacefn`, `examples/`. Done when `npm create spacefn` makes a Bun app that passes `pnpm check` and `pnpm test`.
 
 - `space check` stops assuming `infra/` and Alchemy for a project that only has `config/`.
 - Delete `src/bun/state.ts`, the libSQL State database, once step 5 has moved Queue, failed jobs and the scheduler off it (moved from step 4).
@@ -136,12 +136,13 @@ Status: todo. Area: `packages/create-spacefn`, `examples/`. Done when `npm creat
 - Rename `starter-bun` to `starter`. Remove `services-bun` and the Docker Bun deploy.
 - Move `lightningcss`, `tailwind`, `mini-saas` and `mini-shopify` to the Bun shape, then remove `spacefn/infra`, `src/infra/bun.ts`, and App.make and `uses` from the root entry (they stay in `spacefn/cloudflare`).
 - The README gives the Cloud settings: build `bun install && bun space build`, deploy `bun space migrate`, start `bun space serve`, worker `bun space work`, health check `/up`.
+- Done, with changes: `services-bun` stays, moved to `config/`, since spacefn's dev, build and console tests run it. The Docker Bun deploy is gone. mini-saas's admin App is merged in under `/admin`, and its locale App is dropped. `ClickHouse.make` now takes a required `url` (an Env), since nothing provisions one. App, its `uses` and the Stack come from `spacefn/cloudflare`. The `make:*` generators write to `config/`, or to `infra/` when a project has `infra/app.ts`.
 
 ## Wave 6
 
 ### 12. Docs and release
 
-Status: todo. Area: `packages/docs`, `site/`, glossary, release. Done when `pnpm check` and `pnpm test` pass on the whole repo, the docs build, and the release is published.
+Status: running (this session). Area: `packages/docs`, `site/`, glossary, release. Done when `pnpm check` and `pnpm test` pass on the whole repo, the docs build, and the release is published.
 
 - Rewrite the docs site's Getting started and Deploy pages for Laravel Cloud, and move the Cloudflare pages under a Cloudflare section.
 - Fix the glossary's Atomic write entry.
