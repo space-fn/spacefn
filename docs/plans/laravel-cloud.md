@@ -24,11 +24,11 @@ Status: done (86c39b50). Area: package exports and dependencies, the Cloudflare 
 
 ### 2. Config and `.env` on Bun
 
-Status: running (step-2-config). Area: `src/env.ts`, `src/resource.ts`, Bun boot, `key:generate`. Done when a Bun App boots from `config/` and `.env` and names every missing key at once.
+Status: done (2ba2f7c7). Area: `src/env.ts`, `src/app-layer.ts`, `src/infra/load-infra.ts`, `src/bun/serve.ts`. Done when a Bun App boots from `config/` and `.env` and names every missing key at once.
 
 - Resources are declared in `config/` (`Database.make`, `Queue.make`, `Bucket.make`, `Env.string`), with no `infra/` and no App.make on Bun.
 - Load `.env`, then read Cloud's keys verbatim: `APP_KEY`, `APP_URL`, `APP_ENV`, `DATABASE_URL`, `DATABASE_URL_<NAME>`, `REDIS_URL`, `AWS_*`, `PORT`, `OTEL_*`. Missing required keys fail at boot, with one message listing all of them.
-- `bun space key:generate` writes `APP_KEY`.
+- `bun space key:generate` writes `APP_KEY` (it already did).
 - `.env.example` comes from the declarations.
 
 ### 3. Postgres on Bun
@@ -122,6 +122,7 @@ Status: todo. Area: `src/observe`, its Bun store. Done when an opt-in App serves
 
 Status: todo. Area: `packages/create-spacefn`, `examples/`. Done when `npm create spacefn` makes a Bun app that passes `pnpm check` and `pnpm test`.
 
+- `space check` stops assuming `infra/` and Alchemy for a project that only has `config/`.
 - The scaffold asks Bun (Laravel Cloud, the default) or Cloudflare.
 - The Bun template has `config/`, `console/`, `.env.example` and `bun.lock`, and no `infra/` and no Alchemy.
 - Rename `starter-bun` to `starter`. Remove `services-bun` and the Docker Bun deploy.
