@@ -29,10 +29,9 @@ export default app(manifest, {
 As the todo app grows, its entry adds real mail, a Job and a nightly cleanup:
 
 ```ts [app/entry.ts]
-import { app, errorPage, MailDriver, resources, Schedule, staticFiles, telemetry } from "spacefn";
+import { app, errorPage, Mail, resources, Schedule, staticFiles, telemetry } from "spacefn";
 import { platform } from "spacefn/platform";
 
-import { ResendKey } from "#config/env.ts";
 import { CompleteTodo } from "#modules/todos/jobs.ts";
 import * as Todos from "#modules/todos/todos.ts";
 import { manifest } from "#space/manifest.ts";
@@ -42,7 +41,7 @@ export default app(manifest, {
 		platform(manifest),
 		resources(manifest),
 		telemetry(manifest),
-		MailDriver.resend({ apiKey: ResendKey, from: "Todos <hello@example.com>" }),
+		Mail.resend(),
 	],
 	jobs: [CompleteTodo],
 	schedule: [Schedule.dailyAt("03:00").run(Todos.clearDone)],
@@ -63,7 +62,7 @@ The app's services, in order. Each layer can use the ones listed before it, and 
 | `resources(manifest)` | Every Resource the App uses: env variables from `config/env.ts`, read and checked when the app starts; databases from `config/db.ts`, migrated as `Database.make` says; queues.          |
 | `telemetry(manifest)` | Traces, logs and metrics to [Observe](10-observe.md) when the App uses it, and over OTLP once `OTEL_EXPORTER_OTLP_ENDPOINT` is set.                                                      |
 
-Your own services go after them, so they can use everything above, as `MailDriver.resend(...)` does above. See [Your own services](6-services.md#your-own-services).
+Your own services go after them, so they can use everything above, as `Mail.resend()` does above. See [Your own services](6-services.md#your-own-services).
 
 Leave a piece out and it's gone: without `telemetry(...)` nothing is exported, and without `resources(manifest)` no env variable is read and no database connects.
 

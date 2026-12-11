@@ -118,7 +118,7 @@ expect(yield* app.run(Todos.openCount(user.id))).toBe(3);
 
 `testApp` puts fakes over the entry's services. Each records what the App does, for the test to assert on:
 
-- **Mail** goes to `MailDriver.memory`: nothing is sent. `app.mail.sent(DueMail)` lists each message, rendered, with its `to`, `subject` and `html`.
+- **Mail** goes to `Mail.memory`: nothing is sent. `app.mail.sent(DueMail)` lists each message, rendered, with its `to`, `subject` and `html`.
 - **Jobs** run inline: `dispatch` runs the Job at once, once, in the fiber that dispatched it, so a Command's test sees what its Jobs did. `app.jobs.dispatched(CompleteTodo)` lists each, with its `outcome` (`"done"`, or `"failed"` when its run failed). `testApp(entry, { jobs: "record" })` only records them.
 
 Inline is not how a queue runs a Job: a `delay` is ignored, a Job that fails is not tried again (no `tries`, no `backoff`), and it runs inside the dispatcher's transaction, where a deployed Job runs later and on its own. Test what a Job does on failure by running it yourself, and use `jobs: "record"` when the code after `dispatch` must not see the Job's work.
