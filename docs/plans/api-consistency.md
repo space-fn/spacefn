@@ -108,7 +108,7 @@ Rules settled in the audit, which become ADRs in step 9:
 - **Change:** models take `db: Main`, the `Database.make` value. Whatever the generated module adds moves onto that value.
 - **Done when:** no `#space/db/` import remains in app code.
 
-**8. Page options (#16)** · status: todo
+**8. Page options (#16)** · status: dropped (one object types every argument, but keeping the page's exact type needs effect/ui types it does not export; the user chose to keep the builder)
 
 - **Area:** `ui/page.ts`, the routes in the examples and docs.
 - **Change:** `Page.make({ access, params, search, init, update, view })`.
