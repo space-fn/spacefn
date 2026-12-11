@@ -37,7 +37,7 @@ The `spacefn.datastar.validate` setting picks how strict the checks are:
 
 ## The Kit
 
-The extension reads the [Kit](11-kit.md) from the `spacefn/ui/kit.css` your App installed. Nothing is hardcoded, so it follows your spacefn version.
+The extension reads the [Kit](11-kit.md) from the `spacefn/kit.css` your App installed. Nothing is hardcoded, so it follows your spacefn version.
 
 - **Classes:** `ui-<name>` completes in a `class="…"`, in an Effect UI `.class("…")`, and in `el(…)` attributes. Hover shows the class's description, its `data-variant` and `data-size` values, and its parts.
 - **Variants and sizes:** a `data-variant` or `data-size` value completes from the classes on the same element. `data-variant="` on a `ui-button` offers the button's variants.

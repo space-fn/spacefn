@@ -118,7 +118,8 @@ Queries and Commands are declared in a module's `api.ts`, which the browser impo
 
 ```ts [modules/todos/api.ts]
 import { Schema } from "effect";
-import { Command, NotFound, Query } from "spacefn/ui";
+import { Command, Query } from "spacefn/ui";
+import { NotFound } from "spacefn/errors";
 
 export const Todo = Schema.Struct({
 	id: Schema.Number,

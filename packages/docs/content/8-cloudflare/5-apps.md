@@ -51,7 +51,7 @@ Everything outside `app/` is shared: `infra/`, `modules/`, `lib/`, `database/`, 
 Each App is an `App.make` in `infra/app.ts`, and the Stack lists them all:
 
 ```ts [infra/app.ts]
-import { Locale } from "spacefn";
+import { Locale } from "spacefn/ui";
 import { App, Cloudflare, Stack } from "spacefn/cloudflare";
 
 import { Main } from "./db.ts";

@@ -67,7 +67,7 @@ Your own services go after them, so they can use everything above, as `MailDrive
 
 Leave a piece out and it's gone: without `telemetry(...)` nothing is exported, and without `resources(manifest)` no env variable is read and no database connects.
 
-`spacefn/platform` is the same import on every Platform. The spacefn Vite plugin points it at `spacefn/bun/runtime`, or `spacefn/cloudflare/runtime` for a Cloudflare app.
+`spacefn/platform` is the same import on every Platform. The spacefn Vite plugin points it at `spacefn/internal/bun`, or `spacefn/internal/cloudflare` for a Cloudflare app.
 
 ## `jobs`, `listen` and `schedule`
 
@@ -105,7 +105,8 @@ To answer one error your own way, match it and hand the rest to `errorPage`:
 ```ts [app/entry.ts]
 import { Cause, Effect, Option } from "effect";
 import { HttpServerResponse } from "effect/http";
-import { errorPage, NotFound } from "spacefn";
+import { errorPage } from "spacefn";
+import { NotFound } from "spacefn/errors";
 
 export default app(manifest, {
 	onError: (cause) =>

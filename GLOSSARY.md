@@ -93,7 +93,7 @@ A personal access token a user creates for callers that have no session, stored 
 _Avoid_: API key, bearer, PAT
 
 **Kit**:
-The styled UI pieces spacefn ships: one stylesheet and markup contract (`ui-<name>` classes, `data-variant`, CSS layers), drawn by Effect UI builders in **Pages** (`spacefn/ui/kit`) and by `html` helpers in Datastar pages (`spacefn/ui/html`).
+The styled UI pieces spacefn ships: one stylesheet and markup contract (`ui-<name>` classes, `data-variant`, CSS layers), drawn by Effect UI builders in **Pages** (`spacefn/kit`) and by `html` helpers in Datastar pages (`spacefn/kit/html`).
 _Avoid_: design system, component library, widgets
 
 **Theme**:

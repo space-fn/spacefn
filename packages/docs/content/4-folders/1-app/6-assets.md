@@ -23,7 +23,7 @@ app/assets/
 An entry is a few lines that import from `modules/` and `lib/`, so the code itself lives with its feature, next to its tests. The new app's `site.css` is only imports:
 
 ```css [app/assets/site.css]
-@import "spacefn/ui/kit.css";
+@import "spacefn/kit.css";
 @import "../theme.css";
 @import "#lib/ui/base.css";
 @import "#modules/todos/todos.css";
@@ -56,7 +56,7 @@ An **Effect UI page** loads `site` (its `.css`, its `.ts`, or both) and the code
 A **Datastar page** writes its own HTML, so it names its entries with `assets(...)`. A layout in `lib/ui/` keeps that in one place:
 
 ```ts [lib/ui/layout.ts]
-import { html, type HtmlValue } from "spacefn";
+import { html, type HtmlValue } from "spacefn/html";
 import { assets } from "spacefn/assets";
 
 /** The HTML around a Datastar page. `site` is on every page; `extra` names a page's own entries. */
@@ -78,7 +78,7 @@ export const layout = (title: string, body: HtmlValue, extra: HtmlValue = "") =>
 import { Effect } from "effect";
 import { Endpoint } from "spacefn";
 import { assets } from "spacefn/assets";
-import { html } from "spacefn/datastar";
+import { html } from "spacefn/html";
 
 import { layout } from "#lib/ui/layout.ts";
 

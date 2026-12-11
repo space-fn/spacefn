@@ -168,7 +168,8 @@ Each one's default export is a GET Endpoint anyone may see, and spacefn sets its
 
 ```ts [app/routes/_404.ts]
 import { Effect } from "effect";
-import { Endpoint, html } from "spacefn";
+import { Endpoint } from "spacefn";
+import { html } from "spacefn/html";
 
 export default Endpoint.get({ access: "anyone" }).handle(() =>
 	Effect.succeed(html`<h1>Nothing here</h1><a href="/">Home</a>`),
@@ -220,7 +221,7 @@ Escaping keeps a value from breaking out of its attribute; it does not make a UR
 ```ts [lib/auth/admin.ts]
 import { Effect, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
-import { Unauthorized } from "spacefn";
+import { Unauthorized } from "spacefn/errors";
 
 import { AdminKey } from "#config/env.ts";
 

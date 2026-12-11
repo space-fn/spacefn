@@ -27,7 +27,7 @@ import { count } from "#lib/format.ts";
 ```
 
 ```css [app/assets/site.css]
-@import "spacefn/ui/kit.css";
+@import "spacefn/kit.css";
 @import "../theme.css";
 @import "#lib/ui/base.css";
 ```
@@ -48,12 +48,12 @@ body {
 
 ## Components
 
-A component every feature uses is a function of a page's `h` and plain values. It can build on the Kit's own components, from `spacefn/ui/kit`:
+A component every feature uses is a function of a page's `h` and plain values. It can build on the Kit's own components, from `spacefn/kit`:
 
 ```ts [lib/ui/empty.ts]
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { Ui } from "spacefn/ui/kit";
+import { Ui } from "spacefn/kit";
 
 /** What a list shows when it has nothing in it: a line of text and an action. */
 export const emptyState = <M, R>(h: Html.H<M>, text: string, action: View.Content<M, R>) =>

@@ -158,7 +158,8 @@ space make:policy Post
 
 ```ts [modules/posts/policies.ts]
 import { Effect } from "effect";
-import { Policy, Role } from "spacefn";
+import { Policy } from "spacefn";
+import { Role } from "spacefn/ui";
 
 import { Post } from "./models.ts";
 

@@ -42,13 +42,13 @@ Read the [docs](packages/docs/content/index.md), starting with [Getting started]
 
 Inside `packages/spacefn/src/`, each area is a folder, and `test/boundaries.test.ts` keeps them apart:
 
-| Folder        | Import                                        | What it is                                                        |
-| ------------- | --------------------------------------------- | ----------------------------------------------------------------- |
-| (the rest)    | `spacefn`, …                                  | The core: routes, pages, Resources, services, jobs, auth, codegen |
-| `sql/`        | `spacefn/internal/sql`                        | Parses and checks migrations and queries, with no dependencies    |
-| `bun/`        | `spacefn/bun/runtime`                         | Runs the app on Bun: the web server, the worker and the schedule  |
-| `cloudflare/` | `spacefn/cloudflare/runtime`                  | Runs an App as a Worker                                           |
-| `infra/`      | `spacefn/vite`, `spacefn/cloudflare`, `space` | The CLI, the Vite plugin, and `App` and `Stack` for Cloudflare    |
+| Folder        | Import                                                      | What it is                                                        |
+| ------------- | ----------------------------------------------------------- | ----------------------------------------------------------------- |
+| (the rest)    | `spacefn`, …                                                | The core: routes, pages, Resources, services, jobs, auth, codegen |
+| `sql/`        | `spacefn/internal/sql`                                      | Parses and checks migrations and queries, with no dependencies    |
+| `bun/`        | `spacefn/bun/runtime`, `spacefn/internal/bun`               | Runs the app on Bun: the web server, the worker and the schedule  |
+| `cloudflare/` | `spacefn/cloudflare/runtime`, `spacefn/internal/cloudflare` | Runs an App as a Worker                                           |
+| `infra/`      | `spacefn/vite`, `spacefn/cloudflare`, `space`               | The CLI, the Vite plugin, and `App` and `Stack` for Cloudflare    |
 
 The core never imports a Platform or the infra. The Platforms and the infra import the core by its package name (`spacefn/internal/runtime`), not by relative path, so a build shares one copy of it.
 

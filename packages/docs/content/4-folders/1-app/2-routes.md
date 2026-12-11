@@ -113,15 +113,15 @@ export default Page.model(Schema.Struct({ count: Schema.Number }))
 
 All the Pages make one app: the server renders the page for the URL, inside its folders' middleware, and the browser goes from page to page without a reload. A Page in `[id].ts` binds its params with `.params` and reads them as `$.props.params`. See [Pages](../../6-guides/3-pages.md).
 
-> [!IMPORTANT] An Endpoint file never imports `spacefn/ui`
-> spacefn tells the two kinds apart by their imports, without running the file. So an Endpoint file that imports from `spacefn/ui` or `effect/ui`, even for a type, is read as a Page.
+> [!IMPORTANT] An Endpoint file never imports `Page`, `effect/ui` or `spacefn/kit`
+> spacefn tells the two kinds apart by their imports, without running the file. A file that imports `Page` from `spacefn/ui`, or anything from `effect/ui` or `spacefn/kit`, even a type, is read as a Page. An Endpoint can import other names from `spacefn/ui`, such as `Locale`.
 
 ## A Datastar page
 
 A Datastar page is an Endpoint that answers `` html`...` ``. Its forms post to Endpoints of their own, which answer with Datastar events. The list is a function both of them call:
 
 ```ts [modules/todos/views.ts]
-import { html } from "spacefn/datastar";
+import { html } from "spacefn/html";
 
 import type { Todo } from "./models.ts";
 
@@ -136,7 +136,7 @@ export const todoList = (todos: readonly Todo[]) =>
 import { Effect } from "effect";
 import { Endpoint } from "spacefn";
 import { assets } from "spacefn/assets";
-import { html } from "spacefn/datastar";
+import { html } from "spacefn/html";
 
 import * as Todos from "#modules/todos/todos.ts";
 import { todoList } from "#modules/todos/views.ts";

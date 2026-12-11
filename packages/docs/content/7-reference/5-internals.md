@@ -75,7 +75,7 @@ Why a manifest of imports, not a list of paths? Because imports are bundled and 
 flowchart TB
   V["Vite starts"] --> G["config hook:<br/>read config/, run codegen,<br/>learn the App's Platform, assets and UI entry"]
   G --> VM["virtual modules"]
-  VM --> P1["spacefn/platform → spacefn/cloudflare/runtime<br/>or spacefn/bun/runtime (memory Platform under Vitest)"]
+  VM --> P1["spacefn/platform → spacefn/internal/cloudflare<br/>or spacefn/internal/bun (memory Platform under Vitest)"]
   VM --> P2["spacefn/assets → the script and link tags<br/>of each app/assets/ entry"]
   G --> D{"Platform?"}
   D -- Cloudflare --> CF["Alchemy runs Vite with Cloudflare's plugin:<br/>.space/entry.ts runs in workerd"]

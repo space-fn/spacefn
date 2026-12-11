@@ -123,7 +123,8 @@ The Endpoint knows it speaks HTTP, so it turns `TitleTaken` into a `409` with `E
 
 ```ts [app/routes/api/todos.ts]
 import { Effect } from "effect";
-import { Conflict, Endpoint } from "spacefn";
+import { Endpoint } from "spacefn";
+import { Conflict } from "spacefn/errors";
 
 import * as Todos from "#modules/todos/todos.ts";
 

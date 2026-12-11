@@ -13,7 +13,7 @@ Why a Kit? So an app looks finished from its first page, and you don't rebuild a
 An App loads the Kit from its stylesheet: the Kit first, then the App's Theme, then its own CSS.
 
 ```css [app/assets/site.css]
-@import "spacefn/ui/kit.css";
+@import "spacefn/kit.css";
 @import "../theme.css";
 @import "#lib/ui/base.css";
 ```
@@ -34,14 +34,14 @@ An App loads the Kit from its stylesheet: the Kit first, then the App's Theme, t
 
 `space make:theme --from <url>` rewrites `theme.css` from a [tweakcn](https://tweakcn.com) theme's URL. It replaces the whole file, so commit your edits first. In a Stack each App has its own, at `app/<app>/theme.css`.
 
-The scheme follows the system until someone picks one with the theme toggle; the choice is kept in `localStorage`. Put `themeScript()`, from `spacefn/ui/kit`, in the page's head to apply it before the first paint, so a dark-mode visitor never sees a white flash.
+The scheme follows the system until someone picks one with the theme toggle; the choice is kept in `localStorage`. Put `themeScript()`, from `spacefn/kit`, in the page's head to apply it before the first paint, so a dark-mode visitor never sees a white flash.
 
 ## In a Page
 
-`Ui` from `spacefn/ui/kit` draws each component on the Page's `h` and returns the builder, so you keep chaining `.attr`, `.on` and `.children`:
+`Ui` from `spacefn/kit` draws each component on the Page's `h` and returns the builder, so you keep chaining `.attr`, `.on` and `.children`:
 
 ```ts [app/routes/index.ts]
-import { Ui } from "spacefn/ui/kit";
+import { Ui } from "spacefn/kit";
 
 view: (h, model) =>
 	Ui.card(h).children(
@@ -298,10 +298,10 @@ Every part is drawn by the Kit, so it looks the same in Chrome, Firefox and Safa
 
 ## In a Datastar page
 
-`spacefn/ui/html` has the same components as `html` helpers. Each takes its options and any extra attributes, then its children:
+`spacefn/kit/html` has the same components as `html` helpers. Each takes its options and any extra attributes, then its children:
 
 ```ts
-import { button, card, cardContent } from "spacefn/ui/html";
+import { button, card, cardContent } from "spacefn/kit/html";
 
 card(
 	{},
@@ -332,7 +332,7 @@ sortableList({ name: "order", items: [{ id: "a", content: "Alpha" }, { id: "b", 
 Typing in a combobox filters its items, and from 150 matches it draws only the rows in view, like `Ui.select`. A date picker's field takes a date written loosely, like `24 Dec 2026`, `dec 2026` or `12/24/2026` in the browser's order: its calendar opens and follows as you type, and on leaving the field the date is written back as `YYYY-MM-DD`, the form every picker holds. A pick fires `input` and `change` on the field (both of a range's fields, once its second day is picked), so `data-bind` sees it. A tags input sends a hidden field per tag under its `name`, and fires `input` and `change` on its group as tags come and go; a dropzone puts the files dropped on it in its file input, as picking them does, and fires the same two. A sortable list keeps its ids in order, joined with commas, in a hidden field under its `name`, and fires `reorder` with `{ id, from, to, order }`; a board fires `move` with `{ id, from, to, index }`, so `data-on:move` can post it. Call `defineUi()` once from the page's script:
 
 ```ts
-import { defineUi } from "spacefn/ui/client";
+import { defineUi } from "spacefn/kit/client";
 
 defineUi();
 ```
@@ -496,6 +496,6 @@ The `examples/mini-shopify` app uses all three: `Ui.form` on its home, `Ui.Table
 
 `space dev` serves every Kit component at `/__space/ui`, drawn with your `theme.css`, and links it from `/__space`. Open it while you edit the Theme.
 
-The sidebar groups the components into sections (foundations, forms, data, overlays and so on); the box above it filters them by name or helper, such as `combobox`. Each card names the `spacefn/ui/html` helpers it uses. The toggle in the top bar switches between light and dark.
+The sidebar groups the components into sections (foundations, forms, data, overlays and so on); the box above it filters them by name or helper, such as `combobox`. Each card names the `spacefn/kit/html` helpers it uses. The toggle in the top bar switches between light and dark.
 
 **Customize** docks the theme panel beside the page, so every change shows on the components as you make it. Pick a colour for main buttons and links, a background tone, how round the corners are, and fonts already on your readers' devices. Each of colour, tone and corners also has **Custom**, which opens sliders (hue, colourfulness and lightness; hue and tint; roundness) for a value no preset offers; dark mode follows on its own. **Fine-tune colours** lists every colour token by what it paints; click one to change it with lightness, colourfulness and hue sliders or any CSS colour. Light and dark have their own colours, and fine-tuning changes the one **Preview** shows. **Save** writes the changed tokens into your `theme.css`, replacing each one's declaration in its first `:root` block or adding it there, and leaves comments and other rules alone. It makes the file if your App has none. **Copy CSS** puts the changes on the clipboard instead, and **Discard** puts the page back as it was. Only the showcase page itself can save: the dev server refuses requests from other origins and values that aren't plain token values.

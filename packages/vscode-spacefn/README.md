@@ -26,7 +26,7 @@ Editor support for spacefn Apps. It covers SQL and CSS in templates, Datastar, t
 
 - **Classes:** `ui-<name>` classes complete and hover with their `data-variant` and `data-size` values. This works in `class="…"`, in `.class("…")` of Effect UI builders, and in `el(…)` attributes.
 - **Variants and sizes:** a `data-variant` or `data-size` value completes from the classes on the same element.
-- **Source:** everything is read from the `spacefn/ui/kit.css` the App installed, so the editor follows the App's spacefn version.
+- **Source:** everything is read from the `spacefn/kit.css` the App installed, so the editor follows the App's spacefn version.
 
 ### Theme tokens
 

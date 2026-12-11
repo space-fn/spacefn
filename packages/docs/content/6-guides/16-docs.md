@@ -66,7 +66,8 @@ It is rendered when building, like a Docs site, and reloads in `space dev` when 
 
 ```ts [app/routes/about.ts]
 import { Effect } from "effect";
-import { Endpoint, html, raw } from "spacefn";
+import { Endpoint } from "spacefn";
+import { html, raw } from "spacefn/html";
 
 import { layout } from "#lib/ui/layout.ts";
 
@@ -79,7 +80,7 @@ export default Endpoint.get({ access: "anyone" }).handle(() =>
 
 `Ui.prose(h)` is the same block in an Effect UI page. Only import Markdown you wrote: its HTML is kept as written.
 
-Its `mermaid` blocks draw there too, once the page runs the Kit's client: any Effect UI page does, and an Endpoint's page does when its assets call `defineUi()` from `spacefn/ui/client`. The diagram code loads only on a page that shows one; until then, its source shows.
+Its `mermaid` blocks draw there too, once the page runs the Kit's client: any Effect UI page does, and an Endpoint's page does when its assets call `defineUi()` from `spacefn/kit/client`. The diagram code loads only on a page that shows one; until then, its source shows.
 
 ## Markdown at runtime
 
@@ -102,7 +103,8 @@ export const md = Markdown.make({ languages: [typescript] });
 
 ```ts [app/routes/notes/[id].ts]
 import { Effect } from "effect";
-import { Endpoint, html, raw } from "spacefn";
+import { Endpoint } from "spacefn";
+import { html, raw } from "spacefn/html";
 
 import { md } from "#lib/markdown.ts";
 import { Notes } from "#lib/notes.ts";
@@ -123,7 +125,7 @@ A Page shows it with `Ui.prose(h, { html })`, which takes only `TrustedHtml`, th
 
 ```ts [modules/notes/api.ts]
 import { Schema } from "effect";
-import { TrustedHtml } from "spacefn";
+import { TrustedHtml } from "spacefn/html";
 import { Query } from "spacefn/ui";
 
 export const NoteBody = Query.make("NoteBody", {
