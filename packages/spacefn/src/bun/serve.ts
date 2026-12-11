@@ -1,11 +1,11 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { resolve } from "node:path";
 
-import { Cause, Effect, Exit, Fiber, Layer } from "effect";
+import { Effect, Exit, Fiber, Layer } from "effect";
 import type { SpaceApp } from "spacefn";
 import { StaticFiles, toSeconds } from "spacefn/internal/runtime";
 
-import { bunApp, logError, type BunApp } from "./app.ts";
+import { bunApp, type BunApp } from "./app.ts";
 import { bunServer, nodeServer } from "./http.ts";
 import { consumeQueues } from "./queue.ts";
 import { runScheduler } from "./scheduler.ts";
@@ -24,18 +24,18 @@ const start = async (app: BunApp) => {
 	try {
 		await app.runtime.runPromise(Effect.void);
 	} catch (error) {
-		logError(error);
+		app.logError("The App didn't start", error);
 		process.exit(1);
 	}
 };
 
-const onStop = (stop: () => Promise<void>) => {
+const onStop = (app: BunApp, stop: () => Promise<void>) => {
 	let stopping: Promise<void> | undefined;
 	const once = () => {
 		stopping ??= stop().then(
 			() => process.exit(0),
 			(error) => {
-				logError(error);
+				app.logError("The App didn't stop cleanly", error);
 				process.exit(1);
 			},
 		);
@@ -99,7 +99,7 @@ const serveWeb = async (app: BunApp, children: ("jobs" | "schedule")[]) => {
 	});
 	console.log(`${app.manifest.name} is listening on ${server.url}`);
 	const supervised = children.map(supervise);
-	onStop(async () => {
+	onStop(app, async () => {
 		// Requests in flight get this long to finish. A live page or a download
 		// that never ends would otherwise keep the process up until it is killed.
 		const cut = setTimeout(
@@ -128,10 +128,10 @@ const runJobs = async (
 	const fiber = app.runtime.runFork(program(Effect.promise(() => stopped)));
 	fiber.addObserver((exit) => {
 		if (stopping || !Exit.isFailure(exit)) return;
-		logError(Cause.squash(exit.cause));
+		app.logError("Jobs and schedule stopped", exit.cause);
 		process.exit(1);
 	});
-	onStop(async () => {
+	onStop(app, async () => {
 		stopping = true;
 		stopNow();
 		const cut = setTimeout(

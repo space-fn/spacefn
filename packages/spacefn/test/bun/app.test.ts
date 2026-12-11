@@ -7,7 +7,7 @@ import { bunApp, platform } from "../../src/bun/app.ts";
 import { captureLogs, REQUEST_LOG } from "../logs.ts";
 import { dir } from "./helpers.ts";
 
-captureLogs(REQUEST_LOG);
+const logs = captureLogs(REQUEST_LOG, /"level":"error"/);
 process.env.SPACE_DATA_DIR = `${dir}/app`;
 
 const empty = { name: "t", middleware: [], resources: [], db: [] } as const;
@@ -46,15 +46,11 @@ describe("app", () => {
 			routes: [],
 			db: [{ name: "cf", driver: "d1", binding: "DB_CF", module: { default: CfDb } }],
 		} satisfies SpaceManifest);
-		const errors: unknown[] = [];
-		const original = console.error;
-		console.error = (...args: unknown[]) => void errors.push(args.join(" "));
-		try {
-			expect((await handle.fetch(new Request("http://app/"))).status).toBe(500);
-		} finally {
-			console.error = original;
-		}
-		expect(String(errors[0])).toContain("only runs on Cloudflare");
+		expect((await handle.fetch(new Request("http://app/"))).status).toBe(500);
+		// Deployed, the failure is one JSON line at error.
+		const failure = JSON.parse(logs.find((line) => line.includes('"level":"error"'))!);
+		expect(failure.message).toContain("Unhandled error in a request");
+		expect(failure.message).toContain("only runs on Cloudflare");
 		await handle.dispose().catch(() => {});
 	});
 });

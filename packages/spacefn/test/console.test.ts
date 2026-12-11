@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 
+import { app } from "../src/app.ts";
 import { App, Console, Env } from "../src/index.ts";
-import { describeConsoleCommand } from "../src/runtime.ts";
+import { describeConsoleCommand, runConsoleCommand } from "../src/runtime.ts";
+import { captureLogs } from "./logs.ts";
 
 const Token = Env.string("TOKEN");
 const Admin = App.make("admin", { uses: [Token] });
@@ -43,5 +45,26 @@ describe("Console.command", () => {
 		const missing = Console.command({ app: Bare, run: () => Effect.asVoid(Token) });
 		expect(describeConsoleCommand(ok)?.app).toBe("admin");
 		expect(missing).toBeDefined();
+	});
+});
+
+describe("runConsoleCommand", () => {
+	const lines = captureLogs(/"Command failed"/);
+	const failing = Console.command({ run: () => Effect.die(new Error("ledger locked")) });
+	const entry = (dev: boolean) =>
+		app({ name: "app", routes: [], middleware: [], resources: [], db: [], dev });
+
+	it("logs a deployed command's failure as a JSON error line", async () => {
+		const exit = await runConsoleCommand(failing, entry(false), {});
+		expect(exit.ok).toBe(false);
+		expect(lines).toHaveLength(1);
+		const log = JSON.parse(lines[0]!) as Record<string, string>;
+		expect(log).toMatchObject({ level: "error", message: "Command failed" });
+		expect(log.cause).toContain("ledger locked");
+	});
+
+	it("leaves it to the CLI's message in space dev", async () => {
+		await runConsoleCommand(failing, entry(true), {});
+		expect(lines).toEqual([]);
 	});
 });
