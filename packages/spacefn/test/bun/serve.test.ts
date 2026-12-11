@@ -166,6 +166,58 @@ describe.each(hasBun ? ["node", "bun"] : ["node"])("serve, under %s", (runtime) 
 		expect(after).not.toBe(before);
 	});
 
+	it.skipIf(!redisUrl)(
+		"reaches Channel subscribers on another server, and ends their stream when it stops",
+		async () => {
+			const port = await freePort();
+			let otherLog = "";
+			const other = spawn(runtime, [script], {
+				env: {
+					...process.env,
+					PORT: String(port),
+					SPACE_ROLE: "web",
+					SPACE_DATA_DIR: `${dir}/serve-${runtime}-other`,
+					REDIS_URL: redisUrl,
+				},
+				stdio: ["ignore", "pipe", "pipe"],
+			});
+			other.stdout!.on("data", (chunk) => (otherLog += chunk));
+			other.stderr!.on("data", (chunk) => (otherLog += chunk));
+			try {
+				for (let i = 0; i < 100 && !otherLog.includes("is listening"); i++)
+					await new Promise((resolve) => setTimeout(resolve, 100));
+				const room = `${runtime}-${Date.now()}`;
+				const response = await fetch(
+					`http://127.0.0.1:${port}/_space/channels/news/:room?room=${room}`,
+				);
+				const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+				let events = "";
+				const until = async (text: string) => {
+					while (!events.includes(text)) {
+						const { value, done } = await reader.read();
+						if (done) return;
+						events += value;
+					}
+				};
+				await until(": open");
+				await json("/news", { room, text: "hello" });
+				await until("hello");
+				expect(events).toContain('event: Headline\ndata: {"_tag":"Headline","text":"hello"}');
+
+				// SIGTERM ends the stream at once, not cut at the drain timeout.
+				const exited = new Promise((resolve) => other.once("exit", resolve));
+				const started = Date.now();
+				other.kill("SIGTERM");
+				expect(await reader.read()).toEqual({ done: true, value: undefined });
+				expect(Date.now() - started).toBeLessThan(900);
+				await exited;
+			} finally {
+				if (other.exitCode === null) other.kill("SIGKILL");
+			}
+		},
+		20_000,
+	);
+
 	it("stops every process on SIGTERM, cutting a request that outlasts the drain timeout", async () => {
 		expect(processesOf(script).length).toBe(redisUrl ? 3 : 1);
 		const hanging = fetch(`${base}/hang`).then(

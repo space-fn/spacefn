@@ -2,8 +2,10 @@
 import { Duration, Effect, Option, Schema, Stream } from "effect";
 import { HttpServerResponse } from "effect/http";
 import {
+	Api,
 	app,
 	Bus,
+	Channel,
 	clientAddress,
 	Input,
 	Job,
@@ -59,6 +61,13 @@ class SendEmail extends Job.Class<SendEmail>("SendEmail")(
 			yield* Bus.publish(mailed(to), String(process.pid));
 		}),
 ) {}
+
+/** What `/news` broadcasts, to every server's subscribers over Redis. */
+const News = Channel.make("news/:room", {
+	messages: Schema.TaggedStruct("Headline", { text: Schema.String }),
+	access: () => Effect.succeed(true),
+	transport: "sse",
+});
 
 /** Open `/ticks` streams, so the test sees one end when its client leaves. */
 let ticking = 0;
@@ -158,6 +167,27 @@ const manifest = {
 					),
 				],
 			},
+		},
+		{
+			...at("/news"),
+			module: {
+				default: Endpoint.post({ access: "anyone" }).handle(() =>
+					Effect.gen(function* () {
+						const { room, text } = yield* Input.body(
+							Schema.Struct({ room: Schema.String, text: Schema.String }),
+						);
+						yield* News.broadcast({ room }, { _tag: "Headline", text });
+						return { sent: text };
+					}),
+				),
+			},
+		},
+	],
+	api: [
+		{
+			file: "app/api.server.ts",
+			shared: { News },
+			server: { default: Api.handle({} as never) },
 		},
 	],
 	middleware: [],

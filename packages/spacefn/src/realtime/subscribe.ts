@@ -1,5 +1,5 @@
 /** A subscriber's side of a Channel on the server: `access` once, then the Bus topic of its params. */
-import { Effect, type Scope, Stream } from "effect";
+import { Deferred, Effect, type Scope, Stream } from "effect";
 
 import { Unauthorized, type Forbidden, type NotFound } from "../errors.ts";
 import { checkSignedIn, runCheck } from "../http/access.ts";
@@ -30,6 +30,15 @@ export const admit = (
  * `Joining` and `Leaving` as it joins as `user`'s member. Open once this
  * returns, so nothing sent after is missed.
  */
+/** Done once the server starts shutting down, which ends every open Channel stream. */
+const closing = Deferred.makeUnsafe<void>();
+
+/**
+ * @internal Ends every Channel stream of this process, and any opened later, so
+ * clients subscribe again to a server that stays up. `serve` calls it on SIGTERM.
+ */
+export const closeChannels = (): void => void Deferred.doneUnsafe(closing, Effect.void);
+
 export const channelMessages = (
 	info: ChannelInfo,
 	params: Readonly<Record<string, string>>,
@@ -38,13 +47,15 @@ export const channelMessages = (
 	Effect.gen(function* () {
 		const bus = yield* Bus;
 		const topic = channelTopic(info.path, params);
-		const broadcasts = Stream.orDie(yield* Effect.orDie(bus.subscribe(topic)));
+		const broadcasts = Stream.orDie(yield* Effect.orDie(bus.subscribe(topic))).pipe(
+			Stream.interruptWhen(Deferred.await(closing)),
+		);
 		if (!info.member || user === undefined) return broadcasts;
 		const signals = yield* Effect.orDie(bus.join(topic, JSON.stringify(info.member(user))));
 		const members = presenceMessages(info.path, Stream.orDie(signals)).pipe(
 			Stream.map((message) => JSON.stringify(message)),
 		);
-		return Stream.merge(members, broadcasts);
+		return Stream.merge(members, broadcasts, { haltStrategy: "right" });
 	});
 
 /** {@link admit}, then {@link channelMessages}. */

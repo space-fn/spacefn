@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 import { Effect, Exit, Fiber, Layer } from "effect";
 import type { SpaceApp } from "spacefn";
-import { StaticFiles, toSeconds } from "spacefn/internal/runtime";
+import { closeChannels, StaticFiles, toSeconds } from "spacefn/internal/runtime";
 
 import { bunApp, type BunApp } from "./app.ts";
 import { bunServer, nodeServer } from "./http.ts";
@@ -107,6 +107,8 @@ const serveWeb = async (app: BunApp, children: ("jobs" | "schedule")[], work?: W
 	console.log(`${app.manifest.name} is listening on ${server.url}`);
 	const supervised = children.map(supervise);
 	onStop(app, async () => {
+		// Live Channel streams end now, so their clients move to a server that stays up.
+		closeChannels();
 		// Requests in flight get this long to finish. A live page or a download
 		// that never ends would otherwise keep the process up until it is killed.
 		const cut = setTimeout(

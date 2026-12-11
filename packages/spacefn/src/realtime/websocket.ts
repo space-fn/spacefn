@@ -74,6 +74,9 @@ export const claimSocket = (response: Response): SocketSession | undefined => {
  * a Presence Channel) before it answers, so nothing broadcast after is missed.
  * It lives, with the request's services, until the socket closes.
  */
+/** The close code for a server going down for a restart, after which a client connects again. */
+const SERVICE_RESTART = 1012;
+
 export const openSocket = (
 	info: ChannelInfo,
 	params: Readonly<Record<string, string>>,
@@ -107,7 +110,12 @@ export const openSocket = (
 		const session: SocketSession = {
 			open: (opened) => {
 				socket = opened;
-				fork(Stream.runForEach(messages, (json) => Effect.sync(() => opened.send(json))));
+				fork(
+					Stream.runForEach(messages, (json) => Effect.sync(() => opened.send(json))).pipe(
+						// Ended by a shutdown: the client connects again, to a server that stays up.
+						Effect.andThen(Effect.sync(() => refuse(SERVICE_RESTART, "The server is restarting"))),
+					),
+				);
 				// One at a time, in the order they came.
 				fork(
 					Effect.forever(
