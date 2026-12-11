@@ -1,6 +1,6 @@
 // The issues module's server side: what api.server.ts and the v1 API run.
 import { DateTime, Effect, Option, Schema } from "effect";
-import { Blob, Cache, Model, Upload } from "spacefn";
+import { Bucket, Cache, Model, Upload } from "spacefn";
 import { Conflict, Forbidden, NotFound } from "spacefn/errors";
 
 import { FreeProjects } from "#config/env.ts";
@@ -311,5 +311,5 @@ export const download = (user: User, slug: string, id: number) =>
 		if (project.workspaceId !== workspace.id) return yield* missing;
 		const object = yield* Attachments.get(file.value.key);
 		if (Option.isNone(object)) return yield* missing;
-		return Blob.download(object.value, { filename: file.value.name, inline: true });
+		return Bucket.download(object.value, { filename: file.value.name, inline: true });
 	});

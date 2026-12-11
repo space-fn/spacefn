@@ -184,12 +184,15 @@ it("refuses a Resource declared in infra/app.ts, which the App's code would impo
 				'import { App, Cloudflare, Stack } from "spacefn/cloudflare";',
 				'import { App, Cloudflare, Stack } from "spacefn/cloudflare";\nimport { Env } from "spacefn";',
 			)
-			.replace("uses: [Greeting, ApiKey, Main, Jobs]", "uses: [Farewell, ApiKey, Main, Jobs]")
+			.replace(
+				"uses: [Greeting, ApiKey, Main, Jobs, Files]",
+				"uses: [Farewell, ApiKey, Main, Jobs, Files]",
+			)
 			.replace(
 				"export const Services",
 				'export const Farewell = Env.string("FAREWELL");\nexport const Services',
 			);
-		expect(stack).toContain("uses: [Farewell, ApiKey, Main, Jobs]");
+		expect(stack).toContain("uses: [Farewell, ApiKey, Main, Jobs, Files]");
 		await writeFile(file, stack);
 		const error = await Effect.runPromise(Effect.flip(loadInfra(app.root)));
 		expect(error.code).toBe("INFRA_RESOURCE_FILE");

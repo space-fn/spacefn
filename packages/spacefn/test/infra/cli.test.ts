@@ -78,7 +78,7 @@ describe("space dev on Cloudflare (alchemy dev)", () => {
 		await until(async () => (await text(`${base}/`)).includes("done in workerd"), 20_000);
 	});
 
-	it("binds R2, since the app imports Blob", async () => {
+	it("binds R2 for the bucket the app uses", async () => {
 		expect(await (await fetch(`${base}/files`)).json()).toEqual({
 			text: "stored in r2",
 			type: "text/plain",

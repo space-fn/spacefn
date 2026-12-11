@@ -8,7 +8,7 @@ import { manifest } from "#space/manifest.ts";
 export default app(manifest, {
 	// In order: each can use the ones before it, and routes, pages, queues and crons use them all.
 	services: [
-		// This Platform's Kv, Blob, Queue, Bus, RateLimiter, HttpClient and database connections.
+		// This Platform's Kv, Bucket, Queue, Bus, RateLimiter, HttpClient and database connections.
 		platform(manifest),
 		// The env variables and databases config/ declares, migrated as Database.make says.
 		resources(manifest),
