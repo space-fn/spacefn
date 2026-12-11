@@ -28,7 +28,6 @@ Found when `space gen`, `space dev`, `space build` or `space deploy` reads `infr
 | `INFRA_UNEXPORTED`     | An App uses a Resource that no file in `infra/` exports.                                             |
 | `INFRA_RESOURCE_FILE`  | An App uses a Resource declared in `infra/app.ts` and not in a file of its own.                      |
 | `INFRA_GENERATED`      | `.space/infra.json` is missing or unreadable: run `space gen`.                                       |
-| `CONFIG_OBSERVE`       | A file in `config/` declares Observe, which a Bun App doesn't serve from `config/` yet.              |
 | `APP_DUPLICATE`        | Two Apps of the Stack have the same name.                                                            |
 | `APP_PICK`             | The Stack has several Apps and the command needs one (`--app <name>`), or no App has the name given. |
 | `APP_MODULE_MISSING`   | `App.make`'s `modules` lists a name with no `modules/<name>/` folder.                                |
@@ -158,7 +157,6 @@ Raised when the App starts or while it runs.
 | `DEPLOY_WAF_SHARED`    | On Cloudflare, two Apps of the Stack would set the WAF rules of one zone: set `waf` on one of them.                      |
 | `DEPLOY_ZONE_MISSING`  | On Cloudflare, no zone in the account holds the `domain` that `waf` protects.                                            |
 | `DEPLOY_INBOX_APEX`    | On Cloudflare, an Inbox's domain is the zone itself: receive on a subdomain, or pass `apex: true`.                       |
-| `DEPLOY_UNHEALTHY`     | On Bun, the new container didn't pass its health check: `docker logs <container>` says why.                              |
 | `UPGRADE_NO_APP`       | `space upgrade` can't read `package.json`: run it from the app's root.                                                   |
 | `UPGRADE_NO_SPACEFN`   | `spacefn` isn't in `package.json`.                                                                                       |
 | `UPGRADE_LOOKUP`       | `space upgrade` can't read spacefn's latest release from the registry.                                                   |
