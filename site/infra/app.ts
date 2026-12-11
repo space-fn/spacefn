@@ -1,7 +1,6 @@
 // The docs website: spacefn's docs as a Docs site, served by a Worker.
 import { App } from "spacefn";
-import { Cloudflare } from "spacefn/cloudflare";
-import { Stack } from "spacefn/infra";
+import { Cloudflare, Stack } from "spacefn/cloudflare";
 
 import { SiteDocs } from "./docs.ts";
 

@@ -586,3 +586,16 @@ export const Cloudflare: Platform & {
 	 */
 	readonly make: typeof make;
 } = { ...make(), make };
+
+// The Stack is Cloudflare's: `spacefn/infra` stays only for the Bun examples until they move to `config/`.
+export {
+	Stack,
+	type DeployApp,
+	type DeployBinding,
+	type DeployClass,
+	type DeployDatabase,
+	type Platform,
+	type StackOptions,
+} from "./stack.ts";
+export type { Size } from "./size.ts";
+export { variables, type Variable, type VariableList } from "./variables.ts";

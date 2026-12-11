@@ -1,8 +1,7 @@
 // The app's Stack: its Apps, the Platform they run on, and what each uses.
 // `space dev` and `space deploy` run it with Alchemy; each App is a Cloudflare Worker, with D1, KV and R2.
 import { App } from "spacefn";
-import { Cloudflare } from "spacefn/cloudflare";
-import { Stack } from "spacefn/infra";
+import { Cloudflare, Stack } from "spacefn/cloudflare";
 
 import { Main } from "./db.ts";
 import { Greeting } from "./env.ts";

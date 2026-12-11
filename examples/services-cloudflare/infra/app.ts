@@ -1,8 +1,7 @@
 // The app's infrastructure: a plain Alchemy stack. `space deploy` runs `alchemy deploy infra/app.ts`.
 import * as CF from "@alchemy.run/cloudflare";
 import { App } from "spacefn";
-import { Cloudflare } from "spacefn/cloudflare";
-import { Stack } from "spacefn/infra";
+import { Cloudflare, Stack } from "spacefn/cloudflare";
 
 import { Main } from "./db.ts";
 import { ApiKey, Greeting } from "./env.ts";
