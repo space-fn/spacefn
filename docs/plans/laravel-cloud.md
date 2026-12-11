@@ -102,10 +102,11 @@ Status: done (c29fd708, 4026daa5, 30aba31a, 4eb2d7fd). Area: `src/bun/{queue,sch
 
 ### 8. Realtime on Bun
 
-Status: todo. Area: `src/realtime`, Bun Channel transport. Done when a Channel message reaches clients connected to two processes.
+Status: done (8c1e798b). Area: `src/realtime`, Bun Channel transport. Done when a Channel message reaches clients connected to two processes.
 
 - Channels over `BunHttpServer`, SSE by default and WebSocket (`BunSocketServer`) opt-in, fanned out across replicas by `Redis` publish and subscribe.
 - Clients reconnect and resume after a deploy's SIGTERM, and close streams cleanly on shutdown.
+- Done: Channels already ran over the Bus, which is Redis pub/sub with `REDIS_URL`. SIGTERM now ends every Channel stream at once (a WebSocket closes with 1012), and Effect clients resubscribe and get `Reconnected`. Tested with two web processes sharing Redis.
 
 ### 9. Mail and inbound on Bun
 
