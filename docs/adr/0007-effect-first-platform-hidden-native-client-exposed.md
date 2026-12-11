@@ -9,7 +9,7 @@ An App writes against one spacefn API per Capability, as it does with the ORM. B
 | Database (Postgres)                                              | `@effect/sql-pg`, which speaks the wire protocol over `node:net`/`tls` and runs on Bun  | yes              |
 | Database (dev and tests)                                         | `@effect/sql-pglite`                                                                    | yes              |
 | Redis (under Kv, Cache, Lock, RateLimiter, Queue, Bus, Presence) | `effect/persistence/Redis` from `@effect/platform-bun` `BunRedis` (Bun's `RedisClient`) | yes              |
-| Queue                                                            | `effect/persistence/PersistedQueue`, Redis store                                        | yes              |
+| Queue                                                            | spacefn's own store on `Redis` (`PersistedQueue` owns retries that Jobs already do)     | no, built on yes |
 | RateLimiter                                                      | `effect/persistence/RateLimiter`, Redis store                                           | yes              |
 | Kv, Cache                                                        | `effect/persistence/Persistence`, Redis backing                                         | yes              |
 | Lock, Bus, Presence                                              | spacefn's own code on `Redis`                                                           | no, built on yes |
