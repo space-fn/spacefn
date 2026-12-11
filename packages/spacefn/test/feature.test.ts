@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { Effect, Layer, Option, Schema } from "effect";
 import { HttpServerRequest } from "effect/http";
 
@@ -59,9 +59,10 @@ describe("Feature", () => {
 		}).pipe(Effect.provide(Kv.memory)),
 	);
 
-	it.effect("activates per scope or for everyone, and forgets", () =>
+	it.effect("activates per scope or for everyone, and deletes", () =>
 		Effect.gen(function* () {
 			const Search = Feature.make("search", { per: User, key: (user) => user.email });
+			expectTypeOf(Search.name).toEqualTypeOf<"search">();
 			yield* Search.activate(bob);
 			expect(yield* Search.active(bob)).toBe(true);
 			expect(yield* Search.active(ada)).toBe(false);
