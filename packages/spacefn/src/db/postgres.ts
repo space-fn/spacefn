@@ -111,6 +111,19 @@ export const withTls = (url: Redacted.Redacted, ssl: boolean | undefined): Redac
 };
 
 /**
+ * Neon's pooled host (`ep-…-pooler.…`), PgBouncer in transaction mode: the next
+ * statement may land on another server connection, which never saw the named
+ * prepared statement.
+ */
+export const isPooler = (url: Redacted.Redacted): boolean => {
+	try {
+		return new URL(Redacted.value(url)).hostname.split(".")[0]!.endsWith("-pooler");
+	} catch {
+		return false;
+	}
+};
+
+/**
  * A Postgres database over the wire protocol (`@effect/sql-pg`, loaded only
  * when one opens). It runs on Node, Bun and Workers through
  * `nodejs_compat` sockets. Closed when the scope closes.
@@ -164,7 +177,8 @@ export const postgres = (
 				encode: (value: string) => PgTypes.encode(JSON.parse(value), oid),
 			});
 		const url = withTls(options.url, options.ssl);
-		const connection = { url, types, ssl: options.ssl, prepare: options.prepare };
+		const prepare = options.prepare ?? (isPooler(url) ? false : undefined);
+		const connection = { url, types, ssl: options.ssl, prepare };
 		const timeout =
 			options.timeout === false
 				? undefined
@@ -204,7 +218,7 @@ const optional = <A>(config: Config.Config<A>) =>
 	});
 
 /**
- * A Postgres database configured by `<BINDING>_URL`, e.g. `DB_SHOP_URL` for the
+ * A Postgres database configured by `<BINDING>_URL` (or `urlKey`), e.g. `DB_SHOP_URL` for the
  * `shop` database. Beside it, each optional and over `options`:
  *
  * - `<BINDING>_POOL_MAX`: at most this many connections
@@ -216,9 +230,11 @@ const optional = <A>(config: Config.Config<A>) =>
 export const postgresFromConfig = (
 	binding: string,
 	options: Omit<PostgresOptions, "url"> = {},
+	/** The key of the URL, when it isn't `<BINDING>_URL`. */
+	urlKey = `${binding}_URL`,
 ): Effect.Effect<DbConnection, SqlError.SqlError | Config.ConfigError, Scope.Scope> =>
 	Effect.gen(function* () {
-		const url = yield* Config.Redacted(`${binding}_URL`);
+		const url = yield* Config.Redacted(urlKey);
 		const timeout = yield* optional(Config.String(`${binding}_QUERY_TIMEOUT`));
 		return yield* postgres({
 			...options,
