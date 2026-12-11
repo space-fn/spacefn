@@ -155,7 +155,7 @@ A queue delivers each Job at least once, and retries one that fails. So a Job ca
 ```ts [modules/todos/jobs.ts]
 import { Job, Model } from "spacefn";
 
-import { Todos } from "#infra/queues.ts";
+import { Todos } from "#config/queues.ts";
 
 import { Todo } from "./models.ts";
 
@@ -169,11 +169,11 @@ export class CompleteTodo extends Job.Class<CompleteTodo>("CompleteTodo")(
 
 The schedule is safer: each scheduled task runs once per minute it's due, even with several servers, and a run never overlaps the one before it. It can still fail halfway, so the same advice helps there too. See [Jobs, Events and the schedule](6-guides/7-jobs.md).
 
-## Configure through `infra/env.ts`
+## Configure through `config/env.ts`
 
-Declare every variable the app reads in `infra/env.ts`, with its type, and list it in the App's `uses` in `infra/app.ts`. Read it with `yield*`:
+Declare every variable the app reads in `config/env.ts`, with its type. Read it with `yield*`:
 
-```ts [infra/env.ts]
+```ts [config/env.ts]
 import { Env } from "spacefn";
 
 export const Greeting = Env.string("GREETING", { default: "Hello from spacefn" });
@@ -184,7 +184,7 @@ export const ResendKey = Env.secret("RESEND_API_KEY");
 ```ts [modules/todos/todos.ts]
 import { Effect } from "effect";
 
-import { Greeting } from "#infra/env.ts";
+import { Greeting } from "#config/env.ts";
 
 export const greeting = Effect.gen(function* () {
 	return yield* Greeting;
@@ -199,21 +199,21 @@ Every Effect UI page loads `app/assets/site.*`, so keep it to what every page ne
 
 ## Test through the app
 
-Test a feature the way it's used. `testApp(Web)` starts the App from `infra/app.ts` in memory, with its real routes, pages, Queries and Commands, on a fresh database. `fetch` and `rpc` drive it like a browser would:
+Test a feature the way it's used. `testApp(entry)` starts the app from its `app/entry.ts` in memory, with its real routes, pages, Queries and Commands, on a fresh database. `fetch` and `rpc` drive it like a browser would:
 
 ```ts [modules/todos/api.test.ts]
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Exit } from "effect";
 import { testApp } from "spacefn/testing";
 
-import { Web } from "#infra/app.ts";
+import entry from "../../app/entry.ts";
 
 import { AddTodo, ListTodos } from "./api.ts";
 
 describe("todos api", () => {
 	it.effect("lists a todo once it's added", () =>
 		Effect.gen(function* () {
-			const app = yield* testApp(Web);
+			const app = yield* testApp(entry);
 			yield* app.rpc(AddTodo, { title: "Write docs" });
 			const todos = yield* app.rpc(ListTodos);
 			expect(Exit.isSuccess(todos) && todos.value.map((todo) => todo.title)).toEqual([
@@ -228,4 +228,4 @@ Test a module's functions directly, with `app.run(...)`, when the logic has case
 
 ## Don't touch what's generated
 
-`.space/` is written again from your folders on every change. When something in it looks wrong, the cause is in `app/`, `database/`, `infra/` or `configs/`, and `space gen` names the file. Never edit `.space/`, and never commit it.
+`.space/` is written again from your folders on every change. When something in it looks wrong, the cause is in `app/`, `database/`, `config/` or `configs/`, and `space gen` names the file. Never edit `.space/`, and never commit it.

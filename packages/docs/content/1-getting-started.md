@@ -10,47 +10,33 @@ This page takes you from nothing to a running app, then walks you through one sm
 
 You need:
 
-- **Bun 22 or later.** The `space` CLI runs on it.
-- **[Bun](https://bun.sh)**, only for an app that runs on Bun: `space dev` and its Docker image run it on Bun.
-- **Docker**, only to deploy an app that runs on Bun.
+- **[Bun](https://bun.sh).** The app and the `space` CLI run on it.
 
-Not sure what you have? Inside an app, `npx space check` checks all of this and says what to install.
+That's all: locally, the database is PGlite and the queues and cache live in memory, so there is no server to install. Inside an app, `bun space check` checks what you have and says what to install.
 
 ## Create an app
 
-<code-group>
-
-```sh [npm]
-npm create spacefn@latest my-app
-```
-
-```sh [pnpm]
-pnpm create spacefn my-app
-```
-
-```sh [bun]
+```sh
 bun create spacefn my-app
 ```
 
-</code-group>
-
 It asks two questions:
 
-1. **Where does the app run?** **Cloudflare** (Workers, with D1, KV, R2, Queues and Durable Objects) or **Bun** (one Docker container, with a local SQLite file or a remote libSQL database). Pass `--platform cloudflare` or `--platform node` to skip the question. You can change your mind later: it is the `platform` in `infra/app.ts`.
-2. **Add oxlint and oxfmt?** Say yes to get `npm run lint`, `npm run fmt` and `npm run check`. Pass `--lint` or `--no-lint` to skip the question.
+1. **Where does the app run?** **Bun**, deployed to [Laravel Cloud](5-deployment/1-laravel-cloud.md) or any host that runs Bun, with Postgres, Redis and object storage; or **Cloudflare** Workers, with D1, KV, R2, Queues and Durable Objects. Pass `--platform bun` or `--platform cloudflare` to skip the question. These docs follow a Bun app; a Cloudflare one has its own [section](8-cloudflare/index.md).
+2. **Add oxlint and oxfmt?** Say yes to get `bun run lint`, `bun run fmt` and `bun run check`. Pass `--lint` or `--no-lint` to skip the question.
 
 Then install and start it:
 
 ```sh
 cd my-app
 cp .env.example .env
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
-`npm install` also runs `space gen`, which writes the generated code into `.space/`. `npm run dev` prints a URL. Open it.
+`bun install` also runs `space gen`, which writes the generated code into `.space/`. `bun run dev` prints a URL. Open it.
 
-The new app is a small todo list. It has a page with a form, a `todos` table in SQLite, and a list that updates when you add or tick a todo. There is also a counter page at `/counter`. The rest of these docs build on this same todo app, so it's worth keeping it open.
+The new app is a small todo list. It has a page with a form, a `todos` table in Postgres (PGlite, until you set `DATABASE_URL`), and a list that updates when you add or tick a todo. There is also a counter page at `/counter`. The rest of these docs build on this same todo app, so it's worth keeping it open.
 
 ## What's in it
 
@@ -58,11 +44,9 @@ The folder layout is the framework. Where a file sits says what it is, so you ra
 
 ```txt
 my-app/
-├── infra/
-│   ├── app.ts                  the Stack: the App, what it uses, and where it runs
+├── config/
 │   ├── env.ts                  the env variables the app reads (GREETING)
-│   ├── db.ts                   the database, main
-│   └── observe.ts              the dashboard of the app's requests, errors and logs
+│   └── db.ts                   the database, main
 ├── app/
 │   ├── entry.ts                what runs around everything: services, middleware, onError
 │   ├── head.ts                 the <head> every page starts from: lang, title, favicon
@@ -79,6 +63,8 @@ my-app/
 │   └── main/
 │       ├── migrations/         the schema, written in TypeScript
 │       └── queries/            SQL a Model can't say, one query per file, typed for you
+├── console/
+│   └── todos/add.ts            a command of the app's own: bun space todos:add
 ├── modules/
 │   └── todos/
 │       ├── models.ts           Todo: one row of the todos table
@@ -95,20 +81,20 @@ my-app/
 ├── configs/
 │   ├── vite.ts                 the Vite config, with spacefn's plugin
 │   ├── vitest.ts               the test config
-│   ├── tsconfig.json
-│   └── Dockerfile              the image a Bun deploy builds (Bun only)
+│   └── tsconfig.json
 ├── .env.example                copy it to .env
 ├── AGENTS.md                   notes for coding agents
 └── .space/                     generated: never edit or commit it
 ```
 
-Three folders do most of the work:
+Four folders do most of the work:
 
+- **`config/`** says what the app is made of: its variables and databases. The app uses everything it exports.
 - **`app/`** is what spacefn reads. A file in `app/routes/` is a URL. Keep these files short: they only connect code to a URL.
 - **`modules/<feature>/`** holds the code of one feature: its logic, its data and its tests.
 - **`database/<name>/`** holds one database: its migrations and its SQL.
 
-Add a file to `app/routes/` and a new URL exists. Add a `.sql` file to `database/main/queries/` and a typed function for it appears on `MainDb`. `npm run dev` regenerates `.space/` as you save, so your editor sees the change straight away. [Conventions](2-conventions.md) has all the rules.
+Add a file to `app/routes/` and a new URL exists. Add a `.sql` file to `database/main/queries/` and a typed function for it appears on `MainDb`. `bun run dev` regenerates `.space/` as you save, so your editor sees the change straight away. [Conventions](2-conventions.md) has all the rules.
 
 ## Your first change
 
@@ -121,7 +107,7 @@ Let's add a **Clear done** button that deletes every finished todo. It touches e
 Add a file to `database/main/queries/`. Its name becomes the function's name: `clear-done.sql` is `MainDb.clearDone()`.
 
 ```sql [database/main/queries/clear-done.sql]
-DELETE FROM todos WHERE done = 1;
+DELETE FROM todos WHERE done;
 ```
 
 `space gen` checks the SQL against your migrations. A typo in a table or column name is an error that names this file, before anything runs.
@@ -216,15 +202,14 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { testApp } from "spacefn/testing";
 
-import { Web } from "#infra/app.ts";
-
+import entry from "../../app/entry.ts";
 import * as Todos from "./todos.ts";
 
 describe("todos", () => {
 	it.effect("clears the todos that are done", () =>
 		Effect.gen(function* () {
-			// The Web App from infra/app.ts, in memory, on a fresh migrated database.
-			const app = yield* testApp(Web);
+			// The app's entry.ts, in memory, on a fresh migrated database.
+			const app = yield* testApp(entry);
 			const left = yield* app.run(
 				Effect.gen(function* () {
 					yield* Todos.add({ title: "Write docs" });
@@ -241,23 +226,23 @@ describe("todos", () => {
 ```
 
 ```sh
-npm test
+bun run test
 ```
 
-`npm test` runs every `*.test.ts` in `app/`, `modules/` and `lib/`. Nothing needs a running server or a real database. See [Testing](6-guides/9-testing.md).
+`bun run test` runs every `*.test.ts` in `app/`, `modules/` and `lib/`. Nothing needs a running server or a real database. See [Testing](6-guides/9-testing.md).
 
 ## Deploy it
 
-```sh
-npm run deploy
-```
+Push the app to GitHub, then create an application from it in [Laravel Cloud](https://cloud.laravel.com) and attach a Postgres database. Give it these commands:
 
-This deploys the stage `prod`. `deploy` runs `infra/app.ts`, which is an [Alchemy](https://alchemy.run) stack:
+| Setting        | Value                            |
+| -------------- | -------------------------------- |
+| Build command  | `bun install && bun space build` |
+| Deploy command | `bun space migrate`              |
+| Start command  | `bun space serve`                |
+| Health check   | `/up`                            |
 
-- **On Cloudflare**, it creates the Worker, the D1 database and anything else the App uses, in your account. Alchemy asks you to sign in the first time.
-- **On Bun**, it builds an image with `configs/Dockerfile` and runs it in Docker.
-
-Deploys read their variables from `.env.prod` (or the stage's own `.env.<stage>`). See [Deployment](5-deployment/index.md).
+Each push to the branch deploys. Deployed, the app reads its variables from the environment, not `.env`, so set the ones in `.env.example` there. When it needs background Jobs on their own, attach Redis and add a worker that runs `bun space work`. See [Laravel Cloud](5-deployment/1-laravel-cloud.md).
 
 ## Where to next
 

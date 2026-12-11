@@ -12,29 +12,25 @@ spacefn reads the folder **without running your code**, and writes the wiring in
 
 ```txt
 my-app/
-├── infra/                   what the app is made of
-│   ├── app.ts               the Stack: the Apps, what each uses, the Platform
-│   └── env.ts, db.ts, ...   Resources: env variables, databases, queues, buckets
+├── config/                  what the app is made of: env variables, databases, queues, buckets
 ├── app/                     what spacefn reads, and only wiring
 │   ├── entry.ts             what runs around everything      → The entry
 │   ├── head.ts              the <head> every page starts from
 │   ├── routes/              pages and HTTP endpoints, by URL  → Pages, Routes
 │   ├── assets/              browser scripts and styles         → Frontend
-│   ├── public/              files served as they are, at /
-│   ├── durable-objects/     Durable Object classes             (Cloudflare only)
-│   └── workflows/           Workflow classes                   (Cloudflare only)
+│   └── public/              files served as they are, at /
 ├── database/<name>/         one database: migrations/, queries/, seed.ts
 ├── modules/<feature>/       one feature: logic, Models, Queries and Commands, tests
 ├── lib/                     code features share: UI pieces, helpers, services
 ├── console/                 the app's own commands: console/a/b.ts is `space a:b`
 ├── docs/                    the app's own docs
-├── configs/                 Vite, Vitest, TypeScript (and Dockerfile on Bun)
+├── configs/                 Vite, Vitest, TypeScript
 └── .space/                  generated: never edit or commit it
 ```
 
 [Folders](4-folders/index.md) has a page for each of these, with what goes in it and an example.
 
-Only `infra/`, `app/` and `database/` have rules spacefn checks. `modules/` and `lib/` are a layout, not a rule: spacefn only looks in them for `*.server.ts` files. But the docs, the new app and the examples all use it, so every example applies to your app as is.
+Only `config/`, `app/` and `database/` have rules spacefn checks. `modules/` and `lib/` are a layout, not a rule: spacefn only looks in them for `*.server.ts` files. But the docs, the new app and the examples all use it, so every example applies to your app as is.
 
 ## Where code goes
 
@@ -212,7 +208,7 @@ You don't need a middleware for cross-site form posts: every App refuses them al
 
 Some parts of an app are classes or values in its modules, and `app/entry.ts` lists them:
 
-- **Jobs** (`Job.Class`) run in the background, on a queue that `infra/` declares, such as `Queue.make("emails")`. The entry lists them in `jobs`.
+- **Jobs** (`Job.Class`) run in the background, on a queue that `config/` declares, such as `Queue.make("emails")`. The entry lists them in `jobs`.
 - **Events** (`Event.Class`) are things that happened; the entry wires them to listeners in `listen`.
 - **The schedule**, such as `Schedule.dailyAt("03:00").run(...)`, is in the entry's `schedule`.
 
@@ -220,12 +216,12 @@ See [Jobs, Events and the schedule](6-guides/7-jobs.md).
 
 ## Imports
 
-Imports from the app's root use [subpath imports](https://nodejs.org/api/packages.html#subpath-imports), declared in `package.json`. Bun, TypeScript, Vite, Vitest and Bun all read them, so there is no path alias to configure anywhere else:
+Imports from the app's root use [subpath imports](https://nodejs.org/api/packages.html#subpath-imports), declared in `package.json`. Bun, TypeScript, Vite and Vitest all read them, so there is no path alias to configure anywhere else:
 
 ```json [package.json]
 {
 	"imports": {
-		"#infra/*": "./infra/*",
+		"#config/*": "./config/*",
 		"#lib/*": "./lib/*",
 		"#modules/*": "./modules/*",
 		"#space/*": "./.space/*"
@@ -234,7 +230,7 @@ Imports from the app's root use [subpath imports](https://nodejs.org/api/package
 ```
 
 ```ts [modules/todos/todos.ts]
-import { Greeting } from "#infra/env.ts"; // a Resource from infra/
+import { Greeting } from "#config/env.ts"; // a Resource from config/
 import { formatDate } from "#lib/format.ts"; // shared code
 import MainDb from "#space/db/main.ts"; // the generated database for database/main/
 
@@ -242,7 +238,7 @@ import { Todo } from "./models.ts"; // inside the feature: a relative import
 ```
 
 - `#space/db/<name>.ts` is the generated database for `database/<name>/`.
-- `#infra/...` is a Resource, such as `Greeting` or `Main`.
+- `#config/...` is a Resource, such as `Greeting` or `Main`.
 - `#modules/...` and `#lib/...` are your own code. Add a line for another folder if you need one, such as `"#ui/*": "./src/ui/*"`.
 - `spacefn/assets` gives `assets("site", ...)`, the `<script>` and `<link>` tags of `app/assets/` entries, for a Datastar page (see [Frontend](6-guides/4-frontend.md#loading-entries)). The Vite plugin provides it.
 

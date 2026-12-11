@@ -8,23 +8,21 @@ icon: home
 
 spacefn is a full-stack TypeScript framework built on [Effect](https://effect.website). You write pages, HTTP endpoints, SQL, background jobs and tests in folders with fixed names. spacefn reads those folders and writes the wiring for you into `.space/`. The `space` CLI then runs, tests, builds and deploys the app.
 
-The same app runs on **Cloudflare Workers** or on **Bun** (in Docker). You pick one in `infra/app.ts`, and your app code doesn't change.
+An app runs on **Bun**, deployed to [Laravel Cloud](5-deployment/1-laravel-cloud.md) or any host that runs Bun, with Postgres, Redis and object storage. It reads its settings from `.env`, the way a Laravel app does. The same app code can also run on [Cloudflare Workers](8-cloudflare/index.md).
 
 **Where to start.** Read [Getting started](1-getting-started.md) to make an app and change it, then [Conventions](2-conventions.md) for the rules. After that, read what you need. [Best practices](3-best-practices.md) says how to keep an app easy to change as it grows.
 
-**One app throughout.** The examples on these pages build on the todo app that `npm create spacefn` makes. They add what a real app needs, one page at a time: users who sign in, reminders sent by a background Job, attachments in a Blob store. So code on one page fits with code on the next.
+**One app throughout.** The examples on these pages build on the todo app that `bun create spacefn` makes. They add what a real app needs, one page at a time: users who sign in, reminders sent by a background Job, attachments in a Blob store. So code on one page fits with code on the next.
 
-**Folders.** A page for each folder and file of an app, to browse like a map: [`infra/`](4-folders/0-infra.md), [`app/`](4-folders/1-app/index.md) and its [`entry.ts`](4-folders/1-app/1-entry.md), [`routes/`](4-folders/1-app/2-routes.md), [`assets/`](4-folders/1-app/6-assets.md), [`durable-objects/`](4-folders/1-app/7-durable-objects.md), [`workflows/`](4-folders/1-app/8-workflows.md) and [`public/`](4-folders/1-app/9-public.md); then [`database/`](4-folders/1-database.md), [`modules/`](4-folders/2-modules.md), [`lib/`](4-folders/3-lib.md), [`docs/`](4-folders/5-docs.md), [`configs/`](4-folders/6-configs.md), [`.space/`](4-folders/7-space.md), [`.env`](4-folders/8-env.md) and [`package.json`](4-folders/9-package-json.md). [See them all](4-folders/index.md).
+**Folders.** A page for each folder and file of an app, to browse like a map: [`config/`](4-folders/0-config.md), [`app/`](4-folders/1-app/index.md) and its [`entry.ts`](4-folders/1-app/1-entry.md), [`routes/`](4-folders/1-app/2-routes.md), [`assets/`](4-folders/1-app/6-assets.md) and [`public/`](4-folders/1-app/9-public.md); then [`database/`](4-folders/1-database.md), [`modules/`](4-folders/2-modules.md), [`lib/`](4-folders/3-lib.md), [`docs/`](4-folders/5-docs.md), [`configs/`](4-folders/6-configs.md), [`.space/`](4-folders/7-space.md), [`.env`](4-folders/8-env.md) and [`package.json`](4-folders/9-package-json.md). [See them all](4-folders/index.md).
 
 **Deployment**
 
-| Page                                               | What it covers                                                             |
-| -------------------------------------------------- | -------------------------------------------------------------------------- |
-| [Deployment](5-deployment/index.md)                | `space deploy`, stages, telemetry                                          |
-| [Cloudflare](5-deployment/1-cloudflare.md)         | What a deploy creates, domains, local dev                                  |
-| [Bun](5-deployment/2-bun.md)                       | The processes, the image, Fly, Railway, Hetzner, Kubernetes                |
-| [Infrastructure](5-deployment/4-infrastructure.md) | `infra/app.ts`, `Stack`, Platforms, `variables`, state                     |
-| [CI/CD](5-deployment/5-ci-cd.md)                   | Cloudflare tokens and dashboard, GitHub Actions, GitLab CI, preview stages |
+| Page                                             | What it covers                                                       |
+| ------------------------------------------------ | -------------------------------------------------------------------- |
+| [Deployment](5-deployment/index.md)              | Build, migrate, serve and work; production values; health; telemetry |
+| [Laravel Cloud](5-deployment/1-laravel-cloud.md) | The settings, what to attach, workers, logs, other hosts             |
+| [Cloudflare](8-cloudflare/index.md)              | `infra/app.ts`, `Stack`, Durable Objects, Workflows, `space deploy`  |
 
 **Guides**
 
@@ -43,17 +41,16 @@ The same app runs on **Cloudflare Workers** or on **Bun** (in Docker). You pick 
 | [Kit](6-guides/11-kit.md)                           | spacefn's UI components and the App's theme                               |
 | [Editor](6-guides/12-editor.md)                     | The VS Code extension                                                     |
 | [I18n](6-guides/13-i18n.md)                         | Lang files, Translated columns and Locales                                |
-| [Several Apps](6-guides/14-apps.md)                 | A Stack of several Apps sharing code and Resources                        |
 
 **Reference**
 
-| Page                                            | What it covers                                                  |
-| ----------------------------------------------- | --------------------------------------------------------------- |
-| [Configuration](7-reference/1-config.md)        | `infra/app.ts`, `infra/env.ts`, `configs/vite.ts`, `.env` files |
-| [CLI](7-reference/2-cli.md)                     | Every `space` command                                           |
-| [Writing docs](7-reference/3-writing-docs.md)   | Your app's own `docs/`, in the same reader                      |
-| [Errors](7-reference/4-errors.md)               | Every error code spacefn prints, and what to do about it        |
-| [How spacefn works](7-reference/5-internals.md) | Codegen, the Vite plugin, the wiring and a request's path       |
+| Page                                            | What it covers                                            |
+| ----------------------------------------------- | --------------------------------------------------------- |
+| [Configuration](7-reference/1-config.md)        | `config/`, `configs/vite.ts`, `.env` files                |
+| [CLI](7-reference/2-cli.md)                     | Every `space` command                                     |
+| [Writing docs](7-reference/3-writing-docs.md)   | Your app's own `docs/`, in the same reader                |
+| [Errors](7-reference/4-errors.md)               | Every error code spacefn prints, and what to do about it  |
+| [How spacefn works](7-reference/5-internals.md) | Codegen, the Vite plugin, the wiring and a request's path |
 
 **Examples.** Every convention here is shown in full by an app in the repo's `examples/`, tested and shipped with these docs in `node_modules/spacefn-docs/examples/`: the starters, Tailwind, Lightning CSS and a database per shop on Effect UI pages, and Datastar with Rocket.
 
