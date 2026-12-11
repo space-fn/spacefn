@@ -5,7 +5,8 @@ import { Html } from "../html.ts";
 import { MiB, readWith, type BodyError } from "../http/body.ts";
 import { BadRequest } from "../http/errors.ts";
 import { badRequestFrom } from "../http/respond.ts";
-import { Bus } from "../services/bus.ts";
+import { busTopic, type BusDeclaration } from "../services/bus-make.ts";
+import { Bus, type LiveTopic } from "../services/bus.ts";
 
 /** One server-sent event in Datastar's protocol. */
 export interface DatastarEvent {
@@ -148,7 +149,8 @@ const toEvents = (output: WatchOutput): readonly DatastarEvent[] =>
 			: [output as DatastarEvent];
 
 /**
- * Keeps part of a page current: subscribes to `topics` on the Bus, sends
+ * Keeps part of a page current: subscribes to `buses`, declared with
+ * `Bus.make` (or a topic such as `Notification.topic(user)`), sends
  * `render`'s output, and sends it again after each message, until the client
  * leaves. It subscribes before the first render, so no update in between is
  * missed, and a burst of messages causes one re-render. Return it from a
@@ -156,10 +158,10 @@ const toEvents = (output: WatchOutput): readonly DatastarEvent[] =>
  * Rendered top-level elements need an `id` so Datastar can morph them.
  */
 const watch = <E, R>(
-	topics: readonly string[],
+	buses: readonly (BusDeclaration<string, any> | LiveTopic)[],
 	render: Effect.Effect<WatchOutput, E, R>,
 ): Effect.Effect<HttpServerResponse.HttpServerResponse, never, Bus | R> =>
-	sse(Stream.flattenIterable(Bus.watch(topics, Effect.map(render, toEvents))));
+	sse(Stream.flattenIterable(Bus.watch(buses.map(busTopic), Effect.map(render, toEvents))));
 
 /** Whether the request came from a Datastar action (`@get`, `@post`, ...). */
 const isRequest: Effect.Effect<boolean, never, HttpServerRequest.HttpServerRequest> = Effect.gen(

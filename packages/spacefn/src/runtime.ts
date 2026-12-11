@@ -141,7 +141,15 @@ export {
 	type Observe,
 	type ObserveInfo,
 } from "./observe/resource.ts";
-export { joinOver, presenceTopic, type PresenceStore } from "./services/bus.ts";
+export {
+	Bus as BusService,
+	joinOver,
+	presenceTopic,
+	type BusShape,
+	type PresenceEntry,
+	type PresenceSignal,
+	type PresenceStore,
+} from "./services/bus.ts";
 export { Kv as KvService, type KvShape } from "./services/kv.ts";
 export { claimSocket, type ChannelSocket, type SocketSession } from "./realtime/websocket.ts";
 export { MAX_FRAME_BYTES } from "./realtime/channel.ts";

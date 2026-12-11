@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Context, Effect, Exit, Fiber, Layer, Option, Scope, Stream } from "effect";
-import { Bus, Lock } from "spacefn";
-import { KvService as Kv, RateLimiter } from "spacefn/internal/runtime";
+import { Lock } from "spacefn";
+import { BusService as Bus, KvService as Kv, RateLimiter } from "spacefn/internal/runtime";
 
 import { BUFFER } from "../../src/bun/bus.ts";
 import { redisCapabilities, redisClient, stateLayer } from "../../src/bun/redis.ts";

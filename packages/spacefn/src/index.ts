@@ -111,13 +111,8 @@ export {
 	type BucketShape,
 	type DirectUploads,
 } from "./services/bucket.ts";
-export {
-	Bus,
-	BusError,
-	type BusShape,
-	type PresenceEntry,
-	type PresenceSignal,
-} from "./services/bus.ts";
+export { BusError } from "./services/bus.ts";
+export { Bus, type BusDeclaration, type BusOptions } from "./services/bus-make.ts";
 export { Cache, type CacheDeclaration, type CacheOptions } from "./services/cache.ts";
 export { Feature } from "./services/feature.ts";
 export { Crypt, DecryptError } from "./services/crypt.ts";

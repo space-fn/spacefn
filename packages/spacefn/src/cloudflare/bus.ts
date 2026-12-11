@@ -1,6 +1,12 @@
 import { Cause, Effect, Layer, Queue, Stream } from "effect";
-import { Bus, BusError, type BusShape, type PresenceEntry, type PresenceSignal } from "spacefn";
-import { presenceTopic } from "spacefn/internal/runtime";
+import { BusError } from "spacefn";
+import {
+	BusService as Bus,
+	type BusShape,
+	type PresenceEntry,
+	type PresenceSignal,
+	presenceTopic,
+} from "spacefn/internal/runtime";
 
 import { binding, type WorkerEnv } from "./bindings.ts";
 

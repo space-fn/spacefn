@@ -11,8 +11,13 @@ import {
 	Stream,
 } from "effect";
 import * as Redis from "effect/persistence/Redis";
-import { Bus, BusError, type BusShape } from "spacefn";
-import { joinOver, presenceTopic } from "spacefn/internal/runtime";
+import { BusError } from "spacefn";
+import {
+	BusService as Bus,
+	type BusShape,
+	joinOver,
+	presenceTopic,
+} from "spacefn/internal/runtime";
 
 /**
  * How many messages of a topic wait for a subscriber that reads slower than they

@@ -1,8 +1,8 @@
 import * as BunRedis from "@effect/platform-bun/BunRedis";
 import { Config, Effect, Layer, Option } from "effect";
 import * as Redis from "effect/persistence/Redis";
-import { Bus, Lock } from "spacefn";
-import { KvService as Kv, RateLimiter } from "spacefn/internal/runtime";
+import { Lock } from "spacefn";
+import { BusService as Bus, KvService as Kv, RateLimiter } from "spacefn/internal/runtime";
 
 import { busLayer } from "./bus.ts";
 import { kvLayer } from "./kv.ts";
