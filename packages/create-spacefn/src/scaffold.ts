@@ -20,8 +20,8 @@ export const SPACEFN_VERSION = `^${(JSON.parse(readFileSync(resolve(own, "packag
 
 /** Everything else, at the versions this release was tested with. */
 export const VERSIONS: Readonly<Record<string, string>> = {
-	effect: "^4.2.0",
-	"@effect/vitest": "^4.2.0",
+	effect: "^4.2.1",
+	"@effect/vitest": "^4.2.1",
 	vite: "^8.3.8",
 	tsrs: "7.1.0-beta.tsrs9",
 	vitest: "^5.1.1",
