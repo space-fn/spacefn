@@ -6,7 +6,7 @@ export const AppKey = Crypt.Key;
 export const AppPreviousKeys = Crypt.PreviousKeys;
 /** How many projects the free plan allows. */
 export const FreeProjects = Env.int("FREE_PROJECTS", { default: 3 });
-/** Who may sign in to the admin App, as `Authorization: Bearer`. */
+/** Who may sign in to /admin. */
 export const AdminToken = Env.secret("ADMIN_TOKEN");
 /** Where issue changes are POSTed as JSON, if anywhere. */
 export const IssueWebhook = Env.string("ISSUE_WEBHOOK_URL", { optional: true });

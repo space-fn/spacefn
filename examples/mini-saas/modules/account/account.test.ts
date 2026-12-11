@@ -3,9 +3,9 @@ import { Cause, Effect, Exit } from "effect";
 import { Totp } from "spacefn";
 import { testApp } from "spacefn/testing";
 
-import { Web } from "#infra/app.ts";
 import { CurrentUser, SignIn, SignOut, SignUp } from "#modules/users/api.ts";
 
+import entry from "../../app/entry.ts";
 import {
 	ConfirmTwoFactor,
 	CreateToken,
@@ -19,6 +19,7 @@ import {
 
 const env = {
 	APP_URL: "http://app.test",
+	ADMIN_TOKEN: "admin-test",
 };
 const ada = { name: "Ada", email: "ada@example.com", password: "correct horse battery" };
 
@@ -33,7 +34,7 @@ const value = <A, E>(exit: Exit.Exit<A, E>): A => {
 describe("account", () => {
 	it.effect("turns two-factor on, signs in with it, and off", () =>
 		Effect.gen(function* () {
-			const app = yield* testApp(Web, { env });
+			const app = yield* testApp(entry, { env });
 			value(yield* app.rpc(SignUp, ada));
 			const { secret, uri } = value(yield* app.rpc(StartTwoFactor));
 			expect(uri).toContain("otpauth://totp/mini-saas%3Aada%40example.com");
@@ -68,7 +69,7 @@ describe("account", () => {
 
 	it.effect("makes, lists and revokes API tokens", () =>
 		Effect.gen(function* () {
-			const app = yield* testApp(Web, { env });
+			const app = yield* testApp(entry, { env });
 			value(yield* app.rpc(SignUp, ada));
 			const { token } = value(
 				yield* app.rpc(CreateToken, { name: "ci", abilities: ["issues:read"] }),

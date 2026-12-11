@@ -1,4 +1,4 @@
-// /: every workspace, its plan and size, and a button to move it to the other plan.
+// /admin: every workspace, its plan and size, and a button to move it to the other plan.
 import { Effect } from "effect";
 import { Endpoint, html } from "spacefn";
 
@@ -30,7 +30,7 @@ export default Endpoint.get({ access: "anyone" }).handle(() =>
 									<td>${row.members}</td>
 									<td>${row.plan}</td>
 									<td>
-										<form class="inline" method="post" action="/workspaces/${row.slug}/plan">
+										<form class="inline" method="post" action="/admin/workspaces/${row.slug}/plan">
 											<input type="hidden" name="plan" value="${other}" />
 											<button type="submit">Move to ${other}</button>
 										</form>

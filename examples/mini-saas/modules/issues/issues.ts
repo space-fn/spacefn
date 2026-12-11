@@ -2,8 +2,8 @@
 import { DateTime, Effect, Option, Schema } from "effect";
 import { Blob, Cache, Conflict, Forbidden, Model, NotFound, Upload } from "spacefn";
 
-import { FreeProjects } from "#infra/env.ts";
-import { Attachments } from "#infra/storage.ts";
+import { FreeProjects } from "#config/env.ts";
+import { Attachments } from "#config/storage.ts";
 import { User } from "#modules/users/models.ts";
 import { Board } from "#modules/workspaces/features.ts";
 import { Member, type Workspace } from "#modules/workspaces/models.ts";

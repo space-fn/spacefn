@@ -1,10 +1,10 @@
-// The admin App's gate. Staff give ADMIN_TOKEN once on /login; it's kept in an httpOnly
+// The admin pages' gate. Staff give ADMIN_TOKEN once on /login; it's kept in an httpOnly
 // cookie, and every other admin request must carry it.
 import { Effect, Option, Redacted } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { redirect } from "spacefn";
 
-import { AdminToken } from "#infra/env.ts";
+import { AdminToken } from "#config/env.ts";
 
 export const COOKIE = "admin";
 
@@ -29,8 +29,8 @@ export const requireAdmin = <E, R>(
 ) =>
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest;
-		if (new URL(request.url, "http://admin").pathname === "/login") return yield* next;
+		if (new URL(request.url, "http://admin").pathname === "/admin/login") return yield* next;
 		const cookie = Option.fromNullishOr(request.cookies[COOKIE]);
 		if (Option.isSome(cookie) && (yield* isAdminToken(cookie.value))) return yield* next;
-		return redirect("/login");
+		return redirect("/admin/login");
 	});

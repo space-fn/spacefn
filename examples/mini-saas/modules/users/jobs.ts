@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 import { Job, Mail, Model } from "spacefn";
 
-import { AppUrl, AuthMail } from "#infra/auth.ts";
+import { AppUrl, AuthMail } from "#config/auth.ts";
 
 import { ResetPasswordMail, VerifyEmailMail } from "./mail.ts";
 import { User } from "./models.ts";

@@ -1,4 +1,4 @@
-// The admin App's pages are plain HTML from Endpoints: a back office needs no client code.
+// The admin pages are plain HTML from Endpoints: a back office needs no client code.
 import { html, type HtmlValue } from "spacefn";
 
 export const layout = (title: string, body: HtmlValue) =>

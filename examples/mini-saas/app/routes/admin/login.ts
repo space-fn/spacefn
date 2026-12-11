@@ -1,4 +1,4 @@
-// /login: staff give ADMIN_TOKEN, and get the admin cookie for 8 hours.
+// /admin/login: staff give ADMIN_TOKEN, and get the admin cookie for 8 hours.
 import { Effect, Schema } from "effect";
 import { HttpServerResponse } from "effect/http";
 import { Endpoint, html, redirect } from "spacefn";
@@ -22,10 +22,10 @@ export default [
 		({ body }) =>
 			Effect.map(isAdminToken(body.token), (ok) =>
 				ok
-					? HttpServerResponse.setCookieUnsafe(redirect("/"), COOKIE, body.token, {
+					? HttpServerResponse.setCookieUnsafe(redirect("/admin"), COOKIE, body.token, {
 							httpOnly: true,
 							sameSite: "strict",
-							path: "/",
+							path: "/admin",
 							maxAge: "8 hours",
 						})
 					: HttpServerResponse.text(String(form(true)), {

@@ -1,5 +1,5 @@
-// POST /workspaces/:slug/plan: the plan button on /. The admin entry listens for PlanChanged
-// too, so the owner gets the receipt, from the web App that runs the queue.
+// POST /admin/workspaces/:slug/plan: the plan button on /admin. The entry listens for
+// PlanChanged, so the owner gets the receipt.
 import { Effect, Option, Schema } from "effect";
 import { Endpoint, NotFound, redirect } from "spacefn";
 
@@ -16,6 +16,6 @@ export default Endpoint.post({
 		if (Option.isNone(workspace))
 			return yield* new NotFound({ message: `No workspace at ${params.slug}` });
 		yield* setPlan(workspace.value, body.plan);
-		return redirect("/");
+		return redirect("/admin");
 	}),
 );

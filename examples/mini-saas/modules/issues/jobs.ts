@@ -2,9 +2,9 @@ import { DateTime, Effect, Option } from "effect";
 import { HttpBody } from "effect/http";
 import { Http, Job, Mail, Model } from "spacefn";
 
-import { AppUrl } from "#infra/auth.ts";
-import { IssueWebhook } from "#infra/env.ts";
-import { Emails, Work } from "#infra/queue.ts";
+import { AppUrl } from "#config/auth.ts";
+import { IssueWebhook } from "#config/env.ts";
+import { Emails, Work } from "#config/queue.ts";
 import { User } from "#modules/users/models.ts";
 import { Workspace } from "#modules/workspaces/models.ts";
 

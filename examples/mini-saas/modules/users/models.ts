@@ -3,7 +3,7 @@ import { Crypt, Model } from "spacefn";
 
 import Db from "#space/db/main.ts";
 
-/** Someone who can sign in. `Auth.session({ user: User })` in app/web/entry.ts reads them. */
+/** Someone who can sign in. `Auth.session({ user: User })` in app/entry.ts reads them. */
 export class User extends Model.Class<User>("User")(
 	{
 		id: Model.Id,

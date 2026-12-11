@@ -3,7 +3,6 @@ import { Cause, Effect, Exit } from "effect";
 import { ApiToken, Http } from "spacefn";
 import { testApp } from "spacefn/testing";
 
-import { Web } from "#infra/app.ts";
 import { User } from "#modules/users/models.ts";
 import {
 	AcceptInvite,
@@ -16,6 +15,7 @@ import {
 } from "#modules/workspaces/api.ts";
 import { InviteMail, ReceiptMail } from "#modules/workspaces/mail.ts";
 
+import entry from "../../app/entry.ts";
 import {
 	AddComment,
 	CreateIssue,
@@ -33,6 +33,7 @@ import { AssignedMail } from "./mail.ts";
 
 const env = {
 	APP_URL: "http://app.test",
+	ADMIN_TOKEN: "admin-test",
 	FREE_PROJECTS: "1",
 	ISSUE_WEBHOOK_URL: "https://hooks.test/issues",
 };
@@ -48,7 +49,7 @@ const value = <A, E>(exit: Exit.Exit<A, E>): A => {
 /** Ada owns the "acme" workspace; Bob is signed up but not in it. */
 const setup = (http = Http.fake({ "POST hooks.test/*": Http.json({ ok: true }) })) =>
 	Effect.gen(function* () {
-		const app = yield* testApp(Web, { env, http });
+		const app = yield* testApp(entry, { env, http });
 		const person = (name: string) =>
 			app.run(
 				User.create({

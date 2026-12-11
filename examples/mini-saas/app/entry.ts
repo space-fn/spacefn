@@ -8,7 +8,7 @@ import { SendPasswordReset, SendVerification } from "#modules/users/jobs.ts";
 import { User } from "#modules/users/models.ts";
 import { PlanChanged } from "#modules/workspaces/events.ts";
 import { SendInvite, SendReceipt } from "#modules/workspaces/jobs.ts";
-import { manifest } from "#space/web/manifest.ts";
+import { manifest } from "#space/manifest.ts";
 
 export default app(manifest, {
 	services: [
@@ -19,7 +19,6 @@ export default app(manifest, {
 		telemetry(manifest),
 	],
 	before: [staticFiles()],
-	// The admin App dispatches to these queues too; this App runs them.
 	jobs: [
 		SendVerification,
 		SendPasswordReset,

@@ -2,8 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Cause, Effect, Exit } from "effect";
 import { testApp } from "spacefn/testing";
 
-import { Web } from "#infra/app.ts";
-
+import entry from "../../app/entry.ts";
 import { CurrentUser, ForgotPassword, ResetPassword, SignIn, SignOut, SignUp } from "./api.ts";
 import { ResetPasswordMail, VerifyEmailMail } from "./mail.ts";
 import { User } from "./models.ts";
@@ -12,8 +11,8 @@ const PASSWORD = "correct horse battery";
 const signUp = { name: "Ada", email: "Ada@Example.com", password: PASSWORD };
 
 /** The App in memory; like a browser, it keeps the session cookie between calls. */
-const users = testApp(Web, {
-	env: { APP_URL: "http://app.test" },
+const users = testApp(entry, {
+	env: { APP_URL: "http://app.test", ADMIN_TOKEN: "admin-test" },
 });
 
 /** The `_tag` a call failed with. */

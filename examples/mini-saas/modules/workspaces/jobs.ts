@@ -1,8 +1,8 @@
 import { Effect, Option, Schema } from "effect";
 import { Job, Mail, Model, SignedToken } from "spacefn";
 
-import { AppUrl } from "#infra/auth.ts";
-import { Emails } from "#infra/queue.ts";
+import { AppUrl } from "#config/auth.ts";
+import { Emails } from "#config/queue.ts";
 import { User } from "#modules/users/models.ts";
 
 import { InviteMail, ReceiptMail } from "./mail.ts";

@@ -6,7 +6,7 @@ import { HttpServerRequest } from "effect/http";
 import { Endpoint, Locale, redirect } from "spacefn";
 
 import { backTo } from "#modules/users/visit.ts";
-import { locales } from "#space/web/lang/index.ts";
+import { locales } from "#space/lang/index.ts";
 
 /** The referring page's path on this site, else home. */
 const cameFrom = (referer: string | undefined, host: string | undefined) => {
