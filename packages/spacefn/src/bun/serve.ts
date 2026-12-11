@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 import { Effect, Exit, Fiber, Layer } from "effect";
 import type { SpaceApp } from "spacefn";
-import { closeChannels, StaticFiles, toSeconds } from "spacefn/internal/runtime";
+import { closeChannels, logInfo, StaticFiles, toSeconds } from "spacefn/internal/runtime";
 
 import { bunApp, type BunApp } from "./app.ts";
 import { bunServer, nodeServer } from "./http.ts";
@@ -104,7 +104,7 @@ const serveWeb = async (app: BunApp, children: ("jobs" | "schedule")[], work?: W
 		idleTimeout: toSeconds(options.idleTimeout ?? "60 seconds"),
 		fetch: app.fetch,
 	});
-	console.log(`${app.manifest.name} is listening on ${server.url}`);
+	logInfo(`${app.manifest.name} is listening on ${server.url}`);
 	const supervised = children.map(supervise);
 	onStop(app, async () => {
 		// Live Channel streams end now, so their clients move to a server that stays up.

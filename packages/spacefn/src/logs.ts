@@ -41,6 +41,10 @@ export const formatJsonLine = Logger.make((options): string => {
  */
 export const jsonLogs = Logger.layer([Logger.withConsoleLog(formatJsonLine)]);
 
+/** Logs `message` at `info` as a JSON line outside the App's runtime, as when it starts listening. */
+export const logInfo = (message: string) =>
+	Effect.runSync(Effect.logInfo(message).pipe(Effect.provide(jsonLogs)));
+
 /**
  * Logs `message` at `error` as a JSON line outside the App's runtime, as
  * when its services didn't start, with `error`'s pretty cause when given.
