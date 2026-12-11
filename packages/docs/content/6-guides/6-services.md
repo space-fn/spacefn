@@ -325,13 +325,13 @@ yield* SignIn.hit(email);
 
 With `key`, there is one count per value; any Schema works, so `Schema.Struct({ email: Schema.String, network: Schema.String })` counts the two together. Without `key`, `hit()` counts the client: the signed-in user's id, else their `clientNetwork`, plus the route's path, so each route counts apart.
 
-To limit every route in a folder, export `rateLimited` from its `_middleware.ts`:
+To limit every route in a folder, export `RateLimit.guard(...)` from its `_middleware.ts`:
 
 ```ts [app/routes/api/_middleware.ts]
-import { RateLimit, rateLimited } from "spacefn";
+import { RateLimit } from "spacefn";
 
 export const Api = RateLimit.make("api", { limit: 60, window: "1 minute" });
-export default rateLimited(Api);
+export default RateLimit.guard(Api);
 ```
 
 Each client gets 60 requests a minute on each route under `app/routes/api/`. In `app/routes/_middleware.ts`, which runs before a route is matched, the path is the URL's: `/users/1` and `/users/2` count apart. Queries and Commands share one path, so a limit for one of them goes in its handler.

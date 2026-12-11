@@ -130,6 +130,6 @@ export default Endpoint.get({ access: "authenticated", params }).handle(({ param
 
 The object answers the upgrade as Cloudflare shows, with `ctx.acceptWebSocket(server)` and a `101` holding the client's end. `forward` answers any web `Response` as it is, so it also fits a stream or a file the object sends.
 
-spacefn's own `Bus` and `RateLimiter` are Durable Objects too, `SpaceBus` and `SpaceRateLimiter`. The Cloudflare Platform binds them beside yours, as `SPACE_BUS` and `SPACE_RATE_LIMITER`.
+spacefn's own `Bus` and `RateLimitStore` are Durable Objects too, `SpaceBus` and `SpaceRateLimiter`. The Cloudflare Platform binds them beside yours, as `SPACE_BUS` and `SPACE_RATE_LIMITER`.
 
 Read more in [Database](../6-guides/5-database.md#drivers) and [Cloudflare](1-deploy.md).

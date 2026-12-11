@@ -44,7 +44,7 @@ The first deploy asks you to sign in to Cloudflare in the browser. In CI, set `C
 | `app/durable-objects/`                | a Durable Object binding per class                                                           |
 | `app/workflows/`                      | a Workflow per class                                                                         |
 | `Kv`, `Blob`                          | a KV namespace and an R2 bucket for every App, so R2 must be on in your account              |
-| `Bus`, `RateLimiter`                  | the Durable Objects behind them                                                              |
+| `Bus`, `RateLimitStore`               | the Durable Objects behind them                                                              |
 | `Env.*` in `uses`                     | vars, and Worker secrets for `Env.secret()`                                                  |
 
 Queue names are unique per account, so they carry the Stack and the stage.

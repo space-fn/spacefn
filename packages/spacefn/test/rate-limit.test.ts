@@ -10,10 +10,9 @@ import {
 	networkOf,
 	clientAddress,
 	RateLimit,
-	rateLimited,
-	RateLimiter,
-	RateLimiterError,
-} from "../src/services/rate-limiter.ts";
+	RateLimitStore,
+	RateLimitStoreError,
+} from "../src/services/rate-limit.ts";
 import { serve } from "./serve.ts";
 
 describe("addressOverLimit", () => {
@@ -29,10 +28,10 @@ describe("addressOverLimit", () => {
 			expect(yield* tries("v6").pipe(from("2001:db8:1:2::2"))).toBe(false);
 			expect(yield* tries("v6").pipe(from("2001:db8:1:2:ffff::3"))).toBe(true);
 			expect(yield* tries("v6").pipe(from("2001:db8:1:3::1"))).toBe(false);
-		}).pipe(Effect.provide(RateLimiter.memory)),
+		}).pipe(Effect.provide(RateLimitStore.memory)),
 	);
 
-	it.effect("still limits without a RateLimiter, and when it fails", () =>
+	it.effect("still limits without a RateLimitStore, and when it fails", () =>
 		Effect.gen(function* () {
 			const none = tries("no-limiter").pipe(from("203.0.113.1"));
 			expect([yield* none, yield* none, yield* none]).toEqual([false, false, true]);
@@ -40,8 +39,8 @@ describe("addressOverLimit", () => {
 
 			const broken = tries("broken-limiter").pipe(
 				from("203.0.113.1"),
-				Effect.provideService(RateLimiter, {
-					hit: (key) => Effect.fail(new RateLimiterError({ key })),
+				Effect.provideService(RateLimitStore, {
+					hit: (key) => Effect.fail(new RateLimitStoreError({ key })),
 				}),
 			);
 			expect([yield* broken, yield* broken, yield* broken]).toEqual([false, false, true]);
@@ -78,7 +77,7 @@ describe("RateLimit", () => {
 
 			yield* TestClock.adjust("40 seconds");
 			yield* SignIn.hit("ada");
-		}).pipe(Effect.provide(RateLimiter.memory)),
+		}).pipe(Effect.provide(RateLimitStore.memory)),
 	);
 
 	it.effect("counts each declaration apart, under its name", () =>
@@ -86,7 +85,7 @@ describe("RateLimit", () => {
 			const keys: string[] = [];
 			const Other = RateLimit.make("other", { key: Schema.Number, limit: 1, window: "1 minute" });
 			yield* Effect.all([SignIn.hit("ada"), Other.hit(7)]).pipe(
-				Effect.provideService(RateLimiter, {
+				Effect.provideService(RateLimitStore, {
 					hit: (key) => Effect.sync(() => (keys.push(key), { count: 1, resetAt: 0 })),
 				}),
 			);
@@ -108,15 +107,15 @@ describe("RateLimit", () => {
 					"above zero and finite",
 				);
 			}
-			const exit = yield* Effect.exit(RateLimiter.hit("k", 0));
+			const exit = yield* Effect.exit(RateLimitStore.hit("k", 0));
 			expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
-		}).pipe(Effect.provide(RateLimiter.memory)),
+		}).pipe(Effect.provide(RateLimitStore.memory)),
 	);
 
 	it("answers 429 with Retry-After from a route, keyed by the client address", async () => {
 		// One limiter, two clients: the address is the server's, never a header.
 		const limiter = Layer.succeedContext(
-			Effect.runSync(Effect.scoped(Layer.build(RateLimiter.memory))),
+			Effect.runSync(Effect.scoped(Layer.build(RateLimitStore.memory))),
 		);
 		const Tries = RateLimit.make("tries", { key: Schema.String, limit: 1, window: "1 hour" });
 		const manifest: Parameters<typeof serve>[0] = {
@@ -152,7 +151,7 @@ describe("RateLimit", () => {
 	});
 });
 
-describe("rateLimited", () => {
+describe("RateLimit.guard", () => {
 	const Api = RateLimit.make("api", { limit: 1, window: "1 minute" });
 	/** Signed in as whoever the `x-user` header names. */
 	const users = Layer.succeed(
@@ -177,7 +176,7 @@ describe("rateLimited", () => {
 	);
 	const services = Layer.mergeAll(
 		users,
-		Layer.succeedContext(Effect.runSync(Effect.scoped(Layer.build(RateLimiter.memory)))),
+		Layer.succeedContext(Effect.runSync(Effect.scoped(Layer.build(RateLimitStore.memory)))),
 	);
 	const route = (path: `/${string}`) => ({
 		path,
@@ -191,7 +190,7 @@ describe("rateLimited", () => {
 			{
 				folder: "app/routes/api",
 				file: "app/routes/api/_middleware.ts",
-				module: { default: rateLimited(Api) },
+				module: { default: RateLimit.guard(Api) },
 			},
 		],
 	};

@@ -323,7 +323,7 @@ const deployApp = (
 			// since R2 won't delete one with files in it; retained stages never destroy them.
 			KV: yield* app.shared("KV", app.keep(CF.KV.Namespace("KV"))),
 			BLOB: yield* app.shared("BLOB", app.keep(CF.R2.Bucket("BLOB", { forceDestroy: true }))),
-			// The Durable Objects behind Bus and RateLimiter.
+			// The Durable Objects behind Bus and RateLimitStore.
 			SPACE_BUS: CF.DurableObject("SpaceBus"),
 			SPACE_RATE_LIMITER: CF.DurableObject("SpaceRateLimiter"),
 			// One object per Lock key.

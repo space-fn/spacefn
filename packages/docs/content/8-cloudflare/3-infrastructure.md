@@ -32,7 +32,7 @@ The Platform turns each App's `uses` into Alchemy resources:
 | `schedule`      | a Cron Trigger on the Worker                          |
 | `Env.*`         | a var, or a Worker secret for `Env.secret`            |
 
-`Kv`, `Blob`, `Bus` and `RateLimiter` are Capabilities every App has: a KV namespace, an R2 bucket and Durable Objects. `app/durable-objects/` and `app/workflows/` are bound to the Worker on Cloudflare.
+`Kv`, `Blob`, `Bus` and `RateLimitStore` are Capabilities every App has: a KV namespace, an R2 bucket and Durable Objects. `app/durable-objects/` and `app/workflows/` are bound to the Worker on Cloudflare.
 
 A Resource two Apps list, such as one database, is created once and shared.
 

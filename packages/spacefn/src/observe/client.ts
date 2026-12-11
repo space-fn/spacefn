@@ -7,7 +7,7 @@ import { HttpRouter, HttpServerResponse } from "effect/http";
 import { readWith } from "../http/body.ts";
 import type { Resource } from "../resource.ts";
 import { INFRA } from "../resource.ts";
-import { addressOverLimit } from "../services/rate-limiter.ts";
+import { addressOverLimit } from "../services/rate-limit.ts";
 
 /** Where a Page posts its uncaught errors, on its own App. */
 export const CLIENT_ERRORS_PATH = "/__space/client-errors";

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CLIENT_ERRORS_PATH, clientErrors } from "../../src/observe/client.ts";
 import { Observe } from "../../src/observe/resource.ts";
-import { RateLimiter } from "../../src/services/rate-limiter.ts";
+import { RateLimitStore } from "../../src/services/rate-limit.ts";
 
 /** The App's client-errors route alone, its reports forwarded to a stubbed Observe. */
 const relay = () => {
@@ -14,7 +14,7 @@ const relay = () => {
 	})!.routes;
 	return HttpRouter.toWebHandler(
 		routes.pipe(
-			Layer.provideMerge(RateLimiter.memory),
+			Layer.provideMerge(RateLimitStore.memory),
 			Layer.provideMerge(
 				ConfigProvider.layer(ConfigProvider.fromUnknown({ SPACE_OBSERVE_URL: "http://observe" })),
 			),

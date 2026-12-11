@@ -22,16 +22,16 @@ import { Kv } from "../services/kv.ts";
 import { Lock } from "../services/lock.ts";
 import { MailDriver } from "../services/mail/index.ts";
 import { Queue } from "../services/queue.ts";
-import { RateLimiter } from "../services/rate-limiter.ts";
+import { RateLimitStore } from "../services/rate-limit.ts";
 
-/** Kv, Blob, Bucket, Queue, Bus, RateLimiter, Lock and Mail, in memory. */
+/** Kv, Blob, Bucket, Queue, Bus, RateLimitStore, Lock and Mail, in memory. */
 export const memoryCapabilities = Layer.mergeAll(
 	Blob.memory,
 	Bucket.memory,
 	Bus.memory,
 	Kv.memory,
 	Queue.memory,
-	RateLimiter.memory,
+	RateLimitStore.memory,
 	Lock.memory,
 	MailDriver.memory,
 	Images.unchanged,

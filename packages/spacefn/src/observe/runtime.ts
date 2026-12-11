@@ -14,7 +14,7 @@ import { middleware } from "../http/middleware.ts";
 import { Schedule } from "../jobs/schedule.ts";
 import type { SpaceManifest } from "../manifest.ts";
 import { INFRA } from "../resource.ts";
-import { addressOverLimit } from "../services/rate-limiter.ts";
+import { addressOverLimit } from "../services/rate-limit.ts";
 import { clickhouseStore } from "./clickhouse.ts";
 import { ObserveDb, observeConnection } from "./db.ts";
 import { expire, ingest, recordClientException } from "./ingest.ts";

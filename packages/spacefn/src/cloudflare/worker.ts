@@ -30,7 +30,7 @@ import { connectFor } from "./db.ts";
 import { claimForward } from "./forward.ts";
 import { imagesLayer } from "./images.ts";
 import { lockLayer } from "./lock.ts";
-import { rateLimiterLayer } from "./rate-limiter.ts";
+import { rateLimitStoreLayer } from "./rate-limiter.ts";
 import { blobLayer, bucketLayer, kvLayer, MAX_DELAY_MILLIS, queueLayer } from "./storage.ts";
 
 /**
@@ -43,7 +43,7 @@ export const QUEUE_PREFIX_VAR = "SPACE_QUEUE_PREFIX";
 
 /**
  * The Cloudflare Platform's Capabilities, for the entry's `services` (through
- * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus, RateLimiter and Lock on the Worker's
+ * `spacefn/platform`): Kv, Blob, Bucket, Queue, Bus, RateLimitStore and Lock on the Worker's
  * bindings, Mail that logs (put a real driver after it) and the `send_email` bindings `MailDriver.cloudflare` sends through, an `HttpClient`, how databases connect (D1 or libSQL), and the
  * Worker's vars and secrets as config. It reads the bindings from
  * `CloudflareEnv`, which the Worker provides.
@@ -59,7 +59,7 @@ export const platform = (manifest: Pick<SpaceManifest, "resources" | "dev">) =>
 				imagesLayer(env, manifest.dev === true),
 				queueLayer(env),
 				busLayer(env),
-				rateLimiterLayer(env),
+				rateLimitStoreLayer(env),
 				lockLayer(env),
 				MailDriver.platform(manifest),
 				// What MailDriver.cloudflare sends through.

@@ -48,7 +48,7 @@ export const renderEntries = (plan: AppPlan): Record<string, string> => {
 			entry,
 			"",
 			"export default worker(entry);",
-			"// The Durable Objects behind Bus, RateLimiter and Lock.",
+			"// The Durable Objects behind Bus, RateLimitStore and Lock.",
 			'export { SpaceBus, SpaceLock, SpaceRateLimiter } from "spacefn/internal/cloudflare";',
 			...classes,
 			"",

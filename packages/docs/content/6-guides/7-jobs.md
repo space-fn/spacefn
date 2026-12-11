@@ -253,7 +253,7 @@ On Cloudflare these are Cron Triggers on the Worker. On Bun the schedule process
 What keeps a task from running twice differs by Platform:
 
 - **Bun** claims each minute in Redis, so processes that share it run a task once between them, and a task still running when it is due again skips that run, with a warning.
-- **Cloudflare** runs a trigger that is delivered twice once: the first delivery claims it in the RateLimiter. A task slower than its interval does run beside itself.
+- **Cloudflare** runs a trigger that is delivered twice once: the first delivery claims it in the RateLimitStore. A task slower than its interval does run beside itself.
 
 So keep a task shorter than its interval and safe to run twice, or have it only dispatch a Job.
 

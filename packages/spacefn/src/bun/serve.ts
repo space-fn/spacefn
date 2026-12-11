@@ -203,7 +203,7 @@ export const serve = (space: SpaceApp, options: ServeOptions = {}): Promise<void
 		case "web":
 			if (!process.env.REDIS_URL)
 				console.warn(
-					`REDIS_URL is unset, so the queues, Kv, Lock, RateLimiter and Bus live in this process's memory: a ${ROLE_VAR}=jobs, schedule or work process can't reach them. Set REDIS_URL.`,
+					`REDIS_URL is unset, so the queues, Kv, Lock, RateLimitStore and Bus live in this process's memory: a ${ROLE_VAR}=jobs, schedule or work process can't reach them. Set REDIS_URL.`,
 				);
 			return serveWeb(app, []);
 		case "jobs":

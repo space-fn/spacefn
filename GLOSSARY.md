@@ -275,7 +275,7 @@ The state of an **App** that `space down` takes down, where it answers 503 to ev
 _Avoid_: downtime, offline mode
 
 **Rate limit**:
-A cap on how many hits a key may make in a window, declared with `RateLimit.make` and enforced by its `hit` in code or `rateLimited` in a `_middleware.ts`, over which a request gets a 429.
+A cap on how many hits a key may make in a window, declared with `RateLimit.make` and enforced by its `hit` in code or `RateLimit.guard` in a `_middleware.ts`, over which a request gets a 429.
 _Avoid_: throttle, quota
 
 ### Realtime

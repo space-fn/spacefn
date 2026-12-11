@@ -125,7 +125,7 @@ describe("public exports", () => {
 			"RECOMMENDED_ITERATIONS",
 			"MAX_PASSWORD_LENGTH",
 			"MIN_PASSWORD_LENGTH",
-			"RateLimiter",
+			"RateLimitStore",
 			"runEnvelope",
 			"JobDispatcher",
 			"SpaceError",

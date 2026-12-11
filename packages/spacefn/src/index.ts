@@ -182,11 +182,10 @@ export {
 	clientAddress,
 	clientNetwork,
 	RateLimit,
-	rateLimited,
-	RateLimiterError,
+	RateLimitStoreError,
 	type RateLimitDeclaration,
 	type RateLimitOptions,
-} from "./services/rate-limiter.ts";
+} from "./services/rate-limit.ts";
 export {
 	Lock,
 	LockError,

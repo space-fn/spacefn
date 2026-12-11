@@ -90,7 +90,7 @@ describe("space dev on Cloudflare (alchemy dev)", () => {
 		expect(await text(`${base}/`)).toContain('<script type="module" src="/app/assets/main.ts">');
 	});
 
-	it("binds the Durable Objects behind RateLimiter", async () => {
+	it("binds the Durable Objects behind RateLimitStore", async () => {
 		const statuses = [];
 		for (let i = 0; i < 3; i++) statuses.push((await fetch(`${base}/limited`)).status);
 		expect(statuses).toEqual([200, 200, 429]);
