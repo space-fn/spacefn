@@ -126,7 +126,7 @@ export interface LiveQueryOptions<
 	 * the Bus Capability. Each run checks `access` again. Fresh while open.
 	 *
 	 * A function picks them for each caller, once `access` has let them in:
-	 * `({ user }) => [Notification.topic(user)]` runs again only for the
+	 * `({ user }) => [Live.notifications(user)]` runs again only for the
 	 * user a notification was sent to.
 	 */
 	readonly refreshOn:

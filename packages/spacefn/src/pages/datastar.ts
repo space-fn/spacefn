@@ -150,7 +150,7 @@ const toEvents = (output: WatchOutput): readonly DatastarEvent[] =>
 
 /**
  * Keeps part of a page current: subscribes to `buses`, declared with
- * `Bus.make` (or a topic such as `Notification.topic(user)`), sends
+ * `Bus.make` (or a topic such as `Live.notifications(user)`), sends
  * `render`'s output, and sends it again after each message, until the client
  * leaves. It subscribes before the first render, so no update in between is
  * missed, and a burst of messages causes one re-render. Return it from a

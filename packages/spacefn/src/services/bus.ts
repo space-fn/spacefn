@@ -11,7 +11,7 @@ export const eventTopic = (tag: string) => `event:${tag}`;
 
 /**
  * A Bus topic made for a live Query's `refreshOn`, such as
- * `Notification.topic(user)`. Only spacefn makes them, so an App can't
+ * `Live.notifications(user)`. Only spacefn makes them, so an App can't
  * spell one by hand.
  */
 export interface LiveTopic {
