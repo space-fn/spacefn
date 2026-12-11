@@ -6,7 +6,7 @@ import { Config, Effect, Option, Redacted, type Scope } from "effect";
 import { SpaceError, type ManifestDb } from "spacefn";
 import {
 	libsqlConnection,
-	postgresFromConfig,
+	postgresOrPglite,
 	type DbConnection,
 	type Unchecked,
 } from "spacefn/internal/runtime";
@@ -34,6 +34,14 @@ const whenFree = async <A>(run: () => Promise<A>): Promise<A> => {
 		}
 	}
 };
+
+/** `<SPACE_DATA_DIR>/<name>`, made: where pglite keeps a database without a URL. */
+const madeDir = (name: string) =>
+	Effect.gen(function* () {
+		const dir = `${yield* Effect.orDie(dataDir)}/${name}`;
+		yield* Effect.promise(() => mkdir(dirname(dir), { recursive: true }));
+		return dir;
+	});
 
 const connectError = (url: string, cause: unknown) =>
 	new SpaceError({
@@ -91,7 +99,7 @@ export const libsqlFromConfig = (
 
 /**
  * How the Bun Platform reaches each database of the manifest: libSQL, or
- * Postgres at `<BINDING>_URL`.
+ * Postgres at `DATABASE_URL` (`DATABASE_URL_<NAME>`), pglite without one.
  */
 export const connect = (
 	db: Unchecked<ManifestDb>,
@@ -99,7 +107,7 @@ export const connect = (
 	db.driver === "libsql"
 		? libsqlFromConfig(db.binding, db.name)
 		: db.driver === "postgres"
-			? postgresFromConfig(db.binding)
+			? postgresOrPglite(db, madeDir(db.name))
 			: Effect.fail(
 					new SpaceError({
 						code: "DB_DRIVER",

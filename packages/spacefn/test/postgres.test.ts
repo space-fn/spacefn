@@ -1,12 +1,17 @@
+import { existsSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Layer, Redacted, Schema, type Scope } from "effect";
+import { ConfigProvider, DateTime, Effect, Layer, Redacted, Schema, type Scope } from "effect";
 
 import { placeholders, unsafe, type DbConnection } from "../src/db/connection.ts";
 import { database } from "../src/db/database.ts";
 import { applyMigrations, migrationStatus } from "../src/db/migrate.ts";
 import * as Model from "../src/db/model/index.ts";
-import { pglite } from "../src/db/pglite.ts";
-import { postgres, withTls } from "../src/db/postgres.ts";
+import { databaseUrlKey, pglite, postgresOrPglite } from "../src/db/pglite.ts";
+import { isPooler, postgres, withTls } from "../src/db/postgres.ts";
 import { Database } from "../src/db/resource.ts";
 import { compileScript, Migration } from "../src/sql/schema/index.ts";
 import { memoryPostgres } from "../src/testing/platform.ts";
@@ -32,6 +37,43 @@ describe("placeholders", () => {
 			placeholders("postgres", String.raw`SELECT $$is it ?$$, $q$?$q$, E'it\'s ?' WHERE a = ?`),
 		).toBe(String.raw`SELECT $$is it ?$$, $q$?$q$, E'it\'s ?' WHERE a = $1`);
 	});
+});
+
+describe("databaseUrlKey", () => {
+	it("gives main Laravel Cloud's DATABASE_URL and another database a suffixed key", () => {
+		expect(databaseUrlKey("main")).toBe("DATABASE_URL");
+		expect(databaseUrlKey("analytics")).toBe("DATABASE_URL_ANALYTICS");
+		expect(databaseUrlKey("event-log")).toBe("DATABASE_URL_EVENT_LOG");
+	});
+});
+
+describe("isPooler", () => {
+	const pooler = (url: string) => isPooler(Redacted.make(url));
+
+	it("finds Neon's pooled host, which can't keep prepared statements", () => {
+		expect(pooler("postgres://u:p@ep-cool-name-123-pooler.us-east-2.aws.neon.tech/db")).toBe(true);
+		expect(pooler("postgres://u:p@ep-cool-name-123.us-east-2.aws.neon.tech/db")).toBe(false);
+		expect(pooler("postgres://u:p@db.example.com/pooler")).toBe(false);
+		expect(pooler("not a url")).toBe(false);
+	});
+});
+
+describe("postgresOrPglite", () => {
+	it.live(
+		"opens pglite in the data folder when the URL is unset",
+		() =>
+			Effect.gen(function* () {
+				const dir = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "space-pg-")));
+				const db = yield* postgresOrPglite(
+					{ name: "main", binding: "DB_MAIN" },
+					Effect.succeed(join(dir, "main")),
+				);
+				const rows = yield* db.sql.unsafe<{ one: number }>("SELECT 1 AS one");
+				expect(rows).toEqual([{ one: 1 }]);
+				expect(existsSync(join(dir, "main"))).toBe(true);
+			}).pipe(Effect.scoped, Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({})))),
+		30_000,
+	);
 });
 
 describe("withTls", () => {
@@ -207,6 +249,25 @@ describe.skipIf(!url)("Postgres on a server", () => {
 	it.live(
 		"gives numeric as a number and infinity as it is written",
 		() => values(postgres({ url: Redacted.make(url!), maxConnections: 1 })),
+		30_000,
+	);
+
+	it.live(
+		"opens main at DATABASE_URL",
+		() =>
+			Effect.gen(function* () {
+				const db = yield* postgresOrPglite(
+					{ name: "main", binding: "DB_MAIN" },
+					Effect.die("pglite should not open"),
+				);
+				const rows = yield* db.sql.unsafe<{ v: string }>(
+					"SELECT current_setting('server_version') AS v",
+				);
+				expect(rows[0]!.v).not.toMatch(/pglite/i);
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ DATABASE_URL: url! }))),
+			),
 		30_000,
 	);
 });

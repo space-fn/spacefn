@@ -48,7 +48,7 @@ describe("dbTarget", () => {
 
 	it("names the host and database, never the credentials", () => {
 		const target = dbTarget(pg, "bun", "/app", {
-			DB_SHOP_URL: "postgres://admin:hunter2@db.example.com:5432/shop?sslmode=require",
+			DATABASE_URL_SHOP: "postgres://admin:hunter2@db.example.com:5432/shop?sslmode=require",
 		});
 		expect(target).toBe("db.example.com:5432/shop");
 		expect(
@@ -63,10 +63,14 @@ describe("dbTarget", () => {
 		expect(dbTarget(main, "bun", "/app", {})).toMatch(/main\.db$/);
 	});
 
+	it("names the pglite folder of a Postgres database on Bun without a URL", () => {
+		expect(dbTarget(pg, "bun", "/app", {})).toBe("/app/.space/data/shop (pglite)");
+	});
+
 	it("says what is missing, and which databases the CLI can't reach", () => {
 		expect(dbTarget(main, "cloudflare", "/app", {})).toBe("DB_MAIN_URL is not set");
-		expect(dbTarget(pg, "bun", "/app", { DB_SHOP_URL: "not a url" })).toBe(
-			"DB_SHOP_URL is not a URL",
+		expect(dbTarget(pg, "bun", "/app", { DATABASE_URL_SHOP: "not a url" })).toBe(
+			"DATABASE_URL_SHOP is not a URL",
 		);
 		expect(dbTarget(edge, "cloudflare", "/app", {})).toBe("d1, inside the app");
 	});

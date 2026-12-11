@@ -97,6 +97,7 @@ export {
 } from "./db/migrate.ts";
 export { libsql, libsqlConnection, libsqlFromConfig, type LibsqlOptions } from "./db/libsql.ts";
 export { postgres, postgresFromConfig, type PostgresOptions } from "./db/postgres.ts";
+export { databaseUrlKey, pglite, postgresOrPglite } from "./db/pglite.ts";
 export { dialectOf } from "./db/resource.ts";
 export { telemetry } from "./telemetry.ts";
 export {

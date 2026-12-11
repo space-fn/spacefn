@@ -10,10 +10,12 @@ import type { PlatformName } from "spacefn";
 import { dbClassName, type PlannedDb } from "spacefn/internal/codegen";
 import {
 	applyMigrations,
+	databaseUrlKey,
 	LEDGER,
 	libsqlConnection,
 	migrationStatus,
 	postgres,
+	postgresOrPglite,
 	type DbConnection,
 	type MigrationScript,
 	type MigrationStatus,
@@ -40,9 +42,11 @@ const connectPostgres = (db: PlannedDb) =>
 		Effect.flatMap((url) => postgres({ url, maxConnections: 1 })),
 	);
 
+/** Where a database on Bun keeps its local files when it has no URL. */
+const localDir = (root: string) => process.env.SPACE_DATA_DIR ?? join(root, ".space", "data");
+
 /** The file a libSQL database on Bun opens when it has no URL. */
-const localFile = (root: string, db: PlannedDb) =>
-	`file:${join(process.env.SPACE_DATA_DIR ?? join(root, ".space", "data"), `${db.name}.db`)}`;
+const localFile = (root: string, db: PlannedDb) => `file:${join(localDir(root), `${db.name}.db`)}`;
 
 /**
  * Where the CLI's connection to a database goes, to show before a command
@@ -56,16 +60,21 @@ export const dbTarget = (
 ): string => {
 	const libsql = db.driver === "libsql";
 	if (!libsql && db.driver !== "postgres") return `${db.driver}, inside the app`;
+	const key = !libsql && platform === "bun" ? databaseUrlKey(db.name) : `${db.binding}_URL`;
 	const url =
-		environment[`${db.binding}_URL`] ||
-		(libsql && platform === "bun" ? localFile(root, db) : undefined);
-	if (!url) return `${db.binding}_URL is not set`;
+		environment[key] ||
+		(platform !== "bun"
+			? undefined
+			: libsql
+				? localFile(root, db)
+				: `file:${join(localDir(root), db.name)} (pglite)`);
+	if (!url) return `${key} is not set`;
 	if (url.startsWith("file:")) return url.slice("file:".length);
 	try {
 		const { host, pathname } = new URL(url);
 		return `${host}${pathname === "/" ? "" : pathname}`;
 	} catch {
-		return `${db.binding}_URL is not a URL`;
+		return `${key} is not a URL`;
 	}
 };
 
@@ -78,7 +87,16 @@ export const dbTarget = (
 export const connectFor =
 	(platform: PlatformName, root: string): Connect =>
 	(db) => {
-		if (db.driver === "postgres") return connectPostgres(db);
+		if (db.driver === "postgres")
+			return platform === "bun"
+				? postgresOrPglite(
+						db,
+						Effect.promise(() => mkdir(localDir(root), { recursive: true })).pipe(
+							Effect.as(join(localDir(root), db.name)),
+						),
+						{ maxConnections: 1 },
+					)
+				: connectPostgres(db);
 		if (db.driver !== "libsql") return undefined;
 		return Effect.gen(function* () {
 			const fallback = platform === "bun" ? localFile(root, db) : undefined;
