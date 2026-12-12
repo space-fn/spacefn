@@ -1,6 +1,7 @@
 import dagre from "@dagrejs/dagre";
 
 import type { Box, EdgeStyle, Point } from "../svg.ts";
+import { separateRuns } from "./channels.ts";
 import { orthogonal, type Ports, runsDown } from "./orthogonal.ts";
 
 export type Direction = "TB" | "BT" | "LR" | "RL";
@@ -124,7 +125,7 @@ export const layoutGraph = (input: GraphInput): GraphLayout => {
 	if (input.edgeStyle === "smoothstep") {
 		const vertical = input.direction === "TB" || input.direction === "BT";
 		const box = (id: string) => nodes.get(id) ?? boxes.get(id);
-		const ports = spreadPorts(input.edges, box, vertical);
+		const ports = spreadPorts(input.edges, box, vertical, edges);
 		for (const e of input.edges) {
 			const from = box(e.from);
 			const to = box(e.to);
@@ -136,6 +137,7 @@ export const layoutGraph = (input: GraphInput): GraphLayout => {
 				r.label ? { points: [...r.points], label: r.label } : { points: [...r.points] },
 			);
 		}
+		separateRuns([...edges.values()], [...nodes.values()], vertical);
 	}
 
 	return normalize(nodes, boxes, edges);
@@ -143,14 +145,17 @@ export const layoutGraph = (input: GraphInput): GraphLayout => {
 
 /**
  * Spreads the ends that share one side of a box evenly along it, ordered by where each
- * edge's other box sits, so their end markers don't land on top of each other.
+ * edge heads next (dagre's nearest waypoint, else the other box), so their end markers
+ * don't land on top of each other and the edges don't cross on the way out.
  */
 const spreadPorts = (
 	edges: ReadonlyArray<GraphEdge>,
 	box: (id: string) => Box | undefined,
 	vertical: boolean,
+	routes: ReadonlyMap<string, { readonly points: ReadonlyArray<Point> }>,
 ): Map<string, Ports> => {
 	const mid = (b: Box) => (vertical ? b.x + b.width / 2 : b.y + b.height / 2);
+	const across = (p: Point) => (vertical ? p.x : p.y);
 	const sides = new Map<string, Array<{ edge: string; end: "start" | "end"; other: number }>>();
 	for (const e of edges) {
 		const from = box(e.from);
@@ -158,12 +163,14 @@ const spreadPorts = (
 		if (!from || !to) continue;
 		const down = runsDown(from, to, vertical);
 		if (down === undefined) continue;
-		const add = (id: string, side: boolean, end: "start" | "end", other: Box) => {
+		const add = (id: string, side: boolean, end: "start" | "end", other: number) => {
 			const key = `${id}:${side}`;
-			sides.set(key, [...(sides.get(key) ?? []), { edge: e.id, end, other: mid(other) }]);
+			sides.set(key, [...(sides.get(key) ?? []), { edge: e.id, end, other }]);
 		};
-		add(e.from, down, "start", to);
-		add(e.to, !down, "end", from);
+		const pts = routes.get(e.id)?.points ?? [];
+		const inner = pts.length > 3;
+		add(e.from, down, "start", inner ? across(pts[1]!) : mid(to));
+		add(e.to, !down, "end", inner ? across(pts.at(-2)!) : mid(from));
 	}
 	const ports = new Map<string, { start?: number; end?: number }>();
 	for (const [key, ends] of sides) {
@@ -180,6 +187,19 @@ const spreadPorts = (
 				port[p.end] = lo + inset + step * (i + 1);
 				ports.set(p.edge, port);
 			});
+	}
+	// An end alone on its side lines up with a spread end when it can, so the edge runs straight.
+	for (const e of edges) {
+		const port = ports.get(e.id);
+		if (!port || (port.start === undefined) === (port.end === undefined)) continue;
+		const b = box(port.start === undefined ? e.from : e.to);
+		const c = port.start ?? port.end!;
+		if (!b) continue;
+		const [lo, size] = vertical ? [b.x, b.width] : [b.y, b.height];
+		if (c >= lo + size * 0.15 && c <= lo + size * 0.85) {
+			if (port.start === undefined) port.start = c;
+			else port.end = c;
+		}
 	}
 	return ports;
 };
