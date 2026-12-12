@@ -143,6 +143,50 @@ socket.send(JSON.stringify({ _tag: "Moved", x: 10, y: 20 }));
 
 Use WebSockets only when clients send often. For a form or a button, a Command is simpler, and goes through the same access, CSRF and rate limits as the rest of the app.
 
+### Rooms
+
+A room is a WebSocket Channel whose server takes part in the conversation, as in co-editing with Yjs. Besides `receive`, a Channel can run:
+
+- `open`, once a client connects and before its first message, to send it a welcome;
+- `close`, once it left, to tell the others or to save what it changed.
+
+All three get `socket`, the client's connection:
+
+- `socket.send` answers that client alone.
+- `socket.broadcast` reaches every other client on the same params, on any server.
+- `socket.state` is what the Channel's `state` made for this connection.
+- `socket.close` ends the connection.
+
+With `frames: "binary"`, the messages are bytes both ways, in binary frames, for protocols of their own:
+
+```ts [modules/pages/api.ts]
+import { Effect } from "effect";
+import { Channel } from "spacefn/ui";
+
+export const PageRoom = Channel.make("pages/:id", {
+	transport: "websocket",
+	frames: "binary",
+	access: PagePolicy.can("edit", ({ params }) => Page.find(params.id)),
+	maxFrameBytes: 1024 * 1024,
+	state: () => ({ clients: new Set<number>() }),
+	open: ({ params, socket }) =>
+		Effect.flatMap(Rooms.welcome(params.id), (bytes) => socket.send(bytes)),
+	receive: (bytes, { params, socket }) => Rooms.handle(params.id, bytes, socket),
+	close: ({ params, socket }) => Rooms.leave(params.id, socket.state.clients),
+});
+```
+
+```ts
+import { WebsocketProvider } from "y-websocket";
+
+// y-websocket adds the room's name to the URL: `/_space/channels/pages/<id>`.
+const room = new WebsocketProvider(new URL("/_space/channels/pages", location.href).href, id, doc);
+```
+
+- A text frame on a binary Channel, or a binary frame on a JSON one, closes the socket with code 1003.
+- `PageRoom.broadcast(params, bytes)` sends to everyone on the params, from any server code.
+- What one client sent reaches the clients of every server over the Bus, but each server's memory is its own. A room's document should live in a store all servers share, the database or the Cache, not in a variable: with two servers, each would hold half the room.
+
 ## Presence
 
 A Channel with `presence` is a Presence Channel: its subscribers see each other. Each one joins as what `presence` returns for their user:
