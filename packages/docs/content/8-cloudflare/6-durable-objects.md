@@ -80,6 +80,32 @@ export default class TodoRoom extends DurableObject<unknown> {
 
 An object runs outside spacefn's request handling, so it doesn't get the entry's services. It builds what it needs, here the database, with a runtime of its own.
 
+### Reading env vars
+
+`Env` Resources read the Worker's vars and secrets through Effect's config. An object gives them to its runtime with `configProvider(env)`, the same provider spacefn uses for the Worker:
+
+```ts [app/durable-objects/todo-room.ts]
+import { DurableObject } from "cloudflare:workers";
+import { ConfigProvider, Layer, ManagedRuntime } from "effect";
+import { configProvider, durableObjectSql, type WorkerEnv } from "spacefn/cloudflare/runtime";
+
+import { Room } from "#config/db.ts";
+import { Greeting } from "#config/env.ts";
+
+export default class TodoRoom extends DurableObject<WorkerEnv> {
+	readonly #runtime;
+
+	constructor(ctx: DurableObjectState, env: WorkerEnv) {
+		super(ctx, env);
+		this.#runtime = ManagedRuntime.make(
+			Layer.mergeAll(Room.layer(durableObjectSql(ctx.storage)), Greeting.layer).pipe(
+				Layer.provide(ConfigProvider.layer(configProvider(env))),
+			),
+		);
+	}
+}
+```
+
 ## Reaching it
 
 Your code reaches an object through its binding. `CloudflareEnv` gives the Worker's bindings, including the ones spacefn doesn't wrap:
