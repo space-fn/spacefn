@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -159,6 +159,22 @@ const RESOLVED_PLATFORM_ID = "\0space:platform";
 
 /** What `testApp(App)` imports for the Apps' entries. */
 export const ENTRIES_ID = "spacefn/internal/entries";
+
+/**
+ * What an import of `config/db.ts` gets: the file itself, then every
+ * `.space/db/<name>.ts`, whose `defineDatabase` fills in its databases. So a
+ * database is whole wherever it's imported, not only once the App has loaded.
+ */
+const CONFIG_DB_ID = "\0spacefn:config-db";
+const CONFIG_DB = /(^|[/#])config\/db(\.[cm]?[jt]s)?$/;
+
+/** The module {@link CONFIG_DB_ID} stands for: `config/db.ts`'s exports, its generated databases loaded. */
+const configDbModule = (file: string, generated: readonly string[]): string =>
+	[file, ...generated]
+		.map((path, i) =>
+			i === 0 ? `export * from ${JSON.stringify(path)};` : `import ${JSON.stringify(path)};`,
+		)
+		.join("\n") + "\n";
 const RESOLVED_ENTRIES_ID = "\0space:entries";
 
 /** The client build's input when an App has none of its own but serves a Docs site, so its assets are emitted. */
@@ -517,7 +533,15 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			dev.middlewares.use(serveDocsAsset(app.root, () => app.out));
 			watchDocs(dev, app, () => generate(app.root, "dev", pick, false));
 		},
-		resolveId: (id) => {
+		async resolveId(id, importer) {
+			if (CONFIG_DB.test(id) && importer && importer !== CONFIG_DB_ID) {
+				const generated = join(app.root, ".space", "db") + sep;
+				const resolved = await this.resolve(id, importer, { skipSelf: true });
+				const file = resolved?.id.split("?")[0];
+				if (file === join(app.root, "config", "db.ts") && !importer.startsWith(generated))
+					return CONFIG_DB_ID;
+				return resolved;
+			}
 			if (id === ASSETS_ID) return RESOLVED_ASSETS_ID;
 			if (id === PLATFORM_ID) return RESOLVED_PLATFORM_ID;
 			if (id === ENTRIES_ID) return RESOLVED_ENTRIES_ID;
@@ -526,6 +550,16 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			return undefined;
 		},
 		load: async (id) => {
+			if (id === CONFIG_DB_ID) {
+				const dir = join(app.root, ".space", "db");
+				const generated = existsSync(dir)
+					? (await readdir(dir))
+							.filter((f) => f.endsWith(".ts"))
+							.sort()
+							.map((f) => join(dir, f))
+					: [];
+				return configDbModule(join(app.root, "config", "db.ts"), generated);
+			}
 			// The App's Platform, so entry.ts is the same file on every Platform; in Vitest, the memory Platform.
 			if (id === RESOLVED_PLATFORM_ID && config.mode === "test")
 				return 'export { memoryPlatform as platform } from "spacefn/testing";\n';

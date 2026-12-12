@@ -408,3 +408,30 @@ describe("appUrlMismatch", () => {
 		);
 	});
 });
+
+describe("a module that imports config/db.ts", () => {
+	let app: Awaited<ReturnType<typeof fixtureApp>>;
+	let server: ViteDevServer;
+	beforeAll(async () => {
+		app = await fixtureApp("mini-shopify");
+		server = await createServer({
+			configFile: join(app.root, "configs", "vite.ts"),
+			root: app.root,
+			mode: "test",
+			server: { middlewareMode: true },
+			logLevel: "silent",
+		});
+	});
+	afterAll(async () => {
+		await server.close();
+		await app.cleanup();
+	});
+
+	it("gets its databases whole, without the App loading them", async () => {
+		const file = join(app.root, "lib", "probe.ts");
+		await mkdir(join(app.root, "lib"), { recursive: true });
+		await writeFile(file, 'export { ShopDb } from "#config/db.ts";\n');
+		const { ShopDb } = (await server.ssrLoadModule(file)) as { ShopDb: { layer: unknown } };
+		expect(ShopDb.layer).toBeTypeOf("function");
+	});
+});
