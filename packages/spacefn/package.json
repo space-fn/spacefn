@@ -1,6 +1,6 @@
 {
 	"name": "spacefn",
-	"version": "0.22.1",
+	"version": "0.22.2",
 	"description": "Write the app, spacefn writes the wiring: the full-stack TypeScript framework on Effect, for Cloudflare Workers and Bun",
 	"keywords": [
 		"bun",

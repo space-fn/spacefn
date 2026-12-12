@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.22.2
+
+- `spacefn/cloudflare/runtime` exports `configProvider(env)` again, so a Durable Object's own runtime can read the Worker's vars, and `Env` Resources resolve in it. See [Durable Objects](packages/docs/content/8-cloudflare/6-durable-objects.md#reading-env-vars) (#38).
+- `space upgrade:code` rewrites more of the 0.22 Migration table (#39):
+  - `spacefn/infra` imports become `spacefn/cloudflare`, and `App` moves to `spacefn`;
+  - the 0.21 entry becomes `App.entry`, without the services it adds itself;
+  - `Middleware.*`, `OAuth.provider`, `Input.*` and `Totp.*` replace the bare functions;
+  - `Event.topic` and `Notification.topic` become `Live.event` and `Live.notifications`;
+  - the `"RateLimiterError"` tag becomes `"RateLimitStoreError"` where it is caught.
+    It also lists each `Kv.get`, `Kv.set` and `Kv.delete` call left for a hand rewrite.
+
 ## 0.22.1
 
 - Diagrams: edges no longer share one line. Edges fanning out of or merging into a box each get their own lane between the rows of boxes, and their labels move with them. This matters most for trees and ER diagrams.
@@ -18,12 +29,12 @@ The API is made consistent: each import path has one purpose, every name or key 
 | Imports ✓      | `Paginated`, `Channel`, `Role`, `Locale`, `Translation` from `spacefn`                           | `spacefn/ui`                                                                                                                                                            |
 | Imports ✓      | `spacefn/ui/kit`, `spacefn/ui/html`, `spacefn/ui/client`, `spacefn/ui/kit.css`                   | `spacefn/kit`, `spacefn/kit/html`, `spacefn/kit/client`, `spacefn/kit.css`                                                                                              |
 | Imports ✓      | `toast` from `spacefn/ui/client`                                                                 | `showToast` from `spacefn/kit/client`                                                                                                                                   |
-| Imports        | `App` from `spacefn/cloudflare`                                                                  | `App` from `spacefn` (`Cloudflare` and `Stack` stay in `spacefn/cloudflare`)                                                                                            |
-| Entry          | `app(manifest, { services: [platform(manifest), resources(manifest), telemetry(manifest), …] })` | `App.entry(manifest, { services: […] })`, which adds the Platform, the Resources and telemetry itself                                                                   |
-| Entry          | `cors`, `csrf`, `middleware`, `staticFiles`, `errorPage`, `authenticated`                        | `Middleware.cors`, `Middleware.csrf`, `Middleware.make`, `Middleware.staticFiles`, `Middleware.errorPage`, `Middleware.authenticated`                                   |
-| Entry          | `oauthProvider(…)`                                                                               | `OAuth.provider(…)`                                                                                                                                                     |
-| Entry          | `clientAddress`, `clientNetwork`                                                                 | `Input.clientAddress`, `Input.clientNetwork`                                                                                                                            |
-| Auth           | `base32Encode`, `base32Decode`                                                                   | `Totp.base32Encode`, `Totp.base32Decode`                                                                                                                                |
+| Imports ✓      | `App` from `spacefn/cloudflare`                                                                  | `App` from `spacefn` (`Cloudflare` and `Stack` stay in `spacefn/cloudflare`)                                                                                            |
+| Entry ✓        | `app(manifest, { services: [platform(manifest), resources(manifest), telemetry(manifest), …] })` | `App.entry(manifest, { services: […] })`, which adds the Platform, the Resources and telemetry itself                                                                   |
+| Entry ✓        | `cors`, `csrf`, `middleware`, `staticFiles`, `errorPage`, `authenticated`                        | `Middleware.cors`, `Middleware.csrf`, `Middleware.make`, `Middleware.staticFiles`, `Middleware.errorPage`, `Middleware.authenticated`                                   |
+| Entry ✓        | `oauthProvider(…)`                                                                               | `OAuth.provider(…)`                                                                                                                                                     |
+| Entry ✓        | `clientAddress`, `clientNetwork`                                                                 | `Input.clientAddress`, `Input.clientNetwork`                                                                                                                            |
+| Auth ✓         | `base32Encode`, `base32Decode`                                                                   | `Totp.base32Encode`, `Totp.base32Decode`                                                                                                                                |
 | Console ✓      | `Console.command(…)`                                                                             | `Console.make(…)`                                                                                                                                                       |
 | Forms ✓        | `Form.of(…)`                                                                                     | `Form.make(…)`                                                                                                                                                          |
 | Jobs           | `SendDigests.dispatch({})` for a Job with no fields                                              | `SendDigests.dispatch()`                                                                                                                                                |
@@ -39,7 +50,7 @@ The API is made consistent: each import path has one purpose, every name or key 
 | Lock           | `ShopSync.with(id, options)(effect)`                                                             | `ShopSync.with(id, effect, options)`                                                                                                                                    |
 | Kv             | the raw `Kv` service, `Kv.get("key")`                                                            | `const LastOpened = Kv.make("workspaces:last", { key, value })`, then `LastOpened.get(id)`                                                                              |
 | Bus            | the raw `Bus` service, `Bus.publish("topic", text)`                                              | `const TodosChanged = Bus.make("todos", { message })`, then `TodosChanged.publish(…)`                                                                                   |
-| Realtime       | `Event.topic(E, key)`, `Notification.topic(user)` in `refreshOn`                                 | `Live.event(E, key)`, `Live.notifications(user)` from `spacefn/ui`                                                                                                      |
+| Realtime ✓     | `Event.topic(E, key)`, `Notification.topic(user)` in `refreshOn`                                 | `Live.event(E, key)`, `Live.notifications(user)` from `spacefn/ui`                                                                                                      |
 | Realtime       | `Channel.presence(path, { member, … })`                                                          | `Channel.make(path, { presence: (user) => …, … })`                                                                                                                      |
 | Realtime       | presence store `add`, `remove`                                                                   | `join`, `leave`                                                                                                                                                         |
 

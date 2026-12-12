@@ -1,6 +1,6 @@
 {
 	"name": "spacefn-docs",
-	"version": "0.22.1",
+	"version": "0.22.2",
 	"description": "spacefn's docs and examples, and the reader `space docs` serves them with",
 	"keywords": [
 		"docs",
