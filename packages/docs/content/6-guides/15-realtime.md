@@ -113,11 +113,10 @@ The browser's `EventSource` reconnects by itself; it doesn't get `Reconnected`, 
 
 ### With WebSockets
 
-A `"websocket"` Channel also takes what clients send: `incoming` is its Schema, and `receive` runs for each one, in the order they came, as the user who connected:
+A `"websocket"` Channel also takes what clients send. The `api.ts` declares its shape: `incoming` is the Schema of what clients send.
 
 ```ts [modules/boards/api.ts]
-import { Effect, Schema } from "effect";
-import { Bus } from "spacefn";
+import { Schema } from "effect";
 import { Channel } from "spacefn/ui";
 
 export const Cursors = Channel.make("boards/:id", {
@@ -125,8 +124,20 @@ export const Cursors = Channel.make("boards/:id", {
 	access: "authenticated",
 	messages: Schema.TaggedStruct("CursorAt", { user: Schema.Number, x: Schema.Number, y: Schema.Number }),
 	incoming: Schema.TaggedStruct("Moved", { x: Schema.Number, y: Schema.Number }),
-	receive: ({ x, y }, { user, params }): Effect.Effect<void, unknown, Bus> =>
-		Cursors.broadcast(params, { _tag: "CursorAt", user: user.id, x, y }),
+});
+```
+
+The `api.server.ts` beside it runs it. In `Api.handle`, keyed by the Channel's path, `receive` runs for each message, in the order they came, as the user who connected:
+
+```ts [modules/boards/api.server.ts]
+import { Api } from "spacefn";
+import { Cursors } from "./api.ts";
+
+export default Api.handle({
+	"boards/:id": {
+		receive: ({ x, y }, { user, params }) =>
+			Cursors.broadcast(params, { _tag: "CursorAt", user: user.id, x, y }),
+	},
 });
 ```
 
@@ -138,14 +149,14 @@ socket.send(JSON.stringify({ _tag: "Moved", x: 10, y: 20 }));
 
 - Each message, both ways, is its JSON in a text frame. A frame that doesn't decode closes the socket with code 1007.
 - `receive` runs with the request's services. A failure is logged and the socket stays open.
-- A `receive` that broadcasts on its own Channel, as above, needs its return type written out: TypeScript can't infer a value from itself.
+- The browser imports the `api.ts`, so what runs on the socket stays out of it, as a Command's handler does. A websocket Channel with no `receive` in an `api.server.ts` fails at startup.
 - The server upgrades on the same port: Bun's and Bun's server, `space dev`, and the Worker on Cloudflare. A GET without `Upgrade: websocket` gets 426.
 
 Use WebSockets only when clients send often. For a form or a button, a Command is simpler, and goes through the same access, CSRF and rate limits as the rest of the app.
 
 ### Rooms
 
-A room is a WebSocket Channel whose server takes part in the conversation, as in co-editing with Yjs. Besides `receive`, a Channel can run:
+A room is a WebSocket Channel whose server takes part in the conversation, as in co-editing with Yjs. Besides `receive`, its handlers in `Api.handle` can have:
 
 - `open`, once a client connects and before its first message, to send it a welcome;
 - `close`, once it left, to tell the others or to save what it changed.
@@ -154,13 +165,12 @@ All three get `socket`, the client's connection:
 
 - `socket.send` answers that client alone.
 - `socket.broadcast` reaches every other client on the same params, on any server.
-- `socket.state` is what the Channel's `state` made for this connection.
+- `socket.state` is what the Channel's `state`, in the `api.ts`, made for this connection.
 - `socket.close` ends the connection.
 
 With `frames: "binary"`, the messages are bytes both ways, in binary frames, for protocols of their own:
 
 ```ts [modules/pages/api.ts]
-import { Effect } from "effect";
 import { Channel } from "spacefn/ui";
 
 export const PageRoom = Channel.make("pages/:id", {
@@ -169,12 +179,25 @@ export const PageRoom = Channel.make("pages/:id", {
 	access: PagePolicy.can("edit", ({ params }) => Page.find(params.id)),
 	maxFrameBytes: 1024 * 1024,
 	state: () => ({ clients: new Set<number>() }),
-	open: ({ params, socket }) =>
-		Effect.flatMap(Rooms.welcome(params.id), (bytes) => socket.send(bytes)),
-	receive: (bytes, { params, socket }) => Rooms.handle(params.id, bytes, socket),
-	close: ({ params, socket }) => Rooms.leave(params.id, socket.state.clients),
 });
 ```
+
+```ts [modules/pages/api.server.ts]
+import { Effect } from "effect";
+import { Api } from "spacefn";
+import { Rooms } from "./rooms.ts";
+
+export default Api.handle({
+	"pages/:id": {
+		open: ({ params, socket }) =>
+			Effect.flatMap(Rooms.welcome(params.id), (bytes) => socket.send(bytes)),
+		receive: (bytes, { params, socket }) => Rooms.handle(params.id, bytes, socket),
+		close: ({ params, socket }) => Rooms.leave(params.id, socket.state.clients),
+	},
+});
+```
+
+`Rooms` keeps its documents in the database or the Cache, and runs only on the server.
 
 ```ts
 import { WebsocketProvider } from "y-websocket";
