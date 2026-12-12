@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.1
+
+- A database imported from `config/db.ts` has its `layer`, migrations and queries without the App loading first, as in a unit test that opens a database itself (#41).
+
 ## 0.23.0
 
 - WebSocket Channels can host rooms, such as Yjs co-editing, on Bun as on Cloudflare (#40). See [Rooms](packages/docs/content/6-guides/15-realtime.md#rooms).
