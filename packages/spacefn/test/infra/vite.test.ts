@@ -409,11 +409,14 @@ describe("appUrlMismatch", () => {
 	});
 });
 
-describe("a module that imports config/db.ts", () => {
+describe.each([
+	{ example: "mini-shopify", file: "#config/db.ts", db: "ShopDb" },
+	{ example: "services-cloudflare", file: "#infra/db.ts", db: "Main" },
+] as const)("a module that imports $file", ({ example, file, db }) => {
 	let app: Awaited<ReturnType<typeof fixtureApp>>;
 	let server: ViteDevServer;
 	beforeAll(async () => {
-		app = await fixtureApp("mini-shopify");
+		app = await fixtureApp(example);
 		server = await createServer({
 			configFile: join(app.root, "configs", "vite.ts"),
 			root: app.root,
@@ -428,10 +431,10 @@ describe("a module that imports config/db.ts", () => {
 	});
 
 	it("gets its databases whole, without the App loading them", async () => {
-		const file = join(app.root, "lib", "probe.ts");
+		const probe = join(app.root, "lib", "probe.ts");
 		await mkdir(join(app.root, "lib"), { recursive: true });
-		await writeFile(file, 'export { ShopDb } from "#config/db.ts";\n');
-		const { ShopDb } = (await server.ssrLoadModule(file)) as { ShopDb: { layer: unknown } };
-		expect(ShopDb.layer).toBeTypeOf("function");
+		await writeFile(probe, `export { ${db} } from "${file}";\n`);
+		const module = (await server.ssrLoadModule(probe)) as Record<string, { layer: unknown }>;
+		expect(module[db]!.layer).toBeTypeOf("function");
 	});
 });

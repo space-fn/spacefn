@@ -161,15 +161,17 @@ const RESOLVED_PLATFORM_ID = "\0space:platform";
 export const ENTRIES_ID = "spacefn/internal/entries";
 
 /**
- * What an import of `config/db.ts` gets: the file itself, then every
- * `.space/db/<name>.ts`, whose `defineDatabase` fills in its databases. So a
- * database is whole wherever it's imported, not only once the App has loaded.
+ * What an import of `config/db.ts` (on Cloudflare, `infra/db.ts`) gets: the
+ * file itself, then every `.space/db/<name>.ts`, whose `defineDatabase` fills
+ * in its databases. So a database is whole wherever it's imported, not only
+ * once the App has loaded. The folder follows the prefix, e.g. `\0spacefn:db:infra`.
  */
-const CONFIG_DB_ID = "\0spacefn:config-db";
-const CONFIG_DB = /(^|[/#])config\/db(\.[cm]?[jt]s)?$/;
+const DB_ID = "\0spacefn:db:";
+const DB_FILE = /(^|[/#])(config|infra)\/db(\.[cm]?[jt]s)?$/;
+const DB_FOLDERS = ["config", "infra"] as const;
 
-/** The module {@link CONFIG_DB_ID} stands for: `config/db.ts`'s exports, its generated databases loaded. */
-const configDbModule = (file: string, generated: readonly string[]): string =>
+/** The module a {@link DB_ID} stands for: the file's exports, its generated databases loaded. */
+const dbModule = (file: string, generated: readonly string[]): string =>
 	[file, ...generated]
 		.map((path, i) =>
 			i === 0 ? `export * from ${JSON.stringify(path)};` : `import ${JSON.stringify(path)};`,
@@ -534,12 +536,12 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			watchDocs(dev, app, () => generate(app.root, "dev", pick, false));
 		},
 		async resolveId(id, importer) {
-			if (CONFIG_DB.test(id) && importer && importer !== CONFIG_DB_ID) {
+			if (DB_FILE.test(id) && importer && !importer.startsWith(DB_ID)) {
 				const generated = join(app.root, ".space", "db") + sep;
 				const resolved = await this.resolve(id, importer, { skipSelf: true });
 				const file = resolved?.id.split("?")[0];
-				if (file === join(app.root, "config", "db.ts") && !importer.startsWith(generated))
-					return CONFIG_DB_ID;
+				const folder = DB_FOLDERS.find((dir) => file === join(app.root, dir, "db.ts"));
+				if (folder && !importer.startsWith(generated)) return DB_ID + folder;
 				return resolved;
 			}
 			if (id === ASSETS_ID) return RESOLVED_ASSETS_ID;
@@ -550,7 +552,8 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 			return undefined;
 		},
 		load: async (id) => {
-			if (id === CONFIG_DB_ID) {
+			const folder = DB_FOLDERS.find((dir) => id === DB_ID + dir);
+			if (folder) {
 				const dir = join(app.root, ".space", "db");
 				const generated = existsSync(dir)
 					? (await readdir(dir))
@@ -558,7 +561,7 @@ const core = (options: SpaceViteOptions, app: App): Plugin => {
 							.sort()
 							.map((f) => join(dir, f))
 					: [];
-				return configDbModule(join(app.root, "config", "db.ts"), generated);
+				return dbModule(join(app.root, folder, "db.ts"), generated);
 			}
 			// The App's Platform, so entry.ts is the same file on every Platform; in Vitest, the memory Platform.
 			if (id === RESOLVED_PLATFORM_ID && config.mode === "test")
