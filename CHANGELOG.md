@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1
+
+- On Cloudflare, a database imported from `infra/db.ts` has its `layer`, migrations and queries without the App loading first, as `config/db.ts` does since 0.23.1 (#41).
+
 ## 0.24.0
 
 - **Breaking:** a `"websocket"` Channel's `open`, `receive` and `close` move from `Channel.make` in `api.ts` to `Api.handle` in the `api.server.ts` beside it, keyed by the Channel's path, so server code no longer ships to the browser (#42). See [With WebSockets](packages/docs/content/6-guides/15-realtime.md#with-websockets).
