@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0
+
+- WebSocket Channels can host rooms, such as Yjs co-editing, on Bun as on Cloudflare (#40). See [Rooms](packages/docs/content/6-guides/15-realtime.md#rooms).
+  - `frames: "binary"` carries bytes both ways in binary frames.
+  - `open` and `close` run as a client connects and leaves.
+  - Each hook gets `socket`, the client's connection: `send` to it alone, `broadcast` to the others on any server, its own `state`, and `close`.
+
 ## 0.22.2
 
 - `spacefn/cloudflare/runtime` exports `configProvider(env)` again, so a Durable Object's own runtime can read the Worker's vars, and `Env` Resources resolve in it. See [Durable Objects](packages/docs/content/8-cloudflare/6-durable-objects.md#reading-env-vars) (#38).
