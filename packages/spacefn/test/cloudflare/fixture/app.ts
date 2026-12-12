@@ -29,8 +29,6 @@ const EchoChannel = Channel.make("echo/:room", {
 	access: "anyone",
 	transport: "websocket",
 	incoming: Schema.TaggedStruct("Say", { text: Schema.String }),
-	receive: (message, { params }): Effect.Effect<void, unknown, Bus> =>
-		EchoChannel.broadcast(params, { _tag: "Said", text: message.text }),
 });
 const News = Bus.make("news", { message: Schema.String });
 const Limited = RateLimit.make("test", { limit: 2, window: "1 minute" });
@@ -224,7 +222,16 @@ const manifest = {
 		{
 			file: "app/api.server.ts",
 			shared: { EchoChannel },
-			server: { default: Api.handle({} as never) },
+			server: {
+				default: Api.handle({
+					"echo/:room": {
+						receive: (
+							message: { readonly text: string },
+							{ params }: { readonly params: { readonly room: string } },
+						) => EchoChannel.broadcast(params, { _tag: "Said", text: message.text }),
+					},
+				} as never),
+			},
 		},
 	],
 	middleware: [],

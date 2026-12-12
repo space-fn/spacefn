@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { Api } from "../src/http/api.ts";
+import { Api, type HandlerOf } from "../src/http/api.ts";
 import { make } from "../src/realtime/channel.ts";
 import {
 	claimSocket,
@@ -15,17 +15,12 @@ import { serve } from "./serve.ts";
 const Said = Schema.TaggedStruct("Said", { text: Schema.String });
 const Say = Schema.TaggedStruct("Say", { text: Schema.String });
 
-// The shared api.ts.
+// The shared api.ts: each Channel's shape.
 const ChatChannel = make("chat/:room", {
 	messages: Said,
 	access: ({ params }) => Effect.succeed(params.room !== "secret"),
 	transport: "websocket",
 	incoming: Say,
-	// Annotated, as it broadcasts on the Channel it declares.
-	receive: (message, { params }): Effect.Effect<void, unknown, Bus> =>
-		message.text === "boom"
-			? Effect.fail("boom")
-			: ChatChannel.broadcast(params, { _tag: "Said", text: message.text }),
 });
 
 // Its receive never finishes, so what the client sends piles up.
@@ -34,7 +29,6 @@ const StuckChannel = make("stuck", {
 	access: "anyone",
 	transport: "websocket",
 	incoming: Say,
-	receive: () => Effect.never,
 });
 
 const BigChannel = make("big", {
@@ -43,19 +37,28 @@ const BigChannel = make("big", {
 	transport: "websocket",
 	incoming: Say,
 	maxFrameBytes: 200 * 1024,
-	receive: () => Effect.void,
 });
 
 // A room relaying bytes, as a Yjs server does: a welcome, a reply, the others, a goodbye.
-const left: string[] = [];
 const RoomChannel = make("rooms/:id", {
 	access: "anyone",
 	transport: "websocket",
 	frames: "binary",
 	state: () => ({ frames: 0 }),
+});
+
+// The api.server.ts: what runs on their sockets.
+const chat: HandlerOf<typeof ChatChannel> = {
+	receive: (message, { params }) =>
+		message.text === "boom"
+			? Effect.fail("boom")
+			: ChatChannel.broadcast(params, { _tag: "Said", text: message.text }),
+};
+
+const left: string[] = [];
+const room: HandlerOf<typeof RoomChannel> = {
 	open: ({ socket }) => socket.send(new Uint8Array([0])),
-	// Annotated, as it broadcasts on the Channel it declares.
-	receive: (bytes, { socket, params }): Effect.Effect<void, unknown, Bus> =>
+	receive: (bytes, { socket, params }) =>
 		Effect.gen(function* () {
 			socket.state.frames++;
 			if (bytes[0] === 1) return yield* socket.send(new Uint8Array([2, socket.state.frames]));
@@ -65,13 +68,20 @@ const RoomChannel = make("rooms/:id", {
 		}),
 	close: ({ socket, params }) =>
 		Effect.sync(() => left.push(`${params.id}:${socket.state.frames}`)),
-});
+};
 
 const api = [
 	{
 		file: "app/api.server.ts",
 		shared: { ChatChannel, StuckChannel, BigChannel, RoomChannel },
-		server: { default: Api.handle({} as never) },
+		server: {
+			default: Api.handle({
+				"chat/:room": chat,
+				stuck: { receive: () => Effect.never },
+				big: { receive: () => Effect.void },
+				"rooms/:id": room,
+			} as never),
+		},
 	},
 ];
 
@@ -98,10 +108,42 @@ const socket = (binary = false) => {
 };
 
 describe("a websocket Channel", () => {
-	it("needs incoming and receive", () => {
+	it("needs incoming", () => {
 		expect(() =>
 			make("x", { messages: Said, access: "anyone", transport: "websocket" } as never),
-		).toThrow(/incoming and receive/);
+		).toThrow(/needs incoming/);
+	});
+
+	it("takes its handlers in api.server.ts, not in api.ts", () => {
+		expect(() =>
+			make("x", {
+				messages: Said,
+				access: "anyone",
+				transport: "websocket",
+				incoming: Say,
+				receive: () => Effect.void,
+			} as never),
+		).toThrow(/Api.handle in the api.server.ts/);
+	});
+
+	it("fails to start without its handlers, or with handlers but no receive", async () => {
+		for (const handlers of [{}, { "chat/:room": { open: () => Effect.void } }]) {
+			await using app = serve(
+				{
+					api: [
+						{
+							file: "app/api.server.ts",
+							shared: { ChatChannel },
+							server: { default: Api.handle(handlers as never) },
+						},
+					],
+				},
+				Bus.memory,
+			);
+			await expect(app.fetch("/")).rejects.toThrow(
+				/No api.server.ts handles chat\/:room|has no receive/,
+			);
+		}
 	});
 
 	it("sends what's broadcast down the socket, and receives what the client sends", async () => {
@@ -182,10 +224,9 @@ describe("a websocket Channel", () => {
 			transport: "websocket",
 			incoming: Say,
 		} as const;
-		const receive = () => Effect.void;
 		for (const maxFrameBytes of [0, 1.5, 1024 * 1024 + 1])
-			expect(() => make("x", { ...options, receive, maxFrameBytes })).toThrow(/maxFrameBytes/);
-		expect(() => make("x", { ...options, receive, maxFrameBytes: 1024 * 1024 })).not.toThrow();
+			expect(() => make("x", { ...options, maxFrameBytes })).toThrow(/maxFrameBytes/);
+		expect(() => make("x", { ...options, maxFrameBytes: 1024 * 1024 })).not.toThrow();
 	});
 
 	it("closes with 1008 when the client sends faster than receive keeps up", async () => {

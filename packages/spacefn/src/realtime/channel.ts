@@ -112,13 +112,13 @@ export interface ChannelInfo {
 	readonly frames?: Frames;
 	/** A `"websocket"` Channel's: what each connection keeps, made when it opens. */
 	readonly state?: () => unknown;
-	/** A `"websocket"` Channel's: runs once a client's socket opens, before its first message. */
+	/** A `"websocket"` Channel's, from `Api.handle`: runs once a client's socket opens, before its first message. */
 	readonly open?: (context: AnySocketContext) => Effect.Effect<unknown, unknown, any>;
 	/** A `"websocket"` Channel's: runs once a client's socket closed. */
 	readonly close?: (context: AnySocketContext) => Effect.Effect<unknown, unknown, any>;
 	/** A `"websocket"` Channel's: the largest text frame, in bytes, a client may send. */
 	readonly maxFrameBytes?: number;
-	/** A `"websocket"` Channel's: handles each message a client sends, in order. */
+	/** A `"websocket"` Channel's, from `Api.handle`: handles each message a client sends, in order. */
 	readonly receive?: (
 		message: unknown,
 		context: AnySocketContext,
@@ -209,12 +209,50 @@ export interface ChannelOptions<
 	readonly transport?: T;
 }
 
-/** What every `"websocket"` Channel takes: who may connect, and what runs on its sockets. */
+/**
+ * What runs on a `"websocket"` Channel's sockets: server code, so it goes in
+ * `Api.handle` in the `api.server.ts` beside the Channel's `api.ts`, keyed by its path.
+ *
+ * ```ts
+ * export default Api.handle({ "pages/:id": { open: Rooms.welcome, receive: Rooms.handle } });
+ * ```
+ */
+export interface SocketHandlers<User, Params, In, Out, State> {
+	/**
+	 * Runs once a client's socket opens, before its first message is received:
+	 * to send it a welcome with `socket.send`. A failure is logged; the socket stays open.
+	 */
+	readonly open?: (
+		context: SocketContext<User, Params, Out, State>,
+	) => Effect.Effect<unknown, unknown, any>;
+	/**
+	 * Runs for each message a client sends, one at a time in the order they
+	 * came, with the App's services. A failure is logged; the socket stays open.
+	 */
+	readonly receive: (
+		message: In,
+		context: SocketContext<User, Params, Out, State>,
+	) => Effect.Effect<unknown, unknown, any>;
+	/** Runs once a client's socket closed, after its last `receive`: to tell the others it left, or to save what it changed. */
+	readonly close?: (
+		context: SocketContext<User, Params, Out, State>,
+	) => Effect.Effect<unknown, unknown, any>;
+}
+
+/** A `"websocket"` Channel: also, in the types, what its handlers in `Api.handle` get. */
+export interface SocketChannel<
+	Path extends string,
+	Messages extends Schema.Top,
+	Handlers,
+> extends Channel<Path, Messages, "websocket"> {
+	/** Only in the types: what `Api.handle` takes for it. */
+	readonly "~spacefn/Socket": Handlers;
+}
+
+/** What every `"websocket"` Channel declares: who may connect, and what each connection keeps. Its handlers are in `api.server.ts`. */
 export interface SocketChannelOptions<
 	Path extends string,
 	A extends Access<ParamsOf<Path>, ParamsOf<Path>>,
-	In,
-	Out,
 	State,
 > {
 	readonly access: A;
@@ -226,35 +264,16 @@ export interface SocketChannelOptions<
 	readonly maxFrameBytes?: number;
 	/** Makes what each connection keeps, as `socket.state`, when it opens. */
 	readonly state?: () => State;
-	/**
-	 * Runs once a client's socket opens, before its first message is received:
-	 * to send it a welcome with `socket.send`. A failure is logged; the socket stays open.
-	 */
-	readonly open?: (
-		context: SocketContext<UserFor<A>, ParamsOf<Path>, Out, State>,
-	) => Effect.Effect<unknown, unknown, any>;
-	/**
-	 * Runs for each message a client sends, one at a time in the order they
-	 * came, with the request's services. A failure is logged; the socket stays open.
-	 */
-	readonly receive: (
-		message: In,
-		context: SocketContext<UserFor<A>, ParamsOf<Path>, Out, State>,
-	) => Effect.Effect<unknown, unknown, any>;
-	/** Runs once a client's socket closed: to tell the others it left, or to save what it changed. */
-	readonly close?: (
-		context: SocketContext<UserFor<A>, ParamsOf<Path>, Out, State>,
-	) => Effect.Effect<unknown, unknown, any>;
 }
 
-/** A `"websocket"` Channel's options: also what its clients send, and what to do with it. */
+/** A `"websocket"` Channel's options: also what its clients send. */
 export interface WebSocketChannelOptions<
 	Path extends string,
 	Messages extends Schema.Top,
 	Incoming extends Schema.Top,
 	A extends Access<ParamsOf<Path>, ParamsOf<Path>>,
 	State = undefined,
-> extends SocketChannelOptions<Path, A, Incoming["Type"], Messages["Type"], State> {
+> extends SocketChannelOptions<Path, A, State> {
 	readonly messages: Messages;
 	/** What a client sends, each a text frame of its JSON. One that isn't closes the socket. */
 	readonly incoming: Incoming;
@@ -269,7 +288,7 @@ export interface BinaryChannelOptions<
 	Path extends string,
 	A extends Access<ParamsOf<Path>, ParamsOf<Path>>,
 	State = undefined,
-> extends SocketChannelOptions<Path, A, Uint8Array, Uint8Array, State> {
+> extends SocketChannelOptions<Path, A, State> {
 	readonly frames: "binary";
 }
 
@@ -331,7 +350,11 @@ export const make: {
 	<const Path extends string, A extends Access<ParamsOf<Path>, ParamsOf<Path>>, State = undefined>(
 		path: Path,
 		options: BinaryChannelOptions<Path, A, State>,
-	): Channel<Path, typeof Schema.Uint8Array, "websocket">;
+	): SocketChannel<
+		Path,
+		typeof Schema.Uint8Array,
+		SocketHandlers<UserFor<A>, ParamsOf<Path>, Uint8Array, Uint8Array, State>
+	>;
 	<
 		const Path extends string,
 		Messages extends Schema.Top,
@@ -341,7 +364,11 @@ export const make: {
 	>(
 		path: Path,
 		options: WebSocketChannelOptions<Path, Messages, Incoming, A, State>,
-	): Channel<Path, Messages, "websocket">;
+	): SocketChannel<
+		Path,
+		Messages,
+		SocketHandlers<UserFor<A>, ParamsOf<Path>, Incoming["Type"], Messages["Type"], State>
+	>;
 	<const Path extends string, Messages extends Schema.Top, T extends "rpc" | "sse" = "rpc">(
 		path: Path,
 		options: ChannelOptions<Path, Messages, T>,
@@ -391,36 +418,31 @@ export const make: {
 
 const socketOptions = (
 	options: object,
-): Pick<
-	ChannelInfo,
-	"incoming" | "receive" | "maxFrameBytes" | "frames" | "state" | "open" | "close"
-> => {
+): Pick<ChannelInfo, "incoming" | "maxFrameBytes" | "frames" | "state"> => {
 	const {
 		frames,
-		receive,
 		state,
-		open,
-		close,
 		maxFrameBytes = DEFAULT_MAX_FRAME_BYTES,
-	} = options as Partial<SocketChannelOptions<string, "anyone", unknown, unknown, unknown>> & {
+	} = options as Partial<SocketChannelOptions<string, "anyone", unknown>> & {
 		readonly frames?: Frames;
 	};
 	if ((options as { readonly transport?: Transport }).transport !== "websocket") return {};
+	if (["open", "receive", "close"].some((hook) => hook in options))
+		throw new Error(
+			'A "websocket" Channel\'s open, receive and close are server code: give them in Api.handle in the api.server.ts beside it, keyed by its path',
+		);
 	const binary = frames === "binary";
 	const incoming = binary ? Schema.Uint8Array : (options as { incoming?: Schema.Top }).incoming;
-	if (!incoming || !receive) throw new Error('A "websocket" Channel needs incoming and receive');
+	if (!incoming) throw new Error('A "websocket" Channel needs incoming');
 	if (!Number.isInteger(maxFrameBytes) || maxFrameBytes < 1 || maxFrameBytes > MAX_FRAME_BYTES)
 		throw new Error(
 			`A "websocket" Channel's maxFrameBytes is a whole number from 1 to ${MAX_FRAME_BYTES}`,
 		);
 	return {
 		incoming,
-		receive: receive as NonNullable<ChannelInfo["receive"]>,
 		maxFrameBytes,
 		...(binary ? { frames } : {}),
 		...(state ? { state } : {}),
-		...(open ? { open: open as NonNullable<ChannelInfo["open"]> } : {}),
-		...(close ? { close: close as NonNullable<ChannelInfo["close"]> } : {}),
 	};
 };
 

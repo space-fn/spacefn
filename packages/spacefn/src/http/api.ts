@@ -41,7 +41,7 @@ import { handleErrors } from "./respond.ts";
 // oxlint-disable-next-line no-empty-interface
 export interface ApiRegistry {}
 
-/** The Queries and Commands a module exports, by name. */
+/** The Queries and Commands a module exports, by name, and its `"websocket"` Channels, by path. */
 export type ApiOf<M> = {
 	readonly [
 		K in keyof M as M[K] extends {
@@ -49,7 +49,12 @@ export type ApiOf<M> = {
 			readonly key: infer Name extends string;
 		}
 			? Name
-			: never
+			: M[K] extends {
+						readonly "~spacefn/Socket": unknown;
+						readonly path: infer Path extends string;
+				  }
+				? Path
+				: never
 	]: M[K];
 };
 
@@ -73,8 +78,9 @@ type Handler<S, P, A> = (
  * fail with anything: its declared errors reach the page, the rest are defects.
  * A live Query's handler is an Effect too, run again on each of its Events.
  */
-export type HandlerOf<S> =
-	Implementation<S> extends (payload: infer P) => Effect.Effect<infer A, any, any>
+export type HandlerOf<S> = S extends { readonly "~spacefn/Socket": infer Handlers }
+	? Handlers
+	: Implementation<S> extends (payload: infer P) => Effect.Effect<infer A, any, any>
 		? S extends { readonly precheck: unknown }
 			? Handler<S, P, A> | WithPrecheck<S, P, A>
 			: Handler<S, P, A>
@@ -117,18 +123,29 @@ type RequirementsOf<F> = F extends (...args: any) => Effect.Effect<any, any, inf
 	? R
 	: F extends { readonly handle: infer Handle; readonly precheck: infer Pre }
 		? RequirementsOf<Handle> | RequirementsOf<Pre>
-		: never;
+		: F extends { readonly receive: infer Receive }
+			? | RequirementsOf<Receive>
+				| RequirementsOf<F extends { readonly open?: infer Open } ? Open : never>
+				| RequirementsOf<F extends { readonly close?: infer Close } ? Close : never>
+			: never;
 
 type AnyHandler = (payload: unknown, context: HandlerContext) => Effect.Effect<unknown, unknown>;
-type AnyEntry = AnyHandler | { readonly handle: AnyHandler; readonly precheck: AnyHandler };
+type AnyEntry =
+	| AnyHandler
+	| { readonly handle: AnyHandler; readonly precheck: AnyHandler }
+	| Pick<ChannelInfo, "open" | "receive" | "close">;
 
 /**
- * Implements the Queries and Commands of the `api.ts` beside it, by name: the
- * default export of an `api.server.ts`. Handlers run on the server, after
- * `access`, with the App's services.
+ * Implements the Queries and Commands of the `api.ts` beside it, by name, and
+ * runs its `"websocket"` Channels, by path: the default export of an
+ * `api.server.ts`. Handlers run on the server, after `access`, with the App's services.
  *
  * ```ts
- * export default Api.handle({ ListShops: () => Shops.list, CreateShop: Shops.create });
+ * export default Api.handle({
+ * 	ListShops: () => Shops.list,
+ * 	CreateShop: Shops.create,
+ * 	"pages/:id": { open: Rooms.welcome, receive: Rooms.handle, close: Rooms.leave },
+ * });
  * ```
  */
 const handle = <const H extends Handlers>(handlers: H): ApiHandlers<HandlersRequirements<H>> => ({
@@ -315,6 +332,10 @@ export const buildApi = (
 			catch: (cause) => apiError(String((cause as Error).message), "Give each its own path."),
 		});
 		const byKey = new Map(declared.map((service) => [service.key, service]));
+		const sockets = new Map(
+			channels.filter((info) => info.transport === "websocket").map((info) => [info.path, info]),
+		);
+		const socketHandlers = new Map<string, Pick<ChannelInfo, "open" | "receive" | "close">>();
 		const handlers = new Map<string, AnyHandler>();
 		const prechecks = new Map<string, AnyHandler>();
 		for (const pair of pairs) {
@@ -327,16 +348,28 @@ export const buildApi = (
 			for (const [key, entry] of Object.entries(
 				pair.server[HandlersTypeId] as Record<string, AnyEntry>,
 			)) {
+				if (sockets.has(key)) {
+					if (socketHandlers.has(key))
+						return yield* apiError(`Two handlers for ${key}`, "Keep one.", pair.file);
+					if (!Predicate.hasProperty(entry, "receive") || typeof entry.receive !== "function")
+						return yield* apiError(
+							`The websocket Channel ${key} has no receive`,
+							`Give it as { receive: (message, { socket }) => ... }, with open and close if it needs them.`,
+							pair.file,
+						);
+					socketHandlers.set(key, entry as Pick<ChannelInfo, "open" | "receive" | "close">);
+					continue;
+				}
 				if (!byKey.has(key))
 					return yield* apiError(
-						`${key} is not a Query or Command of the api.ts beside it`,
-						"Declare it with Query.make or Command.make, or remove its handler.",
+						`${key} is not a Query, Command or websocket Channel of the api.ts beside it`,
+						"Declare it with Query.make, Command.make or Channel.make, or remove its handler.",
 						pair.file,
 					);
 				if (handlers.has(key))
 					return yield* apiError(`Two handlers for ${key}`, "Keep one.", pair.file);
 				if (typeof entry === "function") handlers.set(key, entry);
-				else {
+				else if (Predicate.hasProperty(entry, "handle")) {
 					if (!Predicate.hasProperty(byKey.get(key)!.tag, "precheck"))
 						return yield* apiError(
 							`${key} has a precheck, but no precheck: true`,
@@ -352,11 +385,14 @@ export const buildApi = (
 			const of = service.info.precheckOf;
 			if (of) handlers.set(service.key, precheckHandler(byKey.get(of)!, prechecks.get(of)));
 		}
-		const missing = declared.filter((service) => !handlers.has(service.key));
+		const missing = [
+			...declared.filter((service) => !handlers.has(service.key)).map((service) => service.key),
+			...[...sockets.keys()].filter((path) => !socketHandlers.has(path)),
+		];
 		if (missing.length > 0)
 			return yield* apiError(
-				`No api.server.ts handles ${missing.map((service) => service.key).join(", ")}`,
-				"Each Query and Command an api.ts declares needs its handler in Api.handle in the api.server.ts beside it.",
+				`No api.server.ts handles ${missing.join(", ")}`,
+				"Each Query, Command and websocket Channel an api.ts declares needs its handler in Api.handle in the api.server.ts beside it.",
 			);
 		let context = Context.empty() as Context.Context<never>;
 		for (const service of declared)
@@ -368,7 +404,20 @@ export const buildApi = (
 		return {
 			services: declared,
 			context,
-			channels: channels.map((info) => builtChannel(info, services)),
+			channels: channels.map((info) => {
+				const hooks = socketHandlers.get(info.path);
+				return builtChannel(
+					hooks && info.transport === "websocket"
+						? {
+								...info,
+								receive: hooks.receive as NonNullable<ChannelInfo["receive"]>,
+								...(hooks.open ? { open: hooks.open } : {}),
+								...(hooks.close ? { close: hooks.close } : {}),
+							}
+						: info,
+					services,
+				);
+			}),
 		};
 	});
 

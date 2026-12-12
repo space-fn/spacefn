@@ -244,7 +244,10 @@ describe("Query and Command", () => {
 
 	it("fails to start on a handler for something undeclared, or a wrong default export", async () => {
 		for (const [server, message] of [
-			[Api.handle({ Nope: () => Effect.void } as never), "Nope is not a Query or Command"],
+			[
+				Api.handle({ Nope: () => Effect.void } as never),
+				"Nope is not a Query, Command or websocket Channel",
+			],
 			[{}, "not Api.handle"],
 		] as const) {
 			await using app = serve({

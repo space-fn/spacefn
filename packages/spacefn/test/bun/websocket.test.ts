@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { nodeServer, type WebServer } from "../../src/bun/http.ts";
-import { Api } from "../../src/http/api.ts";
+import { Api, type HandlerOf } from "../../src/http/api.ts";
 import { make } from "../../src/realtime/channel.ts";
 import { Bus } from "../../src/services/bus.ts";
 import { serve, type Served } from "../serve.ts";
@@ -15,18 +15,22 @@ const EchoChannel = make("echo/:room", {
 	access: ({ params }) => Effect.succeed(params.room !== "secret"),
 	transport: "websocket",
 	incoming: Say,
-	receive: (message, { params }): Effect.Effect<void, unknown, Bus> =>
-		EchoChannel.broadcast(params, { _tag: "Said", text: message.text }),
 });
+const echo: HandlerOf<typeof EchoChannel> = {
+	receive: (message, { params }) =>
+		EchoChannel.broadcast(params, { _tag: "Said", text: message.text }),
+};
 
 // Bytes both ways: echoes to the sender, relays to the others.
 const RelayChannel = make("relay/:room", {
 	access: "anyone",
 	transport: "websocket",
 	frames: "binary",
+});
+const relay: HandlerOf<typeof RelayChannel> = {
 	receive: (bytes, { socket }) =>
 		Effect.andThen(socket.send(bytes.map((byte) => byte + 1)), socket.broadcast(bytes)),
-});
+};
 
 let app: Served;
 let server: WebServer;
@@ -38,7 +42,7 @@ beforeAll(async () => {
 				{
 					file: "app/api.server.ts",
 					shared: { EchoChannel, RelayChannel },
-					server: { default: Api.handle({} as never) },
+					server: { default: Api.handle({ "echo/:room": echo, "relay/:room": relay } as never) },
 				},
 			],
 		},
