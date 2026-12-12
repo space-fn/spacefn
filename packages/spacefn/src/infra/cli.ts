@@ -286,12 +286,18 @@ const upgradeCommand = Command.make("upgrade", {}, () =>
 
 const upgradeCodeCommand = Command.make("upgrade:code", {}, () =>
 	Effect.gen(function* () {
-		const changed = yield* Effect.promise(() => migrate(process.cwd()));
+		const { changed, byHand } = yield* Effect.promise(() => migrate(process.cwd()));
 		yield* Console.log(
 			changed.length === 0
 				? "space upgrade:code: nothing to change"
 				: changed.map((file) => `  rewrote ${file}`).join("\n"),
 		);
+		if (byHand.length > 0)
+			yield* Console.log(
+				["space upgrade:code: left for you to rewrite", ...byHand.map((at) => `  ${at}`)].join(
+					"\n",
+				),
+			);
 	}),
 ).pipe(Command.withDescription("Rewrite imports for what spacefn moved, like spacefn/datastar"));
 

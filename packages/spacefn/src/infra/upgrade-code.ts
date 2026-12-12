@@ -66,6 +66,7 @@ const MOVES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 	},
 	"spacefn/datastar": { ...to("spacefn/html", HTML), redirect: "spacefn" },
 	"spacefn/ui": to("spacefn/errors", ERRORS),
+	"spacefn/cloudflare": { App: "spacefn" },
 };
 
 /** Names renamed where they stayed: the import keeps the old name as an alias. */
@@ -80,18 +81,57 @@ const PATHS: Readonly<Record<string, string>> = {
 	"spacefn/ui/kit.css": "spacefn/kit.css",
 	"spacefn/ui/html": "spacefn/kit/html",
 	"spacefn/ui/client": "spacefn/kit/client",
+	"spacefn/infra": "spacefn/cloudflare",
 };
 
 /**
- * Members renamed in 0.22, rewritten where they are called. The rest of the
- * 0.22 entry changes (`App.entry`, `Middleware.*`) are in the CHANGELOG.
+ * Members renamed in 0.22, rewritten where they are called. A tag renamed with
+ * its error is rewritten where it is caught, as `catchTag` names it in a string.
  */
 const MEMBERS: readonly (readonly [RegExp, string])[] = [
 	[/\bConsole\.command\(/g, "Console.make("],
 	[/\bForm\.of\(/g, "Form.make("],
+	[/\bEvent\.topic\(/g, "Live.event("],
+	[/\bNotification\.topic\(/g, "Live.notifications("],
+	[/(["'])RateLimiterError\1/g, "$1RateLimitStoreError$1"],
 ];
 
-const PATH = /(["'])(spacefn\/ui\/(?:kit\.css|kit|html|client))\1/g;
+/**
+ * Functions that became members of a namespace in 0.22, for each path they left:
+ * the import names the namespace, and each use names the member.
+ */
+const MEMBERS_OF: Readonly<Record<string, Readonly<Record<string, readonly [string, string]>>>> = {
+	spacefn: {
+		app: ["App", "entry"],
+		cors: ["Middleware", "cors"],
+		csrf: ["Middleware", "csrf"],
+		middleware: ["Middleware", "make"],
+		staticFiles: ["Middleware", "staticFiles"],
+		errorPage: ["Middleware", "errorPage"],
+		authenticated: ["Middleware", "authenticated"],
+		oauthProvider: ["OAuth", "provider"],
+		clientAddress: ["Input", "clientAddress"],
+		clientNetwork: ["Input", "clientNetwork"],
+		base32Encode: ["Totp", "base32Encode"],
+		base32Decode: ["Totp", "base32Decode"],
+	},
+};
+
+/** Services `App.entry` adds itself since 0.22: their imports and their entries in `services` go. */
+const DROPPED: Readonly<Record<string, readonly string[]>> = {
+	spacefn: ["resources", "telemetry"],
+	"spacefn/platform": ["platform"],
+};
+
+/** Calls left for a hand rewrite, with what to do: they can't be rewritten mechanically. */
+const BY_HAND: readonly (readonly [RegExp, string])[] = [
+	[
+		/\bKv\.(?:get|set|delete)\(/,
+		"declare the key with Kv.make(name, { key, value }), then call it",
+	],
+];
+
+const PATH = /(["'])(spacefn\/(?:infra|ui\/(?:kit\.css|kit|html|client)))\1/g;
 const IMPORT = /import(\s+type)?\s*\{([^}]*)\}\s*from\s*(["'])(spacefn(?:\/[\w./-]+)?)\3(;?)/g;
 
 const nameOf = (specifier: string) =>
@@ -108,8 +148,95 @@ const renamed = (specifier: string, renames: Readonly<Record<string, string>>) =
 	return specifier.replace(nameOf(specifier), next) + alias;
 };
 
+/** An identifier `name` used as itself: not a member, a key in a string, or part of a longer name. */
+const use = (name: string) => new RegExp(`(?<![\\w$./'"\`-])${name}(?![\\w$/'"\`-])`, "g");
+
+/** Marks an import left with no names, so it goes with its line break. */
+const DROPPED_IMPORT = "__space_dropped_import__";
+
+/** The source with `names` taken out of its imports from `path`, and the names it took. */
+const without = (source: string, path: string, names: readonly string[]) => {
+	const taken: string[] = [];
+	const next = source.replace(
+		IMPORT,
+		(whole, typeOnly: string | undefined, list: string, quote, from, semi) => {
+			if (from !== path) return whole;
+			const specifiers = list
+				.split(",")
+				.map((s) => s.trim())
+				.filter(Boolean);
+			const kept = specifiers.filter((s) => !names.includes(nameOf(s)) || s.includes(" as "));
+			if (kept.length === specifiers.length) return whole;
+			taken.push(...specifiers.filter((s) => !kept.includes(s)).map(nameOf));
+			return kept.length === 0
+				? DROPPED_IMPORT
+				: `import${typeOnly ?? ""} { ${kept.join(", ")} } from ${quote}${from}${quote}${semi}`;
+		},
+	);
+	return { source: next.replace(new RegExp(`${DROPPED_IMPORT}\\r?\\n?`, "g"), ""), taken };
+};
+
+/** The source importing `names` from `path`, beside its other imports from there. */
+const withImport = (source: string, path: string, names: readonly string[]) => {
+	const imported = new Set<string>();
+	for (const [, typeOnly, list, , from] of source.matchAll(IMPORT))
+		if (from === path && !typeOnly) for (const s of list!.split(",")) imported.add(nameOf(s));
+	const missing = names.filter((name) => !imported.has(name));
+	if (missing.length === 0) return source;
+	let added = false;
+	const next = source.replace(
+		IMPORT,
+		(whole, typeOnly: string | undefined, list: string, quote, from, semi) => {
+			if (added || from !== path || typeOnly) return whole;
+			added = true;
+			const specifiers = list
+				.split(",")
+				.map((s) => s.trim())
+				.filter(Boolean);
+			return `import { ${[...missing, ...specifiers].join(", ")} } from ${quote}${from}${quote}${semi}`;
+		},
+	);
+	return added ? next : `import { ${missing.join(", ")} } from "${path}";\n${source}`;
+};
+
+/** Functions imported bare from a path now called through their namespace, and the dropped services gone. */
+const namespaced = (source: string): string => {
+	let code = source;
+	for (const [path, members] of Object.entries(MEMBERS_OF)) {
+		const out = without(code, path, Object.keys(members));
+		code = out.source;
+		for (const name of out.taken) code = code.replace(use(name), members[name]!.join("."));
+		const namespaces = [...new Set(out.taken.map((name) => members[name]![0]))];
+		if (namespaces.length > 0) code = withImport(code, path, namespaces);
+	}
+	for (const [path, names] of Object.entries(DROPPED)) {
+		const out = without(code, path, names);
+		code = out.source;
+		for (const name of out.taken)
+			code = code.replace(
+				new RegExp(`(?:[ \\t]*//[^\\n]*\\n)*[ \\t]*${name}\\([^()]*\\),?[ \\t]*\\n?`, "g"),
+				"",
+			);
+	}
+	if (code !== source)
+		code = code.replace(/(?:[ \t]*\/\/[^\n]*\n)*[ \t]*services:\s*\[\s*\],?[ \t]*\n?/g, "");
+	return /\bLive\.(?:event|notifications)\(/.test(code)
+		? withImport(code, "spacefn/ui", ["Live"])
+		: code;
+};
+
+/** Each line of `source` that needs a hand rewrite, with what to do. */
+export const leftByHand = (source: string): readonly { line: number; todo: string }[] =>
+	source
+		.split("\n")
+		.flatMap((text, i) =>
+			BY_HAND.filter(([pattern]) => pattern.test(text)).map(([, todo]) => ({ line: i + 1, todo })),
+		);
+
 /** The source with its spacefn imports moved to where each name is now. */
-export const migrateSource = (source: string): string =>
+export const migrateSource = (source: string): string => namespaced(moved(source));
+
+const moved = (source: string): string =>
 	MEMBERS.reduce((code, [from, to]) => code.replace(from, to), source)
 		.replace(PATH, (_, quote: string, path: string) => `${quote}${PATHS[path]}${quote}`)
 		.replace(IMPORT, (whole, typeOnly: string | undefined, list: string, quote, from, semi) => {
@@ -152,15 +279,23 @@ const codeFiles = async (dir: string): Promise<string[]> => {
 	return nested.flat();
 };
 
-/** `space upgrade:code`: rewrites the app's files under `root`, giving the paths it changed. */
-export const migrate = async (root: string): Promise<readonly string[]> => {
+/**
+ * `space upgrade:code`: rewrites the app's files under `root`, giving the paths it
+ * changed and each call it leaves for a hand rewrite.
+ */
+export const migrate = async (
+	root: string,
+): Promise<{ readonly changed: readonly string[]; readonly byHand: readonly string[] }> => {
 	const changed: string[] = [];
-	for (const file of await codeFiles(root)) {
+	const byHand: string[] = [];
+	for (const file of (await codeFiles(root)).sort()) {
 		const source = await readFile(file, "utf8");
 		const next = migrateSource(source);
+		for (const { line, todo } of leftByHand(next))
+			byHand.push(`${relative(root, file)}:${line}: ${todo}`);
 		if (next === source) continue;
 		await writeFile(file, next);
 		changed.push(relative(root, file));
 	}
-	return changed.sort();
+	return { changed, byHand };
 };
