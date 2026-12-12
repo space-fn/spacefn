@@ -209,12 +209,11 @@ export const bunServer = async (options: WebServerOptions): Promise<WebServer> =
 		websocket: {
 			open: (ws) =>
 				ws.data.open({
-					send: (text) => void ws.send(text),
+					send: (frame) => void ws.send(frame),
 					close: (code, reason) => ws.close(code, reason),
 				}),
-			message: (ws, message) => {
-				if (typeof message === "string") ws.data.message(message);
-			},
+			message: (ws, message) =>
+				ws.data.message(typeof message === "string" ? message : new Uint8Array(message)),
 			close: (ws) => ws.data.close(),
 			// Channels with a server's keepalive don't need Bun's idle close.
 			idleTimeout: 0,

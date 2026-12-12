@@ -46,23 +46,44 @@ const BigChannel = make("big", {
 	receive: () => Effect.void,
 });
 
+// A room relaying bytes, as a Yjs server does: a welcome, a reply, the others, a goodbye.
+const left: string[] = [];
+const RoomChannel = make("rooms/:id", {
+	access: "anyone",
+	transport: "websocket",
+	frames: "binary",
+	state: () => ({ frames: 0 }),
+	open: ({ socket }) => socket.send(new Uint8Array([0])),
+	// Annotated, as it broadcasts on the Channel it declares.
+	receive: (bytes, { socket, params }): Effect.Effect<void, unknown, Bus> =>
+		Effect.gen(function* () {
+			socket.state.frames++;
+			if (bytes[0] === 1) return yield* socket.send(new Uint8Array([2, socket.state.frames]));
+			if (bytes[0] === 3) return yield* RoomChannel.broadcast(params, bytes);
+			if (bytes[0] === 9) return yield* socket.close(4000, "bye");
+			yield* socket.broadcast(bytes);
+		}),
+	close: ({ socket, params }) =>
+		Effect.sync(() => left.push(`${params.id}:${socket.state.frames}`)),
+});
+
 const api = [
 	{
 		file: "app/api.server.ts",
-		shared: { ChatChannel, StuckChannel, BigChannel },
+		shared: { ChatChannel, StuckChannel, BigChannel, RoomChannel },
 		server: { default: Api.handle({} as never) },
 	},
 ];
 
 const UPGRADE = { headers: { upgrade: "websocket", connection: "Upgrade" } };
 
-const socket = () => {
+const socket = (binary = false) => {
 	const sent: unknown[] = [];
 	const closed: unknown[][] = [];
 	const waiters: Array<() => void> = [];
 	const fake: ChannelSocket = {
-		send: (text) => {
-			sent.push(JSON.parse(text));
+		send: (frame) => {
+			sent.push(binary ? [...(frame as Uint8Array)] : JSON.parse(frame as string));
 			waiters.splice(0).forEach((wake) => wake());
 		},
 		close: (...args) => {
@@ -189,5 +210,75 @@ describe("a websocket Channel", () => {
 		const refused = await app.fetch(ChatChannel.url({ room: "secret" }), UPGRADE);
 		expect(refused.status).toBe(403);
 		expect(refused.headers.get(SOCKET_HEADER)).toBeNull();
+	});
+});
+
+describe("a binary websocket Channel", () => {
+	const join = async (app: { fetch: (url: string, init?: RequestInit) => Promise<Response> }) => {
+		const session = claimSocket(await app.fetch(RoomChannel.url({ id: "1" }), UPGRADE))!;
+		const client = socket(true);
+		session.open(client.fake);
+		return { session, ...client };
+	};
+
+	it("welcomes a client in open, replies to it alone, and relays to the others", async () => {
+		await using app = serve({ api }, Bus.memory);
+		const ann = await join(app);
+		const bob = await join(app);
+		await ann.until(() => ann.sent.length === 1);
+		await bob.until(() => bob.sent.length === 1);
+		ann.session.message(new Uint8Array([1]));
+		await ann.until(() => ann.sent.length === 2);
+		expect(ann.sent).toEqual([[0], [2, 1]]);
+		ann.session.message(new Uint8Array([7, 7]));
+		await bob.until(() => bob.sent.length === 2);
+		expect(bob.sent).toEqual([[0], [7, 7]]);
+		// Not back to the one that sent it, and each connection keeps its own state.
+		await new Promise((wake) => setTimeout(wake, 10));
+		expect(ann.sent).toEqual([[0], [2, 1]]);
+		bob.session.message(new Uint8Array([1]));
+		await bob.until(() => bob.sent.length === 3);
+		expect(bob.sent[2]).toEqual([2, 1]);
+		ann.session.close();
+		bob.session.close();
+	});
+
+	it("runs close once the socket closed, and closes it when asked", async () => {
+		await using app = serve({ api }, Bus.memory);
+		left.length = 0;
+		const ann = await join(app);
+		ann.session.message(new Uint8Array([9]));
+		await ann.until(() => ann.closed.length === 1);
+		expect(ann.closed).toEqual([[4000, "bye"]]);
+		for (let i = 0; i < 50 && left.length === 0; i++)
+			await new Promise((wake) => setTimeout(wake, 2));
+		expect(left).toEqual(["1:1"]);
+	});
+
+	it("closes with 1003 on a text frame, and a text Channel on a binary one", async () => {
+		await using app = serve({ api }, Bus.memory);
+		const ann = await join(app);
+		ann.session.message("hi");
+		expect(ann.closed).toEqual([[1003, "This Channel takes binary frames"]]);
+		const chat = claimSocket(await app.fetch(ChatChannel.url({ room: "1" }), UPGRADE))!;
+		const bob = socket();
+		chat.open(bob.fake);
+		chat.message(new Uint8Array([1]));
+		expect(bob.closed).toEqual([[1003, "This Channel takes text frames"]]);
+	});
+
+	it("takes bytes in the Channel's broadcast, which reaches everyone", async () => {
+		await using app = serve({ api }, Bus.memory);
+		const ann = await join(app);
+		const bob = await join(app);
+		ann.session.message(new Uint8Array([3, 4]));
+		await ann.until(() => ann.sent.length === 2);
+		await bob.until(() => bob.sent.length === 2);
+		expect([ann.sent[1], bob.sent[1]]).toEqual([
+			[3, 4],
+			[3, 4],
+		]);
+		ann.session.close();
+		bob.session.close();
 	});
 });

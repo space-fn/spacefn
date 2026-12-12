@@ -1,7 +1,8 @@
 /**
  * `"websocket"` Channels: an upgrade of the GET at `/_space/channels/<path>?<params>`.
  * Each broadcast goes down as its JSON in a text frame, and each text frame
- * the client sends is decoded with `incoming` and given to `receive`.
+ * the client sends is decoded with `incoming` and given to `receive`. A
+ * `"binary"` Channel's go both ways as bytes in binary frames.
  *
  * The App admits the subscriber and opens a {@link SocketSession} as it would
  * answer the GET; the server it runs on (Bun, Bun or the Worker) then
@@ -10,8 +11,16 @@
 import { Cause, Effect, Queue, Schema, Scope, Stream } from "effect";
 import { HttpServerResponse } from "effect/http";
 
+import { Bus } from "../services/bus.ts";
 import type { User } from "../ui/access.ts";
-import { DEFAULT_MAX_FRAME_BYTES, messageCodec, type ChannelInfo } from "./channel.ts";
+import {
+	channelTopic,
+	DEFAULT_MAX_FRAME_BYTES,
+	messageCodec,
+	type AnySocketContext,
+	type ChannelConnection,
+	type ChannelInfo,
+} from "./channel.ts";
 import { channelMessages } from "./subscribe.ts";
 
 /** The header of the App's answer that names the session to upgrade to. Never sent to the client. */
@@ -24,6 +33,8 @@ const CLAIM_MILLIS = 30_000;
 export const MAX_PENDING_FRAMES = 64;
 
 /** Close codes a session sends (RFC 6455, 7.4.1). */
+const NORMAL = 1000;
+const UNSUPPORTED_DATA = 1003;
 const INVALID_PAYLOAD = 1007;
 const POLICY_VIOLATION = 1008;
 const TOO_BIG = 1009;
@@ -33,9 +44,15 @@ const encoder = new TextEncoder();
 const overBytes = (text: string, max: number) =>
 	text.length * 3 > max && encoder.encode(text).length > max;
 
-/** A server's WebSocket, as a session uses it. */
+/**
+ * Starts a broadcast one connection sent to the others, on the Bus:
+ * `#<connection id>#<message JSON>`. No JSON starts with it.
+ */
+const FROM = "#";
+
+/** A server's WebSocket, as a session uses it: text frames as strings, binary as bytes. */
 export interface ChannelSocket {
-	readonly send: (text: string) => void;
+	readonly send: (frame: string | Uint8Array) => void;
 	readonly close: (code?: number, reason?: string) => void;
 }
 
@@ -43,8 +60,8 @@ export interface ChannelSocket {
 export interface SocketSession {
 	/** The upgrade is done: broadcasts start going down `socket`. */
 	readonly open: (socket: ChannelSocket) => void;
-	/** A text frame from the client. */
-	readonly message: (text: string) => void;
+	/** A frame from the client: text as a string, binary as bytes. */
+	readonly message: (frame: string | Uint8Array) => void;
 	/** The connection closed, or never opened: leaves the Channel. */
 	readonly close: () => void;
 }
@@ -87,23 +104,69 @@ export const openSocket = (
 		const scope = yield* Scope.make();
 		const run = Effect.runForkWith(context);
 		const messages = yield* channelMessages(info, params, user).pipe(Scope.provide(scope));
-		const incoming = yield* Queue.dropping<string>(MAX_PENDING_FRAMES);
+		const incoming = yield* Queue.dropping<string | Uint8Array>(MAX_PENDING_FRAMES);
 		const maxFrameBytes = info.maxFrameBytes ?? DEFAULT_MAX_FRAME_BYTES;
+		const binary = info.frames === "binary";
+		const token = crypto.randomUUID();
+		const topic = channelTopic(info.path, params);
 		let socket: ChannelSocket | undefined;
-		const decode: (text: string) => Effect.Effect<unknown, unknown> = info.incoming
-			? Schema.decodeEffect(messageCodec(info.incoming))
-			: () => Effect.fail("This Channel takes no messages");
+		const codec = messageCodec(info.messages);
+		const encode = (message: unknown) => Effect.orDie(Schema.encodeEffect(codec)(message));
+		const bytesOf = Schema.decodeSync(codec) as (json: string) => Uint8Array;
+		const decode: (frame: string | Uint8Array) => Effect.Effect<unknown, unknown> = binary
+			? Effect.succeed
+			: info.incoming
+				? (Schema.decodeEffect(messageCodec(info.incoming)) as (
+						frame: string | Uint8Array,
+					) => Effect.Effect<unknown, unknown>)
+				: () => Effect.fail("This Channel takes no messages");
 		const receive = info.receive ?? (() => Effect.void);
 		let closed = false;
+		const sendNow = (frame: string | Uint8Array) => {
+			if (!closed) socket?.send(frame);
+		};
+		/** A broadcast from the Bus, as it goes down: not back to the connection that sent it. */
+		const deliver = (payload: string) => {
+			let json = payload;
+			if (payload.startsWith(FROM)) {
+				const end = payload.indexOf(FROM, 1);
+				if (payload.slice(1, end) === token) return;
+				json = payload.slice(end + 1);
+			}
+			sendNow(binary ? bytesOf(json) : json);
+		};
+		const connection: ChannelConnection<unknown, unknown> = {
+			id: token,
+			state: info.state?.(),
+			send: (message) =>
+				binary
+					? Effect.sync(() => sendNow(message as Uint8Array))
+					: Effect.flatMap(encode(message), (json) => Effect.sync(() => sendNow(json))),
+			broadcast: (message) =>
+				Effect.flatMap(encode(message), (json) =>
+					Bus.publish(topic, `${FROM}${token}${FROM}${json}`),
+				),
+			close: (code = NORMAL, reason = "") => Effect.sync(() => refuse(code, reason)),
+		};
+		const hooked: AnySocketContext = { user, params, socket: connection };
+		/** A hook run with the request's services: a failure is logged, and the socket stays open. */
+		const hook = (name: string, effect: Effect.Effect<unknown, unknown, any>) =>
+			effect.pipe(
+				Effect.catchCause((cause) =>
+					Effect.logError(`Channel ${info.path} ${name} failed`, Cause.pretty(cause)),
+				),
+			);
 		const refuse = (code: number, reason: string) => {
-			socket?.close(code, reason);
+			if (!closed) socket?.close(code, reason);
 			close();
 		};
 		const close = () => {
 			if (closed) return;
 			closed = true;
 			sessions.delete(token);
-			run(Scope.close(scope, Effect.void as never));
+			const left = socket && info.close ? hook("close", info.close(hooked)) : Effect.void;
+			// Its messages stop first, so `close` runs after the last `receive`.
+			run(Effect.andThen(Scope.close(scope, Effect.void as never), left));
 		};
 		const fork = (effect: Effect.Effect<unknown, unknown, any>) =>
 			run(Effect.forkIn(effect, scope, { startImmediately: true }));
@@ -111,42 +174,46 @@ export const openSocket = (
 			open: (opened) => {
 				socket = opened;
 				fork(
-					Stream.runForEach(messages, (json) => Effect.sync(() => opened.send(json))).pipe(
+					Stream.runForEach(messages, (payload) => Effect.sync(() => deliver(payload))).pipe(
 						// Ended by a shutdown: the client connects again, to a server that stays up.
 						Effect.andThen(Effect.sync(() => refuse(SERVICE_RESTART, "The server is restarting"))),
 					),
 				);
-				// One at a time, in the order they came.
+				// `open` first, then each message one at a time, in the order they came.
 				fork(
-					Effect.forever(
-						Effect.flatMap(Queue.take(incoming), (text) =>
-							decode(text).pipe(
-								Effect.matchCauseEffect({
-									onFailure: () =>
-										Effect.sync(() =>
-											opened.close(INVALID_PAYLOAD, "Not a message of this Channel"),
-										),
-									onSuccess: (message) =>
-										receive(message, { user, params }).pipe(
-											Effect.catchCause((cause) =>
-												Effect.logError(`Channel ${info.path} receive failed`, Cause.pretty(cause)),
-											),
-										),
-								}),
+					Effect.andThen(
+						info.open ? hook("open", info.open(hooked)) : Effect.void,
+						Effect.forever(
+							Effect.flatMap(Queue.take(incoming), (frame) =>
+								decode(frame).pipe(
+									Effect.matchCauseEffect({
+										onFailure: () =>
+											Effect.sync(() => refuse(INVALID_PAYLOAD, "Not a message of this Channel")),
+										onSuccess: (message) => hook("receive", receive(message, hooked)),
+									}),
+								),
 							),
 						),
 					),
 				);
 			},
-			message: (text) => {
+			message: (frame) => {
 				if (closed) return;
-				if (overBytes(text, maxFrameBytes))
+				if ((typeof frame !== "string") !== binary)
+					return refuse(
+						UNSUPPORTED_DATA,
+						binary ? "This Channel takes binary frames" : "This Channel takes text frames",
+					);
+				if (
+					typeof frame === "string"
+						? overBytes(frame, maxFrameBytes)
+						: frame.byteLength > maxFrameBytes
+				)
 					return refuse(TOO_BIG, `Frames are at most ${maxFrameBytes} bytes`);
-				if (!Queue.offerUnsafe(incoming, text)) refuse(POLICY_VIOLATION, "Too many messages");
+				if (!Queue.offerUnsafe(incoming, frame)) refuse(POLICY_VIOLATION, "Too many messages");
 			},
 			close,
 		};
-		const token = crypto.randomUUID();
 		sessions.set(token, session);
 		// A server that doesn't upgrade (one without WebSockets) leaves it unclaimed.
 		const timer = setTimeout(() => {

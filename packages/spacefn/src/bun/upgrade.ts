@@ -25,12 +25,17 @@ const refuseUpgrade = async (response: Response, socket: Duplex) => {
 /** A Channel's WebSocket on `ws`: what the client sends goes to `session` until it closes. */
 const plugIn = (session: SocketSession) => (ws: WebSocket) => {
 	const socket: ChannelSocket = {
-		send: (text) => ws.send(text),
+		send: (frame) => ws.send(frame),
 		close: (code, reason) => ws.close(code, reason),
 	};
 	ws.on("message", (data, binary) => {
-		// A text frame comes as one Buffer (ws's default binaryType).
-		if (!binary) session.message((data as Buffer).toString("utf8"));
+		// Each frame comes as one Buffer (ws's default binaryType).
+		const buffer = data as Buffer;
+		session.message(
+			binary
+				? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+				: buffer.toString("utf8"),
+		);
 	});
 	ws.once("close", () => session.close());
 	ws.once("error", () => session.close());

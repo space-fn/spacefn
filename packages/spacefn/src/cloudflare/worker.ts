@@ -129,13 +129,15 @@ const delivery = (message: Message): Delivery => ({
 const acceptSocket = (session: SocketSession): Response => {
 	const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
 	server.accept();
-	server.addEventListener("message", (event) => {
-		if (typeof event.data === "string") session.message(event.data);
-	});
+	server.addEventListener("message", (event) =>
+		session.message(
+			typeof event.data === "string" ? event.data : new Uint8Array(event.data as ArrayBuffer),
+		),
+	);
 	server.addEventListener("close", () => session.close());
 	server.addEventListener("error", () => session.close());
 	session.open({
-		send: (text) => server.send(text),
+		send: (frame) => server.send(frame),
 		close: (code, reason) => server.close(code, reason),
 	});
 	return new Response(null, { status: 101, webSocket: client });

@@ -19,6 +19,15 @@ const EchoChannel = make("echo/:room", {
 		EchoChannel.broadcast(params, { _tag: "Said", text: message.text }),
 });
 
+// Bytes both ways: echoes to the sender, relays to the others.
+const RelayChannel = make("relay/:room", {
+	access: "anyone",
+	transport: "websocket",
+	frames: "binary",
+	receive: (bytes, { socket }) =>
+		Effect.andThen(socket.send(bytes.map((byte) => byte + 1)), socket.broadcast(bytes)),
+});
+
 let app: Served;
 let server: WebServer;
 
@@ -28,7 +37,7 @@ beforeAll(async () => {
 			api: [
 				{
 					file: "app/api.server.ts",
-					shared: { EchoChannel },
+					shared: { EchoChannel, RelayChannel },
 					server: { default: Api.handle({} as never) },
 				},
 			],
@@ -90,5 +99,26 @@ describe("a websocket Channel on Node", () => {
 		const response = await fetch(new URL(EchoChannel.url({ room: "secret" }), server.url));
 		expect(response.status).toBe(426);
 		await expect(open("secret").opened).rejects.toThrow("refused");
+	});
+
+	it("carries a binary Channel's bytes in binary frames, both ways", async () => {
+		const connect = () => {
+			const ws = new WebSocket(new URL(RelayChannel.url({ room: "1" }), server.url));
+			ws.binaryType = "arraybuffer";
+			const frames: number[][] = [];
+			ws.addEventListener("message", (event) =>
+				frames.push([...new Uint8Array(event.data as ArrayBuffer)]),
+			);
+			return { ws, frames, opened: new Promise((resolve) => ws.addEventListener("open", resolve)) };
+		};
+		const ann = connect();
+		const bob = connect();
+		await Promise.all([ann.opened, bob.opened]);
+		ann.ws.send(new Uint8Array([1, 2]));
+		await until(() => ann.frames.length === 1 && bob.frames.length === 1);
+		expect(ann.frames).toEqual([[2, 3]]);
+		expect(bob.frames).toEqual([[1, 2]]);
+		ann.ws.close();
+		bob.ws.close();
 	});
 });
