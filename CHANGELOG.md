@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.1
+
+- Diagrams: edges no longer share one line. Edges fanning out of or merging into a box each get their own lane between the rows of boxes, and their labels move with them. This matters most for trees and ER diagrams.
+- Diagrams: edges leave a box in the order they head, so they don't cross on the way out, and an edge runs straight when its ends can line up.
+
 ## 0.22.0
 
 The API is made consistent: each import path has one purpose, every name or key is declared once, and every variable has Laravel Cloud's name. This release breaks code on purpose, with no aliases for the old names. `space upgrade:code` moves imports to their new paths and rewrites the renames it can (marked ✓ below). The table lists the rest. See ADRs [0010](docs/adr/0010-one-purpose-per-import-path.md) and [0011](docs/adr/0011-env-names-are-laravel-clouds.md).
