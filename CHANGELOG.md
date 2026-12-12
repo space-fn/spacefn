@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0
+
+- **Breaking:** a `"websocket"` Channel's `open`, `receive` and `close` move from `Channel.make` in `api.ts` to `Api.handle` in the `api.server.ts` beside it, keyed by the Channel's path, so server code no longer ships to the browser (#42). See [With WebSockets](packages/docs/content/6-guides/15-realtime.md#with-websockets).
+  - To migrate, take the three hooks out of `Channel.make` and give them as `Api.handle({ "pages/:id": { open, receive, close } })`. `state`, `frames`, `incoming` and `maxFrameBytes` stay in `api.ts`.
+  - `Channel.make` throws when given one of the hooks, and the App fails at startup when a websocket Channel has no `receive` in an `api.server.ts`.
+
 ## 0.23.1
 
 - A database imported from `config/db.ts` has its `layer`, migrations and queries without the App loading first, as in a unit test that opens a database itself (#41).
